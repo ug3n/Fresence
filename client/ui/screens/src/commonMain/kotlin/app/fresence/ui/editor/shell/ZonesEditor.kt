@@ -41,7 +41,7 @@ import app.fresence.ui.editor.editorWidth
 import app.fresence.ui.editor.rememberThumbnailQueue
 import app.fresence.ui.editor.sets.panelSetCells
 import app.fresence.ui.editor.sets.setRows
-import app.fresence.ui.factory.CardTiles
+import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.TileVersions
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.platform.LayoutClass
@@ -169,7 +169,7 @@ private fun ZonesPanel(
                 PanelTab.TILES -> with(items) { gallery(sections.chosen) }
             }
             is PanelView.Tile -> if (versions != null) {
-                item { TileVersions(versions.card, versions.tile) }
+                item { TileVersions(versions.own, versions.tile) }
             } else {
                 with(items) { tile() }
             }
@@ -177,7 +177,7 @@ private fun ZonesPanel(
     }
 }
 
-private class ShownVersions(val card: CardTiles, val tile: String, val close: () -> Unit)
+private class ShownVersions(val own: EditorTiles, val tile: String, val close: () -> Unit)
 
 private class PaneHead(val title: String?, val close: (() -> Unit)?)
 
@@ -198,5 +198,5 @@ private fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
     val close = { field.versionsOf = null }
     BackHandler(open, onBack = close)
     val tile = work.index?.let { work.widgets[it].ownTile }
-    return if (open && tile != null) ShownVersions(own.card, tile, close) else null
+    return if (open && tile != null) ShownVersions(own, tile, close) else null
 }

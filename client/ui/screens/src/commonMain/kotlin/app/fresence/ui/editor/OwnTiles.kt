@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -29,6 +30,7 @@ import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
 import app.fresence.model.toWire
 import app.fresence.ui.factory.AskMiddle
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.AskedCell
 import app.fresence.ui.factory.AskedTile
 import app.fresence.ui.factory.CardTiles
@@ -41,6 +43,7 @@ import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.TileStandIns
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.remakable
 import app.fresence.ui.factory.rememberAskedTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.factory.rememberTileStandIns
@@ -185,6 +188,32 @@ internal fun rememberShownGallery(
     return ShownGallery(gallery, samples, lift, cardCell, yours, queue)
 }
 
+/** A tile asked from a widget of the card takes its place once it is drawn. */
+@Composable
+internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing) {
+    val ready by remember(field) { field.remade }.collectAsStateWithLifecycle(emptyList())
+    if (ready.isEmpty()) return
+    val made = rememberMadeTiles(card.tiles)
+    val runner = LocalRunner.current
+    ready.forEach { one ->
+        val widget = (editing.shown.row + editing.shown.detail).firstOrNull { it.id == one.widget && it.remakable } ?: return@forEach
+        val tile = made.firstOrNull { it.look.tile == one.tile } ?: return@forEach
+        key(one.tile) {
+            LaunchedEffect(Unit) {
+                runner.runOnce("tile-place-${one.tile}", {
+                    card.place(
+                        MadeTile(tile.name, tile.look.copy(size = widget.tileSize), tile.drawings),
+                        approvedLine = null,
+                        from = widget.id,
+                        undoable = true,
+                    )
+                })
+                field.placed(one.tile)
+            }
+        }
+    }
+}
+
 /** Puts the tiles the Factory hands over on the card, lets go of the removed ones and asks before a removal. */
 @Composable
 internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing, opens: Boolean) {
@@ -193,6 +222,12 @@ internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing, opens: Boolea
         if (arrival == null) return@LaunchedEffect
         editing.receive(arrival, opens)
         card.arrived(arrival)
+    }
+    val rebound = card.rebound
+    LaunchedEffect(rebound) {
+        if (rebound == null) return@LaunchedEffect
+        editing.rebind(rebound)
+        card.followed(rebound)
     }
     val removed = card.removed
     LaunchedEffect(removed) {

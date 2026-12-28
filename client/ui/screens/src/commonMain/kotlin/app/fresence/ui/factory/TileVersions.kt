@@ -44,11 +44,13 @@ private val CellCorner = 22.dp
 private val RingedCorner = 16.dp
 
 @Composable
-internal fun TileVersions(card: CardTiles, id: String, modifier: Modifier = Modifier) {
+internal fun TileVersions(own: EditorTiles, id: String, modifier: Modifier = Modifier) {
+    val card = own.card
     val view by card.tiles.view.collectAsStateWithLifecycle()
     val tile = view.tiles.firstOrNull { it.id == id } ?: return
     val setup = card.aheadOf(id)?.look?.setup ?: tile.setup ?: TileSetup()
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(Gap)) {
+        TileTroubleLine(own, tile)
         tile.versions.asReversed().chunked(ACROSS).forEach { line ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap)) {
                 line.forEach { version ->

@@ -33,7 +33,10 @@ class TileDrop(val grid: GridKind, val col: Int, val row: Int, val id: String? =
 class TileRemoval(val tile: String, val name: String)
 
 /** A tile the card has to take: a new one, or the new look of the one in widget `from`. */
-class TileArrival(val ref: ElementRef, val size: TileSize, val from: String? = null)
+class TileArrival(val ref: ElementRef, val size: TileSize, val from: String? = null, val undoable: Boolean = false)
+
+/** The shell line of a tile the user asked to read before approving it. */
+class LineReview(val tile: String, val line: String)
 
 /** A look the user chose that the card may not draw yet; `written` once the account holds it, `drawn` what it looked like where it was chosen. */
 data class LookAhead(val look: TileLook, val written: Boolean, val drawn: Map<TileSize, Scene> = emptyMap())
@@ -59,6 +62,13 @@ class CardTiles(
     var removal by mutableStateOf<TileRemoval?>(null)
         private set
 
+    /** Where the tile of a version just put on the card draws; the card's widgets follow it. */
+    var rebound by mutableStateOf<ElementRef?>(null)
+        private set
+
+    var review by mutableStateOf<LineReview?>(null)
+        private set
+
     /** The tiles just placed or being tuned, one look of each, until the card draws it so. */
     var ahead by mutableStateOf(emptyList<LookAhead>())
         private set
@@ -71,9 +81,9 @@ class CardTiles(
     }
 
     /** Throws when the account did not take the tile. */
-    suspend fun place(tile: MadeTile, approvedLine: String?, from: String? = null) {
+    suspend fun place(tile: MadeTile, approvedLine: String?, from: String? = null, undoable: Boolean = false) {
         val ref = writeLook(tile, approvedLine).getOrThrow()
-        arrival = TileArrival(ref, tile.look.size, from)
+        arrival = TileArrival(ref, tile.look.size, from, undoable)
     }
 
     /** Writes a tile the card already shows; throws when the account did not take it. */
@@ -92,7 +102,21 @@ class CardTiles(
 
     fun putVersion(look: TileLook) {
         flush()
-        scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null) } }
+        scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null).onSuccess { rebound = it } } }
+    }
+
+    fun followed(ref: ElementRef) {
+        if (rebound === ref) rebound = null
+    }
+
+    fun reviewLine(tile: String, line: String) {
+        review = LineReview(tile, line)
+    }
+
+    /** Only the user's own press on the sheet gets here with `approved`. */
+    fun answerLine(asked: LineReview, approved: Boolean) {
+        if (review === asked) review = null
+        if (approved) scope.launch { attempt { tiles.approveTileLine(asked.tile, asked.line) }.onFailure { failed("tile_approve_failed", asked.tile, it) } }
     }
 
     private fun drawAhead(next: LookAhead) {

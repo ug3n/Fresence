@@ -96,7 +96,10 @@ internal fun Editor(
         opening.show(work.shown, work.place.scroll, work.place.tiles.takeIf { gallery != null }, { work.stage.area }, density)
     }
     CarryAlongEdges(work)
-    env.tiles?.let { OwnTilesOnCard(it.card, work.editing, opens = gallery == null) }
+    env.tiles?.let { own ->
+        OwnTilesOnCard(own.card, work.editing, opens = gallery == null)
+        own.field?.let { PlaceRemade(it, own.card, work.editing) }
+    }
     if (gallery != null) ZonesEditor(work, layoutClass, gallery) else SheetEditor(work, editorWidth(layoutClass))
 }
 

@@ -145,6 +145,17 @@ fun CardEditor(
             )
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
+        state.cardTiles.review?.let { asked ->
+            key(asked) {
+                ApprovalSheet(
+                    asked.line,
+                    FactoryEvents(
+                        onPlace = { state.cardTiles.answerLine(asked, approved = true) },
+                        onDismissApproval = { state.cardTiles.answerLine(asked, approved = false) },
+                    ),
+                )
+            }
+        }
         state.approval?.let { asked ->
             key(asked) {
                 ApprovalSheet(asked.line, FactoryEvents(onPlace = { state.approveLine(asked) }, onDismissApproval = { state.leaveLine(asked) }))
@@ -266,7 +277,7 @@ private fun EditorPage(
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
                             },
-                            sets = links.sets,
+                            sets = links.sets?.inField(links.ask.takeIf { pane != null }),
                             places = places,
                         ),
                         browsing = browsing,

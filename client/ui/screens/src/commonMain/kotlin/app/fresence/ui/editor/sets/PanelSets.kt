@@ -13,11 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.editor.PaneGroupInset
+import app.fresence.ui.factory.AskState
 
 private const val PANEL_COLUMNS = 2
 private val PanelSetGap = 12.dp
 
-class PanelSets(val state: SetsState, val open: (card: String, correcting: Boolean) -> Unit)
+class PanelSets(val state: SetsState, val open: (card: String, correcting: Boolean) -> Unit) {
+    /** With the field on screen a set opens in the middle of the editor. */
+    fun inField(field: AskState?) = field?.let { PanelSets(state, it::openSet) } ?: this
+}
 
 @Composable
 internal fun panelSetCells(sets: PanelSets, sources: List<String>, throwAwayOnly: Boolean): List<SetCell> {

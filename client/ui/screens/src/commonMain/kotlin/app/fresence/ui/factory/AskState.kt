@@ -14,6 +14,7 @@ import app.fresence.model.scene.TileWishView
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -58,21 +60,31 @@ sealed interface AskMiddle {
     data class InWork(val request: AskRequest) : AskMiddle
 
     data class Finished(val result: AskResult) : AskMiddle
+
+    /** A set the user opened to look at or to change. */
+    data class Opened(val result: AskResult.Card) : AskMiddle
 }
 
 /** What the next request changes: the made card on show, else the drawn tile chosen on the card, else the tile just made. */
 fun askSubject(middle: AskMiddle, chosen: CustomTile?): AskResult? {
-    val made = (middle as? AskMiddle.Finished)?.result
+    val made = when (middle) {
+        is AskMiddle.Finished -> middle.result
+        is AskMiddle.Opened -> middle.result
+        AskMiddle.Own, is AskMiddle.InWork -> null
+    }
     return made as? AskResult.Card ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: made
 }
 
 val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
 
 /** A request the agent runs comes first, then the newest result not answered, then the newest request that waits. */
-fun askMiddle(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant): AskMiddle {
+fun askMiddle(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant, opened: String? = null): AskMiddle {
     val drawing = run as? TileRun.Drawing
     val requests = requests(tiles, cards, run)
     requests.firstOrNull { it.drawing != null }?.let { return AskMiddle.InWork(it) }
+    cards.firstOrNull { it.id == opened && it.layout != null }?.let {
+        return AskMiddle.Opened(AskResult.Card(it, it.madeAt ?: Instant.DISTANT_PAST))
+    }
     val finished = results(tiles, cards)
         .filter { it.isOver(drawing) && it.madeAt >= since && it.key !in answered }
         .maxByOrNull { it.madeAt }
@@ -104,6 +116,12 @@ private fun requests(tiles: List<CustomTile>, cards: List<CustomCard>, run: Tile
     return asked.sortedByDescending { it.second ?: Instant.DISTANT_PAST }.map { it.first }
 }
 
+/** The field is wanted: `ahead` goes in front of what is typed there. */
+class FieldCall(val ahead: String = "")
+
+/** A request made from a built-in widget, and the tile that answers it. */
+data class Remade(val tile: String, val widget: String)
+
 /** The field where the user asks the agent for anything. A card is the room id as hex, empty for the main card. */
 class AskState(private val store: AccountEditing, val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
     private val config get() = store.model.value.config
@@ -113,12 +131,30 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     private val host = tiles.tileAgentHost
     val agents = AskAgents(host, work)
 
+    private val opened = MutableStateFlow<String?>(null)
+
+    var call by mutableStateOf<FieldCall?>(null)
+        private set
+
+    /** The widget the typed request was asked from. */
+    var remaking by mutableStateOf<String?>(null)
+        private set
+
+    private val asked = MutableStateFlow(emptyMap<String, String>())
+
+    val remade: Flow<List<Remade>> = combine(asked, tiles.view, host?.run ?: flowOf(null)) { links, view, run ->
+        val drawing = run as? TileRun.Drawing
+        view.tiles.filter { it.id in links && it.versions.isNotEmpty() && !it.open && it.wish.isOver(it.id, drawing) }
+            .map { Remade(it.id, links.getValue(it.id)) }
+    }
+
     val middle: StateFlow<AskMiddle> = combine(
         tiles.view,
         cards.cards,
         host?.run ?: flowOf(null),
         store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(),
-    ) { view, all, run, (answered, since) -> middleOf(view.tiles, all, run, answered, since) }
+        opened,
+    ) { view, all, run, (answered, since), set -> middleOf(view.tiles, all, run, answered, since, set) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
     private fun writeWhatIsTyped() = work.launch { edits.collect { attempt { writeDrafts() } } }
@@ -130,13 +166,31 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     private fun since(): Long = config.asks_since_ms.takeIf { it != 0L } ?: clock.now().toEpochMilliseconds()
 
-    private fun middleOf(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: List<String>, since: Long) =
-        askMiddle(tiles, cards, run, answered.toSet(), Instant.fromEpochMilliseconds(since.takeIf { it != 0L } ?: since()))
+    private fun middleOf(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: List<String>, since: Long, set: String? = null) =
+        askMiddle(tiles, cards, run, answered.toSet(), Instant.fromEpochMilliseconds(since.takeIf { it != 0L } ?: since()), set)
+
+    /** Stands a set in the middle; `correcting` also asks for the words. */
+    fun openSet(card: String, correcting: Boolean) {
+        opened.value = card
+        if (correcting) call = FieldCall()
+    }
+
+    fun remake(widget: String, request: String) {
+        remaking = widget
+        call = FieldCall(request)
+    }
+
+    fun called(done: FieldCall) {
+        if (call === done) call = null
+    }
+
+    fun placed(tile: String) = asked.update { it - tile }
 
     fun draft(card: String): String = drafts[card].orEmpty()
 
     fun type(card: String, text: String) {
         val typed = text.take(WISH_CHARS)
+        if (typed.isEmpty()) remaking = null
         drafts = if (typed.isEmpty()) drafts - card else drafts + (card to typed)
         edits.value = drafts
     }
@@ -151,20 +205,29 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (text.isBlank() || card in sending) return
         sending[card] = text
         drafts = drafts - card
+        val from = remaking
+        remaking = null
+        val about = subject.takeUnless { from != null }
+        if (about != null && about.id == opened.value) opened.value = null
         work.launch {
-            val id = subject?.id ?: tiles.newCustomTile()
-            val sent = attempt {
-                when (subject) {
-                    null -> tiles.ask(id, text.trim(), over, keepAs, makeup)
-                    is AskResult.Card -> cards.askForCard(id, text.trim(), subject.card.makeup ?: makeup)
-                    is AskResult.Tile -> tiles.askForTile(id, text.trim())
-                }
-            }.isSuccess
+            val id = about?.id ?: tiles.newCustomTile()
+            if (from != null) asked.update { it + (id to from) }
+            val sent = attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
             sending -= card
-            if (!sent && card !in drafts) drafts = drafts + (card to text)
+            if (!sent) asked.update { it - id }
+            if (!sent && card !in drafts) {
+                drafts = drafts + (card to text)
+                remaking = from
+            }
             writeDrafts()
             if (sent && agent != null) host?.start(id, agent)
         }
+    }
+
+    private suspend fun post(about: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = when (about) {
+        null -> tiles.ask(id, text, over, keepAs, makeup)
+        is AskResult.Card -> cards.askForCard(id, text, about.card.makeup ?: makeup)
+        is AskResult.Tile -> tiles.askForTile(id, text)
     }
 
     /** A text on its way is stored until the account takes it. */
@@ -172,6 +235,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     /** The user used the result, kept their own or threw it away. */
     fun answer(result: AskResult) {
+        if (opened.value == result.id) opened.value = null
         val there = results(tiles.view.value.tiles, cards.cards.value).map { it.key }.toSet()
         work.launch {
             store.editConfig { config -> config.copy(answered_asks = config.answered_asks.filter { it in there && it != result.key } + result.key) }

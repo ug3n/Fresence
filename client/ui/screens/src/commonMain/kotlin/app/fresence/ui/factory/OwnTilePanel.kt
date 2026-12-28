@@ -43,6 +43,7 @@ import app.fresence.ui.resources.factory_open
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_failed
+import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
@@ -81,7 +82,7 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
     val tones by remember(looks) { tiles.toneScenes(looks) }.collectAsStateWithLifecycle(emptyMap())
     DisposableEffect(widget.id) { onDispose { own.card.flush() } }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        tile.trouble?.let { Text(troubleText(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        TileTroubleLine(own, tile)
         val said = preview ?: return@Column
         KnobList(
             said.knobs.map { it.showing(setup.knobs[it.id]) },
@@ -109,6 +110,17 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
         }
         FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.factory_open))
+        }
+    }
+}
+
+@Composable
+internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modifier = Modifier) {
+    val trouble = tile.trouble ?: return
+    Column(modifier) {
+        Text(troubleText(trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (own.field != null && trouble is TileTrouble.AwaitsApproval) {
+            TextButton({ own.card.reviewLine(tile.id, trouble.line) }) { Text(stringResource(Res.string.tile_review_line)) }
         }
     }
 }

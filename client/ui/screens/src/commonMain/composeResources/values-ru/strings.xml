@@ -1672,5 +1672,7 @@
     <string name="ask_remove_subject">Убрать из запроса</string>
     <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
     <string name="ask_drawing_tile">%1$s рисует тайл, %2$d мин</string>
+    <string name="tile_remade">Плитка заменена</string>
+    <string name="tile_review_line">Посмотреть команду</string>
 </resources>
 

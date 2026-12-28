@@ -281,10 +281,22 @@ internal class CardEditing(
     fun receive(arrival: TileArrival, opens: Boolean = true) {
         val source = arrival.ref.element
         val size = GridSize(arrival.size.cols, arrival.size.rows)
-        if (arrival.from != null && update(arrival.from, arrival.ref, size)) return
+        val before = shown
+        if (arrival.from != null && update(arrival.from, arrival.ref, size)) {
+            if (arrival.undoable) selection.offerUndo(PushedOut(0, PlacedChange.REMADE) { onEdit(EditorEdit.Tiles(shown, before)) })
+            return
+        }
         val addition = Addition(WidgetKind.SCENE, source, null, open = opens, device = arrival.ref.device)
         val variant = TileVariant(null, size, source)
         offer(addition, variant, if (size.rows > 1) GridKind.DETAIL else kind)
+    }
+
+    /** The widgets of a tile draw from where its version on the card does. */
+    fun rebind(ref: ElementRef) {
+        val after = GridKind.entries.fold(shown) { layout, grid ->
+            layout.withWidgets(grid, layout.widgets(grid).map { if (it.scene?.ref?.element == ref.element) it.drawnBy(ref) else it })
+        }
+        if (after != shown) edit(after)
     }
 
     /** Closes what is open on the card, for a widget that has left it. */

@@ -50,7 +50,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -144,6 +146,22 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
     }
 }
 
+/** The draft with the caret of this field. */
+@Stable
+private class TypedText(text: String) {
+    private var held by mutableStateOf(atEnd(text))
+
+    fun showing(text: String) = if (held.text == text) held else atEnd(text)
+
+    fun take(next: TextFieldValue) {
+        held = next
+    }
+
+    fun toEnd(text: String) = take(atEnd(text))
+
+    private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
+}
+
 private class AskWriting(val middle: AskMiddle, val drawers: Drawers, val choosing: AskChoosing, val open: () -> Float, val onFocus: (Boolean) -> Unit)
 
 @Composable
@@ -154,7 +172,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val keepAs = stringResource(Res.string.card_kept_name)
     val tiles by state.tiles.view.collectAsStateWithLifecycle()
     val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
-    val subject = askSubject(writing.middle, chosen)
+    val subject = askSubject(writing.middle, chosen).takeUnless { state.remaking != null && it is AskResult.Tile }
     val drop: () -> Unit = {
         if (subject is AskResult.Tile && subject.id == chosen?.id) work.selection.select(null) else subject?.let(state::answer)
     }
@@ -164,6 +182,8 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val open = writing.open()
     val near = open.coerceIn(0f, 1f)
     DisposableEffect(Unit) { onDispose { writing.onFocus(false) } }
+    val typed = remember { TypedText(text) }
+    AnswerCall(state, ask.card, typed, field)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
         Row(
@@ -174,9 +194,12 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         ) {
             if (subject != null) AskSubject(state, subject, drop)
             AskText(
-                text,
+                typed.showing(text),
                 subject,
-                { state.type(ask.card, it) },
+                {
+                    typed.take(it)
+                    if (it.text != text) state.type(ask.card, it.text)
+                },
                 send,
                 Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field).onFocusChanged { writing.onFocus(it.isFocused) },
             )
@@ -193,6 +216,19 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         AskMenu(choosing.on, drawers, width, state.agents::pick) { choosing.on = false }
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
         AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+    }
+}
+
+@Composable
+private fun AnswerCall(state: AskState, card: String, typed: TypedText, field: FocusRequester) {
+    val call = state.call
+    LaunchedEffect(call) {
+        if (call == null) return@LaunchedEffect
+        val held = state.draft(card)
+        if (!held.startsWith(call.ahead)) state.type(card, call.ahead + held)
+        typed.toEnd(state.draft(card))
+        field.requestFocus()
+        state.called(call)
     }
 }
 
@@ -220,7 +256,7 @@ private fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: 
 }
 
 @Composable
-private fun AskText(text: String, subject: AskResult?, onType: (String) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+private fun AskText(value: TextFieldValue, subject: AskResult?, onType: (TextFieldValue) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val hint = when (subject) {
         null -> Res.string.ask_hint
@@ -228,7 +264,7 @@ private fun AskText(text: String, subject: AskResult?, onType: (String) -> Unit,
         is AskResult.Tile -> Res.string.ask_fix_tile
     }
     BasicTextField(
-        value = text,
+        value = value,
         onValueChange = onType,
         modifier = modifier.sendOnEnter(onSend),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
@@ -237,7 +273,7 @@ private fun AskText(text: String, subject: AskResult?, onType: (String) -> Unit,
         maxLines = 3,
         cursorBrush = SolidColor(colors.primary),
         decorationBox = { field ->
-            if (text.isEmpty()) {
+            if (value.text.isEmpty()) {
                 Text(
                     stringResource(hint),
                     style = MaterialTheme.typography.bodyLarge,

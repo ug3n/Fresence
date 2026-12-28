@@ -81,6 +81,7 @@ import app.fresence.ui.resources.editor_sheet_expand
 import app.fresence.ui.resources.push_out_removed
 import app.fresence.ui.resources.settings_widgets
 import app.fresence.ui.resources.tile_moved
+import app.fresence.ui.resources.tile_remade
 import app.fresence.ui.resources.tile_resized
 import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.FingerDrag
@@ -447,6 +448,7 @@ internal fun PushedOutUndo(pushedOut: PushedOut?, onUndo: () -> Unit, modifier: 
             val said = when (offered?.change) {
                 PlacedChange.RESIZED -> stringResource(Res.string.tile_resized)
                 PlacedChange.MOVED -> stringResource(Res.string.tile_moved)
+                PlacedChange.REMADE -> stringResource(Res.string.tile_remade)
                 null -> pluralStringResource(Res.plurals.push_out_removed, count, count)
             }
             val undo = stringResource(Res.string.action_undo)

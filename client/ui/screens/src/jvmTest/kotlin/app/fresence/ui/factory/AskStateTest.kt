@@ -43,6 +43,7 @@ private fun AskMiddle.told() = when (this) {
     AskMiddle.Own -> "own"
     is AskMiddle.InWork -> "work ${request.id}" + if (request.drawing != null) " drawing" else ""
     is AskMiddle.Finished -> "done ${result.id}"
+    is AskMiddle.Opened -> "opened ${result.id}"
 }
 
 private class Refusing(private val of: CustomTiles) : CustomTiles by of {

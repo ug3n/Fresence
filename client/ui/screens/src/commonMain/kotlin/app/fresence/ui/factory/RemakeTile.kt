@@ -62,7 +62,10 @@ internal fun RemakeCell(widget: Widget, own: EditorTiles, size: DpSize) {
             .padding(CellInset)
             .clip(RoundedCornerShape(CellCorner))
             .background(colors.primaryContainer)
-            .pressable { own.onFactory(FactoryVisit(null, TileSize(widget.cols, widget.rows), widget.id, request)) }
+            .pressable {
+                own.field?.remake(widget.id, request)
+                    ?: own.onFactory(FactoryVisit(null, TileSize(widget.cols, widget.rows), widget.id, request))
+            }
             .semantics { contentDescription = action },
         Alignment.Center,
     ) {
