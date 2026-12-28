@@ -1,7 +1,9 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
+import kotlin.math.max
 
 /**
  * All in pixels. [cell] is a thumbnail in a scrolling row, [gap] parts the row from the photo, [inset] is what the photo and
@@ -70,6 +72,16 @@ internal class Unfold(
 
     /** Where the picture of [post] stands while its page rests, in the coordinates of [photo]. */
     fun picture(post: Int): Rect = photo(post.toFloat()).let { it.translate(-it.left, -it.top) }
+
+    /** [picture] of [post] centred on the photo at [position] and grown until it leaves no card under or over it. */
+    fun covering(post: Int, position: Float): Rect {
+        val rest = picture(post)
+        if (rest.height <= 0f) return rest
+        val frame = photo(position).size
+        val scale = max(1f, frame.height / rest.height)
+        val grown = rest.size * scale
+        return Rect(Offset((frame.width - grown.width) / 2, (frame.height - grown.height) / 2), grown)
+    }
 
     fun actions(position: Float): Rect = photo(position).bottom.let { Rect(0f, it, width, it + under) }
 

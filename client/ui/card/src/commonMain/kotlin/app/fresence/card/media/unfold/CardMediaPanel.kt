@@ -18,8 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -48,6 +50,7 @@ import app.fresence.card.media.ViewerShownMedia
 import app.fresence.card.media.aspect
 import app.fresence.card.media.fadesWithItsTile
 import app.fresence.card.media.pageStill
+import app.fresence.card.media.pagesAway
 import app.fresence.card.media.rememberFlightClip
 import app.fresence.card.media.rememberStageActions
 import app.fresence.card.media.stageTouches
@@ -172,7 +175,11 @@ private fun rememberRoomSettling(posts: List<String>, drawn: DrawnRoom): RoomSet
 private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold: () -> Unfold, private val aspect: (id: String) -> Float) {
     fun frame(): Rect = unfold().photo(viewer.pager.position)
 
-    fun picture(id: String?): Rect = unfold().picture(id?.let(viewer::pageOf)?.coerceAtLeast(0) ?: 0)
+    fun picture(id: String?): Rect = unfold().picture(page(id))
+
+    fun covering(id: String?): Rect = unfold().covering(page(id), viewer.pager.position)
+
+    private fun page(id: String?): Int = id?.let(viewer::pageOf)?.coerceAtLeast(0) ?: 0
 
     fun corner(id: String?): Dp {
         val fills = id != null && picture(id).let { abs(it.width / it.height / aspect(id) - 1f) < FILLS_WITHIN }
@@ -183,7 +190,7 @@ private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold:
 @Composable
 private fun UnfoldedPhoto(screen: MediaScreen, viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, pictures: UnfoldedPictures) {
     Box(Modifier.standingAt(pictures::frame).testTag(CARD_MEDIA_PHOTO)) {
-        FlyingPhoto(screen, viewer, opening, pictures::picture, pictures.corner(viewer.shown?.id))
+        FlyingPhoto(screen, viewer, opening, pictures::covering, pictures.corner(viewer.shown?.id))
         PhotoTouches(opening, playback)
         PhotoChrome(viewer, opening, playback)
     }
@@ -209,14 +216,21 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
                 cropped = false,
                 gap = 0.dp,
                 shownId = { null },
-                onEachPage = { item -> Modifier.standingAt { picture(item.id) } },
+                // A grown picture stays in its own page; a flight draws past the page.
+                onEachPage = { item -> Modifier.graphicsLayer { this.clip = !viewer.flying }.standingAt { picture(item.id) } },
                 eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, neverPulled) },
             )
-            Box(Modifier.matchParentSize().standingAt { picture(viewer.media?.itemId) }, Alignment.Center) {
+            Box(Modifier.matchParentSize().clippedToItsPage(viewer, opening).standingAt { picture(viewer.media?.itemId) }, Alignment.Center) {
                 ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
             }
         }
     }
+}
+
+private fun Modifier.clippedToItsPage(viewer: MediaViewerState, opening: TileOpening) = drawWithContent {
+    val away = viewer.media?.takeUnless { viewer.flying }?.let { viewer.pager.pagesAway(opening, it.itemId) }
+    if (away == null) return@drawWithContent drawContent()
+    clipRect(left = away * size.width, right = (away + 1) * size.width) { this@drawWithContent.drawContent() }
 }
 
 @Composable

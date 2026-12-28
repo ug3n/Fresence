@@ -54,6 +54,20 @@ class UnfoldTest {
     }
 
     @Test
+    fun betweenPostsOfTwoHeightsBothPicturesFillTheFrameAroundItsCentre() {
+        val open = unfold(2f, 1f)
+        assertEquals(Rect(-MEDIA / 4, 0f, MEDIA * 1.25f, MEDIA * 0.75f), open.covering(0, 0.5f))
+        assertEquals(Rect(0f, -MEDIA / 8, MEDIA, MEDIA * 0.875f), open.covering(1, 0.5f))
+    }
+
+    @Test
+    fun aPostAtRestIsNeitherGrownNorMoved() {
+        val open = unfold(2f, 0.8f)
+        assertEquals(open.picture(0), open.covering(0, 0f))
+        assertEquals(open.picture(1), open.covering(1, 1f))
+    }
+
+    @Test
     fun onePostHasNoRowAndStandsWhereThePillWas() {
         val open = unfold(1f)
         assertNull(open.row)
