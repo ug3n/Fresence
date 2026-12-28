@@ -63,6 +63,8 @@ internal object SourceScan {
 
     private data class Body(val path: String, val span: IntRange, val private: Boolean)
 
+    private class Content(val hasField: Boolean, val calls: Set<String>)
+
     data class Sheet(val path: String, val line: Int, val function: String, val followsKeyboard: Boolean, val hasField: Boolean)
 
     fun sheets(sources: Map<String, String>): List<Sheet> {
@@ -90,6 +92,7 @@ internal object SourceScan {
             .filterNot { OWN_WINDOW.matches("${it.first}(") }
             .groupBy({ it.first }, { it.second })
         private val composables = mutableMapOf<String, List<Body>>()
+        private val contents = mutableMapOf<Pair<String, IntRange>, Content>()
 
         private fun composables(name: String): List<Body> = composables.getOrPut(name) {
             byName[name].orEmpty().mapNotNull { composing(it.first, it.second) }
@@ -137,14 +140,19 @@ internal object SourceScan {
             visit(path, sheet)
             while (queue.isNotEmpty()) {
                 val (at, range) = queue.removeFirst()
-                val body = ownContent(texts.getValue(at), range)
-                if (TEXT_FIELD.containsMatchIn(body)) return true
-                CALL_OR_REFERENCE.findAll(body).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
-                    .flatMap { visible(it, at) }
+                val content = contents.getOrPut(at to range) { content(at, range) }
+                if (content.hasField) return true
+                content.calls.flatMap { visible(it, at) }
                     .filter { seen.add("${it.path} ${it.span.first}") }
                     .forEach { queue.add(it.path to it.span) }
             }
             return false
+        }
+
+        private fun content(path: String, range: IntRange): Content {
+            val body = ownContent(texts.getValue(path), range)
+            val calls = CALL_OR_REFERENCE.findAll(body).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.toSet()
+            return Content(TEXT_FIELD.containsMatchIn(body), calls)
         }
 
         private fun slotsUsed(path: String, function: Spanned, body: String): Boolean {
