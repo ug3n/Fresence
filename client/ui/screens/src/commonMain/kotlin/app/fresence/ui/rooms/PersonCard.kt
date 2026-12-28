@@ -89,7 +89,9 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.layer.NodePlace
 import app.fresence.ui.layer.lastWhile
+import app.fresence.ui.layer.placedAs
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_detail
@@ -252,7 +254,7 @@ fun PersonCard(
     val access = if (card.me) LocalAccess.current else AccessState.None
     val target = if (card.me) HoldTarget.Own else HoldTarget.Friend(card.account, view.name.value, card.stickers.size)
     val room = animateFloatAsState(if (card.stickers.isNotEmpty() || incomingSticker) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
-    var notes by remember { mutableStateOf<Rect?>(null) }
+    val notes = remember { NodePlace(Rect.Zero) { it.boundsInRoot() } }
     val account = card.account.bytes.hex()
     var phase by rememberSaveable(account, stateSaver = CardPhase.Saver) { mutableStateOf(CardPhase.initial(openAtStart)) }
     val expanded = phase.expanded
@@ -382,7 +384,7 @@ fun PersonCard(
                     .onSizeChanged { scroll.size = unfolding.closed(it) }
                     .onGloballyPositioned {
                         held.coordinates = it
-                        scroll.frame = Rect(it.positionInRoot(), unfolding.closed(it.size).toSize())
+                        scroll.placed(Rect(it.positionInRoot(), unfolding.closed(it.size).toSize()))
                     }
                     .then(if (taps) Modifier.onTouch { touched = it } else Modifier)
                     .clickMovedAway(enabled = taps) { toggle(!expanded) }
@@ -487,13 +489,13 @@ fun PersonCard(
             if (stickers.isNotEmpty() && !unfolding.footGone && (card.stickers.isNotEmpty() || stickersFade.value > 0f)) {
                 StickerRow(
                     stickers,
-                    Modifier.align(Alignment.BottomEnd).padding(end = RowEnd).onGloballyPositioned { notes = it.boundsInRoot() }
+                    Modifier.align(Alignment.BottomEnd).padding(end = RowEnd).placedAs(notes)
                         .notesCopiedWhileHeld(held)
                         .graphicsLayer { alpha = if (showStickers) room.value.coerceIn(0f, 1f) * stickersFade.value * unfolding.footShown else 0f },
                     order = stickerOrder,
                     incoming = incomingSticker,
                     onScreen = showStickers,
-                    onOpen = { index -> notes?.let { onOpenSticker?.invoke(index, scroll.frame, it) } },
+                    onOpen = { index -> onOpenSticker?.invoke(index, scroll.frame, notes.value) },
                 )
             }
             StickerOffer(target, held, pointed = overCorner && !incomingSticker && showStickers && !unfolding.raised) { room.value }

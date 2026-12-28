@@ -21,7 +21,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onVisibilityChanged
 import app.fresence.uikit.rememberFed
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +116,7 @@ internal class ScreenPresence(
     fraction: Float,
     dwell: Duration,
     private val shown: State<Boolean>,
+    paused: () -> Boolean,
     seenAtStart: Boolean = false,
     clippedBelow: Float = fraction,
 ) {
@@ -129,7 +129,7 @@ internal class ScreenPresence(
 
     val tracker: Modifier = Modifier
         .onVisibilityChanged(minDurationMs = dwell.inWholeMilliseconds, minFractionVisible = fraction) { seen = it }
-        .onGloballyPositioned { unclipped = it.visibleShare() >= clippedBelow }
+        .onPlacedAtRest(paused) { unclipped = it.visibleShare() >= clippedBelow }
 }
 
 private fun LayoutCoordinates.visibleShare(): Float {
@@ -147,5 +147,6 @@ internal fun rememberScreenPresence(
     clippedBelow: Float = fraction,
 ): ScreenPresence {
     val shown = LocalTilesShown.current
-    return remember(fraction, dwell, shown, clippedBelow) { ScreenPresence(fraction, dwell, shown, seenAtStart, clippedBelow) }
+    val paused = LocalLivePaused.current
+    return remember(fraction, dwell, shown, paused, clippedBelow) { ScreenPresence(fraction, dwell, shown, paused, seenAtStart, clippedBelow) }
 }

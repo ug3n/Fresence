@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -26,9 +27,17 @@ private const val FOLLOW_TIMEOUT_S = 1.5f
 
 @Stable
 internal class CardScroll(private val detail: Section, private val phase: () -> CardPhase, private val send: (CardEvent) -> Unit) {
-    var frame by mutableStateOf(Rect.Zero)
+    var bottom by mutableFloatStateOf(0f)
+        private set
+    var frame = Rect.Zero
+        private set
     var size by mutableStateOf(IntSize.Zero)
     val bringIntoView = BringIntoViewRequester()
+
+    fun placed(at: Rect) {
+        frame = at
+        bottom = at.bottom
+    }
 
     private class Shown(
         val account: String,
@@ -54,7 +63,7 @@ internal class CardScroll(private val detail: Section, private val phase: () -> 
 
     private suspend fun keepDockBelow(shown: Shown) {
         val dip = shown.list?.dip ?: return
-        snapshotFlow { frame.bottom }.collect { if (!phase().following) dip.track(shown.account, it) }
+        snapshotFlow { bottom }.collect { if (!phase().following) dip.track(shown.account, it) }
     }
 
     private suspend fun followOpening(shown: Shown): Unit = coroutineScope {
@@ -88,9 +97,9 @@ internal class CardScroll(private val detail: Section, private val phase: () -> 
                 val growth = detail.growth(seconds)
                 val dip = list.dip?.takeIf { it.shown }
                 val overflow = if (dip == null) {
-                    frame.bottom + growth + clearance - list.viewport().bottom
+                    bottom + growth + clearance - list.viewport().bottom
                 } else {
-                    val need = frame.bottom + growth + edge - dip.homeTop
+                    val need = bottom + growth + edge - dip.homeTop
                     val dipped = need.coerceAtMost(dip.room).coerceAtLeast(dip.value)
                     if (dipped > dip.value) dip.follow(dipped, account, edge)
                     need - dipped
@@ -111,9 +120,9 @@ internal class CardScroll(private val detail: Section, private val phase: () -> 
         val edge = overhang + with(shown.density) { FabDipGap.toPx() }
         val start = dip?.value ?: 0f
         val need = if (dip == null) {
-            frame.bottom + overhang + with(shown.density) { list.clearance.toPx() } - list.viewport().bottom
+            bottom + overhang + with(shown.density) { list.clearance.toPx() } - list.viewport().bottom
         } else {
-            frame.bottom + edge - dip.homeTop
+            bottom + edge - dip.homeTop
         }
         val dipped = if (dip == null) start else need.coerceAtMost(dip.room).coerceAtLeast(start)
         val overflow = need - dipped

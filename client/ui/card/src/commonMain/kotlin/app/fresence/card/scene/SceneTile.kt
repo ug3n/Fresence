@@ -23,11 +23,12 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalLoopTimes
+import app.fresence.card.motion.onPlacedAtRest
 import app.fresence.card.motion.rememberScreenPresence
 import app.fresence.card.motion.tileMotion
 import app.fresence.card.motion.withinAnimationLimit
@@ -77,8 +78,9 @@ fun SceneTile(
     val side = rememberSceneSide(shown, turns)
     val face = side.face(scene)
     val content = rememberPlayed(player, face, colors, wallMs, animate = shown && moving)
+    val paused = LocalLivePaused.current
     val awake = plays(wants = withinAnimationLimit(shown && moving && player.loops)) { tile ->
-        Modifier.onGloballyPositioned {
+        Modifier.onPlacedAtRest(paused) {
             val root = it.findRootCoordinates().size
             val centre = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
             tile.distance = (centre - Offset(root.width / 2f, root.height / 2f)).getDistance()

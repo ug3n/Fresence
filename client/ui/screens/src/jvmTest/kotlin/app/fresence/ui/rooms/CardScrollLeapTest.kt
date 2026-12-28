@@ -54,7 +54,7 @@ class CardScrollLeapTest {
 
         fun layOut() {
             section.laid = section.fraction.value.coerceIn(0f, 1f)
-            cardScroll.frame = Rect(0f, 0f, 1f, VIEWPORT + section.laid * CARD_GROWTH - scroll.value)
+            cardScroll.placed(Rect(0f, 0f, 1f, VIEWPORT + section.laid * CARD_GROWTH - scroll.value))
         }
     }
 

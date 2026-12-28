@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.media.PostRound
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
+import app.fresence.ui.layer.placedAs
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.SealedUi
@@ -55,7 +56,7 @@ import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.clip.FabDip
 import app.fresence.ui.room.landsBelowBar
-import app.fresence.ui.room.onClearBounds
+import app.fresence.ui.room.rememberClearBounds
 import app.fresence.ui.rooms.unfold.ListLifting
 import app.fresence.ui.rooms.unfold.Unfolding
 import app.fresence.ui.rooms.unfold.liftedBy
@@ -114,7 +115,7 @@ fun RoomCards(
     maxLanes: Int = maxLanesOf(layout),
     fabDip: FabDip? = null,
 ) {
-    var viewport by remember { mutableStateOf(Rect.Zero) }
+    val viewport = rememberClearBounds(contentPadding)
     val alone = !ui.joining && ui.cards.all { (it as? PersonUi)?.me == true }
     val ownOpens = alone || (ui.joining && !ui.refused)
     val ownHere = remember(own, alone) { if (alone) own else own?.withoutTryOn() }
@@ -124,9 +125,9 @@ fun RoomCards(
     val outside = handoff.takeIf { samples?.onArrive == null }?.bytes?.hex()
     val handedOver = rememberHandedOver(outside)
     val bottomClearance = contentPadding.calculateBottomPadding()
-    val follow = rememberExpandFollow(ui.cards, scroll, bottomClearance, fabDip) { viewport }
+    val follow = rememberExpandFollow(ui.cards, scroll, bottomClearance, fabDip) { viewport.value }
     Column(
-        modifier.fillMaxWidth().onClearBounds(contentPadding) { viewport = it }
+        modifier.fillMaxWidth().placedAs(viewport)
             .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll).landsBelowBar(contentPadding),
     ) {
         Column(Modifier.fillMaxWidth().liftedBy(follow.lifting).padding(contentPadding), verticalArrangement = Arrangement.spacedBy(ListGap)) {

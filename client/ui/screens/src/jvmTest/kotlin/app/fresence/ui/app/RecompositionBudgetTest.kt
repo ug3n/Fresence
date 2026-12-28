@@ -3,6 +3,7 @@ package app.fresence.ui.app
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.ComposeUiTest
@@ -369,6 +370,30 @@ class RecompositionBudgetTest : MainClockTest() {
         assertMovesWithoutRecomposing("settings open")
         onNodeWithContentDescription("Back").performClick()
         assertMovesWithoutRecomposing("settings close")
+    }
+
+    private fun ComposeUiTest.writesUnderWay(): Map<String, Int> {
+        mainClock.advanceTimeBy(FRAME_MS * MOUNT_FRAMES)
+        val writes = mutableMapOf<String, Int>()
+        val observer = Snapshot.registerGlobalWriteObserver { writes.merge(writer(), 1, Int::plus) }
+        mainClock.advanceTimeBy(FRAME_MS * UNDER_WAY_FRAMES)
+        observer.dispose()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        return writes
+    }
+
+    private fun writer(): String = Throwable().stackTrace
+        .firstOrNull { it.className.startsWith("app.fresence.") && it.className != javaClass.name && !it.methodName.startsWith("set") }
+        ?.let { "${it.fileName}:${it.lineNumber}" } ?: "framework"
+
+    @Test
+    fun aPageMovesWithoutWritingWhereEveryCardStands() = runBare {
+        shell(SampleAgent(DemoClock()), PostingPlatform)
+        onNodeWithContentDescription("Settings").performClick()
+        val open = writesUnderWay()
+        onNodeWithContentDescription("Back").performClick()
+        val close = writesUnderWay()
+        assertTrue((open.values + close.values).all { it <= UNDER_WAY_FRAMES }, "more than one write a frame: open $open, close $close")
     }
 
     @Test

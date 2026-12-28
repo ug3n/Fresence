@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -35,6 +34,8 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.grid.ShownTiles
 import app.fresence.card.tile.HoldClaims
 import app.fresence.card.tile.cardAmbient
+import app.fresence.ui.layer.NodePlace
+import app.fresence.ui.layer.placedAs
 import kotlin.math.roundToInt
 
 // The width a pencil takes after the text of the held card.
@@ -70,15 +71,10 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val
     private var density = Density(1f)
     private var reach = 0f
 
-    // Written whenever the slot moves, so that what follows it is laid out and drawn again.
-    var slot by mutableStateOf(Rect.Zero)
-        private set
-    private var slotCoordinates: LayoutCoordinates? = null
+    internal val slotPlace = NodePlace(Rect.Zero, ::slotAt)
+    val slot: Rect get() = slotPlace.value
     var slotGap = 0f
-    private var headerRow by mutableStateOf(Rect.Zero)
-    private var avatar by mutableStateOf(Rect.Zero)
-    private var name by mutableStateOf(Rect.Zero)
-    private var line by mutableStateOf(Rect.Zero)
+    private val anchors = HoldAnchor.entries.map { NodePlace(Rect.Zero) { at -> at.unclippedInRoot() } }
 
     // Derived, so that a hold recomposes only the card it turns.
     private val shown = derivedStateOf { menu?.takeIf { it.holds(this) }?.step }
@@ -89,7 +85,8 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val
     var notesCopy: GraphicsLayer? = null
 
     // Null while no notes show, so that the menu draws nothing of a removed row or one out of the list.
-    var notesPlace by mutableStateOf<NotesPlace?>(null)
+    internal val notes = NodePlace<NotesPlace?>(null) { at -> at.boundsInRoot().takeUnless { it.isEmpty }?.let { NotesPlace(at.positionInRoot(), it) } }
+    val notesPlace: NotesPlace? get() = notes.value
     val copied = derivedStateOf { menu?.let { it.holder === this && (it.open || it.preparing || it.reveal > 0f) } == true }
 
     // How far this card has turned into the held one, 0 at rest.
@@ -106,19 +103,15 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val
     // Both points are taken from the card as laid out at rest, so the answer cannot feed back into it.
     fun slotIsFarBelow(press: Offset): Boolean {
         val card = coordinates?.takeIf { it.isAttached } ?: return false
-        val at = slotCoordinates?.takeIf { it.isAttached } ?: return false
+        val at = slotPlace.coordinates ?: return false
         return card.localPositionOf(at, Offset.Zero).y - (press.y - card.positionInRoot().y) > reach
-    }
-
-    fun slotPlaced(coordinates: LayoutCoordinates) {
-        slotCoordinates = coordinates
-        slot = slotNow()
     }
 
     // Where the footer shows, as laid out right now. The gap above it opens by the same share as the slot, so it never
     // reaches past the slot's bottom. `slot` is a frame old for a reader that runs before this card is placed again.
-    fun slotNow(): Rect {
-        val at = slotCoordinates?.takeIf { it.isAttached } ?: return slot
+    fun slotNow(): Rect = slotPlace.coordinates?.let(::slotAt) ?: slot
+
+    private fun slotAt(at: LayoutCoordinates): Rect {
         val origin = at.positionInRoot()
         val bottom = origin.y + at.size.height
         return Rect(origin.x, minOf(origin.y + slotGap * turned, bottom), origin.x + at.size.width, bottom)
@@ -132,21 +125,9 @@ internal class HeldCard(val menu: HoldMenu?, private val claims: HoldClaims, val
         menu?.left(this)
     }
 
-    fun anchor(which: HoldAnchor): Rect = when (which) {
-        HoldAnchor.HEADER -> headerRow
-        HoldAnchor.AVATAR -> avatar
-        HoldAnchor.NAME -> name
-        HoldAnchor.LINE -> line
-    }
+    fun anchor(which: HoldAnchor): Rect = place(which).value
 
-    fun anchored(which: HoldAnchor, at: Rect) {
-        when (which) {
-            HoldAnchor.HEADER -> headerRow = at
-            HoldAnchor.AVATAR -> avatar = at
-            HoldAnchor.NAME -> name = at
-            HoldAnchor.LINE -> line = at
-        }
-    }
+    fun place(which: HoldAnchor): NodePlace<Rect> = anchors[which.ordinal]
 
     fun holds(area: HeldArea, density: Density) {
         viewport = area.viewport
@@ -205,12 +186,11 @@ private class NotesPlaceNode(var card: HeldCard) :
     Modifier.Node(),
     GlobalPositionAwareModifierNode {
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val bounds = coordinates.boundsInRoot()
-        card.notesPlace = if (bounds.isEmpty) null else NotesPlace(coordinates.positionInRoot(), bounds)
+        card.notes.placed(coordinates)
     }
 
     override fun onDetach() {
-        card.notesPlace = null
+        card.notes.clear()
     }
 }
 
@@ -226,7 +206,7 @@ private fun Modifier.recordedWhileHeld(card: HeldCard, layer: () -> GraphicsLaye
 
 private fun LayoutCoordinates.unclippedInRoot() = Rect(positionInRoot(), size.toSize())
 
-internal fun Modifier.holdAnchor(card: HeldCard, which: HoldAnchor) = onGloballyPositioned { card.anchored(which, it.unclippedInRoot()) }
+internal fun Modifier.holdAnchor(card: HeldCard, which: HoldAnchor) = placedAs(card.place(which))
 
 // An anchor is written only while its pencil is there, so that the pencil fades out where it stood.
 internal fun Modifier.holdAnchorWhile(card: HeldCard, which: HoldAnchor, pencil: Boolean) = if (pencil) holdAnchor(card, which) else this
@@ -237,7 +217,7 @@ internal fun Modifier.holdSlot(card: HeldCard, gap: Dp) = layout { measurable, c
     card.slotGap = gap.toPx()
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
-}.onGloballyPositioned { card.slotPlaced(it) }
+}.placedAs(card.slotPlace)
 
 // What the footer replaces folds away as far as the footer has come in.
 internal fun Modifier.foldedWhileHeld(card: HeldCard) = graphicsLayer {

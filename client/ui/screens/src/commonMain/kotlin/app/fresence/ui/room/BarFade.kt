@@ -1,6 +1,8 @@
 package app.fresence.ui.room
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.DrawResult
@@ -15,10 +17,10 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import app.fresence.ui.layer.NodePlace
 import app.fresence.uikit.blockTouches
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -89,24 +92,10 @@ private fun CacheDrawScope.fadeUnderBar(swipe: RoomSwipe, bar: Dp): DrawResult {
 
 private val PaddingValues.bar get() = (this as? BelowBar)?.bar ?: 0.dp
 
-internal fun Modifier.onClearBounds(padding: PaddingValues, onClear: (Rect) -> Unit): Modifier = this then ClearBoundsElement(padding.bar, onClear)
-
-private data class ClearBoundsElement(val bar: Dp, val onClear: (Rect) -> Unit) : ModifierNodeElement<ClearBoundsNode>() {
-    override fun create() = ClearBoundsNode(bar, onClear)
-
-    override fun update(node: ClearBoundsNode) {
-        node.bar = bar
-        node.onClear = onClear
-    }
-}
-
-private class ClearBoundsNode(var bar: Dp, var onClear: (Rect) -> Unit) :
-    Modifier.Node(),
-    GlobalPositionAwareModifierNode {
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val covered = with(requireDensity()) { bar.toPx() }
-        onClear(coordinates.boundsInRoot().let { it.copy(top = it.top + covered) })
-    }
+@Composable
+internal fun rememberClearBounds(padding: PaddingValues): NodePlace<Rect> {
+    val covered = with(LocalDensity.current) { padding.bar.toPx() }
+    return remember(covered) { NodePlace(Rect.Zero) { at -> at.boundsInRoot().let { it.copy(top = it.top + covered) } } }
 }
 
 internal fun Modifier.landsBelowBar(padding: PaddingValues): Modifier = this then LandsBelowElement(padding.bar)

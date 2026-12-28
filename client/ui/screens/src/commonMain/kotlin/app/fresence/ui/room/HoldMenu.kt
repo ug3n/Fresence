@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.AccountId
 import app.fresence.model.STICKERS_PER_ROOM
+import app.fresence.ui.layer.NodePlace
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.IncognitoChoice
 import app.fresence.ui.status.StatusState
@@ -76,6 +77,8 @@ private sealed interface Reopening {
 
 private const val REVEALED = 0.99f
 
+private data class CardPlace(val bounds: Rect, val origin: Offset)
+
 // The card stays after a close so that it folds its own slot away.
 private data class Holding(
     val card: HeldCard? = null,
@@ -120,11 +123,12 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         private set
     var hovered: HoldItem? by mutableStateOf(null)
         internal set
-    internal var card: LayoutCoordinates? = null
-    internal var cardBounds by mutableStateOf(Rect.Zero)
+    private val cardPlace = NodePlace(CardPlace(Rect.Zero, Offset.Zero)) { CardPlace(it.boundsInRoot(), it.positionInRoot()) }
+    internal val card: LayoutCoordinates? get() = cardPlace.coordinates
+    internal val cardBounds: Rect get() = cardPlace.value.bounds
 
     // Unclipped, unlike the bounds, which stay the same while a card taller than the list scrolls.
-    internal var cardOrigin by mutableStateOf(Offset.Zero)
+    internal val cardOrigin: Offset get() = cardPlace.value.origin
     private var recreated: HeldCard? = null
     private val placedCards = mutableSetOf<HeldCard>()
     internal val targets = mutableMapOf<HoldItem, LayoutCoordinates>()
@@ -187,7 +191,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         placedCards += held
         if (recreated == null && restoring && held.target == HoldTarget.Own) recreated = held
         val shows = holder ?: if (restoring) recreated else held
-        if (shows === held) place(coordinates, held)
+        if (shows === held) cardPlace.placed(coordinates)
     }
 
     internal fun onScreen(friend: AccountId): LayoutCoordinates? = placedCards.filter { (it.target as? HoldTarget.Friend)?.account == friend }
@@ -201,9 +205,9 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     }
 
     private fun hold(held: HeldCard) {
-        if (!open) held.anchored(HoldAnchor.LINE, Rect.Zero)
+        if (!open) held.place(HoldAnchor.LINE).clear()
         session = session.copy(card = held)
-        held.coordinates?.let { place(it, held) }
+        held.coordinates?.let(cardPlace::placed)
     }
 
     internal suspend fun keepHeldInView() {
@@ -237,12 +241,6 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
         session = session.copy(target = held.target, step = waiting.step, open = true)
     }
 
-    private fun place(coordinates: LayoutCoordinates, held: HeldCard) {
-        card = coordinates
-        cardBounds = coordinates.boundsInRoot()
-        cardOrigin = coordinates.positionInRoot()
-    }
-
     internal fun opensOn(target: HoldTarget) = !pointerHover || target is HoldTarget.Own
 
     internal fun writeSticker(friend: HoldTarget.Friend, coordinates: LayoutCoordinates) {
@@ -251,8 +249,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
             onFull()
             return
         }
-        card = coordinates
-        cardBounds = coordinates.boundsInRoot()
+        cardPlace.placed(coordinates)
         onSticker(friend)
     }
 
@@ -295,7 +292,7 @@ class HoldMenu(quickActions: () -> QuickActions = { QuickActions() }) {
     }
 
     internal fun itemUnder(point: Offset): HoldItem? {
-        val at = card?.takeIf { it.isAttached }?.localToRoot(point) ?: return null
+        val at = card?.localToRoot(point) ?: return null
         val onCard = cardBounds.contains(at)
         return targets.entries.firstOrNull { (item, target) ->
             (onCard || item !is HoldHandle) && target.isAttached && at in target.boundsInRoot()
