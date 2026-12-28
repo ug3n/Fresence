@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -84,12 +87,20 @@ import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.runComposeUiTest
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
 import fresence.content.v1.Clip
 import fresence.content.v1.Photo
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString.Companion.toByteString
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -114,6 +125,8 @@ private const val FIRST_PLACE = 44f
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
 private const val OTHER_TILE_TOP = 100
+private const val SIDE = 64
+private const val BLEND_ERROR = 0.06f
 
 private fun tallFrame() = ImageBitmap(90, 160)
 
@@ -300,7 +313,7 @@ class CardMediaPanelTest {
 
     @Test
     fun theClipPictureFollowsTheFrameWhileAPhotoFlipsToIt() = runComposeUiTest {
-        open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill(), thumbs = listOf("tall", "clip"))
+        open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill())
         fun picture() = onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size
         mainClock.autoAdvance = false
 
@@ -378,7 +391,6 @@ class CardMediaPanelTest {
         share: (SeriesItem) -> Unit = {},
         decoder: ClipDecoder? = null,
         stills: ClipStills = ClipStills(),
-        thumbs: List<String> = listOf(posts.first().id),
     ) {
         setContent {
             val series = remember(gone) { TileSeries(posts.filter { it.id != gone }, emptySet(), onShare = share, ownActions = own, place = place) }
@@ -397,7 +409,7 @@ class CardMediaPanelTest {
                         val list = rememberScrollableState { it.also { by -> listScrolled += by } }
                         Box(Modifier.fillMaxSize().scrollable(list, Orientation.Vertical)) {
                             Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).width(WIDTH.dp).holdsCardMedia(place)) {
-                                Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { thumbs.forEach { viewing?.ThumbPicture(it) } }
+                                Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.run { ThumbPicture(current.id) } }
                                 if (panelComposed) CardMediaPanel(place)
                             }
                             Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
@@ -805,5 +817,60 @@ class CardMediaPanelTest {
         waitForIdle()
         onNodeWithTag(VIEWER_METER).assertDoesNotExist()
         onNodeWithTag(CLIP_GLYPH_TAG).assertDoesNotExist()
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun noFrameOfAFlipToOrFromAClipIsBlank() = runComposeUiTest {
+        SingletonImageLoader.setUnsafe(
+            ImageLoader.Builder(PlatformContext.INSTANCE)
+                .fetcherCoroutineContext(Dispatchers.Unconfined)
+                .decoderCoroutineContext(Dispatchers.Unconfined)
+                .build(),
+        )
+        try {
+            val stills = ClipStills()
+            fun clip(id: String, color: Color): SeriesItem {
+                stills.frames.put("$id:$id.mp4", Int.MAX_VALUE, filled(color))
+                return SeriesItem.Reel(ClipPost(id, Clip(posted_at = java.time.Instant.EPOCH)), "$id.mp4")
+            }
+            val photo = File.createTempFile("red", ".png").apply { deleteOnExit() }
+            photo.writeBytes(Image.makeFromBitmap(filled(Color.Red).asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            open(
+                SeriesItem.Shot("red", Photo(width = SIDE, height = SIDE), photo.path),
+                clip("green", Color.Green),
+                clip("blue", Color.Blue),
+                decoder = TallStill(),
+                stills = stills,
+            )
+            // Every picture is a pure primary, so any mix of them sums to one channel; the ground and black do not.
+            fun sample(): List<Color> = onNodeWithTag(CARD_MEDIA_PHOTO).captureToImage().toPixelMap().let { map ->
+                listOf(0.3f to 0.3f, 0.5f to 0.5f, 0.7f to 0.7f).map { (x, y) -> map[(map.width * x).toInt(), (map.height * y).toInt()] }
+            }
+            fun assertShows(color: Color) = assertTrue(sample().all { oklabDistance(it, color) < 1f }, "not $color: ${sample()}")
+            assertShows(Color.Red)
+
+            for ((page, color) in listOf(1 to Color.Green, 2 to Color.Blue, 0 to Color.Red)) {
+                mainClock.autoAdvance = false
+                checkNotNull(place.viewer).flipTo(page)
+                var mixed = 0
+                repeat(SLIDE_FRAMES) { frame ->
+                    mainClock.advanceTimeBy(FRAME)
+                    val seen = sample()
+                    assertTrue(seen.all { abs((it.red + it.green + it.blue) * it.alpha - 1f) < BLEND_ERROR }, "blank at frame $frame to $page: $seen")
+                    if (seen.any { maxOf(it.red, it.green, it.blue) < 1f - BLEND_ERROR }) mixed++
+                }
+                mainClock.autoAdvance = true
+                waitForIdle()
+                assertTrue(mixed > 0, "no frame of the fade to $page was seen")
+                assertShows(color)
+            }
+        } finally {
+            SingletonImageLoader.reset()
+        }
+    }
+
+    private fun filled(color: Color) = ImageBitmap(SIDE, SIDE).also {
+        Canvas(it).drawRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), Paint().apply { this.color = color })
     }
 }
