@@ -73,7 +73,8 @@ ensure_containers() {
 }
 
 s3_bucket() {
-  (cd "$ROOT" && go build -o unsynced/dev/test-s3 ./server/testenv/test-s3)
+  # The desktop tests point XDG_CACHE_HOME at an empty directory of their own, where go would compile the SDK anew.
+  (cd "$ROOT" && env -u XDG_CACHE_HOME go build -o unsynced/dev/test-s3 ./server/testenv/test-s3)
   FRESENCE_S3_ENDPOINT="http://127.0.0.1:$(s3_port)" \
     FRESENCE_S3_ACCESS_KEY="$GARAGE_ACCESS_KEY" FRESENCE_S3_SECRET_KEY="$GARAGE_SECRET_KEY" \
     "$ROOT/unsynced/dev/test-s3" "$@"
