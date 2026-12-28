@@ -74,6 +74,8 @@ private val quota = ClientError.Limit("room_log_quota", null)
 
 private const val SERVER_FULL = "room_log_server_quota"
 
+private val held = PendingState.Held(ClientError.Limit(SERVER_FULL, null))
+
 private val pace = TestPace()
 
 private class RefusedSends(
@@ -385,8 +387,7 @@ class RefusedWriteScenarioTest {
             val other = StickerId(ann.stick(work, bobId, note("other room")).id)
             bob.awaitModel(30.seconds) { other in it.stickersOn(work, bobId) }
             val rowOfKept = { it: PendingWrite -> (it.target as? PendingTarget.Sticker)?.id == kept }
-            val row = ann.awaitModel { it.pending.any(rowOfKept) }.pending.single(rowOfKept)
-            assertEquals(PendingState.Waiting, row.state)
+            ann.awaitModel { m -> m.pending.singleOrNull(rowOfKept)?.state == held }
             assertEquals(1, refusal.refused.get(), "a full server is not asked again before the wait is over")
             kept
         }
@@ -395,6 +396,34 @@ class RefusedWriteScenarioTest {
         pace.advance(2.hours)
         bob.awaitModel(30.seconds) { waiting in it.stickersOn(home, bobId) }
         ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+    }
+
+    @Test
+    fun aStickerRemovalAndAnAccountEditOnAFullServerSayItIsFullAndRetrySendsThemAtOnce() = scenario {
+        val refusal = RefusedSends(SERVER_FULL)
+        val ann = harness.device("Ann", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val home = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(home, maxUses = 1, ttl = 1.days))
+        val bobId = bob.account()
+        ann.awaitModel(30.seconds) { m -> m.rooms.single { it.id == home }.members.size == 2 }
+        val sticker = StickerId(ann.stick(home, bobId, note("torn")).id)
+        bob.awaitModel(30.seconds) { sticker in it.stickersOn(home, bobId) }
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        refusal.on.set(true)
+        pace.held {
+            ann.tear(home, bobId, sticker)
+            ann.rename("Anna")
+            val kinds = setOf(PendingKind.StickerRemoval, PendingKind.Account)
+            val rows = ann.awaitModel { m -> m.pending.filter { it.state == held }.map { it.kind }.toSet() == kinds }
+                .pending.filter { it.kind in kinds }
+
+            refusal.on.set(false)
+            rows.forEach { ann.retryPending(it) }
+            bob.awaitModel(30.seconds) { sticker !in it.stickersOn(home, bobId) }
+            ann.awaitModel(30.seconds) { m -> m.me?.content?.main_card?.name == "Anna" && m.pending.none { it.kind in kinds } }
+        }
     }
 
     @Test

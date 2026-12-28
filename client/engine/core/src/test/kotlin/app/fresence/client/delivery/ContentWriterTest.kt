@@ -94,6 +94,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -109,6 +110,8 @@ private fun epochMoved(): GrpcException = aborted(REASON_EPOCH_MOVED)
 private fun aborted(reason: String): GrpcException = refusedWith(GrpcStatus.ABORTED, reason)
 
 private fun roomFull(): GrpcException = refusedWith(GrpcStatus.RESOURCE_EXHAUSTED, "room_log_quota")
+
+private fun serverFull(): GrpcException = refusedWith(GrpcStatus.RESOURCE_EXHAUSTED, "room_log_server_quota")
 
 internal fun refusedWith(status: GrpcStatus, reason: String): GrpcException {
     val info = AnyMessage.pack(ErrorInfo(reason = reason, domain = "fresence"))
@@ -624,6 +627,104 @@ class ContentWriterTest {
         runCurrent()
 
         assertEquals(listOf(removalOf("a")), rig.departed)
+    }
+
+    @Test
+    fun aRemovalOnAFullServerSaysSoThroughEveryRetryUntilTheServerTakesIt() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        val shown = mutableListOf<Map<ByteString, ClientError>>()
+        backgroundScope.launch { writer.fullGroups.collect { shown += it } }
+        rig.sendFailure[0] = serverFull()
+        writer.write(groupId, removalOf("a"))
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(5.minutes)
+
+        val full = mapOf(groupId.toByteString() to ClientError.Limit("room_log_server_quota", null))
+        assertTrue(rig.requests.size > 1, "the removal was tried again by itself")
+        assertEquals(listOf(emptyMap(), full), shown)
+
+        rig.sendFailure[0] = null
+        advanceTimeBy(1.hours)
+
+        assertEquals(listOf(emptyMap(), full, emptyMap()), shown)
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
+    }
+
+    @Test
+    fun aRemovalOnAFullServerSentAgainByThePersonLeavesAtOnceAndOtherGroupsStillWait() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.crypto.createGroup(other.toByteArray())
+        val writer = rig.writer()
+        rig.sendFailure[0] = serverFull()
+        writer.write(groupId, removalOf("a"))
+        writer.write(other.toByteArray(), removalOf("b"))
+        backgroundScope.launch { writer.run() }
+        runCurrent()
+        rig.sendFailure[0] = null
+        rig.requests.clear()
+
+        writer.sendAgain { it.group == groupId.toByteString() }
+        runCurrent()
+
+        assertEquals(listOf(groupId.toByteString()), rig.requests.map { it.group_id })
+        assertEquals(setOf(other), writer.fullGroups.value.keys)
+    }
+
+    @Test
+    fun aStickerAfterACancelledOneOnAFullServerIsNotCalledRefusedBeforeItIsTried() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.sendFailure[0] = serverFull()
+        writer.write(groupId, removalOf("a"))
+        val loop = backgroundScope.launch { writer.run() }
+        runCurrent()
+        assertEquals(setOf(groupId.toByteString()), writer.fullGroups.value.keys)
+        writer.discard { true }
+        rig.outbox.edit { it.copy(writes = emptyList()) }
+        loop.cancel()
+
+        rig.sendFailure[0] = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+        writer.write(groupId, removalOf("b"))
+        runCurrent()
+
+        assertEquals(1, rig.rows().size)
+        assertEquals(emptyMap(), writer.fullGroups.value)
+    }
+
+    @Test
+    fun aStickerAfterADeletedPhotoOnAFullServerIsNotCalledRefusedBeforeItIsTried() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.wantPost(post, groupId.toByteString())
+        rig.sendFailure[0] = serverFull()
+        assertFailsWith<ClientError.Limit> { writer.writeOrThrow(groupId, sectionOfPost) }
+        runCurrent()
+        assertEquals(0, rig.rows().size)
+        assertEquals(setOf(groupId.toByteString()), writer.fullGroups.value.keys)
+
+        rig.sendFailure[0] = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+        writer.write(groupId, removalOf("b"))
+        runCurrent()
+
+        assertEquals(1, rig.rows().size)
+        assertEquals(emptyMap(), writer.fullGroups.value)
+    }
+
+    @Test
+    fun aSecondRemovalOnAFullServerWaitsWithTheFirst() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.sendFailure[0] = serverFull()
+        writer.write(groupId, removalOf("a"))
+        backgroundScope.launch { writer.run() }
+        runCurrent()
+        rig.sendFailure[0] = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+
+        writer.write(groupId, removalOf("b"))
+        runCurrent()
+
+        assertEquals(setOf(groupId.toByteString()), writer.fullGroups.value.keys)
     }
 
     @Test

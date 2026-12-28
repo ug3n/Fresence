@@ -25,6 +25,7 @@ import fresence.local.v1.ContentWrite
 import fresence.local.v1.MediaOp
 import fresence.local.v1.Outbox
 import fresence.local.v1.WantedMedia
+import okio.ByteString
 import kotlin.time.Instant
 
 internal fun connectionOf(network: Network?, session: SessionState, streamUp: Boolean): Connection = when {
@@ -33,6 +34,14 @@ internal fun connectionOf(network: Network?, session: SessionState, streamUp: Bo
     session == SessionState.Starting || session == SessionState.Refused -> Connection.Connecting
     session is SessionState.Offline -> Connection.ServerDown(session.since)
     else -> Connection.Connected
+}
+
+internal class WriteHolds(private val halted: ClientError? = null, private val fullGroups: Map<ByteString, ClientError> = emptyMap()) {
+    fun stateOf(writes: List<ContentWrite>): PendingState {
+        val failure = writes.firstNotNullOfOrNull { it.refused }?.let(::errorOf) ?: halted
+        if (failure != null) return PendingState.Failed(failure)
+        return writes.firstNotNullOfOrNull { fullGroups[it.group] }?.let(::pendingStateOf) ?: PendingState.Waiting
+    }
 }
 
 // The one list of writes the server does not have yet: uploads and media operations from the outbox,
@@ -44,7 +53,7 @@ internal fun pendingOf(
     joins: List<PendingWrite>,
     posts: List<PendingWrite>,
     sendingOp: MediaOp? = null,
-    halted: ClientError? = null,
+    holds: WriteHolds = WriteHolds(),
 ): List<PendingWrite> {
     val rows = mutableListOf<PendingWrite>()
     rows += uploads.map { upload ->
@@ -62,11 +71,11 @@ internal fun pendingOf(
     val written = box.writes.map { it to Content.ADAPTER.decode(it.content) }.filterNot { (_, content) -> content.isRepeat() }
     val account = written.filter { (_, content) -> content.isAccountData() }
     if (account.isNotEmpty()) {
-        val refused = account.firstNotNullOfOrNull { (write, _) -> write.refused }
-        rows += PendingWrite(PendingKind.Account, PendingTarget.Account, refused?.let { PendingState.Failed(errorOf(it)) } ?: PendingState.Waiting)
+        val state = holds.stateOf(account.map { (write, _) -> write })
+        rows += PendingWrite(PendingKind.Account, PendingTarget.Account, state)
     }
     val flying = queued.map { it.kind to it.target }.toSet()
-    rows += written.mapNotNull { (write, content) -> stickerRowOf(write, content, halted) }.filter { it.kind to it.target !in flying }.distinct()
+    rows += written.mapNotNull { (write, content) -> stickerRowOf(write, content, holds) }.filter { it.kind to it.target !in flying }.distinct()
     return rows + posts + queued + joins
 }
 
@@ -106,11 +115,9 @@ private fun stickerTargetOf(content: Content, room: RoomId): PendingTarget.Stick
     }
 }
 
-private fun stickerRowOf(write: ContentWrite, content: Content, halted: ClientError?): PendingWrite? {
+private fun stickerRowOf(write: ContentWrite, content: Content, holds: WriteHolds): PendingWrite? {
     val target = stickerTargetOf(content, RoomId(write.group)) ?: return null
-    val kind = stickerKindOf(content)
-    val error = write.refused?.let(::errorOf) ?: halted
-    return PendingWrite(kind, target, error?.let { PendingState.Failed(it) } ?: PendingState.Waiting)
+    return PendingWrite(stickerKindOf(content), target, holds.stateOf(listOf(write)))
 }
 
 // The outbox says which rooms a post is for. A room has it when the log's section of this device does, or a queued one the

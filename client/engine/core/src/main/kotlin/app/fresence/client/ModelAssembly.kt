@@ -71,6 +71,7 @@ internal class ModelAssembly(
     private val ownSections: () -> Map<RoomId, SectionContent>,
     private val postedSections: StateFlow<Set<RoomId>>,
     private val firstTries: StateFlow<Set<String>>,
+    private val fullGroups: StateFlow<Map<ByteString, ClientError>>,
     private val network: StateFlow<Network?>,
     private val pushed: StateFlow<Map<String, PushedValue>>,
     private val accountLeaving: StateFlow<AccountLeaving?>,
@@ -84,6 +85,7 @@ internal class ModelAssembly(
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
         outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, postedSections, firstTries,
+        fullGroups,
     )
 
     val model: StateFlow<AppModel> = env.derived(*sources.toTypedArray(), compute = ::assemble)
@@ -175,7 +177,7 @@ internal class ModelAssembly(
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
         }.keys
         val posts = unconfirmedPostsOf(box, ownSections, members, serverNow(), read(postedSections), read(firstTries), halted.value)
-        return pendingOf(box, media.value.uploads, queued, rememberedJoins.value, posts, sendingOp.value, halted.value)
+        return pendingOf(box, media.value.uploads, queued, rememberedJoins.value, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
     }
 
     private fun sessionOf(link: StreamLink): SessionState = when (link) {

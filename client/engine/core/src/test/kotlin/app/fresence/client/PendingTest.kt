@@ -8,10 +8,14 @@ import app.fresence.model.ClientError
 import app.fresence.model.Connection
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
+import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import fresence.content.v1.AccountContent
+import fresence.content.v1.AccountEntry
 import fresence.content.v1.Content
 import fresence.content.v1.Element
+import fresence.content.v1.Hidden
 import fresence.content.v1.Note
 import fresence.content.v1.Photo
 import fresence.content.v1.SectionContent
@@ -21,6 +25,7 @@ import fresence.local.v1.ContentWrite
 import fresence.local.v1.Outbox
 import fresence.local.v1.RoomRefusal
 import fresence.local.v1.WantedMedia
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,8 +42,10 @@ class PendingTest {
 
     private val now = Instant.fromEpochSeconds(1_000)
 
-    private fun stickerStates(halted: ClientError?) =
-        pendingOf(box, emptyList(), emptyList(), emptyList(), emptyList(), halted = halted).filter { it.kind == PendingKind.Sticker }.map { it.state }
+    private fun stickerStates(halted: ClientError?): List<PendingState> {
+        val rows = pendingOf(box, emptyList(), emptyList(), emptyList(), emptyList(), holds = WriteHolds(halted))
+        return rows.filter { it.kind == PendingKind.Sticker }.map { it.state }
+    }
 
     @Test
     fun aServerThatAnswersIsNotCalledNoInternetWhateverTheSystemSays() {
@@ -66,6 +73,50 @@ class PendingTest {
     fun aStickerWriteThatCannotBeSentUntilTheBuildIsUpgradedIsFailed() {
         val halted = ClientError.UpgradeRequired("9.9")
         assertEquals(listOf<PendingState>(PendingState.Failed(halted)), stickerStates(halted))
+    }
+
+    private val serverFull = ClientError.Limit("room_log_server_quota", null)
+    private val sticker = Content(note = Note(sticker = Sticker(id = "sticker".encodeUtf8())))
+    private val accountEdit = Content(account = AccountEntry(name = "main_card", content = AccountContent()))
+
+    private fun rowOnAFullServer(content: Content, refused: ClientError? = null, halted: ClientError? = null, full: ByteString = room): PendingWrite {
+        val queued = Outbox(writes = listOf(ContentWrite(room, content.encodeByteString(), refused = refused?.let(::refusalOf))))
+        return pendingOf(queued, emptyList(), emptyList(), emptyList(), emptyList(), holds = WriteHolds(halted, mapOf(full to serverFull))).single()
+    }
+
+    @Test
+    fun aStickerOnAFullServerSaysTheServerIsFull() {
+        val row = rowOnAFullServer(sticker)
+        assertEquals(PendingKind.Sticker to PendingState.Held(serverFull), row.kind to row.state)
+    }
+
+    @Test
+    fun aStickerRemovalOnAFullServerSaysTheServerIsFull() {
+        for (removal in listOf(Content(tombstone = Tombstone(removed = sticker)), Content(hidden = Hidden()))) {
+            val row = rowOnAFullServer(removal)
+            assertEquals(PendingKind.StickerRemoval to PendingState.Held(serverFull), row.kind to row.state)
+        }
+    }
+
+    @Test
+    fun anAccountEditOnAFullServerSaysTheServerIsFull() {
+        val row = rowOnAFullServer(accountEdit)
+        assertEquals(PendingKind.Account to PendingState.Held(serverFull), row.kind to row.state)
+    }
+
+    @Test
+    fun aWriteThatWaitsInAnotherRoomDoesNotSayTheServerIsFull() {
+        assertEquals(PendingState.Waiting, rowOnAFullServer(sticker, full = "other".encodeUtf8()).state)
+    }
+
+    @Test
+    fun aRefusalForGoodThenAnOldBuildAreShownOverAFullServer() {
+        val forGood = ClientError.Limit("message_too_large", null)
+        val oldBuild = ClientError.UpgradeRequired("9.9")
+        for (content in listOf(sticker, Content(tombstone = Tombstone(removed = sticker)), accountEdit)) {
+            assertEquals(PendingState.Failed(forGood), rowOnAFullServer(content, refused = forGood, halted = oldBuild).state)
+            assertEquals(PendingState.Failed(oldBuild), rowOnAFullServer(content, halted = oldBuild).state)
+        }
     }
 
     @Test

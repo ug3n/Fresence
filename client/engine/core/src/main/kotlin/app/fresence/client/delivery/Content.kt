@@ -68,10 +68,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -651,6 +653,8 @@ internal class ContentWriter(
         outbox.state.value.writes.filter { sectionOf(it) != null && progressOf(it).posted }.mapTo(mutableSetOf()) { RoomId(it.group) }
     }
 
+    val fullGroups: StateFlow<Map<ByteString, ClientError>> = serverFullFor.errors.stateIn(env.scope, SharingStarted.Eagerly, emptyMap())
+
     suspend fun run() {
         catchNonCancel({ e -> env.log.warn("content_attempts_unswept", cause = e) }) { dropOrphanAttempts() }
         coroutineScope {
@@ -721,7 +725,12 @@ internal class ContentWriter(
     fun wake() = resend.wake()
 
     suspend fun sendAgain(chosen: (ContentWrite) -> Boolean) {
-        outbox.edit { box -> box.copy(writes = box.writes.map { if (it.refused != null && chosen(it)) it.copy(refused = null) else it }) }
+        var groups = emptySet<ByteString>()
+        outbox.edit { box ->
+            groups = box.writes.filter(chosen).mapTo(mutableSetOf()) { it.group }
+            box.copy(writes = box.writes.map { if (it.refused != null && chosen(it)) it.copy(refused = null) else it })
+        }
+        groups.forEach(serverFullFor::accepted)
         resend.retryNow()
     }
 
@@ -985,6 +994,8 @@ internal class ContentWriter(
         membership.withLock {
             if (fresh.any { left(it.group) }) return null
             outbox.edit { box ->
+                val waiting = box.writes.filter { it.refused == null }.mapTo(mutableSetOf()) { it.group }
+                fresh.filter { it.group !in waiting }.forEach { serverFullFor.accepted(it.group) }
                 fresh.fold(box) { held, row ->
                     val key = rowKey(Content.ADAPTER.decode(row.content))
                     if (yields && held.writes.any { it.refused == null && replaces(it, row.group, key) }) return@fold held
