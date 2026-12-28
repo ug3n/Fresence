@@ -76,6 +76,13 @@ class TileMounts(private val share: Duration = TileShareOfFrame, internal val ti
         }
     }
 
+    /** Hands out every waiting tile at once; true when there were any. */
+    fun fill(): Boolean {
+        val waiting = grids.toList()
+        waiting.forEach(GridMount::takeAll)
+        return waiting.isNotEmpty()
+    }
+
     internal fun nextFrame() {
         learnCost()
         val card = cards.removeFirstOrNull()
@@ -147,6 +154,8 @@ internal class GridMount(val page: TileMountPage) {
         if (waiting.isEmpty()) finish()
         return next.size
     }
+
+    fun takeAll() = finish()
 
     private fun finish() {
         taken = null

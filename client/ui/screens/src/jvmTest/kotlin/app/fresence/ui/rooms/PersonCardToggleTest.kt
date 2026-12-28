@@ -217,8 +217,9 @@ private val CARD_INSET = 12.dp
 private const val TOGGLE_FRAME_MS = 16L
 private const val MAX_WIDTH_STEP = 0.25f
 private const val FADED_BEFORE_THE_CUT = 0.75f
-private const val PRESS_FRAMES = 8
-private const val WARMED_BY_FRAME = 4
+private const val PRESS_FRAMES = 20
+private const val QUICK_PRESS_FRAMES = 4
+private const val WARMED_BY_FRAME = 16
 private const val MOVE_RECOMPOSITIONS = 2
 private const val OPEN_FRAMES = 30
 private const val PILL_OPEN_FRAMES = 45
@@ -1044,6 +1045,33 @@ class PersonCardToggleTest {
         }
         assertTrue(present.all { it == 1 }, "the detail text left the composition between the press and the end of the open: $present")
         assertEquals(emptyList(), runs.framesComposing("CardGrid", afterFrame = PRESS_FRAMES + 1), "the detail grid composed again after the release")
+    }
+
+    @Test
+    fun aFingerRestingOnACardNeverBuildsItsWholeDetailInOneFrame() = runBare {
+        cards(this)
+        mainClock.autoAdvance = false
+        val runs = composedFrames(PRESS_FRAMES, TOGGLE_FRAME_MS) { frame ->
+            if (frame == 0) onNodeWithText(NAME).performTouchInput { down(center) }
+        }
+        val tiles = runs.framesComposing("GridTile").map { runs.count("GridTile", it) }
+        assertTrue(tiles.size > 1, "all tiles of the detail were composed in one frame of the press: $tiles")
+    }
+
+    @Test
+    fun aCardLetGoBeforeItsDetailIsBuiltOpensWithEveryTileInPlace() = runBare {
+        cards(this)
+        mainClock.autoAdvance = false
+        fun height() = onNodeWithText(NAME).fetchSemanticsNode().size.height
+        val rest = height()
+        val shown = mutableListOf<Pair<Int, Int>>()
+        composedFrames(QUICK_PRESS_FRAMES + OPEN_FRAMES, TOGGLE_FRAME_MS) { frame ->
+            if (frame == 0) onNodeWithText(NAME).performTouchInput { down(center) }
+            if (frame == QUICK_PRESS_FRAMES) onNodeWithText(NAME).performTouchInput { up() }
+            shown += height() - rest to onAllNodesWithText(DETAIL_TEXT, useUnmergedTree = true).fetchSemanticsNodes().size
+        }
+        assertTrue(shown.any { it.first > 0 }, "the card did not open: $shown")
+        assertTrue(shown.filter { it.first > 0 }.all { it.second == 1 }, "the card grew before its detail was built: $shown")
     }
 
     @Test

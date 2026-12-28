@@ -50,6 +50,7 @@ private const val HOME_IDLE = 12
 private const val HOME_OBSERVERS = 51
 private const val SWITCH_WITH_TILES_WHEEL = 943
 private const val SWITCH_WITH_TILES_OPEN = 794
+private const val FRAMES_TO_BUILD_THE_TOUCHED_DETAIL = 20
 private const val FINGER_WITH_TILES_SCROLL = 4
 private const val FINGER_WITH_TILES_PULL = 13
 private const val ROOM_PAGE_OPEN = 1220
@@ -160,7 +161,7 @@ class RecompositionBudgetTest : MainClockTest() {
         }
         val page = onNodeWithTag("room_page")
         page.performTouchInput { down(center) }
-        mainClock.advanceTimeBy(FRAME_MS * 3)
+        mainClock.advanceTimeBy(FRAME_MS * FRAMES_TO_BUILD_THE_TOUCHED_DETAIL)
         measure(label, budget, FRAME_MS) {
             repeat(MOVES) {
                 page.performTouchInput { moveBy(Offset(0f, dy)) }

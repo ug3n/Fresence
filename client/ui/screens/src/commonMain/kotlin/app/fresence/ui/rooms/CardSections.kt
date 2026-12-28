@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.offset
 import app.fresence.card.geometry.TileGap
 import app.fresence.card.grid.LocalTileMountPage
+import app.fresence.card.grid.TileMountPage
+import app.fresence.card.grid.TileMounts
 import app.fresence.card.tile.LocalTilesClosing
+import app.fresence.uikit.awaitDrawn
 import app.fresence.uikit.awaitUntil
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
@@ -51,9 +54,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val LaidOutWait = 1.seconds
+private val TouchShareOfFrame = 5.milliseconds
 private const val WARM_AFTER_STILL_MS = 40L
 
 @Composable
@@ -119,8 +124,10 @@ internal class Section(val fraction: SettleValue) {
 internal fun WarmSection(open: Boolean, state: Section, warm: Boolean, content: @Composable () -> Unit) {
     var composing by remember { mutableStateOf(false) }
     var measured by remember { mutableStateOf(false) }
+    val ahead = remember { TileMounts(TouchShareOfFrame) }
     DisposableEffect(Unit) { onDispose { measured = false } }
     LaunchedEffect(open) {
+        if (open && !state.shown && ahead.fill()) awaitDrawn()
         if (open && !state.shown && !measured) {
             // The frame that composes and measures the content runs long; a transition started in it would skip that time
             composing = true
@@ -130,6 +137,7 @@ internal fun WarmSection(open: Boolean, state: Section, warm: Boolean, content: 
         state.settle(open)
     }
     if (!warm && !open && !composing && !state.shown) return
+    LaunchedEffect(ahead) { ahead.run() }
     Box(
         Modifier
             .clipVertically(TileGap / 2)
@@ -145,9 +153,11 @@ internal fun WarmSection(open: Boolean, state: Section, warm: Boolean, content: 
             },
     ) {
         val closing = remember(state) { { state.moving && !state.opening } }
-        val page = LocalTileMountPage.current
+        val room = LocalTileMountPage.current
         val mountsWithTheRoom = remember { state.shown }
-        CompositionLocalProvider(LocalTilesClosing provides closing, LocalTileMountPage provides page.takeIf { mountsWithTheRoom }, content = content)
+        val touchedOnly = remember { TileMountPage(ahead, { true }) { true }.takeIf { !open } }
+        val page = if (mountsWithTheRoom) room else touchedOnly
+        CompositionLocalProvider(LocalTilesClosing provides closing, LocalTileMountPage provides page, content = content)
     }
 }
 
