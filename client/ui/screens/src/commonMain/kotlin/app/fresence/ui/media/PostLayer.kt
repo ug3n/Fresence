@@ -122,10 +122,9 @@ fun BoxScope.PostLayer(
     val posted = post.uiState.collectAsStateWithLifecycle()
     val ui by remember(post) { derivedStateOf(SamePending) { posted.value.let { if (it.pending == null) it.copy(chosen = emptySet()) else it } } }
     val phase = ui.flow.post
-    val viewing = rememberPostViewing(post, ui, share, ownerEntry)
+    val viewing = rememberPostViewing(post, ui, share, ownerEntry, MenuScale.of(desktop).thumb)
     LaunchedEffect(ui.deleteAfterViewer != null, viewing) { if (ui.deleteAfterViewer != null) viewing?.close() }
-    val ownAnswer = remember { Answer<ClipAnswer> { it.hold } }
-    val fabAnswer = clips?.control?.answer ?: ownAnswer
+    val fabAnswer = clips?.control?.answer ?: remember { Answer<ClipAnswer> { it.hold } }
 
     fun pickMedia(picker: MediaPicker?) = runner.run("pick_media", { post.pickMedia(picker, maker) })
 
@@ -196,6 +195,7 @@ fun BoxScope.PostLayer(
             post,
             outbox,
             viewing = viewing,
+            desktop = desktop,
             onSource = { source ->
                 val picker = platform.mediaPicker.takeIf { source != PhotoSource.CAMERA && maker != null }
                 if (picker != null) pickMedia(picker) else post.pick(source)
@@ -241,7 +241,7 @@ internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
 }
 
 @Composable
-private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?): MediaViewing? {
+private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAction?, owner: PostRingEntry?, thumb: Dp): MediaViewing? {
     val id = ui.viewing ?: return null
     DisposableEffect(post, id) { onDispose { post.viewerGone(id) } }
     val members = ui.posts.filter { it.media in ui.viewingSeries }
@@ -252,7 +252,7 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
     if (openedUnresolved || items.isEmpty()) return null
     val actions = post.ownActions(members)
     val series = TileSeries(items, seen = items.mapTo(HashSet()) { it.id }, own = true, onShare = share, ownActions = actions, owner = owner)
-    return rememberMediaViewing(series, opened, DpSize(PostThumbSide, PostThumbSide), post::closeViewer)
+    return rememberMediaViewing(series, opened, DpSize(thumb, thumb), post::closeViewer)
 }
 
 // A clip recorded in the room has no pending media here: its own screen plays the outcome.

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -83,7 +82,6 @@ private val MediaMenuMargin = 12.dp
 internal val MediaMenuElevation = 6.dp
 private const val SCRIM_ALPHA = 0.6f
 internal val MediaMenuShape = RoundedCornerShape(28.dp)
-private val MediaMenuMaxWidth = 420.dp
 private val SourceTileShape = RoundedCornerShape(20.dp)
 
 private fun Modifier.keepsTaps(): Modifier = pointerInput(Unit) {
@@ -122,14 +120,13 @@ fun BoxScope.MediaMenuShell(open: Boolean, fabTop: () -> Dp, onDismiss: () -> Un
         Box(Modifier.fillMaxSize()) {
             NoticeAnchor(
                 Modifier.align(Alignment.BottomCenter).padding(start = MediaMenuMargin, end = MediaMenuMargin, bottom = fabTop() + MediaMenuGap)
-                    .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)).padding(top = MediaMenuGap)
-                    .widthIn(max = MediaMenuMaxWidth).fillMaxWidth(),
+                    .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)).padding(top = MediaMenuGap),
             ) {
                 Surface(
                     shape = MediaMenuShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shadowElevation = MediaMenuElevation,
-                    modifier = Modifier.testTag(MEDIA_MENU_TAG).fillMaxWidth().keepsTaps().graphicsLayer {
+                    modifier = Modifier.testTag(MEDIA_MENU_TAG).keepsTaps().graphicsLayer {
                         val p = shown()
                         this.alpha = ((p - GrowFadeStart) / GrowFadeSpan).coerceIn(0f, 1f)
                         scaleX = lerp(GrowFromX, 1f, p)
@@ -147,7 +144,7 @@ fun BoxScope.MediaMenuShell(open: Boolean, fabTop: () -> Dp, onDismiss: () -> Un
 
 @Composable
 @Suppress("ktlint:compose:lambda-param-event-trailing", "ktlint:compose:modifier-without-default-check")
-internal fun SourceTile(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun SourceTile(icon: String, label: String, modifier: Modifier, large: Boolean, onClick: () -> Unit) {
     PressSurface(
         onClick = onClick,
         shape = SourceTileShape,
@@ -160,8 +157,8 @@ internal fun SourceTile(icon: String, label: String, modifier: Modifier, onClick
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            Symbol(icon, size = 28.dp)
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            Symbol(icon, size = if (large) 36.dp else 28.dp)
+            Text(label, style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
         }
     }
 }

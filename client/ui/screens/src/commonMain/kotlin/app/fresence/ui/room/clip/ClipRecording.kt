@@ -39,11 +39,11 @@ import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.fallbackColorScheme
 
-val ClipFabSize = 44.dp
+val ClipFabSize = 56.dp
 internal val FabMargin = 16.dp
 internal val PictureInset = 8.dp
 internal val ClipFabTouch = 56.dp
-internal val ClipFabGlyph = 20.dp
+internal val ClipFabGlyph = 24.dp
 internal val ClipRecordGlyph = 24.dp
 internal val ClipSwipeThreshold = 72.dp
 internal val ClipHintReach = 120.dp
