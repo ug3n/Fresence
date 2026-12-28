@@ -2,10 +2,10 @@ package app.fresence.widget
 
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
-import app.fresence.ui.platform.HomeTileView
-import app.fresence.ui.platform.homeTile
+import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.WidgetTargets
 import app.fresence.ui.settings.WidgetsState
+import app.fresence.ui.settings.homeTile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher

@@ -4,9 +4,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.client.RecordingLogger
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.HomeTileView
-import app.fresence.ui.platform.homeTile
+import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileView
+import app.fresence.ui.settings.homeTile
 import fresence.content.v1.Scene
 import kotlin.test.Test
 import kotlin.test.assertEquals

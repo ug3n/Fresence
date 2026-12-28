@@ -43,9 +43,6 @@ import app.fresence.ui.SettingsColumn
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
 import app.fresence.ui.model.Presence
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.HomeTileChoice
-import app.fresence.ui.platform.HomeTileStill
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.platform.HomeWidgets
 import app.fresence.ui.platform.Pinning

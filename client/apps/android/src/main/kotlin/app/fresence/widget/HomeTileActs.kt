@@ -16,9 +16,9 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.knob
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.HomeTileView
-import app.fresence.ui.platform.homeTile
+import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileView
+import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
 import kotlinx.coroutines.flow.StateFlow

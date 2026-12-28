@@ -1,4 +1,4 @@
-package app.fresence.ui.platform
+package app.fresence.ui.settings
 
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.withSceneTiles

@@ -40,13 +40,13 @@ import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
 import app.fresence.ui.groupPosition
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.HomeTileChoice
-import app.fresence.ui.platform.homeTiles
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.room_online
 import app.fresence.ui.resources.settings_demo
 import app.fresence.ui.resources.widgets_no_tiles
+import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileChoice
+import app.fresence.ui.settings.homeTiles
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.Symbol

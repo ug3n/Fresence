@@ -1,4 +1,4 @@
-package app.fresence.ui.platform
+package app.fresence.ui.settings
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement

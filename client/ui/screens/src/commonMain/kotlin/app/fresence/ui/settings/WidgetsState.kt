@@ -5,8 +5,6 @@ import app.fresence.model.Avatar
 import app.fresence.model.ModelSource
 import app.fresence.model.avatarIn
 import app.fresence.ui.model.Names
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.homeTiles
 import app.fresence.ui.viewmodel.UiViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

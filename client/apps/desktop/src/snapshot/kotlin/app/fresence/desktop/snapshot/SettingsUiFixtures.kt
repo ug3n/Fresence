@@ -14,7 +14,6 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.myElements
 import app.fresence.ui.onboarding.sample.regularModel
 import app.fresence.ui.onboarding.sample.sampleModel
-import app.fresence.ui.platform.homeTiles
 import app.fresence.ui.report.FeedbackKind
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.room.Lifetime
@@ -44,6 +43,7 @@ import app.fresence.ui.settings.ViewView
 import app.fresence.ui.settings.WidgetFriend
 import app.fresence.ui.settings.WidgetRoom
 import app.fresence.ui.settings.WidgetTargets
+import app.fresence.ui.settings.homeTiles
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.DeviceKind
 import fresence.local.v1.OwnQuickAction

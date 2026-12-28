@@ -58,13 +58,13 @@ import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.ticks
 import app.fresence.client.runtime.Logger
 import app.fresence.model.AppModel
-import app.fresence.ui.platform.HomeTile
-import app.fresence.ui.platform.HomeTileView
 import app.fresence.ui.platform.HomeWidget
-import app.fresence.ui.platform.homeTile
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.status_incognito
 import app.fresence.ui.resources.status_updating
+import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileView
+import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.now
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs

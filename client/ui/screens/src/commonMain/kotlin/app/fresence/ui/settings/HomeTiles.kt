@@ -1,4 +1,4 @@
-package app.fresence.ui.platform
+package app.fresence.ui.settings
 
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.tile.sceneDrawing
