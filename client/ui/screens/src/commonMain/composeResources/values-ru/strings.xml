@@ -1173,6 +1173,7 @@
         <item quantity="other">Не отправлено: %1$d</item>
     </plurals>
     <string name="posts_row_left">%1$s, осталось %2$s</string>
+    <string name="posts_time_left">Осталось %1$s</string>
     <string name="posts_row_waiting_space">%1$s, ждет места на сервере</string>
     <string name="posts_seen_in">Видно в</string>
     <string name="account_rename">Переименовать</string>

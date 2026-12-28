@@ -83,6 +83,7 @@ import app.fresence.card.tile.POST_RING_AGE
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.RingAvatar
+import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.ShareAction
@@ -106,6 +107,7 @@ import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.OnMedia
 import app.fresence.uikit.time.agoText
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
@@ -137,7 +139,7 @@ internal val PhotoTouchSize = 48.dp
 private val PhotoHoverRadius = 16.dp
 private val PhotoAnswerHeight = 28.dp
 
-internal enum class ButtonGround { PAGE, PHOTO, CARD }
+internal enum class ButtonGround { PAGE, PHOTO, CARD, SCREEN }
 
 // The player reports its position every frame, and a fill animation restarted on every report crawls far behind it.
 internal const val METER_FRAME_STEP = 0.05f
@@ -245,7 +247,7 @@ internal fun ViewerChrome(
             Box(
                 Modifier.align(Alignment.CenterHorizontally).widthIn(max = RoomsMaxWidth).fillMaxWidth().height(RoomsRowHeight)
                     .wrapContentHeight(Alignment.Bottom, unbounded = true),
-            ) { item?.let { rooms(it, null) } }
+            ) { item?.let { rooms(it, RoomsPlace.Lightbox) } }
         }
         Spacer(Modifier.height(BarGap))
         if (own != null && item != null && !ownInline) {
@@ -289,14 +291,19 @@ internal fun ViewerChrome(
 }
 
 @Composable
-internal fun ClipMeterRow(opening: TileOpening, modifier: Modifier = Modifier) {
-    val playback = opening.series ?: return
-    val colors = MaterialTheme.colorScheme
+internal fun Modifier.arrivesOnItsPage(opening: TileOpening, playback: SeriesPlayback): Modifier {
     val arrived = remember(playback) { Animatable(0f) }
     val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
     LaunchedEffect(arrived) { arrived.animateTo(1f, effects) }
+    return fadesOffPage(opening.viewer?.screenPager, opening, playback.id).graphicsLayer { alpha = arrived.value }
+}
+
+@Composable
+internal fun ClipMeterRow(opening: TileOpening, modifier: Modifier = Modifier) {
+    val playback = opening.series ?: return
+    val colors = MaterialTheme.colorScheme
     Row(
-        modifier.fadesOffPage(opening.viewer?.screenPager, opening, playback.id).graphicsLayer { alpha = arrived.value }
+        modifier.arrivesOnItsPage(opening, playback)
             .padding(start = if (playback.hasSound) 12.dp else 24.dp, end = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -408,11 +415,11 @@ internal fun OwnBell(own: OwnPostActions, item: SeriesItem, ground: ButtonGround
     }
 }
 
-private val ButtonGround.ownButtonSize: Dp get() = if (this == ButtonGround.PAGE) OwnButtonSize else PhotoButtonSize
+private val ButtonGround.ownButtonSize: Dp get() = if (this == ButtonGround.PAGE || this == ButtonGround.SCREEN) OwnButtonSize else PhotoButtonSize
 
 private val ButtonGround.glyphSize: Dp
     get() = when (this) {
-        ButtonGround.PAGE -> ButtonGlyphSize
+        ButtonGround.PAGE, ButtonGround.SCREEN -> ButtonGlyphSize
         ButtonGround.PHOTO -> PhotoGlyphSize
         ButtonGround.CARD -> CardGlyphSize
     }
@@ -422,6 +429,7 @@ private fun ButtonGround.glyphSize(symbol: String): Dp = if (this == ButtonGroun
 @Composable
 private fun ButtonGround.ink(): Color = when (this) {
     ButtonGround.PAGE -> Color.White
+    ButtonGround.SCREEN -> OnMedia
     ButtonGround.PHOTO -> PhotoInk
     ButtonGround.CARD -> MaterialTheme.colorScheme.onSurface
 }
@@ -430,7 +438,7 @@ private fun ButtonGround.ink(): Color = when (this) {
 private fun Modifier.restingFill(ground: ButtonGround): Modifier {
     val colors = MaterialTheme.colorScheme
     if (ground == ButtonGround.PAGE) return background(colors.surfaceContainerHigh, CircleShape)
-    if (ground == ButtonGround.CARD) return this
+    if (ground == ButtonGround.CARD || ground == ButtonGround.SCREEN) return this
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
     val alpha = animateFloatAsState(
@@ -470,16 +478,19 @@ private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, 
 @Composable
 internal fun NotDownloadedSlot(missing: Boolean, unavailable: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(missing, enter = EnterTransition.None, exit = fadeOut(Motion.handoffFade)) {
-            NotDownloadedPill(unavailable, Modifier.testTag(NOT_DOWNLOADED_TAG))
-        }
+        LeavesOnArrival(missing) { NotDownloadedPill(unavailable, Modifier.testTag(NOT_DOWNLOADED_TAG)) }
     }
 }
 
 @Composable
-private fun PlayTime(at: Duration, color: Color) {
+internal fun LeavesOnArrival(missing: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(missing, enter = EnterTransition.None, exit = fadeOut(Motion.handoffFade)) { content() }
+}
+
+@Composable
+internal fun PlayTime(at: Duration, color: Color, style: TextStyle = MaterialTheme.typography.labelLarge) {
     val text = at.inWholeSeconds.let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
-    Text(text, color = color, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+    Text(text, color = color, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
 }
 
 @Composable

@@ -34,6 +34,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
@@ -55,6 +56,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
@@ -78,7 +80,6 @@ import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_PANEL
 import app.fresence.card.media.VIEWER_SHARE
-import app.fresence.card.media.viewerThumbTag
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
@@ -1165,19 +1166,23 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun aDragOnTheStripTurnsThePagesAndATapOnAThumbOpensItsPost() = runPhoneUiTest {
+    fun aScreenReaderPicksAPostOnTheSegments() = runPhoneUiTest {
         openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
-        val pager = openPager()
-        val began = pager.currentPage
-        val back = if (began > 6) 1 else -1
-        onNodeWithTag(VIEWER_DOTS).performTouchInput { swipe(center, center + Offset(back * 90f, 0f), durationMillis = 600) }
+        onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
         advance(2.seconds)
-        val dragged = pager.currentPage
-        assertTrue(abs(dragged - began) >= 2, "the drag went from page $began to $dragged")
-        assertEquals(0f, pager.currentPageOffsetFraction, "the viewer rests between pages")
-        onNodeWithTag(viewerThumbTag("p${dragged - back}"), useUnmergedTree = true).performTouchInput { click(center) }
-        advance(2.seconds)
-        assertEquals(dragged - back, pager.currentPage)
+        assertEquals(3, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
+    }
+
+    @Test
+    fun shareLiesAtTheRightEdgeUnderTheThumbAndTheSegmentsAboveTheFriends() = runPhoneUiTest {
+        openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
+        val window = onRoot().fetchSemanticsNode().boundsInRoot
+        val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
+        val header = onNodeWithTag(VIEWER_HEADER).fetchSemanticsNode().boundsInRoot
+        val segments = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
+        assertTrue(share.right > window.right - 8f && share.bottom > window.bottom - 16f, "share is at $share in $window")
+        assertTrue(segments.bottom <= header.top, "the segments at $segments lie on the friends at $header")
     }
 
     @Test
@@ -1424,7 +1429,7 @@ class SeriesPlayerTest {
         val meter = meter()
         val x = (meter.left + meter.width / 4).toInt()
         val brightest = (meter.top.toInt() until meter.bottom.toInt()).map { image[x, it] }.maxBy { it.red + it.green + it.blue }
-        assertTrue(brightest.red > 0.9f && brightest.green > 0.9f && brightest.blue > 0.9f, "the progress bar faded: $brightest")
+        assertTrue(minOf(brightest.red, brightest.green, brightest.blue) >= 0.65f, "the progress bar faded: $brightest")
     }
 
     @Test

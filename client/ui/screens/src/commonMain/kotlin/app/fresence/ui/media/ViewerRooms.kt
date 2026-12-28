@@ -40,9 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalStageReach
+import app.fresence.card.tile.RoomsPlace
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.posts_seen_in
+import app.fresence.ui.resources.posts_time_left
 import app.fresence.ui.room.RoomToggles
 import app.fresence.ui.viewmodel.roomErrorText
 import app.fresence.uikit.BackHandler
@@ -54,6 +56,8 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.OnMedia
+import app.fresence.uikit.theme.OnMediaMuted
 import app.fresence.uikit.time.shortSpanText
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -64,6 +68,7 @@ private val PillHeight = 40.dp
 private val RowHeight = 48.dp
 private val RowInset = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 private val CardRowInset = PaddingValues(vertical = 4.dp)
+private val ScreenRowInset = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
 internal val ROOMS_STAY_AFTER_TOGGLE = 3.seconds
 private val FailureStays = 6.seconds
 
@@ -120,7 +125,7 @@ private fun ClosesAboveViewer(open: Boolean, close: () -> Unit) {
 }
 
 @Composable
-internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -> Unit)? = null) {
+internal fun ViewerRooms(post: PostState, id: String, place: RoomsPlace = RoomsPlace.Lightbox) {
     val ui by post.uiState.collectAsStateWithLifecycle()
     val row = ui.posts.firstOrNull { it.media.bytes.hex() == id }
     val failure = row?.let { ui.failures[it.media] }
@@ -143,29 +148,29 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
         ) { shown ->
             val held = remember(shown.post) { row }
             val drawn = ui.posts.firstOrNull { it.media.bytes.hex() == shown.post } ?: held
-            val inset = if (buttons == null) RowInset else CardRowInset
+            val inset = when (place) {
+                RoomsPlace.Lightbox -> RowInset
+                RoomsPlace.Screen -> ScreenRowInset
+                is RoomsPlace.Card -> CardRowInset
+            }
             Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(inset), contentAlignment = Alignment.Center) {
-                drawn?.let { RoomsFaceContent(shown.face, it, post, ui, stay::open, stay::toggled, buttons) }
+                drawn?.let { RoomsFaceContent(shown.face, it, post, ui, stay::open, stay::toggled, place) }
             }
         }
-        if (reached) NoticeSlot(top = 0.dp, bottom = if (buttons == null) 0.dp else 4.dp, compact = buttons != null)
+        if (reached) NoticeSlot(top = 0.dp, bottom = if (place is RoomsPlace.Card) 4.dp else 0.dp, compact = place is RoomsPlace.Card)
     }
 }
 
 @Composable
-private fun RoomsFaceContent(
-    face: RoomsFace,
-    row: PostRow,
-    post: PostState,
-    ui: PostUiState,
-    onOpen: () -> Unit,
-    onToggle: () -> Unit,
-    buttons: (@Composable () -> Unit)?,
-) {
+private fun RoomsFaceContent(face: RoomsFace, row: PostRow, post: PostState, ui: PostUiState, onOpen: () -> Unit, onToggle: () -> Unit, place: RoomsPlace) {
     val shownFailure = remember(row.media) { ui.failures[row.media] }
     when (face) {
         RoomsFace.AWAY -> Unit
-        RoomsFace.PILL -> if (buttons == null) RoomsPill(row, onOpen) else RoomsLine(row, onOpen, buttons)
+        RoomsFace.PILL -> when (place) {
+            RoomsPlace.Lightbox -> RoomsPill(row, onOpen)
+            RoomsPlace.Screen -> QuietRooms(row, onOpen.takeIf { ui.targets.size > 1 })
+            is RoomsPlace.Card -> RoomsLine(row, onOpen, place.buttons)
+        }
         RoomsFace.FAILURE -> FailurePill(shownFailure) { post.retry(row.media) }
         RoomsFace.TOGGLES -> RoomToggles(
             ui.targets,
@@ -190,6 +195,29 @@ private fun RoomsPill(row: PostRow, onClick: () -> Unit) {
         ) { rooms ->
             val names = rooms.map { roomLabel(it.name) }.joinToString()
             Text(names, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun QuietRooms(row: PostRow, onClick: (() -> Unit)?) {
+    val now by LocalNow.current
+    Pressable(
+        onClick ?: {},
+        Modifier.height(PillHeight).clip(CircleShape),
+        enabled = onClick != null && LocalStageReach.current,
+        onClickLabel = stringResource(Res.string.posts_seen_in),
+    ) {
+        Row(
+            Modifier.height(PillHeight).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (row.rooms.size > 1) {
+                SwappingLine(row.rooms.map { roomLabel(it.name) }.joinToString(), Modifier.weight(1f, fill = false), OnMedia)
+            }
+            SwappingLine(stringResource(Res.string.posts_time_left, shortSpanText(row.expiresAt - now)), color = OnMediaMuted)
+            if (onClick != null) Symbol("keyboard_arrow_down", size = 18.dp, tint = OnMedia)
         }
     }
 }

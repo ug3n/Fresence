@@ -18,28 +18,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.HostedViewer
@@ -155,8 +150,7 @@ class ViewerOwnActionsTest {
                             if (answered) reply.show(ShareReply.COPIED) else reply.clear()
                             case = OwnCase(pages, fontScale, answered)
                             frames()
-                            val stripGivesWay = window == NarrowPhone && answered
-                            runCatching { assertOwnControls(case, copied, pager = pages > 1 && !stripGivesWay) }
+                            runCatching { assertOwnControls(case, copied, lightbox = window == SmallestLightbox) }
                                 .onFailure { failures += "$case: ${it.message}" }
                             onNodeWithTag(VIEWER_CLOSE).performClick()
                             frames()
@@ -171,15 +165,14 @@ class ViewerOwnActionsTest {
         }
     }
 
-    private fun ComposeUiTest.assertOwnControls(case: OwnCase, copied: String, pager: Boolean) {
+    private fun ComposeUiTest.assertOwnControls(case: OwnCase, copied: String, lightbox: Boolean) {
         val tags = listOfNotNull(
             VIEWER_NOTIFY,
             VIEWER_DELETE,
             VIEWER_CLOSE,
             VIEWER_METER,
-            ROOMS,
+            ROOMS.takeIf { lightbox || !case.answered },
             if (case.answered) VIEWER_SHARE_ANSWER else VIEWER_SHARE,
-            VIEWER_DOTS.takeIf { pager },
         )
         if (case.answered) onNodeWithText(copied, useUnmergedTree = true).assertExists()
         val matchers = tags.map { hasTestTag(it) }.toTypedArray()
@@ -187,22 +180,9 @@ class ViewerOwnActionsTest {
         assertNoOverlap(*matchers)
         tags.forEach {
             val target = onNodeWithTag(it).fetchSemanticsNode().touchBoundsInRoot
-            val tall = if (it == VIEWER_DOTS) target.height + STRIP_REACH * 2 else target.height
-            assertTrue(target.width >= TARGET && tall >= TARGET, "$it is $target")
+            assertTrue(target.width >= TARGET && target.height >= TARGET, "$it is $target")
         }
-        if (pager && NarrowPhone.width == onRoot().fetchSemanticsNode().size.width.toFloat()) assertStripTakesATapAboveIt()
-    }
-
-    private fun ComposeUiTest.assertStripTakesATapAboveIt() {
-        val before = shownAge()
-        onNodeWithTag(VIEWER_DOTS).performTouchInput { click(Offset(width - STRIP_REACH, -STRIP_REACH + 0.5f)) }
-        frames()
-        assertTrue(shownAge() != before, "the strip did not take a tap above it")
-    }
-
-    private fun ComposeUiTest.shownAge(): String {
-        val age = onNodeWithTag(POST_RING_AGE, useUnmergedTree = true).fetchSemanticsNode()
-        return age.config[SemanticsProperties.Text].joinToString()
+        assertEquals(lightbox || case.pages > 1, onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().isNotEmpty(), "the segments of $case")
     }
 
     private fun ComposeUiTest.frames() = repeat(FRAMES) { mainClock.advanceTimeByFrame() }
@@ -236,7 +216,6 @@ class ViewerOwnActionsTest {
         val SmallestLightbox = Size(840f, 700f)
         const val ROOMS = "rooms_slot"
         const val TARGET = 48f
-        const val STRIP_REACH = 4f
         const val FRAMES = 60
     }
 }

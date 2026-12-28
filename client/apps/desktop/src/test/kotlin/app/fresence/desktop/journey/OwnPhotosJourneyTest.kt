@@ -16,7 +16,7 @@ class OwnPhotosJourneyTest {
             ann.sendsAPhoto()
             bob.hasPhotosOf(ann, 2)
             ann.opensItsTwoPhotos()
-            ann.dragsTheStripToTheOtherPhoto()
+            ann.swipesToTheOtherPhoto()
             ann.hidesTheControls()
             ann.bringsTheControlsBack()
             ann.deletesTheShownPhoto()

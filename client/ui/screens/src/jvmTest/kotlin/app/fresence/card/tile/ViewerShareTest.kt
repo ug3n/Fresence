@@ -21,7 +21,6 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -125,15 +124,15 @@ class ViewerShareTest {
     }
 
     @Test
-    fun closeStaysInItsPlaceWhileTheAnswerCoversTheStrip() = runSkikoComposeUiTest(PhoneWindow) {
+    fun closeAndTheSegmentsStayInTheirPlaceWhileTheAnswerShows() = runSkikoComposeUiTest(PhoneWindow) {
         result = MediaShared.SAVED
         show(listOf(jpeg, webp), platform)
-        val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
+        fun fixed() = listOf(VIEWER_CLOSE, VIEWER_DOTS).map { onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        val before = fixed()
         share()
-        assertEquals(close, onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot)
-        onNodeWithTag(VIEWER_DOTS).assertIsNotDisplayed()
+        assertEquals(before, fixed())
         mainClock.advanceTimeBy(ANSWER_MS + SETTLE_MS)
-        onNodeWithTag(VIEWER_DOTS).assertIsDisplayed()
+        assertEquals(before, fixed())
     }
 
     @Test

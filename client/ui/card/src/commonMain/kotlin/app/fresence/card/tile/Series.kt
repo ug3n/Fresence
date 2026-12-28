@@ -116,12 +116,20 @@ class ShareAction(val reply: Answer<ShareReply>, val copies: Boolean = false, pr
     override fun invoke(item: SeriesItem) = send(item)
 }
 
-/** [rooms] draws who sees the post, in one line with the buttons given to it or as a pill of its own. */
+sealed interface RoomsPlace {
+    data object Lightbox : RoomsPlace
+
+    data object Screen : RoomsPlace
+
+    class Card(val buttons: @Composable () -> Unit) : RoomsPlace
+}
+
+/** [rooms] draws who sees the post the way its place needs it. */
 class OwnPostActions(
     val notified: (SeriesItem) -> Boolean,
     val notify: (SeriesItem) -> Unit,
     val delete: (SeriesItem) -> Unit,
-    val rooms: (@Composable (SeriesItem, buttons: (@Composable () -> Unit)?) -> Unit)? = null,
+    val rooms: (@Composable (SeriesItem, RoomsPlace) -> Unit)? = null,
 )
 
 @Immutable

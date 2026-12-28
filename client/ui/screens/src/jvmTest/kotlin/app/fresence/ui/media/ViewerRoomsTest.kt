@@ -137,7 +137,7 @@ class ViewerRoomsTest : MainClockTest() {
         mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds)
         settle()
         assertEquals(1, onServer().size)
-        inRooms("Weekend").assertExists()
+        timeLeft().assertExists()
     }
 
     @Test
@@ -151,16 +151,21 @@ class ViewerRoomsTest : MainClockTest() {
             mainClock.advanceTimeByFrame()
             contrastIn(row)
         }
-        inRooms("Weekend").assertExists()
+        timeLeft().assertExists()
         onAllNodes(hasText("Undo")).assertCountEquals(0)
         assertTrue(drawn.min() > drawn.first() / 2, "the row of the rooms blinks while Undo gives way: $drawn")
     }
 
     @Test
-    fun theViewersRoomsPillNamesOnlyTheRooms() = tileViewer(posts = 1) {
-        val inPill = hasAnyAncestor(hasTestTag(VIEWER_ROOMS))
-        onAllNodes(inPill and hasText("Weekend", substring = true), useUnmergedTree = true).assertCountEquals(1)
-        onAllNodes(inPill and hasText("left", substring = true), useUnmergedTree = true).assertCountEquals(0)
+    fun onAPhoneTheOnlyRoomOfAPostIsNotNamedAndTheTimeLeftIs() = tileViewer(posts = 1) {
+        onAllNodes(hasText("Weekend", substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodes(hasText(LEFT, substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun theLightboxPillNamesOnlyTheRooms() = tileViewer(posts = 1, window = LIGHTBOX) {
+        onAllNodes(hasText("Weekend", substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(hasText(LEFT, substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -224,7 +229,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun theRoomsOfThePostChangeInTheViewerAndTheTogglesFoldBackIntoThePill() = tileViewer(posts = 1) {
-        inRooms("Weekend").performClick()
+        timeLeft().performClick()
         settle()
         inRooms("Friends").performClick()
         settle()
@@ -236,13 +241,13 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun aTapOnThePhotoClosesTheOpenListOfRoomsAndKeepsTheViewer() = tileViewer(posts = 1) {
-        inRooms("Weekend").performClick()
+        timeLeft().performClick()
         settle()
         inRooms("Friends").assertExists()
         onRoot().performTouchInput { click(Offset(PHONE.width.value / 2, PHONE.height.value / 2)) }
         settle()
         inRooms("Friends").assertDoesNotExist()
-        inRooms("Weekend").assertExists()
+        timeLeft().assertExists()
     }
 
     @Test
@@ -263,7 +268,7 @@ class ViewerRoomsTest : MainClockTest() {
     @Test
     fun escapeClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
         // A click moves focus off the stage, and only a real window turns the unheard Escape into Back.
-        onAllNodes(hasText("Weekend") and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        onAllNodes(hasText(LEFT, substring = true) and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         settle()
         onRoot().performKeyInput { pressKey(Key.Escape) }
         settle()
@@ -277,7 +282,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun backClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
-        inRooms("Weekend").performClick()
+        timeLeft().performClick()
         settle()
         runOnIdle { back.back() }
         settle()
@@ -291,7 +296,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun theBackKeyClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
-        onAllNodes(hasText("Weekend") and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        onAllNodes(hasText(LEFT, substring = true) and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         settle()
         onRoot().performKeyInput { pressKey(Key.Back) }
         settle()
@@ -306,7 +311,7 @@ class ViewerRoomsTest : MainClockTest() {
     @Test
     fun aRoomThatDoesNotChangeSaysSoInTheViewerAndATapTriesAgain() = tileViewer(posts = 1) {
         roomsFail = true
-        inRooms("Weekend").performClick()
+        timeLeft().performClick()
         settle()
         inRooms("Friends").performClick()
         settle()
@@ -321,6 +326,8 @@ class ViewerRoomsTest : MainClockTest() {
     }
 
     private val inTheRow = hasAnyAncestor(hasTestTag(VIEWER_ROOMS))
+
+    private fun ComposeUiTest.timeLeft() = onAllNodes(hasText(LEFT, substring = true) and inTheRow, useUnmergedTree = true).onFirst()
 
     private fun ComposeUiTest.inRooms(vararg names: String) =
         onAllNodes(names.map { hasText(it) }.reduce { a, b -> a or b } and inTheRow, useUnmergedTree = true).onFirst()
@@ -397,6 +404,7 @@ class ViewerRoomsTest : MainClockTest() {
     }
 
     private companion object {
+        const val LEFT = " left"
         val PHONE = DpSize(400.dp, 800.dp)
         val LIGHTBOX = DpSize(1000.dp, 760.dp)
         const val OUTSIDE_LIGHTBOX = 50f

@@ -240,7 +240,7 @@ internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
         notified = { rowOf[it.id]?.notified == true },
         notify = { rowOf[it.id]?.let { row -> notify(row.media) } },
         delete = { rowOf[it.id]?.let { row -> delete(row.media) } },
-        rooms = { item, buttons -> ViewerRooms(this, item.id, buttons) },
+        rooms = { item, place -> ViewerRooms(this, item.id, place) },
     )
 }
 

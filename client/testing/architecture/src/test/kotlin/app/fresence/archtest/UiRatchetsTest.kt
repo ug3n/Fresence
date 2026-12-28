@@ -619,7 +619,7 @@ class UiRatchetsTest {
                 GameTiles.kt BoxWithConstraintsScope.GameLook 39/0/6
                 Gauges.kt BoxWithConstraintsScope.FigureForm 46/0/5
                 MediaScreenHost.kt MediaScreenHost 12/0/2
-                MediaStage.kt BoxScope.MediaStage 124/3/4
+                MediaStage.kt BoxScope.MediaStage 122/3/4
                 MediaViewerState.kt MediaViewerState.switchFullScreen 18/0/4
                 Picture.kt Picture 104/3/12
                 Resolve.kt WidgetView.backdrop 2/0/3

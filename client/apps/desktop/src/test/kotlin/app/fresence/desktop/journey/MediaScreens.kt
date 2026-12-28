@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_NEXT_FRIEND
 import app.fresence.card.tile.POST_RING_NAME
@@ -43,9 +42,8 @@ private val DeletePhoto = hasContentDescription("Delete photo") and hasClickActi
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Cancel = hasText("Cancel") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
-private val Strip = hasTestTag(VIEWER_DOTS)
+private val Segments = hasTestTag(VIEWER_DOTS)
 private val NextFriend = hasTestTag(VIEWER_NEXT_FRIEND) and hasClickAction()
-private val StripDrag = 60.dp
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.03
@@ -93,10 +91,10 @@ internal fun Device.opensItsPhotoOnTheCard() = step("opens its photo on the card
 
 internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
 
-internal fun Device.dragsTheStripToTheOtherPhoto() = step("drags the strip to the other photo") {
-    val onTheFirst = shows(Strip and stands("1 / 2"))
-    touches(Strip) { swipe(center, center + Offset((if (onTheFirst) StripDrag else -StripDrag).toPx(), 0f)) }
-    await("the other photo") { shows(Strip and stands(if (onTheFirst) "2 / 2" else "1 / 2")) }
+internal fun Device.swipesToTheOtherPhoto() = step("swipes to the other photo") {
+    val onTheFirst = shows(Segments and stands("1 / 2"))
+    touches(isRoot()) { swipe(onThePicture, onThePicture + Offset(width * if (onTheFirst) -0.4f else 0.4f, 0f), durationMillis = 120) }
+    await("the other photo") { shows(Segments and stands(if (onTheFirst) "2 / 2" else "1 / 2")) }
 }
 
 internal fun Device.hidesTheControls() = step("hides the controls") {

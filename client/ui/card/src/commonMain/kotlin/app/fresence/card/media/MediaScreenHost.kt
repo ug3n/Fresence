@@ -178,6 +178,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
             val px = with(density) { IntSize(size.width.roundToPx(), size.height.roundToPx()) }
             IntRect(Alignment.Center.align(px, IntSize(constraints.maxWidth, constraints.maxHeight), LayoutDirection.Ltr), px)
         }
+        val screenRest = if (stage == null) rememberScreenMediaRest(constraints.maxHeight) else null
         val decodeSize = stage?.size ?: IntSize(constraints.maxWidth, constraints.maxHeight)
         ViewerBackdrop(screen, viewer, stage) { if (!screen.popup.dismiss()) playback.fullscreen = false }
         Box(if (box == null) Modifier.fillMaxSize() else Modifier.align(Alignment.Center).size(box)) {
@@ -194,7 +195,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                 cropped = false,
                                 shownId = { null },
                                 shape = SlotShape.rounded(LocalViewerCorner.current),
-                                eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, pull) },
+                                eachStill = { item -> Modifier.restsOn(screenRest).pageStill(screen, viewer, stills, item.id, clip, pull) },
                                 stillZoom = { viewer.leftPose(it.id)?.scale ?: 1f },
                             )
                             val placement = Modifier.onPlaced { placed ->
@@ -204,7 +205,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                         -(stage?.topLeft?.toOffset() ?: Offset.Zero),
                                     ).translate(-pull())
                             }
-                            ViewerShownMedia(screen, viewer, restOverWindow(stage), stills, clip, pull, placement) { laid }
+                            ViewerShownMedia(screen, viewer, restOverWindow(stage, screenRest), stills, clip, pull, placement) { laid }
                         }
                     }
                 }
@@ -265,10 +266,10 @@ private fun ViewerBackdrop(screen: MediaScreen, viewer: MediaViewerState, stage:
     )
 }
 
-internal class MediaRest(val corner: Dp, val fillsItsBox: Boolean, val zoomRoom: (LayoutCoordinates) -> Rect)
+internal class MediaRest(val corner: Dp, val fillsItsBox: Boolean, val onScreen: ScreenMediaRest? = null, val zoomRoom: (LayoutCoordinates) -> Rect)
 
 @Composable
-private fun restOverWindow(stage: IntRect?): MediaRest = MediaRest(LocalViewerCorner.current, fillsItsBox = false) {
+private fun restOverWindow(stage: IntRect?, onScreen: ScreenMediaRest?): MediaRest = MediaRest(LocalViewerCorner.current, fillsItsBox = false, onScreen) {
     if (stage == null) it.windowRoom() else Rect(Offset.Zero, it.size.toSize())
 }
 
@@ -286,7 +287,8 @@ internal fun ViewerShownMedia(
     val opening = viewer.tile.opening ?: return
     val media = viewer.media ?: return
     Box(
-        (media.aspect?.takeUnless { rest.fillsItsBox }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+        Modifier.restsOn(rest.onScreen)
+            .then(media.aspect?.takeUnless { rest.fillsItsBox }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
             .then(modifier)
             .onPlaced { coordinates ->
                 viewer.zoomCoordinates = coordinates

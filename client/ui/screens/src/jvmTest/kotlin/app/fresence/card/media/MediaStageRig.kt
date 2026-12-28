@@ -178,7 +178,7 @@ abstract class MediaStageRig {
         val restTop = checkNotNull(photoTop()) { "the viewer opens on a photo" }
         val restControls = bottomControls()
         var controlsChecked = 0
-        val dots = restControls.getValue(VIEWER_DOTS).let { it.top.toInt()..it.bottom.toInt() }
+        val restSegments = checkNotNull(segments()) { "the viewer opens with its segments" }
         val seed = twitchySeed(seedOf)
         val random = Random(seed)
         val slack = density.density / PhoneWindow.width
@@ -194,7 +194,10 @@ abstract class MediaStageRig {
             val bottom = bottomControls()
             val samples = mutableListOf<Map<String, Rect>>()
             val gesture = twitch(onRoot(), random, PhoneWindow.width * REACH, each = {
-                if (viewer.phase is ViewerPhase.Open || viewer.phase is ViewerPhase.Paging) samples += bottomControls()
+                if (viewer.phase is ViewerPhase.Open || viewer.phase is ViewerPhase.Paging) {
+                    samples += bottomControls()
+                    segments()?.let { assertEquals(restSegments, it, "touch $touch moves the segments (the touch before: $previous)") }
+                }
             })
             if (gesture.sideways && begun != null && bottom == restControls) {
                 controlsChecked++
@@ -205,15 +208,14 @@ abstract class MediaStageRig {
             val pager = viewer.screenPager
             val released = pager?.position
             val what = "touch $touch of seed $seed, ${gesture.text}, let go at $released (the touch before: $previous)"
-            val scrubbed = FINGER_DOWN.findAll(gesture.text).any { it.groupValues[2].toInt() in dots }
-            val between = if (released == null || scrubbed) null else (floor(released) - slack)..(ceil(released) + slack)
+            val between = if (released == null) null else (floor(released) - slack)..(ceil(released) + slack)
             repeat(random.nextInt(0, MAX_WAIT_FRAMES)) {
                 frame()
                 val at = pager?.position
                 if (between != null && at != null) assertTrue(at in between, "$what passes the pages beside $released: $at is outside $between")
             }
             var landedOn: Int? = null
-            if (!scrubbed && pager != null && released != null && !pager.isScrollInProgress && phases.last() is ViewerPhase.Open) {
+            if (pager != null && released != null && !pager.isScrollInProgress && phases.last() is ViewerPhase.Open) {
                 val page = pager.settledPage
                 landedOn = page
                 assertTrue(page == floor(released).toInt() || page == ceil(released).toInt(), "$what lands on page $page")
@@ -491,6 +493,8 @@ abstract class MediaStageRig {
         return BottomTags.associateWith { found.getValue(it) }
     }
 
+    private fun ComposeUiTest.segments(): Rect? = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced }?.boundsInRoot
+
     private fun ComposeUiTest.assertDotsName(pager: PagerState, what: String) {
         val dots = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().singleOrNull { it.layoutInfo.isPlaced } ?: return
         assertEquals("${pager.currentPage + 1} / ${pager.pageCount}", dots.config[SemanticsProperties.StateDescription], what)
@@ -635,7 +639,7 @@ abstract class MediaStageRig {
     }
 
     protected companion object {
-        val BottomTags = listOf(VIEWER_SHARE, VIEWER_DOTS, VIEWER_CLOSE)
+        val BottomTags = listOf(VIEWER_SHARE, VIEWER_CLOSE)
         val BOTTOM_CONTROLS = BottomTags.map { hasTestTag(it) }.reduce { a, b -> a or b }
         val PILL = Rect(40f, 60f, 120f, 120f)
         const val SEED = 20261118
@@ -658,7 +662,6 @@ abstract class MediaStageRig {
         const val ZOOM_OUT_EVERY = 5
         const val SETTLE_FRAMES = 60
         const val REST_SLACK_PX = 2
-        val FINGER_DOWN = Regex("""down at \((\d+), (\d+)\)""")
         const val PULL_STEPS = 12
         const val PAST_REACH = 160f
         const val SHORT_PULL = 40f

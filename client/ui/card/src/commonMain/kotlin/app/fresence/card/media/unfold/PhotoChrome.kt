@@ -55,6 +55,7 @@ import app.fresence.card.media.onPage
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.tile.Layers
+import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
@@ -193,7 +194,7 @@ internal fun OwnRow(viewer: MediaViewerState, opening: TileOpening, playback: Se
             contentAlignment = Alignment.CenterEnd,
         ) {
             val rooms = own.rooms
-            if (rooms == null) buttons() else rooms(item, buttons)
+            if (rooms == null) buttons() else rooms(item, RoomsPlace.Card(buttons))
         }
     }
 }
