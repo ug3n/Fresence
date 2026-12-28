@@ -38,6 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -166,16 +168,16 @@ internal fun EditorSheet(
     state: EditorSheetState,
     live: Boolean,
     fingers: SheetFingers,
+    lists: SheetLists,
     modifier: Modifier = Modifier,
     pushedOut: PushedOut? = null,
     onUndoPush: () -> Unit = {},
-    onFit: (Float) -> Unit = {},
     strip: SheetStrip? = null,
     shown: Boolean = true,
 ) {
-    val list = rememberSheetList(paged = page.pinned != null)
+    val shownList = rememberShownList(lists, paged = page.pinned != null)
+    val list = shownList.state
     val latestList by rememberUpdatedState(list)
-    var pinnedHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
@@ -186,7 +188,7 @@ internal fun EditorSheet(
     val listTouch = remember(state, list, density, still) { SheetListTouch(state, list, density, scope, still, { latestDismiss() }, down) }
     val headerHeight = { strip?.drawnHeader() ?: SheetHeader }
     val header by rememberUpdatedState(with(density) { (strip?.header ?: SheetHeader).roundToPx() })
-    FitToList(state, list, page.wholeRow, shown, above = { header + pinnedHeight }, onFit)
+    FitToList(state, shownList, page.wholeRow, shown, above = { header + shownList.pinned })
     Box(
         modifier.fillMaxWidth().fixedHeight(height).then(sheetPane(page.title, shown))
             .fingers(fingers, TouchSite.Sheet) {
@@ -203,7 +205,7 @@ internal fun EditorSheet(
         ) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides still) {
                 Column(Modifier.below(headerHeight)) {
-                    Box(Modifier.fillMaxWidth().onSizeChanged { pinnedHeight = it.height }) { page.pinned?.invoke() }
+                    Box(Modifier.fillMaxWidth().onSizeChanged { shownList.pinned = it.height }) { page.pinned?.invoke() }
                     LazyColumn(
                         Modifier.weight(1f).fillMaxWidth().fingers(fingers, TouchSite.ItemList) { if (latestLive) state.catchFlight() }
                             .then(listTouch.modifier),
@@ -219,16 +221,47 @@ internal fun EditorSheet(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun rememberSheetList(paged: Boolean): LazyListState {
-    val panel = rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead))
-    return if (paged) rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead)) else panel
+@Stable
+internal class SheetList(val state: LazyListState) {
+    var fit by mutableStateOf<Float?>(null)
+    var pinned by mutableIntStateOf(0)
+}
+
+@Stable
+internal class SheetLists(val panel: SheetList) {
+    var shown by mutableStateOf(panel)
+    val fit get() = shown.fit ?: panel.fit
+
+    fun forgetFit() {
+        panel.fit = null
+        shown.fit = null
+    }
 }
 
 @Composable
-private fun FitToList(state: EditorSheetState, list: LazyListState, row: (() -> Int?)?, shown: Boolean, above: () -> Int, onFit: (Float) -> Unit) {
-    val fit by rememberUpdatedState(onFit)
+internal fun rememberSheetLists(): SheetLists {
+    val panel = rememberSheetList()
+    return remember(panel) { SheetLists(panel) }
+}
+
+@Composable
+private fun rememberShownList(lists: SheetLists, paged: Boolean): SheetList {
+    val shown = if (paged) rememberSheetList() else lists.panel
+    SideEffect { lists.shown = shown }
+    return shown
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberSheetList(): SheetList {
+    val state = rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead))
+    return remember(state) { SheetList(state) }
+}
+
+@Composable
+private fun FitToList(state: EditorSheetState, page: SheetList, row: (() -> Int?)?, shown: Boolean, above: () -> Int) {
+    val list = page.state
+    val visible by rememberUpdatedState(shown)
     val extra by rememberUpdatedState(above)
     val latest by rememberUpdatedState(row)
     val paged = row != null
@@ -238,7 +271,7 @@ private fun FitToList(state: EditorSheetState, list: LazyListState, row: (() -> 
             val items = info.visibleItemsInfo
             items.lastOrNull()?.takeIf { items.first().index == 0 && list.firstVisibleItemScrollOffset == 0 && items.size == info.totalItemsCount }
                 ?.let { it.offset + it.size + info.afterContentPadding + extra() }
-        }.collect { it?.let { end -> fit(end.toFloat()) } }
+        }.collect { end -> if (end != null && visible && state.stop != SheetStop.Tall && state.stop != SheetStop.Raised) page.fit = end.toFloat() }
     }
     LaunchedEffect(state, list, paged, shown) {
         if (!shown) return@LaunchedEffect

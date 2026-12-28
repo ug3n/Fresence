@@ -52,11 +52,11 @@ import app.fresence.ui.editor.SheetLayout
 import app.fresence.ui.editor.SheetListEnd
 import app.fresence.ui.editor.SheetMove
 import app.fresence.ui.editor.SheetPicture
-import app.fresence.ui.editor.SheetStop
 import app.fresence.ui.editor.SheetStrip
 import app.fresence.ui.editor.TopSlot
 import app.fresence.ui.editor.height
 import app.fresence.ui.editor.pan
+import app.fresence.ui.editor.rememberSheetLists
 import app.fresence.ui.editor.selectionBounds
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameAction
@@ -92,12 +92,12 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
     val tile = selectedPlace?.let { at ->
         place.tiles[work.kind]?.let { with(density) { selectionBounds(it, at).translate(0f, -gridsScroll.value.toFloat()) } }
     }
-    var fit by remember { mutableStateOf<Float?>(null) }
+    val lists = rememberSheetLists()
     val asking = rememberSheetAsk(work)
     val strip = work.frame.ask?.let { askStrip(work, it, asking) } ?: sheetStrip(work, tileOpen = frozen?.tileOpen ?: work.tileChosen)
     val geometry = with(density) {
         val peekMin = (SheetPeekMin + (strip?.let { it.lowest - SheetHeader } ?: 0.dp)).toPx()
-        val anchors = SheetAnchors(stage.area, place.height, peekMin = peekMin, collapsed = (strip?.lowest ?: SheetCollapsed).toPx(), fit = fit)
+        val anchors = SheetAnchors(stage.area, place.height, peekMin = peekMin, collapsed = (strip?.lowest ?: SheetCollapsed).toPx(), fit = lists.fit)
         SheetGeometry(stage.area, place.height, tile, gap = SheetGap.toPx(), anchors)
     }
     SideEffect { sheetState.place(geometry.anchors) }
@@ -115,7 +115,7 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
     LaunchedEffect(settled.shown) {
         if (!settled.shown) {
             sheetState.reset()
-            fit = null
+            lists.forgetFit()
         }
     }
     val hold = drag.hold
@@ -228,7 +228,7 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
                             fingers = place.fingers,
                             pushedOut = work.frame.undo.pill,
                             onUndoPush = work.frame.undo.take,
-                            onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall && sheetState.stop != SheetStop.Raised) fit = it },
+                            lists = lists,
                             strip = strip,
                             shown = sheetVisible,
                         )

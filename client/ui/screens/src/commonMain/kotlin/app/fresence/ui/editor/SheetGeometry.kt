@@ -54,7 +54,7 @@ internal class SheetAnchors(
     val tall = fit?.coerceIn(open, fullest) ?: fullest
     private val stops = SheetStop.entries.filter {
         (it != SheetStop.Carry || carry != null) && (it != SheetStop.Raised || raised != null) &&
-            (it != SheetStop.Tall || tall > open + 1f)
+            (it != SheetStop.Tall || tall > open + 1f && tall != raised?.coerceIn(this.collapsed, fullest))
     }
 
     fun height(stop: SheetStop): Float = when (stop) {

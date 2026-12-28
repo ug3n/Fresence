@@ -154,6 +154,9 @@ private const val PANE_HEIGHT = 800
 private const val LOW_PANE_HEIGHT = 420
 private const val OVER_THE_LIMIT = "huge"
 private const val NARROW_WIDTH = 600
+private const val SWIPE = 30f
+private const val SWIPE_MS = 100L
+private const val MID_RETURN_MS = 48L
 private const val NOTE = "Back at six"
 private const val LINK = "https://example.com/cat.png"
 private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
@@ -659,6 +662,86 @@ class EditorPanelTest : MainClockTest() {
             assertEquals(raised, sheetTop(), "the sheet did not follow the finger back up")
             press(back)
             assertEquals(raised, sheetTop(), "the way back moved a sheet the user had placed")
+        }
+    }
+
+    @Test
+    fun theTilePanelIsRaisedToItsOwnHeightAgainAfterItsVersions() = afterTheVersionsOfTheCup { leave, swipeUp, sheetTop, _, tall ->
+        leave()
+        settle()
+        swipeUp()
+        assertEquals(tall, sheetTop(), "the panel is not raised to its own height")
+    }
+
+    @Test
+    fun theHeightOfTheVersionsIsNoStopOfThePanelOnceTheSheetLeftIt() = afterTheVersionsOfTheCup(placedByHand = true) { leave, swipeUp, sheetTop, _, tall ->
+        leave()
+        settle()
+        onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).performTouchInput {
+            swipeDown(startY = center.y, endY = center.y + SWIPE, durationMillis = SWIPE_MS)
+        }
+        settle()
+        swipeUp()
+        assertEquals(tall, sheetTop(), "the height of the versions stayed a stop")
+        swipeUp()
+        assertEquals(tall, sheetTop(), "the height of the versions stayed a stop above the panel")
+    }
+
+    @Test
+    fun aReturnFromTheVersionsCaughtByTheFingerLeavesNoStopOfTheirs() = afterTheVersionsOfTheCup { leave, swipeUp, sheetTop, low, tall ->
+        leave()
+        mainClock.advanceTimeBy(MID_RETURN_MS)
+        onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).performTouchInput {
+            swipeDown(startY = center.y, endY = center.y + SWIPE, durationMillis = SWIPE_MS)
+        }
+        settle()
+        if (sheetTop() > low) swipeUp()
+        assertEquals(low, sheetTop())
+        swipeUp()
+        assertEquals(tall, sheetTop(), "the height of the versions stayed a stop")
+        swipeUp()
+        assertEquals(tall, sheetTop(), "the height of the versions stayed a stop above the panel")
+    }
+
+    private fun afterTheVersionsOfTheCup(
+        placedByHand: Boolean = false,
+        check: ComposeUiTest.(leave: () -> Unit, swipeUp: () -> Unit, sheetTop: () -> Float, low: Float, tall: Float) -> Unit,
+    ) {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        inNarrowWindow(agent) {
+            fun handle() = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true)
+            fun sheetTop() = handle().fetchSemanticsNode().positionInRoot.y
+            fun swipeUp() {
+                handle().performTouchInput { swipeUp(startY = center.y, endY = center.y - SWIPE, durationMillis = SWIPE_MS) }
+                settle()
+            }
+            fun swipeDown() {
+                handle().performTouchInput { swipeDown(startY = center.y, endY = center.y + SWIPE, durationMillis = SWIPE_MS) }
+                settle()
+            }
+            tapTile("cup")
+            val low = sheetTop()
+            swipeUp()
+            val tall = sheetTop()
+            assertTrue(tall < low, "the panel of the tile cannot be raised")
+            swipeDown()
+            assertEquals(low, sheetTop())
+            val list = onNode(hasScrollToIndexAction())
+            list.performScrollToNode(hasText("Versions"))
+            settle()
+            assertTrue(list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() > 0f, "the panel does not scroll")
+            onNode(hasText("Versions")).performClick()
+            settle()
+            val raised = sheetTop()
+            assertTrue(raised < low, "the versions did not raise the sheet")
+            if (placedByHand) {
+                handle().performTouchInput { swipeDown(startY = center.y, endY = center.y + (low - raised) / 2) }
+                settle()
+                handle().performTouchInput { swipeUp(startY = center.y, endY = center.y - (low - raised) / 2) }
+                settle()
+                assertEquals(raised, sheetTop())
+            }
+            check({ onNode(hasContentDescription("Close")).performClick() }, ::swipeUp, ::sheetTop, low, tall)
         }
     }
 
