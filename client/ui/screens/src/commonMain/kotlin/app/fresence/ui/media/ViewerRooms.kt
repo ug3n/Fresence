@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalStageReach
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
@@ -44,6 +46,7 @@ import app.fresence.ui.resources.posts_left_after_rooms
 import app.fresence.ui.resources.posts_seen_in
 import app.fresence.ui.room.RoomToggles
 import app.fresence.ui.viewmodel.roomErrorText
+import app.fresence.uikit.BackHandler
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeSlot
@@ -90,6 +93,10 @@ private class RoomsStay(private var failure: PostFailure?) {
         toggled++
     }
 
+    fun close() {
+        open = false
+    }
+
     suspend fun leave(latest: PostFailure?) {
         if (latest != failure) failureShown = latest != null
         failure = latest
@@ -97,6 +104,18 @@ private class RoomsStay(private var failure: PostFailure?) {
         delay(if (failureShown) FailureStays else ROOMS_STAY_AFTER_TOGGLE)
         failureShown = false
         if (toggled > 0) open = false
+    }
+}
+
+@Composable
+private fun ClosesAboveViewer(open: Boolean, close: () -> Unit) {
+    BackHandler(enabled = open, onBack = close)
+    val popup = LocalMediaScreen.current?.popup
+    if (popup != null && open) {
+        DisposableEffect(popup, close) {
+            popup.close = close
+            onDispose { popup.close = null }
+        }
     }
 }
 
@@ -110,6 +129,7 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
     val reached = LocalStageReach.current
     val covered = ui.removal != null || reached && LocalRunner.current.notices.shown != null
     val face = if (covered || row == null) RoomsFace.AWAY else stay.face
+    ClosesAboveViewer(open = reached && face == RoomsFace.TOGGLES, stay::close)
     Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = Alignment.BottomCenter) {
         AnimatedContent(
             RoomsShown(id, face),

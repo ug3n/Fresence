@@ -10,11 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,7 +25,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
@@ -189,6 +193,17 @@ class ViewerRoomsTest : MainClockTest() {
         mainClock.advanceTimeBy(ROOMS_STAY_AFTER_TOGGLE.inWholeMilliseconds)
         settle()
         inRooms("Weekend, Friends", "Friends, Weekend").assertExists()
+    }
+
+    @Test
+    fun aTapOnThePhotoClosesTheOpenListOfRoomsAndKeepsTheViewer() = tileViewer(posts = 1) {
+        inRooms("Weekend").performClick()
+        settle()
+        inRooms("Friends").assertExists()
+        onRoot().performTouchInput { click(Offset(WIDTH / 2f, HEIGHT / 2f)) }
+        settle()
+        inRooms("Friends").assertDoesNotExist()
+        inRooms("Weekend").assertExists()
     }
 
     @Test

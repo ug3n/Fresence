@@ -107,9 +107,12 @@ internal class StageActions(
 
     fun tap() = press(click = true)
 
+    private fun closesPopup(): Boolean = screen?.popup?.close?.invoke() != null
+
     fun press(click: Boolean) {
         val playback = playback()
         playback.interact()
+        if (click && closesPopup()) return
         when {
             flyingBack() -> viewer?.showFullScreen(true)
             fullscreen && viewer?.shown is SeriesItem.Shot -> when {
@@ -235,7 +238,7 @@ internal class StageActions(
                 playback().interact()
                 host.muted = !host.muted
             }
-            Key.Escape -> if (!(card && viewer?.zoomOutFirst() == true)) leave()
+            Key.Escape -> if (!closesPopup() && !(card && viewer?.zoomOutFirst() == true)) leave()
             else -> return false
         }
         return true

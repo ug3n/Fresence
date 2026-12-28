@@ -80,6 +80,8 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         )
     }
 
+    val popup = StagePopup()
+
     private var framed = false
     private var pageGap = 0f
 

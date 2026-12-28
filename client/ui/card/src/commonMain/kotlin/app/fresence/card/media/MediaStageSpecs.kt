@@ -6,8 +6,10 @@ package app.fresence.card.media
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,12 @@ val LocalMediaScreen = staticCompositionLocalOf<MediaScreen?> { null }
 // The alpha the layers around a tile draw it at. The overlay starts the flight from it.
 val LocalDrawnAlpha = compositionLocalOf<() -> Float> { { 1f } }
 val LocalStageReach = compositionLocalOf { true }
+
+// What lies open over the picture: a tap on the picture, Escape and Back close it before the viewer.
+@Stable
+class StagePopup {
+    var close by mutableStateOf<(() -> Unit)?>(null)
+}
 internal val LocalViewerSide = compositionLocalOf { 0.dp }
 internal val LocalViewerCorner = compositionLocalOf { 0.dp }
 internal val LocalViewerDecodeSize = compositionLocalOf<IntSize?> { null }
