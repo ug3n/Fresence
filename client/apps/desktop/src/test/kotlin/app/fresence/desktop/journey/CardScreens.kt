@@ -43,6 +43,8 @@ import kotlin.io.path.writeText
 private val EditCard = hasText("Edit card") and hasClickAction()
 private val Use = hasText("Use") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
+private val UndoOfATile = hasContentDescription("Undo") and hasClickAction()
+private val RemoveTile = hasContentDescription("Remove") and hasClickAction()
 private val KeepMine = hasText("Keep mine") and hasClickAction()
 private val Send = hasContentDescription("Send") and hasClickAction()
 private val AskMenu = hasTestTag("ask-menu")
@@ -148,6 +150,14 @@ internal fun Device.usesTheMadeCard() = step("uses the made card") { press(Use) 
 internal fun Device.usesTwiceInARow() = step("presses Use twice in a row") { clicksTwice(Use) }
 
 internal fun Device.undoes() = step("takes the set back") { press(Undo) }
+
+internal fun Device.choosesTheFirstTileOfTheCard() = step("chooses the first tile of the card") {
+    touches(hasTestTag("$GRID_TAG:${GridKind.ROW}")) { click(Offset(width / 8f, height / 2f)) }
+}
+
+internal fun Device.removesTheChosenTile() = step("removes the chosen tile") { press(RemoveTile) }
+
+internal fun Device.takesTheTileBack() = step("takes the removed tile back") { press(UndoOfATile) }
 
 internal fun Device.wishes() = model.me?.content?.tile_wishes.orEmpty()
 

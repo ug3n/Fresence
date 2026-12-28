@@ -1,7 +1,5 @@
 package app.fresence.desktop.journey
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -9,9 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
-import app.fresence.card.geometry.GridKind
 import app.fresence.desktop.tileagent.DRAWS
-import app.fresence.ui.editor.GRID_TAG
 import kotlin.io.path.exists
 import kotlin.test.Test
 
@@ -58,7 +54,7 @@ class TileSettingsJourneyTest {
         ann.usesACardMadeFor(UsersAgent(ann))
         val typed = "with a red hand"
         ann.typesInTheAskField(typed)
-        ann.choosesTheClockOnTheCard()
+        ann.choosesTheFirstTileOfTheCard()
         ann.asksForAnOwnLook()
         ann.seesInTheAskField("my way: $typed")
     }
@@ -148,10 +144,6 @@ private fun Device.removesTheTile(tile: String) = step("removes the tile") {
     await("a card without the tile") {
         mainLayout()?.let { layout -> (layout.row + layout.detail).none { it.scene?.ref?.element?.endsWith(tile) == true } } == true
     }
-}
-
-private fun Device.choosesTheClockOnTheCard() = step("chooses the clock on the card") {
-    touches(hasTestTag("$GRID_TAG:${GridKind.ROW}")) { click(Offset(width / 8f, height / 2f)) }
 }
 
 private fun Device.asksForAnOwnLook() = step("asks for an own look") { scrollsToAndPresses(OwnLook) }
