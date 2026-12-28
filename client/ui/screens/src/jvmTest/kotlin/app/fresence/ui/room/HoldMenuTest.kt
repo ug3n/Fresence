@@ -1513,6 +1513,26 @@ class HoldMenuTest : MainClockTest() {
         assertEquals(emptyList(), lit)
     }
 
+    @Test
+    fun theFooterKeepsItsWidthWhileTheStickersMakeWayForIt() = runSkikoOnMainClock(size = TWO_CARDS) {
+        val own = roomCards {}.first { it.me }
+        assertTrue(own.stickers.isNotEmpty())
+        val widths = mutableSetOf<Int>()
+        fun frames() = repeat(REVEAL_FRAMES) {
+            mainClock.advanceTimeBy(FRAME_MS)
+            onAllNodesWithText("Edit card", useUnmergedTree = true).fetchSemanticsNodes().mapTo(widths) { checkNotNull(it.parent).size.width }
+        }
+        mainClock.autoAdvance = false
+        val name = onAllNodesWithText(own.card.name.value).onFirst().fetchSemanticsNode().boundsInRoot
+        onRoot().performTouchInput { down(Offset(name.left, name.center.y)) }
+        frames()
+        assertTrue(menu.open)
+        onRoot().performTouchInput { up() }
+        runOnIdle { menu.dismiss() }
+        frames()
+        assertEquals(1, widths.size, "the footer was laid out anew at $widths")
+    }
+
     // The held card without the four corners its rounded shape leaves to the screen.
     private fun ComposeUiTest.heldCardPixels(): List<Color> {
         val card = checkNotNull(menu.card).boundsInRoot()

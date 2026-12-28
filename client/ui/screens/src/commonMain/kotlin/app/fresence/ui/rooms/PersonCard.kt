@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -472,9 +470,8 @@ fun PersonCard(
                         Spacer(Modifier.fixedHeight { NoteClearance * room.value * (1f - held.docking) })
                     }
                     if (held.menu != null) {
-                        // The own footer takes the whole width; a floating one does so over the notes.
-                        val beside = { if (held.floats) 0.dp else (notesFootprint - CardPadding).coerceAtLeast(0.dp) }
-                        Box(Modifier.fillMaxWidth().endInset(beside).holdSlot(held, SectionGap))
+                        // The whole width from the first frame: a slot widening as the notes fade lays the footer out in each one.
+                        Box(Modifier.fillMaxWidth().holdSlot(held, SectionGap))
                     }
                 }
             }
@@ -514,10 +511,3 @@ private fun rememberNamedComputer(account: String): NamedComputer {
 
 private val LiftElevation = 6.dp
 private const val HIDE_TILES_ALPHA = 0.38f
-
-// The footprint animates, so it is read at layout and the card is not recomposed for every frame of it.
-private fun Modifier.endInset(inset: () -> Dp) = layout { measurable, constraints ->
-    val width = (constraints.maxWidth - inset().roundToPx()).coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
-}
