@@ -15,6 +15,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.JoinResult
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import app.fresence.model.parseInviteLink
 import app.fresence.model.stickerStacks
 import fresence.catalog.v1.PackServiceClient
 import fresence.catalog.v1.PutPackRequest
@@ -278,8 +279,9 @@ suspend fun TestDevice.awaitWelcomeCommits(guest: TestDevice, group: ByteArray, 
     check(seen == landed) { "epochs of host and guest after a join: $seen, expected $landed" }
 }
 
-suspend fun Agent.joinAndWait(link: String): JoinResult = join(link).also { joined ->
-    if (joined is JoinResult.Joined) awaitModel("the joined room") { m -> m.rooms.any { it.id == joined.room && !it.joining } }
+suspend fun Agent.joinAndWait(link: String): JoinResult = join(link).also {
+    val room = RoomId(parseInviteLink(link).group_id)
+    awaitModel("the joined room") { m -> m.rooms.any { it.id == room && !it.joining } }
 }
 
 suspend fun <T> Flow<T>.awaitWhere(timeout: Duration, what: String, describe: (T) -> String, predicate: (T) -> Boolean): T {

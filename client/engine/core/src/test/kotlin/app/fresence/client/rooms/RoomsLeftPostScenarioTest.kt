@@ -270,14 +270,16 @@ class RoomsLeftPostScenarioTest {
     @Test
     fun aPhotoWaitingWhenItsAuthorCalledOffTheJoinIsNotPostedAfterANewOne() = leftPostScenario {
         val network = Network()
-        val mal = harness.person("Mal")
+        val hostNetwork = Network()
+        val mal = harness.person("Mal", hostNetwork)
         val vic = harness.person("Vic", network)
         val room = mal.createRoom("Dinner")
-        vic.asks(mal, room)
+        vic.asksUnanswered(mal.invite(room, 1, 1.days), room, hostNetwork)
         network.uploadsDown = true
         vic.postWaiting(setOf(room))
 
         vic.leave(room)
+        hostNetwork.releaseJoinRequests()
         vic.joins(mal, room)
         network.uploadsDown = false
 
