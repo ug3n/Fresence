@@ -46,9 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -128,12 +126,12 @@ private val RoomsMaxWidth = 480.dp
 private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
 internal val PhotoGlyphSize = 18.dp
-internal val PhotoHalo = Shadow(Color.Black.copy(alpha = 0.95f), Offset.Zero, blurRadius = 7f)
+private val PhotoOpticalSizes = mapOf("close" to 22.dp, "share" to 16.dp)
 private val ButtonGlyphSize = 24.dp
 private val CardGlyphSize = 20.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
 private const val PHOTO_ALPHA = 0.55f
-internal val PhotoInk = Color.White.copy(alpha = 0.4f)
+private val PhotoInk = Color.White.copy(alpha = 0.75f)
 internal val PhotoTouchSize = 48.dp
 private val PhotoHoverRadius = 16.dp
 private val PhotoAnswerHeight = 28.dp
@@ -396,7 +394,6 @@ internal fun OwnBell(own: OwnPostActions, item: SeriesItem, ground: ButtonGround
                 if (notified) "notifications_active" else "notifications",
                 size = ground.glyphSize,
                 contentDescription = bell,
-                shadow = ground.halo,
             )
         }
     }
@@ -411,7 +408,7 @@ private val ButtonGround.glyphSize: Dp
         ButtonGround.CARD -> CardGlyphSize
     }
 
-private val ButtonGround.halo: Shadow? get() = PhotoHalo.takeIf { this == ButtonGround.PHOTO }
+private fun ButtonGround.glyphSize(symbol: String): Dp = if (this == ButtonGround.PHOTO) PhotoOpticalSizes[symbol] ?: glyphSize else glyphSize
 
 @Composable
 private fun ButtonGround.ink(): Color = when (this) {
@@ -501,7 +498,7 @@ internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = Button
                 contentColor = if (muted && ground == ButtonGround.PAGE) MaterialTheme.colorScheme.onSurfaceVariant else ground.ink(),
             ),
         ) {
-            Symbol(if (muted) "volume_off" else "volume_up", size = ground.glyphSize, contentDescription = label, shadow = ground.halo)
+            Symbol(if (muted) "volume_off" else "volume_up", size = ground.glyphSize, contentDescription = label)
         }
     }
 }
@@ -539,7 +536,7 @@ internal fun ViewerButton(
             enabled && LocalStageReach.current,
             colors = IconButtonDefaults.iconButtonColors(contentColor = ground.ink()),
         ) {
-            Symbol(symbol, size = ground.glyphSize, contentDescription = label, shadow = ground.halo)
+            Symbol(symbol, size = ground.glyphSize(symbol), contentDescription = label)
         }
     }
 }

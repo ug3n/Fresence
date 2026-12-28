@@ -8,15 +8,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.unit.Dp
 import app.fresence.card.media.GlyphDisc
-import app.fresence.card.media.PhotoHalo
-import app.fresence.card.media.PhotoInk
 import app.fresence.card.media.StageGlyphSize
 import app.fresence.card.media.StageGlyphTint
 import app.fresence.card.media.stageGlyphScrim
 import app.fresence.card.sky.symbol
 import app.fresence.uikit.Symbol
+
+private val BareGlyphInk = Color.White.copy(alpha = 0.4f)
+private val BareGlyphHalo = Shadow(Color.Black.copy(alpha = 0.95f), Offset.Zero, blurRadius = 7f)
 
 enum class ClipGlyph(val symbol: String) {
     Play("play_arrow"),
@@ -36,6 +40,6 @@ fun ClipGlyphDisc(glyph: ClipGlyph, modifier: Modifier = Modifier, disc: Dp = Gl
         modifier.size(disc).then(if (bare) Modifier else Modifier.background(stageGlyphScrim(MaterialTheme.colorScheme.scrim), CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
-        Symbol(glyph.symbol, size = size, tint = if (bare) PhotoInk else StageGlyphTint, shadow = PhotoHalo.takeIf { bare })
+        Symbol(glyph.symbol, size = size, tint = if (bare) BareGlyphInk else StageGlyphTint, shadow = BareGlyphHalo.takeIf { bare })
     }
 }

@@ -24,9 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -40,7 +42,6 @@ import app.fresence.card.media.OwnBell
 import app.fresence.card.media.OwnDelete
 import app.fresence.card.media.PhotoButtonSize
 import app.fresence.card.media.PhotoGlyphSize
-import app.fresence.card.media.PhotoHalo
 import app.fresence.card.media.PhotoTouchSize
 import app.fresence.card.media.PlaybackFailedPill
 import app.fresence.card.media.SoundToggle
@@ -78,6 +79,10 @@ private val ReplayGlyph = 28.dp
 private val SeekTouch = 24.dp
 private val SeekLineHeight = 4.dp
 private const val SEEK_TRACK_ALPHA = 0.28f
+private val TopShadeHeight = 56.dp
+private val BottomShadeHeight = 48.dp
+private const val TOP_SHADE_ALPHA = 0.5f
+private const val BOTTOM_SHADE_ALPHA = 0.55f
 
 @Composable
 internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, picture: () -> Rect) {
@@ -93,13 +98,24 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
         MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
             Box(Modifier.matchParentSize().then(arrives).clip(PhotoShape)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
-                Box(Modifier.standingAt(picture)) {
+                Box(Modifier.standingAt(picture).shadedEdges()) {
                     if (item?.postedAt != null) Age(viewer, opening, item)
                     Actions(opening, item, playback)
                     ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) }
                 }
             }
         }
+    }
+}
+
+private fun Modifier.shadedEdges() = drawWithCache {
+    val top = TopShadeHeight.toPx()
+    val bottom = BottomShadeHeight.toPx()
+    val above = Brush.verticalGradient(listOf(Color.Black.copy(alpha = TOP_SHADE_ALPHA), Color.Transparent), 0f, top)
+    val below = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = BOTTOM_SHADE_ALPHA)), size.height - bottom, size.height)
+    onDrawBehind {
+        drawRect(above, size = Size(size.width, top))
+        drawRect(below, Offset(0f, size.height - bottom), Size(size.width, bottom))
     }
 }
 
@@ -115,7 +131,7 @@ private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: S
         viewer.screenPager,
         Alignment.CenterStart,
         Modifier.align(Alignment.BottomStart).padding(start = GlyphEdge, bottom = GlyphEdge),
-        MaterialTheme.typography.labelMedium.copy(shadow = PhotoHalo),
+        MaterialTheme.typography.labelMedium,
         ButtonGround.PHOTO,
     )
 }
