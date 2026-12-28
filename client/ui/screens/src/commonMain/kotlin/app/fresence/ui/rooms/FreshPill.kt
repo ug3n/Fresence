@@ -22,8 +22,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,9 +102,9 @@ internal fun FreshPill(
         photos > 1 -> pluralStringResource(Res.plurals.posts_photos, photos, photos)
         else -> stringResource(if (clips > 0) Res.string.posts_clip else Res.string.posts_photo)
     }
-    val surface by animateColorAsState(if (fresh) colors.secondaryContainer else colors.surfaceContainerHighest, Motion.crossfade())
-    val content by animateColorAsState(if (fresh) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.crossfade())
-    val ring by animateColorAsState(if (fresh) colors.fresh else colors.surfaceContainerHighest, Motion.crossfade())
+    val surface = animateColorAsState(if (fresh) colors.secondaryContainer else colors.surfaceContainerHighest, Motion.crossfade())
+    val content = animateColorAsState(if (fresh) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.crossfade())
+    val ring = animateColorAsState(if (fresh) colors.fresh else colors.surfaceContainerHighest, Motion.crossfade())
     val press = remember { MutableInteractionSource() }
     val openLabel = stringResource(Res.string.fresh_open)
     Box(
@@ -116,26 +118,26 @@ internal fun FreshPill(
                 .indication(press, FocusLayer(CircleShape))
                 .heightIn(min = PillHeight)
                 .clip(CircleShape)
-                .background(surface)
+                .drawBehind { drawRect(surface.value) }
                 .padding(start = PillInset, end = PillEnd),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PillGap),
         ) {
-            PillThumbs(items, ring, viewing) { item, leaving ->
+            PillThumbs(items, { ring.value }, viewing) { item, leaving ->
                 Modifier
                     .focusProperties { canFocus = false }
                     .pressable(enabled = !leaving, onClickLabel = openLabel, interactionSource = press, indication = null) { onOpen(item) }
             }
             AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
-                Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
+                BasicText(it, style = LocalTextStyle.current.merge(MaterialTheme.typography.labelMedium), color = { content.value }, maxLines = 1)
             }
-            if (expands) Symbol("keyboard_arrow_down", Modifier.testTag(FRESH_ARROW_TAG), size = ArrowSize, tint = content)
+            if (expands) Symbol("keyboard_arrow_down", { content.value }, Modifier.testTag(FRESH_ARROW_TAG), size = ArrowSize)
         }
     }
 }
 
 @Composable
-private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewed: () -> MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
+private fun PillThumbs(items: List<SeriesItem>, ring: () -> Color, viewed: () -> MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
     val (thumbs, drawn) = rememberThumbs(items)
     ThumbTouchTargets {
         val viewing = viewed()
@@ -195,13 +197,13 @@ private fun UnseenBehindLastFace(viewing: MediaViewing) {
 }
 
 @Composable
-private fun FreshThumb(item: SeriesItem, ring: Color, viewing: MediaViewing?, glyph: () -> Float, modifier: Modifier = Modifier) {
+private fun FreshThumb(item: SeriesItem, ring: () -> Color, viewing: MediaViewing?, glyph: () -> Float, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier
             .testTag(FRESH_THUMB_TAG)
             .size(ThumbSize)
-            .background(ring, CircleShape)
+            .drawBehind { drawCircle(ring()) }
             .padding(ThumbRing)
             .mediaSlot(viewing?.slot, SlotShape.Circle)
             .background(colors.surfaceContainerHighest),
