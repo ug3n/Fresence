@@ -193,7 +193,6 @@ private val CommandLooks = mapOf(
 fun gallery(
     builtin: List<String>,
     commands: List<Command>,
-    stepsSource: Boolean,
     grid: GridKind,
     shell: CommandShell?,
     kinds: Collection<WidgetKind> = GalleryKinds,
@@ -210,7 +209,7 @@ fun gallery(
     val computer = WidgetKind.COMPUTER.takeIf { builtin.any { it in computerElements } }
     return Gallery(
         builtin = (
-            builtin.filter { it !in HiddenSources && offers(it, stepsSource) }
+            builtin.filter { it !in HiddenSources }
                 .sortedBy { SourceOrder[it] ?: SourceOrder.size }
                 .mapNotNull { if (it == "battery") entry(WidgetKind.BATTERY, it) else entry(WidgetKind.MEASURE, it) } +
                 (

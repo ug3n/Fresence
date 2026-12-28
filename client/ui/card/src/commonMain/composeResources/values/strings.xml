@@ -60,7 +60,6 @@
     <string name="apps_tile_choose">Choose apps</string>
     <string name="apps_tile_choose_line">Friends see only the apps you choose</string>
     <string name="apps_tile_choose_action">Choose</string>
-    <string name="access_needed_health">Needs Health Connect access</string>
     <string name="access_restricted_title">Can't turn it on?</string>
     <string name="access_restricted_body">Android blocks this for apps installed from a file. Open App info, choose "Allow restricted settings" in the ⋮ menu, then turn access on again.</string>
     <string name="access_restricted_app_info">App info</string>

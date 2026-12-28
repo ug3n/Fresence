@@ -39,7 +39,6 @@ internal data class EditorCard(
     val layout: Layout,
     val commands: List<Command>,
     val chessUser: String,
-    val stepsSource: Boolean = false,
     val pushed: Map<String, Value> = emptyMap(),
     val device: ByteString? = null,
     val problems: List<TileProblem> = emptyList(),
@@ -48,7 +47,7 @@ internal data class EditorCard(
     val weatherPlace: WeatherPlace? = null,
 )
 
-internal fun EditorUi.card(shown: Layout) = EditorCard(shown, commands, chessUser, stepsSource, pushed, device, problems, refusal, placing, weatherPlace)
+internal fun EditorUi.card(shown: Layout) = EditorCard(shown, commands, chessUser, pushed, device, problems, refusal, placing, weatherPlace)
 
 @Stable
 internal data class EditorEnv(

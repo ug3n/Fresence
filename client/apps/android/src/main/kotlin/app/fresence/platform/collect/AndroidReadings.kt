@@ -31,6 +31,7 @@ internal class AndroidSources(
     val battery: () -> BatteryReading?,
     val stopSteps: suspend () -> Unit,
     val steps: suspend (present: Boolean) -> StepsReading?,
+    val stopSleep: () -> Unit,
     val sleep: suspend () -> SleepReading?,
     val dnd: () -> Dnd?,
     val foreground: () -> Foreground,
@@ -54,6 +55,7 @@ internal class AndroidReadings(
         val wanted = request.wanted
         val hidden = hideRulesOf(request.hide)
         if ("steps" !in wanted) sources.stopSteps()
+        if ("sleep" !in wanted) sources.stopSleep()
         val now = clock.now()
         val onScreen = if ("app" in wanted || "game" in wanted) guard.read("app") { sources.foreground().visible(hidden, request.config) } else null
         val elements = buildList {

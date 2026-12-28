@@ -1,7 +1,6 @@
 package app.fresence.ui.editor
 
 import app.fresence.card.tile.GAME_ELEMENT
-import app.fresence.card.tile.HealthSources
 import app.fresence.card.tile.MEDIA_ELEMENT
 import app.fresence.card.tile.ValueShape
 import app.fresence.card.tile.WidgetKind
@@ -26,8 +25,6 @@ private val BuiltinShapes = mapOf(
 
 fun Layout.valueName(id: String): String? =
     (row + detail).firstNotNullOfOrNull { w -> w.label.takeIf { w.source?.let { commandOf(it) ?: it } == id && it.isNotBlank() } }
-
-fun offers(source: String, healthEnabled: Boolean): Boolean = source !in HealthSources || healthEnabled
 
 fun builtinShape(source: String?): ValueShape = source?.let(BuiltinShapes::get) ?: ValueShape.FILL
 

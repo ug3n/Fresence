@@ -87,11 +87,10 @@ private fun offered(work: EditorWork, content: SheetContent, ownValues: Boolean)
     val card = work.card
     val builtin = platform.builtinSources
     val moment = work.moment
-    return remember(card.commands, card.stepsSource, card.pushed, card.device, builtin, content.kind, ownValues, keys != null) {
+    return remember(card.commands, card.pushed, card.device, builtin, content.kind, ownValues, keys != null) {
         gallery(
             builtin,
             card.commands,
-            card.stepsSource,
             content.kind,
             platform.commandShell,
             integrations = keys != null,

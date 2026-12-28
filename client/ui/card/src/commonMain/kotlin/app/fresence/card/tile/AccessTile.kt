@@ -35,7 +35,6 @@ import app.fresence.card.resources.Res
 import app.fresence.card.resources.access_allow
 import app.fresence.card.resources.access_missing
 import app.fresence.card.resources.access_needed_activity
-import app.fresence.card.resources.access_needed_health
 import app.fresence.card.resources.access_needed_notifications
 import app.fresence.card.resources.access_needed_usage
 import app.fresence.card.resources.access_restricted_app_info
@@ -99,8 +98,7 @@ private val Access.needed
     get() = when (this) {
         Access.NOTIFICATIONS -> Res.string.access_needed_notifications
         Access.USAGE -> Res.string.access_needed_usage
-        Access.ACTIVITY -> Res.string.access_needed_activity
-        Access.HEALTH -> Res.string.access_needed_health
+        Access.ACTIVITY, Access.HEALTH -> Res.string.access_needed_activity
     }
 
 @Composable

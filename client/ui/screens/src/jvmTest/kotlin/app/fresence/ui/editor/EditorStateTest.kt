@@ -678,24 +678,6 @@ class EditorStateTest : MainClockTest() {
     }
 
     @Test
-    fun stepsAndSleepAreOfferedWhenHealthWidgetsAreOn() = runTestOnMain {
-        val editor = state(null)
-        assertTrue(agent.model.value.config.steps_source)
-        assertTrue(offers("steps", editor.ui.stepsSource))
-        assertTrue(offers("sleep", editor.ui.stepsSource))
-
-        agent.editConfig { it.copy(steps_source = false) }
-        runCurrent()
-        assertFalse(offers("steps", editor.ui.stepsSource))
-        assertFalse(offers("sleep", editor.ui.stepsSource))
-
-        agent.editConfig { it.copy(steps_source = true) }
-        runCurrent()
-        assertTrue(offers("steps", editor.ui.stepsSource))
-        assertTrue(offers("sleep", editor.ui.stepsSource))
-    }
-
-    @Test
     fun hidingInAllRoomsSealsEveryRoomAndKeepsTheCards() = runTestOnMain {
         val editor = state(Sample.weekend)
         val status = closing(StatusState(agent, clock, TimeZone.UTC)).also { runCurrent() }

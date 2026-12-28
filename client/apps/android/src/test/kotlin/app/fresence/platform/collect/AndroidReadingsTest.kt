@@ -47,6 +47,7 @@ private class Calls {
             read += "steps"
             StepsReading(4_000, listOf(0, 1_000, 3_000))
         },
+        stopSleep = {},
         sleep = {
             read += "sleep"
             SleepReading(450, listOf(0, 420))

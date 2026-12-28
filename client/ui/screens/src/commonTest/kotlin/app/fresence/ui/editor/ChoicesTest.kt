@@ -46,13 +46,8 @@ private fun widget(
 
 private fun value(source: String, col: Int = 0, cols: Int = 1, form: Form? = null) = widget(WidgetKind.MEASURE, source, col, cols, form = form)
 
-private fun galleryOf(
-    builtin: List<String>,
-    grid: GridKind = GridKind.DETAIL,
-    shell: CommandShell? = null,
-    commands: List<Command> = listOf(Status),
-    stepsSource: Boolean = false,
-) = gallery(builtin, commands, stepsSource, grid, shell)
+private fun galleryOf(builtin: List<String>, grid: GridKind = GridKind.DETAIL, shell: CommandShell? = null, commands: List<Command> = listOf(Status)) =
+    gallery(builtin, commands, grid, shell)
 
 private val GalleryEntry.name: String get() = source ?: kind.name
 
@@ -248,7 +243,7 @@ class ChoicesTest {
 
     @Test
     fun galleryShowsOnlySizesTheGridCanHold() {
-        val gallery = galleryOf(PhoneSources, GridKind.ROW, CommandShell.SH, stepsSource = true)
+        val gallery = galleryOf(PhoneSources, GridKind.ROW, CommandShell.SH)
         val all = gallery.builtin.map { it.variant } + gallery.values.map { it.entry.variant } + gallery.examples.map { it.variant }
         assertEquals(PhoneSources.size + 7, gallery.builtin.size)
         assertEquals(listOf("status"), gallery.values.map { it.id })
@@ -293,7 +288,7 @@ class ChoicesTest {
             keys(DesktopSources),
         )
         assertEquals(listOf("battery"), keys(PhoneSources).getValue(GalleryGroup.SYSTEM))
-        assertEquals(listOf("MEDIA", "GAME", "CHESS", "app"), keys(PhoneSources).getValue(GalleryGroup.ACTIVITY))
+        assertEquals(listOf("MEDIA", "GAME", "CHESS", "app", "steps"), keys(PhoneSources).getValue(GalleryGroup.ACTIVITY))
         assertEquals(listOf("CLOCK", "WEATHER"), keys(PhoneSources).getValue(GalleryGroup.TIME))
     }
 
@@ -305,17 +300,10 @@ class ChoicesTest {
     }
 
     @Test
-    fun stepsAreOfferedOnlyWithTheExperimentOn() {
-        val offered = { on: Boolean -> galleryOf(PhoneSources, stepsSource = on).builtin.mapNotNull { it.source } }
-        assertFalse("steps" in offered(false))
-        assertTrue("steps" in offered(true))
-    }
-
-    @Test
-    fun sleepIsOfferedOnlyWithTheExperimentOn() {
-        val offered = { on: Boolean -> galleryOf(PhoneSources + "sleep", stepsSource = on).builtin.mapNotNull { it.source } }
-        assertFalse("sleep" in offered(false))
-        assertTrue("sleep" in offered(true))
+    fun aPhoneIsOfferedStepsAndSleep() {
+        val offered = galleryOf(PhoneSources + "sleep").builtin.mapNotNull { it.source }
+        assertTrue("steps" in offered)
+        assertTrue("sleep" in offered)
     }
 
     @Test

@@ -172,7 +172,6 @@
     <string name="access_needed_notifications">Нужен доступ к уведомлениям</string>
     <string name="access_needed_usage">Нужен доступ к статистике использования</string>
     <string name="access_needed_activity">Нужен доступ к физической активности</string>
-    <string name="access_needed_health">Нужен доступ к Health Connect</string>
     <string name="apps_tile_choose">Выбери приложения</string>
     <string name="apps_tile_choose_line">Друзья видят только выбранные приложения</string>
     <string name="apps_tile_choose_action">Выбрать</string>

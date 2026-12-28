@@ -108,7 +108,7 @@ class TileFactoryEntryMockups {
 
     @Composable
     private fun Gallery(look: EntryLook, ms: Int, hero: @Composable () -> Modifier) {
-        val offered = remember { gallery(platform.builtinSources, emptyList(), true, GridKind.DETAIL, null) }
+        val offered = remember { gallery(platform.builtinSources, emptyList(), GridKind.DETAIL, null) }
         val samples = rememberGallerySamples(offered)
         val state = remember { editorState(Sample.weekend, platform.builtinSources) }
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {

@@ -4,6 +4,8 @@ import android.content.Context
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
+import app.fresence.client.collect.SleepReading
+import app.fresence.client.collect.SleepSession
 import app.fresence.client.collect.StepsReading
 import app.fresence.client.collect.preferredSteps
 import app.fresence.client.runtime.Logger
@@ -22,6 +24,7 @@ class AndroidCollector(
     private val battery: BatteryTracker,
     private val steps: StepsTracker,
     private val health: HealthTracker,
+    private val sleepSegments: SleepSegments,
     private val dnd: DndTracker,
     log: Logger,
 ) : Collector {
@@ -30,7 +33,8 @@ class AndroidCollector(
             battery = battery::read,
             stopSteps = steps::stop,
             steps = { present -> stepsToday(present) },
-            sleep = health::sleep,
+            stopSleep = sleepSegments::stop,
+            sleep = { lastNight() },
             dnd = dnd::read,
             foreground = foreground::read,
             gameArt = playStore::art,
@@ -54,6 +58,11 @@ class AndroidCollector(
 
     fun saveSteps() = steps.save()
 
+    fun recordSleep(nights: List<SleepSession>) {
+        sleepSegments.record(nights)
+        sourceChanged()
+    }
+
     override suspend fun collect(request: CollectRequest): Readings = withContext(Dispatchers.IO) { readings.collect(request) }
 
     override fun incognitoStarted(at: Instant) {
@@ -66,6 +75,12 @@ class AndroidCollector(
         if (fromHealth != null || healthCounts) steps.stop()
         return preferredSteps(fromHealth, healthCounts) { steps.read(interactive) }
     }
+
+    // The phone's own nights are read even while Health Connect answers: reading keeps them subscribed.
+    private suspend fun lastNight(): SleepReading? {
+        val fromPhone = sleepSegments.read()
+        return health.sleep() ?: fromPhone
+    }
 }
 
 fun androidCollector(context: Context, foreground: ForegroundTracker, http: HttpClient, log: Logger): AndroidCollector = AndroidCollector(
@@ -75,6 +90,7 @@ fun androidCollector(context: Context, foreground: ForegroundTracker, http: Http
     battery = BatteryTracker(context),
     steps = StepsTracker(context),
     health = HealthTracker(context, log),
+    sleepSegments = SleepSegments(context, log),
     dnd = DndTracker(context),
     log = log,
 )

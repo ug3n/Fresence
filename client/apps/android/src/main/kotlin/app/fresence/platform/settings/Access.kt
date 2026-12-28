@@ -43,7 +43,6 @@ import app.fresence.platform.collect.isHealthFailure
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
-private const val HEALTH_PROVIDER = "com.google.android.apps.healthdata"
 internal const val ACCESS_PREFS = "access"
 private const val GRANTED_KEY = "granted"
 private const val DENIED_KEY = "denied"
@@ -54,7 +53,7 @@ private fun Permissions.grants(access: Access, health: HealthState?): Boolean = 
     Access.NOTIFICATIONS -> notificationAccess
     Access.USAGE -> usageAccess
     Access.ACTIVITY -> activityRecognition
-    Access.HEALTH -> health?.granted != false
+    Access.HEALTH -> activityRecognition || health?.granted != false
 }
 
 private suspend fun healthState(context: Context): HealthState {
@@ -72,13 +71,6 @@ private suspend fun healthState(context: Context): HealthState {
         false
     }
     return HealthState(available = true, granted = granted, request = request)
-}
-
-private fun openHealthConnectInstall(context: Context) {
-    context.startFirst(
-        Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$HEALTH_PROVIDER")),
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$HEALTH_PROVIDER")),
-    )
 }
 
 @Composable
@@ -102,7 +94,16 @@ fun rememberAccess(): AccessState {
         healthChecks++
     }
     val permissions = permissionsState.value
-    val askRuntime = rememberRuntimeRequest(permissionsState::refresh)
+    val askActivity = rememberRuntimeRequest {
+        permissionsState.refresh()
+        val offered = health?.takeIf { it.available && !it.granted && !context.refusedBefore(SleepPermission) }
+        // A final refusal has just opened the app details, which Health Connect would cover.
+        val detailsOpened = !permissionsState.value.activityRecognition && !activity.rationaleShown(Manifest.permission.ACTIVITY_RECOGNITION)
+        if (offered != null && !detailsOpened) {
+            sleepRationaleBefore = activity.rationaleShown(SleepPermission)
+            askHealth.launch(offered.request)
+        }
+    }
     val missing = Access.entries.filterNot { permissions.grants(it, health) }.toSet()
     val healthAvailable = health?.available == true
     return remember(missing, restrictedHint, healthAvailable) {
@@ -122,17 +123,7 @@ fun rememberAccess(): AccessState {
                     openNotificationAccess(context)
                 }
                 Access.USAGE -> openUsageAccess(context)
-                Access.ACTIVITY -> if (BuildConfig.HEALTH_ACCESS) askRuntime(Manifest.permission.ACTIVITY_RECOGNITION)
-                Access.HEALTH -> if (BuildConfig.HEALTH_ACCESS) {
-                    health?.let {
-                        if (it.available) {
-                            sleepRationaleBefore = activity.rationaleShown(SleepPermission)
-                            askHealth.launch(it.request)
-                        } else {
-                            openHealthConnectInstall(context)
-                        }
-                    }
-                }
+                Access.ACTIVITY, Access.HEALTH -> if (BuildConfig.HEALTH_ACCESS) askActivity(Manifest.permission.ACTIVITY_RECOGNITION)
             }
         }
     }

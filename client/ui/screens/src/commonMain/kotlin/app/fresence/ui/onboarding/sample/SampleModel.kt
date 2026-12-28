@@ -55,7 +55,6 @@ fun sampleConfig() = Config(
     players = listOf("spotify"),
     samples_gone = true,
     detect_dnd = true,
-    steps_source = true,
     collect_interval_s = 30,
     commands = listOf(Command(id = "vpn", command = "vpn-status", interval_s = 60, timeout_s = 5, label = "VPN")),
 )

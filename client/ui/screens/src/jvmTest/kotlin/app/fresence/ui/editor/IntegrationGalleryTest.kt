@@ -23,8 +23,7 @@ import kotlin.test.assertTrue
 
 class IntegrationGalleryTest : MainClockTest() {
     private val agent = SampleAgent(DemoClock())
-    private fun entries(integrations: Boolean = true) =
-        gallery(listOf("battery"), emptyList(), stepsSource = false, GridKind.DETAIL, null, integrations = integrations).builtin
+    private fun entries(integrations: Boolean = true) = gallery(listOf("battery"), emptyList(), GridKind.DETAIL, null, integrations = integrations).builtin
 
     private fun entry(kind: WidgetKind) = entries().single { it.kind == kind }
 
@@ -37,7 +36,7 @@ class IntegrationGalleryTest : MainClockTest() {
 
     @Test
     fun theComputerAndActivityGroupsOfAWideEditorHaveNoHoles() {
-        val groups = gallery(listOf("cpu", "memory", "disk", "app", "uptime"), emptyList(), stepsSource = false, GridKind.DETAIL, null).groups
+        val groups = gallery(listOf("cpu", "memory", "disk", "app", "uptime"), emptyList(), GridKind.DETAIL, null).groups
         val holes = groups.mapValues { (_, entries) -> emptyCells(withFullRows(entries.map { it.kind to it.variant })) }
         assertEquals(0, holes[GalleryGroup.SYSTEM], "$holes")
         assertEquals(0, holes[GalleryGroup.ACTIVITY], "$holes")

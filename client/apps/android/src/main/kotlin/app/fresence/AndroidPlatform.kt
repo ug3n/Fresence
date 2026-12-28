@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
+import app.fresence.card.tile.HealthSources
 import app.fresence.devreport.ReportState
 import app.fresence.model.RoomId
 import app.fresence.model.shell.ShellHost
@@ -129,6 +130,7 @@ class AndroidPlatform(
     private var scrollRestored = false
     private val qrLauncher = activity?.let { ResultLauncher(it, ScanQr()) }
     override val builtinSources = DeviceKind.DEVICE_KIND_PHONE.builtinSources()
+        .filter { BuildConfig.HEALTH_ACCESS || it !in HealthSources }
     override val detectsDnd = true
     override val commandShell: CommandShell? = null
     override val osName = "Android"

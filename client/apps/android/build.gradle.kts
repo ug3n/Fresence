@@ -442,6 +442,7 @@ dependencies {
     implementation(libs.sentry.android.core)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.play.services.location)
     "devImplementation"(libs.compose.runtime.tracing)
     "devImplementation"(libs.tracing.perfetto)
     "devImplementation"(libs.tracing.perfetto.binary)

@@ -161,8 +161,7 @@ class VariantsTest {
         assertEquals(GalleryGroup.SYSTEM, galleryGroup(WidgetKind.MEASURE, "custom"))
     }
 
-    private fun galleryOn(date: LocalDate) =
-        gallery(listOf("battery"), emptyList(), stepsSource = false, GridKind.DETAIL, null, season = Season.NEW_YEAR.covers(date)).builtin
+    private fun galleryOn(date: LocalDate) = gallery(listOf("battery"), emptyList(), GridKind.DETAIL, null, season = Season.NEW_YEAR.covers(date)).builtin
 
     @Test
     fun newYearTileOfferedInTheSeason() {

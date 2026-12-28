@@ -44,6 +44,7 @@ sentry = "8.63.0"
 sentry-gradle = "6.26.0"
 leakcanary = "2.14"
 firebase-bom = "35.2.0"
+play-services-location = "21.4.0"
 aboutlibraries = "15.3.0"
 compose-runtime-tracing = "1.12.1"
 tracing-perfetto = "1.0.1"
@@ -140,6 +141,7 @@ sentry-android-core = { module = "io.sentry:sentry-android-core", version.ref = 
 leakcanary-android = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 compose-runtime-tracing = { module = "androidx.compose.runtime:runtime-tracing", version.ref = "compose-runtime-tracing" }
 tracing-perfetto = { module = "androidx.tracing:tracing-perfetto", version.ref = "tracing-perfetto" }
 tracing-perfetto-binary = { module = "androidx.tracing:tracing-perfetto-binary", version.ref = "tracing-perfetto" }

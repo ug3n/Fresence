@@ -220,7 +220,7 @@ private fun MotionCard(ms: Int) {
 @Composable
 private fun ScriptGroup(samples: List<ScriptSample>) {
     val pushed = samples.mapNotNull { s -> s.value?.let { s.name to it } }.toMap()
-    val empty = remember { gallery(emptyList(), emptyList(), false, GridKind.DETAIL, null, emptyList()) }
+    val empty = remember { gallery(emptyList(), emptyList(), GridKind.DETAIL, null, emptyList()) }
     val offered = empty.copy(examples = emptyList()).withPushed(pushed, ScriptDevice.bytes, GridKind.DETAIL)
     val shown = ShownGallery(offered, rememberGallerySamples(offered))
     LazyColumn(Modifier.width(392.dp)) {

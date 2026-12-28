@@ -61,10 +61,10 @@ class StoresTest {
         file.writeBytes(Config.ADAPTER.encode(Config(detect_dnd = true)) + unknownField)
 
         val store = ConfigStore(testEnv(), file)
-        store.edit { it.copy(steps_source = true) }
+        store.edit { it.copy(collect_interval_s = 60) }
 
         val saved = Config.ADAPTER.decode(file.readBytes())
-        assertTrue(saved.steps_source)
+        assertEquals(60, saved.collect_interval_s)
         assertEquals(unknownField.toList(), saved.unknownFields.toByteArray().toList())
     }
 
