@@ -5,6 +5,9 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -21,6 +24,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EditorSavingChaosTest : MainClockTest() {
@@ -210,9 +214,23 @@ class EditorSavingChaosTest : MainClockTest() {
         val history = mutableListOf<Layout>()
         var seen = agent.model.value.me!!.content
         var checked = 0
+        var undone = 0
+        var versions = 0
         fun change(next: Layout) {
             history += editor.ui.layout
-            editor.submit(EditorEdit.Tiles(editor.ui.layout, next))
+            editor.submit(EditorEdit.Tiles(editor.ui.layout, next, TileOffer(PushedOut(1))))
+        }
+        fun undoes(context: String) {
+            val offered = editor.pill != null
+            val scope = editor.ui.scope
+            val main = saves.layout(EditorScope.Main)
+            editor.undo()
+            if (offered) undone++
+            if (offered && scope != EditorScope.Main) assertEquals(main, saves.layout(EditorScope.Main), "$context, main card")
+            assertNull(editor.pill, context)
+            val once = editor.ui.layout
+            editor.undo()
+            assertEquals(once, editor.ui.layout, "$context, pressed twice")
         }
         fun check(context: String) {
             val pending = placed.filter { it.written == null }.mapTo(HashSet()) { it.scope }
@@ -228,7 +246,7 @@ class EditorSavingChaosTest : MainClockTest() {
         }
         repeat(400) { step ->
             val tiles = editor.ui.layout.detail
-            when (random.nextInt(10)) {
+            when (random.nextInt(14)) {
                 0, 1 -> {
                     val write = CompletableDeferred<Unit>()
                     val own = if (random.nextBoolean()) "mine" else "other"
@@ -245,13 +263,24 @@ class EditorSavingChaosTest : MainClockTest() {
                         ?.let { change(editor.ui.layout.copy(detail = it)) }
                 }
                 6 -> editor.select(if (editor.ui.scope == EditorScope.Main) friends else EditorScope.Main)
-                7 -> if (random.nextBoolean()) editor.applySet("coder") else editor.undo()
+                7 -> if (random.nextBoolean()) editor.applySet("coder") else undoes("step $step")
                 8 -> if (random.nextInt(3) == 0) {
                     editor.useMainCard()
                 } else {
                     val room = (editor.ui.scope as? EditorScope.Room)?.room
-                    editor.close()
+                    val left = editor
+                    left.leave()
+                    assertNull(left.pill, "step $step, left")
+                    left.close()
                     editor = closing(EditorState(agent, emptyList(), room, saves))
+                }
+                9, 10 -> undoes("step $step")
+                11 -> {
+                    agent.customTiles.placeTile(TileLook("coffee", 1, TileSize(2, 2), state = null, setup = TileSetup()), approvedLine = null)
+                    editor.cardTiles.putNewest("coffee")?.let {
+                        editor.submit(EditorEdit.Version(it))
+                        versions++
+                    }
                 }
                 else -> advanceTimeBy(EDITOR_SAVE_DELAY_MS)
             }
@@ -264,6 +293,7 @@ class EditorSavingChaosTest : MainClockTest() {
         runCurrent()
         check("end")
         assertTrue(placed.count { it.written == true } > 5 && placed.count { it.written == false } > 5)
+        assertTrue(undone > 10 && versions > 5, "undone $undone, versions $versions")
         assertFalse(editor.saves.working)
         assertEquals(agent.model.value.me!!.content.layoutOf(editor.ui.scope), editor.ui.layout)
     }
