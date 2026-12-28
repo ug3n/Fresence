@@ -66,6 +66,25 @@ private fun DrawScope.drawFaded(screen: MediaScreen, at: Offset, alpha: Float, g
     translate(window.left.toFloat(), window.top.toFloat()) { drawLayer(group) }
 }
 
+// A flight draws past the box, which would cut a graphicsLayer; the bounds of saveLayer are a size hint, so they take the window.
+@Composable
+internal fun Modifier.drawnInStack(screen: MediaScreen, viewer: MediaViewerState, itemId: String): Modifier {
+    val space = remember { LaidAt() }
+    return onPlaced { space.at = it }.drawWithContent {
+        val at = space.at?.takeIf { it.isAttached } ?: return@drawWithContent
+        val seen = viewer.stack.drawn.alphaOf(itemId)
+        when {
+            seen <= 0f -> Unit
+            seen >= 1f -> drawContent()
+            else -> drawIntoCanvas { canvas ->
+                canvas.saveLayer(Rect(Offset.Zero, screen.window).translate(-at.positionInRoot()), Paint().apply { alpha = seen })
+                drawContent()
+                canvas.restore()
+            }
+        }
+    }
+}
+
 private class LaidAt {
     var at by mutableStateOf<LayoutCoordinates?>(null)
 }
@@ -105,7 +124,7 @@ internal fun Modifier.pageStill(
         if (!viewer.flying || at == null) return@drawWithContent drawContent()
         val row = viewer.flightRow(screen, stills, clip, pull()) ?: return@drawWithContent
         if (itemId == row.shownId && screen.shown === viewer) screen.drawnFlight = row.frame
-        val offset = viewer.pager.rowOffset(viewer.pageDrawing(itemId)) ?: return@drawWithContent
+        val offset = viewer.rowOffset(itemId) ?: return@drawWithContent
         val drawn = viewer.placeInRow(screen, row, itemId, at.box().translate(-offset, 0f), pull()) ?: return@drawWithContent
         drawInFlightRow(row, drawn, at.positionInRoot()) { this@drawWithContent.drawContent() }
     }
@@ -117,7 +136,7 @@ private class FlightRow(val shownId: String, val frame: Rect, val shift: Float)
 private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, clip: FlightClip?, pull: Offset): FlightRow? {
     val shownId = shown?.id ?: return null
     val laid = stills.of(shownId) ?: return null
-    val offset = pager.rowOffset(pageDrawing(shownId)) ?: return null
+    val offset = rowOffset(shownId) ?: return null
     val rest = laid.box().translate(-offset, 0f)
     val flown = flownRect(screen, rest, pull)
     val shift = (pager.restPitch - rest.width + (clip?.visibleIn(flown) ?: flown).width) / pager.restPitch
@@ -125,9 +144,12 @@ private fun MediaViewerState.flightRow(screen: MediaScreen, stills: PageStills, 
 }
 
 private fun MediaViewerState.placeInRow(screen: MediaScreen, row: FlightRow, itemId: String, rest: Rect, pull: Offset): Rect? {
-    val offset = pager.rowOffset(pageDrawing(itemId)) ?: return null
+    val offset = rowOffset(itemId) ?: return null
     return flownRect(screen, rest, pull).translate(offset * row.shift, 0f)
 }
+
+// The card viewer keeps its pages over each other in a flight too, as its crossfade draws them.
+private fun MediaViewerState.rowOffset(itemId: String): Float? = if (place != null) 0f else pager.rowOffset(pageOf(itemId))
 
 // The still and the media of the shown page share the flight rect, so the rounded outline is clipped once over both and
 // antialiases once; each of them draws unclipped inside it.
@@ -200,7 +222,7 @@ private fun PagerState.rowOffset(page: Int): Float? {
     return laid.offset + (page - laid.index) * restPitch
 }
 
-private val PagerState.restPitch get() = (layoutInfo.pageSize + layoutInfo.pageSpacing).toFloat()
+internal val PagerState.restPitch get() = (layoutInfo.pageSize + layoutInfo.pageSpacing).toFloat()
 
 // Draws the laid media in the flight's rect: a cover crop of the origin at p 0, the laid fit at p 1, clipped to the morphing outline.
 internal fun Modifier.flown(

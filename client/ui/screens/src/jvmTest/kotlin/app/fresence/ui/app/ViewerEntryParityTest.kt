@@ -24,13 +24,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
@@ -815,8 +817,6 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private fun pictureColor(post: Int) = Color(0xFF000000.toInt() or PICTURE_COLORS[post])
 
-    private fun backdropColor(post: Int) = lerp(pictureColor(post), Color.Black, BACKDROP_DIM)
-
     private fun PixelMap.isColor(x: Int, y: Int, color: Color) = this[x, y].let {
         abs(it.red - color.red) < SAME_CHANNEL && abs(it.green - color.green) < SAME_CHANNEL && abs(it.blue - color.blue) < SAME_CHANNEL
     }
@@ -865,46 +865,163 @@ class ViewerEntryParityTest : MainClockTest() {
         }
     }
 
-    private fun assertSlidesStraight(trace: FrameTrace, from: Int, to: Int) {
+    private fun PixelMap.partOf(x: Int, y: Int, from: Color, to: Color): Float? {
+        val pixel = this[x, y]
+        val way = listOf(to.red - from.red, to.green - from.green, to.blue - from.blue)
+        val gone = listOf(pixel.red - from.red, pixel.green - from.green, pixel.blue - from.blue)
+        val part = way.zip(gone).sumOf { (a, b) -> (a * b).toDouble() }.toFloat() / way.sumOf { (it * it).toDouble() }.toFloat()
+        val off = way.zip(gone).maxOf { (a, b) -> abs(b - a * part) }
+        return part.takeIf { off < SAME_CHANNEL && it in -SAME_CHANNEL..1f + SAME_CHANNEL }
+    }
+
+    private fun assertFadesInPlace(trace: FrameTrace, from: Int, to: Int) {
         val chrome = CHROME_REACH * trace.density
-        val shown = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
+        val parts = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
             val photo = checkNotNull(bounds) { "no photo on frame $frame" }
             val corner = RoundedTileRadius.value * trace.density
             val rows = listOf(photo.top + chrome, photo.center.y, photo.bottom - chrome).map { it.toInt() }
-            rows.flatMap { y ->
+            val drawn = rows.flatMap { y ->
                 ((photo.left + corner).toInt() until (photo.right - corner).toInt()).map { x ->
-                    checkNotNull(listOf(from, to).firstOrNull { image.isColor(x, y, pictureColor(it)) || image.isColor(x, y, backdropColor(it)) }) {
-                        "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to"
+                    checkNotNull(image.partOf(x, y, pictureColor(from), pictureColor(to))) {
+                        "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to nor a blend of them"
                     }
                 }
-            }.toSet()
+            }
+            assertTrue(drawn.max() - drawn.min() < SAME_CHANNEL, "frame $frame draws $from and $to side by side")
+            drawn.average().toFloat()
         }
-        assertTrue(shown.any { it.size == 2 }, "$to replaced $from without sliding: $shown")
+        assertTrue(parts.any { it in 0.2f..0.8f }, "$to replaced $from without fading: $parts")
+        assertTrue(parts.zipWithNext().all { (was, now) -> now >= was - FADE_BACK_NOISE }, "$from came back: $parts")
     }
 
-    @Test
-    fun aFlipInTheCardViewerSlidesOnlyTheTwoPicturesAndAFarJumpSkipsTheOnesBetween() {
+    private fun channelGap(one: Color, other: Color) = maxOf(abs(one.red - other.red), abs(one.green - other.green), abs(one.blue - other.blue))
+
+    private fun FrameTrace.largestStep(at: Offset) = images.map { it[at.x.toInt(), at.y.toInt()] }.zipWithNext(::channelGap).max()
+
+    private fun cardViewer(check: ComposeUiTest.(thumb: (post: Int) -> SemanticsNodeInteraction) -> Unit) =
         ownPill(posts = 8, layout = LayoutClass.DESKTOP, pictures = solidPictures(8)) { agent, _ ->
             val oldestFirst = agent.ownPostsByAge().map { cardMediaThumbTag(it.bytes.hex()) }
             onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
-            val first = shownPost(8)
-            val next = if (first == 7) 6 else first + 1
-            fun flip(from: Int, to: Int) {
-                val trace = traceFrames(FLIGHT_FRAMES, tags = listOf(CARD_MEDIA_PHOTO), pixels = true, drive = {
-                    if (it == 0) onNodeWithTag(oldestFirst[to], useUnmergedTree = true).performClick()
-                })
-                assertSlidesStraight(trace, from, to)
-                assertEquals(to, shownPost(8))
+            assertEquals(7, shownPost(8))
+            check { onNodeWithTag(oldestFirst[it], useUnmergedTree = true) }
+        }
+
+    private fun ComposeUiTest.fadeOf(drive: (frame: Int) -> Unit) = traceFrames(FLIGHT_FRAMES, tags = listOf(CARD_MEDIA_PHOTO), pixels = true, drive = drive)
+
+    @Test
+    fun aFlipInTheCardViewerFadesOnePictureIntoAnotherInPlaceWithoutTheOnesBetween() = cardViewer { thumb ->
+        fun flip(from: Int, to: Int) {
+            assertFadesInPlace(fadeOf { if (it == 0) thumb(to).performClick() }, from, to)
+            assertEquals(to, shownPost(8))
+        }
+        flip(7, 6)
+        repeat(2) {
+            onNodeWithTag(CARD_MEDIA_BACK, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+        }
+        flip(6, 0)
+    }
+
+    @Test
+    fun aSecondThumbnailClickedMidFadeNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
+        val centre = photoBounds().center
+        val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(centre)
+        fun retarget(first: Int, second: Int, after: Int) {
+            val trace = fadeOf {
+                if (it == 0) thumb(first).performSemanticsAction(SemanticsActions.OnClick)
+                if (it == after) thumb(second).performSemanticsAction(SemanticsActions.OnClick)
             }
-            flip(first, next)
-            val far = if (next > 3) 0 else 7
-            repeat(2) {
-                onNodeWithTag(if (far == 0) CARD_MEDIA_BACK else CARD_MEDIA_AHEAD, useUnmergedTree = true).performClick()
+            val step = trace.largestStep(centre)
+            assertTrue(step < whole * RETARGET_STEPS, "$first then $second after $after frames jumps by $step, a whole flip steps by $whole")
+            assertEquals(second, shownPost(8))
+        }
+        retarget(5, 4, after = 4)
+        retarget(5, 6, after = 4)
+        retarget(5, 4, after = 9)
+        retarget(5, 4, after = 2)
+    }
+
+    @Test
+    fun closingTheCardViewerMidFadeNeverDrawsTheTwoPicturesSideBySide() {
+        val back = TestBack()
+        ownPill(posts = 3, back = back, layout = LayoutClass.DESKTOP, pictures = solidPictures(3)) { agent, _ ->
+            val oldestFirst = agent.ownPostsByAge().map { cardMediaThumbTag(it.bytes.hex()) }
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val photo = photoBounds()
+            val left = Offset(photo.left + photo.width / 4, photo.center.y)
+            val right = Offset(photo.right - photo.width / 4, photo.center.y)
+            val whole = fadeOf { if (it == 0) onNodeWithTag(oldestFirst[1], useUnmergedTree = true).performClick() }.largestStep(photo.center)
+            for (after in listOf(4, 9)) {
+                val trace = fadeOf {
+                    if (it == 0) onNodeWithTag(oldestFirst[if (after == 4) 2 else 1], useUnmergedTree = true).performClick()
+                    if (it == after) back.back()
+                }
+                val closing = trace.images.subList(after, after + CLOSING_FRAMES_IN_PLACE)
+                closing.forEachIndexed { frame, image ->
+                    val gap = channelGap(image[left.x.toInt(), left.y.toInt()], image[right.x.toInt(), right.y.toInt()])
+                    assertTrue(gap < SAME_CHANNEL, "closing after $after frames, frame $frame draws two pictures side by side")
+                }
+                val step = closing.map { it[photo.center.x.toInt(), photo.center.y.toInt()] }.zipWithNext(::channelGap).max()
+                assertTrue(step < whole * RETARGET_STEPS, "closing after $after frames jumps by $step, a whole flip steps by $whole")
+                onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+                onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
                 mainClock.advanceTimeBy(SETTLE_MS)
             }
-            flip(next, far)
         }
+    }
+
+    @Test
+    fun aWheelNotchMidFadeNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
+        val centre = photoBounds().center
+        val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(centre)
+        val trace = fadeOf {
+            if (it == 0) thumb(4).performSemanticsAction(SemanticsActions.OnClick)
+            if (it == 4) onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performMouseInput { scroll(WHEEL_NOTCHES, ScrollWheel.Vertical) }
+        }
+        val step = trace.largestStep(centre)
+        assertTrue(step < whole * RETARGET_STEPS, "the notch jumps by $step, a whole flip steps by $whole")
+        assertEquals(5, shownPost(8))
+    }
+
+    @Test
+    fun aDragOverTheCardViewerFadesWithTheHandWithoutAStep() = cardViewer { _ ->
+        assertTrue(dragBack().max() < DRAG_STEP, "the drag jumps")
+        assertEquals(6, shownPost(8))
+    }
+
+    @Test
+    fun aDragMidFadeTakesOverWithoutAStep() = cardViewer { thumb ->
+        val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(photoBounds().center)
+        thumb(4).performSemanticsAction(SemanticsActions.OnClick)
+        repeat(4) { mainClock.advanceTimeByFrame() }
+        val steps = dragBack()
+        assertTrue(steps.max() < whole + DRAG_STEP, "the drag jumps: $steps, a whole flip steps by $whole")
+        assertEquals(3, shownPost(8))
+    }
+
+    private fun ComposeUiTest.dragBack(): List<Float> {
+        val centre = photoBounds().center
+        val stride = photoBounds().width / DRAG_MOVES
+        fun drawn() = captureWindowLayers()[centre.x.toInt(), centre.y.toInt()]
+        fun move(event: TouchInjectionScope.() -> Unit) {
+            onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performTouchInput(event)
+            mainClock.advanceTimeByFrame()
+        }
+        val seen = mutableListOf(drawn())
+        move { down(centerLeft + Offset(1f, 0f)) }
+        seen += drawn()
+        repeat(DRAG_MOVES - 1) {
+            move { moveBy(Offset(stride, 0f)) }
+            seen += drawn()
+        }
+        move { up() }
+        repeat(FLIGHT_FRAMES) {
+            seen += drawn()
+            mainClock.advanceTimeByFrame()
+        }
+        return seen.zipWithNext(::channelGap)
     }
 
     @Test
@@ -1552,7 +1669,6 @@ class ViewerEntryParityTest : MainClockTest() {
         const val PLAIN_COLORS = 8
         const val PICTURE_SIDE = 400
         const val SAME_CHANNEL = 0.1f
-        const val BACKDROP_DIM = 0.12f
         val PICTURE_COLORS = listOf(0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0xFF8000, 0x008000)
         const val CHROME_REACH = 72
         const val FAINTEST_TINT = 0.08f
@@ -1561,5 +1677,10 @@ class ViewerEntryParityTest : MainClockTest() {
         const val HOVERED = 5
         const val HOVER_TRAVEL = 12f
         const val MID_FLIP_MS = 48L
+        const val FADE_BACK_NOISE = 0.02f
+        const val RETARGET_STEPS = 1.6f
+        const val CLOSING_FRAMES_IN_PLACE = 4
+        const val DRAG_MOVES = 20
+        const val DRAG_STEP = 0.15f
     }
 }

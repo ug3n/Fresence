@@ -1,5 +1,6 @@
 package app.fresence.card.media
 
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -14,6 +15,11 @@ import app.fresence.media.ViewerPhase
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.Photo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,7 +27,7 @@ import kotlin.test.assertTrue
 
 private const val POSTS = 10
 private const val FRAME = 16L
-private const val MID_SLIDE_FRAMES = 6
+private const val MID_FADE_FRAMES = 6
 
 @OptIn(ExperimentalTestApi::class)
 class FarFlipTest {
@@ -47,14 +53,6 @@ class FarFlipTest {
         landed.clear()
     }
 
-    private fun onScreen(): Map<String, Float> {
-        val pager = viewer.pager
-        val pitch = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
-        return pager.layoutInfo.visiblePagesInfo
-            .filter { abs(it.offset) < pitch }
-            .associate { viewer.drawnOn(items[it.index]).id to it.offset.toFloat() / pitch }
-    }
-
     @Test
     fun aFarFlipShowsNoPostBetween() = runComposeUiTest {
         openInCard()
@@ -67,31 +65,30 @@ class FarFlipTest {
     }
 
     @Test
-    fun aFarFlipSlidesOnePitchFromThePostBeingLeft() = runComposeUiTest {
+    fun aFarFlipFadesFromThePostBeingLeft() = runComposeUiTest {
         openInCard()
         mainClock.autoAdvance = false
         viewer.pick(7)
-        repeat(MID_SLIDE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
-        assertEquals(setOf("p0", "p7"), onScreen().keys)
-        assertTrue(viewer.pager.isScrollInProgress)
+        repeat(MID_FADE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
+        assertEquals(setOf("p0", "p7"), viewer.stack.drawn.keys)
+        assertTrue(viewer.paging)
         mainClock.autoAdvance = true
         waitForIdle()
-        assertEquals("p6", viewer.drawnOn(items[6]).id)
+        assertEquals(mapOf("p7" to 1f), viewer.stack.drawn)
     }
 
     @Test
-    fun aFlipDuringAFlipKeepsThePostOnScreenInPlace() = runComposeUiTest {
+    fun aFlipDuringAFlipFadesFromBothPostsOnScreen() = runComposeUiTest {
         openInCard()
         mainClock.autoAdvance = false
         viewer.pick(7)
-        repeat(MID_SLIDE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
-        val before = onScreen()
+        repeat(MID_FADE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
+        val before = viewer.stack.drawn
         viewer.pick(3)
         assertEquals("p3", viewer.shown?.id)
         mainClock.advanceTimeBy(FRAME)
-        val after = onScreen()
-        val kept = before.minBy { abs(it.value) }
-        assertTrue(abs(checkNotNull(after[kept.key]) - kept.value) < 0.2f, "$before then $after")
+        val after = viewer.stack.drawn
+        assertTrue(before.all { (id, share) -> abs(after.getValue(id) - share) < 0.2f }, "$before then $after")
         mainClock.autoAdvance = true
         waitForIdle()
         assertEquals(listOf<String?>("p7", "p3"), shown)
@@ -100,14 +97,42 @@ class FarFlipTest {
     }
 
     @Test
-    fun aFlipBackMidSlideReturnsToThePostStillOnScreen() = runComposeUiTest {
+    fun aFlipWhileTheHandHoldsThePagerTakesItFromTheHand() = runComposeUiTest {
+        openInCard()
+        mainClock.autoAdvance = false
+        viewer.pick(4)
+        repeat(MID_FADE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
+        lateinit var hand: Job
+        runOnUiThread {
+            hand = CoroutineScope(Dispatchers.Unconfined).launch {
+                viewer.pager.scroll(MutatePriority.UserInput) {
+                    scrollBy(120f)
+                    awaitCancellation()
+                }
+            }
+        }
+        mainClock.advanceTimeBy(FRAME)
+        val held = viewer.stack.drawn
+        assertEquals(setOf("p0", "p4", "p5"), held.keys)
+        runOnUiThread { viewer.pick(1) }
+        assertEquals("p1", viewer.shown?.id)
+        assertEquals(held, viewer.stack.drawn)
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(hand.isCancelled)
+        assertEquals(mapOf("p1" to 1f), viewer.stack.drawn)
+        assertEquals(ViewerPhase.Open(1), viewer.phase)
+    }
+
+    @Test
+    fun aFlipBackMidFadeReturnsToThePostStillOnScreen() = runComposeUiTest {
         openInCard()
         mainClock.autoAdvance = false
         viewer.pick(7)
         repeat(2) { mainClock.advanceTimeBy(FRAME) }
         viewer.pick(0)
         mainClock.advanceTimeBy(FRAME)
-        assertTrue(abs(checkNotNull(onScreen()["p0"])) < 0.5f, "${onScreen()}")
+        assertTrue(viewer.stack.drawn.getValue("p0") > 0.5f, "${viewer.stack.drawn}")
         mainClock.autoAdvance = true
         waitForIdle()
         assertEquals(listOf<String?>("p7", "p0"), shown)

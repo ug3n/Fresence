@@ -6,17 +6,18 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,12 +45,13 @@ import app.fresence.card.media.MediaRest
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PageStills
-import app.fresence.card.media.SeriesPager
+import app.fresence.card.media.SeriesPages
+import app.fresence.card.media.SeriesStill
 import app.fresence.card.media.ViewerShownMedia
 import app.fresence.card.media.aspect
+import app.fresence.card.media.drawnInStack
 import app.fresence.card.media.fadesWithItsTile
 import app.fresence.card.media.pageStill
-import app.fresence.card.media.pagesAway
 import app.fresence.card.media.rememberFlightClip
 import app.fresence.card.media.rememberStageActions
 import app.fresence.card.media.stageTouches
@@ -62,7 +64,6 @@ import app.fresence.card.tile.claimsHold
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.stillSide
 import app.fresence.uikit.blockTouches
-import app.fresence.uikit.position
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.theme.Armed
@@ -116,7 +117,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val drawn = remember { DrawnRoom() }
             val settling = rememberRoomSettling(opening.items.map { it.id }, drawn)
             val unfold = {
-                val posts = viewer.items().map { item -> UnfoldPost(eased[viewer.drawnOn(item).id]?.value ?: 1f) }
+                val posts = viewer.items().map { item -> UnfoldPost(eased[item.id]?.value ?: 1f) }
                 Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room, under, settling.now())
             }
             val pictures = UnfoldedPictures(viewer, unfold) { eased[it]?.value ?: 1f }
@@ -128,8 +129,8 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val flips = if (strip == null) Modifier else Modifier.flipsPosts(strip)
             val reach = {
                 val shown = unfold()
-                drawn.room = shown.taken(viewer.pager.position)
-                shown.bottom(viewer.pager.position)
+                drawn.room = shown.taken(viewer.drawnPages())
+                shown.bottom(viewer.drawnPages())
             }
             // Takes every press on the card under the post, where the closed card's faded tiles still stand.
             Box(Modifier.reaching(reach).onPlaced { place.panel = it }.blockTouches().then(flips)) {
@@ -139,7 +140,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 val decode = IntSize(mediaWidth.roundToInt().coerceAtLeast(1), tallest.roundToInt().coerceAtLeast(1))
                 CompositionLocalProvider(LocalViewerDecodeSize provides decode) {
                     UnfoldedPhoto(screen, viewer, opening, playback, pictures)
-                    OwnRow(viewer, opening, playback, Modifier.standingAt { pictures.unfold().actions(viewer.pager.position) })
+                    OwnRow(viewer, opening, playback, Modifier.standingAt { pictures.unfold().actions(viewer.drawnPages()) })
                 }
             }
         }
@@ -173,11 +174,11 @@ private fun rememberRoomSettling(posts: List<String>, drawn: DrawnRoom): RoomSet
 }
 
 private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold: () -> Unfold, private val aspect: (id: String) -> Float) {
-    fun frame(): Rect = unfold().photo(viewer.pager.position)
+    fun frame(): Rect = unfold().photo(viewer.drawnPages())
 
     fun picture(id: String?): Rect = unfold().picture(page(id))
 
-    fun covering(id: String?): Rect = unfold().covering(page(id), viewer.pager.position)
+    fun covering(id: String?): Rect = unfold().covering(page(id), viewer.drawnPages())
 
     private fun page(id: String?): Int = id?.let(viewer::pageOf)?.coerceAtLeast(0) ?: 0
 
@@ -210,45 +211,29 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
         }.fadesWithItsTile(screen, viewer) { laid },
     ) {
         FlightOutline(screen, viewer, stills, clip, neverPulled) {
-            SeriesPager(
-                opening,
-                viewer.pager,
-                cropped = false,
-                gap = 0.dp,
-                shownId = { null },
-                onEachPage = { item ->
-                    Modifier.zIndex(-abs(viewer.pageDrawing(item.id) - viewer.heading).toFloat())
-                        .graphicsLayer {
-                            // A grown picture stays in its own page; a flight draws past the page.
-                            this.clip = !viewer.flying
-                            val away = viewer.awayAtRest(opening, item.id) ?: return@graphicsLayer
-                            translationX = -away * viewer.pager.pitch
-                            alpha = viewer.fadeAt(away)
+            SeriesPages(opening, viewer.pager, gap = 0.dp) {}
+            val order by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.stack.drawn.keys.toList() } }
+            val side = opening.stillSide()
+            opening.items.forEachIndexed { page, item ->
+                val holdsMedia = item.id == viewer.media?.itemId
+                if (item.id !in order && !holdsMedia && abs(page - viewer.heading) > 1) return@forEachIndexed
+                key(item.id) {
+                    Box(Modifier.matchParentSize().zIndex(order.indexOf(item.id).toFloat()).drawnInStack(screen, viewer, item.id)) {
+                        val stands = Modifier.matchParentSize().standingAt { picture(item.id) }
+                        Box(stands, Alignment.Center) {
+                            SeriesStill(item, cropped = false, side, Modifier.pageStill(screen, viewer, stills, item.id, clip, neverPulled))
                         }
-                        .standingAt { picture(item.id) }
-                },
-                eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, neverPulled) },
-            )
-            Box(
-                // The alpha layer keeps the frame's bounds: an offscreen buffer would cut off content laid a page away.
-                Modifier.matchParentSize()
-                    .graphicsLayer { viewer.awayAtRest(opening, viewer.media?.itemId)?.let { alpha = viewer.fadeAt(it) } }
-                    .graphicsLayer { viewer.awayAtRest(opening, viewer.media?.itemId)?.let { translationX = -it * viewer.pager.pitch } }
-                    .standingAt { picture(viewer.media?.itemId) },
-                Alignment.Center,
-            ) {
-                ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
+                        if (holdsMedia) {
+                            Box(stands, Alignment.Center) {
+                                ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
-
-/** Pages of [id] from the pager position; null in a flight, which draws the pages in a row. */
-private fun MediaViewerState.awayAtRest(opening: TileOpening, id: String?): Float? = id?.takeUnless { flying }?.let { pager.pagesAway(opening, it) }
-
-private fun MediaViewerState.fadeAt(away: Float): Float = fadeAlpha(away, heading - pager.currentPage - pager.currentPageOffsetFraction)
-
-private val PagerState.pitch get() = layoutInfo.pageSize + layoutInfo.pageSpacing
 
 @Composable
 private fun BoxScope.PhotoTouches(opening: TileOpening, playback: SeriesPlayback) {

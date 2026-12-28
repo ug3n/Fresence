@@ -3,9 +3,7 @@ package app.fresence.card.media.unfold
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
-import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.sqrt
 
 /**
  * All in pixels. [cell] is a thumbnail in a scrolling row, [gap] parts the row from the photo, [inset] is what the photo and
@@ -47,21 +45,6 @@ internal data class UnfoldRoom(val row: Float, val post: Float)
 internal class UnfoldSettling(val from: UnfoldRoom, val left: Float)
 
 /**
- * Flips crossfade in place. [away] and [headingAway] are how many pages a picture's page and the heading one stand from the
- * pager position. The picture nearer to the heading fades over the other, which stays opaque so no card shows through. The
- * heading picture is drawn twice, its still under its media, so each takes the root for the two to add up to the fade.
- */
-internal fun fadeAlpha(away: Float, headingAway: Float): Float {
-    val distance = abs(away)
-    return when {
-        distance >= 1f -> 0f
-        away * headingAway < 0f -> 1f
-        away == headingAway -> 1f - sqrt(distance)
-        else -> 1f - distance
-    }
-}
-
-/**
  * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height
  * below it, [under] is what the card keeps under the photo out of [room] and [postLimit].
  */
@@ -83,40 +66,35 @@ internal class Unfold(
 
     private val postTop: Float = foot + rowTaken
 
-    fun taken(position: Float) = UnfoldRoom(rowTaken, height(position))
+    fun taken(pages: Map<Int, Float>) = UnfoldRoom(rowTaken, height(pages))
 
-    fun photo(position: Float): Rect = Rect(sizes.inset, postTop, sizes.inset + photoWidth, postTop + height(position))
+    fun photo(pages: Map<Int, Float>): Rect = Rect(sizes.inset, postTop, sizes.inset + photoWidth, postTop + height(pages))
 
     /** Where the picture of [post] stands while its page rests, in the coordinates of [photo]. */
-    fun picture(post: Int): Rect = photo(post.toFloat()).let { it.translate(-it.left, -it.top) }
+    fun picture(post: Int): Rect = photo(mapOf(post to 1f)).let { it.translate(-it.left, -it.top) }
 
-    /** [picture] of [post] centred on the photo at [position] and grown until it leaves no card under or over it. */
-    fun covering(post: Int, position: Float): Rect {
+    /** [picture] of [post] centred on the photo of [pages] and grown until it leaves no card under or over it. */
+    fun covering(post: Int, pages: Map<Int, Float>): Rect {
         val rest = picture(post)
         if (rest.height <= 0f) return rest
-        val frame = photo(position).size
+        val frame = photo(pages).size
         val scale = max(1f, frame.height / rest.height)
         val grown = rest.size * scale
         return Rect(Offset((frame.width - grown.width) / 2, (frame.height - grown.height) / 2), grown)
     }
 
-    fun actions(position: Float): Rect = photo(position).bottom.let { Rect(0f, it, width, it + under) }
+    fun actions(pages: Map<Int, Float>): Rect = photo(pages).bottom.let { Rect(0f, it, width, it + under) }
 
     /** The card never gets shorter than it stands closed. */
-    fun bottom(position: Float): Float = maxOf(actions(position).bottom, foot + room)
+    fun bottom(pages: Map<Int, Float>): Float = maxOf(actions(pages).bottom, foot + room)
 
-    private fun height(position: Float): Float {
-        val natural = between(position) { posts[it].height(photoWidth).coerceAtMost(postLimit - under) }
-        return settled(natural) { it.post }.coerceAtLeast(0f)
+    private fun height(pages: Map<Int, Float>): Float {
+        val natural = pages.entries.sumOf { (page, share) -> (postHeight(page) * share).toDouble() } / pages.values.sum().coerceAtLeast(Float.MIN_VALUE)
+        return settled(natural.toFloat()) { it.post }.coerceAtLeast(0f)
     }
+
+    private fun postHeight(page: Int): Float = posts.getOrNull(page.coerceAtMost(posts.lastIndex))?.height(photoWidth)?.coerceAtMost(postLimit - under) ?: 0f
 
     private inline fun settled(natural: Float, from: (UnfoldRoom) -> Float): Float =
         if (settling == null) natural else lerp(natural, from(settling.from), settling.left)
-
-    private inline fun between(position: Float, value: (Int) -> Float): Float {
-        if (posts.isEmpty()) return 0f
-        val at = position.coerceIn(0f, posts.lastIndex.toFloat())
-        val from = at.toInt()
-        return lerp(value(from), value((from + 1).coerceAtMost(posts.lastIndex)), at - from)
-    }
 }

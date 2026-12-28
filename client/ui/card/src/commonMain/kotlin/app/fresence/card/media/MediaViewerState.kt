@@ -1,6 +1,7 @@
 
 package app.fresence.card.media
 
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import app.fresence.media.ViewerEvent
 import app.fresence.media.ViewerPhase
 import app.fresence.media.on
 import app.fresence.media.playingLoop
+import app.fresence.uikit.position
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Flight
 import app.fresence.uikit.theme.FlightStage
@@ -105,10 +107,11 @@ class MediaViewerState internal constructor(
     internal val fullscreen: Boolean get() = phase.fullScreen
     internal val showing: Boolean get() = phase.showing
     val screenPager: PagerState? get() = pager.takeIf { fullscreen }
-    private var slide by mutableStateOf<PageSlide?>(null)
-    internal val heading: Int get() = slide?.to ?: pager.targetPage
-    internal val paging: Boolean get() = slide != null || pager.isScrollInProgress
-    internal val at: Int get() = slide?.from ?: pager.settledPage
+    internal val stack = PictureStack(scope, items) { pager.position }
+    internal val stacked: Boolean get() = place != null && phase != ViewerPhase.Closed
+    internal val heading: Int get() = pager.targetPage
+    internal val paging: Boolean get() = stack.fading || pager.isScrollInProgress
+    internal val at: Int get() = if (stack.fading) stack.landedAtPick else pager.settledPage
 
     // The shown page is the page the pager heads to: a grab keeps that target, a fling or a step moves it, so a flight
     // and the screen never fall back to the page a continuous scroll started from.
@@ -118,8 +121,7 @@ class MediaViewerState internal constructor(
     // tail before the pager settles, so a full-screen page lands once it is that close to rest; a flight takes the
     // shown page wherever it is.
     private val landedPage by derivedStateOf {
-        val pitch = pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing
-        val left = abs(pager.currentPage + pager.currentPageOffsetFraction - heading) * pitch
+        val left = maxOf(abs(pager.position - heading), 1f - stack.risen) * pager.restPitch
         if (!fullscreen || left <= restSlop) heading else at
     }
 
@@ -254,7 +256,7 @@ class MediaViewerState internal constructor(
 
     private fun startAfresh() {
         pager = PagerState(heading) { count }
-        slide = null
+        stack.reset()
         place = offeredPlace
     }
 
@@ -307,30 +309,23 @@ class MediaViewerState internal constructor(
     internal fun flipTo(page: Int) {
         zoom.reset()
         when {
-            place != null -> slideTo(page)
+            stacked -> fadeTo(page)
             abs(page - pager.targetPage) == 1 -> scope.launch { pager.animateScrollToPage(page, animationSpec = LandingSpring) }
             else -> goTo(page)
         }
     }
 
-    private fun slideTo(page: Int) {
+    private fun fadeTo(page: Int) {
         val pager = pager
-        val next = PageSlide(page, from = landedPage, drawnNow = slide?.drawn.orEmpty())
-        slide = next
-        scope.launch {
-            try {
-                next.run(pager, items)
-            } finally {
-                if (slide === next) slide = null
-            }
-        }
+        stack.fade(landed = landedPage, way = pager.restPitch)
+        if (pager.isScrollInProgress) scope.launch(start = CoroutineStart.UNDISPATCHED) { pager.endsDragAt(page) }
+        pager.requestScrollToPage(page)
     }
 
-    internal val standIns: Map<String, SeriesItem> get() = slide?.drawn.orEmpty()
+    // requestScrollToPage stops a scroll with the default priority, which a drag and its fling outrank.
+    private suspend fun PagerState.endsDragAt(page: Int) = scroll(MutatePriority.UserInput) { updateTargetPage(page) }
 
-    internal fun drawnOn(item: SeriesItem): SeriesItem = standIns[item.id] ?: item
-
-    internal fun pageDrawing(id: String): Int = pageDrawing(items(), standIns, id)
+    internal fun drawnPages(): Map<Int, Float> = stack.drawn.mapKeys { (id, _) -> pageOf(id) }
 
     private var endedStep by mutableStateOf<EndedStep?>(null)
 
@@ -402,10 +397,22 @@ fun SeriesPager(
     shape: SlotShape = SlotShape.Rectangle,
     neighbours: Boolean = true,
     gap: Dp = if (cropped) 0.dp else ViewerPageGap,
-    onEachPage: (item: SeriesItem) -> Modifier = { Modifier },
     eachStill: @Composable (item: SeriesItem) -> Modifier = { Modifier },
 ) {
     val side = opening.stillSide()
+    SeriesPages(opening, pager, gap, modifier) { item ->
+        // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
+            contentAlignment = Alignment.Center,
+        ) {
+            SeriesStill(item, cropped, side, eachStill(item), shape, live = item.id != shownId() && neighbours)
+        }
+    }
+}
+
+@Composable
+internal fun SeriesPages(opening: TileOpening, pager: PagerState, gap: Dp, modifier: Modifier = Modifier, page: @Composable (item: SeriesItem) -> Unit) {
     // A pager measured at zero size moves to its last page, and a tile growing from a point starts at zero size.
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (constraints.maxWidth == 0 || constraints.maxHeight == 0) return@BoxWithConstraints
@@ -417,22 +424,19 @@ fun SeriesPager(
                 beyondViewportPageCount = 1,
                 userScrollEnabled = false,
                 key = { opening.viewer?.keyAt(it) ?: opening.items.getOrNull(it)?.id ?: it },
-            ) { page ->
-                val item = opening.pages.getOrNull(page)?.let { opening.viewer?.drawnOn(it) ?: it } ?: return@HorizontalPager
-                // The shown item's still stays composed under its media, so it is decoded by the time a step hands its page back to the pager.
-                Box(
-                    Modifier.fillMaxSize().then(onEachPage(item)).graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SeriesStill(item, cropped, side, eachStill(item), shape, live = item.id != shownId() && neighbours)
-                }
-            }
+            ) { at -> opening.pages.getOrNull(at)?.let { page(it) } }
         }
     }
 }
 
-internal fun PagerState.pagesAway(opening: TileOpening, id: String): Float? =
-    pageDrawing(opening.pages, opening.viewer?.standIns.orEmpty(), id).takeIf { it >= 0 }?.let { it - currentPage - currentPageOffsetFraction }
+private fun PagerState.pagesAway(opening: TileOpening, id: String): Float? =
+    opening.pages.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { it - position }
+
+private val TileOpening.stack: PictureStack? get() = viewer?.takeIf { it.stacked }?.stack
+
+/** How much of the frame [id] has: in the card viewer by the pictures over each other, elsewhere by how far its page stands. */
+internal fun PagerState.shareOf(opening: TileOpening, id: String): Float =
+    opening.stack?.let { it.drawn[id] ?: 0f } ?: (1f - abs(pagesAway(opening, id) ?: 1f)).coerceAtLeast(0f)
 
 internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
     if (pager == null || opening == null || opening.pages.none { it.id == id }) {
@@ -441,13 +445,18 @@ internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: Stri
         graphicsLayer {
             val away = pager.pagesAway(opening, id)
             val inFlight = drawnInFlight()
-            alpha = if (away == null && !inFlight) 0f else 1f
-            translationX = if (away == null || inFlight) 0f else away * (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing)
+            val over = opening.stack.takeUnless { inFlight }
+            alpha = when {
+                over != null -> pager.shareOf(opening, id)
+                away == null && !inFlight -> 0f
+                else -> 1f
+            }
+            translationX = if (away == null || inFlight || over != null) 0f else away * pager.restPitch
         }
     }
 
 internal fun Modifier.fadesOffPage(pager: PagerState?, opening: TileOpening, id: String): Modifier = if (pager == null || opening.pages.none { it.id == id }) {
     this
 } else {
-    graphicsLayer { alpha = 1f - abs(pager.pagesAway(opening, id) ?: 1f).coerceAtMost(1f) }
+    graphicsLayer { alpha = pager.shareOf(opening, id) }
 }

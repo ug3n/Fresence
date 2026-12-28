@@ -109,7 +109,6 @@ import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.abs
 import kotlin.time.Duration
 
 internal val ViewerBackdropColor = Color.Black
@@ -457,7 +456,7 @@ private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, 
     if (pager == null || opening.items.none { it.id == id }) {
         this
     } else {
-        graphicsLayer { alpha = (1f - 2f * abs(pager.pagesAway(opening, id) ?: 1f)).coerceAtLeast(0f) }
+        graphicsLayer { alpha = (2f * pager.shareOf(opening, id) - 1f).coerceAtLeast(0f) }
     }
 
 @Composable

@@ -284,7 +284,9 @@ internal fun ViewerShownMedia(
                 viewer.screenFrame = coordinates.size.toSize()
                 viewer.zoom.fit(coordinates.size.toSize(), rest.zoomRoom(coordinates))
             }
-            .onPage(viewer.pager, opening, media.itemId) { viewer.flying && laid()?.isAttached == true }
+            .then(
+                if (viewer.place != null) Modifier else Modifier.onPage(viewer.pager, opening, media.itemId) { viewer.flying && laid()?.isAttached == true },
+            )
             .flown(screen, viewer, stills, media.itemId, clip, pull, laid)
             .mediaZoom(viewer)
             .graphicsLayer { alpha = maxOf(viewer.dust.nextArrived, if (viewer.flyingBack) 1f - viewer.flight.p else 0f) }
@@ -329,13 +331,21 @@ internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true)
 }
 
 internal suspend fun MediaViewerState.restartsOnReturn(playback: SeriesPlayback, file: String?, players: MediaPlayers) {
-    snapshotFlow { pager.currentPage == pageDrawing(playback.id) }.collect { back ->
-        if (back && phase !is ViewerPhase.Opening && playback.ended && !playback.keptEnded) playback.restart()
-        if (!back) {
+    snapshotFlow { presenceOf(playback.id) }.collect { presence ->
+        if (presence == PagePresence.Current && phase !is ViewerPhase.Opening && playback.ended && !playback.keptEnded) playback.restart()
+        if (presence == PagePresence.Gone) {
             if (playback.ended && file != null) players.rewindEnded(file)
             playback.keptEnded = false
         }
     }
+}
+
+private enum class PagePresence { Current, FadingOut, Gone }
+
+private fun MediaViewerState.presenceOf(id: String): PagePresence = when {
+    pager.currentPage == pageOf(id) -> PagePresence.Current
+    stacked && id in stack.drawn -> PagePresence.FadingOut
+    else -> PagePresence.Gone
 }
 
 internal val TileShape.morphsInFlight: RoundedPolygon? get() = if (this == TileShape.TILE_SHAPE_COOKIE || this == TileShape.TILE_SHAPE_CLOVER) polygon else null
