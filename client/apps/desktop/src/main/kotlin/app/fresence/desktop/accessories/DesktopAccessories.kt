@@ -63,6 +63,8 @@ internal class AccessoryFile(path: Path, private val log: Logger) : AccessorySto
 internal class DesktopAccessories(private val tracker: AccessoryTracker, private val blocking: CoroutineDispatcher = Dispatchers.IO) :
     Accessories,
     AccessorySource {
+    override val kind = ACCESSORY_MOUSE
+
     override val known: Flow<Map<ElementId, Element>> = tracker.known.map { it.mapKeys { (id) -> ElementId(id) } }
 
     override suspend fun find(): AccessorySearch {

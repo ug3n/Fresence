@@ -1,6 +1,7 @@
 package app.fresence.desktop.journey
 
 import app.fresence.desktop.AccessorySource
+import app.fresence.model.ACCESSORY_HEADPHONES
 import app.fresence.model.ACCESSORY_PREFIX
 import app.fresence.model.ElementId
 import app.fresence.model.toWire
@@ -20,6 +21,7 @@ import kotlin.time.Instant
 internal class PairedHeadphones :
     Accessories,
     AccessorySource {
+    override val kind = ACCESSORY_HEADPHONES
     var allowed = true
     var paired = emptyList<String>()
     private val added = MutableStateFlow(emptyMap<String, Element>())

@@ -18,6 +18,8 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.WidgetKind
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.ACCESSORY_HEADPHONES
+import app.fresence.model.ACCESSORY_MOUSE
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.toWire
@@ -268,7 +270,7 @@ class BatteryDevicesTest {
     }
 }
 
-private class FakeAccessories(private val answer: AccessorySearch) : Accessories {
+private class FakeAccessories(private val answer: AccessorySearch, override val kind: String = ACCESSORY_HEADPHONES) : Accessories {
     var asked = 0
     override val known: Flow<Map<ElementId, Element>> = flowOf(emptyMap())
 
@@ -564,6 +566,25 @@ class WidgetPanelBatteryTest {
         panelOf(phoneTile(), FakeAccessories(AccessorySearch.Found(emptyList())))
         onNodeWithText("Add headphones").performClick()
         onNodeWithText("No headphones to add. Check that Bluetooth is on and they are paired with this phone").assertExists()
+    }
+
+    @Test
+    fun aComputerWithNoWirelessMouseSaysSo() = androidx.compose.ui.test.v2.runComposeUiTest {
+        panelOf(phoneTile(), FakeAccessories(AccessorySearch.Found(emptyList()), ACCESSORY_MOUSE))
+        onNodeWithText("Add headphones").assertDoesNotExist()
+        onNodeWithText("Add a mouse").performClick()
+        onNodeWithText("No wireless mouse found. Turn it on and check that it is connected to this computer").assertExists()
+    }
+
+    @Test
+    fun aMouseWithoutANameIsOfferedAsADevice() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val layout = phoneTile()
+        val mouse = AccessoryOffer("") { ElementId("accessory:m1:battery") }
+        panelOf(layout, FakeAccessories(AccessorySearch.Found(listOf(mouse)), ACCESSORY_MOUSE))
+        onNodeWithText("Add a mouse").performClick()
+        onNodeWithText("Device").performClick()
+        waitForIdle()
+        assertEquals(listOf(ElementRef(element = "accessory:m1:battery", device = phone.device_id)), layout.value.detail.single().battery?.accessories)
     }
 
     @Test

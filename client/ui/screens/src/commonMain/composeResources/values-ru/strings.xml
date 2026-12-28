@@ -682,6 +682,8 @@
     <string name="editor_battery_add">Добавить наушники</string>
     <string name="editor_battery_denied">Нет доступа к устройствам поблизости, без него наушники не найти</string>
     <string name="editor_battery_none_paired">Добавлять нечего. Проверьте, что Bluetooth включен и наушники сопряжены с этим телефоном</string>
+    <string name="editor_battery_add_mouse">Добавить мышь</string>
+    <string name="editor_battery_no_mouse">Беспроводная мышь не найдена. Проверьте, что она включена и подключена к этому компьютеру</string>
     <string name="editor_battery_no_room">Сюда больше не помещается</string>
     <string name="editor_battery_keeps_one">В плитке остается хотя бы одно устройство</string>
     <plurals name="editor_link_too_long">

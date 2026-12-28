@@ -313,6 +313,8 @@ sealed interface AccessorySearch {
 }
 
 interface Accessories {
+    val kind: String
+
     /** What this device reads of the accessories its owner added, listed on a card or not. */
     val known: Flow<Map<ElementId, Element>>
 

@@ -661,6 +661,8 @@
     <string name="editor_battery_add">Add headphones</string>
     <string name="editor_battery_denied">Access to nearby devices is not allowed, headphones cannot be found without it</string>
     <string name="editor_battery_none_paired">No headphones to add. Check that Bluetooth is on and they are paired with this phone</string>
+    <string name="editor_battery_add_mouse">Add a mouse</string>
+    <string name="editor_battery_no_mouse">No wireless mouse found. Turn it on and check that it is connected to this computer</string>
     <string name="editor_battery_no_room">No room for another device here</string>
     <string name="editor_battery_keeps_one">A tile keeps at least one device</string>
     <plurals name="editor_link_too_long">

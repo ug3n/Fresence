@@ -13,6 +13,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.fresence.card.tile.accessoryIcon
+import app.fresence.card.tile.deviceKindName
+import app.fresence.model.ACCESSORY_MOUSE
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
@@ -23,19 +26,30 @@ import app.fresence.ui.platform.AccessoryOffer
 import app.fresence.ui.platform.AccessorySearch
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_battery_add
+import app.fresence.ui.resources.editor_battery_add_mouse
 import app.fresence.ui.resources.editor_battery_denied
+import app.fresence.ui.resources.editor_battery_no_mouse
 import app.fresence.ui.resources.editor_battery_none_paired
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import okio.ByteString
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val FIND = "editor.battery.find"
 private const val ADD = "editor.battery.add"
 
 class AccessoryAdder(val accessories: Accessories, val device: ByteString, val hasRoom: Boolean)
+
+private class AdderTexts(val add: StringResource, val noneFound: StringResource)
+
+private val HeadphonesTexts = AdderTexts(Res.string.editor_battery_add, Res.string.editor_battery_none_paired)
+private val MouseTexts = AdderTexts(Res.string.editor_battery_add_mouse, Res.string.editor_battery_no_mouse)
+
+private val Accessories.texts get() = if (kind == ACCESSORY_MOUSE) MouseTexts else HeadphonesTexts
 
 private class AccessoryOffers {
     var search by mutableStateOf<AccessorySearch?>(null)
@@ -60,7 +74,7 @@ internal fun AddAccessory(adder: AccessoryAdder, onAdd: (ElementRef) -> Unit) {
     val offers = remember { AccessoryOffers() }
     Column {
         SettingTile(
-            stringResource(Res.string.editor_battery_add),
+            stringResource(adder.accessories.texts.add),
             { if (!runner.busy(FIND)) runner.run(FIND, adder.accessories::find) { offers.show(it) } },
             Modifier.fillMaxWidth(),
             enabled = adder.hasRoom,
@@ -69,9 +83,9 @@ internal fun AddAccessory(adder: AccessoryAdder, onAdd: (ElementRef) -> Unit) {
             when (search) {
                 AccessorySearch.Denied -> Missing(stringResource(Res.string.editor_battery_denied))
                 is AccessorySearch.Found -> if (search.offers.isEmpty()) {
-                    Missing(stringResource(Res.string.editor_battery_none_paired))
+                    Missing(stringResource(adder.accessories.texts.noneFound))
                 } else {
-                    Offers(search.offers) { offer ->
+                    Offers(search.offers, accessoryIcon(adder.accessories.kind)) { offer ->
                         if (!runner.busy(ADD) && offer in offers) {
                             runner.run(ADD, offer.add) { id ->
                                 offers.take(offer)
@@ -86,14 +100,14 @@ internal fun AddAccessory(adder: AccessoryAdder, onAdd: (ElementRef) -> Unit) {
 }
 
 @Composable
-private fun Offers(offers: List<AccessoryOffer>, onPick: (AccessoryOffer) -> Unit) {
+private fun Offers(offers: List<AccessoryOffer>, icon: String, onPick: (AccessoryOffer) -> Unit) {
     SettingsGroup {
         offers.forEachIndexed { index, offer ->
             SettingsItem(
                 groupPosition(index, offers.size),
-                "headphones",
+                icon,
                 IconTone.NEUTRAL,
-                offer.name,
+                offer.name.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) },
                 summary = null,
                 onClick = { onPick(offer) },
                 trailing = { Symbol("add") },

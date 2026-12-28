@@ -4,6 +4,7 @@ import android.Manifest.permission.BLUETOOTH_CONNECT
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import app.fresence.client.collect.AccessoryTracker
+import app.fresence.model.ACCESSORY_HEADPHONES
 import app.fresence.model.ElementId
 import app.fresence.platform.photo.ResultLauncher
 import app.fresence.platform.settings.granted
@@ -21,6 +22,8 @@ import kotlinx.coroutines.withContext
 class AndroidAccessories(private val activity: ComponentActivity, private val tracker: AccessoryTracker, private val blocking: CoroutineDispatcher) :
     Accessories {
     private val permission = ResultLauncher(activity, RequestPermission())
+
+    override val kind = ACCESSORY_HEADPHONES
 
     override val known: Flow<Map<ElementId, Element>> = tracker.known.map { it.mapKeys { (id) -> ElementId(id) } }
 
