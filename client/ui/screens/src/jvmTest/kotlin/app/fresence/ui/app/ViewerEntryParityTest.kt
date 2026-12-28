@@ -566,6 +566,29 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun theAgeAndTheRoomsLineDoNotBlinkBetweenPostsThatSayTheSame() {
+        val same = solidPictures(3).last()
+        ownPill(posts = 3, layout = LayoutClass.DESKTOP, pictures = List(3) { same }) { agent, _ ->
+            val oldest = cardMediaThumbTag(agent.ownPostsByAge().first().bytes.hex())
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val corner = with(density) { RoundedTileRadius.toPx() }
+            val photo = photoBounds().let { it.copy(left = it.left + corner, right = it.right - corner) }
+            val still = listOf(photo, onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+            val trace = fadeOf { if (it == 0) onNodeWithTag(oldest, useUnmergedTree = true).performClick() }
+            trace.images.forEachIndexed { frame, image ->
+                for (area in still) {
+                    val changed = (area.left.toInt() until area.right.toInt()).flatMap { x ->
+                        (area.top.toInt() until area.bottom.toInt()).filter { y -> channelGap(image[x, y], trace.images.first()[x, y]) > SAME_CHANNEL }
+                            .map { x to it }
+                    }
+                    assertEquals(emptyList(), changed, "frame $frame of $area")
+                }
+            }
+        }
+    }
+
+    @Test
     fun theAddButtonHidesWhileAViewerIsOpenInACardAndComesBackAfterClose() = ownPill(posts = 1, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
         onAllNodesWithContentDescription(FAB_LABEL).assertCountEquals(0)
         onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()

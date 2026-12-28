@@ -319,16 +319,11 @@ internal fun ViewerAge(
     color: Color = ground.ink(),
 ) {
     Box(modifier, contentAlignment = alignment) {
-        (if (screen == null) listOfNotNull(item) else opening.items).forEach { post ->
-            val tag = if (post.id == item?.id) Modifier.testTag(POST_RING_AGE) else Modifier.clearAndSetSemantics {}
-            post.postedAt?.let {
-                Text(
-                    agoText(it),
-                    tag.fadesThroughHalf(screen, opening, post.id),
-                    color = color,
-                    style = style,
-                )
-            }
+        val posts = if (screen == null) listOfNotNull(item) else opening.items
+        val ages = posts.mapNotNull { post -> post.postedAt?.let { post.id to agoText(it) } }
+        ages.groupBy({ it.second }, { it.first }).forEach { (age, ids) ->
+            val tag = if (item?.id in ids) Modifier.testTag(POST_RING_AGE) else Modifier.clearAndSetSemantics {}
+            Text(age, tag.fadesThroughHalf(screen, opening, ids), color = color, style = style)
         }
     }
 }
@@ -452,11 +447,14 @@ internal fun OwnDelete(opening: TileOpening, own: OwnPostActions, item: SeriesIt
     }
 }
 
-private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, id: String): Modifier =
-    if (pager == null || opening.items.none { it.id == id }) {
+private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, ids: List<String>): Modifier =
+    if (pager == null || opening.items.none { it.id in ids }) {
         this
     } else {
-        graphicsLayer { alpha = (2f * pager.shareOf(opening, id) - 1f).coerceAtLeast(0f) }
+        graphicsLayer {
+            val share = ids.sumOf { pager.shareOf(opening, it).toDouble() }.toFloat()
+            alpha = (2f * share - 1f).coerceIn(0f, 1f)
+        }
     }
 
 @Composable

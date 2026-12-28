@@ -200,14 +200,7 @@ private fun RoomsLine(row: PostRow, onClick: () -> Unit, buttons: @Composable ()
             Pressable(onClick, Modifier.height(PillHeight).clip(CircleShape), enabled = LocalStageReach.current, onClickLabel = seenIn) {
                 Row(Modifier.height(PillHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Symbol("group", size = 20.dp)
-                    AnimatedContent(
-                        row,
-                        Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 4.dp),
-                        transitionSpec = { swapInPlace(clip = false) },
-                        contentAlignment = Alignment.CenterStart,
-                        contentKey = { it.media to it.rooms },
-                        label = "viewer_rooms_line",
-                    ) { RoomsAndTimeLeft(it) }
+                    RoomsAndTimeLeft(row, Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 4.dp))
                     Symbol("keyboard_arrow_down", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -217,19 +210,23 @@ private fun RoomsLine(row: PostRow, onClick: () -> Unit, buttons: @Composable ()
 }
 
 @Composable
-private fun RoomsAndTimeLeft(row: PostRow) {
+private fun RoomsAndTimeLeft(row: PostRow, modifier: Modifier = Modifier) {
     val now by LocalNow.current
-    val style = MaterialTheme.typography.labelLarge
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            row.rooms.map { roomLabel(it.name) }.joinToString(),
-            Modifier.weight(1f, fill = false),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = style,
-        )
-        Text(shortSpanText(row.expiresAt - now), maxLines = 1, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwappingLine(row.rooms.map { roomLabel(it.name) }.joinToString(), Modifier.weight(1f, fill = false))
+        SwappingLine(shortSpanText(row.expiresAt - now), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun SwappingLine(text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    AnimatedContent(
+        text,
+        modifier,
+        transitionSpec = { swapInPlace(clip = false) },
+        contentAlignment = Alignment.CenterStart,
+        label = "viewer_rooms_line",
+    ) { Text(it, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge) }
 }
 
 @Composable
