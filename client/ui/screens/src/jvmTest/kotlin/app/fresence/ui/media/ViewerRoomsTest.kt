@@ -261,6 +261,20 @@ class ViewerRoomsTest : MainClockTest() {
     }
 
     @Test
+    fun theBackKeyClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
+        onAllNodes(hasText("Weekend") and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        onRoot().performKeyInput { pressKey(Key.Back) }
+        settle()
+        inRooms("Friends").assertDoesNotExist()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+
+        onRoot().performKeyInput { pressKey(Key.Back) }
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
+    }
+
+    @Test
     fun aRoomThatDoesNotChangeSaysSoInTheViewerAndATapTriesAgain() = tileViewer(posts = 1) {
         roomsFail = true
         inRooms("Weekend").performClick()

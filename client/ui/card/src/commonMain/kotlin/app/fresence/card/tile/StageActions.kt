@@ -194,7 +194,7 @@ internal class StageActions(
 
     // Android gives the Back key to the focused node first and, when it is not consumed, spends it on clearing focus.
     fun keyEvent(event: KeyEvent): Boolean = when {
-        event.key == Key.Back -> true.also { if (event.type == KeyEventType.KeyUp) leave() }
+        event.key == Key.Back -> true.also { if (event.type == KeyEventType.KeyUp && !closesPopup()) leave() }
         event.isCtrlPressed || event.isAltPressed || event.isMetaPressed -> false
         event.type == KeyEventType.KeyDown -> key(event.key, event.isShiftPressed)
         else -> false
