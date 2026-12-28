@@ -38,6 +38,7 @@ import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -58,9 +59,10 @@ private const val CLEAR = "clear"
 private val STRANGER = ByteArray(32) { 7 }.toByteString()
 private const val HELD_DOWNLOAD_SECONDS = 30L
 
-private class PushCalls(private val real: DeliveryServiceClient, private val failFirst: Int = 0) : DeliveryServiceClient by real {
+private class PushCalls(private val real: DeliveryServiceClient) : DeliveryServiceClient by real {
     val calls = Collections.synchronizedList(mutableListOf<String>())
     val times = Collections.synchronizedList(mutableListOf<Duration>())
+    val failNext = AtomicInteger()
 
     override fun SetPushTarget(): GrpcCall<SetPushTargetRequest, SetPushTargetResponse> {
         val call = real.SetPushTarget()
@@ -68,7 +70,7 @@ private class PushCalls(private val real: DeliveryServiceClient, private val fai
             override suspend fun execute(request: SetPushTargetRequest): SetPushTargetResponse {
                 calls += request.token
                 times += PushScenarioTest.harness.pace.now()
-                if (calls.size <= failFirst) throw IOException("temporarily unavailable")
+                if (failNext.getAndDecrement() > 0) throw IOException("temporarily unavailable")
                 return call.execute(request)
             }
         }
@@ -89,20 +91,23 @@ class PushScenarioTest {
     @Test
     fun aWishedTargetIsRetriedReplacedAndCleared() = scenario {
         lateinit var push: PushCalls
-        val phone = harness.device("Phone", wrapFeedService = { PushCalls(it, failFirst = 2).also { rpc -> push = rpc } })
+        val phone = harness.device("Phone", wrapFeedService = { PushCalls(it).also { rpc -> push = rpc } })
         phone.core.setPushTarget(FCM, "push-old")
         phone.createAccount("Anna")
         val device = checkNotNull(phone.awaitModel { it.me != null }.me).device
         harness.awaitOutside("registered target", AWAIT_CEILING, { harness.pushToken(device) }) { it == "push-old" }
-        assertEquals(listOf("push-old", "push-old", "push-old"), push.calls.toList())
-        val gaps = push.times.toList().zipWithNext { a, b -> b - a }
-        assertTrue(gaps.last() >= 450.milliseconds, gaps.toString())
 
+        // A stream that connects cuts a retry wait short, so the waits are measured on a stream already connected.
+        withTimeout(AWAIT_CEILING) { phone.delivery.state.first { it.link is StreamLink.Online } }
+        push.failNext.set(2)
         phone.core.setPushTarget(FCM, "push-new")
         harness.awaitOutside("replaced target", AWAIT_CEILING, { harness.pushToken(device) }) { it == "push-new" }
+        val (firstWait, secondWait) = push.times.takeLast(3).zipWithNext { a, b -> b - a }
+        assertTrue(firstWait >= 500.milliseconds && secondWait >= 1.seconds, "$firstWait, $secondWait")
+
         phone.core.clearPushTarget()
         harness.awaitOutside("cleared target", AWAIT_CEILING, { harness.pushToken(device) }) { it.isEmpty() }
-        assertEquals(listOf("push-old", "push-old", "push-old", "push-new", CLEAR), push.calls.toList())
+        assertEquals(listOf("push-old", "push-new", "push-new", "push-new", CLEAR), push.calls.toList())
     }
 
     @Test
