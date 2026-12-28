@@ -357,6 +357,29 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
+    fun removingAnOwnTileIsBelowEverySettingOfItsPanel() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+        }
+        runBlocking {
+            val look = app.fresence.model.scene.TileLook("coffee", null, app.fresence.model.scene.TileSize(2, 2), null, app.fresence.model.scene.TileSetup())
+            val ref = agent.customTiles.placeTile(look, approvedLine = null)
+            val cup = WireWidget(id = "cup", scene = fresence.content.v1.SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
+            agent.setLayout(row = emptyList(), detail = listOf(cup))
+        }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            waitForIdle()
+            mainClock.advanceTimeBy(HOVER_MS)
+            waitForIdle()
+            fun top(text: String) = onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+            assertTrue(top("Remove") > top("When there is no data"))
+        }
+    }
+
+    @Test
     fun theIconIsPickedOnlyForValuesWithoutAnOwnSymbol() {
         fun value(source: String) = WireWidget(measure = MeasureTile(ref = ElementRef(element = source))).at(0, 0, 2, 1)
         assertTrue(value("mood").picksIcon)

@@ -234,7 +234,7 @@ abstract class SampleTiles internal constructor(
     override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
         val tile = checkNotNull(held.value[look.tile]) { "no tile ${look.tile}" }
         if (approvedLine != null && approvedLine == tile.program.shell) approved.update { it + (look.tile to approvedLine) }
-        change(look.tile, tile.program) { it.copy(setup = look.setup) }
+        change(look.tile, tile.program) { it.copy(setup = look.setup, onCard = look.version ?: it.onCard) }
         keepTile(look.tile, tile.tile.name)
         draw(look.tile)
         return tileRef(look)
@@ -315,7 +315,8 @@ abstract class SampleTiles internal constructor(
             val old = all[tile] ?: Held(program, CustomTile(tile, program.name, null, emptyList(), null, null))
             val edited = edit(old.tile)
             val awaits = program.line?.takeIf { edited.setup != null && it != approved.value[tile] }
-            all + (tile to Held(program, edited.copy(trouble = awaits?.let(TileTrouble::AwaitsApproval)), old.shown))
+            val onCard = edited.setup?.let { edited.onCard ?: edited.versions.lastOrNull()?.number }
+            all + (tile to Held(program, edited.copy(trouble = awaits?.let(TileTrouble::AwaitsApproval), onCard = onCard), old.shown))
         }
         publish()
     }

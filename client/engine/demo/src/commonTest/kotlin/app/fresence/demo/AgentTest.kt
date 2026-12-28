@@ -127,6 +127,20 @@ class AgentTest {
     }
 
     @Test
+    fun aPlacedSampleTileSaysWhichVersionTheCardShows() = runTest {
+        val look = TileLook("coffee", null, TileSize(2, 2), null, TileSetup())
+        fun shown() = agent.customTiles.view.value.tiles.single { it.id == "coffee" }.onCard
+
+        assertNull(shown())
+        agent.customTiles.placeTile(look, approvedLine = null)
+        assertEquals(2, shown())
+        agent.customTiles.placeTile(look.copy(version = 1), approvedLine = null)
+        assertEquals(1, shown())
+        agent.customTiles.placeTile(look, approvedLine = null)
+        assertEquals(1, shown())
+    }
+
+    @Test
     fun aPlacedShellTileDrawsOnlyAfterItsLineIsApproved() = runTest {
         val look = TileLook("gpu", null, TileSize(4, 2), null, TileSetup())
         val line = checkNotNull(agent.customTiles.tilePreview(flowOf(look.copy(version = 1))).first().approval)

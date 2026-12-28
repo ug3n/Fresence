@@ -76,6 +76,9 @@ import app.fresence.ui.editor.battery.AddAccessory
 import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
+import app.fresence.ui.factory.EditorTiles
+import app.fresence.ui.factory.OwnTilePanel
+import app.fresence.ui.factory.OwnTileRemoval
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_background_url
 import app.fresence.ui.resources.editor_battery_keeps_one
@@ -133,7 +136,7 @@ class PanelContent(
     val preview: (Widget) -> WidgetView = { WidgetView(it, WidgetState.Unknown, null) },
     val room: Dp? = null,
     val cardCell: Dp? = null,
-    val own: (@Composable () -> Unit)? = null,
+    val own: EditorTiles? = null,
     val remake: (@Composable (DpSize) -> Unit)? = null,
     private val city: CityChoice? = null,
 ) {
@@ -159,6 +162,7 @@ fun LazyListScope.widgetPanel(widget: Widget, content: PanelContent, actions: Pa
     item(PANEL_FIELDS_KEY) {
         key(tile) {
             PanelFields(widget, content, actions, tile, Modifier.padding(top = HeadTop))
+            (content.own as? EditorTiles.InField)?.let { OwnTileRemoval(it, widget) }
         }
     }
 }
@@ -234,7 +238,7 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
                     multi = shown,
                 ) { if (it !in locked) actions.onComputerToggle(it) }
             }
-            content.own?.let { own -> Box(Modifier.padding(top = PanelGap)) { own() } }
+            content.own?.let { own -> Box(Modifier.padding(top = PanelGap)) { OwnTilePanel(own, widget) } }
             Disclosed(widget.image, gap = PanelGap) { image ->
                 UrlField(image.url, Res.string.editor_url, Problem.IMAGE_URL.takeIf { it in content.problems }, refusal) {
                     onChange(widget.copy(image = image.copy(url = it.orEmpty())))

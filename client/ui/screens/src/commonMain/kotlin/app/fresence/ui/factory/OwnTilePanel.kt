@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +69,7 @@ private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
 @Composable
 internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
 
-/** The panel of a placed tile the user made: its knobs and tones, then its versions and removal, or the way to the Factory. */
+/** The panel of a placed tile the user made: its knobs and tones, then its versions or the way to the Factory. */
 @Composable
 internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier = Modifier) {
     val tiles = own.card.tiles
@@ -93,16 +94,7 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
         )
         if (said.toned) TonePanel(setup.tone, tones, FactoryEvents(onTone = { own.card.tune(look.copy(setup = setup.copy(tone = it))) }))
         when (own) {
-            is EditorTiles.InField -> {
-                if (tile.versions.size > 1) VersionsRow(tile.versions.size) { own.field.versionsOf = widget.id }
-                TextButton(
-                    { own.card.askToRemove(tile.id, tile.name) },
-                    Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(Res.string.action_remove))
-                }
-            }
+            is EditorTiles.InField -> if (tile.versions.size > 1) VersionsRow(tile.versions.size) { own.field.versionsOf = widget.id }
 
             is EditorTiles.OnPage -> {
                 val openFactory = {
@@ -114,6 +106,18 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun OwnTileRemoval(own: EditorTiles.InField, widget: Widget, modifier: Modifier = Modifier) {
+    val tile = own.madeTile(widget) ?: return
+    TextButton(
+        { own.card.askToRemove(tile.id, tile.name) },
+        modifier.fillMaxWidth().wrapContentWidth().padding(top = 16.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) {
+        Text(stringResource(Res.string.action_remove))
     }
 }
 

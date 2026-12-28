@@ -16,7 +16,6 @@ import app.fresence.model.holdsDate
 import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.battery.batteryChoices
 import app.fresence.ui.editor.city.CityChoice
-import app.fresence.ui.factory.OwnTilePanel
 import app.fresence.ui.factory.RemakeCell
 import app.fresence.ui.factory.remakable
 import app.fresence.ui.platform.supportsCommands
@@ -109,7 +108,7 @@ internal fun LazyListScope.editorSheetContent(
                 preview = preview,
                 room = room,
                 cardCell = cardCell,
-                own = env.tiles?.takeIf { widget.scene != null }?.let { own -> { OwnTilePanel(own, widget) } },
+                own = env.tiles?.takeIf { widget.scene != null },
                 remake = env.tiles?.takeIf { widget.remakable }?.let { own -> { size -> RemakeCell(widget, own, size) } },
             ),
             actions = PanelActions(
