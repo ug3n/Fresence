@@ -12,7 +12,6 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -790,9 +789,9 @@ class RoomsHomeRoomSnapshotTest : RoomsHomeSnapshotBase() {
         },
         act = { home ->
             samplePostsLent(home.rooms)
-            onAllNodesWithContentDescription("Details").onFirst().performClick()
+            onAllNodesWithText("Online").onFirst().performClick()
             mainClock.advanceTimeBy(OPEN_SETTLE_MS)
-            onAllNodes(hasContentDescription("Coffee", substring = true) and hasClickAction(), useUnmergedTree = true).onFirst().performClick()
+            onAllNodes(hasContentDescription("cups", substring = true) and hasClickAction(), useUnmergedTree = true).onFirst().performClick()
             mainClock.advanceTimeBy(OPEN_SETTLE_MS)
             onNodeWithContentDescription("Undo: Coffee").assertExists()
         },
