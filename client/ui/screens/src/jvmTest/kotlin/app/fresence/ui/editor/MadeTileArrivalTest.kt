@@ -37,7 +37,7 @@ class MadeTileArrivalTest {
             selection,
             { if (it is EditorEdit.Tiles) card = checkNotNull(card.applying(it.before, it.after)) },
         ) { "mine".encodeUtf8() }
-        editing.receive(TileArrival(ref, size, from = from, undoable = undoable))
+        editing.receive(TileArrival("", ref, size, from = from, undoable = undoable))
     }
 
     private fun ref(tile: String, device: String = "") = ElementRef(element = TILE_PREFIX + tile, device = device.encodeUtf8())

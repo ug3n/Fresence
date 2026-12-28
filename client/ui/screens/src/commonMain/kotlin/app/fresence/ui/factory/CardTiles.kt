@@ -32,8 +32,8 @@ class TileDrop(val grid: GridKind, val col: Int, val row: Int, val id: String? =
 /** A tile that waits for the user to confirm its removal. */
 class TileRemoval(val tile: String, val name: String)
 
-/** A tile the card has to take: a new one, or the new look of the one in widget `from`. */
-class TileArrival(val ref: ElementRef, val size: TileSize, val from: String? = null, val undoable: Boolean = false)
+/** A tile card `on` has to take: a new one, or the new look of the one in widget `from`. */
+class TileArrival(val on: String, val ref: ElementRef, val size: TileSize, val from: String? = null, val undoable: Boolean = false)
 
 /** The shell line of a tile the user asked to read before approving it. */
 class LineReview(val tile: String, val line: String)
@@ -53,8 +53,9 @@ class CardTiles(
     private val tookTile: (tile: String) -> Unit,
     private val logWarn: LogError,
 ) {
-    var arrival by mutableStateOf<TileArrival?>(null)
-        private set
+    private var arrivals by mutableStateOf(emptyList<TileArrival>())
+
+    val arrival: TileArrival? get() = open().let { card -> arrivals.firstOrNull { it.on == card } }
 
     /** A tile that left the open card for good. */
     var removed by mutableStateOf<String?>(null)
@@ -79,8 +80,9 @@ class CardTiles(
 
     /** Throws when the account did not take the tile. */
     suspend fun place(tile: MadeTile, approvedLine: String?, from: String? = null, undoable: Boolean = false) {
+        val on = open()
         val ref = writeLook(tile, approvedLine).getOrThrow()
-        arrival = TileArrival(ref, tile.look.size, from, undoable)
+        arrivals += TileArrival(on, ref, tile.look.size, from, undoable)
     }
 
     /** Writes a tile the card already shows; throws when the account did not take it. */
@@ -155,7 +157,7 @@ class CardTiles(
     }
 
     fun arrived(taken: TileArrival) {
-        if (arrival === taken) arrival = null
+        arrivals = arrivals.filterNot { it === taken }
     }
 
     fun tune(look: TileLook) {

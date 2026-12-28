@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -76,8 +77,10 @@ class CardTilesTest {
 
     private val taken = mutableListOf<String>()
 
+    private var open = "main"
+
     private fun TestScope.card() = CardTiles(account, CustomCards.None, {
-        ""
+        open
     }, backgroundScope, { refusedTunes += it }, dropped::add, taken::add) { event, _, _ ->
         logged += event
     }
@@ -155,6 +158,28 @@ class CardTilesTest {
         assertEquals(scenes, card.ahead.associate { it.look.tile to it.drawn })
         card.caughtUp(card.ahead.first())
         assertEquals(listOf("water"), card.ahead.map { it.look.tile })
+    }
+
+    @Test
+    fun aTilePlacedAcrossACardSwitchLandsOnItsCardOnly() = runTest {
+        val card = card()
+        val held = CompletableDeferred<Unit>()
+        account.slowly = { held.await() }
+        launch { card.place(MadeTile("", look("cup"), emptyMap()), approvedLine = null) }
+        runCurrent()
+        open = "room"
+        held.complete(Unit)
+        runCurrent()
+        assertNull(card.arrival)
+
+        card.place(MadeTile("", look("water"), emptyMap()), approvedLine = null)
+        val here = assertNotNull(card.arrival)
+        assertEquals("water", here.ref.element)
+        card.arrived(here)
+        assertNull(card.arrival)
+
+        open = "main"
+        assertEquals("cup", card.arrival?.ref?.element)
     }
 
     @Test
