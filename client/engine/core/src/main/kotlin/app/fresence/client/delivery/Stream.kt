@@ -39,6 +39,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okio.IOException
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -48,6 +49,8 @@ private val BACKOFF_FIRST = 1.seconds
 private val BACKOFF_CAP = 60.seconds
 private val SERVER_DROP_SPREAD = 5.seconds
 private val ANSWER_CUT_EVERY = 60.seconds
+private val NETWORK_CUT_EVERY = 15.seconds
+private val NETWORK_SETTLED = 5.minutes
 
 sealed interface StreamLink {
     data object Idle : StreamLink
@@ -91,6 +94,9 @@ internal class Stream(
     // Kept across holds and never re-armed by going live: a stream that fails while calls succeed stays within the server's open limit.
     private var nextAnswerCut = Duration.ZERO
 
+    // Kept across holds until a stream stays up: a network that comes and goes must not reopen a failing one without end.
+    private var lastNetworkCut: Duration? = null
+
     val link: StateFlow<StreamLink> = mutableLink.asStateFlow()
 
     private val mutableHeartbeats = MutableStateFlow(0L)
@@ -129,17 +135,24 @@ internal class Stream(
         }
     }
 
-    // True when a network wake cut the wait. An answered call cuts it too, but the ladder goes on.
+    // True when a network wake cut the wait and the ladder starts over. An answered call cuts it too, but the ladder goes on.
     private suspend fun waitOutBackoff(wait: Duration, staleWakes: Int, unanswered: Boolean): Boolean {
         val staleAnswers = answers.value
+        val lastCut = lastNetworkCut
         val byNetwork = env.pace.race(wait) {
             merge(
-                wakes.filter { it != staleWakes }.map { true },
+                wakes.filter { it != staleWakes }.map {
+                    if (lastCut != null) env.pace.pause(lastCut + NETWORK_CUT_EVERY - env.clock.monotonic())
+                    true
+                },
                 answers.filter { unanswered && it != staleAnswers && env.clock.monotonic() >= nextAnswerCut }.map { false },
             ).first()
         }
-        if (byNetwork == false) nextAnswerCut = env.clock.monotonic() + ANSWER_CUT_EVERY
-        return byNetwork == true
+        val now = env.clock.monotonic()
+        if (byNetwork == false) nextAnswerCut = now + ANSWER_CUT_EVERY
+        if (byNetwork != true) return false
+        lastNetworkCut = now
+        return lastCut == null || now - lastCut >= NETWORK_SETTLED
     }
 
     private class Attempt(val error: ClientError?, val live: Boolean, val stable: Boolean, val droppedByServer: Boolean, val unanswered: Boolean)
@@ -149,6 +162,7 @@ internal class Stream(
         var live = false
         var unavailable = false
         var unanswered = false
+        var stable = false
         val error = try {
             catchNonCancel({ e ->
                 unavailable = (e as? GrpcException)?.grpcStatus == GrpcStatus.UNAVAILABLE
@@ -175,8 +189,10 @@ internal class Stream(
             }
             currentCoroutineContext().ensureActive()
             failureOf(e)
+        } finally {
+            stable = live && env.clock.monotonic() - opened >= STREAM_STABLE
+            if (stable) lastNetworkCut = null
         }
-        val stable = live && env.clock.monotonic() - opened >= STREAM_STABLE
         Attempt(error, live, stable, droppedByServer = live && unavailable, unanswered = unanswered)
     }
 

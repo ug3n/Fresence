@@ -49,6 +49,7 @@ private fun TestScope.stream(
     answers: StateFlow<Int> = MutableStateFlow(0),
     onFailure: suspend (ClientError) -> Unit = {},
     serverClock: ServerClock = ServerClock(TestClock(testScheduler)),
+    wanted: StateFlow<Boolean> = MutableStateFlow(true),
     source: suspend (Int) -> Channel<SubscribeResponse>,
 ): Stream {
     val env = testEnv()
@@ -59,7 +60,7 @@ private fun TestScope.stream(
             opens.times += testScheduler.currentTime
             source(opens.requests.size)
         },
-        wanted = MutableStateFlow(true),
+        wanted = wanted,
         flags = MutableStateFlow(flags),
         serverClock = serverClock,
         onFailure = onFailure,
@@ -309,6 +310,90 @@ class StreamTest {
         runCurrent()
 
         assertEquals(5, opens.requests.size)
+    }
+
+    @Test
+    fun aStreamThatFailsWhileTheNetworkFlapsDoesNotStartItsLadderOverWithEveryWake() = runTest {
+        for (every in listOf(3.seconds, 45.seconds, 90.seconds)) {
+            val opens = Opens()
+            val stream = stream(opens) { throw IOException("down") }
+            val start = testScheduler.currentTime.milliseconds
+            while (testScheduler.currentTime.milliseconds - start < 20.minutes) {
+                stream.wake()
+                advanceTimeBy(every)
+            }
+
+            val lastTen = opens.times.count { it.milliseconds - start >= 10.minutes }
+            assertTrue(lastTen <= 41, "a wake every $every opened it $lastTen times in ten minutes")
+        }
+    }
+
+    @Test
+    fun aNetworkThatReturnsRightAfterAnotherWakeIsUsedWithinFifteenSeconds() = runTest {
+        val opens = Opens()
+        val stream = stream(opens) { throw IOException("down") }
+        advanceTimeBy(20.minutes)
+        repeat(20) {
+            stream.wake()
+            advanceTimeBy(3.seconds)
+        }
+        val before = opens.times.size
+
+        stream.wake()
+        advanceTimeBy(15.seconds + 1.milliseconds)
+        assertTrue(opens.times.size > before)
+    }
+
+    @Test
+    fun aNetworkThatReturnsLongAfterAFlapReconnectsAtOnceAndStartsTheLadderOver() = runTest {
+        val opens = Opens()
+        val stream = stream(opens) { throw IOException("down") }
+        repeat(20) {
+            stream.wake()
+            advanceTimeBy(3.seconds)
+        }
+        advanceTimeBy(10.minutes)
+        val before = opens.times.size
+
+        stream.wake()
+        runCurrent()
+        assertEquals(before + 1, opens.times.size)
+        advanceTimeBy(1.seconds)
+        assertEquals(before + 2, opens.times.size)
+    }
+
+    @Test
+    fun aNetworkThatReturnsAfterAStableStreamStartsTheLadderOverHoweverThatStreamEnded() = runTest {
+        for (released in listOf(false, true)) {
+            val opens = Opens()
+            val wanted = MutableStateFlow(true)
+            var live: Channel<SubscribeResponse>? = null
+            val stream = stream(opens, wanted = wanted) { live ?: throw IOException("down") }
+            advanceTimeBy(1.minutes)
+            val opened = liveChannel()
+            live = opened
+            stream.wake()
+            runCurrent()
+            assertEquals(StreamLink.Online(flags), stream.link.value)
+            advanceTimeBy(40.seconds)
+
+            live = null
+            if (released) {
+                wanted.value = false
+                runCurrent()
+                wanted.value = true
+            } else {
+                opened.close()
+            }
+            advanceTimeBy(2.minutes)
+            val before = opens.times.size
+
+            stream.wake()
+            runCurrent()
+            assertEquals(before + 1, opens.times.size)
+            advanceTimeBy(1.seconds)
+            assertEquals(before + 2, opens.times.size, "released: $released")
+        }
     }
 
     @Test
