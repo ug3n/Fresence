@@ -1,6 +1,5 @@
 package app.fresence.desktop
 
-import androidx.compose.ui.ImageComposeScene
 import app.fresence.client.RecordingLog
 import app.fresence.client.delivery.Network
 import app.fresence.client.runtime.CoreDispatchers
@@ -49,27 +48,6 @@ private val removeTempDirsAtExit by lazy {
 internal fun installTestMediaDecoders() {
     SingletonImageLoader.reset()
     installMediaDecoders()
-}
-
-private const val RECT_LIST_DISPOSE_FAILURE = "not found in RectList"
-
-/**
- * Compose 1.12.2 throws `LayoutNode N not found in RectList` from `RectManager.remove` while disposing an
- * ImageComposeScene on a loaded box, with no thread of ours involved (the effects already run on the test thread).
- * A scene is closed after its checks have read it, so only that one disposal failure is let through.
- */
-internal fun ImageComposeScene.closeAfterChecks() {
-    try {
-        close()
-    } catch (e: IllegalArgumentException) {
-        if (RECT_LIST_DISPOSE_FAILURE !in e.message.orEmpty()) throw e
-    }
-}
-
-internal inline fun <T> ImageComposeScene.checked(block: (ImageComposeScene) -> T): T = try {
-    block(this)
-} finally {
-    closeAfterChecks()
 }
 
 internal class CheckedScope(context: CoroutineContext = Dispatchers.Default) : CoroutineScope {

@@ -29,6 +29,8 @@ import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.Energy
+import app.fresence.ui.platform.EnergyUsage
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.ui.report.MemorySentReports
@@ -38,9 +40,13 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.fallbackColorScheme
+import app.fresence.uikit.withEventThreadHeld
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -58,6 +64,8 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Clock
@@ -137,7 +145,7 @@ private val Routes = listOf(
     Route("view", Linked, listOf(Settings) + texts("Advanced", "View and gestures"), phone = true),
     Route("about", Linked, listOf(Settings) + texts("About Fresence")),
     Route("security", Linked, listOf(Settings) + texts("About Fresence", "Security and encryption")),
-    Route("energy", Linked, listOf(Settings) + texts("About Fresence", "Battery and network")),
+    Route("energy", Linked, listOf(Settings) + texts("About Fresence", "Battery and network"), phone = true),
     Route("reports", Linked, listOf(Settings) + texts("About Fresence", "My reports")),
     Route("licenses", Linked, listOf(Settings) + texts("About Fresence", "Open source licenses")),
 )
@@ -145,10 +153,19 @@ private val Routes = listOf(
 private class SizedPlatform(phone: Boolean) : Platform by DesktopPlatform() {
     override val sentReports = MemorySentReports()
     override val qrScanner: QrScanner? = if (phone) NoScanner else null
+    override val energy: Energy? = if (phone) RestrictedBattery else null
     override val dynamicColors = object : DynamicColors {
         @Composable
         override fun scheme(dark: Boolean): ColorScheme = fallbackColorScheme(dark = true)
     }
+}
+
+private object RestrictedBattery : Energy {
+    override fun usage() = EnergyUsage(batteryUnrestricted = false, traffic = null, vendorAutostart = true)
+
+    override fun requestUnrestrictedBattery() = Unit
+
+    override fun openVendorAutostart() = Unit
 }
 
 private object NoScanner : QrScanner {
@@ -218,8 +235,7 @@ private class TestThreadDispatcher : CoroutineDispatcher() {
     }
 }
 
-private class Screen(route: Route, val size: WindowSize) {
-    private val effects = TestThreadDispatcher()
+private class Screen(route: Route, val size: WindowSize, private val effects: TestThreadDispatcher) {
     val scale = minOf(1f, MAX_SIDE_PX / maxOf(size.width, size.height))
     val scene = run {
         val platform = SizedPlatform(size.phone)
@@ -250,7 +266,7 @@ private class Screen(route: Route, val size: WindowSize) {
     var unreachable: Tap? = null
 
     fun close() {
-        scene.closeAfterChecks()
+        scene.close()
         effects.runQueued()
     }
 
@@ -276,6 +292,14 @@ private fun withoutPixels(scene: ImageComposeScene, frames: () -> Unit) {
 }
 
 abstract class ScreenSizesTest internal constructor(private val sizes: List<WindowSize>) {
+    private val effects = TestThreadDispatcher()
+
+    @BeforeTest
+    fun keepMainOnTheTestThread() = Dispatchers.setMain(effects)
+
+    @AfterTest
+    fun giveMainBack() = Dispatchers.resetMain()
+
     class PhonePortrait : ScreenSizesTest(PhonePortraits)
 
     class PhoneLandscapeOrFoldable : ScreenSizesTest(PhoneLandscapeAndFoldable)
@@ -290,13 +314,13 @@ abstract class ScreenSizesTest internal constructor(private val sizes: List<Wind
 
     @Test
     fun everyScreenFitsEveryWindow() {
-        val problems = Routes.flatMap(::check)
+        val problems = withEventThreadHeld { Routes.flatMap(::check) }
         writeChecks(sizes, problems)
         if (problems.isNotEmpty()) fail("Layout breaks, renders in ${Renders.canonicalPath}:\n" + problems.joinToString("\n"))
     }
 
     private fun check(route: Route): List<Failure> {
-        val screens = sizes.filter { route.phone == null || it.phone == route.phone }.map { Screen(route, it) }
+        val screens = sizes.filter { route.phone == null || it.phone == route.phone }.map { Screen(route, it, effects) }
         try {
             settle(screens)
             route.steps.forEach { tap ->

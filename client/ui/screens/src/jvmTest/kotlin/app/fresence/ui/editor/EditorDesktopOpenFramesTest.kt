@@ -21,6 +21,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.warmStrings
+import app.fresence.uikit.withEventThreadHeld
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -102,13 +103,14 @@ class EditorDesktopOpenFramesTest : MainClockTest() {
             }
         } finally {
             Composer.setTracer(null)
+            scheduler.runCurrent()
             states.forEach(EditorState::close)
         }
     }
 
     @Test
     fun theGalleryBesideTheCardDoesNotFreezeTheOpening() {
-        val opening = opening()
+        val opening = withEventThreadHeld(::opening)
         val frames = opening.frames
         val thumbnails = frames.sumOf { it.thumbnails }
         assertTrue(thumbnails > TILES_PER_FRAME, "the pane shows too few thumbnails to exercise the opening: $frames")

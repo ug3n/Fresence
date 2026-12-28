@@ -23,6 +23,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.withEventThreadHeld
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -70,7 +71,9 @@ class EditorOpenFramesTest : MainClockTest() {
         override fun toString() = "%.2f/b%d/t%d".format(content, bars, tiles)
     }
 
-    private fun pushOnFrames(period: Long): List<Frame> {
+    private fun pushOnFrames(period: Long): List<Frame> = withEventThreadHeld { pushedOnFrames(period) }
+
+    private fun pushedOnFrames(period: Long): List<Frame> {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         runBlocking { warmStrings() }
         val clock = DemoClock()

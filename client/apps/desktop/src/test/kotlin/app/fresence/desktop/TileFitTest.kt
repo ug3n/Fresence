@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.use
 import app.fresence.card.geometry.GridSize
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.desktop.audit.AuditCell
@@ -30,6 +31,7 @@ import app.fresence.desktop.audit.textLayout
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.theme.fresenceTypography
+import app.fresence.uikit.withEventThreadHeld
 import fresence.content.v1.TileShape
 import kotlinx.datetime.TimeZone
 import java.util.Locale
@@ -64,7 +66,7 @@ class TileFitTest {
     @Test
     @Suppress("ktlint:standard:max-line-length")
     fun everyTileFormFitsItsTexts() {
-        val problems = withLocale(SHEET_LOCALE) { AuditTiles.flatMap { problemsIn(it) } }
+        val problems = withEventThreadHeld { withLocale(SHEET_LOCALE) { AuditTiles.flatMap { problemsIn(it) } } }
         if (problems.isNotEmpty()) {
             fail(
                 "Tile texts do not fit, see the sheets from tools/build/gradle :desktopApp:render --tests '*TileAuditScenes*' in unsynced/app/render/audit:\n" +
@@ -75,7 +77,9 @@ class TileFitTest {
 
     @Test
     fun theNewYearGreetingIsNotCutAtALargeFont() {
-        val problems = withLocale(SHEET_LOCALE) { AuditTiles.filter { it.widget.season != null }.flatMap { problemsIn(it, wholePhrases = true) } }
+        val problems = withEventThreadHeld {
+            withLocale(SHEET_LOCALE) { AuditTiles.filter { it.widget.season != null }.flatMap { problemsIn(it, wholePhrases = true) } }
+        }
         assertEquals(emptyList(), problems)
     }
 
@@ -93,7 +97,7 @@ class TileFitTest {
                     }
                 }
             }
-        }.checked { scene ->
+        }.use { scene ->
             repeat(SETTLE_FRAMES) { scene.render(it * FRAME_NS).close() }
             repeat(SETTLE_FRAMES) { scene.render((SETTLE_FRAMES + it) * FRAME_NS).close() }
             scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.withDescendants() }.flatMap { node ->
