@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -11,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toAwtImage
@@ -91,10 +93,13 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.image.BufferedImage
 import java.io.File
 import kotlin.time.Clock
@@ -104,6 +109,7 @@ internal val ComputerWindow = IntSize(1280, 800)
 internal val PhoneWindow = IntSize(411, 891)
 private val ENGINE_TIMEOUT = 30.seconds
 private const val SETTLED_FRAMES = 20
+private val MAIN_ANSWER = 2.seconds
 
 @OptIn(ExperimentalTestApi::class)
 internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, val origin: String) {
@@ -114,6 +120,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private var mouse = opensTheMouse()
     private var core = newCore()
     private var running by mutableStateOf<DesktopCore?>(null)
+    private var composedClient: Int? = null
     private var mustStayQuiet = false
     private val camera = Camera()
     private val clipboard = OwnClipboard()
@@ -164,6 +171,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     private fun quits() {
         window.runOnUiThread { running = null }
+        composedClient = null
         await("closed app") { texts().isEmpty() }
         core.close()
         scope.finish()
@@ -208,6 +216,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
             dispatcher.addInput(back)
             onDispose { dispatcher.removeInput(back) }
         }
+        SideEffect { composedClient = client?.id }
         client?.let {
             CompositionLocalProvider(LocalClipboard provides clipboard) {
                 if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, links = openedLinks, clock = clock)
@@ -394,8 +403,31 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }.filter(String::isNotBlank)
 
     fun engineState(): String = core.client.value?.core?.model?.value?.let {
-        "session=${it.session}, account=${it.me != null}, linking=${it.config.linking}, erasing=${it.erasing}, connection=${it.connection}"
+        "session=${it.session}, account=${it.me != null}, asked for an account=${it.config.generated_name.isNotEmpty()}, rooms loaded=${it.roomsLoaded}, " +
+            "linking=${it.config.linking}, erasing=${it.erasing}, connection=${it.connection}"
     } ?: "no engine"
+
+    fun screenState(): String = window.runWithoutImplicitWait {
+        val client = core.client.value
+        val nodes = window.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false)
+        listOf(
+            "core given to the window" to (running === core),
+            "client" to client?.id,
+            "composed client" to composedClient,
+            "stage" to client?.state?.ui?.let { it::class.simpleName },
+            "link shown" to client?.state?.linkShown,
+            "nodes" to nodes.size,
+            "tags" to nodes.map { it.tag() }.filter(String::isNotEmpty),
+            "clock" to window.mainClock.currentTime,
+            "clock runs" to window.mainClock.autoAdvance,
+            "work pending" to window.hasPendingWork(),
+            "writes not applied" to Snapshot.current.hasPendingChanges(),
+            "apply pending" to Snapshot.isApplyObserverNotificationPending,
+            "main answers" to mainAnswers(),
+        ).joinToString { (name, value) -> "$name=$value" }
+    }
+
+    private fun mainAnswers() = runBlocking { withTimeoutOrNull(MAIN_ANSWER) { withContext(Dispatchers.Main) { true } } } ?: false
 
     fun close() {
         core.close()

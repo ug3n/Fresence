@@ -69,15 +69,29 @@ internal class Journey(private val title: String) : AutoCloseable {
     override fun close() = opened.forEach(Device::close)
 
     private fun failure(step: String, error: Throwable): JourneyFailure {
+        val gaveUp = screens()
         val dir = REPORTS.resolve(title.replace(' ', '-')).toAbsolutePath().createDirectories()
         val shown = opened.filter(Device::isOpen).joinToString("\n") { device ->
             runCatching { ImageIO.write(device.picture(), "png", dir.resolve("$device.png").toFile()) }
             "$device shows: ${runCatching { device.texts() }.getOrElse { it.toString() }}"
         }
         val message = "$title: step \"$step\" failed: ${error.message}\n$shown\npictures and logs: $dir"
+        val settled = screens()
         val logs = opened.joinToString("\n") { "== $it\n${it.engineState()}\n${it.log.lines.takeLast(LOG_TAIL).joinToString("\n")}" }
-        Files.writeString(dir.resolve("failure.txt"), "$message\n\ndone before it:\n${done.joinToString("\n")}\n\n$logs\n\n== threads\n${threads()}\n")
+        val report = listOf(
+            message,
+            "done before it:\n${done.joinToString("\n")}",
+            "== screens when it gave up\n$gaveUp",
+            "== screens after the pictures\n$settled",
+            logs,
+            "== threads\n${threads()}\n",
+        )
+        Files.writeString(dir.resolve("failure.txt"), report.joinToString("\n\n"))
         return JourneyFailure(message, error)
+    }
+
+    private fun screens() = opened.filter(Device::isOpen).joinToString("\n") { device ->
+        "$device: ${runCatching(device::screenState).getOrElse { it.toString() }}"
     }
 
     private fun threads() = Thread.getAllStackTraces().filterValues { it.isNotEmpty() }.entries.joinToString("\n\n") { (thread, stack) ->
