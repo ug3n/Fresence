@@ -213,6 +213,7 @@
   "core:FeedSlotSecretTest": 10.1,
   "core:FirstRoomReadingsScenarioTest": 2.0,
   "core:FirstSyncedScenarioTest": 22.3,
+  "core:ForwardScenarioTest": 16.3,
   "core:FriendTilesTest": 11.1,
   "core:HttpTest": 30.0,
   "core:IdentityScenarioTest": 4.2,
