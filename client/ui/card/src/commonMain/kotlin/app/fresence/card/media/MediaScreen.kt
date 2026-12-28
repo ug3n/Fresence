@@ -192,6 +192,7 @@ fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> 
     screen.pageGap = with(LocalDensity.current) { ViewerPageGap.toPx() }
     Box(modifier.onSizeChanged { screen.window = it.toSize() }.cardViewerInput(screen)) {
         MarkFrames(FrameAction.MEDIA_FLIGHT, screen.motion) { screen.flying }
+        MarkFrames(FrameAction.POST_SWIPE) { screen.shown?.paging == true }
         CompositionLocalProvider(LocalMediaScreen provides screen, *LocalCardAmbient providesWithMedia cardAmbient()) {
             content()
             ViewerSessions(screen)

@@ -79,6 +79,7 @@ enum class FrameAction(val code: String) {
     CARD_ARRIVAL("card_arrival"),
     ENTRANCE("entrance"),
     POST_PANEL("post_panel"),
+    POST_SWIPE("post_swipe"),
     DISCLOSURE("disclosure"),
 }
 
@@ -169,6 +170,7 @@ class FrameMarks(private val sink: (key: String, value: String?) -> Unit) {
     private var parent: FrameMarks? = null
     private var shown = true
     private val states = mutableMapOf<String, String>()
+    val moving: Boolean get() = actions.values.any { it > 0 }
 
     init {
         FrameCount.entries.forEach { sink(it.key, "0") }

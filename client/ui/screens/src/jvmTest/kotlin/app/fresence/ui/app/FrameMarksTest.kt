@@ -1,6 +1,7 @@
 package app.fresence.ui.app
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,12 +22,15 @@ import app.fresence.uikit.MotionProgress
 import app.fresence.uikit.MotionSamples
 import app.fresence.uikit.now
 import app.fresence.uikit.position
+import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberPageMarks
 import app.fresence.uikit.runComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 @OptIn(ExperimentalTestApi::class)
 class FrameMarksTest {
@@ -124,6 +128,40 @@ class FrameMarksTest {
         assertEquals("sheet", marked["action"])
         mainClock.advanceTimeBy(500)
         assertNull(marked["action"])
+    }
+
+    @Test
+    fun `a new minute waits until nothing moves`() = runComposeUiTest {
+        val start = Instant.fromEpochSeconds(0)
+        val ticker = mutableStateOf(start)
+        lateinit var minute: State<Instant>
+        setContent { minute = rememberMinute(ticker, marks) }
+        waitForIdle()
+
+        marks.change(FrameAction.SCROLL, 1)
+        ticker.value = start + 60.seconds
+        waitForIdle()
+        assertEquals(start, minute.value)
+
+        marks.change(FrameAction.SCROLL, -1)
+        ticker.value = start + 61.seconds
+        waitForIdle()
+        assertEquals(start + 60.seconds, minute.value)
+    }
+
+    @Test
+    fun `a motion that never ends does not stop the clock`() = runComposeUiTest {
+        val start = Instant.fromEpochSeconds(0)
+        val ticker = mutableStateOf(start)
+        lateinit var minute: State<Instant>
+        setContent { minute = rememberMinute(ticker, marks) }
+        waitForIdle()
+
+        marks.change(FrameAction.SCROLL, 1)
+        ticker.value = start + 70.seconds
+        waitForIdle()
+
+        assertEquals(start + 60.seconds, minute.value)
     }
 
     @Test

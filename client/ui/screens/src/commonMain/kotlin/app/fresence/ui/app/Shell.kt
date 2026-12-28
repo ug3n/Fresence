@@ -254,7 +254,7 @@ fun Shell(
             LocalPageBack provides PageBack(layers = remember { OpenLayers() }, userActed = state.awaitedJoin::end),
             LocalFrameMarks provides frameMarks,
             LocalNow provides ticker,
-            LocalMinute provides rememberMinute(ticker),
+            LocalMinute provides rememberMinute(ticker, frameMarks),
             LocalSeason provides activeSeason(today).takeUnless { state.seasonOff },
             LocalSeenMedia provides state.seenMediaOr(platform.seenMedia),
             LocalLogError provides platform::logError,

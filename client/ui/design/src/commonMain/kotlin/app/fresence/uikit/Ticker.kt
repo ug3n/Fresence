@@ -19,10 +19,12 @@ import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 const val TICK_MS = 1000L
 private const val SECONDS_PER_MINUTE = 60
+private val MinuteWaits = 10.seconds
 
 val LocalNow = staticCompositionLocalOf<State<Instant>> { error("no clock") }
 
@@ -52,9 +54,14 @@ fun minuteOf(at: Instant): Instant = Instant.fromEpochSeconds(at.epochSeconds - 
 // state built on the minute would be recomputed.
 @Composable
 @Suppress("ktlint:compose:state-param-check")
-fun rememberMinute(ticker: State<Instant>): State<Instant> {
+fun rememberMinute(ticker: State<Instant>, marks: FrameMarks? = null): State<Instant> {
     val minute = remember(ticker) { mutableStateOf(minuteOf(Snapshot.withoutReadObservation { ticker.value })) }
-    LaunchedEffect(minute) { snapshotFlow { minuteOf(ticker.value) }.collect { minute.value = it } }
+    LaunchedEffect(minute, marks) {
+        snapshotFlow { ticker.value }.collect { now ->
+            val started = minuteOf(now)
+            if (marks?.moving != true || now - started >= MinuteWaits) minute.value = started
+        }
+    }
     return minute
 }
 
