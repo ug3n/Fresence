@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.card.sky.CloudSprites
+import app.fresence.card.sky.LocalCloudSprites
 import app.fresence.media.LocalWindowVisible
 import app.fresence.ui.app.ColdCache
 import app.fresence.ui.app.TileTime
@@ -85,6 +87,8 @@ internal class StressStage<V>(
     private val live: Boolean = false,
     private val content: @Composable (V) -> Unit,
 ) {
+    private val sprites = CloudSprites(inline = true)
+
     private fun window(lanes: Int) = Size(
         ((tile.width.value * lanes) + LaneGap.value * (lanes + 1)) * density,
         (tile.height.value + LaneGap.value * 2) * density,
@@ -94,7 +98,7 @@ internal class StressStage<V>(
     private fun Lanes(values: List<V>, moves: Boolean = true, size: DpSize = tile) {
         TileTime(StressNow) {
             MaterialTheme(fallbackColorScheme(true), typography = fresenceTypography()) {
-                CompositionLocalProvider(LocalTileMotion provides moves, LocalLivePaused provides { !live }) {
+                CompositionLocalProvider(LocalTileMotion provides moves, LocalLivePaused provides { !live }, LocalCloudSprites provides sprites) {
                     Row(Modifier.fillMaxSize().background(Backdrop).padding(LaneGap), Arrangement.spacedBy(LaneGap)) {
                         values.forEach { Box(Modifier.size(tile)) { Box(Modifier.size(size)) { content(it) } } }
                     }
