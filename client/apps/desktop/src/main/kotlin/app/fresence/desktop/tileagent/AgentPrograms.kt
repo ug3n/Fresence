@@ -84,7 +84,7 @@ internal class FoundAgent(val program: AgentProgram, val file: Path) {
 private fun flags(name: String, values: List<String>) = values.flatMap { listOf(name, it) }
 
 private val codexExtras = listOf("view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
-private val codexSettings = listOf("approval_policy=\"never\"", "web_search=\"disabled\"")
+private val codexSettings = listOf("approval_policy=\"never\"", "web_search=\"disabled\"", "skills.include_instructions=false")
 
 private fun codexRun(model: String?, effort: String?, off: List<String>, settings: List<String>, pictures: List<String> = emptyList()): List<String> =
     listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +

@@ -943,6 +943,22 @@ class AgentSearchTest {
         assertTrue("model_reasoning_effort=\"high\"" in given, "$given")
     }
 
+    private fun everyCodexRun(): List<List<String>> {
+        val codex = install(path, "codex")
+        val program = agentPrograms.single { it.id == "codex" }
+        val folder = home.resolve("folder").createDirectories()
+        return listOf(
+            checkNotNull(program.launch).arguments("http://127.0.0.1:1/mcp", null, null),
+            checkNotNull(program.folderLaunch).arguments(FolderAccess(codex, folder, folder, emptyList()), null, null),
+            checkNotNull(program.look).arguments(codex, folder.resolve("card.png")),
+        )
+    }
+
+    @Test
+    fun noCodexRunIsGivenTheSkillsOfTheAccount() {
+        everyCodexRun().forEach { assertTrue("skills.include_instructions=false" in it, "$it") }
+    }
+
     @Test
     fun opencodeLoadsNothingFromTheFoldersAboveItsRun() {
         val launch = checkNotNull(agentPrograms.single { it.id == "opencode" }.launch)
@@ -972,7 +988,7 @@ class AgentSearchTest {
         val codex = """exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check --color never --model m
             |--disable shell_tool --disable view_image --disable hooks --disable plugins --disable apps --disable multi_agent
             |--disable goals --disable image_generation -c model_reasoning_effort="low" -c approval_policy="never" -c web_search="disabled"
-            |-c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
+            |-c skills.include_instructions=false -c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
             |-c mcp_servers.fresence.bearer_token_env_var="$SECRET_ENV" -c mcp_servers.fresence.default_tools_approval_mode="approve" -
         """.trimMargin().split(Regex("\\s+")).filter {
             it.isNotEmpty()
