@@ -147,6 +147,31 @@ class FlightClipShapeTest {
     }
 
     @Test
+    fun aRoundedPhotoIsCutByRoundedRectsTheGpuClipsWithoutAMaskUploadedEveryFrame() {
+        val slots = listOf(SlotShape.rounded(RoundedTileRadius), SlotShape.Circle, SlotShape.Rectangle)
+        val tiles = listOf(tile, Size(110f, 110f), Size(300f, 520f))
+        val cases = slots.flatMap { slot -> FlightCut.entries.flatMap { cut -> tiles.map { Triple(slot, cut, it) } } }
+        for ((slot, cut, tileSize) in cases) {
+            val clip = flight(slot, SlotShape.rounded(28.dp), screen, tileSize, cut)
+            for (step in 0..20) {
+                val f = step / 20f
+                val size = Size(screen.width + (tileSize.width - screen.width) * f, screen.height + (tileSize.height - screen.height) * f)
+                val at = "$cut from $tileSize at $f"
+                val outline = clip.outlineIn(size, LayoutDirection.Ltr, density)
+                assertTrue(outline.all { path -> path.asSkiaPath().let { it.isRRect != null || it.isRect != null || it.isOval != null } }, "a plain path, $at")
+                val both = Path.combine(
+                    PathOperation.Intersect,
+                    clip.overlayPath(Rect(Offset.Zero, size), density),
+                    clip.shapeIn(size, LayoutDirection.Ltr, density),
+                )
+                val drawn = outline.reduce { a, b -> Path.combine(PathOperation.Intersect, a, b) }
+                val differing = differingSamples(drawn, both)
+                assertTrue(differing <= 2, "$differing samples cut differently, $at")
+            }
+        }
+    }
+
+    @Test
     fun aRingedRoundedPhotoLandsWithTheTileRadiusNotASmallerConcentricOne() {
         val band = 9.dp
         val clip = flight(SlotShape.rounded(RoundedTileRadius), SlotShape.rounded(RoundedTileRadius), screen, tile, cut = FlightCut.OriginShape, band = band)

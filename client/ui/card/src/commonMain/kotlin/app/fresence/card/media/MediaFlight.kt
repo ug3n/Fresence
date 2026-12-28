@@ -15,9 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.draw
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -118,6 +116,7 @@ internal fun Modifier.pageStill(
         val scale = if (viewer.flying) 1f else viewer.pulledScale
         scaleX = scale
         scaleY = scale
+        compositingStrategy = FadesEachDraw
     }
     .drawWithContent {
         val at = stills.of(itemId)
@@ -173,12 +172,8 @@ internal fun BoxScope.FlightOutline(
                     drawContent()
                 } else {
                     val local = row.frame.translate(-at!!.positionInRoot())
-                    val outline = Path.combine(
-                        PathOperation.Intersect,
-                        clip!!.overlayPath(Rect(Offset.Zero, local.size), this),
-                        clip.shapeIn(local.size, layoutDirection, this),
-                    ).apply { translate(local.topLeft) }
-                    drawWithin(outline) { this@drawWithContent.drawContent() }
+                    val outline = clip!!.outlineIn(local.size, layoutDirection, this).onEach { it.translate(local.topLeft) }
+                    drawWithin(outline, local) { this@drawWithContent.drawContent() }
                 }
                 if (at != null) drawLifted(viewer, at)
             },
@@ -189,9 +184,9 @@ internal fun BoxScope.FlightOutline(
 
 // The clip is applied once, when the layer is composited: without the layer every draw under it would antialias the same edge
 // again. The bounds of saveLayer are a size hint, not a clip.
-private fun DrawScope.drawWithin(outline: Path, draw: DrawScope.() -> Unit) = clipPath(outline) {
+private fun DrawScope.drawWithin(outline: List<Path>, bounds: Rect, draw: DrawScope.() -> Unit) = withTransform({ outline.forEach { clipPath(it) } }) {
     drawIntoCanvas { canvas ->
-        canvas.saveLayer(outline.getBounds(), Paint())
+        canvas.saveLayer(bounds, Paint())
         draw()
         canvas.restore()
     }

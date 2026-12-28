@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.translate
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
@@ -67,25 +68,39 @@ class FlightClip(
     private var morphOf: RoundedPolygon? = null
     private var morph: TileMorph? = null
 
-    fun overlayPath(bounds: Rect, density: Density): Path {
+    // Path.combine loses the rounded rect, and Skia then draws the mask of a plain path on the CPU and uploads it in every frame.
+    fun outlineIn(size: Size, layoutDirection: LayoutDirection, density: Density): List<Path> {
+        val corners = overlay(Rect(Offset.Zero, size), density)
+        val shape = roundedShapeIn(size, layoutDirection, density)
+            ?: return listOf(Path.combine(PathOperation.Intersect, corners.path(), shapeIn(size, layoutDirection, density)))
+        return when {
+            shape.holds(corners) -> listOf(corners)
+            corners.holds(shape) -> listOf(shape)
+            else -> listOf(corners, shape)
+        }.map { it.path() }
+    }
+
+    fun overlayPath(bounds: Rect, density: Density): Path = overlay(bounds, density).path()
+
+    private fun overlay(bounds: Rect, density: Density): RoundRect {
         val tile = tileFrame()
         if (cut == FlightCut.OriginAspect && !tile.isEmpty()) return croppedToTile(bounds, tile, density)
         val screenCorner = screenCornerPx(density)
         val tileCorner = tileCornerPx(tile, density)
         val tileness = tilenessAt(bounds.size)
         val corner = lerp(screenCorner, tileCorner, tileness)
-        return Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(corner))) }
+        return RoundRect(bounds, CornerRadius(corner))
     }
 
     // An origin with no tile of its own (an avatar, a thumb) takes its own aspect and roundness while still a few times its size,
     // so the photo does not pass over the name as a wide pill.
-    private fun croppedToTile(bounds: Rect, tile: Size, density: Density): Path {
+    private fun croppedToTile(bounds: Rect, tile: Size, density: Density): RoundRect {
         val rect = croppedRect(bounds, tile)
         val tileCorner = tileCornerPx(tile, density)
         val screenCorner = screenCornerPx(density)
         val roundness = (tileCorner / tile.minDimension).coerceAtMost(FLIGHT_ROUNDNESS_MAX)
         val corner = lerp(screenCorner, rect.minDimension * roundness, croppedShare(bounds, tile))
-        return Path().apply { addRoundRect(RoundRect(rect, CornerRadius(corner))) }
+        return RoundRect(rect, CornerRadius(corner))
     }
 
     fun visibleIn(bounds: Rect): Rect {
@@ -112,15 +127,33 @@ class FlightClip(
         val frame = screenFrame().takeUnless { it.isEmpty() } ?: bounds
         morphFrom(frame, density)?.let { return it.framedPathIn(bounds, tilenessAt(bounds), with(density) { tileInset().toPx() }) }
         if (cut == FlightCut.Corners) return Path().apply { addRect(Rect(Offset.Zero, bounds)) }
+        val size = grownSize(bounds, frame, layoutDirection, density)
+        return Path().apply {
+            addOutline(plain.createOutline(size, layoutDirection, density))
+            translate(centring(size, bounds))
+        }
+    }
+
+    private fun roundedShapeIn(bounds: Size, layoutDirection: LayoutDirection, density: Density): RoundRect? {
+        if (morphsTo != null) return null
+        if (cut == FlightCut.Corners) return RoundRect(Rect(Offset.Zero, bounds))
+        val frame = screenFrame().takeUnless { it.isEmpty() } ?: bounds
+        val size = grownSize(bounds, frame, layoutDirection, density)
+        return when (val outline = plain.createOutline(size, layoutDirection, density)) {
+            is Outline.Rounded -> outline.roundRect
+            is Outline.Rectangle -> RoundRect(outline.rect)
+            is Outline.Generic -> null
+        }?.translate(centring(size, bounds))
+    }
+
+    private fun centring(size: Size, bounds: Size) = Offset((bounds.width - size.width) / 2, (bounds.height - size.height) / 2)
+
+    private fun grownSize(bounds: Size, frame: Size, layoutDirection: LayoutDirection, density: Density): Size {
         if (frame != grownFor) {
             grown = coveringGrow(frame, plain, layoutDirection, density)
             grownFor = frame
         }
-        val size = bounds * lerp(grown, 1f, tilenessAt(bounds))
-        return Path().apply {
-            addOutline(plain.createOutline(size, layoutDirection, density))
-            translate(Offset((bounds.width - size.width) / 2, (bounds.height - size.height) / 2))
-        }
+        return bounds * lerp(grown, 1f, tilenessAt(bounds))
     }
 
     // The unit square is stretched to the bounds, so a rounding over the longer side keeps both radii inside the screen frame's own corner.
@@ -135,6 +168,26 @@ class FlightClip(
             morphOf = polygon
         }
     }
+}
+
+private fun RoundRect.path(): Path = Path().also { it.addRoundRect(this) }
+
+private fun RoundRect.holds(inner: RoundRect): Boolean {
+    fun corner(outerRadius: CornerRadius, innerRadius: CornerRadius, across: Float, along: Float): Boolean {
+        val outer = outerRadius.x
+        val own = innerRadius.x
+        val apart = Offset((outer - across - own).coerceAtLeast(0f), (outer - along - own).coerceAtLeast(0f))
+        return apart.getDistance() + own <= outer.coerceAtLeast(own) + SAME_EDGE_PX
+    }
+    val left = inner.left - left
+    val top = inner.top - top
+    val right = right - inner.right
+    val bottom = bottom - inner.bottom
+    return minOf(left, top, minOf(right, bottom)) >= -SAME_EDGE_PX &&
+        corner(topLeftCornerRadius, inner.topLeftCornerRadius, left, top) &&
+        corner(topRightCornerRadius, inner.topRightCornerRadius, right, top) &&
+        corner(bottomRightCornerRadius, inner.bottomRightCornerRadius, right, bottom) &&
+        corner(bottomLeftCornerRadius, inner.bottomLeftCornerRadius, left, bottom)
 }
 
 class TileMorph(polygon: RoundedPolygon, startRounding: Float = 0f) {
@@ -206,4 +259,5 @@ private const val FLIGHT_ROUNDNESS_MAX = 0.49f
 private const val OUTLINE_MAX_GROW = 3f
 private const val COVERAGE_STEPS = 12
 private const val COVERAGE_SLACK_PX = 0.5f
+private const val SAME_EDGE_PX = 0.01f
 const val MIN_FRAME_INSET_PX = 0.5f

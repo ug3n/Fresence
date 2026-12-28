@@ -109,14 +109,16 @@ private fun ScreenChromeLayer(screen: MediaScreen) {
         ScreenChrome(
             screen,
             screen.position,
-            Modifier.fadesWhilePulled { flight()?.pulledAway ?: 0f }.graphicsLayer { alpha = chromeWindow(flight()?.p ?: 0f) },
+            Modifier.fadesWhilePulled({ chromeWindow(flight()?.p ?: 0f) }) { flight()?.pulledAway ?: 0f },
         )
     }
 }
 
-private fun Modifier.fadesWhilePulled(away: () -> Float) = graphicsLayer {
-    alpha = 1f - dismissFraction(away())
-    compositingStrategy = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+internal val FadesEachDraw = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+
+private fun Modifier.fadesWhilePulled(arrived: () -> Float = { 1f }, away: () -> Float) = graphicsLayer {
+    alpha = arrived() * (1f - dismissFraction(away()))
+    compositingStrategy = FadesEachDraw
 }
 
 @Composable
