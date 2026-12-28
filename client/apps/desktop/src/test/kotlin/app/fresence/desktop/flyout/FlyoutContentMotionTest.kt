@@ -45,7 +45,7 @@ class FlyoutContentMotionTest {
     private val clock = DemoClock()
     private val now = clock.now()
     private val agent = SampleAgent(clock)
-    private val panels = FlyoutActionsState(LogReports { now }, MainScope(), OkHttpClient())
+    private val panels = FlyoutActionsState(LogReports { now }, MainScope(), OkHttpClient(), {}) {}
     private val flyout = FlyoutState(agent, clock, TimeZone.UTC)
     private val full = flyoutView(agent.model.value, now)
     private val ready = full.copy(people = full.people.take(3))

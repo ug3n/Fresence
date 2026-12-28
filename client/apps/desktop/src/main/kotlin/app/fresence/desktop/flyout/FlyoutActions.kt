@@ -125,7 +125,13 @@ internal val FlyoutPanel.hasTitle get() = this is FlyoutPanel.Hide || waitsForPh
 internal val FlyoutPanel.waitsForPhoto get() = this is FlyoutPanel.Photo || this is FlyoutPanel.Preview || this is FlyoutPanel.Video
 
 @Stable
-class FlyoutActionsState(private val reports: LogReports, private val scope: CoroutineScope, http: OkHttpClient) {
+class FlyoutActionsState(
+    private val reports: LogReports,
+    private val scope: CoroutineScope,
+    http: OkHttpClient,
+    private val handOver: (TakenMedia) -> Unit,
+    private val openWindow: () -> Unit,
+) {
     var panel by mutableStateOf<FlyoutPanel>(FlyoutPanel.Buttons)
     var failure by mutableStateOf<Failure?>(null)
 
@@ -142,10 +148,16 @@ class FlyoutActionsState(private val reports: LogReports, private val scope: Cor
 
     private fun take(way: IntakeWay, read: () -> Transferable?) {
         when (val read = intake.read(way, read)) {
-            is Intake.Found -> show(read.media)
+            is Intake.Found -> if (read.rest.isEmpty()) show(read.media) else openInWindow(listOf(read.media) + read.rest)
             is Intake.Linked -> download(way, read)
             Intake.Missing -> show(FlyoutPanel.Photo(notice = way.missing))
         }
+    }
+
+    fun openInWindow(media: List<TakenMedia>) {
+        show(FlyoutPanel.Buttons)
+        media.forEach(handOver)
+        openWindow()
     }
 
     fun show(media: TakenMedia) = show(

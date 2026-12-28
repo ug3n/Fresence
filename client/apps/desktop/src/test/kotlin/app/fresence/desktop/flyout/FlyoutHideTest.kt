@@ -32,7 +32,7 @@ class FlyoutHideTest {
     private val clock = DemoClock()
     private val now = clock.now()
     private val agent = SampleAgent(clock)
-    private val panels = FlyoutActionsState(LogReports { now }, MainScope(), OkHttpClient())
+    private val panels = FlyoutActionsState(LogReports { now }, MainScope(), OkHttpClient(), {}) {}
     private val flyout = FlyoutState(agent, clock, TimeZone.UTC)
 
     private fun hiddenUntil(): Long? = agent.model.value.me?.content?.incognito?.until?.getEpochSecond()

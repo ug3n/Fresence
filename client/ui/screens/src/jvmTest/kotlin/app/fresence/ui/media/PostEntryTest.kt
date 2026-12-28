@@ -655,6 +655,55 @@ class PostEntryTest : MainClockTest() {
         assertEquals(setOf(other), rooms)
     }
 
+    private fun Drops.together(vararg names: String) = names.forEach { dropped.tryEmit(TakenMedia.Photo("/tmp/$it.jpg", inLine = true)) }
+
+    @Test
+    fun photosWaitingBehindTheOpenOneFollowToTheRoomOnScreen() = runBare {
+        val drops = Drops()
+        val opens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
+        setContent { TestShell(state, Posting(Camera(), drops), actions, computer = false, clock = clock, roomOpens = opens) }
+        waitForIdle()
+        drops.together("first", "second")
+        waitForIdle()
+        assertTrue(state.posting != null, "the second photo did not wait")
+
+        opens.tryEmit(agent.model.value.rooms[1].id)
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
+        assertNull(state.posting, "the waiting photo did not open in the other room")
+    }
+
+    @Test
+    fun aRefusedFileInTheMiddleOfADropIsSaidAndTheRestStillOpen() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops))
+        mainClock.autoAdvance = false
+        drops.together("first")
+        drops.dropped.tryEmit(TakenMedia.Rejected(Res.string.media_pick_failed))
+        drops.together("last")
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        assertSaidOnceInANotice(runBlocking { getString(Res.string.media_pick_failed) })
+        assertEquals("/tmp/last.jpg", ((state.posting as PostRequest.Share).media as TakenMedia.Photo).path)
+    }
+
+    @Test
+    fun closingTheMenuAtThePostLimitGivesUpEveryWaitingPhoto() = runBare {
+        fillPosts(MAX_POSTS)
+        val drops = Drops()
+        home(Posting(Camera(), drops))
+        drops.together("first", "second")
+        waitForIdle()
+        assertTrue(menuShown())
+
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+
+        assertFalse(menuShown())
+        assertNull(state.posting)
+    }
+
     @Test
     fun aRefusedFileDroppedOverDevicesLeavesThePageAndIsSaidOverIt() = runBare {
         val drops = Drops()

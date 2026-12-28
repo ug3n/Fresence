@@ -1,6 +1,9 @@
 package app.fresence.desktop.flyout
 
+import app.fresence.desktop.droppedFiles
+import app.fresence.desktop.tempDir
 import app.fresence.ui.feedback.LogReports
+import app.fresence.ui.platform.TakenMedia
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -12,17 +15,34 @@ import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.time.Clock
+import kotlin.time.Instant
 
 class FlyoutActionsStateTest {
+    private val reports = LogReports { Instant.parse("2026-12-28T12:00:00Z") }
+
     @Test
     fun previewsALinkedPictureDroppedOnTheOpenPhotoPanel() = runBlocking {
-        val state = FlyoutActionsState(LogReports { Clock.System.now() }, this, OkHttpClient())
+        val state = FlyoutActionsState(reports, this, OkHttpClient(), {}) {}
         state.show(FlyoutPanel.Photo())
         state.drop(html("<img src=\"data:image/png;base64,${Base64.getEncoder().encodeToString(PNG)}\">"))
         coroutineContext[Job]!!.children.toList().joinAll()
         val preview = assertIs<FlyoutPanel.Preview>(state.panel)
         assertEquals(PNG.toList(), File(preview.path).readBytes().toList())
+    }
+
+    @Test
+    fun photosDroppedTogetherOnTheFlyoutAllGoToTheWindow() = runBlocking {
+        var windows = 0
+        val opened = mutableListOf<TakenMedia>()
+        val state = FlyoutActionsState(reports, this, OkHttpClient(), { opened += it }) { windows++ }
+        val dir = tempDir()
+        val photos = listOf("a.png", "b.png").map { dir.resolve(it).toFile().apply { writeBytes(PNG) } }
+
+        state.drop(droppedFiles(photos))
+
+        assertEquals<List<TakenMedia>>(photos.map { TakenMedia.Photo(it.absolutePath, inLine = true) }, opened)
+        assertEquals(FlyoutPanel.Buttons, state.panel)
+        assertEquals(1, windows)
     }
 
     private fun html(markup: String) = object : Transferable {

@@ -14,6 +14,7 @@ import javax.imageio.ImageWriteParam
 private const val JPEG_QUALITY = 0.92f
 private val IMAGEIO_EXTENSIONS = setOf("tif", "tiff", "bmp")
 private val FFMPEG_EXTENSIONS = setOf("heic", "heif", "avif")
+internal val CONVERTED_EXTENSIONS = IMAGEIO_EXTENSIONS + FFMPEG_EXTENSIONS + "dng"
 
 // The agent takes JPEG, PNG and WebP; a photo in another format goes as a JPEG copy.
 internal fun convertedPhoto(file: File): File? {

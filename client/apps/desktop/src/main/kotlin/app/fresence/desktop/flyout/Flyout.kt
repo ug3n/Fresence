@@ -143,7 +143,8 @@ internal fun Flyout(
     val view = state.view(Clock.System.now())
     val signedIn = view.mode == FlyoutMode.Ready
     val friends = view.people
-    val panels = remember { FlyoutActionsState(reports, actions, platform.http) }
+    val openWindow by rememberUpdatedState(onOpen)
+    val panels = remember { FlyoutActionsState(reports, actions, platform.http, platform::take) { openWindow() } }
     var picking by remember { mutableStateOf(false) }
     val heldOpen = picking || panels.panel.waitsForPhoto
     val dismissUnlessHeld by rememberUpdatedState { if (!heldOpen) onDismiss() }
@@ -236,11 +237,7 @@ internal fun Flyout(
                                     platform,
                                     onOpen,
                                     onPicking = { picking = it },
-                                    onOpenVideo = { path ->
-                                        panels.show(FlyoutPanel.Buttons)
-                                        platform.take(TakenMedia.Video(path))
-                                        onOpen()
-                                    },
+                                    onOpenVideo = { path -> panels.openInWindow(listOf(TakenMedia.Video(path))) },
                                 )
                             }
                         }

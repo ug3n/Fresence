@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,13 +44,16 @@ import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.feedback.LogReports
+import app.fresence.ui.media.PostRequest
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runDesktopComposeUiTest
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -57,9 +61,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import okhttp3.OkHttpClient
-import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
-import java.awt.datatransfer.Transferable
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URI
@@ -89,11 +91,13 @@ class MediaIntakeTest {
     }
 
     @Test
-    fun aPhotoWinsOverAVideoCopiedWithIt() {
+    fun aPhotoAndAVideoCopiedTogetherBothWaitInTheirOrder() {
         val video = File(dir, "trip.mp4").apply { writeText("") }
         val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
 
-        assertEquals(Intake.Found(TakenMedia.Photo(photo.absolutePath)), intake.read(IntakeWay.DROP) { files(video, photo) })
+        val first = TakenMedia.Video(video.absolutePath, inLine = true)
+        val second = TakenMedia.Photo(photo.absolutePath, inLine = true)
+        assertEquals(Intake.Found(first, listOf(second)), intake.read(IntakeWay.DROP) { files(video, photo) })
     }
 
     @Test
@@ -147,6 +151,57 @@ class MediaIntakeTest {
         } finally {
             intakeScope.finish()
         }
+    }
+
+    @Test
+    fun filesDroppedTogetherOpenOneAfterAnotherAndNoneVanishes() = runDesktopComposeUiTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val platform = DesktopPlatform()
+        val agent = SampleAgent(DemoClock(Instant.parse("2026-10-12T12:00:00Z")))
+        lateinit var state: AppState
+        setContent {
+            val actions = rememberCoroutineScope()
+            state = remember { AppState(agent, "test", actions) {} }
+            val runner = rememberRunner(actions)
+            LaunchedEffect(Unit) { state.collectPosts(emptyFlow(), platform.mediaPicker, runner) }
+        }
+        waitForIdle()
+        val pair = listOf(TakenMedia.Photo("same.jpg", inLine = true), TakenMedia.Video("clip.mp4", inLine = true))
+        val files = List(10) { pair[it % 2] }
+
+        files.forEach(platform::take)
+        waitForIdle()
+
+        val opened = mutableListOf<TakenMedia>()
+        while (state.posting != null) {
+            opened += (state.posting as PostRequest.Share).media
+            runOnIdle { state.posts.handled(state.posting!!) }
+        }
+        assertEquals(files, opened)
+    }
+
+    @Test
+    fun releaseToAddIsNotOfferedForTextAFolderOrATextFile() {
+        val text = File(dir, "notes.txt").apply { writeText("hello") }
+        val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
+
+        assertFalse(mayAdd(StringSelection("selected")))
+        assertFalse(mayAdd(files(text)))
+        assertFalse(mayAdd(files(dir)))
+        assertTrue(mayAdd(files(text, photo)))
+    }
+
+    @Test
+    fun aFileThatCannotBeAddedKeepsItsPlaceInTheLine() {
+        val text = File(dir, "notes.txt").apply { writeText("hello") }
+        val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
+        val video = File(dir, "clip.mp4").apply { writeText("x") }
+
+        val line = mediaLineOf(files(video, text, photo, photo))
+
+        val refused = TakenMedia.Rejected(Res.string.flyout_drop_not_photo)
+        val taken = TakenMedia.Photo(photo.absolutePath, inLine = true)
+        assertEquals(listOf(TakenMedia.Video(video.absolutePath, inLine = true), refused, taken, taken), line)
     }
 
     @Test
@@ -226,11 +281,7 @@ class MediaIntakeTest {
         }
     }
 
-    private fun files(vararg files: File) = object : Transferable {
-        override fun getTransferDataFlavors() = arrayOf(DataFlavor.javaFileListFlavor)
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
-        override fun getTransferData(flavor: DataFlavor): Any = files.toList()
-    }
+    private fun files(vararg files: File) = droppedFiles(files.toList())
 
     private companion object {
         val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())

@@ -28,6 +28,7 @@ import app.fresence.ui.keepsTheAccountItLeaves
 import app.fresence.ui.leavesForGood
 import app.fresence.ui.leavingToLink
 import app.fresence.ui.linkedAccountLoaded
+import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.onboarding.LinkCarry
@@ -222,8 +223,8 @@ class AppState(
         watching = null
     }
 
-    var posting: PostRequest? by mutableStateOf(null)
-        private set
+    val posts = PostLine()
+    val posting: PostRequest? get() = posts.head
 
     suspend fun collectPosts(requests: Flow<PostRequest>, picker: MediaPicker?, runner: Runner) {
         val arrived = picker?.let { merge(it.taken, it.recovered).map(PostRequest::Share) } ?: emptyFlow()
@@ -236,18 +237,11 @@ class AppState(
     }
 
     // A refusal is only a message: waiting media keeps its slot, and with no room there is nothing to say it from.
-    private fun cannotCarry(): Boolean {
-        val waiting = (posting as? PostRequest.Share)?.media
-        return waiting is TakenMedia.Photo || waiting is TakenMedia.Video || agent.model.value.rooms.isEmpty()
-    }
+    private fun cannotCarry() = posting != null || agent.model.value.rooms.isEmpty()
 
     fun preparePost(request: PostRequest) {
         awaitedJoin.end()
-        posting = request
-    }
-
-    fun postHandled() {
-        posting = null
+        posts.add(request)
     }
 
     var incoming: IncomingLink? by mutableStateOf(null)

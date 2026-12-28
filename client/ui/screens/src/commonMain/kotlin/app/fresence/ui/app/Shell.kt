@@ -67,6 +67,7 @@ import app.fresence.ui.layer.OverlayLayers
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
+import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
@@ -413,9 +414,8 @@ private fun HomeStage(
         editCards,
         feedback,
         reportsRequests,
-        state.posting,
+        state.posts,
         warmUp = warmUp,
-        onPostHandle = state::postHandled,
         onWatchEnd = state::watched,
         onUpdate = state::update,
         onPickServer = state::pickServer,
@@ -557,8 +557,7 @@ private fun HomeScreen(
     editCards: Flow<Unit>,
     feedback: FeedbackState,
     reportsRequests: Flow<Unit>,
-    posting: PostRequest?,
-    onPostHandle: () -> Unit,
+    posts: PostLine,
     onWatchEnd: () -> Unit,
     onUpdate: () -> Unit,
     onPickServer: () -> Unit,
@@ -575,7 +574,9 @@ private fun HomeScreen(
     val navigator = rememberHomeNavigator(rooms, computer)
     val pages = navigator.pages
     val onHaveAccount = start?.showCodeFrom(navigator::home)
-    LaunchedEffect(posting) { if (posting != null && posting.refused == null) navigator.home() }
+    val posting = posts.head
+    val newest = posts.newest
+    LaunchedEffect(posting, newest) { if (newest != null && newest.refused == null) navigator.home() }
     LaunchedEffect(navigator, reportsRequests) { reportsRequests.collect { navigator.showReports() } }
     LaunchedEffect(navigator, roomOpens) { roomOpens.collect(navigator::showRoom) }
     LaunchedEffect(navigator, editCards) { editCards.collect { navigator.showEditor(rooms.ui.current) } }
@@ -625,12 +626,9 @@ private fun HomeScreen(
             val postLayer: RoomPosts? =
                 if (post != null && (clips != null || post.photoSources.isNotEmpty() || platform.mediaPicker != null || posting != null)) {
                     RoomPosts(post) {
-                        PostLayer(
-                            post, outbox, clips, platform, desktop = computer, request = posting, onRequestHandle = onPostHandle,
-                            owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value
-                                ?.cards?.firstOrNull { it is PersonUi && it.me } as? PersonUi,
-                            connection = connectionHost,
-                        )
+                        val owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value
+                            ?.cards?.firstOrNull { it is PersonUi && it.me } as? PersonUi
+                        PostLayer(post, outbox, clips, platform, desktop = computer, posts = posts, owner = owner, connection = connectionHost)
                     }
                 } else {
                     null

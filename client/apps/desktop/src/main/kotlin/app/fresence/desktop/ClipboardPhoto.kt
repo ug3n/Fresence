@@ -56,6 +56,53 @@ internal fun mediaOf(contents: Transferable): TakenMedia? {
     return copiedFiles(contents).firstOrNull(::isVideo)?.let { TakenMedia.Video(it.absolutePath) }
 }
 
+// Several files are a line: each gets its turn, and one that cannot be added says so in its own.
+internal fun mediaLineOf(contents: Transferable): List<TakenMedia> {
+    val files = copiedFiles(contents)
+    if (files.size > 1) {
+        val line = files.map(::lineMedia)
+        if (line.any { it !is TakenMedia.Rejected }) return line
+    }
+    return listOfNotNull(mediaOf(contents))
+}
+
+private fun lineMedia(file: File): TakenMedia = try {
+    val photo = if (isPhoto(file)) file else convertedPhoto(file)
+    when {
+        photo != null -> TakenMedia.Photo(photo.absolutePath, inLine = true)
+        isVideo(file) -> TakenMedia.Video(file.absolutePath, inLine = true)
+        else -> unaddable(file, null)
+    }
+} catch (e: IOException) {
+    unaddable(file, e)
+}
+
+private fun unaddable(file: File, cause: Exception?): TakenMedia {
+    ProcessLog.info("window_line_not_media", "extensions" to file.extension, cause = cause)
+    return TakenMedia.Rejected(Res.string.flyout_drop_not_photo)
+}
+
+// Read from the drag before the drop. Whatever the platform does not tell yet stays offered.
+internal fun mayAdd(contents: Transferable): Boolean = try {
+    val files = copiedFiles(contents)
+    if (files.isNotEmpty()) {
+        files.any(::looksAddable)
+    } else {
+        contents.transferDataFlavors.any(::mayCarryMedia) || imageLinks(contents).isNotEmpty()
+    }
+} catch (_: Exception) {
+    true
+}
+
+private fun looksAddable(file: File): Boolean {
+    val extension = file.extension.lowercase()
+    return file.isFile && (extension in PHOTO_EXTENSIONS + CONVERTED_EXTENSIONS + CLIP_SOURCE_EXTENSIONS || isPhoto(file))
+}
+
+private fun mayCarryMedia(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor ||
+    flavor == DataFlavor.javaFileListFlavor ||
+    flavor.isMimeTypeEqual("application/octet-stream") && flavor.getParameter("name") != null
+
 internal fun pickedMedia(file: File): TakenMedia = when {
     isPhoto(file) -> TakenMedia.Photo(file.absolutePath)
     file.extension.lowercase() in CLIP_SOURCE_EXTENSIONS -> TakenMedia.Video(file.absolutePath)
@@ -104,7 +151,7 @@ internal fun copiedFiles(contents: Transferable): List<File> {
     val uris = contents.transferDataFlavors
         .filter { it.isMimeTypeEqual("text/uri-list") && it.representationClass == String::class.java }
         .flatMap { filesOf(contents.getTransferData(it) as String) }
-    return listed + uris
+    return listed.ifEmpty { uris }
 }
 
 private fun filesOf(uriList: String): List<File> = uriList.lineSequence()

@@ -19,7 +19,7 @@ internal enum class IntakeWay(val event: String, val missing: StringResource, va
 }
 
 internal sealed interface Intake {
-    data class Found(val media: TakenMedia) : Intake
+    data class Found(val media: TakenMedia, val rest: List<TakenMedia> = emptyList()) : Intake
     data class Linked(val links: List<URI>, val types: List<String>) : Intake
     data object Missing : Intake
 }
@@ -29,10 +29,10 @@ internal class MediaIntake(private val reports: LogReports, private val place: S
         var contents: Transferable? = null
         return try {
             contents = read()
-            val media = contents?.let(::mediaOf)
-            val links = if (media == null && way.followsLinks && contents != null) imageLinks(contents) else emptyList()
+            val media = contents?.let(::mediaLineOf).orEmpty()
+            val links = if (media.isEmpty() && way.followsLinks && contents != null) imageLinks(contents) else emptyList()
             when {
-                media != null -> Intake.Found(media)
+                media.isNotEmpty() -> Intake.Found(media.first(), media.drop(1))
                 links.isNotEmpty() -> Intake.Linked(links, mimeTypes(contents!!))
                 else -> {
                     contents?.let { unrecognized(way, it) }

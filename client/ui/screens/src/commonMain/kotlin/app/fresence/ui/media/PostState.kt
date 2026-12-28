@@ -73,7 +73,7 @@ sealed interface PostRequest {
     data object RecordClip : PostRequest
 
     // Not a data class: the effects that take a request are keyed by it, the same file shared again would be ignored.
-    class Share(val media: TakenMedia) : PostRequest
+    class Share(val media: TakenMedia, val inTurn: Boolean = media.inLine) : PostRequest
 }
 
 // The media menu of a room: own posts, the rooms a new post goes to and the sources of a new one. The room the menu was
@@ -98,9 +98,11 @@ class PostState(
     private var flow = PostFlow()
     private var sentCut by published<VideoFile?>(null)
     private var opening: Job? = null
+    private var reading by published(false)
     private var arrivals = 0
     private var share: PostRequest.Share? = null
     private var shareArrival = 0
+    private var turnArrival = -1
     var moved: ((event: FlowEvent, old: PostFlow, new: PostFlow) -> Unit)? = null
     private var arrival: Job? = null
     private var session = 0
@@ -156,6 +158,7 @@ class PostState(
         sentCut = sentCut,
         removal = removals.undoable,
         removed = removals.hidden.mapTo(mutableSetOf()) { it.bytes.hex() },
+        reading = reading,
     )
 
     private fun chosenTargets() = projected.targets.filter { it.id in chosen && it.ready }
@@ -208,30 +211,41 @@ class PostState(
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
     // Arrived media needs no ready room to be shown: its send step only has Send disabled.
     fun accept(request: PostRequest, maker: ClipMaker?, record: () -> Unit): Boolean {
-        if (request is PostRequest.Share && request.media !is TakenMedia.Rejected) {
-            if (request !== share) {
-                share = request
-                opening?.cancel()
-                abandonExpected()
-                shareArrival = ++arrivals
-            } else if (shareArrival != arrivals) {
-                return true
-            }
-        }
-        val waits = when (request) {
-            is PostRequest.Share -> request.media !is TakenMedia.Rejected && (ui.committed || ui.full)
-            PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture || ui.committed
-        }
-        if (waits) {
+        if (ui.stepUp && request.waitsItsTurn()) return false
+        if (request is PostRequest.Share && request.media !is TakenMedia.Rejected && !isNewest(request)) return true
+        if (request.waitsForAPost()) {
             if (!ui.committed) on(PostEvent.MenuOpened)
             return false
         }
         when (request) {
             PostRequest.TakePhoto -> pick(PhotoSource.CAMERA)
             PostRequest.RecordClip -> record()
-            is PostRequest.Share -> take(request.media, maker)
+            is PostRequest.Share -> {
+                take(request.media, maker)
+                if (request.inTurn) turnArrival = arrivals
+            }
         }
         return true
+    }
+
+    private fun isNewest(request: PostRequest.Share): Boolean {
+        if (request === share) return request.inTurn || shareArrival == arrivals
+        share = request
+        opening?.cancel()
+        reading = false
+        abandonExpected()
+        shareArrival = ++arrivals
+        return true
+    }
+
+    private fun PostRequest.waitsForAPost() = when (this) {
+        is PostRequest.Share -> media !is TakenMedia.Rejected && (ui.committed || ui.full)
+        PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture || ui.committed
+    }
+
+    private fun PostRequest.waitsItsTurn() = when (this) {
+        is PostRequest.Share -> media !is TakenMedia.Rejected && (inTurn || turnArrival == arrivals)
+        PostRequest.TakePhoto, PostRequest.RecordClip -> turnArrival == arrivals
     }
 
     private fun take(media: TakenMedia, maker: ClipMaker?) {
@@ -243,12 +257,17 @@ class PostState(
     }
 
     private fun openNewest(read: suspend () -> suspend () -> Unit) {
-        arrivals++
+        val arrival = ++arrivals
         opening?.cancel()
+        reading = true
         opening = work.launch(start = CoroutineStart.UNDISPATCHED) {
-            val show = read()
-            uiState.first { !it.committed }
-            show()
+            try {
+                val show = read()
+                uiState.first { !it.committed }
+                show()
+            } finally {
+                if (arrival == arrivals) reading = false
+            }
         }
     }
 

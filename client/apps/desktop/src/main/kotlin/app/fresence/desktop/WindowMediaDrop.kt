@@ -81,7 +81,7 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
 
     private fun deliver(way: IntakeWay, read: () -> Transferable?): Boolean {
         when (val read = intake.read(way, read)) {
-            is Intake.Found -> platform.take(read.media)
+            is Intake.Found -> (listOf(read.media) + read.rest).forEach(platform::take)
             is Intake.Linked -> scope.launch { platform.take(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
             Intake.Missing -> {
                 if (way == IntakeWay.PASTE) return false
@@ -95,7 +95,7 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
 private class WindowDrops(private val intake: WindowMediaIntake, private val enabled: () -> Boolean, private val hovering: (Boolean) -> Unit) :
     DropTargetListener {
     override fun dragEnter(dtde: DropTargetDragEvent) {
-        hovering(enabled())
+        hovering(enabled() && mayAdd(dtde.transferable))
         dragOver(dtde)
     }
 

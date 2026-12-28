@@ -656,7 +656,7 @@ class UiRatchetsTest {
                 FfmpegClipDecoder.kt FfmpegClipDecoder.playback 55/0/7
                 FfmpegClipMaker.kt transcode 48/0/5
                 FfmpegPhoto.kt ffmpegAvifItem 58/0/2
-                Flyout.kt Flyout 120/2/8
+                Flyout.kt Flyout 117/2/8
                 FlyoutActions.kt FlyoutActions 106/2/8
                 Main.kt ApplicationScope.AppWindow 127/10/14
                 Main.kt main 66/0/1
@@ -709,7 +709,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 256/3/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 126/6/10
+                PostLayer.kt BoxScope.PostLayer 126/6/9
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
@@ -722,7 +722,7 @@ class UiRatchetsTest {
                 SettingsPage.kt AccountGroup 85/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 242/8/18
+                Shell.kt HomeScreen 240/8/17
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

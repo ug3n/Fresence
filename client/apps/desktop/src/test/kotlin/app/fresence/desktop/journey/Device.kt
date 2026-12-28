@@ -58,6 +58,8 @@ import app.fresence.desktop.DesktopPlatform
 import app.fresence.desktop.DesktopSources
 import app.fresence.desktop.MainContent
 import app.fresence.desktop.MediaSource
+import app.fresence.desktop.WindowMediaIntake
+import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.tempDir
 import app.fresence.desktop.testDesktopCore
@@ -69,6 +71,7 @@ import app.fresence.ui.app.AppState
 import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.Shell
 import app.fresence.ui.app.incomingLinkOf
+import app.fresence.ui.feedback.LogReports
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -87,6 +90,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.awt.image.BufferedImage
+import java.io.File
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -115,7 +119,13 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
     private var chosenFile: String? = null
     var shell: ShellHost? = null
-    private val platform = ChooserPlatform(DesktopPlatform(), { shell }) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
+    private val desktop = DesktopPlatform()
+    private val platform = ChooserPlatform(desktop, { shell }) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
+
+    fun drops(vararg files: String) = step("drops ${files.size} files on the window") {
+        val contents = droppedFiles(files.map(::File))
+        window.runOnUiThread { WindowMediaIntake(desktop, LogReports { clock.now() }, scope).drop(contents) }
+    }
     private val back = DirectNavigationEventInput()
     var isOpen = false
         private set

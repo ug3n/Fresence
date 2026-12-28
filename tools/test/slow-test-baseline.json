@@ -278,6 +278,7 @@
   "desktopApp:DeleteAccountJourneyTest": 19.2,
   "desktopApp:DesktopCoreTest": 1.7,
   "desktopApp:DesktopUpdateTest": 1.2,
+  "desktopApp:DroppedPhotosJourneyTest": 46.7,
   "desktopApp:FfmpegClipDecoderTest": 2.8,
   "desktopApp:FfmpegClipMakerTest": 2.8,
   "desktopApp:FirstRunJourneyTest": 20.2,

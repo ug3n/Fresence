@@ -67,7 +67,9 @@ data class PostUiState(
     val sentCut: VideoFile? = null,
     val removal: Removal? = null,
     val removed: Set<String> = emptySet(),
+    val reading: Boolean = false,
 ) : SendChoice {
+    val stepUp: Boolean get() = reading || send != SendPhase.Idle || flow.post.cutting != null
     val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
     val lastRoom: LastRoom? get() = screen.lastRoom?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
@@ -78,6 +80,7 @@ data class PostUiState(
     val preparing: MediaKind? get() = (send as? SendPhase.Preparing)?.kind
     val submitting: Boolean get() = send is SendPhase.Submitting
     val full: Boolean get() = count >= MAX_POSTS
-    val canCapture: Boolean get() = !full && targets.any { it.ready } && !submitting
+    val blocked: Boolean get() = full || targets.none { it.ready }
+    val canCapture: Boolean get() = !blocked && !submitting
     override val canPost: Boolean get() = canCapture && chosen.isNotEmpty() && preparing == null
 }

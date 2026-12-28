@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,8 +106,7 @@ fun BoxScope.PostLayer(
     platform: Platform,
     desktop: Boolean,
     modifier: Modifier = Modifier,
-    request: PostRequest? = null,
-    onRequestHandle: () -> Unit = {},
+    posts: PostLine? = null,
     owner: PersonUi? = null,
     connection: ConnectionPanelHost? = null,
 ) {
@@ -125,8 +123,7 @@ fun BoxScope.PostLayer(
     val ui by remember(post) { derivedStateOf(SamePending) { posted.value.let { if (it.pending == null) it.copy(chosen = emptySet()) else it } } }
     val phase = ui.flow.post
     val viewing = rememberPostViewing(post, ui, share, ownerEntry)
-    val closesForDelete = ui.deleteAfterViewer != null
-    LaunchedEffect(closesForDelete, viewing) { if (closesForDelete) viewing?.close() }
+    LaunchedEffect(ui.deleteAfterViewer != null, viewing) { if (ui.deleteAfterViewer != null) viewing?.close() }
     val ownAnswer = remember { Answer<ClipAnswer> { it.hold } }
     val fabAnswer = clips?.control?.answer ?: ownAnswer
 
@@ -134,12 +131,14 @@ fun BoxScope.PostLayer(
 
     fun toggleMenu() {
         send(PostEvent.MenuToggled)
-        if (!post.ui.flow.post.menuOpen) onRequestHandle()
+        if (!post.ui.flow.post.menuOpen && post.ui.blocked) posts?.giveUp()
     }
 
-    val handled by rememberUpdatedState(onRequestHandle)
+    val request = posts?.head
     val cutting = phase.cutting
-    LaunchedEffect(request, post, ui.canCapture, ui.committed, cutting) { if (request != null && post.accept(request, maker) { clips?.start() }) handled() }
+    LaunchedEffect(request, post, ui.canCapture, ui.committed, ui.stepUp, cutting) {
+        if (request != null && post.accept(request, maker) { clips?.start() }) posts.handled(request)
+    }
     PostEvents(post, clips, fabAnswer)
 
     val dip = LocalRoomSwipe.current?.fabDip

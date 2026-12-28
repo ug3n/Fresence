@@ -456,6 +456,61 @@ class MediaStatesTest : MainClockTest() {
         runCurrent()
     }
 
+    private fun inTurn(name: String) = PostRequest.Share(TakenMedia.Photo("/tmp/$name.jpg", inLine = true))
+
+    @Test
+    fun aPhotoOfABatchWaitsUntilTheOneBeforeItIsClosed() = runTestOnMain {
+        val state = post()
+        val second = inTurn("second")
+        assertTrue(state.accept(inTurn("first"), null) {})
+        runCurrent()
+
+        assertFalse(state.accept(second, null) {})
+        assertEquals("/tmp/first.jpg", state.ui.pending?.file?.path)
+
+        state.dismissPending()
+        state.closeSend()
+        assertTrue(state.accept(second, null) {})
+        assertEquals("/tmp/second.jpg", state.ui.pending?.file?.path)
+    }
+
+    @Test
+    fun aVideoOfABatchThatIsStillOpeningIsNotReplacedByTheNextFile() = runTestOnMain {
+        val state = post()
+        val videos = Videos().apply { gate = CompletableDeferred() }
+        assertTrue(state.accept(PostRequest.Share(TakenMedia.Video(videos.video.file, inLine = true)), videos) {})
+        runCurrent()
+
+        assertFalse(state.accept(inTurn("second"), videos) {})
+        opens(videos)
+
+        assertEquals(videos.video, state.ui.flow.post.cutting)
+    }
+
+    @Test
+    fun aDropOverTheLastFileOfABatchDoesNotReplaceIt() = runTestOnMain {
+        val state = post()
+        assertTrue(state.accept(inTurn("last"), null) {})
+        runCurrent()
+
+        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null) {})
+
+        assertEquals("/tmp/last.jpg", state.ui.pending?.file?.path)
+    }
+
+    @Test
+    fun aVideoDroppedForAPhotoThatHasToWaitLeavesNoStepBehind() = runTestOnMain {
+        val state = post()
+        slowVideo(state)
+        repeat(10) { agent.post(LocalFile("/tmp/$it.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false) }
+        runCurrent()
+
+        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null) {})
+        runCurrent()
+
+        assertFalse(state.ui.stepUp, "the cancelled video still counts as opening and holds every waiting file")
+    }
+
     @Test
     fun aSlowVideoDoesNotLandOverANewerVideo() = runTestOnMain {
         val state = post()

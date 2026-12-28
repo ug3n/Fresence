@@ -92,7 +92,9 @@ class FlyoutContentMockups {
 
     @Composable
     private fun BoxScope.Window(view: FlyoutView, animated: Boolean) {
-        val panels = remember { FlyoutActionsState(LogReports { now }, CoroutineScope(SupervisorJob() + Dispatchers.Default), OkHttpClient()) }
+        val panels = remember {
+            FlyoutActionsState(LogReports { now }, CoroutineScope(SupervisorJob() + Dispatchers.Default), OkHttpClient(), {}) {}
+        }
         var cardHeight by remember { mutableStateOf(0.dp) }
         val target = flyoutHeight(view.people.size, withActions = view.mode == FlyoutMode.Ready)
         val window: Dp = if (animated) rememberWindowHeight(target, open = true) { cardHeight } else target

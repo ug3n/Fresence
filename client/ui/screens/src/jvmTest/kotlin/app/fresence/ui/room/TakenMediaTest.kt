@@ -33,6 +33,7 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostLayer
+import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.media.PostState
 import app.fresence.ui.onboarding.sample.Sample
@@ -120,11 +121,11 @@ class TakenMediaTest : MainClockTest() {
                 post = remember { closing(PostState(agent, Sample.friends, clock, null)) }
                 val outbox = remember { closing(OutboxState(agent)) }
                 val now = remember { mutableStateOf(Now) }
-                var request by remember { mutableStateOf<PostRequest?>(null) }
-                LaunchedEffect(Unit) { merge(platform.taken, platform.recovered).collect { request = PostRequest.Share(it) } }
+                val posts = remember { PostLine() }
+                LaunchedEffect(Unit) { merge(platform.taken, platform.recovered).collect { posts.add(PostRequest.Share(it)) } }
                 TileTime(now, LocalRunner provides runner, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
                     Box(Modifier.size(400.dp, height).testTag(LAYER)) {
-                        if (shown) PostLayer(post, outbox, null, platform, desktop = false, request = request, onRequestHandle = { request = null })
+                        if (shown) PostLayer(post, outbox, null, platform, desktop = false, posts = posts)
                     }
                 }
             }

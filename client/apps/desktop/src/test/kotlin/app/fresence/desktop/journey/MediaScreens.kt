@@ -41,6 +41,7 @@ private val TwoPhotos = hasText("2 photos") and hasClickAction()
 private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) and hasClickAction()
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
+private val Cancel = hasText("Cancel") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
 private val Strip = hasTestTag(VIEWER_DOTS)
 private val NextFriend = hasTestTag(VIEWER_NEXT_FRIEND) and hasClickAction()
@@ -186,10 +187,20 @@ private fun Device.photosOf(friend: Device): Set<String> {
         .flatMap { it.keys }.map { it.value }.filter { it.startsWith(PHOTO_PREFIX) }.toSet()
 }
 
-internal fun somePhoto(): String {
+internal fun Device.seesInTheSendStep(photo: Color) = step("sees the next photo in the send step") {
+    await("the photo in the send step") { shows(Send) && picture().share(photo) > PHOTO_SHARE }
+}
+
+internal fun Device.sendsWhatIsOpen() = step("sends what is open") { press(Send) }
+
+internal fun Device.cancelsWhatIsOpen() = step("cancels what is open") { press(Cancel) }
+
+internal fun Device.hasNoSendStep() = step("has no send step") { await("closed send sheet") { !shows(Send) } }
+
+internal fun somePhoto(fill: Color = PhotoColor): String {
     val image = BufferedImage(640, 480, BufferedImage.TYPE_INT_RGB)
     image.createGraphics().apply {
-        color = PhotoColor
+        color = fill
         fillRect(0, 0, image.width, image.height)
         color = Color.BLUE
         fillOval(160, 80, 320, 320)

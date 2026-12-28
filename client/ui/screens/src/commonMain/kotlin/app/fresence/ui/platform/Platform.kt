@@ -178,8 +178,10 @@ interface ClipMaker : ClipFrames {
 }
 
 sealed interface TakenMedia {
-    data class Photo(val path: String) : TakenMedia
-    data class Video(val path: String) : TakenMedia
+    val inLine: Boolean get() = false
+
+    data class Photo(val path: String, override val inLine: Boolean = false) : TakenMedia
+    data class Video(val path: String, override val inLine: Boolean = false) : TakenMedia
     data class Rejected(val notice: StringResource) : TakenMedia
 }
 
