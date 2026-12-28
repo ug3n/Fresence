@@ -135,7 +135,7 @@ internal class TileRuns(
     }
 
     suspend fun start(tile: String, agent: String, url: String): Boolean = mutex.withLock {
-        if (closed || job?.isActive == true) return false
+        if (closed || mutableState.value is TileRun.Drawing) return false
         val found = withContext(env.dispatchers.io) { search.find() }.firstOrNull { it.program.id == agent && search.starts(it) } ?: return false
         if (!turn.take()) return false
         withContext(NonCancellable) {

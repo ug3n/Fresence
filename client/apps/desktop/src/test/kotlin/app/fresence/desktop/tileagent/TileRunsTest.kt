@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
@@ -331,6 +332,21 @@ class TileRunsTest {
         assertGivenBack()
         assertFalse(runDir.exists())
         assertTrue(start())
+        up()
+    }
+
+    @Test
+    fun aRequestTheMomentTheLastRunIsSeenToEndStarts() {
+        helperThatWaits()
+        wishAndStart()
+        val again = CompletableFuture<Boolean>()
+        scope.launch(Dispatchers.Unconfined) {
+            server.run.first { it !is TileRun.Drawing }
+            again.complete(server.start("cups", "helper"))
+        }
+        go()
+
+        assertTrue(again.get(10, TimeUnit.SECONDS))
         up()
     }
 
