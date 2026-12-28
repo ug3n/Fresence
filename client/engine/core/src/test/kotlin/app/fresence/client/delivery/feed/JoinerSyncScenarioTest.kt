@@ -2,8 +2,12 @@ package app.fresence.client.delivery.feed
 
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
+import app.fresence.client.TestHome
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
+import app.fresence.client.collect.CollectRequest
+import app.fresence.client.collect.Collector
+import app.fresence.client.collect.Readings
 import app.fresence.client.contract.note
 import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
@@ -21,9 +25,17 @@ import app.fresence.model.stickerStacks
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.content.v1.ClockTile
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.TimeZone
+import fresence.content.v1.Widget
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
@@ -37,6 +49,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private val TTL = 1.days
 private const val LARGE_AVATAR_PADDING = 4096
@@ -47,6 +60,8 @@ private suspend fun NextHarness.person(name: String): TestDevice = device(name).
 private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { it.me != null }.me).account
 
 private fun AppModel.posts(room: RoomId): List<MediaItem> = media.items[room].orEmpty()
+
+private fun AppModel.elementsOf(room: RoomId, account: AccountId) = cards[room]?.get(account)?.elements.orEmpty().values.flatMap { it.keys }
 
 private fun jpeg(size: Int, seed: Int): ByteArray {
     val head = byteArrayOf(
@@ -85,6 +100,26 @@ private class SendGate {
             }
         }
     }
+}
+
+private class Asleep(val home: TestHome, val account: AccountId, val newcomer: TestDevice, val room: RoomId)
+
+private suspend fun NextHarness.asleepThroughAJoin(
+    bob: TestDevice = device("Bob", platform = "android"),
+    beforeSleep: suspend (watcher: TestDevice, RoomId) -> Unit = { _, _ -> },
+): Asleep {
+    val ann = person("Ann")
+    bob.createAccount("Bob")
+    bob.core.setPresent(true)
+    val cleo = person("Cleo")
+    val dinner = ann.createRoom("Dinner")
+    bob.joinAndWait(ann.invite(dinner, maxUses = 1, ttl = TTL))
+    val bobId = bob.account()
+    ann.awaitModel(30.seconds) { it.cards[dinner]?.get(bobId)?.card?.name == "Bob" }
+    beforeSleep(ann, dinner)
+    bob.stop()
+    cleo.joinAndWait(ann.invite(dinner, maxUses = 1, ttl = TTL))
+    return Asleep(bob.home, bobId, cleo, dinner)
 }
 
 // Ann with objects in Bob's room, then offline for writes while Cleo's device is added.
@@ -238,6 +273,60 @@ class JoinerSyncScenarioTest {
         harness.device("Bob", home = bob.home)
 
         cleo.awaitModel("Bob's card", 30.seconds) { it.cards[dinner]?.get(bobId)?.card?.name == "Bob" }
+    }
+
+    @Test
+    fun aPhoneWokenByAJoinSendsItsCardBeforeItSleeps() = scenario {
+        val asleep = harness.asleepThroughAJoin()
+
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false)
+        woken.core.syncOnce(20.seconds)
+        assertEquals(0, woken.log.events.count { it == "info:sync_once_objects_unsent" })
+        woken.kill()
+
+        asleep.newcomer.awaitModel("Bob's card", 15.seconds) { it.cards[asleep.room]?.get(asleep.account)?.card?.name == "Bob" }
+    }
+
+    @Test
+    fun aSectionWithNothingLeftInItHoldsNoWake() = scenario {
+        val zone = Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = 21600))
+        val collector = object : Collector {
+            override val changes = emptyFlow<Unit>()
+
+            override suspend fun collect(request: CollectRequest): Readings = Readings.of(zone)
+
+            override fun incognitoStarted(at: Instant) = Unit
+        }
+        val layout = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), clock = ClockTile(ref = ElementRef(element = "time_zone")))))
+        val bob = harness.device("Bob", platform = "android", collector = collector, starterLayout = { layout })
+        val asleep = harness.asleepThroughAJoin(bob) { ann, room ->
+            val account = bob.account()
+            bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = layout)) }
+            ann.awaitModel("the reading", 30.seconds) { it.elementsOf(room, account).isNotEmpty() }
+            bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout())) }
+            ann.awaitModel("no reading", 30.seconds) { it.elementsOf(room, account).isEmpty() }
+        }
+
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false)
+        woken.core.syncOnce(20.seconds)
+
+        assertEquals(0, woken.log.events.count { it == "info:sync_once_objects_unsent" })
+    }
+
+    @Test
+    fun aCardThatCouldNotLeaveInOneWakeLeavesInTheNext() = scenario {
+        val asleep = harness.asleepThroughAJoin()
+        val gate = SendGate().apply { failure = { IOException("no network") } }
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false, wrapRoomService = gate::wrap)
+        woken.core.syncOnce(5.seconds)
+        assertEquals(1, woken.log.events.count { it == "info:sync_once_objects_unsent" })
+        assertEquals(0, woken.log.events.count { it == "warn:sync_once_timed_out" })
+
+        gate.failure = null
+        woken.core.syncOnce(20.seconds)
+        woken.kill()
+
+        asleep.newcomer.awaitModel("Bob's card", 15.seconds) { it.cards[asleep.room]?.get(asleep.account)?.card?.name == "Bob" }
     }
 
     @Test

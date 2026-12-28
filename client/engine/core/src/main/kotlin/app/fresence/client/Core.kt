@@ -85,6 +85,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -345,7 +346,11 @@ class Core(
             publish.posts.catchUp(items, (data.shown.value as? IdentityState.Ready)?.account, feed.syncedAt.value, notifiedBefore)
         } ?: return
         val ids = notified.map { it.item.ref.id }
-        withTimeoutOrNull(timeout - (env.clock.monotonic() - woke)) { media.awaitSettled(ids) }
+        val left = timeout - (env.clock.monotonic() - woke)
+        coroutineScope {
+            launch { withTimeoutOrNull(left) { data.liveObjects.awaitSent() } ?: env.log.info("sync_once_objects_unsent") }
+            withTimeoutOrNull(left) { media.awaitSettled(ids) }
+        }
         val pending = media.pending(ids)
         if (pending.isNotEmpty()) env.log.info("sync_once_media_pending", "media" to pending.size)
     }

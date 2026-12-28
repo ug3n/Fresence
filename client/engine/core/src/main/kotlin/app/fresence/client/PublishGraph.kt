@@ -7,6 +7,7 @@ import app.fresence.client.delivery.drawnKey
 import app.fresence.client.delivery.publish.LastBatteries
 import app.fresence.client.delivery.publish.PublishSignals
 import app.fresence.client.delivery.publish.Publisher
+import app.fresence.client.delivery.publish.standing
 import app.fresence.client.delivery.publish.withLast
 import app.fresence.client.delivery.stands
 import app.fresence.client.delivery.tileKey
@@ -84,8 +85,10 @@ internal class PublishGraph(
         data.liveObjects.register({ w -> feedKeys.any { w.key.startsWith(it) } && standing(w) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ tileKey(it.key) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ it.key == "card" }) { room, _ -> data.cards.publish(room) }
-        data.liveObjects.register({ drawnKey(it.key) }) { room, _ -> publisher.resend(room) }
+        data.liveObjects.register(::stillDrawn) { room, _ -> publisher.resend(room) }
     }
+
+    private fun stillDrawn(w: Written): Boolean = drawnKey(w.key) && w.content.section?.standing(serverClock.now())?.isEmpty() != true
 
     private fun standing(w: Written): Boolean {
         val note = w.content.note ?: return true

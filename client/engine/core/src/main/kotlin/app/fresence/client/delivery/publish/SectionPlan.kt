@@ -46,6 +46,9 @@ internal val Element.expiry: Instant? get() = observed_at?.let { instantOf(it) +
 
 internal fun Element.liveAt(now: Instant): Boolean = expiry?.let { it > now } ?: false
 
+// What a logged section still shows or has to withdraw; with nothing of it left the section is not written again.
+internal fun SectionContent.standing(now: Instant): List<Element> = elements.filter { it.liveAt(now) || it.id.startsWith(PUSHED_PREFIX) }
+
 private fun Element.bodyOnly() = copy(observed_at = null, valid_for = null)
 
 internal fun Content.unstamped(): Content {
@@ -65,7 +68,7 @@ internal fun plan(now: Instant, entries: List<Entry>, published: Map<RoomId, Sec
     val live = entries.filter { it.element.liveAt(now) }
     val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys
     return rooms.mapNotNull { room ->
-        val previous = published[room]?.elements.orEmpty().filter { it.liveAt(now) || it.id.startsWith(PUSHED_PREFIX) }.associateBy { it.id }
+        val previous = published[room]?.standing(now).orEmpty().associateBy { it.id }
         val stamped = live.filter { room in it.audience }.sortedBy { it.element.id }.map { stampFor(now, it, previous[it.element.id]) }
         val unchanged = previous.keys == stamped.map { it.id }.toSet() && stamped.all { previous[it.id] == it }
         if (unchanged && (room !in forced || stamped.isEmpty())) null else room to SectionContent(elements = stamped)

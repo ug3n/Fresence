@@ -17,6 +17,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
 // A new device reads only what is written after its Add, so every member account writes its live objects of the room again,
@@ -70,6 +73,14 @@ internal class LiveObjects(
         }
     }
 
+    // For a wake that ends the process: returns once the log holds everything owed to the newest Adds. Scenes are left out,
+    // a wake has no screen to draw them.
+    suspend fun awaitSent() {
+        combine(rooms.state, identity, store.changed.onSubscription { emit(ByteString.EMPTY) }) { state, me, _ ->
+            me !is IdentityState.Ready || addsOf(state, me).none { (room, seq) -> owed(me, room, seq).any { !sceneKey(it.key) } }
+        }.first { it }
+    }
+
     fun close() {
         jobs.cancel()
     }
@@ -84,8 +95,7 @@ internal class LiveObjects(
 
     private suspend fun resend(room: RoomId, addSeq: Long, only: Set<String>?): Set<String> {
         val me = identity.value as? IdentityState.Ready ?: return emptySet()
-        fun owed() = writtenBeforeTheAdd(store.all(room.bytes), me.account, me.device, addSeq)
-            .filter { kindOf(it) != null && (only == null || it.key in only) }
+        fun owed() = owed(me, room, addSeq).filter { only == null || it.key in only }
         val leftToOutbox = HashSet<String>()
         for (stale in owed().sortedBy { repeatRank(it.content) }) {
             // Read again for each: the user may have written or deleted the object while the earlier ones went out.
@@ -106,6 +116,9 @@ internal class LiveObjects(
         }
         return leftToOutbox
     }
+
+    private fun owed(me: IdentityState.Ready, room: RoomId, addSeq: Long): List<Written> =
+        writtenBeforeTheAdd(store.all(room.bytes), me.account, me.device, addSeq).filter { kindOf(it) != null }
 
     private fun kindOf(written: Written): Kind? = kinds.firstOrNull { it.owns(written) }
 }
