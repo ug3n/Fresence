@@ -1,5 +1,6 @@
 package app.fresence.ui.editor.shell
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
@@ -41,8 +43,10 @@ import app.fresence.ui.editor.sets.setRows
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Disclosed
+import app.fresence.uikit.theme.Motion
 
 private val CardTop = 96.dp
+private const val CARD_BACK = 0.45f
 private val NoSheet = SheetLayout(shown = true, height = 0f, pan = 0f)
 private val NoAnchors = SheetAnchors(0f, 0f, 0f, 0f)
 
@@ -80,8 +84,10 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
     EditorRoot(work, items.samples) {
         Column(Modifier.fillMaxSize().padding(end = panel), horizontalAlignment = Alignment.CenterHorizontally) {
             work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
-            CardColumn(work, editorWidth(layoutClass), Modifier.weight(1f)) { CardZone(work) }
-            work.frame.ask?.let { AskField(it, work, Modifier.widthIn(max = AskFieldMaxWidth)) }
+            val choosing = remember { AskChoosing() }
+            val back by animateFloatAsState(if (choosing.on) CARD_BACK else 1f, Motion.swapInOverlap, label = "card-back")
+            CardColumn(work, editorWidth(layoutClass), Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
+            work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
         }
         val list = remember(places, view, section) { places.list(view, section) }
         ZonesPanel(

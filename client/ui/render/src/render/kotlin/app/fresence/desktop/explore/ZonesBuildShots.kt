@@ -34,6 +34,8 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentModel
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileLook
@@ -94,6 +96,8 @@ class ZonesBuildShots {
             shoot("tile", theme) { click(CLICK * SHOT_SCALE) }
             shoot("idle", theme, field = "")
             shoot("typing", theme, field = REQUEST)
+            shoot("agents", theme, field = REQUEST) { click(centreOf("GPT-6.2-Sol, high")) }
+            shoot("own-tile", theme, field = "") { click(CLICK * SHOT_SCALE) }
             shoot("work", theme, field = "", asking = Asking.IN_WORK)
             shoot("done", theme, field = "", asking = Asking.MADE)
             shoot("sets", theme, field = "") { click(centreOf("Наборы")) }
@@ -255,7 +259,18 @@ private class ShotHost(asking: Asking) : TileAgentHost {
 
     override suspend fun disconnect() = Unit
 
-    override suspend fun agents() = listOf(TileAgentProgram("codex", "Codex", starts = true, picked = true))
+    override suspend fun agents() = listOf(
+        TileAgentProgram("claude", "Claude Code", starts = true, picked = false),
+        TileAgentProgram("codex", "Codex", starts = true, picked = true),
+        TileAgentProgram("opencode", "OpenCode", starts = true, picked = false),
+    )
+
+    override suspend fun models(agent: String) = TileAgentModels(
+        listOf("GPT-6.2-Sol", "GPT-6.3-Astra", "GPT-6-Luna").map { TileAgentModel(it, it, listOf("low", "medium", "high", "xhigh", "max")) } +
+            TileAgentModel("old", "GPT-5", listOf("high"), more = true),
+        "GPT-6.2-Sol",
+        "high",
+    )
 
     override suspend fun start(tile: String, agent: String) = false
 

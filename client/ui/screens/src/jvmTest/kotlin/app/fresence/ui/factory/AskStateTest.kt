@@ -8,6 +8,7 @@ import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
 import app.fresence.ui.app.MainClockTest
@@ -79,6 +80,21 @@ class AskStateTest : MainClockTest() {
             val middle = askMiddle(case.tiles, case.cards, case.run, case.answered, at(10))
             assertEquals(case.middle, middle.told(), case.name)
         }
+    }
+
+    @Test
+    fun aRequestChangesTheTileChosenOnTheCardUnlessAMadeCardIsOnShow() {
+        val chosen = tile("mine", 70)
+        val madeCard = AskMiddle.Finished(AskResult.Card(card("c", 80), at(80)))
+        val madeTile = AskMiddle.Finished(AskResult.Tile(tile("t", 80)))
+        assertEquals(null, askSubject(AskMiddle.Own, null)?.id)
+        assertEquals("mine", askSubject(AskMiddle.Own, chosen)?.id)
+        assertEquals("c", askSubject(madeCard, chosen)?.id)
+        assertEquals("mine", askSubject(madeTile, chosen)?.id)
+        assertEquals("t", askSubject(madeTile, null)?.id)
+        assertEquals(null, askSubject(AskMiddle.Own, tile("undrawn", null))?.id)
+        val ofAUsedCard = tile("used", null).copy(setup = TileSetup())
+        assertEquals("used", askSubject(AskMiddle.Own, ofAUsedCard)?.id)
     }
 
     @Test

@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -190,13 +192,13 @@ private fun chipLabel(agent: TileAgentProgram?, offered: TileAgentModels, makeup
 }
 
 @Composable
-private fun AgentIcon(agent: TileAgentProgram, size: Dp) {
+internal fun AgentIcon(agent: TileAgentProgram, size: Dp, tint: Color = LocalContentColor.current) {
     val modifier = Modifier.size(size)
     when (agent.id) {
         "claude" -> Image(painterResource(Res.drawable.ic_agent_claude), agent.name, modifier)
-        "codex" -> Icon(painterResource(Res.drawable.ic_agent_codex), agent.name, modifier)
-        "opencode" -> Icon(painterResource(Res.drawable.ic_agent_opencode), agent.name, modifier)
-        else -> Symbol("terminal", size = size, contentDescription = agent.name)
+        "codex" -> Icon(painterResource(Res.drawable.ic_agent_codex), agent.name, modifier, tint)
+        "opencode" -> Icon(painterResource(Res.drawable.ic_agent_opencode), agent.name, modifier, tint)
+        else -> Symbol("terminal", size = size, tint = tint, contentDescription = agent.name)
     }
 }
 

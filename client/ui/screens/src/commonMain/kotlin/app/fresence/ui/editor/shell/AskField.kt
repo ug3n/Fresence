@@ -1,13 +1,14 @@
 package app.fresence.ui.editor.shell
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,22 +25,36 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toPath
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileRun
@@ -50,11 +64,9 @@ import app.fresence.ui.factory.AskRequest
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
-import app.fresence.ui.factory.FactoryEvents
-import app.fresence.ui.factory.FactoryVisit
-import app.fresence.ui.factory.MadeTileSize
-import app.fresence.ui.factory.Picker
+import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.starter
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_drawing_card
@@ -74,6 +86,7 @@ import app.fresence.ui.resources.factory_waiting
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.pressable
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -82,27 +95,41 @@ internal const val ASK_FIELD_TAG = "ask-field"
 
 private val FieldWidth = 382.dp
 private val FieldFoot = 14.dp
+private val RestHeight = 64.dp
+private val OpenHeight = 108.dp
+private const val CHIP_FROM = 0.4f
+private const val QUARTER = 90f
 
 /** The field that asks the agent: `card` is the room id in hex, empty for the main card. */
 internal class EditorAsk(val state: AskState, val card: String, val cardsFull: Boolean, val use: (AskResult.Card) -> Unit)
 
+/** Whether the choice of agents is open; the card behind it steps back. */
+@Stable
+internal class AskChoosing {
+    var on by mutableStateOf(false)
+}
+
 @Composable
-internal fun AskField(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier) {
+internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, modifier: Modifier = Modifier) {
     val state = ask.state
     val middle by state.middle.collectAsStateWithLifecycle()
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.agents.load() }
-    val colors = MaterialTheme.colorScheme
+    DisposableEffect(choosing) { onDispose { choosing.on = false } }
     val request = middle.atWork
+    var focused by remember { mutableStateOf(false) }
+    val written = request == null && (focused || choosing.on || state.draft(ask.card).isNotEmpty())
+    val open by animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
+    val colors = MaterialTheme.colorScheme
     Box(
-        modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FieldFoot).heightIn(min = 64.dp).testTag(ASK_FIELD_TAG),
+        modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FieldFoot).testTag(ASK_FIELD_TAG),
         Alignment.BottomCenter,
     ) {
-        val plate = Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize(1, 1)))
-        val subject = (middle as? AskMiddle.Finished)?.result
         AnimatedContent(
             targetState = request,
-            modifier = plate,
+            modifier = Modifier.fillMaxWidth().drawBehind {
+                drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(lerp(32.dp, 28.dp, open).toPx()))
+            },
             transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
             contentAlignment = Alignment.BottomCenter,
             contentKey = { it != null },
@@ -111,73 +138,84 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, modifier: Modifier = Mod
             if (asked != null) {
                 AskInWork(asked, drawers.starter()?.id, state, Modifier.fillMaxWidth())
             } else {
-                AskWrite(ask, work, drawers, subject)
+                AskWrite(ask, work, AskWriting(middle, drawers, choosing, { open }, { focused = it }))
             }
         }
     }
 }
 
+private class AskWriting(val middle: AskMiddle, val drawers: Drawers, val choosing: AskChoosing, val open: () -> Float, val onFocus: (Boolean) -> Unit)
+
 @Composable
-private fun AskWrite(ask: EditorAsk, work: EditorWork, drawers: Drawers, subject: AskResult?) {
+private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val state = ask.state
-    val colors = MaterialTheme.colorScheme
+    val drawers = writing.drawers
+    val choosing = writing.choosing
     val keepAs = stringResource(Res.string.card_kept_name)
-    var makeup by remember { mutableStateOf(CardMakeup.MIX) }
-    var focused by remember { mutableStateOf(false) }
+    val tiles by state.tiles.view.collectAsStateWithLifecycle()
+    val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
+    val subject = askSubject(writing.middle, chosen)
+    val drop: () -> Unit = {
+        if (subject is AskResult.Tile && subject.id == chosen?.id) work.selection.select(null) else subject?.let(state::answer)
+    }
     val text = state.draft(ask.card)
-    val open = focused || text.isNotEmpty()
-    val byHand: () -> Unit = { work.env.tiles?.let { it.onFactory(FactoryVisit(null, MadeTileSize)) } }
-    val send = send@{
-        if (text.isBlank()) return@send
-        val agent = drawers.starter()
-        if (agent == null) byHand() else state.send(ask.card, work.shown, keepAs, makeup, agent.id, subject)
-    }
-    val named = stringResource(Res.string.factory_send)
-    val arrow: @Composable () -> Unit = {
-        Tooltip(named) {
-            FilledIconButton(send, Modifier.size(40.dp), enabled = text.isNotBlank()) { Symbol("arrow_upward", contentDescription = named) }
-        }
-    }
-    val shape = if (open) RoundedCornerShape(28.dp) else CircleShape
-    Column(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest, shape).padding(horizontal = 10.dp, vertical = if (open) 10.dp else 0.dp)) {
-        Row(Modifier.heightIn(min = if (open) 48.dp else 64.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            AskLead(state, subject, open)
+    val field = remember { FocusRequester() }
+    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
+    val open = writing.open()
+    val near = open.coerceIn(0f, 1f)
+    DisposableEffect(Unit) { onDispose { writing.onFocus(false) } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = maxWidth
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = lerp(RestHeight, OpenHeight, open))
+                .padding(start = if (subject == null) 22.dp else 12.dp, end = lerp(66.dp, 22.dp, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
+            Arrangement.spacedBy(12.dp),
+            Alignment.CenterVertically,
+        ) {
+            if (subject != null) AskSubject(state, subject, drop)
             AskText(
                 text,
                 subject,
                 { state.type(ask.card, it) },
                 send,
-                Modifier.weight(1f).padding(horizontal = if (open) 12.dp else 0.dp).onFocusChanged { focused = it.isFocused },
+                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field).onFocusChanged { writing.onFocus(it.isFocused) },
             )
-            if (subject != null && !open) arrow()
         }
-        if (open) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    val events = FactoryEvents(onMakeup = { makeup = it }, onModels = {}, onPick = state.agents::pick, onDrawByHand = { byHand() })
-                    if (drawers.found.isNotEmpty()) Picker(drawers, makeup, events)
-                }
-                arrow()
+        val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
+        if (show > 0f && drawers.starter() != null) {
+            AskChip(
+                drawers,
+                choosing.on,
+                { choosing.on = true },
+                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 66.dp, bottom = 10.dp).graphicsLayer { alpha = show },
+            )
+        }
+        AskMenu(choosing.on, drawers, width, state.agents::pick) { choosing.on = false }
+        val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
+        AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+    }
+}
+
+/** The plus that opens the field and the arrow that sends are one button, `open` is how far it has turned. */
+@Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val morph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
+    val sends = open > 0.5f
+    val named = stringResource(if (sends) Res.string.factory_send else Res.string.ask_hint)
+    Box(modifier) {
+        Tooltip(named) {
+            Box(
+                Modifier.size(44.dp).drawBehind {
+                    drawPath(morph.toPath(open).apply { transform(Matrix().apply { scale(size.width, size.height) }) }, colors.primary)
+                }.clip(CircleShape).pressable(enabled = ready || !sends, onClick = onClick).semantics { contentDescription = named },
+                Alignment.Center,
+            ) {
+                Symbol("add", Modifier.graphicsLayer { alpha = 1f - open }.rotate(QUARTER * open), tint = colors.onPrimary)
+                Symbol("arrow_upward", Modifier.graphicsLayer { alpha = open }.rotate(QUARTER * (open - 1f)), tint = colors.onPrimary)
             }
         }
-    }
-}
-
-@Composable
-private fun AskLead(state: AskState, subject: AskResult?, open: Boolean) {
-    if (subject != null) {
-        AskSubject(state, subject)
-    } else if (!open) {
-        AskMark()
-    }
-}
-
-@Composable
-private fun AskMark() {
-    val colors = MaterialTheme.colorScheme
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-    Box(Modifier.size(44.dp).background(colors.primary, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
-        Symbol("add", tint = colors.onPrimary)
     }
 }
 
@@ -203,7 +241,7 @@ private fun AskText(text: String, subject: AskResult?, onType: (String) -> Unit,
                 Text(
                     stringResource(hint),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurface,
+                    color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -240,7 +278,7 @@ private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modi
     val colors = MaterialTheme.colorScheme
     val drawing: TileRun.Drawing? = request.drawing
     Row(
-        modifier.background(colors.surfaceContainerHighest, CircleShape).heightIn(min = 64.dp).padding(start = 22.dp, end = 12.dp),
+        modifier.heightIn(min = RestHeight).padding(start = 22.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {

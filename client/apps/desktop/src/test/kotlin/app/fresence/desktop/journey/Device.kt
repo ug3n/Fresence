@@ -333,9 +333,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun shows(matcher: SemanticsMatcher) = count(matcher) > 0
 
-    fun pressesEscapeInTheDialog() {
-        await("dialog") { count(isDialog()) == 1 }
-        window.onNode(isDialog()).performKeyInput { pressKey(Key.Escape) }
+    fun pressesEscapeInTheDialog() = pressesEscapeIn(isDialog())
+
+    fun pressesEscapeIn(layer: SemanticsMatcher) {
+        await(layer.description) { count(layer) == 1 }
+        window.onNode(layer).performKeyInput { pressKey(Key.Escape) }
     }
 
     fun <T> engine(action: suspend Agent.() -> T): T = runBlocking { withTimeout(ENGINE_TIMEOUT) { agent.action() } }

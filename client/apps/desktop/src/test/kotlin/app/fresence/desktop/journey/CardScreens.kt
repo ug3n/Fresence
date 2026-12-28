@@ -1,17 +1,23 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.isPopup
+import app.fresence.card.geometry.GridKind
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tileagent.AgentLaunch
 import app.fresence.desktop.tileagent.AgentProgram
 import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.Answer
 import app.fresence.model.scene.TileAgentState
+import app.fresence.ui.editor.GRID_TAG
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,6 +40,7 @@ private val Use = hasText("Use") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
 private val KeepMine = hasText("Keep mine") and hasClickAction()
 private val Send = hasContentDescription("Send") and hasClickAction()
+private val AskMenu = hasTestTag("ask-menu")
 private val InAskField = hasAnyAncestor(hasTestTag("ask-field"))
 private val AskInput = hasSetTextAction() and InAskField
 private const val SOCKET_TIMEOUT_MS = 20_000
@@ -68,6 +75,26 @@ internal fun Device.asksInTheEditor(request: String) = step("sends a request in 
     press(Send)
     await("asked wish") { wishes().size == 1 }
 }
+
+internal fun Device.cannotSend() = step("cannot send") { await("Send that is off") { shows(Send and isNotEnabled()) } }
+
+internal fun Device.opensTheChoiceOfAgents() = step("opens the choice of agents") {
+    press(hasText("Helper") and hasClickAction() and InAskField)
+    await("the choice of agents") { shows(AskMenu) }
+}
+
+internal fun Device.pressesTheAgentInTheChoice() = step("presses the agent") { press(hasText("Helper") and hasClickAction() and hasAnyAncestor(AskMenu)) }
+
+internal fun Device.closesTheChoiceOfAgents() = step("closes the choice of agents") {
+    pressesEscapeIn(isPopup())
+    await("no choice of agents") { !shows(AskMenu) }
+}
+
+internal fun Device.choosesTheOwnTileOnTheCard() = step("chooses the own tile on the card") {
+    touches(hasTestTag("$GRID_TAG:${GridKind.DETAIL}")) { click(Offset(width / 2f, height / 4f)) }
+}
+
+internal fun Device.dropsTheSubject() = step("takes the tile out of the request") { press(hasContentDescription("Remove from the request")) }
 
 internal fun Device.typesInTheAskField(text: String) = step("types in the field") { replacesText(AskInput, text) }
 

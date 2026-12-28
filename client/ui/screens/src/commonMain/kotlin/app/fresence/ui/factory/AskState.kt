@@ -46,8 +46,8 @@ sealed interface AskResult {
 
     data class Tile(val tile: CustomTile) : AskResult {
         override val id get() = tile.id
-        override val key get() = "$id@${tile.versions.last().number}"
-        override val madeAt get() = tile.versions.last().putAt
+        override val key get() = "$id@${tile.versions.lastOrNull()?.number}"
+        override val madeAt get() = tile.versions.lastOrNull()?.putAt ?: Instant.DISTANT_PAST
     }
 }
 
@@ -58,6 +58,12 @@ sealed interface AskMiddle {
     data class InWork(val request: AskRequest) : AskMiddle
 
     data class Finished(val result: AskResult) : AskMiddle
+}
+
+/** What the next request changes: the made card on show, else the drawn tile chosen on the card, else the tile just made. */
+fun askSubject(middle: AskMiddle, chosen: CustomTile?): AskResult? {
+    val made = (middle as? AskMiddle.Finished)?.result
+    return made as? AskResult.Card ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: made
 }
 
 val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request

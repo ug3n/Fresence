@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import app.fresence.ui.resources.ask_keep_mine
 import app.fresence.ui.resources.ask_remove_subject
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
@@ -120,7 +120,7 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
 
 /** The picture of what a correction is about, with a cross that lets it go. */
 @Composable
-internal fun AskSubject(state: AskState, subject: AskResult) {
+internal fun AskSubject(state: AskState, subject: AskResult, onDrop: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.size(PictureSide + 6.dp)) {
         Box(Modifier.align(Alignment.BottomStart).size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
@@ -135,7 +135,7 @@ internal fun AskSubject(state: AskState, subject: AskResult) {
         }
         val named = stringResource(Res.string.ask_remove_subject)
         Box(
-            Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(colors.surfaceBright).clickable { state.answer(subject) },
+            Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(colors.surfaceBright).pressable(onClick = onDrop),
             Alignment.Center,
         ) {
             Symbol("close", size = 14.dp, contentDescription = named)
