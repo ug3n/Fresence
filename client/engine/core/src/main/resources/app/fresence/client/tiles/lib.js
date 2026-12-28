@@ -242,11 +242,13 @@ const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look,
     const words = say("foot", foot, x + wide / 2, y + tall / 2, wide - 20, tall * 0.5, { align: "center", fill: bold ? c.on : c.ink });
     return words && [rect(x, y, wide, tall, tall / 2, { id: "pill", fill: c.field }), words];
   };
+  const air = 6, beside = (middle, size, x) => middle - size / 2 - air - x;
+  const heroSize = (room, size, most = room) => fit(value, Math.min(most, room - (unit ? Math.min(60, measure(unit, 12.1) + air) : 0)), size, "hero");
   const hero = (x, y, room, size, most = room) => {
-    const s = fit(value, most, size, "hero"), wide = measure(value, s, "hero"), left = room - wide - 6, small = fit(unit ?? "", left, 18);
+    const s = heroSize(room, size, most), wide = measure(value, s, "hero"), left = room - wide - air, small = fit(unit ?? "", left, 18);
     return [
       text(value, x, y, s, { id: "value", face: "hero", base: "mid", fill: number }),
-      unit && left > 0 && small >= 12 && text(unit, x + wide + 6, y + s * 0.34, small, { id: "unit", fill: c.ink }),
+      unit && left > 0 && small >= 12 && text(unit, x + wide + air, y + s * 0.34, small, { id: "unit", fill: c.ink }),
     ];
   };
   const shown = nodes => ({ plate: c.plate, nodes });
@@ -286,7 +288,7 @@ const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look,
           : [text(value, 16, unit || label ? 28 : 36, fit(value, room, 36, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit || label, 16, 54, room, 14)]]);
     }
     if (cols === 2) return shown([water, form(kind === "stack" ? 92 : 112, 42, 52, 92), say("label", label, 16, 92, 120, 14), hero(16, 120, 124, 46, 100)]);
-    return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
+    return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : kind === "grow" ? beside(244, 160, 20) : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
   }
 
   if (cols === 1) return shown(single(68));
@@ -299,12 +301,12 @@ const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look,
     : [say("label", label, 16, 26, 76, 15), badge(118, 38, 52), hero(16, 74, 122, 58, 76), pill(12, 108, 128, 32)]);
   if (kind === "band") return shown([
     rect(0, 104, 312, 48, 0, { id: "band", fill: c.accent }), say("foot", foot, 20, 128, 156, 19, { fill: c.on }),
-    say("label", label, 20, 28, 150, 16), hero(20, 68, 156, 62),
+    say("label", label, 20, 28, 150, 16), hero(20, 68, beside(246, 132, 20), 62),
     shape(name, 246, 76, 132, { id: "halo", fill: c.plate }), badge(246, 76, 112),
   ]);
   // The label's cap line and the foot's or the value's bottom meet the shape's top and bottom, 14 from the edges.
-  const footed = pill(16, 104, 158, 34);
-  return shown([say("label", label, 20, 20, 150, 16), hero(20, footed ? 66 : 138 - fit(value, 156, 62, "hero") * 0.36, 156, 62), footed, badge(240, 76, 124)]);
+  const footed = pill(16, 104, 158, 34), room = beside(240, 124, 20);
+  return shown([say("label", label, 20, 20, 150, 16), hero(20, footed ? 66 : 138 - heroSize(room, 62) * 0.36, room, 62), footed, badge(240, 76, 124)]);
 };
 
 const plural = (n, one, few, many) => {

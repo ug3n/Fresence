@@ -53,6 +53,29 @@ class WidgetAirTest {
     }
 
     @Test
+    fun theValueAndTheUnitOfAWideWidgetStandClearOfItsShape() = runTest {
+        val wrong = mutableListOf<String>()
+        for (value in values) {
+            for (unit in listOf("", "cups", "дней", "чашек", "минут")) {
+                for (words in listOf("", ", foot: 'today'")) {
+                    for (look in listOf("bold", "soft", "grow", "fill", "band")) {
+                        val options = "look: '$look', share: 1, icon: 'bolt', value: '$value', label: 'Coffee', unit: '$unit'$words"
+                        val items = drawn(options, 4, 2).items()
+                        val shape = items.filter { it.name == "badge" || it.name == "halo" && look == "band" }.map { it.box }
+                        val beside = items.filter { it.name == "value" || it.name == "unit" }
+                        if (unit.isNotEmpty() && beside.none { it.name == "unit" }) wrong += "$options: no unit"
+                        for (one in beside) {
+                            val gap = shape.minOf { apart(one.box, it) }
+                            if (gap < AIR) wrong += "$options: ${one.name} is $gap from the shape"
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList(), wrong.take(10), "${wrong.size} wrong")
+    }
+
+    @Test
     fun aValueOnAShapeOfASmallTileStaysInsideItWithAir() = runTest {
         val crossed = mutableListOf<String>()
         for (value in values) {
