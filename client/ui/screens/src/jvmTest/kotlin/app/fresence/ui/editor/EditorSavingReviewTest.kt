@@ -14,6 +14,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.ImageTile
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.WeatherPlace
 import fresence.local.v1.Command
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -313,6 +314,75 @@ class EditorSavingReviewTest : MainClockTest() {
         assertEquals(Layout(detail = listOf(SavedImage, SavedText)), rig.agent.layout())
         assertEquals(0, rig.agent.configStarted)
         assertFalse(rig.agent.model.value.me!!.content.settings?.chess_user == "bad user!")
+    }
+
+    private val tooLarge = ClientError.Limit("too_large", null)
+
+    @Test
+    fun aRefusedLabelDoesNotTakeTheNewerOneWithItOnExit() = runTestOnMain {
+        val rig = rig()
+        rig.agent.hold()
+        rig.editor.label("Too large")
+        pause()
+        rig.editor.label("Fits")
+
+        rig.agent.failHeld(tooLarge)
+        runCurrent()
+        assertNull(rig.editor.ui.refusal)
+        rig.editor.leave()
+        runCurrent()
+
+        assertEquals("Fits", rig.sample.layout().detail[1].label)
+        assertTrue(rig.saves.events.isEmpty())
+    }
+
+    @Test
+    fun aRefusedCommandDoesNotBlockTheNewerOne() = runTestOnMain {
+        val rig = rig()
+        val newer = listOf(Command(id = "say", command = "echo", interval_s = 5))
+        rig.agent.holdConfig()
+        rig.editor.submit(EditorEdit.Commands(listOf(Command(id = "say", command = "echo long", interval_s = 5))))
+        pause()
+        rig.editor.submit(EditorEdit.Commands(newer))
+        pause()
+
+        rig.agent.failConfig(tooLarge)
+        runCurrent()
+
+        assertEquals(newer, rig.sample.model.value.config.commands)
+        assertNull(rig.editor.ui.refusal)
+    }
+
+    @Test
+    fun aRefusedChessUserDoesNotBlockTheNewerOne() = runTestOnMain {
+        val rig = rig()
+        rig.agent.hold()
+        rig.editor.submit(EditorEdit.ChessUser("first_user"))
+        pause()
+        rig.editor.submit(EditorEdit.ChessUser("later_user"))
+
+        rig.agent.failHeld(tooLarge)
+        runCurrent()
+        pause()
+
+        assertEquals("later_user", rig.sample.model.value.me!!.content.settings?.chess_user)
+        assertNull(rig.editor.ui.refusal)
+    }
+
+    @Test
+    fun aRefusedCityDoesNotBlockTheNewerOne() = runTestOnMain {
+        val rig = rig()
+        rig.agent.hold()
+        rig.saves.pickPlace(WeatherPlace(name = "Oslo"))
+        pause()
+        rig.saves.pickPlace(WeatherPlace(name = "Bergen"))
+
+        rig.agent.failHeld(tooLarge)
+        runCurrent()
+        pause()
+
+        assertEquals("Bergen", rig.sample.model.value.me!!.content.settings?.weather_place?.name)
+        assertNull(rig.saves.refusal(EditorScope.Main))
     }
 
     private val friends = EditorScope.Room(Sample.friends)

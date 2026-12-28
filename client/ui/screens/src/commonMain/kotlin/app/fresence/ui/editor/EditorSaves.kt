@@ -75,7 +75,7 @@ private data class Draft<T>(val base: T, val permitted: T = base, val latest: T 
 
     fun writing() = copy(state = SlotState.Writing)
 
-    fun refused(error: ClientError) = copy(state = SlotState.Refused(error))
+    fun refused(error: ClientError, sent: T) = copy(state = if (permitted == sent) SlotState.Refused(error) else SlotState.Open)
 
     fun written(sent: T): Draft<T>? = if (latest == sent) null else copy(base = sent, state = SlotState.Open)
 }
@@ -558,7 +558,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         see()
         result.fold(
             { commandDraft = commandDraft?.written(pending.permitted) },
-            { commandDraft = commandDraft?.refused(it.asClientError()) },
+            { commandDraft = commandDraft?.refused(it.asClientError(), pending.permitted) },
         )
         result.isSuccess
     }
@@ -567,7 +567,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         work.launch {
             if (layouts[scope]?.let { needsCommands(it.draft.permitted?.layout ?: Layout()) } == true && !flushCommands()) {
                 val held = layouts[scope]?.takeIf { needsCommands(it.draft.permitted?.layout ?: Layout()) }
-                if (held != null) commandDraft?.refusal?.let { refuse(scope, held, it) }
+                if (held != null) commandDraft?.refusal?.let { refuse(scope, held, it, held.draft.permitted) }
                 return@launch
             }
             accountLock.withLock {
@@ -590,7 +590,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                         held.draft = held.draft.copy(state = SlotState.Open)
                         landed(scope, pending.permitted, written, writing)
                     },
-                    { refuse(scope, held, it.asClientError()) },
+                    { refuse(scope, held, it.asClientError(), pending.permitted) },
                 )
             }
         }
@@ -620,10 +620,10 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         }
     }
 
-    private fun refuse(scope: EditorScope, held: LayoutSave, error: ClientError) {
+    private fun refuse(scope: EditorScope, held: LayoutSave, error: ClientError, sent: Card?) {
         val unannounced = held.draft.refusal == null
-        held.draft = held.draft.refused(error)
-        if (unannounced && scope != onScreen && layouts[scope] === held) reverted(scope, onScreen != null)
+        held.draft = held.draft.refused(error, sent)
+        if (unannounced && held.draft.refusal != null && scope != onScreen && layouts[scope] === held) reverted(scope, onScreen != null)
     }
 
     private fun needsCommands(layout: Layout): Boolean {
@@ -656,7 +656,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
                 see()
                 result.fold(
                     { setting.draft = setting.draft?.written(pending.permitted) },
-                    { setting.draft = setting.draft?.refused(it.asClientError()) },
+                    { setting.draft = setting.draft?.refused(it.asClientError(), pending.permitted) },
                 )
             }
         }
