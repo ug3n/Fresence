@@ -35,6 +35,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.RoomView
 import app.fresence.model.SessionState
+import app.fresence.model.UploadView
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
@@ -143,7 +144,7 @@ internal class ModelAssembly(
             roomlessReadings = roomlessOf(id, read(roomless)),
             connection = connectionOf(read(network), state, link.link is StreamLink.Online),
             syncedAt = read(syncedAt),
-            pending = pendingNow(feedView.queued),
+            pending = pendingNow(feedView.queued, mediaState.uploads),
             pushed = read(pushed).mapValues { it.value.value },
             serverNotice = ready?.let { link.notice },
             accountLeaving = read(accountLeaving),
@@ -170,14 +171,14 @@ internal class ModelAssembly(
             PersonView(account, presence?.online, presence?.lastSeen, presence?.version ?: 0, devices)
         }
 
-    private fun pendingNow(queued: List<PendingWrite>): List<PendingWrite> {
+    private fun pendingNow(queued: List<PendingWrite>, uploads: List<UploadView>): List<PendingWrite> {
         val box = outbox.value
         val account = (shown.value as? IdentityState.Ready)?.account
         val members = rooms.value.rooms.filter { (_, entry) ->
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
         }.keys
         val posts = unconfirmedPostsOf(box, ownSections, members, serverNow(), read(postedSections), read(firstTries), halted.value)
-        return pendingOf(box, media.value.uploads, queued, rememberedJoins.value, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
+        return pendingOf(box, uploads, queued, rememberedJoins.value, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
     }
 
     private fun sessionOf(link: StreamLink): SessionState = when (link) {
