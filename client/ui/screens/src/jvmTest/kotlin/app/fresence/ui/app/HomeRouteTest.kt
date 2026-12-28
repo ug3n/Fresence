@@ -147,6 +147,20 @@ class HomeRouteTest {
         assertFalse(model.cleared)
     }
 
+    @Test
+    fun aSetOpensInTheFieldOfTheEditorOnAComputerWithAgentsAndOnThePageWithoutThem() {
+        fun setsPage() = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor(), HomeRoute.Packs))
+        val computer = setsPage()
+        val shown = mutableListOf<Pair<String, Boolean>>()
+        computer.openSet("set", correcting = true) { card, correcting -> shown += card to correcting }
+        assertEquals(listOf("set" to true), shown)
+        assertEquals<HomeRoute>(HomeRoute.Editor(), computer.top)
+
+        val phone = setsPage()
+        phone.openSet("set", correcting = true, inField = null)
+        assertTrue(phone.top is HomeRoute.Factory)
+    }
+
     private fun androidx.compose.ui.test.ComposeUiTest.tagged(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @androidx.compose.runtime.Composable

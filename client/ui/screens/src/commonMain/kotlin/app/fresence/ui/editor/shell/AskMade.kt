@@ -43,6 +43,8 @@ import app.fresence.card.scene.sceneOf
 import app.fresence.model.scene.CustomCard
 import app.fresence.ui.editor.CardPreview
 import app.fresence.ui.editor.EditorCardPictures
+import app.fresence.ui.editor.EditorFrame
+import app.fresence.ui.editor.EditorPadding
 import app.fresence.ui.factory.AskKind
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskResult
@@ -81,6 +83,9 @@ internal fun standsIn(ask: EditorAsk?): Boolean {
 }
 
 @Composable
+internal fun offersMainCard(frame: EditorFrame): Boolean = !standsIn(frame.ask) && frame.ownCard
+
+@Composable
 internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
     val latest by rememberUpdatedState(own)
     val mine = remember { movableContentOf { latest() } }
@@ -97,6 +102,17 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
         val resized = if (made == null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
         Column(Modifier.fillMaxWidth().then(resized), horizontalAlignment = Alignment.CenterHorizontally) {
             if (made == null) mine() else Made(ask, made)
+        }
+    }
+}
+
+@Composable
+internal fun AskedGrids(work: EditorWork, modifier: Modifier = Modifier, below: @Composable ColumnScope.() -> Unit = {}) {
+    AskedMiddle(work.frame.ask) {
+        Column(modifier.padding(horizontal = EditorPadding)) {
+            EditorGrids(work)
+            below()
+            ReplaceOffer(work)
         }
     }
 }

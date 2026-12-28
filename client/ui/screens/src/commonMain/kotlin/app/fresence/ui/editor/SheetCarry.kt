@@ -23,6 +23,7 @@ internal class SheetCarry(val scope: CoroutineScope) {
     private val carried: Boolean get() = back.active || back.moving || back.closing
 
     val shown: Float get() = if (carried) 1f - back.value / travel.coerceAtLeast(1f) else reveal.value
+    val below: Float get() = (1f - shown) * travel
 
     val moving: Boolean get() = reveal.isRunning || back.moving
 

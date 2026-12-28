@@ -62,6 +62,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.graphics.shapes.Morph
@@ -76,9 +77,7 @@ import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.PictureFault
-import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
-import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.starter
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
@@ -114,7 +113,7 @@ import app.fresence.uikit.resources.Res as KitRes
 
 internal const val ASK_FIELD_TAG = "ask-field"
 
-private val FieldWidth = 382.dp
+internal val FieldWidth = 382.dp
 private val FieldFoot = 14.dp
 private val RestHeight = 64.dp
 private val OpenHeight = 108.dp
@@ -185,7 +184,7 @@ private fun TellComplaint(state: AskState) {
 
 /** The draft with the caret of this field. */
 @Stable
-private class TypedText(text: String) {
+internal class TypedText(text: String) {
     private var held by mutableStateOf(atEnd(text))
 
     fun showing(text: String) = if (held.text == text) held else atEnd(text)
@@ -207,9 +206,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val drawers = writing.drawers
     val choosing = writing.choosing
     val keepAs = stringResource(Res.string.card_kept_name)
-    val tiles by state.tiles.view.collectAsStateWithLifecycle()
-    val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
-    val subject = askSubject(writing.middle, chosen).takeUnless { state.remaking(ask.card) != null && it is AskResult.Tile }
+    val subject = rememberAskSubject(ask, work, writing.middle)
     val text = state.draft(ask.card)
     val field = remember { FocusRequester() }
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
@@ -290,7 +287,7 @@ private fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier =
 }
 
 @Composable
-private fun AnswerCall(state: AskState, card: String, typed: TypedText, field: FocusRequester) {
+internal fun AnswerCall(state: AskState, card: String, typed: TypedText, field: FocusRequester) {
     val call = state.call
     LaunchedEffect(call) {
         if (call == null) return@LaunchedEffect
@@ -303,7 +300,7 @@ private fun AnswerCall(state: AskState, card: String, typed: TypedText, field: F
 /** The plus that opens the field and the arrow that sends are one button, `open` is how far it has turned. */
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val morph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
     val sends = open > 0.5f
@@ -324,7 +321,7 @@ private fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: 
 }
 
 @Composable
-private fun AskText(value: TextFieldValue, subject: AskResult?, onType: (TextFieldValue) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AskText(value: TextFieldValue, subject: AskResult?, onType: (TextFieldValue) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val hint = when (subject) {
         null -> Res.string.ask_hint
@@ -378,11 +375,11 @@ private fun AskRequest.line(): String {
 }
 
 @Composable
-private fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier) {
+internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier, rest: Dp = RestHeight) {
     val colors = MaterialTheme.colorScheme
     val drawing: TileRun.Drawing? = request.drawing
     Row(
-        modifier.heightIn(min = RestHeight).padding(start = 22.dp, end = 12.dp),
+        modifier.heightIn(min = rest).padding(start = 22.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {

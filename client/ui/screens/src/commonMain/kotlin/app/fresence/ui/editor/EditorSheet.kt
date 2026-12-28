@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +40,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -143,15 +146,18 @@ internal class GridShift(var offset: Float = 0f, var peek: Float = 0f)
 
 internal data class SheetContent(val gallery: Boolean, val kind: GridKind, val index: Int?, val widget: Widget?)
 
+internal class SheetPage(val title: String?, val close: () -> Unit, val items: LazyListScope.() -> Unit, val pinned: (@Composable () -> Unit)? = null)
+
+private val NoItems: LazyListScope.() -> Unit = {}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun EditorSheet(
     height: () -> Dp,
     collapsed: Boolean,
-    title: String?,
+    page: SheetPage,
     state: EditorSheetState,
     live: Boolean,
-    onDismiss: () -> Unit,
     fingers: SheetFingers,
     modifier: Modifier = Modifier,
     pushedOut: PushedOut? = null,
@@ -159,32 +165,25 @@ internal fun EditorSheet(
     onFit: (Float) -> Unit = {},
     strip: SheetStrip? = null,
     shown: Boolean = true,
-    content: LazyListScope.() -> Unit,
 ) {
-    val list = rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead))
+    val list = rememberSheetList(paged = page.pinned != null)
+    val latestList by rememberUpdatedState(list)
+    var pinnedHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
     val latestLive by rememberUpdatedState(live)
-    val latestDismiss by rememberUpdatedState(onDismiss)
+    val latestDismiss by rememberUpdatedState(page.close)
     val down = { dy: Float -> if (dy > 0) focus.clearFocus() }
     val still = rememberStillUnderPress()
-    val listTouch = remember(state, density, still) { SheetListTouch(state, list, density, scope, still, { latestDismiss() }, down) }
+    val listTouch = remember(state, list, density, still) { SheetListTouch(state, list, density, scope, still, { latestDismiss() }, down) }
     val headerHeight = { strip?.drawnHeader() ?: SheetHeader }
     val header by rememberUpdatedState(with(density) { (strip?.header ?: SheetHeader).roundToPx() })
-    val fit by rememberUpdatedState(onFit)
-    LaunchedEffect(list) {
-        snapshotFlow {
-            val info = list.layoutInfo
-            val items = info.visibleItemsInfo
-            items.lastOrNull()?.takeIf { items.first().index == 0 && list.firstVisibleItemScrollOffset == 0 && items.size == info.totalItemsCount }
-                ?.let { it.offset + it.size + info.afterContentPadding + header }
-        }.collect { it?.let { end -> fit(end.toFloat()) } }
-    }
+    ReportFit(list, above = { header + pinnedHeight }, onFit)
     Box(
-        modifier.fillMaxWidth().fixedHeight(height).then(sheetPane(title, shown))
+        modifier.fillMaxWidth().fixedHeight(height).then(sheetPane(page.title, shown))
             .fingers(fingers, TouchSite.Sheet) {
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { list.stopScroll() }
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { latestList.stopScroll() }
             }
             .onTap(Unit) { },
     ) {
@@ -196,16 +195,41 @@ internal fun EditorSheet(
             shadowElevation = SheetShadow,
         ) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides still) {
-                LazyColumn(
-                    Modifier.below(headerHeight).fingers(fingers, TouchSite.ItemList) { if (latestLive) state.catchFlight() }.then(listTouch.modifier),
-                    state = list,
-                    contentPadding = PaddingValues(bottom = SheetListEnd + (strip?.barBelow ?: 0.dp)),
-                    verticalArrangement = Arrangement.spacedBy(SheetItemGap),
-                    content = content,
-                )
+                Column(Modifier.below(headerHeight)) {
+                    Box(Modifier.fillMaxWidth().onSizeChanged { pinnedHeight = it.height }) { page.pinned?.invoke() }
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth().fingers(fingers, TouchSite.ItemList) { if (latestLive) state.catchFlight() }
+                            .then(listTouch.modifier),
+                        state = list,
+                        contentPadding = PaddingValues(bottom = SheetListEnd + (strip?.barBelow ?: 0.dp)),
+                        verticalArrangement = Arrangement.spacedBy(SheetItemGap),
+                        content = if (shown) page.items else NoItems,
+                    )
+                }
             }
         }
-        SheetHeadRow(strip, shown, collapsed, state, down, onDismiss, pushedOut, onUndoPush)
+        SheetHeadRow(strip, shown, collapsed, state, down, page.close, pushedOut, onUndoPush)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberSheetList(paged: Boolean): LazyListState {
+    val panel = rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead))
+    return if (paged) rememberLazyListState(LazyLayoutCacheWindow(ahead = SheetCacheAhead)) else panel
+}
+
+@Composable
+private fun ReportFit(list: LazyListState, above: () -> Int, onFit: (Float) -> Unit) {
+    val fit by rememberUpdatedState(onFit)
+    val extra by rememberUpdatedState(above)
+    LaunchedEffect(list) {
+        snapshotFlow {
+            val info = list.layoutInfo
+            val items = info.visibleItemsInfo
+            items.lastOrNull()?.takeIf { items.first().index == 0 && list.firstVisibleItemScrollOffset == 0 && items.size == info.totalItemsCount }
+                ?.let { it.offset + it.size + info.afterContentPadding + extra() }
+        }.collect { it?.let { end -> fit(end.toFloat()) } }
     }
 }
 
@@ -381,6 +405,7 @@ internal class SheetStrip(
     val barBelow: Dp,
     val compact: Boolean,
     val progress: () -> Float,
+    val ownsUndo: Boolean = true,
     val content: @Composable () -> Unit,
 ) {
     private val full get() = StripTop + height.value + StripEnd
@@ -410,7 +435,7 @@ private fun StripHeader(strip: SheetStrip, open: () -> Float, pushedOut: PushedO
             contentAlignment = Alignment.Center,
         ) {
             strip.content()
-            PushedOutUndo(pushedOut, onUndoPush, Modifier.align(Alignment.TopEnd).height(PacksSlotHeight))
+            if (strip.ownsUndo) PushedOutUndo(pushedOut, onUndoPush, Modifier.align(Alignment.TopEnd).height(PacksSlotHeight))
         }
     }
 }

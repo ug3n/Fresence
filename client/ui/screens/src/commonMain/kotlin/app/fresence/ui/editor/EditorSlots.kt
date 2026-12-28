@@ -302,7 +302,7 @@ private fun PacksPill(labelHeight: Int, onClick: () -> Unit, compact: () -> Floa
     }
 }
 
-private fun QuickPacks.picking(onPick: () -> Unit) = QuickPacks(titles, current, onHover) {
+internal fun QuickPacks.picking(onPick: () -> Unit) = QuickPacks(titles, current, onHover) {
     if (it != current) onPick()
     onEnd(it)
 }

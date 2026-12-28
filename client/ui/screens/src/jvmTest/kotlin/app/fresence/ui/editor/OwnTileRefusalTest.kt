@@ -211,7 +211,7 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
 
     @Test
     fun aRefusedAddFromTheFactorySaysWhyAndStaysInTheFactory() {
-        val account = OwnTileAccount().apply {
+        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply {
             putWaterOnTheCard()
             refuse()
         }
@@ -231,7 +231,7 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
 
     @Test
     fun aDoubleTapOnAddInTheFactoryPlacesTheTileOnce() {
-        val account = OwnTileAccount().apply { putWaterOnTheCard() }
+        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply { putWaterOnTheCard() }
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
             editorInTheApp(account)
             openTheFactoryOfTheWaterTile()
@@ -247,7 +247,7 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
 
     @Test
     fun aRefusedRemoveFromTheFactorySaysWhyAndStaysInTheFactory() {
-        val account = OwnTileAccount().apply {
+        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply {
             putWaterOnTheCard()
             refuse()
         }

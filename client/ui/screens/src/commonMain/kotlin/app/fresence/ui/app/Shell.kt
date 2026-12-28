@@ -599,7 +599,7 @@ private fun HomeScreen(
         latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
-    val ask = if (platform.hasHover) viewModelOf<AskState>(graph.ask) else null
+    val ask = if (agent.customTiles.tileAgentHost != null) viewModelOf<AskState>(graph.ask) else null
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
@@ -662,7 +662,7 @@ private fun HomeScreen(
         }
         page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
         page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
-        page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator::openSetCard) } }
+        page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(ask)) } }
         connectionPages(graph, platform, pages) { wide() }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
@@ -851,7 +851,7 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
             navigator.openFactory(opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value) ?: own.tiles.newCustomTile(), visit)
         },
         ask = ask,
-        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator::openSetCard),
+        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator.openSetCard(ask)),
     )
 }
 

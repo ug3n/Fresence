@@ -690,9 +690,9 @@ class UiRatchetsTest {
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2
-                SheetEditor.kt SheetEditor 165/7/2
+                SheetEditor.kt SheetEditor 161/7/2
                 EditorGrids.kt EditorGrid 60/0/3
-                EditorSheet.kt EditorSheet 63/1/14
+                EditorSheet.kt EditorSheet 59/0/12
                 EditorSheetContent.kt LazyListScope.editorSheetContent 105/0/13
                 Feedback.kt ColumnScope.FeedbackForm 245/3/5
                 FeedbackSent.kt Sent 77/1/5

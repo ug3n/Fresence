@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,15 +63,16 @@ import app.fresence.uikit.FrameAction
 import app.fresence.uikit.LayerBackHandler
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.NoticeAnchor
+import app.fresence.uikit.movedTo
 import app.fresence.uikit.rememberSettle
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.flow.first
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private val SheetPeekMin = 160.dp
 private val SheetDragClearance = 40.dp
-private val NoItems: LazyListScope.() -> Unit = {}
 
 @Composable
 internal fun SheetEditor(work: EditorWork, width: Dp) {
@@ -93,7 +93,8 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
         place.tiles[work.kind]?.let { with(density) { selectionBounds(it, at).translate(0f, -gridsScroll.value.toFloat()) } }
     }
     var fit by remember { mutableStateOf<Float?>(null) }
-    val strip = sheetStrip(work, tileOpen = frozen?.tileOpen ?: work.tileChosen)
+    val asking = rememberSheetAsk(work)
+    val strip = work.frame.ask?.let { askStrip(work, it, asking) } ?: sheetStrip(work, tileOpen = frozen?.tileOpen ?: work.tileChosen)
     val geometry = with(density) {
         val peekMin = (SheetPeekMin + (strip?.let { it.lowest - SheetHeader } ?: 0.dp)).toPx()
         val anchors = SheetAnchors(stage.area, place.height, peekMin = peekMin, collapsed = (strip?.lowest ?: SheetCollapsed).toPx(), fit = fit)
@@ -186,7 +187,7 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
     CarryBack(work)
     val items = rememberPanelItems(work, last.content, if (live) work.editing else last.editing.inert(), galleryShown = last.content.gallery, queue = null)
     val room = with(density) { geometry.anchors.open.toDp() } - (strip?.header ?: SheetHeader) - SheetListEnd - (strip?.barBelow ?: 0.dp)
-    val sheetItems: LazyListScope.() -> Unit = { with(items) { sheet(room) } }
+    val page = sheetPage(work, last.content, items, room)
     EditorRoot(work, items.samples) {
         Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
             CardColumn(work, width) {
@@ -209,32 +210,27 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
                 ) {
                     work.frame.top?.let { TopSlot(work.arrival.bar) { it(false) } }
                     work.frame.header?.let { Box(Modifier.padding(horizontal = EditorPadding)) { it() } }
-                    Column(Modifier.padding(horizontal = EditorPadding)) {
-                        EditorGrids(work)
-                        ReplaceOffer(work)
-                    }
+                    AskedGrids(work, Modifier.graphicsLayer { alpha = asking.back.value })
                 }
                 if (sheetVisible || strip != null) {
                     NoticeAnchor(
-                        Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                            carry.travel = size.height - (strip?.rest ?: 0.dp).toPx()
-                            translationY = (1 - carry.shown) * carry.travel
+                        Modifier.align(Alignment.BottomCenter).movedTo({ translationY = carry.below - floor(carry.below) }) { size ->
+                            carry.travel = size.height - with(density) { (strip?.rest ?: 0.dp).roundToPx() }.toFloat()
+                            IntOffset(0, floor(carry.below).toInt())
                         },
                     ) {
                         EditorSheet(
                             { with(density) { sheetHeight().toDp() }.coerceAtLeast(strip?.lowest ?: 0.dp) },
                             sheet.height <= geometry.anchors.collapsed + 1f,
-                            items.title,
+                            page,
                             sheetState,
                             live,
-                            onDismiss = { selection.select(null) },
                             fingers = place.fingers,
                             pushedOut = work.frame.undo.pill,
                             onUndoPush = work.frame.undo.take,
                             onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall) fit = it },
                             strip = strip,
                             shown = sheetVisible,
-                            content = if (sheetVisible) sheetItems else NoItems,
                         )
                     }
                 }
@@ -263,7 +259,7 @@ private fun sheetStrip(work: EditorWork, tileOpen: Boolean): SheetStrip? {
             frame.quick,
             onPacks = open,
             onQuickPick = { selection.select(null) },
-            frame.ownCard,
+            offersMainCard(frame),
             frame.onUseMain,
             compactShown,
             undoRoom::value,

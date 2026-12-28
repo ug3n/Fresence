@@ -1,8 +1,11 @@
 package app.fresence.desktop.snapshot
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -26,18 +29,30 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
 import app.fresence.card.geometry.GridKind
+import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.desktop.editorState
 import app.fresence.desktop.renderImageLoader
 import app.fresence.desktop.roomsHome
 import app.fresence.desktop.withPostsOnDisk
+import app.fresence.model.Agent
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.PictureRead
 import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.RequestPictures
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.WorkTile
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorEdit
 import app.fresence.ui.editor.EditorScope
@@ -64,10 +79,15 @@ import fresence.content.v1.ComputerTile
 import fresence.content.v1.Form
 import fresence.content.v1.ImageTile
 import fresence.content.v1.Place
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SeasonKind
 import fresence.content.v1.SeasonTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Surface
@@ -78,6 +98,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val PHONE_WIDTH = 360
@@ -95,6 +116,12 @@ private const val FULL_HD_WIDTH = 1920
 private const val FULL_HD_HEIGHT = 1080
 private const val LAPTOP_WIDTH = 1366
 private const val LAPTOP_HEIGHT = 768
+private const val NARROW_WIDTH = 600
+private const val NARROW_HEIGHT = 900
+private const val SMALL_WINDOW_WIDTH = 420
+private const val SMALL_WINDOW_HEIGHT = 700
+private const val ASKED_CARD = "asked"
+private const val ASKED_WORDS = "Карточка про ночной Токио"
 private const val PICTURES_TIMEOUT_MS = 30_000L
 
 @OptIn(ExperimentalTestApi::class)
@@ -477,6 +504,87 @@ class CardEditorSnapshotTest {
         }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP) }
     }
 
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowAtRestRu() = narrowRu()
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowWordsTypedRu() = narrowRu { onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио") }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowAgentAtWorkRu() = narrowRu(agent = { AskingAgent(it) })
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowTileChosenRu() = narrowRu(check = SheetTextsLaidOut) { onAllNodesWithTag(GRID_TILE_TAG)[WEATHER_INDEX].performClick() }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun smallWindowAtRestRu() = narrowRu(SMALL_WINDOW_WIDTH, SMALL_WINDOW_HEIGHT)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun smallWindowScrolledToTheEndRu() = narrowRu(SMALL_WINDOW_WIDTH, SMALL_WINDOW_HEIGHT) { scrollToTheEnd() }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowScrolledToTheEndRu() = narrowRu { scrollToTheEnd() }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowThreeLinesTypedRu() = narrowRu {
+        onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио\nнеоновые вывески и мокрый асфальт\nпогода крупно, музыка под ней")
+    }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowAgentMenuRu() = narrowRu {
+        onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио")
+        waitForIdle()
+        onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)).performClick()
+    }
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowRoomWithItsOwnCardRu() = narrowRu(room = Sample.weekend)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowUndoWithWordsTypedRu() = narrowRu {
+        onAllNodesWithTag(GRID_TILE_TAG)[VPN_INDEX].performClick()
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+        onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио")
+    }
+
+    private fun DesktopComposeUiTest.scrollToTheEnd() {
+        onRoot().performTouchInput { swipeUp(startY = centerY, endY = top) }
+    }
+
+    private fun narrowRu(
+        width: Int = NARROW_WIDTH,
+        height: Int = NARROW_HEIGHT,
+        agent: (SampleAgent) -> Agent = { it },
+        room: RoomId? = null,
+        check: DesktopComposeUiTest.() -> Unit = TextsLaidOut,
+        act: DesktopComposeUiTest.() -> Unit = {},
+    ) {
+        Locale.setDefault(Locale.forLanguageTag("ru-RU"))
+        rule.screen(width, height, dark = true, make = {
+            AskedEditor(agent(SampleAgent(DemoClock()).withPostsOnDisk()), platform, room ?: Sample.friends)
+        }, act = { editor ->
+            if (room == null) editor.state.select(EditorScope.Main)
+            waitForIdle()
+            act()
+            waitForIdle()
+        }, check = check) { editor ->
+            CardEditor(editor.state, platform, onBack = {}, onFactory = {}, ask = editor.ask)
+        }
+    }
+
     private fun desktopEditor(width: Int, height: Int) =
         rule.screen(width, height, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
             state.select(EditorScope.Main)
@@ -572,6 +680,41 @@ class CardEditorSnapshotTest {
     private fun DesktopComposeUiTest.holdOwnCard() {
         onAllNodesWithText(Sample.ME_NAME).onFirst().performTouchInput { longClick() }
         waitForIdle()
+    }
+}
+
+private class AskedEditor(agent: Agent, platform: SnapshotPlatform, room: RoomId) : AutoCloseable {
+    val state = EditorState(agent, platform.builtinSources, room)
+    val ask = AskState(agent, agent.customTiles, agent.customCards, DemoClock())
+
+    override fun close() {
+        ask.close()
+        state.close()
+    }
+}
+
+private class AskingAgent(sample: SampleAgent) : Agent by sample {
+    private val tiles = listOf("coffee" to TileSize(2, 2), "water" to TileSize(2, 2), "gpu" to TileSize(4, 2))
+    private val drawn = runBlocking {
+        tiles.map { (tile, size) ->
+            val previews = sample.customTiles.tilePreviews(flowOf(TileLook(tile, null, size, null, TileSetup()))).first()
+            WorkTile(tile, size, SceneDrawing(tile = tile, scene = previews.getValue(size).scene, cols = size.cols, rows = size.rows))
+        }
+    }
+
+    override val customCards: CustomCards = object : CustomCards by CustomCards.None {
+        override val cards = MutableStateFlow(
+            listOf(CustomCard(ASKED_CARD, "", null, CardMakeup.MIX, null, TileWishView.Working(ASKED_WORDS), theme = ASKED_WORDS)),
+        )
+
+        override fun cardInWork(card: String) = flowOf(if (card == ASKED_CARD) drawn else emptyList())
+    }
+
+    override val customTiles: CustomTiles = object : CustomTiles by sample.customTiles {
+        override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(sample.customTiles.tileAgentHost) {
+            override val state = MutableStateFlow<TileAgentState>(TileAgentState.Serving("", ""))
+            override val run = MutableStateFlow<TileRun?>(TileRun.Drawing(ASKED_CARD, "Codex", DEMO_START - 70.seconds, DEMO_START))
+        }
     }
 }
 

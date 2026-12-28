@@ -1,22 +1,27 @@
 package app.fresence.ui.editor.shell
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +30,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.editor.EditorBarHeight
@@ -33,9 +39,11 @@ import app.fresence.ui.editor.EditorPane
 import app.fresence.ui.editor.EditorSelection
 import app.fresence.ui.editor.GallerySection
 import app.fresence.ui.editor.PaneBarTop
+import app.fresence.ui.editor.PaneClose
 import app.fresence.ui.editor.SheetAnchors
 import app.fresence.ui.editor.SheetContent
 import app.fresence.ui.editor.SheetLayout
+import app.fresence.ui.editor.SheetPage
 import app.fresence.ui.editor.SheetPicture
 import app.fresence.ui.editor.TopSlot
 import app.fresence.ui.editor.UseMainButton
@@ -52,12 +60,10 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Disclosed
-import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 private val CardTop = 72.dp
 private val PanelGap = 24.dp
-private const val CARD_BACK = 0.45f
 private val NoSheet = SheetLayout(shown = true, height = 0f, pan = 0f)
 private val NoAnchors = SheetAnchors(0f, 0f, 0f, 0f)
 
@@ -98,7 +104,7 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
         Column(Modifier.fillMaxSize().padding(start = sides.edge, end = sides.edge + sides.gap + panel), horizontalAlignment = Alignment.CenterHorizontally) {
             work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
             val choosing = remember { AskChoosing() }
-            val back by animateFloatAsState(if (choosing.on) CARD_BACK else 1f, Motion.swapInOverlap, label = "card-back")
+            val back by choosing.cardBack()
             CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
             work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
         }
@@ -122,13 +128,9 @@ private fun CardZone(work: EditorWork) = Column(
     val frame = work.frame
     Spacer(Modifier.height(CardTop - PaneBarTop - EditorBarHeight))
     frame.header?.let { Box(Modifier.padding(horizontal = EditorPadding)) { it() } }
-    AskedMiddle(frame.ask) {
-        Column(Modifier.padding(horizontal = EditorPadding)) {
-            EditorGrids(work)
-            Disclosed(frame.onUseMain.takeIf { frame.ownCard }, Modifier.align(Alignment.CenterHorizontally), gap = BelowGridsGap) {
-                UseMainButton(it)
-            }
-            ReplaceOffer(work)
+    AskedGrids(work) {
+        Disclosed(frame.onUseMain.takeIf { offersMainCard(frame) }, Modifier.align(Alignment.CenterHorizontally), gap = BelowGridsGap) {
+            UseMainButton(it)
         }
     }
 }
@@ -185,17 +187,17 @@ private fun ZonesPanel(
                 PanelTab.SETS -> setRows(cells)
                 PanelTab.TILES -> with(items) { gallery(sections.chosen) }
             }
-            is PanelView.Tile -> if (versions != null) {
-                item { TileVersions(versions.own, versions.tile) }
-            } else {
-                with(items) { tile() }
-            }
+            is PanelView.Tile -> versionsOr(versions) { with(items) { tile() } }
         }
     }
 }
 
+internal fun LazyListScope.versionsOr(versions: ShownVersions?, shown: LazyListScope.() -> Unit) {
+    if (versions != null) item { TileVersions(versions.own, versions.tile) } else shown()
+}
+
 @Composable
-private fun TileRemoval(work: EditorWork) {
+internal fun TileRemoval(work: EditorWork) {
     val widget = work.index?.let(work.widgets::get) ?: return
     when (val own = work.env.tiles) {
         is EditorTiles.InField -> OwnTileRemoval(own, widget)
@@ -203,19 +205,45 @@ private fun TileRemoval(work: EditorWork) {
     }
 }
 
-private class ShownVersions(val own: EditorTiles, val tile: String, val close: () -> Unit)
+internal class ShownVersions(val own: EditorTiles, val tile: String, val close: () -> Unit)
 
-private class PaneHead(val title: String?, val close: (() -> Unit)?)
+internal class PaneHead(val title: String?, val close: (() -> Unit)?)
 
 @Composable
-private fun paneHead(view: PanelView, items: EditorPanelItems, versions: ShownVersions?, selection: EditorSelection): PaneHead {
+internal fun paneHead(view: PanelView, items: EditorPanelItems, versions: ShownVersions?, selection: EditorSelection): PaneHead {
     if (view !is PanelView.Tile) return PaneHead(null, null)
     if (versions != null) return PaneHead(stringResource(Res.string.tile_versions), versions.close)
     return PaneHead(items.title) { selection.select(null) }
 }
 
 @Composable
-private fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
+internal fun sheetPage(work: EditorWork, content: SheetContent, items: EditorPanelItems, room: Dp): SheetPage {
+    val widget = content.widget.takeUnless { content.gallery }
+    val view = panelView(widget?.id, PanelTab.TILES)
+    val versions = shownVersions(work, view)
+    val selection by rememberUpdatedState(work.selection)
+    val head = paneHead(view, items, versions, selection)
+    val close = head.close ?: { selection.select(null) }
+    val pinned: (@Composable () -> Unit)? = head.title.takeIf { versions != null }?.let { title -> { PageHead(title, close) } }
+    val rows: LazyListScope.() -> Unit = {
+        versionsOr(versions) {
+            with(items) { sheet(room) }
+            if (widget?.ownTile != null && work.env.tiles is EditorTiles.InField) item { TileRemoval(work) }
+        }
+    }
+    return SheetPage(head.title ?: items.title, close, rows, pinned)
+}
+
+@Composable
+private fun PageHead(title: String, close: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        PaneClose(close)
+    }
+}
+
+@Composable
+internal fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
     val own = work.env.tiles ?: return null
     val field = when (own) {
         is EditorTiles.InField -> own.field

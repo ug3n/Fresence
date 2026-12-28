@@ -21,6 +21,7 @@ import androidx.savedstate.serialization.encodeToSavedState
 import app.fresence.model.RoomId
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTilesView
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryDraft
 import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.MadeTileSize
@@ -326,7 +327,7 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
 
     fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
 
-    fun openSetCard(card: String, correcting: Boolean) = pages.open(HomeRoute.Factory(card, MadeTileSize.cols, MadeTileSize.rows, correcting = correcting))
+    fun openSetCard(field: AskState?): (String, Boolean) -> Unit = { card, correcting -> pages.openSet(card, correcting, field?.let { it::openSet }) }
 
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {
@@ -334,6 +335,15 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
     }
 
     fun showReports() = pages.reset(ReportsPath)
+}
+
+internal fun PageStack<HomeRoute>.openSet(card: String, correcting: Boolean, inField: ((String, Boolean) -> Unit)?) {
+    if (inField == null) {
+        open(HomeRoute.Factory(card, MadeTileSize.cols, MadeTileSize.rows, correcting = correcting))
+    } else {
+        if (top == HomeRoute.Packs) pop()
+        inField(card, correcting)
+    }
 }
 
 @Composable

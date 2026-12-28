@@ -176,13 +176,11 @@ private class EditorLinks(
     val ask: AskState?,
     val sets: PanelSets?,
 ) {
-    fun tiles(card: CardTiles, pane: Dp?): EditorTiles? = onFactory?.let { visit ->
-        askedIn(pane)?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
+    fun tiles(card: CardTiles): EditorTiles? = onFactory?.let { visit ->
+        ask?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
     }
 
-    fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(askedIn(pane))
-
-    private fun askedIn(pane: Dp?): AskState? = ask.takeIf { pane != null }
+    fun setsInField(): PanelSets? = sets?.inField(ask)
 }
 
 @Composable
@@ -272,7 +270,7 @@ private fun EditorPage(
                             lookups = state.lookups,
                             kept = { kept.value },
                             own = { state.own },
-                            tiles = links.tiles(state.cardTiles, pane),
+                            tiles = links.tiles(state.cardTiles),
                             media = state.media,
                         ),
                         frame = EditorFrame(
@@ -289,7 +287,7 @@ private fun EditorPage(
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
                             },
-                            sets = links.setsBeside(pane),
+                            sets = links.setsInField(),
                             places = places,
                         ),
                         browsing = browsing,

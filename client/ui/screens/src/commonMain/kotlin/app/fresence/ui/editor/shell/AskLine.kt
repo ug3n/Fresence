@@ -1,0 +1,244 @@
+package app.fresence.ui.editor.shell
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.model.scene.CardMakeup
+import app.fresence.ui.editor.PushedOutUndo
+import app.fresence.ui.editor.QuickPackHold
+import app.fresence.ui.editor.SheetStrip
+import app.fresence.ui.editor.UndoSize
+import app.fresence.ui.editor.UseMainButton
+import app.fresence.ui.editor.inertDim
+import app.fresence.ui.editor.picking
+import app.fresence.ui.factory.AgentIcon
+import app.fresence.ui.factory.AskMiddle
+import app.fresence.ui.factory.AskResult
+import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.askSubject
+import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.modelsOfChosen
+import app.fresence.ui.factory.ownTile
+import app.fresence.ui.factory.starter
+import app.fresence.ui.layer.inertUnless
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_kept_name
+import app.fresence.ui.resources.packs_open
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
+import app.fresence.uikit.onTap
+import app.fresence.uikit.pressable
+import app.fresence.uikit.theme.Motion
+import org.jetbrains.compose.resources.stringResource
+
+private val LineHeight = 56.dp
+private val LineCorner = RoundedCornerShape(28.dp)
+private val LineButton = 44.dp
+private val LineInset = 6.dp
+private val TextInset = 16.dp
+private val AboveLineGap = 8.dp
+
+@Composable
+internal fun askStrip(work: EditorWork, ask: EditorAsk, sheet: SheetAsk): SheetStrip {
+    val density = LocalDensity.current
+    val height = remember { mutableStateOf(LineHeight) }
+    val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return SheetStrip(height, below, compact = false, progress = { 0f }, ownsUndo = false) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { height.value = with(density) { it.height.toDp() } }) {
+            AboveLine(work)
+            AskLine(ask, work, sheet.choosing)
+        }
+    }
+}
+
+@Composable
+private fun AboveLine(work: EditorWork) {
+    val frame = work.frame
+    val pushedOut = frame.undo.pill
+    val main = offersMainCard(frame)
+    AnimatedVisibility(
+        main || pushedOut != null,
+        enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.swapIn),
+        exit = fadeOut(Motion.swapOut) + shrinkVertically(Motion.shrinkAfterSwapOut),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(bottom = AboveLineGap), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(main, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
+                UseMainButton(frame.onUseMain)
+            }
+            PushedOutUndo(pushedOut, frame.undo.take, Modifier.weight(1f).height(UndoSize))
+        }
+    }
+}
+
+@Composable
+internal fun rememberAskSubject(ask: EditorAsk, work: EditorWork, middle: AskMiddle): AskResult? {
+    val tiles by ask.state.tiles.view.collectAsStateWithLifecycle()
+    val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
+    return askSubject(middle, chosen).takeUnless { ask.state.remaking(ask.card) != null && it is AskResult.Tile }
+}
+
+@Composable
+private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, modifier: Modifier = Modifier, aside: @Composable () -> Unit = {}) {
+    val state = ask.state
+    val middle by state.middle.collectAsStateWithLifecycle()
+    val drawers by state.agents.drawers.collectAsStateWithLifecycle()
+    LaunchedEffect(state) { state.agents.load() }
+    DisposableEffect(choosing) { onDispose { choosing.on = false } }
+    AnimatedContent(
+        targetState = middle.atWork,
+        modifier = modifier.fillMaxWidth().testTag(ASK_FIELD_TAG).onTap(Unit) {}
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, LineCorner),
+        transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
+        contentAlignment = Alignment.BottomCenter,
+        contentKey = { it != null },
+        label = "ask-line",
+    ) { asked ->
+        if (asked != null) {
+            AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth(), LineHeight)
+        } else {
+            LineWrite(ask, work, middle, drawers, choosing, aside)
+        }
+    }
+}
+
+@Composable
+private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawers: Drawers, choosing: AskChoosing, aside: @Composable () -> Unit) {
+    val state = ask.state
+    val keepAs = stringResource(Res.string.card_kept_name)
+    val subject = rememberAskSubject(ask, work, middle)
+    val text = state.draft(ask.card)
+    var focused by remember { mutableStateOf(false) }
+    val written = focused || choosing.on || text.isNotEmpty()
+    val open = animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
+    val field = remember { FocusRequester() }
+    val typed = remember { TypedText(text) }
+    AnswerCall(state, ask.card, typed, field)
+    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val menuWidth = minOf(maxWidth, FieldWidth)
+        Row(Modifier.fillMaxWidth().heightIn(min = LineHeight).padding(horizontal = LineInset), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+            LineLead(work, drawers, written && drawers.starter() != null, choosing)
+            if (subject != null) Box(Modifier.height(LineHeight), Alignment.Center) { AskSubject(state, subject) }
+            AskText(
+                typed.showing(text),
+                subject,
+                {
+                    typed.take(it)
+                    if (it.text != text) state.type(ask.card, it.text)
+                },
+                send,
+                Modifier.weight(1f).padding(vertical = TextInset).focusRequester(field).onFocusChanged { focused = it.isFocused },
+            )
+            aside()
+            val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
+            LineSend(open::value, text.isNotBlank(), press)
+        }
+        AskMenu(choosing.on, drawers, menuWidth, state.agents::pick) { choosing.on = false }
+    }
+}
+
+@Composable
+private fun LineSend(open: () -> Float, ready: Boolean, onClick: () -> Unit) {
+    AskSend(open().coerceIn(0f, 1f), ready, onClick, Modifier.padding(vertical = LineInset))
+}
+
+@Composable
+private fun LineLead(work: EditorWork, drawers: Drawers, writing: Boolean, choosing: AskChoosing) {
+    AnimatedContent(
+        targetState = writing,
+        modifier = Modifier.padding(vertical = LineInset).size(LineButton),
+        transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
+        contentAlignment = Alignment.Center,
+        label = "ask-lead",
+    ) { agent ->
+        if (agent) AgentPick(drawers, choosing) else SetsPick(work)
+    }
+}
+
+@Composable
+private fun AgentPick(drawers: Drawers, choosing: AskChoosing) {
+    val agent = drawers.chosen ?: return
+    val offered = drawers.modelsOfChosen()
+    val model = offered.models.firstOrNull { it.id == offered.model }?.name
+    val named = listOfNotNull(agent.name, model, offered.effort).joinToString()
+    Tooltip(named) {
+        Box(
+            Modifier.size(LineButton).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                .selectable(choosing.on, role = Role.DropdownList) { choosing.on = true }.semantics { contentDescription = named },
+            Alignment.Center,
+        ) { AgentIcon(agent, 20.dp, MaterialTheme.colorScheme.onSecondaryContainer) }
+    }
+}
+
+@Composable
+private fun SetsPick(work: EditorWork) {
+    val open = work.frame.onPacks ?: return
+    val usable = rememberUpdatedState(!standsIn(work.frame.ask))
+    val dim = inertDim(usable.value)
+    val selection by rememberUpdatedState(work.selection)
+    val named = stringResource(Res.string.packs_open)
+    val fill = MaterialTheme.colorScheme.secondaryContainer
+    QuickPackHold(
+        work.frame.quick?.invoke()?.picking { selection.select(null) },
+        { fill },
+        Modifier.inertUnless(usable).graphicsLayer { alpha = dim.value },
+        growsUp = true,
+    ) { rest ->
+        Tooltip(named) {
+            Box(
+                Modifier.size(LineButton).then(rest.surface).clip(CircleShape).drawBehind { drawRect(rest.ownFill()) }
+                    .pressable(onClick = open).semantics { contentDescription = named },
+                Alignment.Center,
+            ) { Symbol("dashboard_customize", size = 20.dp, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+        }
+    }
+}

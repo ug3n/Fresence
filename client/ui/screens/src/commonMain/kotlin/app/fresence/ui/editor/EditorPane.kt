@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -67,6 +68,9 @@ private val PaneHeadTop = 4.dp
 private const val INERT_ALPHA = 0.38f
 internal val PaneBarTop = PaneTop + (PaneHeader + PaneHeadTop - EditorBarHeight) / 2
 
+@Composable
+internal fun inertDim(live: Boolean): State<Float> = animateFloatAsState(if (live) 1f else INERT_ALPHA, Motion.disclose(), label = "editor_pane_live")
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
@@ -85,7 +89,7 @@ internal fun EditorPane(
     content: LazyListScope.() -> Unit,
 ) {
     val usable = rememberUpdatedState(live)
-    val dim by animateFloatAsState(if (live) 1f else INERT_ALPHA, Motion.disclose(), label = "editor_pane_live")
+    val dim by inertDim(live)
     val swapped = remember { BooleanArray(1) }
     val shown = remember(contentKey) { Animatable(if (swapped[0]) 0f else 1f).also { swapped[0] = true } }
     LaunchedEffect(shown) { shown.animateTo(1f, Motion.swapIn) }
@@ -110,10 +114,7 @@ internal fun EditorPane(
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     label = "editor_pane_close",
                 ) {
-                    val close = stringResource(CardRes.string.action_close)
-                    Tooltip(close) {
-                        IconButton(onClick = { onDismiss?.invoke() }) { Symbol("close", contentDescription = close) }
-                    }
+                    PaneClose { onDismiss?.invoke() }
                 }
             }
             head()
@@ -131,6 +132,14 @@ internal fun EditorPane(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun PaneClose(onClick: () -> Unit) {
+    val close = stringResource(CardRes.string.action_close)
+    Tooltip(close) {
+        IconButton(onClick = onClick) { Symbol("close", contentDescription = close) }
     }
 }
 

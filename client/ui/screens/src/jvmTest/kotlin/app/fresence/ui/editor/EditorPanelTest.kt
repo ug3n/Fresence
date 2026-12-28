@@ -1,9 +1,13 @@
 package app.fresence.ui.editor
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,7 +24,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -31,6 +37,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -49,6 +56,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -57,8 +65,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import app.fresence.card.geometry.GridKind
 import app.fresence.demo.DEMO_START
+import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.scene.CardMakeup
@@ -72,8 +84,10 @@ import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.protocol.SAVED_CARDS_MAX
+import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.clip.ClipCut
@@ -84,25 +98,32 @@ import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_editor_use_main
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.popProblem
 import app.fresence.uikit.retreatProblem
+import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.TextTile
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.jetbrains.compose.resources.getString
 import kotlin.math.abs
 import kotlin.test.Test
@@ -122,6 +143,7 @@ private const val PANE_WIDTH = 1200
 private const val PANE_HEIGHT = 800
 private const val LOW_PANE_HEIGHT = 420
 private const val OVER_THE_LIMIT = "huge"
+private const val NARROW_WIDTH = 600
 private const val NOTE = "Back at six"
 private const val LINK = "https://example.com/cat.png"
 private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
@@ -135,7 +157,15 @@ private const val MENU_STEP_SHARE = 0.2f
 private const val HALF_WAY_MS = 96L
 private const val CLOSING_FRAMES = 3
 private const val MADE = "made"
+private const val WISH = "a cup of tea"
 private const val MADE_NOTE = "Made by the agent"
+private const val NOTE_ID = "note"
+
+private val askLine = hasTestTag(ASK_FIELD_TAG)
+private val inAskLine = hasAnyAncestor(askLine)
+private val askField = hasSetTextAction() and inAskLine
+private val stopAsked = hasContentDescription("Stop") and inAskLine
+private val setsButton = hasContentDescription("Choose a pack") and inAskLine
 
 private class MenuAgents : TileAgentHost {
     private var picked = "codex"
@@ -216,8 +246,279 @@ private object FilePlatform : BarePlatform() {
     }
 }
 
+private class SizedWindow(width: Int) : WindowInfo {
+    var width by mutableIntStateOf(width)
+    override val isWindowFocused = true
+    override val containerSize get() = IntSize(width, PANE_HEIGHT)
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int): SizedWindow {
+    val window = SizedWindow(width)
+    val computer = object : BarePlatform() {
+        override val hasHover = true
+    }
+    val editCards = flowOf(Unit)
+    setContent {
+        val actions = rememberCoroutineScope()
+        val state = remember { AppState(agent, "0.9.0", actions) {} }
+        CompositionLocalProvider(LocalWindowInfo provides window) {
+            TestShell(state, computer, actions, computer = true, modifier = Modifier.width(window.width.dp), editCards = editCards)
+        }
+    }
+    waitForIdle()
+    return window
+}
+
+private fun sampleWithNote(agent: SampleAgent): SampleAgent {
+    val note = WireWidget(id = NOTE_ID, text = TextTile(text = NOTE)).at(col = 0, row = 0)
+    runBlocking { agent.setLayout(row = emptyList(), detail = listOf(note, Clock1.at(col = 0, row = 1))) }
+    return agent
+}
+
+private fun tile(id: String) = SemanticsMatcher.expectValue(RememberedTileId, id)
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.settle() {
+    mainClock.advanceTimeBy(SETTLE_MS)
+    waitForIdle()
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.tapTile(id: String) {
+    onNode(tile(id), useUnmergedTree = true).performTouchInput { click() }
+    settle()
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.write(words: String) {
+    onNode(askField).performClick()
+    onNode(askField).performTextInput(words)
+    settle()
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun inNarrowWindow(agent: Agent, test: ComposeUiTest.() -> Unit) = runDesktopOnMainClock(NARROW_WIDTH, PANE_HEIGHT) {
+    showEditorOfTheShell(agent, NARROW_WIDTH)
+    settle()
+    test()
+}
+
 @OptIn(ExperimentalTestApi::class)
 class EditorPanelTest : MainClockTest() {
+    @Test
+    fun aNarrowComputerWindowWithoutAnAgentShowsTheCardAndNoAskField() {
+        val agent = SampleAgent(DemoClock(), servesAgent = false)
+        runDesktopOnMainClock(NARROW_WIDTH, PANE_HEIGHT) {
+            showEditorOfTheShell(agent, NARROW_WIDTH)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}").assertExists()
+            onNodeWithTag(ASK_FIELD_TAG).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun typedWordsInTheAskFieldSurviveTheSheetOpeningOnATileAndClosing() {
+        inNarrowWindow(sampleWithNote(SampleAgent(DemoClock()))) {
+            write(WISH)
+            fun assertStillWritten() = onNode(askField).assertTextContains(WISH)
+            val noteText = hasSetTextAction() and hasText(NOTE)
+            tapTile(NOTE_ID)
+            onNode(noteText).assertExists()
+            assertStillWritten()
+            repeat(2) {
+                onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).performClick()
+                settle()
+            }
+            onNode(noteText).assertDoesNotExist()
+            assertStillWritten()
+        }
+    }
+
+    @Test
+    fun undoAndSendBesideTypedWordsEachTakeAClickAtTheirOwnCentre() {
+        val agent = sampleWithNote(SampleAgent(DemoClock(), agentScope = CoroutineScope(StandardTestDispatcher())))
+        inNarrowWindow(agent) {
+            val undo = hasContentDescription("Undo") and hasClickAction()
+            val send = hasContentDescription("Send") and inAskLine
+            fun clickAtCentreOf(node: SemanticsMatcher) {
+                val centre = onNode(node).fetchSemanticsNode().boundsInRoot.center
+                onRoot().performTouchInput { click(centre) }
+                mainClock.advanceTimeBy(HOVER_MS)
+                waitForIdle()
+            }
+            tapTile(NOTE_ID)
+            onRoot().performKeyInput { pressKey(Key.Delete) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            waitForIdle()
+            onNode(tile(NOTE_ID), useUnmergedTree = true).assertDoesNotExist()
+            write(WISH)
+
+            clickAtCentreOf(send)
+            onNode(stopAsked).assertExists()
+            onNode(tile(NOTE_ID), useUnmergedTree = true).assertDoesNotExist()
+
+            clickAtCentreOf(stopAsked)
+            onNode(askField).assertTextContains(WISH)
+            clickAtCentreOf(undo)
+            onNode(tile(NOTE_ID), useUnmergedTree = true).assertExists()
+            onNode(askField).assertTextContains(WISH)
+            onNode(stopAsked).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aHoldOnTheSetsButtonPicksAQuickSetAndAPressOpensTheSetsPage() {
+        val agent = SampleAgent(DemoClock())
+        inNarrowWindow(agent) {
+            fun saved() = agent.model.value.me?.content
+            val before = saved()
+            var holdMs = 0L
+            onNode(setsButton).performTouchInput {
+                holdMs = viewConfiguration.longPressTimeoutMillis
+                down(center)
+            }
+            mainClock.advanceTimeBy(holdMs + HOVER_MS)
+            val button = onNode(setsButton, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+            onRoot().performTouchInput {
+                moveTo(Offset(width - 1f, button.y))
+                up()
+            }
+            settle()
+            assertNotEquals(before, saved())
+            onNode(askField).assertExists()
+
+            onNode(setsButton).performClick()
+            settle()
+            onNode(askLine).assertDoesNotExist()
+            onNodeWithContentDescription("Friends").assertExists()
+        }
+    }
+
+    @Test
+    fun useMainCardStandsAboveTheAskLineOnlyInARoomWithItsOwnCard() {
+        val agent = SampleAgent(DemoClock())
+        inNarrowWindow(agent) {
+            val useMain = hasText("Use main card")
+            fun bounds(node: SemanticsMatcher) = onNode(node).fetchSemanticsNode().boundsInRoot
+            fun handleToLine() = bounds(askLine).top - onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+            onNode(useMain).assertDoesNotExist()
+            val without = handleToLine()
+
+            val rooms = agent.model.value.rooms.map { it.id.bytes.hex() }
+            onNodeWithText(agent.model.value.rooms.first().name.value).performClick()
+            settle()
+            onNode(useMain).assertDoesNotExist()
+            assertEquals(without, handleToLine(), "a room without a card of its own takes a row")
+            val own = Card(layout = Layout(detail = listOf(Clock1.at(col = 0, row = 0))))
+            runBlocking { agent.editAccount(null) { it.copy(room_cards = it.room_cards + rooms.associateWith { own }) } }
+            settle()
+            val button = bounds(useMain)
+            assertTrue(button.bottom <= bounds(askLine).top, "the button $button is not above the line ${bounds(askLine)}")
+            assertTrue(handleToLine() >= without + button.height, "the row of the button took no height")
+
+            onNode(useMain).performClick()
+            settle()
+            onNode(useMain).assertDoesNotExist()
+            assertEquals(rooms.size - 1, agent.model.value.me?.content?.room_cards?.size, "the room keeps its own card")
+            assertEquals(without, handleToLine())
+        }
+    }
+
+    @Test
+    fun theAskLineKeepsItsPlaceAndHeightWhileTheAgentWorksAndStopGivesTheWordsBack() {
+        val agent = SampleAgent(DemoClock(), agentScope = CoroutineScope(StandardTestDispatcher()))
+        inNarrowWindow(agent) {
+            fun line() = onNode(askLine).fetchSemanticsNode().boundsInRoot
+            write(WISH)
+            val written = line()
+            onNode(askField).performImeAction()
+            settle()
+            onNode(stopAsked).assertExists()
+            onNode(askField).assertDoesNotExist()
+            assertEquals(written, line())
+
+            onNode(stopAsked).performClick()
+            settle()
+            onNode(stopAsked).assertDoesNotExist()
+            onNode(askField).assertTextContains(WISH)
+            assertEquals(written, line())
+        }
+    }
+
+    @Test
+    fun aNarrowWindowWithAllSetsTakenMakesRoomAndUsesTheCardOfTheAgent() {
+        val agent = accountWithMadeCard(others = SAVED_CARDS_MAX - 1)
+        fun worn() = agent.model.value.me?.content
+            ?.let { account -> listOfNotNull(account.main_card) + account.room_cards.values }
+            .orEmpty().flatMap { it.layout?.detail.orEmpty() }.mapNotNull { it.text?.text }
+        inNarrowWindow(agent) {
+            fun press(node: SemanticsNodeInteraction) {
+                node.performClick()
+                settle()
+            }
+            assertFalse(MADE_NOTE in worn(), "the card is worn before it was used")
+            press(onNodeWithText("Use"))
+            press(onNodeWithText("Open sets"))
+            press(onAllNodesWithContentDescription("More options").onFirst())
+            press(onNodeWithText("Throw away"))
+            press(onNodeWithText("Throw away"))
+            press(onNodeWithContentDescription("Back"))
+            press(onNodeWithText("Use"))
+            onNodeWithText("Keep mine").assertDoesNotExist()
+            assertTrue(MADE_NOTE in worn(), "the card of the agent is not worn")
+        }
+    }
+
+    @Test
+    fun aComputerWindowMadeNarrowAndWideAgainKeepsTheWishTheRequestAtWorkAndTheChosenTile() {
+        val agent = SampleAgent(DemoClock(), agentScope = CoroutineScope(StandardTestDispatcher()))
+        val note = WireWidget(id = "note", text = TextTile(text = NOTE)).at(col = 0, row = 0)
+        runBlocking { agent.setLayout(row = emptyList(), detail = listOf(note)) }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val window = showEditorOfTheShell(agent, PANE_WIDTH)
+            fun settle() {
+                mainClock.advanceTimeBy(SETTLE_MS)
+                waitForIdle()
+            }
+            fun inNarrowAndWideAgain(check: (narrow: Boolean) -> Unit) {
+                for (width in listOf(NARROW_WIDTH, PANE_WIDTH)) {
+                    window.width = width
+                    settle()
+                    check(width == NARROW_WIDTH)
+                }
+            }
+            settle()
+            val field = hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))
+            onNode(field).performClick()
+            onNode(field).performTextInput(WISH)
+            settle()
+            inNarrowAndWideAgain { onNode(field).assertTextContains(WISH) }
+
+            onNode(field).performImeAction()
+            settle()
+            val stop = hasContentDescription("Stop") and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))
+            fun assertAtWork() {
+                onNode(stop, useUnmergedTree = true).assertExists()
+                onNode(hasText(WISH) and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)), useUnmergedTree = true).assertExists()
+            }
+            assertAtWork()
+            inNarrowAndWideAgain { assertAtWork() }
+
+            val noteText = hasSetTextAction() and hasText(NOTE)
+            onNode(noteText).assertDoesNotExist()
+            onRoot().performTouchInput { click(grids(wide = true).detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            settle()
+            onNode(noteText).assertExists()
+            onNodeWithTag(SHEET_HANDLE_TAG).assertDoesNotExist()
+            inNarrowAndWideAgain { narrow ->
+                onNode(noteText).assertExists()
+                onNodeWithTag(SHEET_HANDLE_TAG).run { if (narrow) assertExists() else assertDoesNotExist() }
+            }
+        }
+    }
+
     @Test
     fun backspaceInTheAskFieldDoesNotDeleteTheSelectedTile() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
@@ -464,21 +765,35 @@ class EditorPanelTest : MainClockTest() {
         assertEquals(listOf(MADE_NOTE), sample.layout().detail.mapNotNull { it.text?.text })
     }
 
-    private fun withMadeCard(others: Int = 0, check: ComposeUiTest.(SampleAgent, MadeCards) -> Unit) {
+    private class AccountWithMadeCard(val sample: SampleAgent, val cards: MadeCards) : Agent by sample {
+        override val customCards: CustomCards = cards
+    }
+
+    private fun accountWithMadeCard(others: Int): AccountWithMadeCard {
         val sample = SampleAgent(app.fresence.demo.DemoClock())
         val layout = Layout(detail = listOf(WireWidget(id = "made-note", text = TextTile(text = MADE_NOTE)).at(col = 0, row = 0)))
         val saved = List(others) { "other$it" to SavedCard(name = "Other $it") } + (MADE to SavedCard(name = "Made", layout = layout))
         runBlocking { sample.editAccount(null) { it.copy(saved_cards = saved.toMap()) } }
         val kept = List(others) { CustomCard("other$it", "Other $it", layout, CardMakeup.MIX, DEMO_START - 1.hours, null) }
-        val cards = MadeCards(CustomCard(MADE, "Made", layout, CardMakeup.MIX, DEMO_START + 1.hours, null), kept, sample)
-        val agent = object : Agent by sample {
-            override val customCards: CustomCards = cards
-        }
-        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+        return AccountWithMadeCard(sample, MadeCards(CustomCard(MADE, "Made", layout, CardMakeup.MIX, DEMO_START + 1.hours, null), kept, sample))
+    }
+
+    private fun withMadeCard(
+        others: Int = 0,
+        width: Int = PANE_WIDTH,
+        layoutClass: LayoutClass = LayoutClass.DESKTOP,
+        onState: (EditorState) -> Unit = {},
+        check: ComposeUiTest.(SampleAgent, MadeCards) -> Unit,
+    ) {
+        val agent = accountWithMadeCard(others)
+        val sample = agent.sample
+        val cards = agent.cards
+        runDesktopOnMainClock(width, PANE_HEIGHT) {
             val ask = closing(AskState(agent, sample.customTiles, cards, app.fresence.demo.DemoClock()))
             showCardEditor(
                 agent,
-                layoutClass = LayoutClass.DESKTOP,
+                layoutClass = layoutClass,
+                onState = onState,
                 onFactory = {},
                 ask = ask,
                 sets = { PanelSets(SetsState(agent, it)) { _, _ -> } },
@@ -777,6 +1092,26 @@ class EditorPanelTest : MainClockTest() {
             field.performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             check(ask, picker, field)
+            fun useTheMainCardIsNotOfferedWhileTheCardOfTheAgentStandsInANarrowWindow() {
+                val useMain = runBlocking { getString(Res.string.card_editor_use_main) }
+                lateinit var editor: EditorState
+            }
+        }
+
+        @Test
+        withMadeCard(width = NARROW_WIDTH, layoutClass = LayoutClass.PHONE, onState = { editor = it }) { _, _ ->
+            editor.select(EditorScope.Room(Sample.friends))
+            waitForIdle()
+            editor.editBy { it.copy(row = it.row.drop(1)) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            onNodeWithText("Keep mine").assertExists()
+            onNodeWithText(useMain).assertDoesNotExist()
+
+            onNodeWithText("Keep mine").performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            onNodeWithText(useMain).assertExists()
         }
     }
 }
