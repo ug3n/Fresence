@@ -215,6 +215,13 @@ class ForwardIntakeTest {
     }
 
     @Test
+    fun `a body this build does not know is dropped`() {
+        val bodyOfField60 = ByteString.of(0xE2.toByte(), 0x03, 0x00)
+        receive(Content.ADAPTER.decode(bodyOfField60), HOST, id(13), FORWARD_SEQ)
+        assertRefused("content_unknown_body")
+    }
+
+    @Test
     fun `a dropped item leaves the rest of the message`() {
         forward(friends(card("gone"), author = id(40)), friends(card("Nora")))
         assertEquals("Nora", heldCard())
