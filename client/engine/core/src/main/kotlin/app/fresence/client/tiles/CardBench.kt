@@ -65,12 +65,12 @@ class CardBench internal constructor(
     fun newCardId(): String = "c" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
 
     /** A new card on a theme, or a change of a saved one, whose makeup stays. */
-    suspend fun ask(card: String, text: String, makeup: CardMakeup) {
+    suspend fun ask(card: String, text: String, makeup: CardMakeup, madeAt: Instant? = null) {
         edit { held ->
             val saved = held.saved_cards[card]
             if (saved == null && held.saved_cards.size >= SAVED_CARDS_MAX) throw cardsFull()
             if (held.keepingHandMade(card, newCardId(), env.clock.now()).saved_cards.size > SAVED_CARDS_MAX) throw cardsFull()
-            val wish = TileWish(text = text, made_at = env.clock.now().toJavaInstant(), card = saved?.makeup.model()?.wire() ?: makeup.wire())
+            val wish = TileWish(text = text, made_at = (madeAt ?: env.clock.now()).toJavaInstant(), card = saved?.makeup.model()?.wire() ?: makeup.wire())
             held.withoutMade(env.clock.now()).withWish(card, wish)
         }
     }

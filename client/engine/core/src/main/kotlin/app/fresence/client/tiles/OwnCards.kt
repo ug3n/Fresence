@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 /** The whole cards as the screens see them, over the bench and the account. */
@@ -68,7 +69,7 @@ internal class OwnCards(
 
     override fun newCustomCard(): String = bench.newCardId()
 
-    override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) = bench.ask(card, text, makeup)
+    override suspend fun askForCard(card: String, text: String, makeup: CardMakeup, madeAt: Instant?) = bench.ask(card, text, makeup, madeAt)
 
     override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = content.map { it?.saved_cards?.get(card) }
         .distinctUntilChanged()

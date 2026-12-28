@@ -53,7 +53,7 @@ private class Cards(vararg held: CustomCard) : CustomCards {
 
     override fun newCustomCard() = CARD
 
-    override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) {
+    override suspend fun askForCard(card: String, text: String, makeup: CardMakeup, madeAt: Instant?) {
         gate?.await()
         refusal?.let { throw it }
         asked += Triple(card, text, makeup)

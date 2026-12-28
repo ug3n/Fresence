@@ -35,9 +35,9 @@ class OpenBench internal constructor(
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
 ) {
     /** `over` is the card on show the request is typed over, kept as a set named `keepAs` when a change of it is asked and it is of no set. */
-    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = edit {
+    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant? = null) = edit {
         val open = OpenAsk(over = over, makeup = makeup.wire(), keep_as = keepAs)
-        it.withoutMade(env.clock.now()).withWish(request, TileWish(text = text, made_at = env.clock.now().toJavaInstant(), open_ = open))
+        it.withoutMade(env.clock.now()).withWish(request, TileWish(text = text, made_at = (madeAt ?: env.clock.now()).toJavaInstant(), open_ = open))
     }
 
     /** Turns the request into one of its kind, once. A change moves to the id of the set it is for. */

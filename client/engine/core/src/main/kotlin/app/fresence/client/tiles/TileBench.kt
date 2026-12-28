@@ -111,12 +111,21 @@ data class TileVersionSummary(val number: Int, val name: String, val note: Strin
 data class TileSummary(val tile: String, val name: String, val placed: Boolean, val versions: List<TileVersionSummary>)
 
 /** What a request can still be about. `moved` is where a request typed under another id went; `loaded` once the account is read. */
-data class RequestIds(val live: Set<String>, val moved: Map<String, String> = emptyMap(), val loaded: Boolean = false)
+data class RequestIds(
+    val live: Set<String>,
+    val moved: Map<String, String> = emptyMap(),
+    val loaded: Boolean = false,
+    val asked: Map<String, Asking> = emptyMap(),
+)
+
+/** The request that stands for an id; `answered` once a version of it is there. */
+data class Asking(val madeAt: Instant, val answered: Boolean = false)
 
 private fun AccountContent.requestIds() = RequestIds(
     live = tile_wishes.keys + tiles.keys + tile_drafts.keys.map { it.substringBeforeLast('/') } + saved_cards.keys,
     moved = tile_wishes.entries.filter { it.value.asked_as.isNotEmpty() }.associate { it.value.asked_as to it.key },
     loaded = main_card != null,
+    asked = tile_wishes.entries.mapNotNull { (id, wish) -> wish.made_at?.let { id to Asking(it.toKotlinInstant(), answered = wish.version > 0) } }.toMap(),
 )
 
 /** Where the user's agent and the screen meet the custom tiles of the account: wishes, versions and the check of one. */
@@ -175,8 +184,8 @@ class TileBench(
 
     val cards = CardBench(this, env, content, approvedLines, edit, engine)
 
-    suspend fun wish(tile: String, text: String) = edit {
-        it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = now()))
+    suspend fun wish(tile: String, text: String, madeAt: Instant? = null) = edit {
+        it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = madeAt?.toJavaInstant() ?: now()))
     }
 
     val open = OpenBench(this, env, content, edit)

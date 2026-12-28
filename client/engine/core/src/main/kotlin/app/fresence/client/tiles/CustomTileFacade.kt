@@ -66,6 +66,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import okio.ByteString
+import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 private const val KEPT_PROGRAMS = 32
@@ -214,10 +215,10 @@ internal class CustomTileFacade(
 
     override fun newCustomTile(): String = bench.newTileId()
 
-    override suspend fun askForTile(tile: String, text: String) = bench.wish(tile, text)
+    override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = bench.wish(tile, text, madeAt)
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) =
-        bench.open.ask(request, text, over, keepAs, makeup)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) =
+        bench.open.ask(request, text, over, keepAs, makeup, madeAt)
 
     override suspend fun stopAsking(tile: String) = bench.stop(tile)
 

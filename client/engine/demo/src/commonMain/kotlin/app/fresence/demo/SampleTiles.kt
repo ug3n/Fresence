@@ -54,6 +54,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 internal class SampleProgram(
     val key: String,
@@ -178,9 +179,10 @@ abstract class SampleTiles internal constructor(
 
     override fun newCustomTile(): String = "new${++made}"
 
-    override suspend fun askForTile(tile: String, text: String) = answer(tile, text, open = false)
+    override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = answer(tile, text, open = false)
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = answer(request, text, open = true)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) =
+        answer(request, text, open = true)
 
     /** The sample agent has ready tiles only, so it names every open request a tile. */
     private suspend fun answer(tile: String, text: String, open: Boolean) {

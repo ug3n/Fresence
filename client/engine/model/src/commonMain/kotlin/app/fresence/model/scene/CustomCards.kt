@@ -40,7 +40,7 @@ interface CustomCards {
     fun newCustomCard(): String
 
     /** Asks for a new card on a theme, or for a change of one that is there, whose makeup stays. */
-    suspend fun askForCard(card: String, text: String, makeup: CardMakeup)
+    suspend fun askForCard(card: String, text: String, makeup: CardMakeup, madeAt: Instant? = null)
 
     /** The custom tiles of the card by tile id, drawn on this device from the programs the card holds. */
     fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>>
@@ -55,7 +55,7 @@ interface CustomCards {
     object None : CustomCards {
         override val cards: StateFlow<List<CustomCard>> = MutableStateFlow(emptyList())
         override fun newCustomCard(): String = ""
-        override suspend fun askForCard(card: String, text: String, makeup: CardMakeup) = Unit
+        override suspend fun askForCard(card: String, text: String, makeup: CardMakeup, madeAt: Instant?) = Unit
         override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = flowOf(emptyMap())
         override suspend fun renameCard(card: String, name: String) = Unit
         override suspend fun removeCard(card: String) = Unit

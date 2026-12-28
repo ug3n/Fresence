@@ -65,7 +65,7 @@ internal class Refusing(private val of: CustomTiles) : CustomTiles by of {
     var refusal: ClientError? = null
     val asked = mutableListOf<String>()
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) {
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
         refusal?.let { throw it }
         asked += text
     }
@@ -76,7 +76,7 @@ internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
     var refusal: ClientError? = null
     override val view = MutableStateFlow(CustomTilesView(listOf(first)))
 
-    override suspend fun askForTile(tile: String, text: String) {
+    override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) {
         refusal?.let { throw it }
     }
 
@@ -464,7 +464,7 @@ class AskStateTest : MainClockTest() {
         val refusing = Refusing(Pictured(agent.customTiles, store)).also { it.refusal = ClientError.Offline }
         var answer = CompletableDeferred<Unit>()
         val tiles = object : CustomTiles by refusing {
-            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) {
+            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
                 answer.await()
                 refusing.ask(request, text, over, keepAs, makeup)
             }

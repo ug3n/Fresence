@@ -129,13 +129,13 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
 
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun askForTile(tile: String, text: String) {
+    override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) {
         gate?.await()
         wishRefusal?.let { throw it }
         asked += text
     }
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = askForTile(request, text)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) = askForTile(request, text)
 
     override suspend fun stopAsking(tile: String) {
         stops++

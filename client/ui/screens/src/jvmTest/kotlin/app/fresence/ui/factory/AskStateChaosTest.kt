@@ -58,9 +58,9 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
         it.copy(versions = it.versions + next, wish = wish ?: it.wish, setup = TileSetup(), open = false)
     }
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = take(request, text)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) = take(request, text)
 
-    override suspend fun askForTile(tile: String, text: String) = take(tile, text)
+    override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = take(tile, text)
 
     private suspend fun take(id: String, text: String) {
         refusing.refusal = CompletableDeferred<ClientError?>().also { answers[id] = it }.await()
