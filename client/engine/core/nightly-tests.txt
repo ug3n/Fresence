@@ -3,3 +3,5 @@
 RoomsRecoveryScenarioTest.aReplayOf200CommitsOnConnectEndsAtTheLastStateWithNothingSkipped
 # the nightly set runs it with 50 seeds (-PchaosSeeds), about 14 s each; a direct run takes 5
 RoomsModelChaosTest
+# failed with no input moved at 1fd688612892 and passed again: master set red at 1fd688612, the rerun at 1fd688612 passed with no input moved
+JoinSecondLinkScenarioTest
