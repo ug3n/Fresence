@@ -445,6 +445,42 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
+    fun theAskLineStaysWholeAndInPlaceInEveryFrameWhileTheSheetGrowsForIt() {
+        val agent = SampleAgent(DemoClock())
+        inNarrowWindow(agent) {
+            fun line() = onNode(askLine).fetchSemanticsNode()
+            fun listTop() = onNode(hasScrollToIndexAction()).fetchSemanticsNode().positionInRoot.y
+            fun handleTop() = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+            fun gap() = listTop() - (line().positionInRoot.y + line().size.height)
+            fun assertHeldWhile(change: String, grow: () -> Unit) {
+                val rest = gap()
+                val before = handleTop()
+                mainClock.autoAdvance = false
+                grow()
+                val frames = List(SWAP_FRAMES) {
+                    mainClock.advanceTimeByFrame()
+                    Triple(line().size.height - line().boundsInRoot.height, gap() - rest, handleTop())
+                }
+                mainClock.autoAdvance = true
+                settle()
+                assertTrue(frames.any { it.third != before }, "$change did not raise the sheet")
+                val broken = frames.withIndex().filter { it.value.first != 0f || it.value.second != 0f }
+                    .map { "frame ${it.index}: cut ${it.value.first}, moved against the list ${it.value.second}" }
+                assertEquals(emptyList(), broken, change)
+            }
+            val rooms = agent.model.value.rooms.map { it.id.bytes.hex() }
+            onNodeWithText(agent.model.value.rooms.first().name.value).performClick()
+            settle()
+            val own = Card(layout = Layout(detail = listOf(Clock1.at(col = 0, row = 0))))
+            assertHeldWhile("the row above the line") {
+                runBlocking { agent.editAccount(null) { it.copy(room_cards = it.room_cards + rooms.associateWith { own }) } }
+            }
+            write(WISH)
+            assertHeldWhile("a second row of words") { onNode(askField).performTextInput(" $WISH".repeat(4)) }
+        }
+    }
+
+    @Test
     fun theAskLineKeepsItsPlaceAndHeightWhileTheAgentWorksAndStopGivesTheWordsBack() {
         val agent = SampleAgent(DemoClock(), agentScope = CoroutineScope(StandardTestDispatcher()))
         inNarrowWindow(agent) {
