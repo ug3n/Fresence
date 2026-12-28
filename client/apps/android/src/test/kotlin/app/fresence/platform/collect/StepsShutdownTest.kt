@@ -4,7 +4,6 @@ import android.Manifest
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
-import android.os.SystemClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -28,7 +27,6 @@ class StepsShutdownTest {
         val event = SensorEventBuilder.newBuilder()
             .setSensor(counter)
             .setValues(floatArrayOf(steps.toFloat()))
-            .setTimestamp(SystemClock.elapsedRealtimeNanos())
             .build()
         shadowOf(sensors).sendSensorEventToListeners(event)
         shadowOf(Looper.getMainLooper()).idle()

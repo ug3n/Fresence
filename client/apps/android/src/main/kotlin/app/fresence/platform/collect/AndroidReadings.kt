@@ -54,8 +54,7 @@ internal class AndroidReadings(
     suspend fun collect(request: CollectRequest): Readings {
         val wanted = request.wanted
         val hidden = hideRulesOf(request.hide)
-        if ("steps" !in wanted) sources.stopSteps()
-        if ("sleep" !in wanted) sources.stopSleep()
+        stopUnread(wanted)
         val now = clock.now()
         val onScreen = if ("app" in wanted || "game" in wanted) guard.read("app") { sources.foreground().visible(hidden, request.config) } else null
         val elements = buildList {
@@ -76,5 +75,10 @@ internal class AndroidReadings(
             }
         }
         return Readings.of(*elements.toTypedArray())
+    }
+
+    private suspend fun stopUnread(wanted: Set<String>) {
+        if ("steps" !in wanted) sources.stopSteps()
+        if ("sleep" !in wanted) sources.stopSleep()
     }
 }
