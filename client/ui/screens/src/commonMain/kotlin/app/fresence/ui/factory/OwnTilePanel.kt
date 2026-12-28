@@ -53,6 +53,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
@@ -79,7 +80,8 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
     val look = TileLook(tile.id, version = null, size = size, state = null, setup = setup)
     val looks = remember(tile.id) { MutableStateFlow(look) }
     SideEffect { looks.value = look }
-    val preview by remember(looks) { tiles.tilePreview(looks) }.collectAsStateWithLifecycle<TilePreview?>(null)
+    val preview by remember(looks) { tiles.tilePreview(looks).onEach { own.card.shownPreviews[tile.id] = it } }
+        .collectAsStateWithLifecycle<TilePreview?>(own.card.shownPreviews[tile.id])
     val tones by remember(looks) { tiles.toneScenes(looks) }.collectAsStateWithLifecycle(emptyMap())
     DisposableEffect(widget.id) { onDispose { own.card.flush() } }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {

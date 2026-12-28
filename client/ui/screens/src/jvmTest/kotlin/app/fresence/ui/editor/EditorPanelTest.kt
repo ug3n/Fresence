@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -59,11 +61,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -82,7 +86,10 @@ import app.fresence.model.scene.TileAgentModel
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
@@ -98,6 +105,7 @@ import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
+import app.fresence.ui.factory.tileVersionTag
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.LayoutClass
@@ -116,6 +124,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -246,15 +255,15 @@ private object FilePlatform : BarePlatform() {
     }
 }
 
-private class SizedWindow(width: Int) : WindowInfo {
+private class SizedWindow(width: Int, private val height: Int) : WindowInfo {
     var width by mutableIntStateOf(width)
     override val isWindowFocused = true
-    override val containerSize get() = IntSize(width, PANE_HEIGHT)
+    override val containerSize get() = IntSize(width, height)
 }
 
 @OptIn(ExperimentalTestApi::class)
-private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int): SizedWindow {
-    val window = SizedWindow(width)
+private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int, height: Int = PANE_HEIGHT): SizedWindow {
+    val window = SizedWindow(width, height)
     val computer = object : BarePlatform() {
         override val hasHover = true
     }
@@ -273,6 +282,15 @@ private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int): SizedW
 private fun sampleWithNote(agent: SampleAgent): SampleAgent {
     val note = WireWidget(id = NOTE_ID, text = TextTile(text = NOTE)).at(col = 0, row = 0)
     runBlocking { agent.setLayout(row = emptyList(), detail = listOf(note, Clock1.at(col = 0, row = 1))) }
+    return agent
+}
+
+private fun sampleWithCup(agent: SampleAgent): SampleAgent {
+    runBlocking {
+        val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+        val cup = WireWidget(id = "cup", scene = SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
+        agent.setLayout(row = emptyList(), detail = listOf(cup))
+    }
     return agent
 }
 
@@ -298,8 +316,8 @@ private fun ComposeUiTest.write(words: String) {
 }
 
 @OptIn(ExperimentalTestApi::class)
-private fun inNarrowWindow(agent: Agent, test: ComposeUiTest.() -> Unit) = runDesktopOnMainClock(NARROW_WIDTH, PANE_HEIGHT) {
-    showEditorOfTheShell(agent, NARROW_WIDTH)
+private fun inNarrowWindow(agent: Agent, height: Int = PANE_HEIGHT, test: ComposeUiTest.() -> Unit) = runDesktopOnMainClock(NARROW_WIDTH, height) {
+    showEditorOfTheShell(agent, NARROW_WIDTH, height)
     settle()
     test()
 }
@@ -516,6 +534,48 @@ class EditorPanelTest : MainClockTest() {
                 onNode(noteText).assertExists()
                 onNodeWithTag(SHEET_HANDLE_TAG).run { if (narrow) assertExists() else assertDoesNotExist() }
             }
+        }
+    }
+
+    @Test
+    fun versionsOfAnOwnTileInANarrowWindowKeepTheirHeadAndGoBackToThePanelAsItWasScrolled() {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        inNarrowWindow(agent, height = LOW_PANE_HEIGHT) {
+            val list = onNode(hasScrollToIndexAction())
+            fun scrolled() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            fun top(node: SemanticsMatcher) = onNode(node).fetchSemanticsNode().positionInRoot.y
+            fun listTop() = list.fetchSemanticsNode().boundsInRoot.top
+            fun swipe() {
+                list.performTouchInput { swipeUp() }
+                settle()
+            }
+            val title = hasText("Versions")
+            val back = hasContentDescription("Close")
+            val version = hasTestTag(tileVersionTag(1))
+            tapTile("cup")
+            list.performScrollToNode(title)
+            settle()
+            val panel = scrolled()
+            val row = top(title) - listTop()
+            assertTrue(panel > 0f, "the panel of the tile does not scroll")
+
+            onNode(title).performClick()
+            settle()
+            swipe()
+            val head = top(title)
+            val way = top(back)
+            val first = top(version)
+            assertTrue(head < listTop(), "the title is not above the list")
+            swipe()
+            assertTrue(top(version) < first, "the versions do not scroll")
+            assertEquals(head, top(title), "the title moved with the list")
+            assertEquals(way, top(back), "the way back moved with the list")
+
+            onNode(back).performClick()
+            settle()
+            onNode(version).assertDoesNotExist()
+            assertEquals(panel, scrolled())
+            assertEquals(row, top(title) - listTop())
         }
     }
 

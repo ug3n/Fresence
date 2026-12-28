@@ -9,6 +9,7 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSize
 import app.fresence.uikit.attempt
 import fresence.content.v1.ElementRef
@@ -61,6 +62,8 @@ class CardTiles(
     private val tookTile: (tile: String) -> Unit,
     private val logWarn: LogError,
 ) {
+    val shownPreviews = mutableMapOf<String, TilePreview>()
+
     private var arrivals by mutableStateOf(emptyList<TileArrival>())
 
     val arrival: TileArrival? get() = open().let { card -> arrivals.firstOrNull { it.on == card } }
