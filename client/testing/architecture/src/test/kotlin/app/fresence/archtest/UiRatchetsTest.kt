@@ -693,7 +693,7 @@ class UiRatchetsTest {
                 SheetEditor.kt SheetEditor 165/7/2
                 EditorGrids.kt EditorGrid 67/0/3
                 EditorSheet.kt EditorSheet 63/1/14
-                EditorSheetContent.kt LazyListScope.editorSheetContent 108/0/13
+                EditorSheetContent.kt LazyListScope.editorSheetContent 105/0/13
                 Feedback.kt ColumnScope.FeedbackForm 245/3/5
                 FeedbackSent.kt Sent 77/1/5
                 FirstAccount.kt FirstAccount.make 37/0/0

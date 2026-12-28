@@ -72,6 +72,7 @@ import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
 import app.fresence.model.rowCount
 import app.fresence.protocol.CARD_URL_MAX_CHARS
+import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
 import app.fresence.ui.resources.Res
@@ -94,7 +95,6 @@ import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.time.shortSpanText
 import fresence.content.v1.Background
 import fresence.content.v1.BatteryTile
-import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
@@ -119,11 +119,7 @@ private val RoundedGlyphCorner = 5.dp
 
 class PanelContent(
     val shape: ValueShape? = null,
-    val batteryDevices: List<Device> = emptyList(),
-    val batteryUnavailable: Set<ByteString> = emptySet(),
-    val batteryGone: Set<ByteString> = emptySet(),
-    val batteryLastSeen: Map<ByteString, Instant> = emptyMap(),
-    val accessories: List<AccessoryOption> = emptyList(),
+    val battery: BatteryChoices = BatteryChoices(),
     val computerUnavailable: Set<String> = emptySet(),
     val command: Command? = null,
     val supportsCommands: Boolean = false,
@@ -222,7 +218,7 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
                 Box(Modifier.padding(top = PanelGap)) { ShapeAndDateTiles(widget, shapes.takeIf { showsShape }, onShape, dated?.first, dated?.second) }
             }
             if (widget.kind == WidgetKind.SEASON && (faces == null || content.room != null)) NothingToSet(widget.kind, Modifier.padding(top = PanelGap))
-            val batteryRow = widget.battery?.takeIf { content.batteryDevices.isNotEmpty() || content.accessories.isNotEmpty() }?.let { it to content }
+            val batteryRow = widget.battery?.takeIf { !content.battery.isEmpty }?.let { it to content }
             Disclosed(batteryRow, gap = PanelGap) { (battery, itsContent) ->
                 BatteryChoice(battery, itsContent, actions)
             }
@@ -318,15 +314,15 @@ private class BatteryOption(
 )
 
 @Composable
-private fun PanelContent.batteryOptions(battery: BatteryTile, actions: PanelActions): List<BatteryOption> = batteryDevices.map { device ->
+private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions): List<BatteryOption> = devices.map { device ->
     val id = device.device_id
     BatteryOption(
         name = device.name.ifBlank { deviceKindName(device.kind) },
         kind = device.kind,
         on = id in battery.devices,
-        gone = id in batteryGone,
-        unavailable = id in batteryUnavailable,
-        lastSeen = batteryLastSeen[id],
+        gone = id in gone,
+        unavailable = id in unavailable,
+        lastSeen = lastSeen[id],
         glyph = { DeviceKindGlyph(device.kind) },
         toggle = { actions.onBatteryToggle(id) },
     )
@@ -345,7 +341,7 @@ private fun PanelContent.batteryOptions(battery: BatteryTile, actions: PanelActi
 
 @Composable
 private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: PanelActions) {
-    val options = content.batteryOptions(battery, actions)
+    val options = content.battery.options(battery, actions)
     val shown = options.filter { it.on }.toSet()
     val live = shown.count { !it.gone }
     val full = battery.rowCount >= BATTERY_ROWS_MAX
@@ -372,7 +368,7 @@ private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: 
                     }
                 }
             },
-            isEnabled = ::enabled,
+            isEnabled = { enabled(it) },
         ) { it.toggle() }
         val reasons = listOfNotNull(
             Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && !it.unavailable } },

@@ -13,6 +13,8 @@ import app.fresence.model.ClientError
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
+import app.fresence.ui.editor.battery.BatteryChoices
+import app.fresence.ui.editor.battery.batteryChoices
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.factory.OwnTilePanel
 import app.fresence.ui.factory.RemakeCell
@@ -81,8 +83,6 @@ internal fun LazyListScope.editorSheetContent(
     } else if (shownIndex != null) {
         val shownWidgets = shown.widgets(shownKind)
         val widget = shownWidgets[shownIndex]
-        val own = if (widget.battery != null) env.own() else OwnReadings()
-        val gone = widget.battery?.let(own::batteryGone).orEmpty()
         val commandId = widget.source?.let(::commandOf)
         val source = commandId ?: widget.source
         val command = commandId?.let { id -> editing.commands.firstOrNull { it.id == id } }
@@ -93,14 +93,7 @@ internal fun LazyListScope.editorSheetContent(
             tile = shownKind to widget.id,
             content = PanelContent(
                 shape = shape,
-                batteryDevices = own.batteryDevices + gone,
-                batteryGone = gone.mapTo(mutableSetOf()) { it.device_id },
-                batteryLastSeen = own.batteryLastSeen(now()),
-                batteryUnavailable = own.batteryDevices.filter { shown.togglingBattery(shownKind, shownIndex, it.device_id) == null }
-                    .mapTo(mutableSetOf()) { it.device_id },
-                accessories = widget.battery?.let { battery ->
-                    own.accessoryOptions(battery, now()) { shown.togglingAccessory(shownKind, shownIndex, it) == null }
-                }.orEmpty(),
+                battery = widget.battery?.let { env.own().batteryChoices(it, shown, shownKind, shownIndex, now()) } ?: BatteryChoices(),
                 computerUnavailable = widget.computer?.let {
                     computerElements.filterTo(mutableSetOf()) { part -> shown.togglingComputerPart(shownKind, shownIndex, part) == null }
                 }.orEmpty(),

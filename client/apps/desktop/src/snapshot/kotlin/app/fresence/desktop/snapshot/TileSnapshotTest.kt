@@ -19,9 +19,10 @@ import app.fresence.model.ElementId
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
 import app.fresence.model.toWire
-import app.fresence.ui.editor.AccessoryOption
 import app.fresence.ui.editor.PanelActions
 import app.fresence.ui.editor.PanelContent
+import app.fresence.ui.editor.battery.AccessoryOption
+import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.widgetPanel
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.uikit.assertTextsLaidOut
@@ -287,7 +288,7 @@ class TileSnapshotTest {
         val id = DeviceId(phone.device_id)
         val views = resolveCard(card, setOf(id), mapOf(id to elements.associateBy { ElementId(it.id) }), rule.now).detail
         val options = names.indices.map { AccessoryOption(refs[it], names[it], "headphones", seen.takeIf { _ -> it == 1 }) }
-        val content = PanelContent(batteryDevices = listOf(phone), accessories = options)
+        val content = PanelContent(battery = BatteryChoices(listOf(phone), accessories = options))
         val scheme = fallbackColorScheme(dark = true)
         setContent {
             rule.Frame(scheme) {
@@ -312,7 +313,7 @@ class TileSnapshotTest {
             Device(device_id = "old".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_PHONE, name = "Galaxy S9"),
         )
         val widget = Widget(battery = BatteryTile(devices = devices.take(2).map { it.device_id }), place = Place(cols = 2, rows = 1))
-        val content = PanelContent(batteryDevices = devices)
+        val content = PanelContent(battery = BatteryChoices(devices))
         val scheme = fallbackColorScheme(dark = true)
         setContent {
             rule.Frame(scheme) {
@@ -334,7 +335,7 @@ class TileSnapshotTest {
             Device(device_id = "tablet".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_TABLET, name = "iPad"),
         )
         val widget = Widget(battery = BatteryTile(devices = devices.take(2).map { it.device_id }), place = Place(cols = 2, rows = 1))
-        val content = PanelContent(batteryDevices = devices)
+        val content = PanelContent(battery = BatteryChoices(devices))
         val scheme = fallbackColorScheme(dark = false)
         setContent {
             rule.Frame(scheme) {

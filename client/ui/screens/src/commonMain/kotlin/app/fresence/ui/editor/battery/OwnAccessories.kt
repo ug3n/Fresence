@@ -1,10 +1,11 @@
-package app.fresence.ui.editor
+package app.fresence.ui.editor.battery
 
 import app.fresence.model.AppModel
 import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.isAccessoryBattery
+import app.fresence.ui.editor.OwnReadings
 import fresence.content.v1.Accessory
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card

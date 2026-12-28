@@ -25,6 +25,9 @@ import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
 import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.Packs
+import app.fresence.ui.editor.battery.keepingAccessoriesOf
+import app.fresence.ui.editor.battery.ownAccessories
+import app.fresence.ui.editor.battery.withAccessories
 import app.fresence.ui.editor.sets.CardUse
 import app.fresence.ui.editor.sets.LineApproval
 import app.fresence.ui.editor.sets.SetToShow

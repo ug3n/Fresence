@@ -12,6 +12,11 @@ import app.fresence.card.tile.WidgetKind
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.toWire
+import app.fresence.ui.editor.battery.AccessoryOption
+import app.fresence.ui.editor.battery.BatteryChoices
+import app.fresence.ui.editor.battery.accessoryOptions
+import app.fresence.ui.editor.battery.keepingAccessoriesOf
+import app.fresence.ui.editor.battery.withAccessories
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
@@ -246,7 +251,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             widget.value,
-                            PanelContent(batteryDevices = devices),
+                            PanelContent(battery = BatteryChoices(devices)),
                             PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
                             tile = "tile",
                         )
@@ -268,7 +273,7 @@ class WidgetPanelBatteryTest {
         val devices = listOf("Pixel 8", "Laptop").map { Device(device_id = it.encodeUtf8(), name = it) }
         val battery = Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1))
         val text = Widget(text = TextTile(text = "Hello"), place = Place(cols = 2, rows = 1))
-        val shown = androidx.compose.runtime.mutableStateOf(battery to PanelContent(batteryDevices = devices))
+        val shown = androidx.compose.runtime.mutableStateOf(battery to PanelContent(battery = BatteryChoices(devices)))
         setContent {
             app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
                 androidx.compose.material3.MaterialTheme {
@@ -301,7 +306,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             widget.value,
-                            PanelContent(batteryDevices = devices, batteryGone = setOf(devices[1].device_id)),
+                            PanelContent(battery = BatteryChoices(devices, gone = setOf(devices[1].device_id))),
                             PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
                             tile = "tile",
                         )
@@ -331,8 +336,10 @@ class WidgetPanelBatteryTest {
                         widgetPanel(
                             widget.value,
                             PanelContent(
-                                batteryDevices = listOf(phone, Device(device_id = "Laptop".encodeUtf8(), name = "Laptop")),
-                                accessories = listOf(AccessoryOption(headphones, "Buds", "headphones")),
+                                battery = BatteryChoices(
+                                    listOf(phone, Device(device_id = "Laptop".encodeUtf8(), name = "Laptop")),
+                                    accessories = listOf(AccessoryOption(headphones, "Buds", "headphones")),
+                                ),
                             ),
                             PanelActions(
                                 onChange = { widget.value = it },
@@ -362,7 +369,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             Widget(battery = BatteryTile(accessories = listOf(headphones)), place = Place(cols = 2, rows = 1)),
-                            PanelContent(accessories = listOf(AccessoryOption(headphones, "Buds", "headphones"))),
+                            PanelContent(battery = BatteryChoices(accessories = listOf(AccessoryOption(headphones, "Buds", "headphones")))),
                             PanelActions(onChange = {}),
                             tile = "tile",
                         )
@@ -382,7 +389,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1)),
-                            PanelContent(batteryDevices = devices),
+                            PanelContent(battery = BatteryChoices(devices)),
                             PanelActions(onChange = {}),
                             tile = "tile",
                         )
@@ -416,7 +423,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             Widget(battery = BatteryTile(devices = ids.take(1)), place = Place(cols = 2, rows = 1)),
-                            PanelContent(batteryDevices = own.batteryDevices, batteryLastSeen = own.batteryLastSeen(now)),
+                            PanelContent(battery = BatteryChoices(own.batteryDevices, lastSeen = own.batteryLastSeen(now))),
                             PanelActions(onChange = {}),
                             tile = "tile",
                         )
@@ -437,7 +444,7 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             Widget(battery = BatteryTile(devices = listOf(tablet.device_id)), place = Place(cols = 2, rows = 1)),
-                            PanelContent(batteryDevices = listOf(tablet)),
+                            PanelContent(battery = BatteryChoices(listOf(tablet))),
                             PanelActions(onChange = {}),
                             tile = "tile",
                         )
