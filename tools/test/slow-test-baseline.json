@@ -3,7 +3,7 @@
   "client/apps/desktop": 7,
   "client/ui/card": 21,
   "client/ui/design": 6,
-  "client/ui/screens": 110
+  "client/ui/screens": 107
  },
  "seconds": {
   "AboutReportTest": 13.0,
@@ -66,6 +66,7 @@
   "FeedbackRestorationTest": 4.9,
   "FirstRunJourneyTest": 9.0,
   "FresenceSheetBackTest": 3.8,
+  "FriendPagingTest": 20.3,
   "GameSwapTest": 2.1,
   "GameTileRestFramesTest": 2.5,
   "GlobeTouchChaosTest": 14.9,
@@ -179,6 +180,7 @@
   "architecture:SourceRulesTest": 8.5,
   "architecture:StructureRulesTest": 1.0,
   "architecture:UiRatchetsTest": 6.1,
+  "card:CardMediaPanelTest": 13.5,
   "card:DateTileTest": 1.1,
   "card:FlightClipShapeTest": 1.4,
   "card:PictureTest": 5.1,
@@ -287,6 +289,7 @@
   "desktopApp:KickAndLeaveJourneyTest": 23.6,
   "desktopApp:LaunchRevealTest": 2.1,
   "desktopApp:MprisSourceTest": 2.1,
+  "desktopApp:NextFriendJourneyTest": 74.4,
   "desktopApp:OfflineEditJourneyTest": 16.8,
   "desktopApp:OfflinePhotoJourneyTest": 25.5,
   "desktopApp:OwnPhotosJourneyTest": 51.4,
