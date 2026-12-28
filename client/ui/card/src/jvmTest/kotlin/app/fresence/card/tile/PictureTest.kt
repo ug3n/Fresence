@@ -77,6 +77,8 @@ private const val HOLD_FRAMES = (Motion.ChangeHoldMs / 16).toInt()
 
 private fun Color.isAGifFrame() = alpha == 1f && (red > 0.5f || blue > 0.5f)
 
+private fun Color.isWhollyRed() = red > 0f && green == 0f && blue == 0f
+
 private class HoldAfterFirstLoad : Interceptor {
     private val loads = AtomicInteger()
 
@@ -461,6 +463,14 @@ class PictureTest {
             test.mainClock.advanceTimeBy(1_000)
         }
 
+        fun framesUntil(shows: (Color) -> Boolean): Color {
+            test.waitUntil(timeoutMillis = 10_000) {
+                test.mainClock.advanceTimeByFrame()
+                shows(look())
+            }
+            return look()
+        }
+
         fun load(path: String) {
             gates.getValue(path).complete(Unit)
             test.waitUntil(timeoutMillis = 10_000) { loader.memoryCache!!.keys.any { path in it.key } }
@@ -475,16 +485,13 @@ class PictureTest {
         val first = rig.coloured(Color.Red)
         val second = rig.hold(rig.coloured(Color.Blue))
         rig.background = first
-        rig.settle()
-        waitUntil(timeoutMillis = 10_000) { rig.loader.memoryCache!!.keys.any { first in it.key } }
-        rig.settle()
-        val old = rig.look()
+        val old = rig.framesUntil { it.isWhollyRed() }
         rig.background = second
         rig.frames(5)
         assertEquals(old, rig.look(), "the old picture must stay while the new one loads")
         rig.load(second)
-        rig.frames(HOLD_FRAMES + 8)
-        assertTrue(rig.look() != old, "the new picture starts fading in over the old one")
+        val mixed = rig.framesUntil { it != old }
+        assertTrue(mixed.red > 0f && mixed.blue > 0f, "the new picture starts fading in over the old one, first=$mixed")
         rig.settle()
         val new = rig.look()
         assertTrue(new != old && new.alpha == 1f, "old=$old new=$new")
@@ -500,10 +507,11 @@ class PictureTest {
         rig.frames(5)
         assertEquals(fill, rig.look(), "the fill must stay while the picture loads")
         rig.load(picture)
-        rig.frames(8)
-        assertTrue(rig.look() != fill, "the picture starts fading in over the fill")
+        val partway = rig.framesUntil { it != fill }
         rig.settle()
-        assertTrue(rig.look() != fill && rig.look().alpha == 1f, "fill=$fill now=${rig.look()}")
+        val whole = rig.look()
+        assertTrue(partway != whole, "the picture starts fading in over the fill, first=$partway")
+        assertTrue(whole != fill && whole.alpha == 1f, "fill=$fill now=$whole")
     }
 
     @Test
@@ -515,8 +523,8 @@ class PictureTest {
         rig.background = picture
         rig.frames()
         rig.load(picture)
+        rig.framesUntil { it != fill }
         rig.settle()
-        assertTrue(rig.look() != fill)
         rig.background = null
         rig.frames()
         assertEquals(fill, rig.look(), "the fill must replace the picture without a fade")
