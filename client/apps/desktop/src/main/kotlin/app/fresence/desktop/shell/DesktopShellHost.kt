@@ -9,6 +9,7 @@ import app.fresence.desktop.tileagent.FolderAccess
 import app.fresence.desktop.tileagent.FoundAgent
 import app.fresence.desktop.tileagent.LastWords
 import app.fresence.desktop.tileagent.RunFiles
+import app.fresence.desktop.tileagent.RunPlace
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellHost
@@ -75,7 +76,7 @@ internal class DesktopShellHost(
 
     private val mutex = Mutex()
     private val kept = Kept(directory)
-    private val runFiles = RunFiles(runDirectory)
+    private val runFiles = RunFiles(runDirectory, env.log)
     private val shells = ShellSearch(modulePath, configHome) { file, e -> env.log.warn("shell_unreadable", "file" to file.fileName, cause = e) }
     private val mutableLink = MutableStateFlow<ShellLink>(ShellLink.Looking)
     private var job: Job? = null
@@ -191,7 +192,8 @@ internal class DesktopShellHost(
         val chosen = program.models(config())
         val command = listOf(program.file.toString()) + launch.arguments(taken.access, chosen.model, chosen.effort)
         val prompt = runPrompt(taken.access.folder, modulePath, taken.found.ready, match)
-        val started = AgentProcess.start(command, emptyMap(), taken.access.folder, prompt, checkNotNull(words))
+        val environment = launch.environment(RunPlace(program.file, runFiles.settings, env.log))
+        val started = AgentProcess.start(command, environment, taken.access.folder, prompt, checkNotNull(words))
         process = started
         runFiles.keep(taken.access.folder.toString(), started.handle)
     }

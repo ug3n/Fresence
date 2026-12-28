@@ -81,7 +81,7 @@ internal class TileRuns(
     private enum class End { EXITED, NOT_ASKED, OUT_OF_TIME }
 
     private val mutex = Mutex()
-    private val files = RunFiles(directory)
+    private val files = RunFiles(directory, env.log)
     private val mutableState = MutableStateFlow<TileRun?>(null)
     private var job: Job? = null
 
@@ -221,7 +221,7 @@ internal class TileRuns(
         files.write(launch.files(url, given.secret, runToolNames))
         val taken = found.models(config())
         val command = listOf(found.file.toString()) + launch.arguments(url, taken.model, taken.effort)
-        val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
+        val environment = launch.environment(url, RunPlace(found.file, files.settings, env.log)) + (SECRET_ENV to given.secret)
         val started = AgentProcess.start(command, environment, files.work, launch.input(prompt), checkNotNull(words))
         process = started
         if (closed) started.kill()

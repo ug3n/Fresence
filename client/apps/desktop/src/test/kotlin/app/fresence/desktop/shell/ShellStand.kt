@@ -10,6 +10,7 @@ import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.AgentTurn
 import app.fresence.desktop.tileagent.FolderLaunch
 import app.fresence.desktop.tileagent.Lines
+import app.fresence.desktop.tileagent.codexHome
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +49,17 @@ internal open class ShellStand {
     val folder = configHome.resolve("known/shell")
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val scheduler = TestCoroutineScheduler()
-    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), Lines())
+    val log = Lines()
+    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     val config = MutableStateFlow(Config())
     val turn = AgentTurn()
-    private val folderLaunch = FolderLaunch(setOf(HostOs.current), { access, _, _ -> listOf("${access.folder}", "${access.readOnly}") })
+    private val codexAccount = dir.resolve("codex-account")
+    val signIn = codexAccount.resolve("auth.json")
+    private val folderLaunch = FolderLaunch(
+        setOf(HostOs.current),
+        { access, _, _ -> listOf("${access.folder}", "${access.readOnly}") },
+        environment = { codexHome(it, mapOf("CODEX_HOME" to "$codexAccount"), dir) },
+    )
     private val programs = listOf(
         AgentProgram("helper", HELPER_NAME, folderLaunch = folderLaunch),
         AgentProgram("talker", "Talker"),

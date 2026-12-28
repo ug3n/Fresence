@@ -51,6 +51,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.io.path.exists
+import kotlin.io.path.isSymbolicLink
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
@@ -72,9 +75,17 @@ private val AGY_FLAGS = listOf("--no-server", "--model", "--agent", "--disable-s
     listOf("--input-format", "--output-format", "--print-timeout")
 private const val PUT = """{"id":"cups","code":"tile({ name: 'Cups', sample: {}, render: () => ({ plate: '#000000', nodes: [] }) });"}"""
 
+/** Only over a link to the planted sign-in: with any other home the real one could be hit. */
+private fun renew(signIn: Path) =
+    """[ "${'$'}(readlink "${'$'}CODEX_HOME/auth.json")" = '$signIn' ] && printf renewed > "${'$'}CODEX_HOME/new" && mv "${'$'}CODEX_HOME/new" "${'$'}CODEX_HOME/auth.json""""
+
+private fun codexOf(account: Path, environment: Map<String, String> = emptyMap()) = codexProgram(environment + ("CODEX_HOME" to "$account"), account)
+
 class TileRunsTest {
     private val dir = tempDir("fresence-tile-runs")
     private val bin = dir.resolve("bin").createDirectories()
+    private val codexAccount = dir.resolve("codex-account").createDirectories()
+    private val signIn = codexAccount.resolve("auth.json")
     private val runDir = dir.resolve("run")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Lines()
@@ -100,6 +111,7 @@ class TileRunsTest {
             signedOut = "Not logged in",
         ),
         AgentProgram("talker", "Talker"),
+        codexOf(codexAccount),
         antigravity,
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
@@ -187,6 +199,142 @@ class TileRunsTest {
 
     private fun call(tool: String, arguments: String = "{}", token: String = secret): String =
         ask("tools/call", """{"name":"$tool","arguments":$arguments}""", token).body()
+
+    private fun codexThatReadsItsHome(then: String, first: String = ":") {
+        pipe("ready")
+        pipe("go")
+        val script = """
+            #!/bin/sh
+            if [ "${'$'}1" = debug ]; then exit 2; fi
+            { ls -A "${'$'}CODEX_HOME"; readlink "${'$'}CODEX_HOME/auth.json"; echo "${'$'}CODEX_HOME"; echo "${'$'}HOME"; } > '$dir/home'
+            cat > /dev/null
+            $first
+            echo ${'$'}${'$'} > '$dir/ready'
+            $then
+        """
+        program("codex", script.trimIndent() + "\n")
+    }
+
+    private fun assertTheSignInOutlivesACodexRun(exit: Int = 0, end: () -> Unit = ::go) {
+        signIn.writeText("planted")
+        codexThatReadsItsHome("read line < '$dir/go'; exit $exit")
+        runBlocking { bench.wish("cups", WISH) }
+        assertTrue(start(agent = "codex"))
+        up()
+        val own = "${runDir.resolve("settings")}"
+        assertEquals(listOf("auth.json", "$signIn", own, own), dir.resolve("home").readText().trim().lines())
+
+        end()
+        ended()
+
+        assertFalse(runDir.exists())
+        assertEquals("planted", signIn.readText())
+    }
+
+    @Test
+    fun aCodexRunThatEndsLeavesTheSignInOfTheAccount() = assertTheSignInOutlivesACodexRun()
+
+    @Test
+    fun aStoppedCodexRunLeavesTheSignInOfTheAccount() = assertTheSignInOutlivesACodexRun { runBlocking { runs.stop() } }
+
+    @Test
+    fun aFailedCodexRunLeavesTheSignInOfTheAccount() = assertTheSignInOutlivesACodexRun(exit = 1)
+
+    @Test
+    fun aCodexLookHasAHomeOfItsOwnAndLeavesTheSignIn() {
+        signIn.writeText("planted")
+        val script = """
+            #!/bin/sh
+            if [ "${'$'}1" = debug ]; then exit 2; fi
+            readlink "${'$'}CODEX_HOME/auth.json" > '$dir/link'
+            cat > /dev/null
+            echo 'Flaws: crooked'
+        """
+        program("codex", script.trimIndent() + "\n")
+        val shown = Shown(TileRequest("cups", WISH, null), card = false, byteArrayOf(1))
+
+        val bothers = runBlocking { FreshLook(log, Dispatchers.IO).at(shown, FoundAgent(codexOf(codexAccount), bin.resolve("codex"))) }
+
+        assertEquals("crooked", bothers)
+        assertEquals("$signIn", dir.resolve("link").readText().trim())
+        assertEquals("planted", signIn.readText())
+    }
+
+    private fun assertARenewedSignInStaysInItsHome(end: () -> Unit) {
+        signIn.writeText("planted")
+        codexThatReadsItsHome("read line < '$dir/go'", first = "[ -e '$dir/renewed' ] || { ${renew(signIn)}; : > '$dir/renewed'; }")
+        runBlocking { bench.wish("cups", WISH) }
+        assertTrue(start(agent = "codex"))
+        up()
+
+        end()
+        ended()
+
+        val kept = runDir.resolve("settings").resolve("auth.json")
+        assertFalse(kept.isSymbolicLink())
+        assertEquals("renewed", kept.readText())
+        assertEquals("planted", signIn.readText())
+        assertTrue("codex_home_kept [] null" in log.all, "${log.all}")
+
+        runBlocking { TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, search).recover() }
+        assertEquals("renewed", kept.readText())
+
+        assertTrue(start(agent = "codex"))
+        up()
+        val next = runDir.resolve("settings-2")
+        assertEquals(listOf("auth.json", "$signIn", "$next", "$next"), dir.resolve("home").readText().trim().lines())
+        go()
+        ended()
+
+        assertFalse(next.exists())
+        assertEquals("renewed", kept.readText())
+        assertEquals("planted", signIn.readText())
+    }
+
+    @Test
+    fun aFileTheAgentNamesLikeASignInIsClearedWithItsRun() {
+        val files = RunFiles(runDir, log)
+        files.prepare()
+        files.work.resolve("auth.json").writeText("{}")
+
+        files.clear()
+
+        assertFalse(runDir.exists())
+    }
+
+    @Test
+    fun aSignInRenewedDuringACodexRunStaysInItsHome() = assertARenewedSignInStaysInItsHome(::go)
+
+    @Test
+    fun aSignInRenewedDuringAStoppedCodexRunStaysInItsHome() = assertARenewedSignInStaysInItsHome { runBlocking { runs.stop() } }
+
+    @Test
+    fun aSignInRenewedDuringACodexLookStaysInItsHome() {
+        signIn.writeText("planted")
+        val script = """
+            #!/bin/sh
+            if [ "${'$'}1" = debug ]; then exit 2; fi
+            ${renew(signIn)}
+            echo "${'$'}CODEX_HOME" > '$dir/own'
+            cat > /dev/null
+            echo 'Flaws: crooked'
+        """
+        program("codex", script.trimIndent() + "\n")
+        val shown = Shown(TileRequest("cups", WISH, null), card = false, byteArrayOf(1))
+
+        runBlocking { FreshLook(log, Dispatchers.IO).at(shown, FoundAgent(codexOf(codexAccount), bin.resolve("codex"))) }
+
+        val home = Path.of(dir.resolve("own").readText().trim())
+        assertTrue(home.parent.name.startsWith("fresence-look"), "$home")
+        try {
+            assertFalse(home.resolve("auth.json").isSymbolicLink())
+            assertEquals("renewed", home.resolve("auth.json").readText())
+            assertEquals("planted", signIn.readText())
+            assertTrue("codex_home_kept [] null" in log.all, "${log.all}")
+        } finally {
+            home.parent.toFile().deleteRecursively()
+        }
+    }
 
     @Test
     fun theAgentTheAppRunsIsNotTakenForTheUsersOwn() {
@@ -840,7 +988,7 @@ class TileRunsTest {
 
     @Test
     fun theFilesOfARunKilledBeforeItsNoteAreClearedAtTheNextStart() {
-        RunFiles(runDir).apply {
+        RunFiles(runDir, log).apply {
             prepare()
             write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
         }
@@ -853,7 +1001,7 @@ class TileRunsTest {
     @Test
     fun aRunCutShortByACrashIsCleanedUpAtTheNextStart() {
         val orphan = ProcessBuilder("sleep", "60").start()
-        RunFiles(runDir).apply {
+        RunFiles(runDir, log).apply {
             prepare()
             write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
             keep("cups", orphan.toHandle())
@@ -873,11 +1021,15 @@ class TileRunsTest {
 class AgentSearchTest {
     private val home: Path = tempDir("fresence-agent-home")
     private val path = home.resolve("path").createDirectories()
+    private val codexAccount = home.resolve("codex-account").createDirectories()
+    private val signIn = codexAccount.resolve("auth.json")
+    private val programs = agentPrograms.map { if (it.id == "codex") codexOf(codexAccount) else it }
+    private val log = Lines()
 
     @BeforeTest
     fun needsExecutableFiles() = assumeTrue(HostOs.current != HostOs.WINDOWS)
 
-    private fun search(os: HostOs = HostOs.LINUX) = AgentSearch(os = os, home = home, environment = mapOf("PATH" to "$path:relative:"))
+    private fun search(os: HostOs = HostOs.LINUX) = AgentSearch(programs, os, home, mapOf("PATH" to "$path:relative:"))
 
     private fun install(directory: Path, name: String, runs: Boolean = true) =
         directory.createDirectories().resolve(name).createFile().also { it.toFile().setExecutable(runs) }
@@ -923,7 +1075,7 @@ class AgentSearchTest {
             echo '{"slug":"old-sol","priority":9,"visibility":"list"},{"slug":"mid-sol","priority":3,"visibility":"list","extra":1}]}'
             """.trimIndent() + "\n",
         )
-        val program = agentPrograms.single { it.id == "codex" }
+        val program = programs.single { it.id == "codex" }
 
         val given = codexArguments(program, program.models(codex))
 
@@ -935,7 +1087,7 @@ class AgentSearchTest {
     fun codexWithNoReadableCatalogGetsOnlyTheEffort() {
         val codex = install(path, "codex")
         codex.writeText("#!/bin/sh\necho 'unknown command'\nexit 2\n")
-        val program = agentPrograms.single { it.id == "codex" }
+        val program = programs.single { it.id == "codex" }
 
         val given = codexArguments(program, program.models(codex))
 
@@ -945,7 +1097,7 @@ class AgentSearchTest {
 
     private fun everyCodexRun(): List<List<String>> {
         val codex = install(path, "codex")
-        val program = agentPrograms.single { it.id == "codex" }
+        val program = programs.single { it.id == "codex" }
         val folder = home.resolve("folder").createDirectories()
         return listOf(
             checkNotNull(program.launch).arguments("http://127.0.0.1:1/mcp", null, null),
@@ -960,10 +1112,124 @@ class AgentSearchTest {
     }
 
     @Test
-    fun opencodeLoadsNothingFromTheFoldersAboveItsRun() {
-        val launch = checkNotNull(agentPrograms.single { it.id == "opencode" }.launch)
+    fun noCodexRunCanStartAgentsOrBringSkillsOfItsOwn() {
+        everyCodexRun().forEach {
+            assertTrue("agents.enabled=false" in it, "$it")
+            assertTrue("skills.bundled.enabled=false" in it, "$it")
+            assertEquals("--disable", it[it.indexOf("skill_mcp_dependency_install") - 1], "$it")
+        }
+    }
 
-        val given = launch.environment("http://127.0.0.1:1/mcp", home)
+    @Test
+    fun onlyAShellRunReadsTheInstructionsOfItsFolder() {
+        val runs = everyCodexRun()
+
+        assertEquals(listOf(true, false, true), runs.map { "project_doc_max_bytes=0" in it })
+        runs.forEach { assertTrue("project_root_markers=[]" in it, "$it") }
+    }
+
+    @Test
+    fun onlyTheCommandsOfAShellRunAreGivenTheHomeOfTheUser() {
+        val runs = everyCodexRun()
+        val moved = codexOf(codexAccount, mapOf("HOME" to "$home/ann"))
+        val folder = home.resolve("folder")
+        val access = FolderAccess(path.resolve("codex"), folder, folder, emptyList())
+
+        assertEquals(listOf(false, true, false), runs.map { run -> run.any { it.startsWith("shell_environment_policy.") } })
+        assertTrue("shell_environment_policy.set.HOME=\"$codexAccount\"" in runs[1], "${runs[1]}")
+        val given = checkNotNull(moved.folderLaunch).arguments(access, null, null)
+        assertTrue("shell_environment_policy.set.HOME=\"$home/ann\"" in given, "$given")
+    }
+
+    private val codex get() = programs.single { it.id == "codex" }
+
+    private fun place(settings: Path, program: Path = path.resolve("codex")) = RunPlace(program, settings, log)
+
+    private fun everyCodexEnvironment(program: AgentProgram, run: RunPlace) = listOf(
+        checkNotNull(program.launch).environment("http://127.0.0.1:1/mcp", run),
+        checkNotNull(program.folderLaunch).environment(run),
+        checkNotNull(program.look).environment(run),
+    )
+
+    private fun notMade(reason: String) = "codex_home_not_made [(reason, $reason)] null"
+
+    @Test
+    fun aCodexRunWithNoSignInFileIsStartedAsItWas() {
+        assertEquals(List(3) { emptyMap() }, everyCodexEnvironment(codex, place(home.resolve("settings"))))
+    }
+
+    @Test
+    fun aCodexRunThatCannotLinkTheSignInIsStartedAsItWas() {
+        signIn.writeText("planted")
+        val taken = home.resolve("settings").apply { writeText("a file, not a folder") }
+
+        assertEquals(List(3) { emptyMap() }, everyCodexEnvironment(codex, place(taken)))
+        assertEquals("planted", signIn.readText())
+    }
+
+    @Test
+    fun aCodexRunWithAnApiKeyAndNoSignInFileHasAHomeWithoutALink() {
+        val program = codexOf(codexAccount, mapOf("CODEX_API_KEY" to "a key"))
+        val settings = home.resolve("settings")
+        val own = mapOf("CODEX_HOME" to "$settings", "HOME" to "$settings")
+
+        assertEquals(List(3) { own }, everyCodexEnvironment(program, place(settings)))
+        assertEquals(emptyList(), settings.listDirectoryEntries())
+        assertEquals(emptyList(), log.all.toList())
+    }
+
+    @Test
+    fun aBlankApiKeyCountsAsNone() {
+        val program = codexOf(codexAccount, mapOf("CODEX_API_KEY" to " "))
+        val settings = home.resolve("settings")
+
+        assertEquals(List(3) { emptyMap() }, everyCodexEnvironment(program, place(settings)))
+        assertFalse(settings.exists())
+        assertEquals(List(3) { notMade("no_sign_in_file") }, log.all.toList())
+    }
+
+    @Test
+    fun aHomeThatIsNotMadeIsLoggedWithWhyAndNoPath() {
+        val keyed = codexOf(codexAccount, mapOf("CODEX_API_KEY" to "a key"))
+        val taken = home.resolve("taken").apply { writeText("a file, not a folder") }
+        val full = home.resolve("full").createDirectories()
+        full.resolve("auth.json").writeText("already here")
+        fun given(program: AgentProgram, settings: Path) = checkNotNull(program.look).environment(place(settings))
+
+        assertEquals(emptyMap(), given(codex, home.resolve("settings")))
+        assertEquals(emptyMap(), given(keyed, taken))
+        signIn.writeText("planted")
+        assertEquals(emptyMap(), given(codex, full))
+
+        assertEquals(listOf(notMade("no_sign_in_file"), notMade("home_failed"), notMade("link_failed")), log.all.toList())
+    }
+
+    @Test
+    fun aCodexRunThroughAShimKeepsTheHomeOfTheUser() {
+        val program = codexOf(codexAccount, mapOf("CODEX_API_KEY" to "a key"))
+        val settings = home.resolve("settings")
+        val shims = listOf(".volta/bin/codex", ".local/share/mise/shims/codex", ".asdf/shims/codex").map(home::resolve)
+
+        shims.forEach { shim ->
+            assertTrue(isShim(shim), "$shim")
+            assertEquals(List(3) { mapOf("CODEX_HOME" to "$settings") }, everyCodexEnvironment(program, place(settings, shim)))
+        }
+        assertFalse(isShim(home.resolve(".local/bin/codex")))
+    }
+
+    @Test
+    fun theSignInIsTheOneOfTheCodexHomeTheUserSet() {
+        val set = home.resolve("set")
+
+        assertEquals(set.resolve("auth.json"), codexSignIn(mapOf("CODEX_HOME" to "$set"), home))
+        assertEquals(home.resolve(".codex/auth.json"), codexSignIn(emptyMap(), home))
+    }
+
+    @Test
+    fun opencodeLoadsNothingFromTheFoldersAboveItsRun() {
+        val launch = checkNotNull(programs.single { it.id == "opencode" }.launch)
+
+        val given = launch.environment("http://127.0.0.1:1/mcp", place(home))
 
         assertEquals("1", given["OPENCODE_DISABLE_PROJECT_CONFIG"])
         assertEquals("1", given["OPENCODE_DISABLE_CLAUDE_CODE"])
@@ -972,8 +1238,8 @@ class AgentSearchTest {
     @Test
     fun noLaunchCarriesTheSecretInItsArgumentsOrEnvironment() {
         val url = "http://127.0.0.1:1/mcp"
-        agentPrograms.mapNotNull { it.launch }.forEach { launch ->
-            val given = launch.arguments(url, null, null) + launch.environment(url, home).values
+        programs.mapNotNull { it.launch }.forEach { launch ->
+            val given = launch.arguments(url, null, null) + launch.environment(url, place(home)).values
             val files = launch.files(url, "the secret", listOf("tile_put")).values
             assertFalse(given.any { "the secret" in it })
             assertTrue(given.any { SECRET_ENV in it } || files.any { "the secret" in it })
@@ -984,11 +1250,11 @@ class AgentSearchTest {
     @Test
     fun theLaunchesOfTheOtherAgentsStayAsTheyWere() {
         val url = "http://127.0.0.1:1/mcp"
-        val launches = agentPrograms.associate { it.id to checkNotNull(it.launch) }
+        val launches = programs.associate { it.id to checkNotNull(it.launch) }
         val codex = """exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check --color never --model m
             |--disable shell_tool --disable view_image --disable hooks --disable plugins --disable apps --disable multi_agent
-            |--disable goals --disable image_generation -c model_reasoning_effort="low" -c approval_policy="never" -c web_search="disabled"
-            |-c skills.include_instructions=false -c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
+            |--disable goals --disable image_generation --disable skill_mcp_dependency_install -c model_reasoning_effort="low" -c approval_policy="never" -c web_search="disabled"
+            |-c skills.include_instructions=false -c skills.bundled.enabled=false -c agents.enabled=false -c project_root_markers=[] -c project_doc_max_bytes=0 -c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
             |-c mcp_servers.fresence.bearer_token_env_var="$SECRET_ENV" -c mcp_servers.fresence.default_tools_approval_mode="approve" -
         """.trimMargin().split(Regex("\\s+")).filter {
             it.isNotEmpty()
@@ -1008,12 +1274,12 @@ class AgentSearchTest {
         assertEquals(listOf("run", "--standalone", "--archived"), launches.getValue("opencode").arguments(url, "m", "low"))
         assertEquals(codex, launches.getValue("codex").arguments(url, "m", "low"))
         assertEquals(claude, launches.getValue("claude").arguments(url, "m", "low"))
-        assertEquals(opencode, launches.getValue("opencode").environment(url, home))
+        assertEquals(opencode, launches.getValue("opencode").environment(url, place(home)))
         listOf("opencode", "codex", "claude").map(launches::getValue).forEach { launch ->
             assertEquals(emptyMap(), launch.files(url, "s", listOf("tile_put")))
             assertEquals("a prompt\n", launch.input("a prompt\n"))
         }
-        listOf("codex", "claude").map(launches::getValue).forEach { assertEquals(emptyMap(), it.environment(url, home)) }
+        listOf("codex", "claude").map(launches::getValue).forEach { assertEquals(emptyMap(), it.environment(url, place(home))) }
     }
 
     @Test

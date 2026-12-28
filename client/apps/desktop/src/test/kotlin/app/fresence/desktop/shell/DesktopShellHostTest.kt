@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
+import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,6 +107,48 @@ internal class DesktopShellHostTest : ShellStand() {
         assertFalse(placed.exists())
         assertFalse(config.value.local_api)
         assertIs<ShellLink.Ready>(host.link.value)
+    }
+
+    @Test
+    fun aShellRunWithAHomeOfItsOwnLeavesTheSignIn() {
+        put(signIn, "planted")
+        helper("readlink \"\$CODEX_HOME/auth.json\" > '$dir/link'\n$wires")
+
+        assertTrue(connect())
+        ended()
+
+        assertEquals("$signIn\n", dir.resolve("link").readText())
+        assertEquals("planted", signIn.readText())
+        assertFalse(dir.resolve("run").exists())
+    }
+
+    @Test
+    fun aSignInRenewedDuringAShellRunStaysInItsHome() {
+        put(signIn, "planted")
+        val ownHome = "[ \"\$(readlink \"\$CODEX_HOME/auth.json\")\" = '$signIn' ]"
+        val renew = "$ownHome && printf renewed > \"\$CODEX_HOME/new\" && mv \"\$CODEX_HOME/new\" \"\$CODEX_HOME/auth.json\""
+        helper("[ -e '$dir/renewed' ] || { $renew; : > '$dir/renewed'; }\necho \"\$CODEX_HOME\" > '$dir/home'\n$wires")
+        val kept = dir.resolve("run/settings/auth.json")
+
+        assertTrue(connect())
+        ended()
+
+        assertFalse(kept.isSymbolicLink())
+        assertEquals("renewed", kept.readText())
+        assertEquals("planted", signIn.readText())
+        assertTrue("codex_home_kept [] null" in log.all, "${log.all}")
+
+        runBlocking { newHost().start() }
+        assertEquals("renewed", kept.readText())
+
+        assertEquals(ShellRemoval.Done, runBlocking { host.remove() })
+        assertTrue(connect())
+        ended()
+
+        assertEquals("${dir.resolve("run/settings-2")}\n", dir.resolve("home").readText())
+        assertFalse(dir.resolve("run/settings-2").exists())
+        assertEquals("renewed", kept.readText())
+        assertEquals("planted", signIn.readText())
     }
 
     @Test

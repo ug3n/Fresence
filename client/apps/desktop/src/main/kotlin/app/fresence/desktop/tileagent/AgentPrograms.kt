@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import app.fresence.client.runtime.Logger
 import app.fresence.desktop.os.HostOs
 import app.fresence.model.scene.TileAgentModels
 import fresence.local.v1.Config
@@ -22,13 +23,15 @@ private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","ur
 private const val CLAUDE_SERVERS = """{"mcpServers":{"fresence":{"type":"http","url":"%s",""" +
     """"headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}"""
 
+/** `program` is the file that is started and `settings` a directory of this run alone. */
+internal class RunPlace(val program: Path, val settings: Path, val log: Logger)
+
 /** How an agent runs once with our tools and nothing else; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
 internal class AgentLaunch(
     val provenOn: Set<HostOs>,
     /** A null model or effort is left to the program. */
     val arguments: (url: String, model: String?, effort: String?) -> List<String>,
-    /** `settings` is an empty directory of the run. */
-    val environment: (url: String, settings: Path) -> Map<String, String> = { _, _ -> emptyMap() },
+    val environment: (url: String, run: RunPlace) -> Map<String, String> = { _, _ -> emptyMap() },
     /** By their paths in the working directory of the run, for the user's eyes only; `tools` are the names the server gives a run. */
     val files: (url: String, secret: String, tools: List<String>) -> Map<String, String> = { _, _, _ -> emptyMap() },
     /** What goes on stdin for a prompt. */
@@ -47,6 +50,7 @@ internal class FolderLaunch(
     val provenOn: Set<HostOs>,
     /** A null model or effort is left to the program. */
     val arguments: (access: FolderAccess, model: String?, effort: String?) -> List<String>,
+    val environment: (run: RunPlace) -> Map<String, String> = { emptyMap() },
 )
 
 /** How an agent answers once about one picture, with no other file, tool or setting; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
@@ -55,6 +59,7 @@ internal class LookLaunch(
     /** What it calls itself over MCP. */
     val client: String,
     val arguments: (program: Path, picture: Path) -> List<String>,
+    val environment: (run: RunPlace) -> Map<String, String> = { emptyMap() },
 )
 
 /** An agent with no `launch` for a job is started by the user in a terminal. */
@@ -83,8 +88,18 @@ internal class FoundAgent(val program: AgentProgram, val file: Path) {
 
 private fun flags(name: String, values: List<String>) = values.flatMap { listOf(name, it) }
 
-private val codexExtras = listOf("view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
-private val codexSettings = listOf("approval_policy=\"never\"", "web_search=\"disabled\"", "skills.include_instructions=false")
+private val codexExtras =
+    listOf("view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation", "skill_mcp_dependency_install")
+private val codexSettings = listOf(
+    "approval_policy=\"never\"",
+    "web_search=\"disabled\"",
+    "skills.include_instructions=false",
+    "skills.bundled.enabled=false",
+    "agents.enabled=false",
+    "project_root_markers=[]",
+)
+
+private const val CODEX_NO_PROJECT_DOC = "project_doc_max_bytes=0"
 
 private fun codexRun(model: String?, effort: String?, off: List<String>, settings: List<String>, pictures: List<String> = emptyList()): List<String> =
     listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
@@ -103,6 +118,49 @@ private fun codexAccess(access: FolderAccess): String {
     return rules.joinToString(",", "{", "}") { (path, right) -> "${JsonPrimitive(path)}=\"$right\"" }
 }
 
+internal fun codexProgram(environment: Map<String, String> = System.getenv(), userHome: Path = Path.of(System.getProperty("user.home"))) = AgentProgram(
+    "codex",
+    "Codex",
+    AgentLaunch(
+        provenOn = setOf(HostOs.LINUX),
+        arguments = { url, model, effort ->
+            val settings = listOf(
+                CODEX_NO_PROJECT_DOC,
+                "default_permissions=\"tile\"",
+                "permissions.tile.filesystem={\":minimal\"=\"read\"}",
+                "mcp_servers.fresence.url=\"$url\"",
+                "mcp_servers.fresence.bearer_token_env_var=\"$SECRET_ENV\"",
+                "mcp_servers.fresence.default_tools_approval_mode=\"approve\"",
+            )
+            codexRun(model, effort, listOf("shell_tool") + codexExtras, settings)
+        },
+        environment = { _, run -> codexHome(run, environment, userHome) },
+    ),
+    FolderLaunch(
+        provenOn = setOf(HostOs.LINUX),
+        arguments = { access, model, effort ->
+            val settings = listOf(
+                "default_permissions=\"folder\"",
+                "permissions.folder.filesystem=${codexAccess(access)}",
+                "shell_environment_policy.set.HOME=${JsonPrimitive(environment["HOME"] ?: userHome.toString())}",
+            )
+            codexRun(model, effort, codexExtras, settings)
+        },
+        environment = { run -> codexHome(run, environment, userHome) },
+    ),
+    LookLaunch(
+        provenOn = setOf(HostOs.LINUX),
+        client = "codex-mcp-client",
+        arguments = { program, picture ->
+            val settings = listOf(CODEX_NO_PROJECT_DOC, "default_permissions=\"look\"", "permissions.look.filesystem={\":minimal\"=\"read\"}")
+            codexRun(codexModels(program).model, "low", listOf("shell_tool") + codexExtras, settings, listOf(picture.toString()))
+        },
+        environment = { run -> codexHome(run, environment, userHome) },
+    ),
+    signedOut = "Not logged in",
+    models = ::codexModels,
+)
+
 /** The file name of each program is its id. */
 internal val agentPrograms = listOf(
     AgentProgram(
@@ -111,49 +169,17 @@ internal val agentPrograms = listOf(
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
             arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
-            environment = { url, settings ->
+            environment = { url, run ->
                 mapOf(
                     "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url),
-                    "XDG_CONFIG_HOME" to settings.toString(),
+                    "XDG_CONFIG_HOME" to run.settings.toString(),
                     "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
                     "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
                 )
             },
         ),
     ),
-    AgentProgram(
-        "codex",
-        "Codex",
-        AgentLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            arguments = { url, model, effort ->
-                val settings = listOf(
-                    "default_permissions=\"tile\"",
-                    "permissions.tile.filesystem={\":minimal\"=\"read\"}",
-                    "mcp_servers.fresence.url=\"$url\"",
-                    "mcp_servers.fresence.bearer_token_env_var=\"$SECRET_ENV\"",
-                    "mcp_servers.fresence.default_tools_approval_mode=\"approve\"",
-                )
-                codexRun(model, effort, listOf("shell_tool") + codexExtras, settings)
-            },
-        ),
-        FolderLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            arguments = { access, model, effort ->
-                codexRun(model, effort, codexExtras, listOf("default_permissions=\"folder\"", "permissions.folder.filesystem=${codexAccess(access)}"))
-            },
-        ),
-        LookLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            client = "codex-mcp-client",
-            arguments = { program, picture ->
-                val settings = listOf("default_permissions=\"look\"", "permissions.look.filesystem={\":minimal\"=\"read\"}")
-                codexRun(codexModels(program).model, "low", listOf("shell_tool") + codexExtras, settings, listOf(picture.toString()))
-            },
-        ),
-        signedOut = "Not logged in",
-        models = ::codexModels,
-    ),
+    codexProgram(),
     AgentProgram(
         "claude",
         "Claude Code",

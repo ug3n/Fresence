@@ -146,7 +146,7 @@ internal val antigravity = AgentProgram(
     AgentLaunch(
         provenOn = setOf(HostOs.LINUX),
         arguments = { _, model, effort -> antigravityArguments(model, effort) },
-        environment = { _, settings -> antigravityEnvironment(settings) },
+        environment = { _, run -> antigravityEnvironment(run.settings) },
         files = { url, secret, tools ->
             mapOf(SERVERS_FILE to servers(url, secret, tools), AGENT_FILE to TILE_AGENT, ROOT_FILE to "ref: refs/heads/main\n")
         },

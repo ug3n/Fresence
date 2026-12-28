@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import app.fresence.client.runtime.Logger
 import app.fresence.desktop.JPACKAGE_LAUNCHER_ENV
 import app.fresence.desktop.killTree
 import java.io.File
@@ -9,10 +10,8 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
-import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
-import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.io.path.writeLines
@@ -138,7 +137,7 @@ internal class AgentTurn {
 }
 
 /** What an app that was killed leaves of its run: which process to stop and which wish to give back. */
-internal class RunFiles(private val directory: Path) {
+internal class RunFiles(private val directory: Path, private val log: Logger) {
     class Left(val tile: String, private val pid: Long, private val startedAt: Long) {
         fun kill() {
             val process = ProcessHandle.of(pid).orElse(null) ?: return
@@ -149,11 +148,15 @@ internal class RunFiles(private val directory: Path) {
 
     private val note = directory.resolve("process")
     val work: Path = directory.resolve("work")
-    val settings: Path = directory.resolve("settings")
+
+    /** A home that holds a sign-in stays behind, so a later run takes a path of its own. */
+    var settings: Path = directory.resolve(RUN_HOME)
+        private set
 
     fun prepare() {
         clear()
         work.createDirectories()
+        settings = generateSequence(1) { it + 1 }.map { directory.resolve(if (it == 1) RUN_HOME else "$RUN_HOME-$it") }.first { !it.exists() }
         settings.createDirectories()
     }
 
@@ -175,13 +178,11 @@ internal class RunFiles(private val directory: Path) {
         return Left(tile, pid.toLongOrNull() ?: return null, started.toLongOrNull() ?: return null)
     }
 
-    @OptIn(ExperimentalPathApi::class)
-    fun clear() = directory.deleteRecursively()
+    fun clear() = deleteRunFolder(directory, log)
 
     /** What the agent was given and wrote, without the note of the run. */
-    @OptIn(ExperimentalPathApi::class)
     fun clearAgent() {
-        work.deleteRecursively()
-        settings.deleteRecursively()
+        deleteUnlessSignIn(work, log)
+        deleteUnlessSignIn(settings, log)
     }
 }

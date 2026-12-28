@@ -9,9 +9,7 @@ import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
-import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createTempDirectory
-import kotlin.io.path.deleteRecursively
 import kotlin.io.path.writeBytes
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -105,14 +103,14 @@ internal class FreshLook(
 
     private class Answer(val text: String?)
 
-    @OptIn(ExperimentalPathApi::class)
     private suspend fun ask(shown: Shown, program: Path, launch: LookLaunch): String? {
         val directory = createTempDirectory("fresence-look")
         try {
             val picture = directory.resolve(PICTURE).apply { writeBytes(shown.picture) }
             val words = LastWords(withErrors = false)
             val command = listOf(program.toString()) + launch.arguments(program, picture)
-            val process = AgentProcess.start(command, emptyMap(), directory, shown.prompt(), words)
+            val environment = launch.environment(RunPlace(program, directory.resolve(RUN_HOME), log))
+            val process = AgentProcess.start(command, environment, directory, shown.prompt(), words)
             working += process
             try {
                 while (!closed && process.isAlive()) delay(CHECKED_EVERY)
@@ -122,7 +120,7 @@ internal class FreshLook(
             }
             return words.text().takeIf { process.exitCode() == 0 }
         } finally {
-            directory.deleteRecursively()
+            deleteRunFolder(directory, log)
         }
     }
 }
