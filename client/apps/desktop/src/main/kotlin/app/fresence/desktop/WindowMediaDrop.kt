@@ -72,7 +72,7 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
     // A paste with nothing usable on the clipboard stays quiet: Ctrl+V outside a text field is not a request to send.
     fun paste(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown || event.key != Key.V || !(event.isCtrlPressed || event.isMetaPressed)) return false
-        return deliver(IntakeWay.PASTE, ::clipboardContents)
+        return deliver(IntakeWay.PASTE, platform.clipboard)
     }
 
     fun drop(contents: Transferable) {
@@ -80,12 +80,13 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
     }
 
     private fun deliver(way: IntakeWay, read: () -> Transferable?): Boolean {
+        val take = platform.windowTaker()
         when (val read = intake.read(way, read)) {
-            is Intake.Found -> (listOf(read.media) + read.rest).forEach(platform::take)
-            is Intake.Linked -> scope.launch { platform.take(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
+            is Intake.Found -> (listOf(read.media) + read.rest).forEach(take)
+            is Intake.Linked -> scope.launch { take(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
             Intake.Missing -> {
                 if (way == IntakeWay.PASTE) return false
-                platform.take(TakenMedia.Rejected(way.missing))
+                take(TakenMedia.Rejected(way.missing))
             }
         }
         return true

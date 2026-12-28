@@ -260,6 +260,18 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aFourthPictureBroughtToTheWindowIsRefusedInTheField() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, DemoClock()))
+
+        listOf("a", "b", "c", "d").forEach { state.takeMedia("0a", TakenMedia.Photo(it), Chosen(null)) }
+        runCurrent()
+
+        assertEquals(PictureFault.TOO_MANY, state.complaint?.fault)
+        assertEquals(listOf("a", "b", "c"), state.held("0a"))
+    }
+
+    @Test
     fun aRequestSentWhileAPictureIsReadTakesItAlong() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val store = KeptPictures().also { it.reading = CompletableDeferred() }

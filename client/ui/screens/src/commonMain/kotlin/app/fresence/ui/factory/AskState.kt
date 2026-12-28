@@ -323,7 +323,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         }
     }
 
-    private fun takeMedia(card: String, media: TakenMedia, picker: MediaPicker) {
+    fun takeMedia(card: String, media: TakenMedia, picker: MediaPicker) {
         if (media !is TakenMedia.Photo) return complain(PictureFault.NOT_A_PICTURE)
         addPictures(card, listOf(suspend { picker.readPicture(media.path, REQUEST_PICTURE_MAX_BYTES) ?: throw PictureOversize() }))
     }

@@ -71,6 +71,7 @@ import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.starter
+import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_drawing_card
 import app.fresence.ui.resources.ask_drawing_tile
@@ -216,6 +217,8 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val pictures = state.pictures(ask.card)
     val textEnd = if (state.takesPictures) askPicturesRoom(pictures.size) else 22.dp
     DisposableEffect(Unit) { onDispose { writing.onFocus(false) } }
+    val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
+    if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val typed = remember { TypedText(text) }
     AnswerCall(state, ask.card, typed, field)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -255,6 +258,14 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         AskMenu(choosing.on, drawers, width, state.agents::pick) { choosing.on = false }
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
         AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+    }
+}
+
+@Composable
+private fun TakeWindowMedia(state: AskState, card: String, picker: MediaPicker) {
+    DisposableEffect(state, card, picker) {
+        val release = picker.claim { state.takeMedia(card, it, picker) }
+        onDispose { release() }
     }
 }
 

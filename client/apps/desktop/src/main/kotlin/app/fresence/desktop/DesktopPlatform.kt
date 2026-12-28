@@ -107,6 +107,7 @@ import org.jetbrains.skia.SamplingMode
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
+import java.awt.datatransfer.Transferable
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -160,6 +161,7 @@ class DesktopPlatform(
     override val coverLookup: DeviceToggle? = null,
     override val shellHost: ShellHost? = null,
     override val accessories: Accessories? = null,
+    internal val clipboard: () -> Transferable? = ::clipboardContents,
 ) : Platform {
     private val cursorShakeSetting = OffMarker(cursorShakeOff)
     override val appOnly = emptySet<AppOnly>()
@@ -230,6 +232,7 @@ class DesktopPlatform(
     override val clipRecorder: ClipRecorder? = null
     override val clipMaker: ClipMaker = FfmpegClipMaker
     private val taken = Channel<TakenMedia>(Channel.UNLIMITED)
+    private var claimant: ((TakenMedia) -> Unit)? = null
     override val mediaPicker: MediaPicker = object : MediaPicker {
         override val takesDrops = osCapabilities.takesDrops()
         override val taken: Flow<TakenMedia> = this@DesktopPlatform.taken.receiveAsFlow()
@@ -243,11 +246,18 @@ class DesktopPlatform(
         override suspend fun readPicture(path: String, atMost: Int): ByteArray? = withContext(Dispatchers.IO) {
             File(path).takeIf { it.length() <= atMost }?.readBytes()
         }
+
+        override fun claim(field: (TakenMedia) -> Unit): () -> Unit {
+            claimant = field
+            return { if (claimant === field) claimant = null }
+        }
     }
 
     internal fun take(media: TakenMedia) {
         taken.trySend(media)
     }
+
+    internal fun windowTaker(): (TakenMedia) -> Unit = claimant ?: ::take
 
     override val installedApps: InstalledApps = object : InstalledApps {
         override suspend fun list(): List<InstalledApp> {

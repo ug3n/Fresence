@@ -16,9 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
@@ -55,6 +59,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -178,6 +183,58 @@ class MediaIntakeTest {
             runOnIdle { state.posts.handled(state.posting!!) }
         }
         assertEquals(files, opened)
+    }
+
+    @Test
+    fun aDropGoesToTheOpenAskFieldAndToAPostOnceTheFieldIsGone() = runBlocking {
+        val platform = DesktopPlatform()
+        val window = WindowMediaIntake(platform, LogReports { Clock.System.now() }, this)
+        val first = File(dir, "first.jpg").apply { writeBytes(JPEG) }
+        val second = File(dir, "second.jpg").apply { writeBytes(JPEG) }
+        val field = mutableListOf<TakenMedia>()
+
+        val leaveOld = platform.mediaPicker.claim { error("replaced by the next field") }
+        val leave = platform.mediaPicker.claim { field += it }
+        leaveOld()
+        window.drop(files(first))
+        leave()
+        window.drop(files(second))
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Photo(first.absolutePath)), field)
+        assertEquals(TakenMedia.Photo(second.absolutePath), platform.mediaPicker.taken.first())
+    }
+
+    @Test
+    @OptIn(InternalComposeUiApi::class)
+    fun aPasteInTheWindowGoesToTheOpenAskField() = runBlocking {
+        val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
+        val platform = DesktopPlatform(clipboard = { files(photo) })
+        val field = mutableListOf<TakenMedia>()
+        platform.mediaPicker.claim { field += it }
+
+        val pasted = KeyEvent(Key.V, KeyEventType.KeyDown, isCtrlPressed = true)
+        assertTrue(WindowMediaIntake(platform, LogReports { Clock.System.now() }, this).paste(pasted))
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Photo(photo.absolutePath)), field)
+    }
+
+    @Test
+    fun theTrayFlyoutStillPostsWhileTheAskFieldIsOpen() = runDesktopComposeUiTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val platform = DesktopPlatform()
+        platform.mediaPicker.claim { error("the flyout is not the window") }
+        val agent = SampleAgent(DemoClock(Instant.parse("2026-10-12T12:00:00Z")))
+        val request = PostRequest.Share(TakenMedia.Photo("flyout.jpg"))
+        lateinit var state: AppState
+        setContent {
+            val actions = rememberCoroutineScope()
+            state = remember { AppState(agent, "test", actions) {} }
+            val runner = rememberRunner(actions)
+            LaunchedEffect(Unit) { state.collectPosts(flowOf(request), platform.mediaPicker, runner) }
+        }
+        waitForIdle()
+
+        assertEquals(request, state.posting)
     }
 
     @Test

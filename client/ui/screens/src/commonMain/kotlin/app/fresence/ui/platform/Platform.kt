@@ -217,6 +217,9 @@ interface MediaPicker {
 
     /** The file of a taken picture, read off the main thread; null when it holds more than `atMost` bytes and is left unread. */
     suspend fun readPicture(path: String, atMost: Int): ByteArray? = error("picture_files_not_read")
+
+    /** Until the returned call, media brought to the window goes to `field` instead of a post. */
+    fun claim(field: (TakenMedia) -> Unit): () -> Unit = {}
 }
 
 interface InstalledApps {
