@@ -12,9 +12,12 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.PictureRead
 import app.fresence.model.scene.PictureRefusal
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
+import app.fresence.model.scene.REQUEST_PICTURE_MAX_BYTES
 import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileWishView
+import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
@@ -142,6 +145,8 @@ private class Outgoing(val draft: Draft, val pictures: List<RequestPicture>) {
 enum class PictureFault { TOO_MANY, TOO_LARGE, NOT_A_PICTURE, NOT_KEPT }
 
 class PictureComplaint(val fault: PictureFault)
+
+private class PictureOversize : Exception()
 
 private fun PictureRefusal.fault() = when (this) {
     PictureRefusal.TOO_MANY -> PictureFault.TOO_MANY
@@ -299,16 +304,28 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             before?.join()
             var fault: PictureFault? = null
             for (file in files) {
-                val read = attempt { file()?.let { store.read(it, words.pictures(card).size) } }.getOrNull()
-                val refused = when (read) {
+                val loaded = attempt { file()?.let { store.read(it, words.pictures(card).size) } }
+                val refused = when (val read = loaded.getOrNull()) {
                     is PictureRead.Taken -> PictureFault.TOO_MANY.takeUnless { words.add(card, read.picture) }
                     is PictureRead.Refused -> read.why.fault()
-                    null -> PictureFault.NOT_A_PICTURE
+                    null -> if (loaded.exceptionOrNull() is PictureOversize) PictureFault.TOO_LARGE else PictureFault.NOT_A_PICTURE
                 }
                 fault = fault ?: refused
             }
             fault?.let(::complain)
         }
+    }
+
+    /** The picker stays open after the editor closes, and what it brings still belongs to the draft of `card`. */
+    fun choosePicture(card: String, picker: MediaPicker) {
+        work.launch {
+            attempt { picker.pick()?.let { takeMedia(card, it, picker) } }.onFailure { complain(PictureFault.NOT_A_PICTURE) }
+        }
+    }
+
+    private fun takeMedia(card: String, media: TakenMedia, picker: MediaPicker) {
+        if (media !is TakenMedia.Photo) return complain(PictureFault.NOT_A_PICTURE)
+        addPictures(card, listOf(suspend { picker.readPicture(media.path, REQUEST_PICTURE_MAX_BYTES) ?: throw PictureOversize() }))
     }
 
     fun removePicture(card: String, picture: RequestPicture) = words.remove(card, picture)

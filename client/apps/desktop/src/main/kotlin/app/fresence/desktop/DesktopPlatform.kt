@@ -239,6 +239,10 @@ class DesktopPlatform(
         override suspend fun pick(): TakenMedia? = withContext(Dispatchers.IO) {
             chooseFile("Choose a photo or video", PHOTO_EXTENSIONS + CLIP_SOURCE_EXTENSIONS)?.let(::pickedMedia)
         }
+
+        override suspend fun readPicture(path: String, atMost: Int): ByteArray? = withContext(Dispatchers.IO) {
+            File(path).takeIf { it.length() <= atMost }?.readBytes()
+        }
     }
 
     internal fun take(media: TakenMedia) {

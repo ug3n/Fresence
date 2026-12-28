@@ -242,7 +242,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         if (show > 0f &&
             state.takesPictures
         ) {
-            AskReferences(state, ask.card, writing.onPicturesFocus, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
+            AskReferences(ask, work, writing.onPicturesFocus, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
         }
         if (show > 0f && drawers.starter() != null) {
             AskChip(
@@ -259,8 +259,11 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
 }
 
 @Composable
-private fun AskReferences(state: AskState, card: String, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    AskPictures(state.pictures(card), onAdd = {}, onRemove = { state.removePicture(card, it) }, onFocus, modifier)
+private fun AskReferences(ask: EditorAsk, work: EditorWork, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val state = ask.state
+    val picker = work.env.platform.mediaPicker
+    val add: () -> Unit = { picker?.let { state.choosePicture(ask.card, it) } }
+    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, onFocus, modifier)
 }
 
 @Composable

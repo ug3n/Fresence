@@ -9,6 +9,7 @@ import app.fresence.desktop.scaledTo
 import app.fresence.model.scene.PictureRead
 import app.fresence.model.scene.PictureRefusal
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
+import app.fresence.model.scene.REQUEST_PICTURE_MAX_BYTES
 import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.RequestPictures
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,7 +36,7 @@ import kotlin.io.path.readBytes
 import kotlin.io.path.writeBytes
 import kotlin.math.max
 
-internal const val PICTURE_MAX_BYTES = 20 * 1024 * 1024
+internal const val PICTURE_MAX_BYTES = REQUEST_PICTURE_MAX_BYTES
 internal const val PICTURE_MAX_SIDE = 1600
 internal const val PICTURE_MIME = "image/webp"
 private const val QUALITY = 85

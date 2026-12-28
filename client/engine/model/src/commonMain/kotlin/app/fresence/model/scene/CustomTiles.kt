@@ -188,6 +188,9 @@ data class TileAgentModels(val models: List<TileAgentModel> = emptyList(), val m
 
 const val REQUEST_PICTURES_MAX = 3
 
+/** A larger file is refused unread. */
+const val REQUEST_PICTURE_MAX_BYTES = 20 * 1024 * 1024
+
 /** A picture that goes with a request: scaled down, re-encoded as WebP, without metadata. */
 class RequestPicture(val bytes: ByteArray)
 

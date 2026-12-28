@@ -21,9 +21,14 @@ import app.fresence.model.scene.TileWishView
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.flyout_drop_not_photo
 import fresence.content.v1.Layout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -114,6 +119,16 @@ private class Pictured(of: CustomTiles, store: RequestPictures) : CustomTiles by
     override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(of.tileAgentHost) {
         override val pictures = store
     }
+}
+
+private class Chosen(private val media: TakenMedia?) : MediaPicker {
+    override val takesDrops = false
+    override val taken = emptyFlow<TakenMedia>()
+    override val recovered = emptyFlow<TakenMedia>()
+
+    override suspend fun pick() = media
+
+    override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray().takeIf { path != "huge" }
 }
 
 private fun files(vararg names: String): List<suspend () -> ByteArray?> = names.map { name -> suspend { name.encodeToByteArray() } }
@@ -224,6 +239,24 @@ class AskStateTest : MainClockTest() {
         runCurrent()
         assertEquals(listOf("cat", "sea", "sun"), state.held())
         assertEquals(PictureFault.TOO_MANY, state.complaint?.fault)
+    }
+
+    @Test
+    fun aChosenPhotoJoinsTheDraftAndAnythingElseSaysWhy() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, DemoClock()))
+        fun choose(media: TakenMedia?): PictureFault? {
+            state.choosePicture("0a", Chosen(media))
+            runCurrent()
+            return state.complaint?.also(state::heard)?.fault
+        }
+
+        assertEquals(null, choose(TakenMedia.Photo("cat")))
+        assertEquals(null, choose(null))
+        assertEquals(PictureFault.NOT_A_PICTURE, choose(TakenMedia.Video("film")))
+        assertEquals(PictureFault.NOT_A_PICTURE, choose(TakenMedia.Rejected(Res.string.flyout_drop_not_photo)))
+        assertEquals(PictureFault.TOO_LARGE, choose(TakenMedia.Photo("huge")))
+        assertEquals(listOf("cat"), state.held("0a"))
     }
 
     @Test
