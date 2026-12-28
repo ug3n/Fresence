@@ -83,6 +83,7 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentModel
 import app.fresence.model.scene.TileAgentModels
@@ -962,6 +963,29 @@ class EditorPanelTest : MainClockTest() {
         onNodeWithContentDescription(second).performMouseInput { scroll(-1f) }
         mainClock.advanceTimeBy(SETTLE_MS)
         onNodeWithContentDescription(first).assertIsOn()
+    }
+
+    @Test
+    fun theGalleryOfAnAccountWithNoOwnTilesOpensOnTilesAndNotOnAnEmptyPage() = runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val view = MutableStateFlow(CustomTilesView())
+        val none = object : CustomTiles by Pictured(agent.customTiles, KeptPictures()) {
+            override val view = view
+        }
+        val mine = object : Agent by agent {
+            override val customTiles = none
+        }
+        val ask = closing(AskState(mine, none, agent.customCards, app.fresence.demo.DemoClock()))
+        showCardEditor(mine, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+        val yours = runBlocking { getString(GallerySection.YOURS.label) }
+        onNodeWithContentDescription(yours).assertDoesNotExist()
+        val first = onNodeWithContentDescription(runBlocking { getString(GallerySection.ACTIVITY.label) })
+        first.assertIsOn().performClick()
+
+        view.value = agent.customTiles.view.value
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithContentDescription(yours).assertExists()
+        first.assertIsOn()
     }
 
     @Test

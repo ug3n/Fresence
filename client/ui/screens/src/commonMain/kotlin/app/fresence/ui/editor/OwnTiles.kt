@@ -149,6 +149,8 @@ class YourTiles(
     internal val onPlace: (MadeTile, TileDrop) -> Unit,
     internal val onAdd: (MadeTile) -> Unit,
 ) {
+    internal val isEmpty: Boolean get() = own is EditorTiles.InField && made.isEmpty() && asked.isEmpty()
+
     internal fun lead(): List<@Composable (DpSize, Modifier) -> Unit> {
         val make: List<@Composable (DpSize, Modifier) -> Unit> = when (own) {
             is EditorTiles.InField -> emptyList()
@@ -189,7 +191,7 @@ internal fun rememberShownGallery(
     }
     val made = yours?.made.orEmpty()
     val samples = remember(plain, made) { GallerySamples(plain.note, plain.elements.withTiles(made, openedAt)) }
-    return ShownGallery(gallery, samples, lift, cardCell, yours, queue)
+    return ShownGallery(gallery, samples, lift, cardCell, yours?.takeUnless { it.isEmpty }, queue)
 }
 
 /** What was asked of a tile of the card gets on the card once it is drawn. */
