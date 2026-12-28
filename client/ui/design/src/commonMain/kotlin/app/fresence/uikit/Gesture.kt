@@ -179,8 +179,8 @@ class GestureHandlers(
 
 /**
  * The one place that tells a tap from a hold from a drag and sees a second finger and a cancel. A finger that stays within the touch slop and lifts is a
- * tap at any length of hold unless [holds] is set, then it is a hold after the long press timeout and no tap; a second finger or a cancel before the
- * slop is crossed ends the touch with no tap; a system cancel mid-drag ends it as [GestureEffect.Cancelled], so the site always settles. [settling]
+ * tap at any length of hold unless [holds] is set, then it is a hold after the long press timeout and no tap. Before a drag a second finger, a cancel or a
+ * change another node consumed ends the touch with no tap; a system cancel mid-drag ends it as [GestureEffect.Cancelled], so the site always settles. [settling]
  * says whether the move after a release still runs, so a press during it is [GestureTouch.caught]. [liftOnHold] is asked at each press: when it says yes the
  * long press timeout starts the drag at once ([GestureHandlers.onDragStart]) and a travel past the slop before it ends the touch as
  * [GestureEffect.Cancelled] with no drag ([GestureTouch.dragging] stays false). [claims] reads the touch before its children and, once it drags, consumes every
@@ -280,6 +280,7 @@ private class Touching(
             change == null -> send(GestureEvent.Cancel)
             ended() -> Unit
             !change.pressed -> send(if (cancelled) GestureEvent.Cancel else GestureEvent.Up)
+            !touch.dragging && change.isConsumed -> send(GestureEvent.Cancel)
             else -> move(change)
         }
     }
@@ -288,7 +289,7 @@ private class Touching(
         touch.follow(change)
         val slop = if (mouseSlop && change.type == PointerType.Mouse) viewConfiguration.touchSlop * MouseSlopRatio else viewConfiguration.touchSlop
         val past = if (axis == GestureAxis.Horizontal) abs(touch.fingerTravel.x) > slop else touch.fingerTravel.getDistance() > slop
-        if (!touch.dragging && past) send(if (change.isConsumed) GestureEvent.Cancel else GestureEvent.Slop)
+        if (!touch.dragging && past) send(GestureEvent.Slop)
         if (state.phase == GesturePhase.Dragging) {
             change.consume()
             handlers().onDrag(touch)

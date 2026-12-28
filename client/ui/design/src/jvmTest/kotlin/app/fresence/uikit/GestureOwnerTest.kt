@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -100,6 +102,28 @@ class GestureOwnerTest {
         onNodeWithTag(TAG).performTouchInput { up() }
         mainClock.advanceTimeBy(100)
         assertEquals(listOf(GestureEffect.Held), ends)
+    }
+
+    @Test
+    fun aStillPressAnotherNodeConsumesNeverBecomesAHold() = runSkikoComposeUiTest {
+        var taken = false
+        mainClock.autoAdvance = false
+        setContent {
+            val ancestor = Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (taken) it.consume() }
+                }
+            }
+            val handlers = GestureHandlers(onEnd = { effect, _ -> ends += effect })
+            Box(ancestor) { Box(Modifier.size(200.dp).testTag(TAG).gestureOwner(Unit, handlers, holds = true, state = state)) }
+        }
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag(TAG).performTouchInput { down(center) }
+        taken = true
+        onNodeWithTag(TAG).performTouchInput { moveBy(Offset(1f, 0f)) }
+        mainClock.advanceTimeBy(2000)
+        assertEquals(listOf(GestureEffect.Cancelled), ends)
+        assertEquals(GesturePhase.Idle, state.phase)
     }
 
     @Test

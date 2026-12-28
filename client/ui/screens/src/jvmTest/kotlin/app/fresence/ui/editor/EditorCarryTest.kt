@@ -57,6 +57,7 @@ private const val CATALOG_MOVE_PX = 0.5f
 private const val RESTARTING_FONT_SCALE = 1.001f
 private const val STRETCH_MOVES = 16
 private const val STRETCH_MOVE_SHARE = 0.08f
+private const val JUST_BEFORE_MS = 300L
 
 @OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class, InternalComposeUiApi::class)
 class EditorCarryTest : MainClockTest() {
@@ -319,6 +320,90 @@ class EditorCarryTest : MainClockTest() {
             val saved = agent.layout().withoutIds()
             assertEquals(listOf(neighbor) to listOf(Clock1.at(col = 2, row = 1, cols = 1, rows = 1)), saved.row to saved.detail)
             assertEquals(second, tiles().minBy { it.y }, "the neighbor kept its swap preview: ${tiles()}")
+        }
+    }
+
+    @Test
+    fun aFingerLandedDuringACarryLiftsNothingAfterIt() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 2, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val grids = grids()
+            val carrying = 0
+            val resting = 1
+            onRoot().performTouchInput { down(carrying, grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(carrying, grids.row.cellCenter(col = 1, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput {
+                down(resting, grids.row.cellCenter(col = 2, row = 0, cols = 1, rows = 1))
+                up(carrying)
+            }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(resting, grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up(resting) }
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(Clock1.at(col = 1, row = 0, cols = 1, rows = 1), neighbor) to emptyList(), saved.row to saved.detail)
+        }
+    }
+
+    @Test
+    fun aFingerLandedJustBeforeACarryLiftsNothingAfterIt() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 2, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val grids = grids()
+            val carrying = 0
+            val resting = 1
+            onRoot().performTouchInput { down(carrying, grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(JUST_BEFORE_MS)
+            onRoot().performTouchInput { down(resting, grids.row.cellCenter(col = 2, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(JUST_BEFORE_MS)
+            onRoot().performTouchInput { up(carrying) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(resting, grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up(resting) }
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(Clock1, neighbor) to emptyList(), saved.row to saved.detail)
+        }
+    }
+
+    @Test
+    fun aFingerLandedDuringACarryThatBackEndsLiftsNothing() {
+        val back = TestBack()
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 2, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent, back = back)
+            val grids = grids()
+            val carrying = 0
+            val resting = 1
+            onRoot().performTouchInput { down(carrying, grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { down(resting, grids.row.cellCenter(col = 2, row = 0, cols = 1, rows = 1)) }
+            back.back()
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(resting, grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput {
+                up(resting)
+                up(carrying)
+            }
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(Clock1, neighbor) to emptyList(), saved.row to saved.detail)
         }
     }
 

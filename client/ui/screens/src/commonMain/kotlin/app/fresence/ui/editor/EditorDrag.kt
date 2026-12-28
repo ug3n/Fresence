@@ -103,6 +103,8 @@ private class Held(val phase: EditorPhase, val grip: Grip)
 internal interface DragOwner {
     val heldId: String?
 
+    val follows: PointerId?
+
     fun dragOf(id: String): Drag?
 
     fun move(id: String, from: GridKind, by: PointerId, letGo: () -> Unit): Boolean
@@ -162,7 +164,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     val touches = mutableMapOf<PointerId, Offset>()
 
-    val follows: PointerId? get() = held?.grip?.by
+    override val follows: PointerId? get() = held?.grip?.by
 
     fun press(source: DragSource, at: Offset, by: PointerId, start: PhaseEvent) =
         take(by, PhaseEvent.Down(source, at, host.resting())).also { if (it) step(start) }

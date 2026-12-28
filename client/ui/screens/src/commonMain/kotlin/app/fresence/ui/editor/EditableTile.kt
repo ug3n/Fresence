@@ -218,7 +218,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
             .gestureOwner(
                 key = id,
                 requireUnconsumed = false,
-                enabled = { isMovable },
+                enabled = { isMovable && drag.follows == null },
                 liftOnHold = { !(isSelected || it == PointerType.Mouse) },
                 handlers = GestureHandlers(
                     onDragStart = { touch ->
@@ -284,9 +284,8 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
             val finish = {
                 tile.stopPushing(onStretch, onPushing)
                 val stretched = stretching.widgets
-                val pushedOut = stretched.any { !it.gridPlace.fitsIn(kind) }
                 tile.releaseStretch(edge)
-                if (pushedOut) {
+                if (stretched.any { !it.gridPlace.fitsIn(kind) }) {
                     tile.end()
                     haptics.play(Haptic.DROPPED)
                     removePushed(edge, stretched)
@@ -317,6 +316,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                     .gestureOwner(
                         key = id to edge,
                         requireUnconsumed = false,
+                        enabled = { drag.follows == null },
                         handlers = GestureHandlers(
                             onDragStart = { touch ->
                                 if (drag.resize(id, edge, touch.pointer, restore)) {
