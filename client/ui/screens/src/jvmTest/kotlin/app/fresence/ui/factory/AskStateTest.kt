@@ -64,10 +64,12 @@ private fun AskMiddle.told() = when (this) {
 internal class Refusing(private val of: CustomTiles) : CustomTiles by of {
     var refusal: ClientError? = null
     val asked = mutableListOf<String>()
+    val askedAt = mutableListOf<Instant?>()
 
     override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
         refusal?.let { throw it }
         asked += text
+        askedAt += madeAt
     }
 }
 
@@ -93,6 +95,7 @@ internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
 internal class KeptPictures : RequestPictures {
     val kept = mutableMapOf<String, List<String>>()
     val forgotten = mutableListOf<String>()
+    val keptAt = mutableListOf<Instant>()
     var keeps = true
     var reading: CompletableDeferred<Unit>? = null
 
@@ -103,7 +106,8 @@ internal class KeptPictures : RequestPictures {
         return refusal?.let { PictureRead.Refused(it) } ?: PictureRead.Taken(RequestPicture(bytes))
     }
 
-    override suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean {
+    override suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>): Boolean {
+        keptAt += at
         if (keeps) kept[request] = pictures.map { it.bytes.decodeToString() }
         return keeps
     }
@@ -113,6 +117,8 @@ internal class KeptPictures : RequestPictures {
     }
 
     override suspend fun of(request: String) = kept[request].orEmpty().map { RequestPicture(it.encodeToByteArray()) }
+
+    override suspend fun attached(request: String) = of(request)
 }
 
 internal class Pictured(of: CustomTiles, store: RequestPictures) : CustomTiles by of {
@@ -180,6 +186,25 @@ class AskStateTest : MainClockTest() {
         assertEquals(listOf(listOf("cat")), store.kept.values.toList())
         assertEquals(emptyList(), store.forgotten)
         assertEquals(emptyList(), state.held())
+    }
+
+    @Test
+    fun aRequestIsKeptAndPostedUnderATimeNoOtherRequestHas() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+
+        repeat(2) {
+            state.type("", "a clock")
+            state.addPictures("", files("cat"))
+            runCurrent()
+            state.send("", null, "Mine", CardMakeup.MIX)
+            runCurrent()
+        }
+
+        assertEquals<List<Instant?>>(store.keptAt, tiles.askedAt)
+        assertEquals(2, store.keptAt.distinct().size)
     }
 
     @Test
@@ -458,7 +483,7 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
-    fun oldWordsAndPicturesStayOutOfAFieldThatHoldsNewOnes() = runTestOnMain {
+    fun oldWordsAndPicturesComeBackOnlyWhereTheFieldHasNoneOfItsOwn() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val store = KeptPictures()
         val refusing = Refusing(Pictured(agent.customTiles, store)).also { it.refusal = ClientError.Offline }
@@ -487,7 +512,7 @@ class AskStateTest : MainClockTest() {
         assertEquals(emptyList(), state.held("0a"))
 
         sendAndMeanwhile("0b") { state.addPictures("0b", files("sea")) }
-        assertEquals("", state.draft("0b"))
+        assertEquals("a clock", state.draft("0b"))
         assertEquals(listOf("sea"), state.held("0b"))
 
         state.type("0c", "a sea")
@@ -496,6 +521,14 @@ class AskStateTest : MainClockTest() {
         runCurrent()
         assertEquals("a sea", state.draft("0c"))
         assertEquals(emptyList(), state.held("0c"))
+
+        state.addPictures("0d", files("sea"))
+        runCurrent()
+        store.kept["t"] = listOf("cat")
+        state.stop("0d", AskRequest("t", AskKind.TILE, TileWishView.Waiting("a clock", at(80))))
+        runCurrent()
+        assertEquals("a clock", state.draft("0d"))
+        assertEquals(listOf("sea"), state.held("0d"))
     }
 
     @Test

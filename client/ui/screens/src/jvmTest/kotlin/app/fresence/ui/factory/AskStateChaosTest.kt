@@ -142,7 +142,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private fun refuses() {
         val (from, flight) = sent.entries.randomOrNull(random) ?: return
         sent -= from
-        if (fields.getValue(from).isEmpty()) {
+        if (fields.getValue(from).isBlank()) {
             fields[from] = flight.text
             if (flight.from == null) begun -= from else begun[from] = flight.from
         }

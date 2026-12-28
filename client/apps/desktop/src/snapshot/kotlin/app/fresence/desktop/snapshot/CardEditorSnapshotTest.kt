@@ -78,6 +78,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private const val PHONE_WIDTH = 360
 private const val COMPUTER_INDEX = 1
@@ -621,11 +622,13 @@ private class Pictured(of: CustomTiles) : CustomTiles by of {
         override val pictures = object : RequestPictures {
             override suspend fun read(bytes: ByteArray, held: Int) = PictureRead.Taken(RequestPicture(bytes))
 
-            override suspend fun keep(request: String, pictures: List<RequestPicture>) = true
+            override suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>) = true
 
             override suspend fun forget(request: String) = Unit
 
             override suspend fun of(request: String) = emptyList<RequestPicture>()
+
+            override suspend fun attached(request: String) = emptyList<RequestPicture>()
         }
     }
 }

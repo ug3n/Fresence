@@ -241,7 +241,6 @@ internal class TileAgentTools(
         return when (val named = bench.open.name(id, kind, session, run?.taken)) {
             is KindNamed.Named -> {
                 run?.tile = named.wish.tile
-                pictures?.moved(id, named.wish.tile)
                 ToolResult(named(named.wish), pictures = references(named.wish.tile))
             }
 

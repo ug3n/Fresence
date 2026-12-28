@@ -202,15 +202,15 @@ private class AskWords(kept: Map<String, String>) {
 
     fun refused(card: String) {
         val outgoing = sent[card] ?: return
-        giveBack(card, outgoing.draft.takeIf { card !in typed }, outgoing.pictures, sent - card)
+        giveBack(card, outgoing.draft, outgoing.pictures, sent - card)
     }
 
     fun takenBack(card: String, text: String, widget: String?, pictures: List<RequestPicture>) =
-        giveBack(card, Draft(text.take(WISH_CHARS), widget).takeIf { get(card).isBlank() }, pictures, sent)
+        giveBack(card, Draft(text.take(WISH_CHARS), widget), pictures, sent)
 
-    private fun giveBack(card: String, words: Draft?, pictures: List<RequestPicture>, sent: Map<String, Outgoing>) {
-        val back = words.takeIf { card !in held }
-        if (back != null && pictures.isNotEmpty()) held = held + (card to pictures)
+    private fun giveBack(card: String, words: Draft, pictures: List<RequestPicture>, sent: Map<String, Outgoing>) {
+        val back = words.takeIf { get(card).isBlank() }
+        if (back != null && card !in held && pictures.isNotEmpty()) held = held + (card to pictures)
         keep(if (back == null) typed else typed + (card to back), sent)
     }
 
@@ -240,6 +240,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     private val reading = mutableMapOf<String, Job>()
     private val waitingToSend = mutableMapOf<String, Job>()
+    private var lastMadeAt = 0L
 
     private val asked = MutableStateFlow(emptyMap<String, Remade>())
 
@@ -396,8 +397,9 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         work.launch {
             val id = about?.id ?: tiles.newCustomTile()
             outgoing.link = if (from != null) Remade.Widget(card, id, from) else (about as? AskResult.Tile)?.correction(card)
-            val kept = keep(id, outgoing.pictures)
-            val sent = kept && attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
+            val at = nextMadeAt()
+            val kept = keep(id, at, outgoing.pictures)
+            val sent = kept && attempt { post(about, id, text.trim(), over, keepAs, makeup, at) }.isSuccess
             if (sent) {
                 val link = outgoing.link
                 asked.update { if (link == null) it - id else it + (id to link) }
@@ -418,15 +420,20 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (pictures.isNotEmpty()) attempt { host?.pictures?.forget(request) }
     }
 
-    private suspend fun keep(request: String, pictures: List<RequestPicture>) =
-        pictures.isEmpty() || attempt { host?.pictures?.keep(request, pictures) == true }.getOrDefault(false)
+    private fun nextMadeAt(): Instant {
+        lastMadeAt = maxOf(clock.now().toEpochMilliseconds(), lastMadeAt + 1)
+        return Instant.fromEpochMilliseconds(lastMadeAt)
+    }
+
+    private suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>) =
+        pictures.isEmpty() || attempt { host?.pictures?.keep(request, at, pictures) == true }.getOrDefault(false)
 
     private fun AskResult.Tile.correction(card: String) = Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
 
-    private suspend fun post(about: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = when (about) {
-        null -> tiles.ask(id, text, over, keepAs, makeup)
-        is AskResult.Card -> cards.askForCard(id, text, about.card.makeup ?: makeup)
-        is AskResult.Tile -> tiles.askForTile(id, text)
+    private suspend fun post(about: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, at: Instant) = when (about) {
+        null -> tiles.ask(id, text, over, keepAs, makeup, at)
+        is AskResult.Card -> cards.askForCard(id, text, about.card.makeup ?: makeup, at)
+        is AskResult.Tile -> tiles.askForTile(id, text, at)
     }
 
     /** The user used the result, kept their own or threw it away. */
@@ -451,7 +458,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         asked.update { it - request.id }
         work.launch {
             val returns = request.wish !is TileWishView.Improving
-            val pictures = if (returns) attempt { host?.pictures?.of(request.id) }.getOrNull().orEmpty() else emptyList()
+            val pictures = if (returns) attempt { host?.pictures?.attached(request.id) }.getOrNull().orEmpty() else emptyList()
             val stopped = attempt { tiles.stopAsking(request.id) }.isSuccess
             if (stopped) {
                 asked.update { it - request.id }

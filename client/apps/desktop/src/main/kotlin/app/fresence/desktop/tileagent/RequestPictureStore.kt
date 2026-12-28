@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.PhotoEncoding
+import app.fresence.client.tiles.Asking
 import app.fresence.client.tiles.RequestIds
 import app.fresence.desktop.SkiaPhotoEncoder
 import app.fresence.desktop.scaledTo
@@ -35,6 +36,7 @@ import kotlin.io.path.name
 import kotlin.io.path.readBytes
 import kotlin.io.path.writeBytes
 import kotlin.math.max
+import kotlin.time.Instant
 
 internal const val PICTURE_MAX_BYTES = REQUEST_PICTURE_MAX_BYTES
 internal const val PICTURE_MAX_SIDE = 1600
@@ -44,6 +46,8 @@ private const val WHOLE_READ_MAX_PIXELS = 50_000_000L
 private const val PICTURE_MAX_PIXELS = 250_000_000L
 
 private val REQUEST_ID = Regex("[A-Za-z0-9_-]+")
+private const val KEPT = "kept"
+private const val STAGED = ".new"
 
 private class PictureShape(val width: Int, val height: Int, val origin: EncodedOrigin) {
     val pixels get() = width.toLong() * height
@@ -87,6 +91,8 @@ internal class RequestPictureStore(
 ) : RequestPictures {
     private val mutex = Mutex()
     private var seen: Set<String> = emptySet()
+    private var asked: Map<String, Asking> = emptyMap()
+    private val stood = mutableSetOf<Pair<String, Instant>>()
     private var swept = false
 
     override suspend fun read(bytes: ByteArray, held: Int): PictureRead = withContext(io) {
@@ -107,59 +113,88 @@ internal class RequestPictureStore(
         return webp?.let { PictureRead.Taken(RequestPicture(it)) } ?: PictureRead.Refused(PictureRefusal.NOT_A_PICTURE)
     }
 
-    override suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean {
+    override suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>): Boolean {
         require(pictures.size <= REQUEST_PICTURES_MAX)
         if (pictures.isEmpty()) return true
         return locked(false) {
             val folder = folder(request) ?: return@locked false
-            delete(folder)
-            Files.createDirectories(folder)
-            pictures.forEachIndexed { index, picture -> folder.resolve("$index.webp").writeBytes(picture.bytes) }
+            val now = requests()?.also(::arrange)
+            val spared = listOfNotNull(folder.resolve(KEPT), requested(request, now))
+            if (folder.isDirectory()) folder.listDirectoryEntries().filterNot { it in spared }.forEach(::delete)
+            write(pictures, folder.resolve(named(at)))
             true
         }
     }
 
     override suspend fun forget(request: String) = locked(Unit) { folder(request)?.let(::delete) ?: Unit }
 
-    override suspend fun of(request: String): List<RequestPicture> {
-        settle()
-        return locked(emptyList()) {
-            val folder = folder(request)?.takeIf { it.isDirectory() } ?: return@locked emptyList()
-            folder.listDirectoryEntries("*.webp").sortedBy { it.name }.map { RequestPicture(it.readBytes()) }
-        }
+    override suspend fun of(request: String): List<RequestPicture> = settled { now ->
+        pictures(requested(request, now)).ifEmpty { pictures(folder(request)?.resolve(KEPT)) }
     }
 
-    suspend fun follow(all: Flow<RequestIds?>) = all.collect { settle(it) }
+    override suspend fun attached(request: String): List<RequestPicture> = settled { now -> pictures(requested(request, now)) }
 
-    /** A change took the request typed under `from` to the card `to`: what came with it replaces what the card had. */
-    suspend fun moved(from: String, to: String) = locked(Unit) { move(from, to) }
+    suspend fun follow(changes: Flow<*>) = changes.collect { settle() }
+
+    suspend fun settle() = locked(Unit) { requests()?.let(::arrange) ?: Unit }
+
+    private suspend fun settled(read: (RequestIds?) -> List<RequestPicture>) = locked(emptyList()) {
+        val now = requests()
+        now?.let(::arrange)
+        read(now)
+    }
 
     // Only what was seen and is gone is deleted: the account reads as empty until it is loaded.
-    suspend fun settle(now: RequestIds? = requests()) {
-        if (now == null) return
-        locked(Unit) {
-            now.moved.forEach { (from, to) -> move(from, to) }
-            val first = now.loaded && !swept && directory.isDirectory()
-            val gone = if (first) directory.listDirectoryEntries().map { it.name } - now.live else seen - now.live
-            gone.forEach { id -> folder(id)?.let(::delete) }
-            if (now.loaded) swept = true
-            seen = now.live
-        }
+    private fun arrange(now: RequestIds) {
+        delete(directory.resolve(STAGED))
+        now.moved.forEach { (from, to) -> now.asked[to]?.let { move(askedFolder(from, it.madeAt), askedFolder(to, it.madeAt)) } }
+        now.asked.forEach { (id, asking) -> if (asking.answered) move(askedFolder(id, asking.madeAt), folder(id)?.resolve(KEPT)) else takeAlong(id, asking) }
+        asked = now.asked
+        val first = now.loaded && !swept && directory.isDirectory()
+        val gone = if (first) directory.listDirectoryEntries().map { it.name } - now.live else seen - now.live
+        gone.forEach { id -> folder(id)?.let(::delete) }
+        if (now.loaded) swept = true
+        seen = now.live
     }
 
-    private fun move(from: String, to: String) {
-        val source = folder(from)?.takeIf { from != to && it.exists() } ?: return
-        val target = folder(to) ?: return
+    private fun takeAlong(id: String, asking: Asking) {
+        if (!stood.add(id to asking.madeAt)) return
+        val before = asked[id]?.takeUnless { it.answered } ?: return
+        val target = askedFolder(id, asking.madeAt)?.takeUnless { it.exists() } ?: return
+        val carried = pictures(askedFolder(id, before.madeAt)).ifEmpty { return }
+        write(carried, target)
+    }
+
+    private fun requested(request: String, now: RequestIds?): Path? = now?.asked?.get(request)?.let { askedFolder(request, it.madeAt) }
+
+    private fun askedFolder(request: String, at: Instant): Path? = folder(request)?.resolve(named(at))
+
+    private fun named(at: Instant) = at.toEpochMilliseconds().toString()
+
+    private fun pictures(folder: Path?): List<RequestPicture> = folder?.takeIf { it.isDirectory() }
+        ?.listDirectoryEntries("*.webp")?.sortedBy { it.name }?.map { RequestPicture(it.readBytes()) }.orEmpty()
+
+    private fun write(pictures: List<RequestPicture>, target: Path) {
+        val staged = directory.resolve(STAGED)
+        delete(staged)
+        Files.createDirectories(staged)
+        pictures.forEachIndexed { index, picture -> staged.resolve("$index.webp").writeBytes(picture.bytes) }
+        move(staged, target)
+    }
+
+    private fun move(source: Path?, target: Path?) {
+        if (source == null || target == null || source == target || !source.exists()) return
         delete(target)
+        Files.createDirectories(target.parent)
         Files.move(source, target, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun folder(request: String): Path? = request.takeIf { REQUEST_ID.matches(it) }?.let(directory::resolve)
 
-    private fun delete(folder: Path) {
-        if (!folder.exists()) return
-        folder.listDirectoryEntries().forEach(Files::delete)
-        Files.delete(folder)
+    private fun delete(path: Path) {
+        if (!path.exists()) return
+        if (path.isDirectory()) path.listDirectoryEntries().forEach(::delete)
+        Files.delete(path)
     }
 
     private suspend fun <T> locked(otherwise: T, block: () -> T): T = mutex.withLock {

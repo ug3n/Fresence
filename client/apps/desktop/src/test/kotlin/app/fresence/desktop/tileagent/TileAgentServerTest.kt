@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private const val CLOCK_ROW = """{"row":[{"kind":"clock","col":0,"row":0,"cols":1,"rows":1}],"detail":[]}"""
 
@@ -543,8 +545,9 @@ internal class TileAgentServerTest : ServedAgent() {
         val directory = tempDir("fresence-pictures")
         val store = RequestPictureStore(directory, Dispatchers.IO, log, bench::requestIdsNow)
         val served = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs, pictures = store)
-        bench.wish("cups", "count my cups")
-        store.keep("cups", listOf(RequestPicture(byteArrayOf(1))))
+        val at = mint()
+        store.keep("cups", at, listOf(RequestPicture(byteArrayOf(1))))
+        bench.wish("cups", "count my cups", at)
         assertEquals(1, store.of("cups").size)
 
         bench.stop("cups")
@@ -553,15 +556,98 @@ internal class TileAgentServerTest : ServedAgent() {
         served.close()
     }
 
-    private fun keep(request: String, vararg bytes: Byte) = runBlocking { pictures.keep(request, bytes.map { RequestPicture(byteArrayOf(it)) }) }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun mint(): Instant {
+        time.advanceTimeBy(1)
+        val at = TestClock(time).now()
+        time.advanceTimeBy(1)
+        return at
+    }
+
+    private fun keep(request: String, at: Instant, vararg bytes: Byte) = runBlocking {
+        pictures.keep(request, at, bytes.map { RequestPicture(byteArrayOf(it)) })
+    }
+
+    private fun ask(tile: String, text: String, vararg bytes: Byte) {
+        val at = mint()
+        keep(tile, at, *bytes)
+        runBlocking { bench.wish(tile, text, at) }
+    }
+
+    private fun seen(request: String) = runBlocking { pictures.of(request).map { it.bytes.single().toInt() } }
+
+    private fun answeredWith(vararg bytes: Byte) {
+        connect()
+        ask("cups", "count my cups", *bytes)
+        call("tile_wishes").answer()
+        put(DRAWS)
+    }
+
+    @Test
+    fun aRefusedCorrectionLeavesTheKeptPictures() {
+        answeredWith(1)
+
+        keep("cups", mint(), 2)
+        runBlocking { bench.wish("cups", "make it blue") }
+
+        assertEquals(listOf(1), seen("cups"))
+    }
+
+    @Test
+    fun aCorrectionTakenBackLeavesTheKeptPictures() {
+        answeredWith(1)
+        ask("cups", "make it red", 2)
+        assertEquals(listOf(2), seen("cups"))
+
+        runBlocking { bench.stop("cups") }
+
+        assertEquals(listOf(1), seen("cups"))
+    }
+
+    @Test
+    fun aRestartBetweenKeepingAndAskingShowsTheKeptPictures() = runBlocking<Unit> {
+        val directory = tempDir("fresence-pictures")
+        fun store() = RequestPictureStore(directory, Dispatchers.IO, log, bench::requestIdsNow)
+        connect()
+        val at = mint()
+        store().keep("cups", at, listOf(RequestPicture(byteArrayOf(1))))
+        bench.wish("cups", "count my cups", at)
+        call("tile_wishes").answer()
+        put(DRAWS)
+        assertEquals(1, store().of("cups").size)
+
+        store().keep("cups", mint(), listOf(RequestPicture(byteArrayOf(2))))
+
+        assertEquals(listOf<Byte>(1), store().of("cups").single().bytes.toList())
+    }
+
+    @Test
+    fun takingBackARequestWithoutPicturesReturnsNone() {
+        answeredWith(1)
+
+        runBlocking { bench.wish("cups", "make it blue") }
+
+        assertTrue(runBlocking { pictures.attached("cups") }.isEmpty())
+        assertEquals(listOf(1), seen("cups"))
+    }
+
+    @Test
+    fun askingAgainBeforeTheAnswerKeepsThePictures() {
+        connect()
+        ask("cups", "count my cups", 1)
+        assertEquals(listOf(1), seen("cups"))
+
+        runBlocking { bench.wish("cups", "count my cups") }
+
+        assertEquals(listOf(1), seen("cups"))
+    }
 
     private fun Answer.shown() = references.map { it.second.single().toInt() }
 
     @Test
     fun theReferencePicturesOfARequestReachTheAnswerAndACorrectionStillHasThem() {
         connect()
-        runBlocking { bench.wish("cups", "count my cups") }
-        keep("cups", 1, 2)
+        ask("cups", "count my cups", 1, 2)
 
         val asked = call("tile_wishes").answer()
         val made = put(DRAWS)
@@ -591,8 +677,9 @@ internal class TileAgentServerTest : ServedAgent() {
         connect()
         val tools = TileAgentTools(bench, log, offscreenPainter, { null }, pictures)
         val over = cardLayout(Json.parseToJsonElement(CLOCK_ROW).jsonObject, "c1", CardMakeup.MIX).layout
-        bench.open.ask("r1", "tea", over, "My card", CardMakeup.MIX)
-        keep("r1", 3)
+        val at = mint()
+        keep("r1", at, 3)
+        bench.open.ask("r1", "tea", over, "My card", CardMakeup.MIX, at)
         val run = RunPass(bench.take("r1", "first")!!, "secret", scope)
         suspend fun read(tool: String, arguments: String) = tools.call(tool, Json.parseToJsonElement(arguments).jsonObject, "first", run)!!
 
@@ -613,8 +700,7 @@ internal class TileAgentServerTest : ServedAgent() {
         val tools = TileAgentTools(bench, log, offscreenPainter, { null }, pictures)
         bench.wish("cups", "count my cups")
         put(DRAWS)
-        bench.wish("cups", "make it red")
-        keep("cups", 4)
+        ask("cups", "make it red", 4)
         val run = RunPass(bench.take("cups", "first")!!, "secret", scope)
 
         val asked = tools.call("tile_list", Json.parseToJsonElement("{}").jsonObject, "first", run)!!

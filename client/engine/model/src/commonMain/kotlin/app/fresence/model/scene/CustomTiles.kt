@@ -207,12 +207,16 @@ interface RequestPictures {
     /** Nothing is stored yet; `held` is how many pictures the request already has in hand. */
     suspend fun read(bytes: ByteArray, held: Int): PictureRead
 
-    /** Call before the request is asked. In place of what `request` had; with none it stays as it was. False when not stored. */
-    suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean
+    /** Call before the request made at `at` is asked. The tile or card takes them once it is answered. False when not stored. */
+    suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>): Boolean
 
     suspend fun forget(request: String)
 
+    /** For the agent: what came with the request that stands, else what the tile or card has. */
     suspend fun of(request: String): List<RequestPicture>
+
+    /** Only what came with the request that stands. */
+    suspend fun attached(request: String): List<RequestPicture>
 }
 
 /** The endpoint on this computer through which the user's own agent connects, and the one agent the app runs itself. */
