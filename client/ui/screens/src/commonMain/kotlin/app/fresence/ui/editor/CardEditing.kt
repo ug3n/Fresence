@@ -291,14 +291,6 @@ internal class CardEditing(
         offer(addition, variant, if (size.rows > 1) GridKind.DETAIL else kind)
     }
 
-    /** The widgets of a tile draw from where its version on the card does. */
-    fun rebind(ref: ElementRef) {
-        val after = GridKind.entries.fold(shown) { layout, grid ->
-            layout.withWidgets(grid, layout.widgets(grid).map { if (it.scene?.ref?.element == ref.element) it.drawnBy(ref) else it })
-        }
-        if (after != shown) edit(after)
-    }
-
     /** Closes what is open on the card, for a widget that has left it. */
     fun deselect() = selection.select(null)
 

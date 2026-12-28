@@ -1,6 +1,7 @@
 package app.fresence.demo.tiles
 
 import app.fresence.model.RoomId
+import app.fresence.model.TileRebinding
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
@@ -78,6 +79,8 @@ internal class EngineTiles(
         keepDrawing(look)
         return ref
     }
+
+    override fun rebinding(tile: String): TileRebinding? = of(tile).rebinding(tile)
 
     override suspend fun tuneTile(look: TileLook) {
         of(look.tile).tuneTile(look)

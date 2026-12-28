@@ -197,7 +197,7 @@ class EditorState(
     tile: String? = null,
     accessories: Accessories? = null,
 ) : UiViewModel() {
-    val saves: EditorSaves = shared ?: own(EditorSaves(agent))
+    val saves: EditorSaves = (shared ?: own(EditorSaves(agent))).also { it.rebinding = agent.customTiles::rebinding }
     val avatar = own(AvatarEditState(agent))
     val media = files ?: MediaFiles(agent, work)
     internal val lookups = EditorLookups(FlightLookup(agent::flightCallsign, agent::knownAirport), agent)

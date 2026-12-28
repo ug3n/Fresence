@@ -62,10 +62,6 @@ class CardTiles(
     var removal by mutableStateOf<TileRemoval?>(null)
         private set
 
-    /** Where the tile of a version just put on the card draws; the card's widgets follow it. */
-    var rebound by mutableStateOf<ElementRef?>(null)
-        private set
-
     var review by mutableStateOf<LineReview?>(null)
         private set
 
@@ -102,11 +98,7 @@ class CardTiles(
 
     fun putVersion(look: TileLook) {
         flush()
-        scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null).onSuccess { rebound = it } } }
-    }
-
-    fun followed(ref: ElementRef) {
-        if (rebound === ref) rebound = null
+        scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null) } }
     }
 
     fun reviewLine(tile: String, line: String) {

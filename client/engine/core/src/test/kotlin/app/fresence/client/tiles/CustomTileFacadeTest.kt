@@ -13,13 +13,21 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.tileVersions
+import fresence.content.v1.Card
 import fresence.content.v1.CardMakeup
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.Load
 import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
+import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -492,6 +500,97 @@ class CustomTileFacadeTest {
 
         assertEquals(ByteString.EMPTY, held.tiles.placeTile(look("gpu"), "nvidia-smi").device)
         assertEquals(emptyMap(), held.config.value.tile_shells)
+    }
+
+    private val phone = "here".encodeUtf8()
+    private val computer = "computer".encodeUtf8()
+    private val otherComputer = "other".encodeUtf8()
+
+    private fun Factory.holds(tile: String, vararg bound: ByteString) {
+        val cards = bound.map { Layout(detail = listOf(Widget(scene = SceneTile(ref = ElementRef(element = "tile_$tile", device = it))))) }
+        account.update { held ->
+            held!!.copy(
+                devices = listOf(
+                    Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+                    Device(device_id = computer, kind = DeviceKind.DEVICE_KIND_DESKTOP),
+                    Device(device_id = otherComputer, kind = DeviceKind.DEVICE_KIND_LAPTOP),
+                ),
+                tile_agent = TileAgentLink(device = computer),
+                main_card = Card(layout = cards[0]),
+                room_cards = mapOf("room" to Card(layout = cards[1])),
+                saved_cards = mapOf("saved" to SavedCard(layout = cards[0], tiles = mapOf(tile to held.tiles.getValue(tile)))),
+            )
+        }
+    }
+
+    private fun Factory.bound(): List<ByteString> {
+        val held = account.value!!
+        return listOf(held.main_card!!.layout!!, held.room_cards.getValue("room").layout!!, held.saved_cards.getValue("saved").layout!!)
+            .map { it.detail.single().scene!!.ref!!.device }
+    }
+
+    private suspend fun Factory.replaces(tile: String, first: String, next: String, vararg cards: ByteString) {
+        pasted(tile, first)
+        tiles.placeTile(look(tile), null)
+        holds(tile, *cards)
+        tiles.placeTile(look(tile, version = pasted(tile, next)), null)
+    }
+
+    @Test
+    fun widgetsOfAPhoneMoveToTheComputerWhenTheTileStartsToNeedAShell() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.replaces("cpu", LOAD, LINE, phone, otherComputer)
+
+        assertEquals(listOf(computer, otherComputer, computer), held.bound())
+    }
+
+    @Test
+    fun widgetsFollowATileThatStopsAndStartsToReadItsDevice() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.replaces("cpu", LOAD, "```js\n$PLAIN\n```\n```js\nsource({});\n```", computer, phone)
+        assertEquals(listOf(ByteString.EMPTY, ByteString.EMPTY, ByteString.EMPTY), held.bound())
+
+        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LOAD)), null)
+        assertEquals(listOf(phone, phone, phone), held.bound())
+    }
+
+    @Test
+    fun aSetHoldingAnotherVersionKeepsItsDevice() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.pasted("cpu", LOAD)
+        held.tiles.placeTile(look("cpu"), null)
+        held.holds("cpu", phone, phone)
+        held.account.update {
+            val saved = it!!.saved_cards.getValue("saved").copy(tiles = mapOf("cpu" to TileProgram(code = "another")))
+            it.copy(saved_cards = mapOf("saved" to saved))
+        }
+
+        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LINE)), null)
+
+        assertEquals(listOf(computer, computer, phone), held.bound())
+    }
+
+    @Test
+    fun placingTheSameVersionLeavesTheDevicesOfOtherCards() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.pasted("cpu", LOAD)
+        held.tiles.placeTile(look("cpu"), null)
+        held.holds("cpu", computer, computer)
+
+        held.tiles.placeTile(look("cpu"), null)
+
+        assertEquals(listOf(computer, computer, computer), held.bound())
+    }
+
+    @Test
+    fun aVersionThatReadsTheSameOrFailsToLoadMovesNothing() = runTest {
+        val held = Factory(this, hasShell = false)
+        held.replaces("cpu", LOAD, LOAD.replace("12)", "14)"), computer, otherComputer)
+        assertEquals(listOf(computer, otherComputer, computer), held.bound())
+
+        held.account.update { it!!.copy(tiles = it.tiles + ("cpu" to TileProgram(code = "tile({"))) }
+        held.tiles.placeTile(look("cpu"), null)
+        assertEquals(listOf(computer, otherComputer, computer), held.bound())
     }
 
     @Test

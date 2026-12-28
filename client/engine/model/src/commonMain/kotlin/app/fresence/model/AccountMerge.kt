@@ -9,6 +9,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.PrivateContent
 import fresence.content.v1.Widget
+import okio.ByteString
 import fresence.content.v1.AccountContent as ContentBlob
 
 // Three-way merge per top-level field of the "content" blob. A field only one side changed takes that side's value;
@@ -85,8 +86,18 @@ private fun mergeLayout(base: Layout?, mine: Layout?, newest: Layout?): Layout? 
 private fun mergedTile(base: Tile?, mine: Tile?, theirs: Tile?): Tile? {
     if (mine == null || theirs == null) return null
     val (detail, place) = pick(base?.slot, mine.slot, theirs.slot)
-    return Tile(detail, pick(base?.look, mine.look, theirs.look)).at(detail, place)
+    return Tile(detail, mergedLook(base?.look, mine.look, theirs.look)).at(detail, place)
 }
+
+private fun mergedLook(base: Widget?, mine: Widget, theirs: Widget): Widget {
+    val refs = listOfNotNull(base, mine, theirs).mapNotNull { it.scene?.ref }
+    if (refs.size < 3 || refs.distinctBy { it.element }.size > 1) return pick(base, mine, theirs)
+    val (before, edited, latest) = refs
+    val device = pick(before.device, edited.device, latest.device)
+    return pick(base?.onDevice(device), mine.onDevice(device), theirs.onDevice(device))
+}
+
+private fun Widget.onDevice(device: ByteString): Widget = copy(scene = scene?.let { it.copy(ref = it.ref?.copy(device = device)) })
 
 private fun arranged(tiles: List<Tile>, newest: Map<String, Tile>): List<Tile> {
     val (held, changed) = tiles.partition { it.slot == newest[it.id]?.slot }

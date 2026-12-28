@@ -4,6 +4,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.TileReads
+import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
@@ -29,6 +31,7 @@ import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
+import app.fresence.model.tileReads
 import app.fresence.model.tileVersions
 import app.fresence.model.writtenToSets
 import fresence.content.v1.Element
@@ -80,9 +83,6 @@ private fun String.anyhowSpaced() = trim().split(Regex("\\s+")).joinToString("\\
 private val quotedTask by lazy {
     Regex("${TileGuide.chatText().anyhowSpaced()}.*?${ANSWER_FORM.anyhowSpaced()}", RegexOption.DOT_MATCHES_ALL)
 }
-
-/** The readings each device has of its own; a tile that shows one is drawn by the device it was placed on. */
-private val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "app", "media", "game", "dnd", "time_zone")
 
 private class Turn(override val tile: String, val turn: TileTurn) : TileUndo
 
@@ -150,6 +150,7 @@ internal class CustomTileFacade(
     private val programs = MutableStateFlow<Map<Pair<String, String>, Program>>(emptyMap())
     private val drawn = MutableStateFlow<Map<Asked, TilePreview>>(emptyMap())
     private val asked = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val rebindings = mutableMapOf<String, TileRebinding>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val view: StateFlow<CustomTilesView> =
@@ -350,7 +351,14 @@ internal class CustomTileFacade(
 
     override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
         val placement = placement(look)
-        editAccount { it.onCard(look.tile, placement.program) }
+        val before = content.value?.tiles?.get(look.tile)
+        val rebinding = before?.let { rebinding(look.tile, it, placement) }
+        if (rebinding != null) rebindings[look.tile] = rebinding
+        editAccount { held ->
+            val next = held.onCard(look.tile, placement.program)
+            val old = held.tiles[look.tile]
+            if (rebinding != null && old?.code == before.code && old.source == before.source) rebinding.onEveryCard(next) else next
+        }
         val line = placement.line
         if (line != null && line == approvedLine && hasShell) approveTileLine(look.tile, line)
         return placement.ref
@@ -361,14 +369,28 @@ internal class CustomTileFacade(
         val program = stored.with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
-        val bound = when {
-            declared == null -> null
-            declared.shell != null -> if (hasShell) here else content.value?.tile_agent?.device
-            declared.app.any { it in PER_DEVICE } -> here
-            else -> null
+        val bound = when (declared?.let { tileReads(it.shell, it.app) }) {
+            null, TileReads.ANY -> null
+            TileReads.SHELL -> shellDevice(here)
+            TileReads.PER_DEVICE -> here
         }
         return Placement(program, declared?.shell, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
     }
+
+    private fun shellDevice(here: ByteString) = if (hasShell) here else content.value?.tile_agent?.device
+
+    private suspend fun rebinding(tile: String, before: TileProgram, placement: Placement): TileRebinding? {
+        val after = placement.program
+        if (before.code == after.code && before.source == after.source) return null
+        val old = declared(tile, before) ?: return null
+        val new = declared(tile, after) ?: return null
+        val reads = tileReads(new.shell, new.app)
+        if (reads == tileReads(old.shell, old.app)) return null
+        val here = checkNotNull(device()) { "no account" }
+        return TileRebinding(tile, after, reads, here, shellDevice(here))
+    }
+
+    override fun rebinding(tile: String): TileRebinding? = rebindings[tile]
 
     override suspend fun tuneTile(look: TileLook) = editAccount { held ->
         val placed = held.tiles[look.tile] ?: return@editAccount held

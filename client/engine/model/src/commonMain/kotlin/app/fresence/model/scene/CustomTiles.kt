@@ -3,6 +3,7 @@ package app.fresence.model.scene
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.TileRebinding
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
@@ -253,6 +254,9 @@ interface CustomTiles {
 
     /** `approvedLine` approves the shell line here only when it is the program's line. */
     suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef
+
+    /** How the last [placeTile] here that changed what `tile` reads moved its widgets, for layouts held outside the account. */
+    fun rebinding(tile: String): TileRebinding? = null
 
     suspend fun tuneTile(look: TileLook)
 

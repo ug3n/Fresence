@@ -5,11 +5,13 @@ import fresence.content.v1.Card
 import fresence.content.v1.ClockTile
 import fresence.content.v1.Color
 import fresence.content.v1.Device
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Incognito
 import fresence.content.v1.IntegrationKey
 import fresence.content.v1.Layout
 import fresence.content.v1.PersonSettings
 import fresence.content.v1.Place
+import fresence.content.v1.SceneTile
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
@@ -177,6 +179,29 @@ class AccountMergeTest {
         val both = card(tile("a", 2, color = Color.COLOR_TERTIARY))
         assertEquals(both, mergeCard(start, moved, painted))
         assertEquals(both, mergeCard(start, painted, moved))
+    }
+
+    private fun Widget.reading(element: String, device: Int) = copy(scene = SceneTile(ref = ElementRef(element = element, device = account(device))))
+
+    @Test
+    fun `a restyle here keeps the device a tile was moved to elsewhere`() {
+        val start = card(tile("a", 0).reading("tile:x", 1))
+        val restyled = card(tile("a", 0, label = "mine").reading("tile:x", 1))
+        val moved = card(tile("a", 0).reading("tile:x", 2))
+
+        val both = card(tile("a", 0, label = "mine").reading("tile:x", 2))
+        assertEquals(both, mergeCard(start, restyled, moved))
+        assertEquals(both, mergeCard(start, moved, restyled))
+    }
+
+    @Test
+    fun `a device goes with its element when the other side picked another one`() {
+        val start = card(tile("a", 0).reading("tile:x", 1))
+        val moved = card(tile("a", 0).reading("tile:x", 2))
+        val replaced = card(tile("a", 0).reading("tile:y", 3))
+
+        assertEquals(replaced, mergeCard(start, replaced, moved))
+        assertEquals(moved, mergeCard(start, moved, replaced))
     }
 
     @Test

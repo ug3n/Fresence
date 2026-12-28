@@ -18,6 +18,7 @@ import app.fresence.model.AccountEditing
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.KeptCard
+import app.fresence.model.TileRebinding
 import app.fresence.model.customTiles
 import app.fresence.model.freeCardName
 import app.fresence.model.scene.TILE_PREFIX
@@ -116,6 +117,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     private val accountLock = Mutex()
     private val configLock = Mutex()
     internal val opening = MutableStateFlow<EditorScope?>(null)
+    internal var rebinding: (tile: String) -> TileRebinding? = { null }
     private var onScreen: EditorScope? = null
     var events by mutableStateOf(emptyList<EditorEvent>())
         private set
@@ -220,7 +222,13 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         removedElements -= TILE_PREFIX + tile
     }
 
-    private fun surviving(layout: Layout): Layout = removedElements.fold(layout.without(dead)) { left, element -> left.withoutElement(element) }
+    private fun surviving(layout: Layout): Layout {
+        val left = removedElements.fold(layout.without(dead)) { left, element -> left.withoutElement(element) }
+        return content?.let { rebound(it, left) } ?: left
+    }
+
+    private fun rebound(account: AccountContent, layout: Layout): Layout =
+        layout.customTiles.fold(layout) { moved, tile -> rebinding(tile)?.on(account, moved) ?: moved }
 
     internal fun place(scope: EditorScope, addition: Addition, variant: TileVariant, at: TileDrop, made: MadeTile, write: suspend () -> Unit): DropPlan? {
         val shown = content ?: return null
@@ -572,8 +580,9 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         var written = slot
         agent.editAccount(basedOn) { content ->
             val changed = changes.on(content, slot)
-            written = changed.slot
-            changed.content.withSlot(scope, changed.slot)
+            val drawable = changed.slot?.let { card -> card.copy(layout = card.layout?.let { rebound(changed.content, it) }) }
+            written = drawable
+            changed.content.withSlot(scope, drawable)
         }
         changes.written()
         return written

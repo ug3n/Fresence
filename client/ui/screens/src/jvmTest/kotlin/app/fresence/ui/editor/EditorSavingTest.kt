@@ -12,8 +12,18 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountContent
+import app.fresence.model.Agent
 import app.fresence.model.ClientError
+import app.fresence.model.TileReads
+import app.fresence.model.TileRebinding
+import app.fresence.model.mergeContent
+import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.writtenToSets
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.closing
@@ -28,18 +38,24 @@ import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Background
 import fresence.content.v1.Card
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.ImageTile
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
+import fresence.content.v1.TileProgram
+import fresence.content.v1.Widget
 import fresence.local.v1.Command
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +68,8 @@ import kotlin.time.Instant
 internal val SavedImage = WireWidget(image = ImageTile(url = "https://example.com/image.png"), id = "savedimage").at(0, 0)
 internal val SavedText = WireWidget(text = TextTile(text = "Before"), id = "savedtext").at(1, 0)
 private val Water = WireWidget(id = "water", scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + "water"))).at(0, 1, 2, 1)
+private val Phone = "phone".encodeUtf8()
+private val Computer = "computer".encodeUtf8()
 
 class EditorSavingTest : MainClockTest() {
     private class Rig(val sample: SampleAgent, val agent: HeldAgent, val saves: EditorSaves, val editor: EditorState) {
@@ -140,6 +158,88 @@ class EditorSavingTest : MainClockTest() {
         for (scope in listOf(EditorScope.Main, room)) {
             assertEquals(listOf(SavedImage.id, SavedText.id), content.slot(scope)!!.layout!!.detail.map { it.id })
         }
+    }
+
+    /** Edits the account as the engine does: a new version moves the widgets with it, a draft merges over what was written since. */
+    private class Rebinding(private val sample: SampleAgent) : Agent by sample {
+        private val before = TileProgram(code = "reads the phone")
+        private val after = TileProgram(code = "needs a shell")
+        private val rebinding = TileRebinding("water", after, TileReads.SHELL, Computer, Computer)
+        private var placed = false
+
+        override val customTiles = object : CustomTiles by sample.customTiles {
+            override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+                placed = true
+                sample.editAccount(null) {
+                    val next = it.writtenToSets("water", before, after).copy(tiles = it.tiles + ("water" to after))
+                    rebinding.onEveryCard(next)
+                }
+                return ElementRef(element = TILE_PREFIX + "water", device = Computer)
+            }
+
+            override fun rebinding(tile: String) = rebinding.takeIf { placed && tile == "water" }
+        }
+
+        override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) =
+            sample.editAccount(null) { newest -> if (basedOn == null) edit(newest) else mergeContent(basedOn, edit(basedOn), newest) }
+
+        suspend fun holdsWaterOnThePhone(room: EditorScope) {
+            val card = Card(layout = Layout(detail = listOf(Water.copy(scene = SceneTile(ref = Water.scene!!.ref!!.copy(device = Phone))))))
+            sample.editAccount(null) {
+                it.copy(
+                    devices = listOf(
+                        Device(device_id = Phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+                        Device(device_id = Computer, kind = DeviceKind.DEVICE_KIND_DESKTOP),
+                    ),
+                    tiles = mapOf("water" to before),
+                    main_card = card,
+                    saved_cards = mapOf("plain" to SavedCard(name = "Plain", layout = Layout(detail = listOf(SavedText)))),
+                ).withSlot(room, card)
+            }
+        }
+
+        fun water(scope: EditorScope): Widget = sample.model.value.me!!.content.slot(scope)!!.layout!!.detail.single()
+
+        fun putNewVersion(editor: EditorState) =
+            editor.cardTiles.putVersion(TileLook("water", version = 1, size = TileSize(2, 1), state = null, setup = TileSetup(emptyMap())))
+    }
+
+    @Test
+    fun aRoomDraftThatRestyledTheWidgetKeepsTheNewDevice() = runTestOnMain {
+        val room = EditorScope.Room(Sample.weekend)
+        val agent = Rebinding(SampleAgent(DemoClock()))
+        agent.holdsWaterOnThePhone(room)
+        val editor = closing(EditorState(agent, emptyList(), Sample.weekend, closing(EditorSaves(agent))))
+        runCurrent()
+
+        editor.changeDetail(0) { it.copy(label = "Mine") }
+        runCurrent()
+        agent.putNewVersion(editor)
+        runCurrent()
+        advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        runCurrent()
+
+        assertEquals("Mine", agent.water(room).label)
+        assertEquals(Computer, agent.water(room).scene!!.ref!!.device)
+    }
+
+    @Test
+    fun undoAfterAVersionChangeBringsBackNoDeviceThatCannotDraw() = runTestOnMain {
+        val agent = Rebinding(SampleAgent(DemoClock()))
+        agent.holdsWaterOnThePhone(EditorScope.Room(Sample.weekend))
+        val editor = closing(EditorState(agent, emptyList(), null, closing(EditorSaves(agent))))
+        runCurrent()
+
+        assertTrue(editor.useCard("plain", "Mine"))
+        advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        runCurrent()
+        agent.putNewVersion(editor)
+        runCurrent()
+        editor.undo()
+        advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        runCurrent()
+
+        assertEquals(Computer, agent.water(EditorScope.Main).scene!!.ref!!.device)
     }
 
     @Test

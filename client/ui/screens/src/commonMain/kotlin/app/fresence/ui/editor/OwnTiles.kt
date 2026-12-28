@@ -225,12 +225,6 @@ internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing, opens: Boolea
         editing.receive(arrival, opens)
         card.arrived(arrival)
     }
-    val rebound = card.rebound
-    LaunchedEffect(rebound) {
-        if (rebound == null) return@LaunchedEffect
-        editing.rebind(rebound)
-        card.followed(rebound)
-    }
     val removed = card.removed
     LaunchedEffect(removed) {
         if (removed == null) return@LaunchedEffect
