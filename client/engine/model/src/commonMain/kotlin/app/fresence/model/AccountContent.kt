@@ -238,9 +238,21 @@ private fun AccountContent.looseTiles(): List<String> = tiles.keys.filterNot(::h
 
 private fun <V> Map<String, V>.changedFrom(before: Map<String, V>): Collection<V> = filter { (key, value) -> before[key] != value }.values
 
-/** Adds the next version of the tile, or rewrites the one it `replaces`; the oldest versions of all tiles make room for a new one. */
+/**
+ * Adds the next version of the tile, or rewrites the one it `replaces`; the oldest versions of all tiles make room for a new one.
+ * What the card shows becomes a version first when none holds it, as with a tile that came with a whole card.
+ */
 fun AccountContent.withDraft(tile: String, draft: TileDraft, replaces: Int? = null): AccountContent {
     if (replaces != null && draftKey(tile, replaces) in tile_drafts) return copy(tile_drafts = tile_drafts + (draftKey(tile, replaces) to draft))
+    val placed = tiles[tile]?.untuned()?.takeIf { on -> tileVersions(tile).none { it.second.program?.untuned() == on } && draft.program?.untuned() != on }
+    val kept = if (placed == null) this else withNext(tile, TileDraft(program = placed, put_at = draft.put_at))
+    return kept.withNext(tile, draft)
+}
+
+/** The program without what the user sets on the card. */
+fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "")
+
+private fun AccountContent.withNext(tile: String, draft: TileDraft): AccountContent {
     val next = (tileVersions(tile).lastOrNull()?.first ?: 0) + 1
     val held = tile_drafts.entries.sortedByDescending { it.value.put_at?.getEpochSecond() ?: 0 }.take(TILE_DRAFTS_MAX - 1)
     return copy(tile_drafts = held.associate { it.key to it.value } + (draftKey(tile, next) to draft))

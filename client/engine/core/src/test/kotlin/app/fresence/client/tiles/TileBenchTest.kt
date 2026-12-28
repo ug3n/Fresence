@@ -130,7 +130,8 @@ class TileBenchTest {
         assertTrue("source.js" in left.reason, left.reason)
         assertIs<TilePut.Added>(held.bench.paste("cups", DRAWS, request = null, source = "source({});"))
 
-        assertEquals(listOf(""), held.account.value!!.tileVersions("cups").map { it.second.program?.source })
+        assertEquals(listOf(old, DRAWS), held.account.value!!.tileVersions("cups").map { it.second.program?.code })
+        assertEquals("", held.account.value!!.tileVersions("cups").last().second.program?.source)
     }
 
     @Test

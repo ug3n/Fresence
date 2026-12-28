@@ -7,6 +7,7 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileVersion
@@ -15,6 +16,8 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import fresence.content.v1.Layout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,7 +59,69 @@ private class Refusing(private val of: CustomTiles) : CustomTiles by of {
     }
 }
 
+private class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
+    var stops = true
+    override val view = MutableStateFlow(CustomTilesView(listOf(first)))
+
+    override suspend fun askForTile(tile: String, text: String) = Unit
+
+    override suspend fun stopAsking(tile: String) {
+        if (!stops) throw ClientError.Offline
+    }
+
+    fun becomes(tile: CustomTile) {
+        view.value = CustomTilesView(listOf(tile))
+    }
+}
+
 class AskStateTest : MainClockTest() {
+    @Test
+    fun aChangedTileOfTheCardGetsOnTheCardOnceItsWorkIsOver() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
+        val changed = asked.copy(versions = asked.versions + TileVersion(2, "", at(90)))
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        assertEquals(emptyList(), state.remade.first(), "nothing new is drawn")
+
+        tiles.becomes(changed.copy(wish = TileWishView.Working("greener")))
+        assertEquals(emptyList(), state.remade.first(), "the agent still draws")
+
+        tiles.becomes(changed)
+        assertEquals(listOf<Remade>(Remade.Version("t", before = 1)), state.remade.first())
+
+        state.placed("t")
+        assertEquals(emptyList(), state.remade.first(), "it is placed once")
+    }
+
+    @Test
+    fun aStoppedChangeStaysOffTheCard() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), versions = emptyList())
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        tiles.becomes(asked.copy(versions = listOf(TileVersion(1, "", at(70)), TileVersion(2, "", at(90))), onCard = 1))
+        assertEquals(listOf<Remade>(Remade.Version("t", before = 0)), state.remade.first(), "a tile that came with a card has no version of its own")
+        tiles.stops = false
+        state.stop("", AskRequest("t", AskKind.TILE, TileWishView.Working("greener")))
+        runCurrent()
+        assertEquals("", state.draft(""), "the request still stands")
+        assertEquals(1, state.remade.first().size)
+
+        tiles.stops = true
+        state.stop("", AskRequest("t", AskKind.TILE, TileWishView.Working("greener")))
+        runCurrent()
+
+        assertEquals(emptyList(), state.remade.first())
+        assertEquals("greener", state.draft(""), "the words return to the field")
+    }
+
     @Test
     fun middleOfTheEditor() {
         val drawing = TileRun.Drawing("t", "agent", at(60))
@@ -66,14 +131,15 @@ class AskStateTest : MainClockTest() {
             Case("cut run waits", "work c", cards = listOf(card("c", 50, waiting, laidOut = false))),
             Case("in work", "work t drawing", tiles = listOf(tile("t", null, TileWishView.Working("x"))), run = drawing),
             Case("run beats a result", "work t drawing", listOf(tile("t", null, waiting)), listOf(card("c", 90)), drawing),
-            Case("finished tile", "done t", tiles = listOf(tile("t", 70))),
+            Case("finished tile needs no answer", "own", tiles = listOf(tile("t", 70))),
             Case("correction of a finished tile waits", "work t", tiles = listOf(tile("t", 70, waiting))),
             Case("correction of a finished tile is drawn", "work t drawing", listOf(tile("t", 70, TileWishView.Working("x"))), run = drawing),
             Case("correction of a finished tile has failed", "work t", tiles = listOf(tile("t", 70, TileWishView.Failed("x")))),
             Case("finished while closed", "done c", cards = listOf(card("c", 70))),
             Case("result beats a stale request", "done c", listOf(tile("t", null, waiting)), listOf(card("c", 70))),
-            Case("two results", "done b", listOf(tile("a", 70)), listOf(card("b", 80))),
-            Case("answered", "done a", listOf(tile("a", 70)), listOf(card("b", 80)), answered = setOf("b@80000")),
+            Case("finished tile hides no request that failed", "work t", listOf(tile("a", 90), tile("t", null, TileWishView.Failed("x")))),
+            Case("two cards", "done b", cards = listOf(card("a", 70), card("b", 80))),
+            Case("answered", "done a", cards = listOf(card("a", 70), card("b", 80)), answered = setOf("b@80000")),
             Case("changed again after an answer", "done b", cards = listOf(card("b", 90)), answered = setOf("b@80000")),
             Case("result removed", "own", answered = setOf("b@80000")),
             Case("older than this device looks", "own", cards = listOf(card("c", 5))),
@@ -87,12 +153,9 @@ class AskStateTest : MainClockTest() {
     fun aRequestChangesTheTileChosenOnTheCardUnlessAMadeCardIsOnShow() {
         val chosen = tile("mine", 70)
         val madeCard = AskMiddle.Finished(AskResult.Card(card("c", 80), at(80)))
-        val madeTile = AskMiddle.Finished(AskResult.Tile(tile("t", 80)))
         assertEquals(null, askSubject(AskMiddle.Own, null)?.id)
         assertEquals("mine", askSubject(AskMiddle.Own, chosen)?.id)
         assertEquals("c", askSubject(madeCard, chosen)?.id)
-        assertEquals("mine", askSubject(madeTile, chosen)?.id)
-        assertEquals(null, askSubject(madeTile, null)?.id)
         assertEquals(null, askSubject(AskMiddle.Own, tile("undrawn", null))?.id)
         val ofAUsedCard = tile("used", null).copy(setup = TileSetup())
         assertEquals("used", askSubject(AskMiddle.Own, ofAUsedCard)?.id)

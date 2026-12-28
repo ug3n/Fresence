@@ -26,16 +26,18 @@ private val WIDE = TileSize(4, 1)
 class MadeTileArrivalTest {
     private var card = Layout()
 
-    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null) {
+    private val selection = EditorSelection(GridKind.ROW) {}
+
+    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false) {
         val editing = CardEditing(
             card,
             emptyList(),
             "",
             GridKind.ROW,
-            EditorSelection(GridKind.ROW) {},
-            { if (it is EditorEdit.Tiles) card = it.after },
+            selection,
+            { if (it is EditorEdit.Tiles) card = checkNotNull(card.applying(it.before, it.after)) },
         ) { "mine".encodeUtf8() }
-        editing.receive(TileArrival(ref, size, from = from))
+        editing.receive(TileArrival(ref, size, from = from, undoable = undoable))
     }
 
     private fun ref(tile: String, device: String = "") = ElementRef(element = TILE_PREFIX + tile, device = device.encodeUtf8())
@@ -89,5 +91,17 @@ class MadeTileArrivalTest {
         arrive(ref("sky"), SMALL, from = weather.id)
 
         assertEquals(Widget(id = weather.id, place = weather.place, scene = SceneTile(ref = ref("sky"))), card.detail.single())
+    }
+
+    @Test
+    fun undoOfARemadeBuiltInTileBringsTheBuiltInOneBack() {
+        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(label = "Home")
+        val before = Layout(detail = listOf(weather))
+        card = before
+        arrive(ref("sky"), SMALL, from = weather.id, undoable = true)
+
+        selection.undo()
+
+        assertEquals(before, card)
     }
 }

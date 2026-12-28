@@ -101,6 +101,19 @@ class CardTiles(
         scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null) } }
     }
 
+    /** Draws the tile by its newest version as it is set up now and returns the way back; throws when the account did not take it. */
+    suspend fun putNewest(id: String): (() -> Unit)? {
+        val tile = tiles.view.value.tiles.firstOrNull { it.id == id } ?: return null
+        val before = tile.onCard
+        write(MadeTile(tile.name, asSetUp(id, tile.versions.last().number) ?: return null, emptyMap()))
+        return before?.let { { asSetUp(id, it)?.let(::putVersion) } }
+    }
+
+    private fun asSetUp(id: String, version: Int): TileLook? {
+        val setup = aheadOf(id)?.look?.setup ?: tiles.view.value.tiles.firstOrNull { it.id == id }?.setup
+        return setup?.let { TileLook(id, version, MadeTileSize, state = null, setup = it) }
+    }
+
     fun reviewLine(tile: String, line: String) {
         review = LineReview(tile, line)
     }

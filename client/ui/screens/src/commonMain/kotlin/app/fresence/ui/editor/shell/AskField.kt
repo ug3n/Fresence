@@ -138,7 +138,7 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
             label = "ask-field",
         ) { asked ->
             if (asked != null) {
-                AskInWork(asked, drawers.starter()?.id, state, Modifier.fillMaxWidth())
+                AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth())
             } else {
                 AskWrite(ask, work, AskWriting(middle, drawers, choosing, { open }, { focused = it }))
             }
@@ -307,7 +307,7 @@ private fun AskRequest.line(): String {
 }
 
 @Composable
-private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modifier: Modifier = Modifier) {
+private fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val drawing: TileRun.Drawing? = request.drawing
     Row(
@@ -324,12 +324,12 @@ private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modi
         if (drawing == null && agent != null) {
             val again = stringResource(Res.string.factory_try_again)
             Tooltip(again) {
-                FilledIconButton({ state.goOn(request.id, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
+                FilledIconButton({ ask.state.goOn(request.id, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
             }
         }
         val stop = stringResource(Res.string.factory_stop)
         Tooltip(stop) {
-            FilledTonalIconButton({ state.stop(request) }, Modifier.size(40.dp)) {
+            FilledTonalIconButton({ ask.state.stop(ask.card, request) }, Modifier.size(40.dp)) {
                 Symbol(if (drawing == null) "close" else "stop", contentDescription = stop)
             }
         }

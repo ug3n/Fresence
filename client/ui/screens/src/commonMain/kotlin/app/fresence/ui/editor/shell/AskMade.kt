@@ -66,7 +66,7 @@ private class MadeCard(val id: String, val result: AskResult.Card?)
 private fun AskMiddle.made(): MadeCard? = when (this) {
     AskMiddle.Own -> null
     is AskMiddle.InWork -> request.takeIf { it.kind == AskKind.CARD && it.drawing != null }?.let { MadeCard(it.id, null) }
-    is AskMiddle.Finished -> (result as? AskResult.Card)?.let { MadeCard(it.id, it) }
+    is AskMiddle.Finished -> MadeCard(result.id, result)
     is AskMiddle.Opened -> MadeCard(result.id, result)
 }
 

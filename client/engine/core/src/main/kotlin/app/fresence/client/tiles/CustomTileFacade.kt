@@ -33,6 +33,7 @@ import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.tileReads
 import app.fresence.model.tileVersions
+import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -481,8 +482,6 @@ private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
 private fun AccountContent.onCard(tile: String, program: TileProgram) = writtenToSets(tile, tiles[tile], program).copy(tiles = tiles + (tile to program))
 
 private fun TileProgram.with(setup: TileSetup) = copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire())
-
-private fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "")
 
 private const val HUE = "hue"
 

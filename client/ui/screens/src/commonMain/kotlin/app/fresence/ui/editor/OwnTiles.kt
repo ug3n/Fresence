@@ -39,6 +39,7 @@ import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.MakeTile
+import app.fresence.ui.factory.Remade
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.TileStandIns
@@ -190,10 +191,32 @@ internal fun rememberShownGallery(
     return ShownGallery(gallery, samples, lift, cardCell, yours, queue)
 }
 
-/** A tile asked from a widget of the card takes its place once it is drawn. */
+/** What was asked of a tile of the card gets on the card once it is drawn. */
 @Composable
 internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing) {
     val ready by remember(field) { field.remade }.collectAsStateWithLifecycle(emptyList())
+    PlaceVersions(ready.filterIsInstance<Remade.Version>(), field, card, editing)
+    PlaceWidgets(ready.filterIsInstance<Remade.Widget>(), field, card, editing)
+}
+
+@Composable
+private fun PlaceVersions(ready: List<Remade.Version>, field: AskState, card: CardTiles, editing: CardEditing) {
+    val runner = LocalRunner.current
+    ready.forEach { one ->
+        key(one.tile) {
+            LaunchedEffect(one) {
+                runner.runOnce("tile-place-${one.tile}", {
+                    val undo = card.putNewest(one.tile)
+                    if (undo != null) editing.selection.offerUndo(PushedOut(0, PlacedChange.REMADE, undo))
+                    field.placed(one.tile)
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceWidgets(ready: List<Remade.Widget>, field: AskState, card: CardTiles, editing: CardEditing) {
     if (ready.isEmpty()) return
     val made = rememberMadeTiles(card.tiles)
     val runner = LocalRunner.current
@@ -209,8 +232,8 @@ internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing)
                         from = widget.id,
                         undoable = true,
                     )
+                    field.placed(one.tile)
                 })
-                field.placed(one.tile)
             }
         }
     }

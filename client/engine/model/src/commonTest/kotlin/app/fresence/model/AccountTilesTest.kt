@@ -85,6 +85,19 @@ class AccountTilesTest {
     }
 
     @Test
+    fun aChangeOfATileThatCameWithACardKeepsWhatTheCardShows() {
+        val onCard = AccountContent(tiles = mapOf("cups" to cups.copy(tone = "warm")))
+        val greener = cups.copy(code = "tile({ greener })")
+
+        val changed = onCard.withDraft("cups", TileDraft(program = greener))
+        val again = changed.withDraft("cups", TileDraft(program = greener.copy(code = "tile({ greenest })")))
+
+        assertEquals(listOf(1 to cups, 2 to greener), changed.tileVersions("cups").map { (number, draft) -> number to draft.program })
+        assertEquals(listOf(1, 2, 3), again.tileVersions("cups").map { it.first })
+        assertEquals(onCard.tiles, again.tiles)
+    }
+
+    @Test
     fun theOldestVersionsMakeRoomForANewOne() {
         val versions = (1..TILE_DRAFTS_MAX + 2).toList()
         val content = versions.fold(AccountContent().withDraft("gpu", TileDraft(program = gpu, put_at = ofEpochSecond(0, 0)))) { held, at ->
