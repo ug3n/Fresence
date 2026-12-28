@@ -92,7 +92,7 @@ class AskStateTest : MainClockTest() {
         assertEquals("mine", askSubject(AskMiddle.Own, chosen)?.id)
         assertEquals("c", askSubject(madeCard, chosen)?.id)
         assertEquals("mine", askSubject(madeTile, chosen)?.id)
-        assertEquals("t", askSubject(madeTile, null)?.id)
+        assertEquals(null, askSubject(madeTile, null)?.id)
         assertEquals(null, askSubject(AskMiddle.Own, tile("undrawn", null))?.id)
         val ofAUsedCard = tile("used", null).copy(setup = TileSetup())
         assertEquals("used", askSubject(AskMiddle.Own, ofAUsedCard)?.id)

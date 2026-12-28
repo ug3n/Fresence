@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -52,10 +51,7 @@ import app.fresence.ui.factory.PlateTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_keep_mine
-import app.fresence.ui.resources.ask_remove_subject
 import app.fresence.ui.resources.factory_card_use
-import app.fresence.uikit.Symbol
-import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
@@ -119,27 +115,18 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
     }
 }
 
-/** The picture of what a correction is about, with a cross that lets it go. */
+/** The picture of what a correction is about: the tile chosen on the card or the card on show. */
 @Composable
-internal fun AskSubject(state: AskState, subject: AskResult, onDrop: () -> Unit) {
+internal fun AskSubject(state: AskState, subject: AskResult) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(PictureSide + 6.dp)) {
-        Box(Modifier.align(Alignment.BottomStart).size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
-            when (subject) {
-                is AskResult.Card -> CardPicture(state, subject.card)
-                is AskResult.Tile -> {
-                    val scene = rememberMadeTiles(state.tiles).firstOrNull { it.look.tile == subject.id }?.drawings?.get(MadeTileSize)
-                    val shown = remember(scene) { scene?.let(::sceneOf) }
-                    if (shown != null) SceneTile(shown, Modifier.fillMaxSize(), turnable = false)
-                }
+    Box(Modifier.size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
+        when (subject) {
+            is AskResult.Card -> CardPicture(state, subject.card)
+            is AskResult.Tile -> {
+                val scene = rememberMadeTiles(state.tiles).firstOrNull { it.look.tile == subject.id }?.drawings?.get(MadeTileSize)
+                val shown = remember(scene) { scene?.let(::sceneOf) }
+                if (shown != null) SceneTile(shown, Modifier.fillMaxSize(), turnable = false)
             }
-        }
-        val named = stringResource(Res.string.ask_remove_subject)
-        Box(
-            Modifier.align(Alignment.TopEnd).size(18.dp).clip(CircleShape).background(colors.surfaceBright).pressable(onClick = onDrop),
-            Alignment.Center,
-        ) {
-            Symbol("close", size = 14.dp, contentDescription = named)
         }
     }
 }

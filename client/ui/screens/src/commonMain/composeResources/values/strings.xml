@@ -1624,7 +1624,6 @@
     <string name="ask_fix_card">What to change in the card?</string>
     <string name="ask_fix_tile">What to change in the tile?</string>
     <string name="ask_keep_mine">Keep mine</string>
-    <string name="ask_remove_subject">Remove from the request</string>
     <string name="ask_drawing_card">%1$s is drawing a card, %2$d min</string>
     <string name="ask_drawing_tile">%1$s is drawing, %2$d min</string>
     <string name="tile_remade">Replaced the tile</string>

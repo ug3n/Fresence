@@ -94,7 +94,9 @@ internal fun Device.choosesTheOwnTileOnTheCard() = step("chooses the own tile on
     touches(hasTestTag("$GRID_TAG:${GridKind.DETAIL}")) { click(Offset(width / 2f, height / 4f)) }
 }
 
-internal fun Device.dropsTheSubject() = step("takes the tile out of the request") { press(hasContentDescription("Remove from the request")) }
+internal fun Device.letsGoOfTheOwnTile() = step("presses the chosen own tile again") {
+    touches(hasTestTag("$GRID_TAG:${GridKind.DETAIL}")) { click(Offset(width / 2f, height / 4f)) }
+}
 
 internal fun Device.typesInTheAskField(text: String) = step("types in the field") { replacesText(AskInput, text) }
 

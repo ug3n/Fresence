@@ -33,7 +33,7 @@ class AskCardJourneyTest {
         ann.stopsSeeing("Keep mine")
         ann.choosesTheOwnTileOnTheCard()
         ann.seesInTheAskField("What to change in the tile?")
-        ann.dropsTheSubject()
+        ann.letsGoOfTheOwnTile()
         ann.seesInTheAskField("Ask for a tile or a whole card")
     }
 

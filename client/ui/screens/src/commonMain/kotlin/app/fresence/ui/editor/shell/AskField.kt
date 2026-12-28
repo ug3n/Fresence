@@ -173,9 +173,6 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val tiles by state.tiles.view.collectAsStateWithLifecycle()
     val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
     val subject = askSubject(writing.middle, chosen).takeUnless { state.remaking != null && it is AskResult.Tile }
-    val drop: () -> Unit = {
-        if (subject is AskResult.Tile && subject.id == chosen?.id) work.selection.select(null) else subject?.let(state::answer)
-    }
     val text = state.draft(ask.card)
     val field = remember { FocusRequester() }
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
@@ -188,11 +185,11 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         val width = maxWidth
         Row(
             Modifier.fillMaxWidth().heightIn(min = lerp(RestHeight, OpenHeight, open))
-                .padding(start = if (subject == null) 22.dp else 12.dp, end = lerp(66.dp, 22.dp, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
+                .padding(start = if (subject == null) 22.dp else 10.dp, end = lerp(66.dp, 22.dp, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
-            if (subject != null) AskSubject(state, subject, drop)
+            if (subject != null) AskSubject(state, subject)
             AskText(
                 typed.showing(text),
                 subject,

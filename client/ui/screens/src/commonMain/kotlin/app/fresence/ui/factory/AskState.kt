@@ -65,14 +65,14 @@ sealed interface AskMiddle {
     data class Opened(val result: AskResult.Card) : AskMiddle
 }
 
-/** What the next request changes: the made card on show, else the drawn tile chosen on the card, else the tile just made. */
+/** What the next request changes: the made card on show, else the drawn tile chosen on the card. */
 fun askSubject(middle: AskMiddle, chosen: CustomTile?): AskResult? {
-    val made = when (middle) {
-        is AskMiddle.Finished -> middle.result
+    val shown = when (middle) {
+        is AskMiddle.Finished -> middle.result as? AskResult.Card
         is AskMiddle.Opened -> middle.result
         AskMiddle.Own, is AskMiddle.InWork -> null
     }
-    return made as? AskResult.Card ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: made
+    return shown ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile)
 }
 
 val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
