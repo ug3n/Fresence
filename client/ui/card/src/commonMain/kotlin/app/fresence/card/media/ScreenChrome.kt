@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,17 +56,23 @@ import app.fresence.card.resources.viewer_previous_friend
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.TileOpening
+import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.safeDrawingWithoutKeyboard
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMedia
 import app.fresence.uikit.theme.pressSpring
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 const val VIEWER_PANEL = "viewer_panel"
 const val VIEWER_HEADER = "viewer_header"
@@ -88,6 +95,7 @@ private const val BESIDE_SCALE = 28f / 36f
 private const val BESIDE_ALPHA = 0.45f
 private const val CURRENT_ALPHA = 0.65f
 private const val OUT_OF_SIGHT = 2f
+private val ChromeLingers = 2.seconds
 
 // Friends lie in a row a page apart, and their place comes only from the pager's page and its offset.
 @Stable
@@ -127,6 +135,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
     val mount = viewer.chrome
     RunsChromeMount(viewer)
+    LeavesPlayingClip(screen, viewer)
     val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     val density = LocalDensity.current
     val statusBar = WindowInsets.safeDrawingWithoutKeyboard
@@ -163,6 +172,37 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             }
         }
     }
+}
+
+@Composable
+private fun LeavesPlayingClip(screen: MediaScreen, viewer: MediaViewerState) {
+    val lingers = rememberAnswer<Unit> { ChromeLingers }
+    LaunchedEffect(screen, viewer) {
+        snapshotFlow { viewer.playingClipId(screen).takeUnless { screen.chromeStays() } }.collectLatest { playing ->
+            if (playing == null) return@collectLatest
+            try {
+                snapshotFlow { !viewer.moving && viewer.phase.settledOnScreen }.collectLatest { rests ->
+                    if (rests) {
+                        lingers.show(Unit)
+                        snapshotFlow { lingers.value }.first { it == null }
+                        viewer.hideControls()
+                    }
+                }
+            } finally {
+                viewer.showControls()
+            }
+        }
+    }
+}
+
+// Only a clip that a tap pauses: over one that a tap closes, hidden chrome could not be brought back.
+private fun MediaViewerState.playingClipId(screen: MediaScreen): String? {
+    val clip = (shown as? SeriesItem.Reel)?.takeIf { it.file != null } ?: return null
+    val opening = tile.opening ?: return null
+    val playback = opening.series?.takeIf { it.id == clip.id } ?: return null
+    val plays = playback.pausable && !playback.paused && !playback.ended && !playback.failed && !playback.seeking
+    val answered = (opening.share as? ShareAction)?.reply?.value != null
+    return clip.id.takeIf { plays && !answered && screen.popup.close == null }
 }
 
 @Stable

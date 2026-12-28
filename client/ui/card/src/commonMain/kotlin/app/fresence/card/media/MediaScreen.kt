@@ -87,6 +87,7 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
     val popup = StagePopup()
 
     internal var framed = false
+    internal var chromeStays: () -> Boolean = { false }
     internal var pageGap = 0f
 
     internal val pageWidth: Float get() = window.width + pageGap
@@ -191,9 +192,10 @@ internal fun DrawScope.drawLifted(viewer: MediaViewerState, over: LayoutCoordina
 }
 
 @Composable
-fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun MediaScreenLayout(modifier: Modifier = Modifier, chromeStays: () -> Boolean = { false }, content: @Composable () -> Unit) {
     val screen = rememberMediaScreen()
     screen.framed = windowHoldsLightbox()
+    screen.chromeStays = chromeStays
     screen.pageGap = with(LocalDensity.current) { ViewerPageGap.toPx() }
     Box(modifier.onSizeChanged { screen.window = it.toSize() }.cardViewerInput(screen)) {
         MarkFrames(FrameAction.MEDIA_FLIGHT, screen.motion) { screen.flying }
