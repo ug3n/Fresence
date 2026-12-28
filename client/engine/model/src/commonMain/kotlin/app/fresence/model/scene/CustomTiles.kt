@@ -160,7 +160,7 @@ sealed interface TileAgentState {
 /** An agent program found on this computer. One that does not start from the app is started by the user in a terminal. */
 data class TileAgentProgram(val id: String, val name: String, val starts: Boolean, val picked: Boolean)
 
-/** The agent this computer runs for one wish, or the last one that ended with no tile. `agent` is the name of the program. */
+/** The agent this computer runs for one wish, or how the last one ended. `agent` is the name of the program. */
 sealed interface TileRun {
     val tile: String
     val agent: String
@@ -173,6 +173,8 @@ sealed interface TileRun {
         val calledAt: Instant? = null,
         val looking: Boolean = false,
     ) : TileRun
+
+    data class Made(override val tile: String, override val agent: String, val card: Boolean) : TileRun
 
     data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean, val signedOut: Boolean = false) : TileRun
 }

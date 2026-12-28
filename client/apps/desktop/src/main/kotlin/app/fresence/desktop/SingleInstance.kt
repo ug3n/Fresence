@@ -133,6 +133,10 @@ internal class LaunchRequests(private val first: Launch) {
         ProcessLog.info("desktop_launch_request", "action" to it.request.action)
         received.trySend(it)
     }
+
+    fun editCard() {
+        received.trySend(Launch(LaunchRequest.EDIT_CARD))
+    }
 }
 
 internal class SingleInstance private constructor(private val server: Result<ServerSocketChannel>, private val path: Path) : Closeable {

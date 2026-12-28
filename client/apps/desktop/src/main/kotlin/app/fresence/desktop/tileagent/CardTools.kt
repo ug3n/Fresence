@@ -250,6 +250,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true
+                run?.cardMade = true
                 val notes = layout.notes + looks(found, layout.custom)
                 val png = picture(stored.saved, drawings.values.toList(), now)
                 ToolResult(stored(id, stored, notes, last = run != null, bothers(asked, png, look)), image = png)

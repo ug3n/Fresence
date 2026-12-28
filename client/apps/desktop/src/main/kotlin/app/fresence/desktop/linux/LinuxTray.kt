@@ -8,11 +8,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
+import app.fresence.desktop.ClickableNotices
 import app.fresence.desktop.MenuLabels
 import app.fresence.desktop.Notifier
 import app.fresence.desktop.TrayHost
 import app.fresence.desktop.TrayPresence
-import app.fresence.desktop.notifyOverDbus
 import app.fresence.ui.platform.AppIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,8 +37,12 @@ internal object StatusNotifierHost : TrayHost {
     ) {
         StatusNotifierIcon(tooltip, labels, appIcon, onClick, onOpen, onQuit, onRestart, onTray)
         DisposableEffect(notifier) {
-            notifier.showThrough(::notifyOverDbus)
-            onDispose { notifier.showThrough(null) }
+            val notices = ClickableNotices(notifier::clicked)
+            notifier.showThrough(notices::show)
+            onDispose {
+                notifier.showThrough(null)
+                notices.close()
+            }
         }
     }
 }

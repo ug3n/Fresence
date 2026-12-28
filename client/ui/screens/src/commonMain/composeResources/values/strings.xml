@@ -1271,6 +1271,11 @@
     <string name="sticker_arrived">New sticker from %1$s</string>
     <string name="sticker_arrived_room">On your card in %1$s</string>
     <string name="sticker_arrived_card">On your card</string>
+    <string name="run_tile_ready">The tile is ready</string>
+    <string name="run_card_ready">The card is ready</string>
+    <string name="run_ready_where">Waiting in the card editor</string>
+    <string name="run_failed">The work is not finished</string>
+    <string name="run_failed_where">%1$s: you can try again in the card editor</string>
     <string name="post_arrived_photo">New photo from %1$s</string>
     <string name="post_arrived_clip">New clip from %1$s</string>
     <string name="post_arrived_room">In %1$s</string>

@@ -8,8 +8,12 @@ import app.fresence.client.unmuted
 import app.fresence.desktop.linux.imageHint
 import app.fresence.desktop.linux.noticePicture
 import app.fresence.model.AppModel
+import app.fresence.model.scene.TileRun
+import app.fresence.ui.rooms.NoticeOpens
+import app.fresence.ui.rooms.RunEnding
 import app.fresence.ui.rooms.StickerNotice
 import app.fresence.ui.rooms.postNotice
+import app.fresence.ui.rooms.runNotice
 import app.fresence.ui.rooms.stickerNotice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,10 +23,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.freedesktop.dbus.annotations.DBusInterfaceName
+import org.freedesktop.dbus.connections.impl.DBusConnection
 import org.freedesktop.dbus.interfaces.DBusInterface
+import org.freedesktop.dbus.messages.DBusSignal
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
 import java.nio.file.Files
@@ -37,8 +44,15 @@ private const val PACKAGED_ICON = "lib/Fresence.png"
 private const val DESKTOP_ENTRY = "fresence"
 private const val SERVER_DEFAULT_TIMEOUT = -1
 
+private const val ACTIONS_CAPABILITY = "actions"
+private const val DEFAULT_ACTION = "default"
+
 @DBusInterfaceName(NOTIFICATIONS)
 internal interface Notifications : DBusInterface {
+    class ActionInvoked(path: String, val id: UInt32, val actionKey: String) : DBusSignal(path, id, actionKey)
+
+    fun GetCapabilities(): List<String>
+
     fun Notify(
         appName: String,
         replacesId: UInt32,
@@ -69,20 +83,99 @@ internal fun noticeLook(launcher: String?): NoticeLook {
     return NoticeLook(packaged?.toUri()?.toString() ?: THEME_ICON, mapOf("desktop-entry" to Variant(DESKTOP_ENTRY)))
 }
 
-private fun sendNotification(summary: String, body: String, replaces: UInt32, picture: ImageBitmap? = null): UInt32 = sessionBus().use { bus ->
+private fun sendNotification(summary: String, body: String, replaces: UInt32, picture: ImageBitmap? = null): UInt32 =
+    sessionBus().use { it.send(summary, body, replaces, picture) }
+
+private fun DBusConnection.notifications() = getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
+
+private fun DBusConnection.send(summary: String, body: String, replaces: UInt32, picture: ImageBitmap?, actions: List<String> = emptyList()): UInt32 {
     val look = noticeLook(System.getProperty(LAUNCHER_PROPERTY))
     val hints = look.hints + listOfNotNull(picture?.let { "image-data" to imageHint(it) })
-    bus.getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
-        .Notify(APP_NAME, replaces, look.icon, summary, body, emptyList(), hints, SERVER_DEFAULT_TIMEOUT)
+    return notifications().Notify(APP_NAME, replaces, look.icon, summary, body, actions, hints, SERVER_DEFAULT_TIMEOUT)
 }
 
-internal class NoticeSources(val model: StateFlow<AppModel>, val stickers: Flow<StickerArrival>, val posts: Flow<PostArrival>)
+internal interface NoticeBus : AutoCloseable {
+    fun capabilities(): List<String>
 
-internal class Notifier(private val sources: Flow<NoticeSources>, private val scope: CoroutineScope) {
+    fun onAction(invoked: (id: UInt32, action: String) -> Unit)
+
+    fun send(notice: StickerNotice, actions: List<String>): UInt32
+}
+
+private class SessionNoticeBus : NoticeBus {
+    private val bus = sessionBus()
+
+    override fun capabilities(): List<String> = bus.notifications().GetCapabilities()
+
+    override fun onAction(invoked: (id: UInt32, action: String) -> Unit) {
+        bus.addSigHandler(Notifications.ActionInvoked::class.java) { invoked(it.id, it.actionKey) }
+    }
+
+    override fun send(notice: StickerNotice, actions: List<String>): UInt32 = bus.send(notice.title, notice.text, UInt32(0), notice.picture, actions)
+
+    override fun close() = bus.close()
+}
+
+internal class ClickableNotices(
+    private val clicked: (NoticeOpens) -> Unit,
+    private val plain: (StickerNotice) -> Unit = ::notifyOverDbus,
+    private val connect: () -> NoticeBus = ::SessionNoticeBus,
+) : AutoCloseable {
+    private val waiting = ConcurrentHashMap<UInt32, NoticeOpens>()
+    private var bus: NoticeBus? = null
+    private var closed = false
+
+    fun show(notice: StickerNotice) = when (notice.opens) {
+        NoticeOpens.NOTHING -> plain(notice)
+        NoticeOpens.CARD_EDITOR -> showClickable(notice)
+    }
+
+    @Synchronized
+    private fun showClickable(notice: StickerNotice) {
+        if (closed) return
+        val live = bus ?: connect().also {
+            it.onAction(::invoked)
+            bus = it
+        }
+        val actions = if (ACTIONS_CAPABILITY in live.capabilities()) listOf(DEFAULT_ACTION, APP_NAME) else emptyList()
+        waiting[live.send(notice, actions)] = notice.opens
+    }
+
+    private fun invoked(id: UInt32, action: String) {
+        if (action == DEFAULT_ACTION) waiting.remove(id)?.let(clicked)
+    }
+
+    @Synchronized
+    override fun close() {
+        closed = true
+        waiting.clear()
+        bus?.close()
+        bus = null
+    }
+}
+
+internal class NoticeSources(
+    val model: StateFlow<AppModel>,
+    val stickers: Flow<StickerArrival>,
+    val posts: Flow<PostArrival>,
+    val runs: Flow<TileRun?> = emptyFlow(),
+)
+
+internal class Notifier(
+    private val sources: Flow<NoticeSources>,
+    private val scope: CoroutineScope,
+    private val editorInFront: () -> Boolean = { false },
+    private val openEditor: () -> Unit = {},
+) {
     private val sink = MutableStateFlow<((StickerNotice) -> Unit)?>(null)
 
     fun showThrough(show: ((StickerNotice) -> Unit)?) {
         sink.value = show
+    }
+
+    fun clicked(opens: NoticeOpens) = when (opens) {
+        NoticeOpens.CARD_EDITOR -> openEditor()
+        NoticeOpens.NOTHING -> Unit
     }
 
     fun start() {
@@ -92,6 +185,7 @@ internal class Notifier(private val sources: Flow<NoticeSources>, private val sc
                 coroutineScope {
                     launch { notifyStickers(source.stickers, source.model) { show(it) } }
                     launch { notifyPosts(source.posts, source.model) { show(it) } }
+                    launch { notifyRuns(source.runs, editorInFront) { show(it) } }
                 }
             }
         }
@@ -103,6 +197,27 @@ internal suspend fun notifyStickers(arrivals: Flow<StickerArrival>, model: State
         val notice = stickerNotice(snapshot, arrival.room, arrival.author)
         catchNonCancel({ ProcessLog.warn("sticker_notify_failed", cause = it) }) {
             withContext(Dispatchers.IO) { show(notice.copy(picture = noticePicture(arrival.sticker))) }
+        }
+    }
+}
+
+internal fun runNews(before: TileRun?, now: TileRun?, editorInFront: Boolean): RunEnding? {
+    if (before !is TileRun.Drawing || editorInFront) return null
+    return when (now) {
+        is TileRun.Made -> if (now.card) RunEnding.CARD_READY else RunEnding.TILE_READY
+        is TileRun.Failed -> RunEnding.FAILED
+        is TileRun.Drawing, null -> null
+    }
+}
+
+internal suspend fun notifyRuns(runs: Flow<TileRun?>, editorInFront: () -> Boolean, show: suspend (StickerNotice) -> Unit) {
+    var before: TileRun? = null
+    runs.collect { now ->
+        val ending = runNews(before, now, editorInFront())
+        before = now
+        if (ending == null || now == null) return@collect
+        catchNonCancel({ ProcessLog.warn("run_notify_failed", cause = it) }) {
+            withContext(Dispatchers.IO) { show(runNotice(ending, now.agent)) }
         }
     }
 }

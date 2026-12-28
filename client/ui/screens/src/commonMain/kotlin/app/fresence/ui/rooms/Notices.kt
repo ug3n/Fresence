@@ -11,13 +11,38 @@ import app.fresence.ui.resources.member_unnamed
 import app.fresence.ui.resources.post_arrived_clip
 import app.fresence.ui.resources.post_arrived_photo
 import app.fresence.ui.resources.post_arrived_room
+import app.fresence.ui.resources.run_card_ready
+import app.fresence.ui.resources.run_failed
+import app.fresence.ui.resources.run_failed_where
+import app.fresence.ui.resources.run_ready_where
+import app.fresence.ui.resources.run_tile_ready
 import app.fresence.ui.resources.sticker_arrived
 import app.fresence.ui.resources.sticker_arrived_card
 import app.fresence.ui.resources.sticker_arrived_room
 import app.fresence.uikit.resources.loadString
 
 // A notice the platform shows; one with a collapse key replaces the shown notice of the same key.
-data class StickerNotice(val room: RoomId, val title: String, val text: String, val collapseKey: String? = null, val picture: ImageBitmap? = null)
+data class StickerNotice(
+    val room: RoomId?,
+    val title: String,
+    val text: String,
+    val collapseKey: String? = null,
+    val picture: ImageBitmap? = null,
+    val opens: NoticeOpens = NoticeOpens.NOTHING,
+)
+
+enum class NoticeOpens { NOTHING, CARD_EDITOR }
+
+enum class RunEnding { TILE_READY, CARD_READY, FAILED }
+
+suspend fun runNotice(ending: RunEnding, agent: String): StickerNotice {
+    val (title, text) = when (ending) {
+        RunEnding.TILE_READY -> loadString(Res.string.run_tile_ready) to loadString(Res.string.run_ready_where)
+        RunEnding.CARD_READY -> loadString(Res.string.run_card_ready) to loadString(Res.string.run_ready_where)
+        RunEnding.FAILED -> loadString(Res.string.run_failed) to loadString(Res.string.run_failed_where, agent)
+    }
+    return StickerNotice(null, title, text, opens = NoticeOpens.CARD_EDITOR)
+}
 
 suspend fun stickerNotice(model: AppModel, room: RoomId, author: AccountId): StickerNotice {
     val roomName = roomName(model, room)

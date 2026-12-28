@@ -141,6 +141,8 @@ internal class DesktopCore(
     awaySignal: Flow<Boolean> = emptyFlow(),
     private val networkSignal: Flow<Network> = emptyFlow(),
     private val windowShown: Flow<Boolean> = emptyFlow(),
+    editorInFront: () -> Boolean = { false },
+    openEditor: () -> Unit = {},
     sourcesOf: (HttpClient, CoroutineScope, Logger, Path, Helper?) -> DesktopSources = { http, scope, log, cache, helper ->
         desktopSources(http, scope, log, cache, helper)
     },
@@ -193,7 +195,12 @@ internal class DesktopCore(
             turn = agentTurn,
         )
     }
-    val notifier = Notifier(slot.changes.map { NoticeSources(it.core.model, it.core.stickerArrivals, it.core.postArrivals) }, hostScope)
+    val notifier = Notifier(
+        slot.changes.map { NoticeSources(it.core.model, it.core.stickerArrivals, it.core.postArrivals, it.tileAgent.run) },
+        hostScope,
+        editorInFront,
+        openEditor,
+    )
     private val refused = MutableStateFlow(false)
 
     // True when the data is a newer release's: no client is ever built and the keyring is not asked.

@@ -59,6 +59,10 @@ private fun TileWishHeld.prompt() = when {
 internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope, val agent: FoundAgent? = null) {
     @Volatile var made = false
 
+    @Volatile var cardMade = false
+
+    @Volatile var forCard = false
+
     /** The id the wish stood at when last seen: a change moves it, and it is gone once stored. */
     @Volatile var tile = taken.tile
 }
@@ -195,10 +199,12 @@ internal class TileRuns(
         mutableState.value = TileRun.Drawing(taken.tile, found.program.name, startedAt)
         pass = given
         env.log.info("tile_run_started", "agent" to found.program.id)
-        val prompt = bench.asked(taken)?.prompt() ?: PROMPT
+        val wish = bench.asked(taken)
+        given.forCard = wish?.card != null
+        val prompt = wish?.prompt() ?: PROMPT
         try {
             withContext(env.dispatchers.io + NonCancellable) { open(found, given, url, prompt) }
-            end = watch(taken, startedAt)
+            end = watch(given, startedAt)
         } catch (e: IOException) {
             env.log.warn("tile_run_not_started", "agent" to found.program.id, cause = e)
             words?.add(e.message.orEmpty())
@@ -221,9 +227,10 @@ internal class TileRuns(
     }
 
     /** The deadline is a time of day, so the hours a computer slept count too. */
-    private suspend fun watch(taken: TileTaken, startedAt: Instant): End {
+    private suspend fun watch(given: RunPass, startedAt: Instant): End {
         while (process?.isAlive() == true) {
-            val wish = bench.asked(taken) ?: return End.NOT_ASKED
+            val wish = bench.asked(given.taken) ?: return End.NOT_ASKED
+            given.forCard = wish.card != null
             val runsFor = if (wish.card == null) TILE_RUNS_FOR else CARD_RUNS_FOR
             if (env.clock.now() >= startedAt + runsFor) return End.OUT_OF_TIME
             delay(LOOKS_EVERY)
@@ -241,10 +248,13 @@ internal class TileRuns(
         if (leaves(given)) clearFiles()
         turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
+        val stored = given.cardMade || given.made && !given.forCard
+        val done = TileRun.Made(given.tile, found.program.name, card = given.cardMade).takeIf { stored }
         mutableState.value = when (end) {
             End.EXITED, End.OUT_OF_TIME ->
-                TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut).takeUnless { given.made }
-            End.NOT_ASKED, null -> null
+                done ?: TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut)
+            End.NOT_ASKED -> done
+            null -> null
         }
     }
 

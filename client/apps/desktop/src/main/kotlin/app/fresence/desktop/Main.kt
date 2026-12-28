@@ -165,17 +165,17 @@ fun main(args: Array<String>) {
     val app = AppWindowState(launch.opensWindow, windowStateOf(savedBounds, scale = displayScale), savedBounds?.zoom?.asZoom() ?: DEFAULT_ZOOM)
     val presence = WindowPresence.of(app, scope)
     val accessories = osCapabilities.accessories?.let { DesktopAccessories.of(stateDir(APP_DIR), coreLog, nearby = it) }
+    val slowFrames = SlowFrames(coreLog)
     val core = DesktopCore(
         coreLog, scope, actions, CoreDispatchers.Default,
         origin = System.getProperty(ORIGIN_PROPERTY) ?: DEFAULT_ORIGIN,
-        updates = updates,
-        awaySignal = systemAway(coreLog), networkSignal = systemNetwork(), windowShown = presence.seen,
+        updates = updates, openEditor = requests::editCard,
+        awaySignal = systemAway(coreLog), networkSignal = systemNetwork(), windowShown = presence.seen, editorInFront = slowFrames::editorFocused,
         sourcesOf = { http, hostScope, log, cache, helper -> desktopSources(http, hostScope, log, cache, helper, accessories) },
     )
     core.start()
     scope.launch { watchMemory(reports) { core.client.value?.core?.model?.value?.me?.device?.bytes?.hex() } }
     val probing = combine(presence.seen, core.away) { shown, away -> shown && !away }
-    val slowFrames = SlowFrames(coreLog)
 
     @Suppress("ktlint:standard:max-line-length")
     val platform =

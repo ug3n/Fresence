@@ -13,6 +13,8 @@ import app.fresence.desktop.Notifier
 import app.fresence.desktop.TrayHost
 import app.fresence.desktop.TrayPresence
 import app.fresence.ui.platform.AppIcon
+import app.fresence.ui.rooms.NoticeOpens
+import app.fresence.ui.rooms.StickerNotice
 import java.awt.MenuItem
 import java.awt.Point
 import java.awt.PopupMenu
@@ -44,6 +46,29 @@ internal object AwtTrayHost : TrayHost {
     }
 }
 
+internal class BalloonClicks(private val clicked: (NoticeOpens) -> Unit) {
+    @Volatile private var waiting = NoticeOpens.NOTHING
+    private var doubleClicked = false
+
+    fun shown(notice: StickerNotice) {
+        waiting = notice.opens
+    }
+
+    fun pressed(button: Int, count: Int) {
+        doubleClicked = button == MouseEvent.BUTTON1 && count == 2
+    }
+
+    fun action() {
+        if (doubleClicked) {
+            doubleClicked = false
+            return
+        }
+        val opens = waiting
+        waiting = NoticeOpens.NOTHING
+        clicked(opens)
+    }
+}
+
 // Compose's Tray reports only the AWT action event, which Windows fires on a double click.
 @Composable
 private fun AwtTrayIcon(
@@ -69,14 +94,18 @@ private fun AwtTrayIcon(
             add(quitItem)
         }
     }
+    val balloon = remember { BalloonClicks(notifier::clicked) }
     val trayIcon = remember {
         TrayIcon(icon, tooltip, menu).apply {
             isImageAutoSize = true
             addMouseListener(object : MouseAdapter() {
+                override fun mousePressed(e: MouseEvent) = balloon.pressed(e.button, e.clickCount)
+
                 override fun mouseClicked(e: MouseEvent) {
                     if (e.button == MouseEvent.BUTTON1) click()
                 }
             })
+            addActionListener { balloon.action() }
         }
     }
     SideEffect {
@@ -93,7 +122,10 @@ private fun AwtTrayIcon(
     }
     DisposableEffect(trayIcon) {
         SystemTray.getSystemTray().add(trayIcon)
-        notifier.showThrough { trayIcon.displayMessage(it.title, it.text, TrayIcon.MessageType.NONE) }
+        notifier.showThrough {
+            balloon.shown(it)
+            trayIcon.displayMessage(it.title, it.text, TrayIcon.MessageType.NONE)
+        }
         onDispose {
             notifier.showThrough(null)
             SystemTray.getSystemTray().remove(trayIcon)

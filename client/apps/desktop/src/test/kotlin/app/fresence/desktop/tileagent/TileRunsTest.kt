@@ -190,7 +190,7 @@ class TileRunsTest {
         assertFalse("tile_wishes" in put, put)
         go()
 
-        assertNull(ended())
+        assertEquals(TileRun.Made("cups", "Helper", card = false), ended())
         assertEquals(1, versions)
         assertFalse("cups" in account.value!!.tile_wishes)
         assertEquals("helper", config.value.tile_agent_program)
@@ -262,7 +262,7 @@ class TileRunsTest {
         call("tile_put", PUT)
         go()
 
-        assertNull(ended())
+        assertEquals(TileRun.Made("cups", "Helper", card = false), ended())
         assertEquals(1, versions)
     }
 
@@ -491,7 +491,7 @@ class TileRunsTest {
         assertTrue("Stored card c1" in put, put)
         go()
 
-        assertNull(ended())
+        assertEquals(TileRun.Made("c1", "Helper", card = true), ended())
         assertEquals(setOf("c1-strip", "c1-main"), account.value!!.saved_cards.getValue("c1").tiles.keys)
     }
 

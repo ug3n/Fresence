@@ -899,6 +899,8 @@ internal fun rememberAppsPrompt(access: AccessState, agent: ModelSource, open: (
 
 private fun HomeRoute.frameName() = name.replace(Regex("(?<=.)(?=[A-Z])"), "_").lowercase()
 
+val CARD_EDITOR_SCREEN: String = HomeRoute.Editor().frameName()
+
 private fun EntryProviderScope<HomeRoute>.desktopPages(platform: Platform, pages: PageStack<HomeRoute>, sectionBack: () -> (() -> Unit)?) {
     page<HomeRoute.Shortcuts> {
         ShortcutsScreen(onBack = pages::pop)
