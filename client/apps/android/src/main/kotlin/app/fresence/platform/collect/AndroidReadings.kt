@@ -16,6 +16,8 @@ import app.fresence.client.collect.toSleep
 import app.fresence.client.collect.toSteps
 import app.fresence.client.runtime.Logger
 import app.fresence.model.isAccessoryBattery
+import app.fresence.platform.perf.SourceMeter
+import app.fresence.platform.perf.measure
 import fresence.content.v1.App
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
@@ -45,6 +47,7 @@ internal class AndroidSources(
 internal class AndroidReadings(
     private val sources: AndroidSources,
     log: Logger,
+    private val meter: SourceMeter,
     private val clock: Clock = Clock.System,
     private val zone: () -> SystemZone = SystemZone::currentSystemDefault,
 ) {
@@ -58,20 +61,20 @@ internal class AndroidReadings(
         val hidden = hideRulesOf(request.hide)
         stopUnread(wanted)
         val now = clock.now()
-        val onScreen = if ("app" in wanted || "game" in wanted) guard.read("app") { sources.foreground().visible(hidden, request.config) } else null
+        val onScreen = if ("app" in wanted || "game" in wanted) read("app") { sources.foreground().visible(hidden, request.config) } else null
         val elements = buildList {
-            if ("battery" in wanted) guard.read("battery") { sources.battery() }?.let { add(Element(id = "battery", battery = it.toBattery())) }
-            if ("steps" in wanted) guard.read("steps") { sources.steps(request.present) }?.let { add(Element(id = "steps", steps = it.toSteps())) }
-            if ("sleep" in wanted) guard.read("sleep") { sources.sleep() }?.let { add(Element(id = "sleep", sleep = it.toSleep())) }
-            if ("dnd" in wanted) guard.read("dnd") { sources.dnd() }?.let { add(Element(id = "dnd", dnd = it)) }
+            if ("battery" in wanted) read("battery") { sources.battery() }?.let { add(Element(id = "battery", battery = it.toBattery())) }
+            if ("steps" in wanted) read("steps") { sources.steps(request.present) }?.let { add(Element(id = "steps", steps = it.toSteps())) }
+            if ("sleep" in wanted) read("sleep") { sources.sleep() }?.let { add(Element(id = "sleep", sleep = it.toSleep())) }
+            if ("dnd" in wanted) read("dnd") { sources.dnd() }?.let { add(Element(id = "dnd", dnd = it)) }
             if ("app" in wanted) onScreen?.app?.let { add(Element(id = "app", app = App(name = it))) }
             if ("game" in wanted && onScreen != null) {
                 val game = onScreen.game?.let { game ->
-                    game.copy(art = game.id.takeIf { it.isNotEmpty() }?.let { id -> guard.read("game_art") { sources.gameArt(id) } })
+                    game.copy(art = game.id.takeIf { it.isNotEmpty() }?.let { id -> read("game_art") { sources.gameArt(id) } })
                 }
                 history.gameElement(now, game, hidden)?.let(::add)
             }
-            if ("media" in wanted) history.mediaElement(guard, now, hidden) { sources.music(request.config, hidden) }?.let(::add)
+            if ("media" in wanted) history.mediaElement(guard, now, hidden) { meter.measure("media") { sources.music(request.config, hidden) } }?.let(::add)
             if (request.present && "time_zone" in wanted) {
                 add(Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = zone().offsetAt(now).totalSeconds)))
             }
@@ -79,9 +82,11 @@ internal class AndroidReadings(
         return Readings.of(*(elements + accessories(wanted)).toTypedArray())
     }
 
+    private suspend fun <T : Any> read(source: String, read: suspend () -> T?): T? = guard.read(source) { meter.measure(source) { read() } }
+
     private suspend fun accessories(wanted: Set<String>): List<Element> {
         val ids = wanted.filterTo(mutableSetOf(), ::isAccessoryBattery).ifEmpty { return emptyList() }
-        return guard.read("accessories") { sources.accessories(ids) }.orEmpty()
+        return read("accessories") { sources.accessories(ids) }.orEmpty()
     }
 
     private suspend fun stopUnread(wanted: Set<String>) {

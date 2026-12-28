@@ -38,6 +38,7 @@ import app.fresence.platform.crypto.Argon2ktArgon2id
 import app.fresence.platform.haptic.RichHaptics
 import app.fresence.platform.log.AndroidLogger
 import app.fresence.platform.outgoingDir
+import app.fresence.platform.perf.EnergyReports
 import app.fresence.platform.photo.BitmapPhotoEncoder
 import app.fresence.platform.settings.ACCESS_PREFS
 import app.fresence.platform.settings.canPostNotifications
@@ -149,7 +150,8 @@ class FresenceApplication :
         val session = LogSession(BuildConfig.VERSION_NAME, "Android ${Build.VERSION.RELEASE}", "${Build.MANUFACTURER} ${Build.MODEL}")
         LogFile(File(noBackupFilesDir, LOG_DIR), session) { Clock.System.now() }
     }
-    val log: Logger by lazy { TracedLogger(AndroidLogger(LogReports { Clock.System.now() }, logs)) }
+    private val reports = LogReports { Clock.System.now() }
+    val log: Logger by lazy { TracedLogger(AndroidLogger(reports, logs)) }
     val sentReports: SentReports by lazy {
         SentReportsFile(File(filesDir, SENT_REPORTS_FILE).toPath()) { log.error("feedback_reports_read_failed", cause = it) }
     }
@@ -181,7 +183,20 @@ class FresenceApplication :
     val clipRecorder: CameraClipRecorder by lazy { CameraClipRecorder(this, actions, log) }
 
     val collector: AndroidCollector by lazy {
-        androidCollector(this, foreground, HttpClient(OkHttp), log)
+        androidCollector(this, foreground, HttpClient(OkHttp), log, energy)
+    }
+
+    val energy: EnergyReports by lazy {
+        EnergyReports(
+            this,
+            actions,
+            dispatchers.io,
+            log,
+            reports,
+            reportConsent,
+            sharing = { backgroundSharing.enabled.value },
+            rooms = { running?.core?.model?.value?.rooms?.size ?: 0 },
+        )
     }
 
     val widgets: WidgetFeed by lazy {
@@ -207,6 +222,7 @@ class FresenceApplication :
 
     fun setAppVisible(visible: Boolean) {
         appVisible.value = visible
+        energy.appVisible(visible)
     }
 
     private val push by lazy {

@@ -5,6 +5,7 @@ import app.fresence.client.collect.BatteryReading
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.SleepReading
 import app.fresence.client.collect.StepsReading
+import app.fresence.platform.perf.SourceMeter
 import fresence.content.v1.Accessory
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
@@ -32,7 +33,15 @@ private class NoonClock : Clock {
 
 private const val FIREFOX = "org.mozilla.firefox"
 
-private class Calls {
+private class Calls : SourceMeter {
+    val measured = mutableListOf<String>()
+
+    override fun cpuNanos() = 0L
+
+    override fun spent(source: String, cpuNanos: Long) {
+        measured += source
+    }
+
     val read = mutableListOf<String>()
     var stoppedSteps = 0
     var foreground = Foreground(app = "Firefox", packageName = FIREFOX, game = null)
@@ -76,7 +85,7 @@ private class Calls {
 
 class AndroidReadingsTest {
     private val calls = Calls()
-    private val readings = AndroidReadings(calls.sources(), RecordingLog("android"), NoonClock()) { TimeZone.of("Asia/Yekaterinburg") }
+    private val readings = AndroidReadings(calls.sources(), RecordingLog("android"), calls, NoonClock()) { TimeZone.of("Asia/Yekaterinburg") }
 
     private fun request(vararg wanted: String, present: Boolean = true, hide: HideSettings? = null, config: Config = Config(shown_apps = listOf(FIREFOX))) =
         CollectRequest(config, hide, present, wanted.toSet())

@@ -33,6 +33,7 @@ import app.fresence.platform.collect.pairedAudioEvents
 import app.fresence.platform.collect.readBatteryIntent
 import app.fresence.platform.notify.activityPendingIntent
 import app.fresence.platform.notify.createNotificationChannel
+import app.fresence.platform.perf.measure
 import app.fresence.platform.settings.hasNotificationAccess
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,6 +53,7 @@ private const val NOTIFICATION_ID = 1
 private const val LOW_BATTERY_PERCENT = 15
 private const val MEDIA = "media"
 private const val APP = "app"
+private const val APP_POLL = "app_poll"
 private const val GAME = "game"
 private const val STEPS = "steps"
 private const val STEPS_ALARM_TAG = "steps"
@@ -192,6 +194,7 @@ class PresenceService : LifecycleService() {
 
     private fun screenOn() {
         app.widgets.screenOn()
+        app.energy.screen(on = true)
         interactive = true
         updatePresent()
         syncMediaSessionWatch()
@@ -213,6 +216,7 @@ class PresenceService : LifecycleService() {
 
     private fun screenOff() {
         app.widgets.screenOff()
+        app.energy.screen(on = false)
         interactive = false
         engaged = false
         engageJob?.cancel()
@@ -285,7 +289,7 @@ class PresenceService : LifecycleService() {
         if (foregroundPollJob?.isActive == true) return
         foregroundPollJob = tasks.launch {
             while (true) {
-                val current = withContext(app.dispatchers.io) { app.foreground.read() }
+                val current = withContext(app.dispatchers.io) { app.energy.measure(APP_POLL) { app.foreground.read() } }
                 if (current != lastForeground) {
                     lastForeground = current
                     collector.sourceChanged()

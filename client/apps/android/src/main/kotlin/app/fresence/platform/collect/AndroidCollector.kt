@@ -10,6 +10,7 @@ import app.fresence.client.collect.SleepSession
 import app.fresence.client.collect.StepsReading
 import app.fresence.client.collect.preferredSteps
 import app.fresence.client.runtime.Logger
+import app.fresence.platform.perf.SourceMeter
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -29,6 +30,7 @@ class AndroidCollector(
     private val dnd: DndTracker,
     val accessories: AccessoryTracker,
     log: Logger,
+    meter: SourceMeter,
 ) : Collector {
     private val readings = AndroidReadings(
         AndroidSources(
@@ -44,6 +46,7 @@ class AndroidCollector(
             accessories = accessories::read,
         ),
         log,
+        meter,
     )
     private val pushed = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -86,7 +89,7 @@ class AndroidCollector(
     }
 }
 
-fun androidCollector(context: Context, foreground: ForegroundTracker, http: HttpClient, log: Logger): AndroidCollector = AndroidCollector(
+fun androidCollector(context: Context, foreground: ForegroundTracker, http: HttpClient, log: Logger, meter: SourceMeter): AndroidCollector = AndroidCollector(
     music = MusicTracker(context),
     foreground = foreground,
     playStore = PlayStoreArt(http, log),
@@ -97,4 +100,5 @@ fun androidCollector(context: Context, foreground: ForegroundTracker, http: Http
     dnd = DndTracker(context),
     accessories = accessoryTracker(context),
     log = log,
+    meter = meter,
 )

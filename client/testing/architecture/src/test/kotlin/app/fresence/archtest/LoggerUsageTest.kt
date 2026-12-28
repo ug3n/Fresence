@@ -49,7 +49,7 @@ private val DEVICE_OUTPUT = setOf(
     "DevReport.kt",
     "SlowFrames.kt",
 )
-private val REPORTERS = setOf("AndroidLogger.kt", "DesktopLog.kt", "MediaIntake.kt", "MemoryWatch.kt")
+private val REPORTERS = setOf("AndroidLogger.kt", "DesktopLog.kt", "MediaIntake.kt", "MemoryWatch.kt", "EnergyReports.kt")
 
 private val ERROR_KEY = Regex(""""error" to """)
 private val EXCEPTION_VALUE = Regex(""""\w+" to [^,\n]*?(?:\.message\b|\bsimpleName\b|\bqualifiedName\b|\bjavaClass\b|::class\b)""")

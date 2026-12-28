@@ -60,6 +60,9 @@ internal val REPORTED_FIELDS = setOf(
     "key", "group", "group_id", "diverged", "suppressed", "suppressed_event", "wanted", "live", "sync_once", "ready", "halted",
     "stage", "hostOf", "holds", "hosts", "at_ms", "waited_ms", "width", "height", "frame_rate", "display_hz", "class", "rate_hz", "plays", "felt", "peak_mg", "tail_ms", "agent",
     "connected", "restored", "left",
+    "hours", "starts", "open_min", "open_cpu_ms", "open_received_kb", "open_sent_kb", "open_packets",
+    "on_min", "on_cpu_ms", "on_received_kb", "on_sent_kb", "on_packets", "off_min", "off_cpu_ms", "off_received_kb", "off_sent_kb", "off_packets",
+    "source_reads", "source_cpu_ms", "unrestricted", "background_sharing", "power_save", "standby_bucket", "widgets", "conditions_changed",
 )
 
 private val URL = Regex(
@@ -167,9 +170,9 @@ private fun newestLines(log: String, limit: Int): String {
 class LogReports(private val now: () -> Instant) {
     private val sent = mutableMapOf<String, Instant>()
 
-    fun report(event: String, fields: Array<out Pair<String, Any?>>, cause: Throwable? = null) {
+    fun report(event: String, fields: Array<out Pair<String, Any?>>, cause: Throwable? = null, level: SentryLevel = SentryLevel.ERROR) {
         if (!Sentry.isEnabled() || !due(event)) return
-        Sentry.captureEvent(logEvent(event, fields, cause))
+        Sentry.captureEvent(logEvent(event, fields, cause).also { it.level = level })
     }
 
     internal fun due(event: String): Boolean = synchronized(sent) {

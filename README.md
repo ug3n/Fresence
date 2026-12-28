@@ -86,7 +86,7 @@ The apps talk to `fresence.ug3n.com` unless you give them another address. To ru
 
 ### Reports
 
-Release builds send crashes, app errors and session health to Sentry. App errors carry only a fixed list of log fields, without window titles, tracks or room names. In error text, links are cut to the host name, and email addresses and your home folder path are masked. With "Crash reports" off in Settings (on by default) nothing goes to Sentry unless you write feedback and send it. Feedback can carry the app log and a screenshot. A build you make yourself has no Sentry key.
+Release builds send crashes, app errors and session health to Sentry. On Android a daily report of what uses the battery goes there too: processor time, traffic and the number of readings, split by app open, screen on and screen off, with the settings that change it (background limits, power saving, how many rooms and widgets). App errors carry only a fixed list of log fields, without window titles, tracks or room names. In error text, links are cut to the host name, and email addresses and your home folder path are masked. With "Crash reports" off in Settings (on by default) nothing goes to Sentry unless you write feedback and send it. Feedback can carry the app log and a screenshot. A build you make yourself has no Sentry key.
 
 ### Autostart
 
