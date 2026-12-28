@@ -58,6 +58,37 @@ fun mergeCard(base: Card, mine: Card, newest: Card): Card = newest.copy(
     layout = mergeLayout(base.layout, mine.layout, newest.layout),
 )
 
+fun takenBack(before: Layout, after: Layout, current: Layout): Layout {
+    val all = tilesOf(current)
+    val shown = all.fitted()
+    val was = tilesOf(before)
+    val wrote = tilesOf(after)
+    if (!listOf(was, wrote, shown).all(::identified)) return current
+    val (old, new, now) = listOf(was, wrote, shown).map { side -> side.associateBy { it.id } }
+    val wanted = (now.keys + old.keys).mapNotNull { takenBack(old[it], new[it], now[it]) }
+    val targets = wanted.associateBy { it.id }
+    val placed = arranged(wanted, now).map { tile ->
+        val held = now[tile.id]
+        if (held != null && held.slot == tile.slot && targets.getValue(tile.id).slot != tile.slot) held else tile
+    }.associateBy { it.id }
+    val hidden = all.filter { tile -> shown.none { it === tile } }
+    fun grid(detail: Boolean): List<Widget> {
+        val grid = all.filter { it.detail == detail }
+            .mapNotNull { tile -> placed[tile.id]?.takeIf { it.detail == detail } ?: tile.takeIf { it in hidden && it.id !in placed } }
+            .map { it.widget }
+            .toMutableList()
+        val siblings = was.filter { it.detail == detail }
+        siblings.forEachIndexed { index, sibling ->
+            val tile = placed[sibling.id]?.takeIf { it.detail == detail } ?: return@forEachIndexed
+            if (grid.any { it.id == tile.id }) return@forEachIndexed
+            val earlier = siblings.take(index).map { it.id }.toSet()
+            grid.add(grid.indexOfLast { it.id in earlier } + 1, tile.widget)
+        }
+        return grid
+    }
+    return current.copy(row = grid(false), detail = grid(true))
+}
+
 private data class Tile(val detail: Boolean, val widget: Widget) {
     val id get() = widget.id
     val slot get() = detail to widget.place
@@ -98,6 +129,43 @@ private fun mergedLook(base: Widget?, mine: Widget, theirs: Widget): Widget {
 }
 
 private fun Widget.onDevice(device: ByteString): Widget = copy(scene = scene?.let { it.copy(ref = it.ref?.copy(device = device)) })
+
+private val Widget.sceneElement get() = scene?.ref?.element
+
+private val Widget.sceneDevice get() = scene?.ref?.device
+
+private fun Widget.sameButDevice(other: Widget) = onDevice(ByteString.EMPTY) == other.onDevice(ByteString.EMPTY)
+
+private fun takenBack(was: Tile?, wrote: Tile?, now: Tile?): Tile? = when {
+    was == wrote -> now
+    wrote == null -> now ?: was
+    was == null -> now?.takeUnless { it.slot == wrote.slot && it.look.sameButDevice(wrote.look) }
+    else -> now?.let { restored(was, wrote, it) }
+}
+
+private fun restored(was: Tile, wrote: Tile, now: Tile): Tile {
+    val rebinds = was.look.sceneDevice == wrote.look.sceneDevice
+    val written = if (rebinds) now.look.sameButDevice(wrote.look) else now.look == wrote.look
+    val moved = was.slot != wrote.slot
+    val redrawn = was.look != wrote.look
+    if (moved && now.slot != wrote.slot || redrawn && !written) return now
+    val (detail, place) = if (moved) was.slot else now.slot
+    val device = now.look.sceneDevice?.takeIf { rebinds && was.look.sceneElement == wrote.look.sceneElement }
+    val look = when {
+        !redrawn -> now.look
+        device != null -> was.look.onDevice(device)
+        else -> was.look
+    }
+    return Tile(detail, look).at(detail, place)
+}
+
+private fun List<Tile>.fitted(): List<Tile> {
+    val taken = mutableSetOf<Pair<Boolean, Int>>()
+    return filter { tile ->
+        val cells = tile.widget.place?.let { gridCells(tile) }
+        cells != null && cells.none { it in taken } && taken.addAll(cells)
+    }
+}
 
 private fun arranged(tiles: List<Tile>, newest: Map<String, Tile>): List<Tile> {
     val (held, changed) = tiles.partition { it.slot == newest[it.id]?.slot }
