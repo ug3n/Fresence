@@ -278,7 +278,7 @@ class TileEngineTest {
 
     @Test
     fun `a viewer tries a touch its device failed again and the owner does not`() = runTest {
-        val touches = listOf(touch("add", 1), touch("grow", 2), touch("add", 3))
+        val touches = listOf(touch("add", 1), touch("typed", 2), touch("add", 3))
         for ((atOwner, second) in listOf(false to 1, true to 0)) {
             TileEngine("probe", probe, atOwner = atOwner).use {
                 it.replay(TileState(), touches, OWNER, 0)
