@@ -1,0 +1,89 @@
+package app.fresence.widget
+
+import android.content.Context
+import androidx.glance.GlanceId
+import androidx.glance.action.Action
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import app.fresence.app
+import app.fresence.card.scene.sceneOf
+import app.fresence.card.scene.taps
+import app.fresence.client.runtime.Logger
+import app.fresence.model.AppModel
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.FriendTile
+import app.fresence.model.scene.TileTouched
+import app.fresence.model.scene.knob
+import app.fresence.ui.platform.HomeTile
+import app.fresence.ui.platform.HomeTileView
+import app.fresence.ui.platform.homeTile
+import app.fresence.uikit.attempt
+import fresence.content.v1.Tap
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+
+private val TileParam = ActionParameters.Key<String>("tile")
+private val TapParam = ActionParameters.Key<ByteArray>("tap")
+
+// The system gives a broadcast about ten seconds, and both waits happen inside one.
+private val TileWait = 6.seconds
+private val DrawingWait = 3.seconds
+
+private val order = Mutex()
+
+internal fun tileTap(key: String, tap: Tap): Action =
+    actionRunCallback<TileActAction>(actionParametersOf(TileParam to key, TapParam to Tap.ADAPTER.encode(tap)))
+
+class TileActAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val key = parameters[TileParam] ?: return
+        val tap = parameters[TapParam]?.let(Tap.ADAPTER::decode) ?: return
+        val app = context.app
+        val core = app.running?.core ?: return
+        if (HomeTileActs(core.model, core.customTiles, app.log, Clock.System).act(key, tap)) app.widgets.showNow()
+    }
+}
+
+/** Taps on tiles of the home screen, one at a time in the order they were made. */
+internal class HomeTileActs(private val model: StateFlow<AppModel>, private val tiles: CustomTiles, private val log: Logger, private val clock: Clock) {
+    /** True once the tile of the user has a new drawing; a friend's is drawn by the friend's device, at a time of its own. */
+    suspend fun act(key: String, tap: Tap): Boolean {
+        val tapped = order.withLock { run(key, tap) } ?: return false
+        if (!tapped.me) return false
+        return withTimeoutOrNull(DrawingWait) { model.first { it.tile(key)?.scenes != tapped.scenes } } != null
+    }
+
+    private suspend fun run(key: String, tap: Tap): HomeTile? {
+        val tile = withTimeoutOrNull(TileWait) { ready(key) }
+        val offered = tile?.scenes.orEmpty().mapNotNull(::sceneOf).any { tap in it.taps() }
+        if (tile == null || !offered) {
+            log.warn("tile_act_refused", "tile" to key)
+            return null
+        }
+        val taken = attempt { if (tile.me) tiles.actOnTile(tile.tile, tap.act, tap.knob, tile.room) != null else touch(tile, tap) }
+            .onFailure { log.warn("tile_act_failed", "tile" to tile.tile, cause = it) }
+            .getOrElse { return null }
+        if (!taken) log.warn("tile_act_refused", "tile" to tile.tile)
+        return tile.takeIf { taken }
+    }
+
+    private suspend fun touch(tile: HomeTile, tap: Tap): Boolean =
+        tap.friends && tiles.touchTile(FriendTile(tile.room, tile.owner, tile.tile), tap.act, tap.knob) is TileTouched.Taken
+
+    /** A tap may start the process, and the tile and its program come up some time after it. */
+    private suspend fun ready(key: String): HomeTile? = combine(model, tiles.view) { model, view ->
+        model.tile(key)?.takeIf { !it.me || view.takesActs(it.tile) }
+    }.mapNotNull { it }.firstOrNull()
+
+    private fun AppModel.tile(key: String): HomeTile? = (homeTile(key, clock.now()) as? HomeTileView.Shown)?.tile
+}

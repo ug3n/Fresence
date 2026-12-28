@@ -36,6 +36,7 @@ import fresence.local.v1.Config
 import fresence.media.v1.Kind
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -43,6 +44,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 internal val now = Instant.parse("2026-10-04T12:00:00Z")
+
+internal object FixedClock : Clock {
+    override fun now(): Instant = app.fresence.widget.now
+}
 
 private fun bytes(seed: Int): ByteString = Cast.bytes(seed)
 

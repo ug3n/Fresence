@@ -14,9 +14,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WidgetsStateTest : MainClockTest() {
-    private val agent = SampleAgent(DemoClock())
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
 
-    private fun TestScope.state() = closing(WidgetsState(agent)).also { runCurrent() }
+    private fun TestScope.state() = closing(WidgetsState(agent, clock)).also { runCurrent() }
 
     @Test
     fun roomsAreOfferedByNameAndKeyedByTheirIdHex() = runTestOnMain {

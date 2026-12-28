@@ -267,6 +267,15 @@ internal fun Scene.spokenTexts(wallMs: Long): List<String> {
     return nodes.flatMap(::spoken)
 }
 
+/** True when this side will look different later with no new scene: a clock or a change still under way. */
+fun Scene.ticks(wallMs: Long): Boolean {
+    fun ticks(node: SceneNode): Boolean = node.nums.values.any { it is Num.Span && wallMs < it.endMs } ||
+        node.words["text"]?.let { nextTickMs(it, wallMs) } != null ||
+        node.clip?.let(::ticks) == true ||
+        node.children.any(::ticks)
+    return nodes.any(::ticks)
+}
+
 internal fun nextTickMs(text: String, wallMs: Long): Long? {
     if ('{' !in text) return null
     return Token.findAll(text).mapNotNull { match ->

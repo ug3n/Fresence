@@ -566,6 +566,7 @@
     <string name="widgets_pick_friend">Friend</string>
     <string name="widgets_no_rooms">Join or create a room first</string>
     <string name="widgets_no_friends">Invite a friend to a room first</string>
+    <string name="widgets_no_tiles">No one has made a tile yet</string>
     <string name="widgets_manual_title">Add from the home screen</string>
     <string name="widgets_manual_body">Your launcher does not let apps place widgets</string>
     <string name="widgets_manual_hold">Touch and hold an empty spot on the home screen</string>

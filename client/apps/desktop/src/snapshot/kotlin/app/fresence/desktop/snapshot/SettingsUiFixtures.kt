@@ -1,6 +1,7 @@
 package app.fresence.desktop.snapshot
 
 import app.fresence.demo.DEMO_START
+import app.fresence.demo.withSceneTiles
 import app.fresence.desktop.SETTINGS_VERSION
 import app.fresence.desktop.withOfflineLaptop
 import app.fresence.model.ClientError
@@ -11,7 +12,9 @@ import app.fresence.protocol.FeedbackReportStatus
 import app.fresence.ui.model.accountTag
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.myElements
+import app.fresence.ui.onboarding.sample.regularModel
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.homeTiles
 import app.fresence.ui.report.FeedbackKind
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.room.Lifetime
@@ -165,6 +168,7 @@ val Widgets = WidgetTargets(
         Sample.lena to "Lena",
         Sample.pavel to "",
     ).map { (id, name) -> WidgetFriend(id.bytes.hex(), name) },
+    tiles = regularModel(DEMO_START).withSceneTiles(DEMO_START).homeTiles(DEMO_START),
 )
 
 val RoomsListUi = RoomsListUiState(roomListRows(sampleModel(DEMO_START), DEMO_START))

@@ -1,6 +1,7 @@
 package app.fresence.widget
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,6 +18,7 @@ import androidx.glance.currentState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import app.fresence.R
 import app.fresence.app
+import app.fresence.card.scene.SceneBitmaps
 import app.fresence.model.AppModel
 import app.fresence.model.CatalogState
 import app.fresence.model.MediaRef
@@ -100,6 +102,14 @@ private val Specs = mapOf(
         R.string.widget_me_description,
         R.drawable.widget_preview_me,
     ) { model, _, now -> model.meView(now)?.let { view -> listOf(view, view.timeLeft(now)) } },
+    HomeWidget.TILE to WidgetSpec(
+        ::TileWidget,
+        TileWidgetReceiver::class.java,
+        TileKey,
+        R.string.widget_tile,
+        R.string.widget_tile_description,
+        R.drawable.widget_preview_tile,
+    ) { model, choice, now -> listOf(model.tileLook(choice, now), demoClock(choice, now)) },
 )
 
 internal val HomeWidget.spec get() = Specs.getValue(this)
@@ -212,6 +222,8 @@ internal suspend fun throttleWidgetContent(
         }
 }
 
+private fun Context.isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
 class WidgetFeed(private val context: Context, private val source: StateFlow<AppModel>) {
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> context.app.log.error("widget_feed_failed", cause = e) },
@@ -223,6 +235,9 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
     private val screen = MutableStateFlow(isInteractive())
     val content: StateFlow<AppModel> = state.asStateFlow()
     val now: StateFlow<Instant> = minute.asStateFlow()
+    private val dark = MutableStateFlow(context.isNight())
+    val night: StateFlow<Boolean> = dark.asStateFlow()
+    val scenes by lazy { SceneBitmaps(context) }
 
     fun start() {
         scope.launch { throttleWidgetContent(source, state, WIDGET_MIN_INTERVAL, isInteractive = ::isInteractive) }
@@ -240,6 +255,19 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
     fun screenOff() {
         screen.value = false
         Glyphs.trim()
+    }
+
+    /** Pictures of tiles are drawn for one of the two themes, unlike the colors of other widgets, which the launcher switches. */
+    fun themeChanged() {
+        if (dark.value == context.isNight()) return
+        dark.value = context.isNight()
+        scope.launch { refreshWidgets(onlyChanged = false) }
+    }
+
+    /** Shows the user's own change without waiting for the next redraw. */
+    suspend fun showNow() {
+        state.value = source.value
+        refreshWidgets(onlyChanged = true)
     }
 
     fun cachedFile(ref: MediaRef): String? = source.value.media.files[ref.id]

@@ -97,7 +97,7 @@ internal fun gpuScene(): Scene = decoded(GPU_CASE)
 
 internal fun commitsScene(): Scene = decoded(COMMITS_CASE).let { scene -> scene.copy(nodes = scene.nodes.map { it.calm() }) }
 
-internal fun AppModel.withSceneTiles(now: Instant): AppModel {
+fun AppModel.withSceneTiles(now: Instant): AppModel {
     val office = cards[Sample.office] ?: return this
     val anton = office[Sample.anton] ?: return this
     return copy(cards = cards + (Sample.office to office + (Sample.anton to anton.withSceneTiles(now))))
@@ -110,7 +110,7 @@ private fun MemberCard.withSceneTiles(now: Instant): MemberCard {
     )
     val observed = tiles.associate {
         ElementId(it.id) to
-            Element(id = it.id, scene = SceneSizes(listOf(SceneDrawing(scene = it.scene))), observed_at = wire(now), valid_for = wire(1.days))
+            Element(id = it.id, scene = SceneSizes(listOf(it.drawing())), observed_at = wire(now), valid_for = wire(1.days))
     }
     val layout = card.layout ?: Layout()
     return copy(
@@ -121,6 +121,8 @@ private fun MemberCard.withSceneTiles(now: Instant): MemberCard {
 
 private class DemoTile(val id: String, val label: String, val at: Place, val scene: Scene) {
     fun widget() = Widget(scene = SceneTile(ref = ref(id)), place = at, label = label)
+
+    fun drawing() = SceneDrawing(cols = at.cols, rows = at.rows, scene = scene)
 }
 
 private fun decoded(wire: String): Scene = Scene.ADAPTER.decode(checkNotNull(wire.decodeBase64()))

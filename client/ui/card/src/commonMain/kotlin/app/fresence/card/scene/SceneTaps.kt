@@ -139,6 +139,12 @@ fun Scene.tapTargets(measure: (text: String, face: String) -> Float, wallMs: Lon
     return found
 }
 
+/** Every act this side offers, that of the whole tile among them. */
+fun Scene.taps(): List<Tap> {
+    fun of(node: SceneNode): List<Tap> = listOfNotNull(node.tap) + node.children.flatMap(::of)
+    return listOfNotNull(tap) + nodes.flatMap(::of)
+}
+
 private fun List<Rect>.union(): Rect? = reduceOrNull { a, b -> Rect(min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom)) }
 
 /** At least [least] on each side around the centre of [node], moved to lie inside [tile]. */

@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -276,6 +277,11 @@ class FresenceApplication :
                 .onSuccess { published -> if (!published) log.warn("widget_previews_rate_limited") }
                 .onFailure { log.warn("widget_previews_publish_failed", cause = it) }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        actions.launch { if (slot.await() is Running) widgets.themeChanged() }
     }
 
     override fun onTrimMemory(level: Int) {

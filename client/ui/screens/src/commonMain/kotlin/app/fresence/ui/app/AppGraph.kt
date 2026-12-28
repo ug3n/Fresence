@@ -53,7 +53,7 @@ import kotlin.time.Clock
 
 class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions, val awaitedJoin: AwaitedJoin) {
     val id = Random.nextLong()
-    val widgets = factory { WidgetsState(agent) }
+    val widgets = factory { WidgetsState(agent, clock) }
     val view = factory { ViewState(agent) }
     val hide = factory { HideState(agent) }
     val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }

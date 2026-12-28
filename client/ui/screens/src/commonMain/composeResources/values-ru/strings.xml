@@ -583,6 +583,7 @@
     <string name="widgets_pick_friend">Друг</string>
     <string name="widgets_no_rooms">Сначала вступите в комнату или создайте ее</string>
     <string name="widgets_no_friends">Сначала позовите друга в комнату</string>
+    <string name="widgets_no_tiles">Пока никто не сделал свою плитку</string>
     <string name="widgets_manual_title">Добавьте с главного экрана</string>
     <string name="widgets_manual_body">Ваш лаунчер не дает приложениям ставить виджеты</string>
     <string name="widgets_manual_hold">Зажмите пустое место на главном экране</string>

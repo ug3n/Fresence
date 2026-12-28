@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,9 @@ import app.fresence.ui.SettingsColumn
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
 import app.fresence.ui.model.Presence
+import app.fresence.ui.platform.HomeTile
+import app.fresence.ui.platform.HomeTileChoice
+import app.fresence.ui.platform.HomeTileStill
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.platform.HomeWidgets
 import app.fresence.ui.platform.Pinning
@@ -55,6 +59,7 @@ import app.fresence.ui.resources.widgets_manual_open
 import app.fresence.ui.resources.widgets_manual_title
 import app.fresence.ui.resources.widgets_no_friends
 import app.fresence.ui.resources.widgets_no_rooms
+import app.fresence.ui.resources.widgets_no_tiles
 import app.fresence.ui.resources.widgets_pick_friend
 import app.fresence.ui.resources.widgets_pick_room
 import app.fresence.ui.resources.widgets_pin
@@ -87,6 +92,7 @@ fun WidgetsContent(widgets: HomeWidgets, targets: WidgetTargets, onBack: () -> U
             for (pair in HomeWidget.entries.chunked(2)) {
                 Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     for (widget in pair) WidgetChoice(widgets, widget, Modifier.weight(1f)) { opened = widget }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -115,24 +121,34 @@ private fun WidgetChoice(widgets: HomeWidgets, widget: HomeWidget, modifier: Mod
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
 private fun PreviewBox(widgets: HomeWidgets, widget: HomeWidget, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, PreviewShape), contentAlignment = Alignment.Center) {
-        widgets.Preview(widget, Modifier.padding(12.dp))
-    }
+    PreviewBox(modifier) { widgets.Preview(widget, Modifier.padding(12.dp)) }
+}
+
+@Composable
+@Suppress("ktlint:compose:modifier-without-default-check")
+private fun PreviewBox(modifier: Modifier, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, PreviewShape), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check", "ktlint:compose:parameter-naming")
 fun HomeWidgetSheet(widgets: HomeWidgets, widget: HomeWidget, targets: WidgetTargets, onDismiss: () -> Unit, onPinned: (Pinning) -> Unit) =
     FresenceSheet(onDismiss, spacing = 12.dp) {
-        val (rooms, friends) = targets
+        val (rooms, friends, tiles) = targets
         val choices = when (widget.target) {
             WidgetTarget.ROOM -> rooms.map { it.id }
             WidgetTarget.FRIEND -> friends.map { it.id }
+            WidgetTarget.TILE -> tiles.map { it.key }
             WidgetTarget.NONE -> emptyList()
         }
         var target by rememberSaveable(widget) { mutableStateOf(choices.firstOrNull()) }
         val runner = LocalRunner.current
-        PreviewBox(widgets, widget, Modifier.heightIn(min = 120.dp, max = 200.dp))
+        val tile = tiles.firstOrNull { it.key == target }
+        if (tile != null) {
+            PreviewBox(Modifier.height(200.dp)) { HomeTileStill(tile, Modifier.padding(16.dp), corner = 24.dp) }
+        } else {
+            PreviewBox(widgets, widget, Modifier.heightIn(min = 120.dp, max = 200.dp))
+        }
         Column {
             Text(widgets.title(widget), style = MaterialTheme.typography.titleLarge)
             Text(widgets.description(widget), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -149,6 +165,11 @@ fun HomeWidgetSheet(widgets: HomeWidgets, widget: HomeWidget, targets: WidgetTar
             } else {
                 ChoiceLabel(Res.string.widgets_pick_friend)
                 FriendChoices(friends, target) { target = it }
+            }
+            WidgetTarget.TILE -> if (tiles.isEmpty()) {
+                Missing(Res.string.widgets_no_tiles)
+            } else {
+                TileChoices(tiles, target) { target = it }
             }
             WidgetTarget.NONE -> {}
         }
@@ -203,6 +224,13 @@ private fun FriendChoices(friends: List<WidgetFriend>, selected: String?, onSele
                 Text(friend.name, style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
+
+@Composable
+private fun TileChoices(tiles: List<HomeTile>, selected: String?, onSelect: (String) -> Unit) {
+    Row(Modifier.horizontalScrollWithWheel(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (tile in tiles) HomeTileChoice(tile, tile.key == selected, onClick = { onSelect(tile.key) })
     }
 }
 

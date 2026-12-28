@@ -6,6 +6,7 @@ import app.fresence.model.RoomId
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
+import fresence.content.v1.Tap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Instant
@@ -17,6 +18,9 @@ sealed interface KnobValue {
 
     data class Word(val value: String) : KnobValue
 }
+
+/** The value an act of a scene is run with. */
+val Tap.knob: KnobValue? get() = number?.let(KnobValue::Amount) ?: text?.let(KnobValue::Word)
 
 sealed interface TileKnob {
     val id: String

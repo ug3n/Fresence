@@ -332,6 +332,18 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
+    fun widgetTileSheet() = phone(Widgets) {
+        HomeWidgetSheet(SnapshotWidgets, HomeWidget.TILE, it, onDismiss = {}, onPinned = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun widgetTileSheetWithoutTiles() = phone(Widgets.copy(tiles = emptyList())) {
+        HomeWidgetSheet(SnapshotWidgets, HomeWidget.TILE, it, onDismiss = {}, onPinned = {})
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
     fun shortcutsPage() = phone(Unit) { ShortcutsScreen(onBack = {}) }
 
     @Test

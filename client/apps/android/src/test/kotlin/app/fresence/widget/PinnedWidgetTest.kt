@@ -2,6 +2,8 @@ package app.fresence.widget
 
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
+import app.fresence.ui.platform.HomeTileView
+import app.fresence.ui.platform.homeTile
 import app.fresence.ui.settings.WidgetTargets
 import app.fresence.ui.settings.WidgetsState
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +31,9 @@ class PinnedWidgetTest {
     @AfterTest
     fun resetMainDispatcher() = Dispatchers.resetMain()
 
-    private fun TestScope.offered(): WidgetTargets {
+    private fun TestScope.offered(model: AppModel = app.fresence.widget.model): WidgetTargets {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return WidgetsState(agentOf(model)).also { runCurrent() }.targets
+        return WidgetsState(agentOf(model), FixedClock).also { runCurrent() }.targets
     }
 
     @Test
@@ -61,6 +63,15 @@ class PinnedWidgetTest {
             val view = assertIs<FriendView.Shown>(model.friendView(friend.id, now), friend.name)
             assertEquals(friend.id, view.member.account.bytes.hex())
         }
+    }
+
+    @Test
+    fun everyTileOfferedForPinningResolvesToThatTile() = runTest {
+        val model = model.withOwnTile(waterScene()).withFriendTile(waterScene())
+        val tiles = offered(model).tiles
+
+        assertEquals(listOf(OwnWater, TheosWater), tiles.map { it.key })
+        for (tile in tiles) assertEquals(tile, assertIs<HomeTileView.Shown>(model.homeTile(tile.key, now)).tile)
     }
 
     @Test

@@ -33,6 +33,12 @@
     <string name="widget_since">с %1$s</string>
     <string name="widget_post_photo">Новое фото</string>
     <string name="widget_post_clip">Новое видео</string>
+    <string name="widget_tile">Плитка</string>
+    <string name="widget_tile_description">Ваша или друга, обновляется сама</string>
+    <string name="widget_setup_tile">Выберите плитку</string>
+    <string name="widget_tile_gone">Этой плитки больше нет</string>
+    <string name="widget_tile_choose">Выбрать</string>
+    <string name="widget_tile_failed">Эту плитку не удалось показать</string>
     <string name="widget_look">Вид</string>
     <string name="widget_look_color">Цветной</string>
     <string name="widget_look_color_summary">Крупный друг на цветном фоне</string>

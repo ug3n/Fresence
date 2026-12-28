@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -32,20 +34,26 @@ import androidx.glance.state.PreferencesGlanceStateDefinition
 import app.fresence.AndroidPlatform
 import app.fresence.R
 import app.fresence.app
+import app.fresence.model.AppModel
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
 import app.fresence.ui.groupPosition
+import app.fresence.ui.platform.HomeTile
+import app.fresence.ui.platform.HomeTileChoice
+import app.fresence.ui.platform.homeTiles
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.room_online
 import app.fresence.ui.resources.settings_demo
+import app.fresence.ui.resources.widgets_no_tiles
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberTicker
 import app.fresence.uikit.theme.FresenceTheme
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import org.jetbrains.compose.resources.stringResource as resource
@@ -71,9 +79,11 @@ class WidgetSetupActivity : ComponentActivity() {
             FriendsWidgetReceiver::class.java.name -> FriendsWidget()
             FriendWidgetReceiver::class.java.name -> FriendWidget()
             PhotoWidgetReceiver::class.java.name -> PhotoWidget()
+            TileWidgetReceiver::class.java.name -> TileWidget()
             else -> return finish()
         }
         val core = app.running?.core ?: return finish()
+        if (widget is TileWidget) return setContent { TileSetup(core.model, widget, widgetId) }
         setContent {
             val scope = rememberCoroutineScope()
             val model by core.model.collectAsState()
@@ -98,13 +108,30 @@ class WidgetSetupActivity : ComponentActivity() {
                     var look by remember(saved) { mutableStateOf(friendsLook(saved?.get(LookKey))) }
                     val pickLook = { choice: Choice ->
                         look = friendsLook(choice.value)
-                        scope.launch { save(widget, widgetId, choice, done = saved?.get(RoomKey) != null) }
+                        scope.launch { save(widget, widgetId, choice.key, choice.value, done = saved?.get(RoomKey) != null) }
                         Unit
                     }
                     SetupScreen(title, model.me != null, looks, look, pickLook, real, demo) { choice ->
-                        scope.launch { save(widget, widgetId, choice) }
+                        scope.launch { save(widget, widgetId, choice.key, choice.value) }
                     }
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun TileSetup(source: StateFlow<AppModel>, widget: TileWidget, widgetId: Int) {
+        val scope = rememberCoroutineScope()
+        val model by source.collectAsState()
+        val real = remember(model) { model.homeTiles(Clock.System.now()).map { it.key to it } }
+        val demo = remember {
+            val now = Clock.System.now()
+            widgetDemos.flatMap { demo -> demo.model(now).homeTiles(now).map { demo.friendChoice(it.key) to it } }
+        }
+        val saved by produceState<Preferences?>(null) { value = savedState(widgetId) }
+        FresenceTheme(AndroidPlatform(app).dynamicColors) {
+            TileSetupScreen(model.me != null, real, demo, saved?.get(TileKey)) { key ->
+                scope.launch { save(widget, widgetId, TileKey, key) }
             }
         }
     }
@@ -112,9 +139,9 @@ class WidgetSetupActivity : ComponentActivity() {
     private suspend fun savedState(widgetId: Int): Preferences =
         getAppWidgetState(this, PreferencesGlanceStateDefinition, GlanceAppWidgetManager(this).getGlanceIdBy(widgetId))
 
-    private suspend fun save(widget: GlanceAppWidget, widgetId: Int, choice: Choice, done: Boolean = true) {
+    private suspend fun save(widget: GlanceAppWidget, widgetId: Int, key: Preferences.Key<String>, value: String, done: Boolean = true) {
         val glanceId = GlanceAppWidgetManager(this).getGlanceIdBy(widgetId)
-        updateAppWidgetState(this, glanceId) { it[choice.key] = choice.value }
+        updateAppWidgetState(this, glanceId) { it[key] = value }
         widget.update(this, glanceId)
         if (!done) return
         setResult(RESULT_OK, resultOf(widgetId))
@@ -163,18 +190,46 @@ private fun SetupScreen(
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(title)) }) }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
             if (looks.isNotEmpty()) ChoiceGroup(stringResource(R.string.widget_look), looks, onLook, picked = look.name)
-            if (ready && real.isEmpty()) {
-                Text(
-                    stringResource(R.string.widget_join),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-            }
+            if (ready && real.isEmpty()) NothingToPick(stringResource(R.string.widget_join))
             if (real.isNotEmpty()) ChoiceGroup(null, real, onPick)
             if (demo.isNotEmpty()) ChoiceGroup(resource(Res.string.settings_demo), demo, onPick)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TileSetupScreen(
+    ready: Boolean,
+    real: List<Pair<String, HomeTile>>,
+    demo: List<Pair<String, HomeTile>>,
+    picked: String?,
+    onPick: (String) -> Unit,
+) {
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.widget_setup_tile)) }) }) { padding ->
+        SettingsColumn(Modifier.padding(padding)) {
+            if (real.isEmpty()) NothingToPick(if (ready) resource(Res.string.widgets_no_tiles) else stringResource(R.string.widget_join))
+            TileGrid(real, picked, onPick)
+            if (demo.isNotEmpty()) SettingsGroup(resource(Res.string.settings_demo)) { TileGrid(demo, picked, onPick) }
+        }
+    }
+}
+
+@Composable
+private fun TileGrid(tiles: List<Pair<String, HomeTile>>, picked: String?, onPick: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((key, tile) in tiles) HomeTileChoice(tile, key == picked, onClick = { onPick(key) })
+    }
+}
+
+@Composable
+private fun NothingToPick(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 8.dp),
+    )
 }
 
 @Composable

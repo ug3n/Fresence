@@ -34,6 +34,12 @@
     <string name="widget_since">since %1$s</string>
     <string name="widget_post_photo">New photo</string>
     <string name="widget_post_clip">New video</string>
+    <string name="widget_tile">Tile</string>
+    <string name="widget_tile_description">Yours or a friend\'s, updates itself</string>
+    <string name="widget_setup_tile">Choose a tile</string>
+    <string name="widget_tile_gone">This tile is gone</string>
+    <string name="widget_tile_choose">Choose</string>
+    <string name="widget_tile_failed">This tile cannot be shown</string>
     <string name="widget_look">Look</string>
     <string name="widget_look_color">Color</string>
     <string name="widget_look_color_summary">The large friend on an accent background</string>

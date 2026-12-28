@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import app.fresence.card.scene.TileActs
 import app.fresence.media.LogError
 import app.fresence.model.scene.CustomTiles
-import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileUndo
+import app.fresence.model.scene.knob
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
 import kotlinx.coroutines.CoroutineScope
@@ -61,10 +61,9 @@ internal class OwnTileActs(
 
     override fun act(tile: String, tap: Tap) {
         val at = time.markNow()
-        val value = tap.number?.let(KnobValue::Amount) ?: tap.text?.let(KnobValue::Word)
         scope.launch {
             order.withLock {
-                attempt { tiles.actOnTile(tile, tap.act, value) }
+                attempt { tiles.actOnTile(tile, tap.act, tap.knob) }
                     .onSuccess { undo -> if (undo == null) failed("tile_act_refused", tile) else tapped(tile, undo, at) }
                     .onFailure { failed("tile_act_failed", tile, it) }
             }
