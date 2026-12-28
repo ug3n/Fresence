@@ -146,11 +146,15 @@ class MediaViewerState internal constructor(
 
     private fun siteAt(page: Int): TileSite? = path?.pages?.getOrNull(loop.index(page))?.site
 
-    val shown: SeriesItem? get() = itemAt(pageAt(shownKey, heading))
+    private val standsAt by derivedStateOf { pageAt(keyOf(pager.currentPage), pager.currentPage) }
+    private val showsAt by derivedStateOf { pageAt(shownKey, heading) }
+    private val landsAt by derivedStateOf { pageAt(landedKey, landedPage) }
 
-    internal val shownPage: ViewerPage? get() = path?.pages?.getOrNull(loop.index(pageAt(shownKey, heading)))
+    val shown: SeriesItem? get() = itemAt(showsAt)
 
-    internal val landed: SeriesItem? get() = itemAt(pageAt(landedKey, landedPage))
+    internal val shownPage: ViewerPage? get() = path?.pages?.getOrNull(loop.index(showsAt))
+
+    internal val landed: SeriesItem? get() = itemAt(landsAt)
 
     private fun indexOf(id: String): Int = items().indexOfFirst { it.id == id }
 
@@ -172,13 +176,13 @@ class MediaViewerState internal constructor(
         if (page != pager.currentPage) pager.requestScrollToPage(page)
     }
 
-    internal val position: Float get() = pageAt(keyOf(pager.currentPage), pager.currentPage) + pager.currentPageOffsetFraction
+    internal val position: Float get() = standsAt + pager.currentPageOffsetFraction
 
     internal val moving: Boolean get() = paging || phase is ViewerPhase.Opening || phase is ViewerPhase.Closing || flight.pull.value != Offset.Zero
 
     internal val friends: List<TileSite> get() = path?.friends ?: listOf(onlySite)
 
-    internal val friendAt: Float get() = path?.friendAt(position) ?: 0f
+    internal val friendAt: Float by derivedStateOf { path?.friendAt(position) ?: 0f }
 
     internal fun friendIn(slot: Int): TileSite = friends[slot.mod(friends.size)]
 
@@ -218,7 +222,7 @@ class MediaViewerState internal constructor(
         page.toInt() != heading && path.pages.getOrNull(loop.index(page.toInt()))?.gone == true
     }
 
-    internal suspend fun turnBack() = pager.animateScrollToPage(pageAt(shownKey, heading), animationSpec = LandingSpring)
+    internal suspend fun turnBack() = pager.animateScrollToPage(showsAt, animationSpec = LandingSpring)
 
     internal val coming: SeriesItem? get() = if (paging) itemAt(heading) else null
 
