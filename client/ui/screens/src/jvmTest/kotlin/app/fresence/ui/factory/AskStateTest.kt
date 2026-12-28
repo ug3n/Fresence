@@ -458,6 +458,47 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun oldWordsAndPicturesStayOutOfAFieldThatHoldsNewOnes() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val refusing = Refusing(Pictured(agent.customTiles, store)).also { it.refusal = ClientError.Offline }
+        var answer = CompletableDeferred<Unit>()
+        val tiles = object : CustomTiles by refusing {
+            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) {
+                answer.await()
+                refusing.ask(request, text, over, keepAs, makeup)
+            }
+        }
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        fun sendAndMeanwhile(card: String, meanwhile: () -> Unit) {
+            answer = CompletableDeferred()
+            state.type(card, "a clock")
+            state.addPictures(card, files("cat"))
+            runCurrent()
+            state.send(card, null, "Mine", CardMakeup.MIX)
+            meanwhile()
+            runCurrent()
+            answer.complete(Unit)
+            runCurrent()
+        }
+
+        sendAndMeanwhile("0a") { state.type("0a", "a sea") }
+        assertEquals("a sea", state.draft("0a"))
+        assertEquals(emptyList(), state.held("0a"))
+
+        sendAndMeanwhile("0b") { state.addPictures("0b", files("sea")) }
+        assertEquals("", state.draft("0b"))
+        assertEquals(listOf("sea"), state.held("0b"))
+
+        state.type("0c", "a sea")
+        store.kept["t"] = listOf("cat")
+        state.stop("0c", AskRequest("t", AskKind.TILE, TileWishView.Waiting("a clock", at(80))))
+        runCurrent()
+        assertEquals("a sea", state.draft("0c"))
+        assertEquals(emptyList(), state.held("0c"))
+    }
+
+    @Test
     fun wordsGivenBackByARefusalAndErasedDoNotComeBack() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val tiles = Refusing(agent.customTiles).also { it.refusal = ClientError.Offline }
