@@ -41,7 +41,7 @@ import kotlin.time.Instant
 internal const val PICTURE_MAX_BYTES = REQUEST_PICTURE_MAX_BYTES
 internal const val PICTURE_MAX_SIDE = 1600
 internal const val PICTURE_MIME = "image/webp"
-private const val QUALITY = 85
+internal const val PICTURE_QUALITY = 85
 private const val WHOLE_READ_MAX_PIXELS = 50_000_000L
 private const val PICTURE_MAX_PIXELS = 250_000_000L
 
@@ -76,7 +76,7 @@ private fun encodeReadInSteps(bytes: ByteArray, shape: PictureShape): ByteArray?
     }
     return pixels.toImage().use { image ->
         image.scaledTo(PICTURE_MAX_SIDE, shape.origin).use { surface ->
-            surface.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.WEBP, QUALITY)?.use { data -> data.bytes } }
+            surface.makeImageSnapshot().use { it.encodeToData(EncodedImageFormat.WEBP, PICTURE_QUALITY)?.use { data -> data.bytes } }
         }
     }
 }
@@ -106,7 +106,7 @@ internal class RequestPictureStore(
     private fun scaledDown(bytes: ByteArray): PictureRead {
         val shape = PictureShape.of(bytes) ?: return PictureRead.Refused(PictureRefusal.NOT_A_PICTURE)
         val webp = when {
-            shape.pixels <= WHOLE_READ_MAX_PIXELS -> photos.encode(bytes, PICTURE_MAX_SIDE, QUALITY, PhotoEncoding.WEBP)
+            shape.pixels <= WHOLE_READ_MAX_PIXELS -> photos.encode(bytes, PICTURE_MAX_SIDE, PICTURE_QUALITY, PhotoEncoding.WEBP)
             shape.pixels <= PICTURE_MAX_PIXELS -> encodeReadInSteps(bytes, shape) ?: return PictureRead.Refused(PictureRefusal.TOO_LARGE)
             else -> return PictureRead.Refused(PictureRefusal.TOO_LARGE)
         }

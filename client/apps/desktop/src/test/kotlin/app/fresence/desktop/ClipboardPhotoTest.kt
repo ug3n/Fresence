@@ -1,7 +1,9 @@
 package app.fresence.desktop
 
+import app.fresence.desktop.tileagent.PICTURE_MAX_SIDE
 import com.sun.net.httpserver.HttpServer
 import okhttp3.OkHttpClient
+import org.jetbrains.skia.Image
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
@@ -22,6 +24,20 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class ClipboardPhotoTest {
+    @Test
+    fun aCopiedPictureOverTheLimitIsMadeSmaller() {
+        val path = photoOf(contents(DataFlavor.imageFlavor to BufferedImage(4000, 1000, BufferedImage.TYPE_INT_RGB)))!!
+        val image = Image.makeFromEncoded(pictureBytes(File(path), atMost = 100)!!)
+        assertEquals(PICTURE_MAX_SIDE to PICTURE_MAX_SIDE / 4, image.width to image.height)
+    }
+
+    @Test
+    fun aChosenFileOverTheLimitIsNotRead() {
+        val photo = Files.createTempFile("fresence-clipboard-", ".png").toFile().apply { writeBytes(PNG) }
+        assertNull(pictureBytes(photo, atMost = PNG.size - 1))
+        assertEquals(PNG.toList(), pictureBytes(photo, atMost = PNG.size)?.toList())
+    }
+
     @Test
     fun savesACopiedScreenshotAsPng() {
         val path = photoOf(contents(DataFlavor.imageFlavor to BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB)))

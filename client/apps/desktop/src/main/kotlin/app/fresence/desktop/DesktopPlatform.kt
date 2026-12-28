@@ -251,7 +251,7 @@ class DesktopPlatform(
         }
 
         override suspend fun readPicture(path: String, atMost: Int): ByteArray? = withContext(Dispatchers.IO) {
-            File(path).takeIf { it.length() <= atMost }?.readBytes()
+            pictureBytes(File(path), atMost)
         }
 
         override fun paste(into: (TakenMedia) -> Unit): Boolean {

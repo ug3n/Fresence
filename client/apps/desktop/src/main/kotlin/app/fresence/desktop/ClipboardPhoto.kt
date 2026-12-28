@@ -1,6 +1,9 @@
 package app.fresence.desktop
 
+import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.desktop.ffmpeg.image
+import app.fresence.desktop.tileagent.PICTURE_MAX_SIDE
+import app.fresence.desktop.tileagent.PICTURE_QUALITY
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
@@ -24,6 +27,8 @@ import javax.imageio.ImageIO
 import javax.swing.ImageIcon
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
+
+private const val PASTED_PREFIX = "fresence-paste-"
 
 internal fun clipboardContents(): Transferable? = OnDemandContents(Toolkit.getDefaultToolkit().systemClipboard)
 
@@ -56,9 +61,15 @@ internal fun photoOf(contents: Transferable): String? {
     draggedImage(contents)?.let { return it.absolutePath }
     if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
     val image = contents.getTransferData(DataFlavor.imageFlavor) as Image
-    val file = File.createTempFile("fresence-paste-", ".png").apply { deleteOnExit() }
+    val file = File.createTempFile(PASTED_PREFIX, ".png").apply { deleteOnExit() }
     ImageIO.write(image.toBuffered(), "png", file)
     return file.absolutePath
+}
+
+internal fun pictureBytes(file: File, atMost: Int): ByteArray? = when {
+    file.length() <= atMost -> file.readBytes()
+    file.name.startsWith(PASTED_PREFIX) -> SkiaPhotoEncoder.encode(file.readBytes(), PICTURE_MAX_SIDE, PICTURE_QUALITY, PhotoEncoding.WEBP)
+    else -> null
 }
 
 internal fun mediaOf(contents: Transferable): TakenMedia? {
