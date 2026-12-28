@@ -46,6 +46,7 @@ data class LookAhead(val look: TileLook, val written: Boolean, val drawn: Map<Ti
 class CardTiles(
     val tiles: CustomTiles,
     val cards: CustomCards,
+    val open: () -> String,
     private val scope: CoroutineScope,
     private val tuneRefused: (Throwable) -> Unit,
     private val dropFromCards: (tile: String) -> Boolean,
@@ -204,7 +205,7 @@ sealed interface EditorTiles {
             field.goOn(tile, agent)
         }
 
-        override fun remake(widget: String, size: TileSize, request: String) = field.remake(widget, request)
+        override fun remake(widget: String, size: TileSize, request: String) = field.remake(card.open(), widget, request)
     }
 
     class OnPage(override val card: CardTiles, val visit: (FactoryVisit) -> Unit) : EditorTiles {

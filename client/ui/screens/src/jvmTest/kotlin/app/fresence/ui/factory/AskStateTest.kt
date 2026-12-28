@@ -158,6 +158,38 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aRequestBegunFromAWidgetStaysWithItsCard() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.remake("", "widget", "like ")
+        state.type("0a", "greener")
+        state.send("0a", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+
+        tiles.becomes(asked.copy(versions = asked.versions + TileVersion(2, "", at(90))))
+
+        assertEquals(listOf<Remade>(Remade.Version("t", before = 1)), state.remade.first())
+    }
+
+    @Test
+    fun aRemakePressedDuringARequestKeepsItsWordsOnItsCard() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+
+        state.remake("", "widget", "like ")
+        runCurrent()
+
+        assertEquals("like greener", state.draft(""))
+        assertEquals("widget", state.remaking(""))
+        assertEquals("", state.draft("0a"))
+        assertEquals(null, state.remaking("0a"))
+        assertEquals("like greener", agent.model.value.config.ask_drafts[""])
+    }
+
+    @Test
     fun middleOfTheEditor() {
         val drawing = TileRun.Drawing("t", "agent", at(60))
         listOf(

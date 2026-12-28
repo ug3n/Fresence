@@ -201,7 +201,10 @@ class EditorState(
     val avatar = own(AvatarEditState(agent))
     val media = files ?: MediaFiles(agent, work)
     internal val lookups = EditorLookups(FlightLookup(agent::flightCallsign, agent::knownAirport), agent)
-    val cardTiles = CardTiles(agent.customTiles, agent.customCards, work, saves::tuneRefused, { saves.dropTile(it, ui.scope) }, saves::tileWritten, logWarn)
+    val cardTiles =
+        CardTiles(agent.customTiles, agent.customCards, {
+            ui.scope.askKey()
+        }, work, saves::tuneRefused, { saves.dropTile(it, ui.scope) }, saves::tileWritten, logWarn)
 
     fun editAvatar() {
         val target = ui.scope as? EditorScope.Room ?: return

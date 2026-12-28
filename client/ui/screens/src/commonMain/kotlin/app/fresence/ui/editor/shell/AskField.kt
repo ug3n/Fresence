@@ -172,7 +172,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val keepAs = stringResource(Res.string.card_kept_name)
     val tiles by state.tiles.view.collectAsStateWithLifecycle()
     val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
-    val subject = askSubject(writing.middle, chosen).takeUnless { state.remaking != null && it is AskResult.Tile }
+    val subject = askSubject(writing.middle, chosen).takeUnless { state.remaking(ask.card) != null && it is AskResult.Tile }
     val text = state.draft(ask.card)
     val field = remember { FocusRequester() }
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
@@ -221,8 +221,6 @@ private fun AnswerCall(state: AskState, card: String, typed: TypedText, field: F
     val call = state.call
     LaunchedEffect(call) {
         if (call == null) return@LaunchedEffect
-        val held = state.draft(card)
-        if (!held.startsWith(call.ahead)) state.type(card, call.ahead + held)
         typed.toEnd(state.draft(card))
         field.requestFocus()
         state.called(call)

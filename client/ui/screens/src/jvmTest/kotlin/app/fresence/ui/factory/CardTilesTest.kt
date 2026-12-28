@@ -76,7 +76,9 @@ class CardTilesTest {
 
     private val taken = mutableListOf<String>()
 
-    private fun TestScope.card() = CardTiles(account, CustomCards.None, backgroundScope, { refusedTunes += it }, dropped::add, taken::add) { event, _, _ ->
+    private fun TestScope.card() = CardTiles(account, CustomCards.None, {
+        ""
+    }, backgroundScope, { refusedTunes += it }, dropped::add, taken::add) { event, _, _ ->
         logged += event
     }
 

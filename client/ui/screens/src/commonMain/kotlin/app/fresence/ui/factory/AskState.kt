@@ -108,8 +108,8 @@ private fun requests(tiles: List<CustomTile>, cards: List<CustomCard>, run: Tile
     return asked.sortedByDescending { it.second ?: Instant.DISTANT_PAST }.map { it.first }
 }
 
-/** The field is wanted: `ahead` goes in front of what is typed there. */
-class FieldCall(val ahead: String = "")
+/** The field is wanted. */
+class FieldCall
 
 /** A drawn tile that answers a request made on the card. */
 sealed interface Remade {
@@ -122,34 +122,43 @@ sealed interface Remade {
     data class Version(override val tile: String, val before: Int) : Remade
 }
 
+/** What the field of a card holds, with the built-in widget it was asked from. */
+private data class Draft(val text: String, val widget: String? = null)
+
 /** A text on its way is stored until the account takes it, unless the field already holds another. */
 private class AskWords(kept: Map<String, String>) {
-    private var typed by mutableStateOf(kept)
-    private var sent = emptyMap<String, String>()
+    private var typed by mutableStateOf(kept.mapValues { Draft(it.value) })
+    private var sent = emptyMap<String, Draft>()
     private val all = MutableStateFlow(kept)
     val stored: StateFlow<Map<String, String>> = all.asStateFlow()
 
-    operator fun get(card: String): String = typed[card].orEmpty()
+    operator fun get(card: String): String = typed[card]?.text.orEmpty()
+
+    fun widget(card: String): String? = typed[card]?.widget
 
     fun isSending(card: String) = card in sent
 
-    fun type(card: String, text: String) = keep(if (text.isEmpty()) typed - card else typed + (card to text), sent)
+    fun type(card: String, text: String) = if (text.isEmpty()) keep(typed - card, sent) else put(card, text, widget(card))
 
-    fun send(card: String) = keep(typed - card, sent + (card to get(card)))
+    fun put(card: String, text: String, widget: String?) = keep(typed + (card to Draft(text.take(WISH_CHARS), widget)), sent)
+
+    fun send(card: String): Draft {
+        val draft = typed.getValue(card)
+        keep(typed - card, sent + (card to draft))
+        return draft
+    }
 
     fun taken(card: String) = keep(typed, sent - card)
 
-    /** True when the text came back to the field. */
-    fun refused(card: String): Boolean {
+    fun refused(card: String) {
         val back = sent[card]?.takeIf { card !in typed }
         keep(if (back == null) typed else typed + (card to back), sent - card)
-        return back != null
     }
 
-    private fun keep(typed: Map<String, String>, sent: Map<String, String>) {
+    private fun keep(typed: Map<String, Draft>, sent: Map<String, Draft>) {
         this.typed = typed
         this.sent = sent
-        all.value = sent + typed
+        all.value = (sent + typed).mapValues { it.value.text }
     }
 }
 
@@ -163,10 +172,6 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     private val opened = MutableStateFlow<String?>(null)
 
     var call by mutableStateOf<FieldCall?>(null)
-        private set
-
-    /** The widget the typed request was asked from. */
-    var remaking by mutableStateOf<String?>(null)
         private set
 
     private val asked = MutableStateFlow(emptyMap<String, Remade>())
@@ -206,9 +211,13 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (correcting) call = FieldCall()
     }
 
-    fun remake(widget: String, request: String) {
-        remaking = widget
-        call = FieldCall(request)
+    /** The widget the request typed on `card` was asked from. */
+    fun remaking(card: String): String? = words.widget(card)
+
+    fun remake(card: String, widget: String, request: String) {
+        val held = draft(card)
+        words.put(card, if (held.startsWith(request)) held else request + held, widget)
+        call = FieldCall()
     }
 
     fun called(done: FieldCall) {
@@ -224,11 +233,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     fun draft(card: String): String = words[card]
 
-    fun type(card: String, text: String) {
-        val typed = text.take(WISH_CHARS)
-        if (typed.isEmpty()) remaking = null
-        words.type(card, typed)
-    }
+    fun type(card: String, text: String) = words.type(card, text)
 
     fun drawings(card: String) = cards.cardDrawings(card)
 
@@ -238,9 +243,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
         val text = draft(card)
         if (text.isBlank() || words.isSending(card)) return
-        words.send(card)
-        val from = remaking
-        remaking = null
+        val from = words.send(card).widget
         val about = subject.takeUnless { from != null }
         if (about != null && about.id == opened.value) opened.value = null
         work.launch {
@@ -249,11 +252,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             if (link != null) asked.update { it + (id to link) }
             val sent = attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
             if (!sent) asked.update { it - id }
-            if (sent) {
-                words.taken(card)
-            } else if (words.refused(card)) {
-                remaking = from
-            }
+            if (sent) words.taken(card) else words.refused(card)
             if (sent && agent != null) attempt { host?.start(id, agent) }
         }
     }
@@ -289,8 +288,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             val stopped = attempt { tiles.stopAsking(request.id) }.isSuccess
             if (!stopped && link != null) asked.update { mapOf(request.id to link) + it }
             if (stopped && request.wish !is TileWishView.Improving && draft(card).isBlank()) {
-                type(card, request.wish.text)
-                remaking = (link as? Remade.Widget)?.widget
+                words.put(card, request.wish.text, (link as? Remade.Widget)?.widget)
             }
         }
     }

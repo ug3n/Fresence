@@ -302,7 +302,7 @@ private fun EditorPage(
     }
 }
 
-private fun EditorScope.askKey(): String = (this as? EditorScope.Room)?.room?.bytes?.hex().orEmpty()
+internal fun EditorScope.askKey(): String = (this as? EditorScope.Room)?.room?.bytes?.hex().orEmpty()
 
 @Composable
 private fun EditorScopeTitle(state: EditorState, main: String, acrossZone: Boolean, avatarShown: Float) {
