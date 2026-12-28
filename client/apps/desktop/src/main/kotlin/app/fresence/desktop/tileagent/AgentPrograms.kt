@@ -161,25 +161,8 @@ internal fun codexProgram(environment: Map<String, String> = System.getenv(), us
     models = ::codexModels,
 )
 
-/** The file name of each program is its id. */
+/** The file name of each program is its id. Until the user picks one, the first of them on the computer draws. */
 internal val agentPrograms = listOf(
-    AgentProgram(
-        "opencode",
-        "OpenCode",
-        AgentLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
-            environment = { url, run ->
-                mapOf(
-                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url),
-                    "XDG_CONFIG_HOME" to run.settings.toString(),
-                    "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
-                    "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
-                )
-            },
-        ),
-    ),
-    codexProgram(),
     AgentProgram(
         "claude",
         "Claude Code",
@@ -202,6 +185,23 @@ internal val agentPrograms = listOf(
         ),
         signedOut = "Not logged in",
         models = { claudeModels },
+    ),
+    codexProgram(),
+    AgentProgram(
+        "opencode",
+        "OpenCode",
+        AgentLaunch(
+            provenOn = setOf(HostOs.LINUX),
+            arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
+            environment = { url, run ->
+                mapOf(
+                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url),
+                    "XDG_CONFIG_HOME" to run.settings.toString(),
+                    "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
+                    "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
+                )
+            },
+        ),
     ),
     antigravity,
 )

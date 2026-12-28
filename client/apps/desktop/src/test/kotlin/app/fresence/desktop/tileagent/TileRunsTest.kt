@@ -1061,7 +1061,7 @@ class AgentSearchTest {
         val opencode = install(home.resolve(".opencode/bin"), "opencode")
         val claude = install(home.resolve(".nvm/versions/node/v24.1.0/bin"), "claude")
 
-        assertEquals(listOf(opencode, codex, claude), foundHere().map { it.file })
+        assertEquals(listOf(claude, codex, opencode), foundHere().map { it.file })
     }
 
     @Test
@@ -1076,7 +1076,7 @@ class AgentSearchTest {
     fun onlyAnAgentWithAProvenLaunchIsStarted() {
         listOf("opencode", "codex", "claude").forEach { install(path, it) }
 
-        assertEquals(listOf("opencode", "codex", "claude"), foundHere().filter(search()::starts).map { it.program.id })
+        assertEquals(listOf("claude", "codex", "opencode"), foundHere().filter(search()::starts).map { it.program.id })
         assertEquals(emptyList(), foundHere().filter(search(HostOs.WINDOWS)::starts))
     }
 
