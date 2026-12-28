@@ -34,6 +34,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.DurationUnit
 import kotlin.time.Instant
 
 private const val AT_ONCE = 2
@@ -79,6 +80,7 @@ private val benchPrograms = listOf(
                 },
                 environment = launch.environment,
             ),
+            look = codex.look,
             models = codex.models,
         )
     },
@@ -97,6 +99,7 @@ private val benchPrograms = listOf(
                     listOf("--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
             },
         ),
+        look = agentPrograms.single { it.id == "claude" }.look,
         models = { claudeModels },
     ),
 )
@@ -186,11 +189,14 @@ private suspend fun run(request: BenchRequest, agent: String, directory: File, p
             AgentLaunch(launch.provenOn, launch.arguments) { url, settings ->
                 launch.environment(url, settings) + (EVENTS_ENV to events.absolutePath)
             },
+            look = program.look,
             models = program.models,
         )
     }
     val search = AgentSearch(programs, HostOs.current, environment = mapOf("PATH" to path))
-    val runs = TileRuns(desk.env, desk.bench, { config.value }, { config.update(it) }, createTempDirectory("tile-bench"), search)
+    val looked = AtomicReference<Pair<Look, Duration>?>(null)
+    val fresh = FreshLook(Quiet, desk.env.dispatchers.io) { looked.set(it to SystemClock.monotonic()) }
+    val runs = TileRuns(desk.env, desk.bench, { config.value }, { config.update(it) }, createTempDirectory("tile-bench"), search, fresh = fresh)
     val server = TileAgentServer(scope, Quiet, desk.bench, { config.value }, { config.update(it) }, "1.0", runs)
     try {
         val card = request.kind == "card"
@@ -214,6 +220,7 @@ private suspend fun run(request: BenchRequest, agent: String, directory: File, p
             }
             delay(LOOKS)
         }
+        val over = SystemClock.monotonic()
         delay(LAST_LINES)
         val took = SystemClock.monotonic() - began
         val log = agentLog(if (events.exists()) events.readLines() else emptyList())
@@ -243,6 +250,9 @@ private suspend fun run(request: BenchRequest, agent: String, directory: File, p
                 late -> "stopped after $RUN_LIMIT"
                 runs.state.value is TileRun.Failed -> "agent exited without storing: ${runs.said().takeLast(400)}"
                 else -> "agent exited"
+            },
+            look = looked.get()?.let { (look, at) ->
+                BenchLook(look.end.name, look.bothers, look.took.toDouble(DurationUnit.SECONDS), (over - at).toDouble(DurationUnit.SECONDS))
             },
         )
         var number = 0

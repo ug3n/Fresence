@@ -7,6 +7,7 @@ import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileGuide
 import app.fresence.client.tiles.TilePut
+import app.fresence.client.tiles.TileRequest
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
@@ -224,7 +225,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         }
     }
 
-    suspend fun put(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {
+    suspend fun put(arguments: JsonObject, session: String?, run: RunPass?, look: Looker): ToolResult {
         val id = arguments.string("id") ?: return failed("$CARD_PUT_TOOL needs the string `id` and the lists `row` and `detail`.")
         if (run != null && bench.asked(run.taken) == null) return failed("The user no longer asks for this card. Stop.")
         val request = cards.request(id) ?: return if (cards.withdrawn(id, session)) cardTakenBack(id, run) else noCard(id)
@@ -245,33 +246,37 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val drawings = cards.drawings(layout.layout, found, now)
         val undrawn = layout.custom.filterKeys { it !in drawings }.map { (tile, size) -> "$tile does not draw in ${size.word()}" }
         if (undrawn.isNotEmpty()) return refused(id, undrawn, session)
+        val asked = bench.requestFor(id)
         return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true
-                val answer = stored(id, stored, layout.notes + looks(found, layout.custom), last = run != null)
-                withPicture(answer, stored.saved, drawings.values.toList(), now)
+                val notes = layout.notes + looks(found, layout.custom)
+                val png = picture(stored.saved, drawings.values.toList(), now)
+                ToolResult(stored(id, stored, notes, last = run != null, bothers(asked, png, look)), image = png)
             }
 
             is CardStored.Refused -> if (stored.takenBack) cardTakenBack(id, run) else refused(id, listOf(stored.reason), session)
         }
     }
 
+    private suspend fun bothers(asked: TileRequest?, png: ByteArray?, look: Looker): String? =
+        if (asked == null || png == null) null else look(Shown(asked, card = true, png))
+
     private suspend fun refused(card: String, faults: List<String>, session: String?): ToolResult {
         cards.refused(card, faults.joinToString("; "), session)
         return failed("Not stored:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $CARD_PUT_TOOL again.")
     }
 
-    private suspend fun withPicture(answer: ToolResult, saved: SavedCard, drawings: List<SceneDrawing>, now: Instant): ToolResult {
-        val layout = saved.layout ?: return answer
-        val picture = try {
+    private suspend fun picture(saved: SavedCard, drawings: List<SceneDrawing>, now: Instant): ByteArray? {
+        val layout = saved.layout ?: return null
+        return try {
             cardPicture(saved.name, layout, drawings, now)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.warn("card_picture_failed", cause = e)
-            return answer
+            null
         }
-        return ToolResult(answer.text, answer.failed, picture)
     }
 
     private suspend fun looks(programs: Map<String, TileProgram>, sizes: Map<String, TileSize>): List<String> {
@@ -289,13 +294,13 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         return listOfNotNull(many) + faint
     }
 
-    private fun stored(card: String, stored: CardStored.Stored, notes: List<String>, last: Boolean): ToolResult {
+    private fun stored(card: String, stored: CardStored.Stored, notes: List<String>, last: Boolean, bothers: String?): String {
         val saved = stored.saved
         val changed = stored.before?.let { changes(card, it, saved) }.orEmpty()
         val weighed = if (notes.isEmpty()) "" else "\nNotes on the card, weigh each:${notes.joinToString("") { "\n- $it" }}"
         val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
-        return ToolResult(
-            "Stored card $card \"${saved.name}\".$changed$weighed\nNext: if you can make it better, call $CARD_PUT_TOOL again. When you are done, $done.",
-        )
+        val next = bothers?.let { fixOnce("card", it, "tile_put for the tiles and $CARD_PUT_TOOL", done) }
+            ?: "if you can make it better, call $CARD_PUT_TOOL again. When you are done, $done."
+        return "Stored card $card \"${saved.name}\".$changed$weighed\nNext: $next"
     }
 }

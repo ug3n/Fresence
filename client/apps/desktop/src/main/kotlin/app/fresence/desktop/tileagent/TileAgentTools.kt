@@ -9,6 +9,7 @@ import app.fresence.client.tiles.TileFinding
 import app.fresence.client.tiles.TileGuide
 import app.fresence.client.tiles.TilePlace
 import app.fresence.client.tiles.TilePut
+import app.fresence.client.tiles.TileRequest
 import app.fresence.client.tiles.TileResult
 import app.fresence.client.tiles.TileSummary
 import app.fresence.client.tiles.TileWishHeld
@@ -167,7 +168,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
     private val cardLook = CardLook(bench, log, model)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
-    suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null): ToolResult? {
+    suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null, look: Looker = { null }): ToolResult? {
         val id = arguments.string("id")
         val card = arguments.string("card")
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
@@ -182,9 +183,9 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
 
             name == CARD_GUIDE_TOOL -> cards.guide(arguments, session)
 
-            name == CARD_PUT_TOOL -> cards.put(arguments, session, run)
+            name == CARD_PUT_TOOL -> cards.put(arguments, session, run, look)
 
-            name == "tile_put" -> if (card == null) put(arguments, session, run) else cards.putTile(arguments, card, session, run)
+            name == "tile_put" -> if (card == null) put(arguments, session, run, look) else cards.putTile(arguments, card, session, run)
 
             run != null -> asked(run, session, version)
 
@@ -335,7 +336,7 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return "\nLayouts on the card:$lines\nFree layouts: ${free.joinToString().ifEmpty { "none" }}"
     }
 
-    private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?): ToolResult {
+    private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?, look: Looker): ToolResult {
         val id = arguments.string("id")
         val code = arguments.string("code")
         if (id == null || code == null) return ToolResult("tile_put needs the strings `id` and `code`.", failed = true)
@@ -343,13 +344,15 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         val note = arguments.string("note").orEmpty()
         val printed = arguments.string("printed")
         val source = arguments.string("source")
+        val request = bench.requestFor(id)
         val put = if (run == null) {
             bench.put(id, code, name, note, printed, tilePalettes, session, source)
         } else {
             bench.put(run.taken, code, name, note, printed, tilePalettes, source).also { if (it is TilePut.Added) run.made = true }
         }
         return when (put) {
-            is TilePut.Added -> pictured(added(put, last = run != null), put.drawings)
+            is TilePut.Added -> answered(put, request, last = run != null, look)
+
             is TilePut.Refused -> if (put.takenBack) {
                 val next = if (run == null) "call $WISHES_TOOL" else "stop"
                 ToolResult("Not stored.\n${takenBackNotice(listOf(put.tile))}\nNext: $next.", failed = true)
@@ -381,15 +384,23 @@ internal class TileAgentTools(private val bench: TileBench, private val log: Log
         return ToolResult(answer.text + leftOut, answer.failed, picture.png)
     }
 
+    private suspend fun answered(put: TilePut.Added, request: TileRequest?, last: Boolean, look: Looker): ToolResult {
+        val drawn = pictured(ToolResult(""), put.drawings)
+        val png = drawn.image?.takeIf { put.findings.none { it.fault } }
+        val bothers = if (png == null || request == null) null else look(Shown(request, card = false, png))
+        return ToolResult(added(put, last, bothers) + drawn.text, image = drawn.image)
+    }
+
     /** `last` is a wish after which there is no other to ask for. */
-    private fun added(put: TilePut.Added, last: Boolean): ToolResult {
-        val next = if (put.findings.none { it.fault }) {
-            val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
-            "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
-        } else {
-            "fix the problems and call tile_put again, at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
+    private fun added(put: TilePut.Added, last: Boolean, bothers: String?): String {
+        val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
+        val next = when {
+            bothers != null -> fixOnce("tile", bothers, "tile_put", done)
+            put.findings.none { it.fault } ->
+                "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
+            else -> "fix the problems and call tile_put again, at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
         }
-        return ToolResult("Added version ${put.version} of tile ${put.tile}.${problems(put.findings)}${put.reading()}\nNext: $next")
+        return "Added version ${put.version} of tile ${put.tile}.${problems(put.findings)}${put.reading()}\nNext: $next"
     }
 }
 

@@ -70,6 +70,9 @@ data class TileWishHeld(val tile: String, val text: String, val problem: String 
 /** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
 class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)
 
+/** What was asked for a tile or a card; `madeAt` tells it from another request for the same one. */
+data class TileRequest(val tile: String, val text: String, val madeAt: Instant?)
+
 /** One drawing of the check; a null `state` is the sample. */
 data class TilePlace(val size: TileSize, val living: Boolean, val state: String?)
 
@@ -222,6 +225,12 @@ class TileBench(
     private fun AccountContent.wishOf(taken: TileTaken): TileWish? {
         val id = wishId(taken.tile)
         return tile_wishes[id]?.takeIf { it.made_at?.toKotlinInstant() == taken.madeAt && calls.value.takenBy[id] == taken.session }
+    }
+
+    /** The request the next program or card under `id` answers. */
+    fun requestFor(id: String): TileRequest? {
+        val wish = content.value?.wishInWork(id, env.clock.now()) ?: return null
+        return TileRequest(id, wish.text, wish.made_at?.toKotlinInstant())
     }
 
     /** Why nothing is stored for `id` yet, null once its request has a kind. */

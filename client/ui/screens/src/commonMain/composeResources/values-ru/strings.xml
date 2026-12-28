@@ -1454,6 +1454,7 @@
     <string name="factory_card_throw_note">Набор пропадет вместе со всеми тайлами. Вернуть будет нельзя.</string>
     <string name="factory_working">Агент работает</string>
     <string name="factory_improving">Агент еще работает</string>
+    <string name="factory_looked_over">Свежий взгляд на рисунок</string>
     <string name="factory_waiting">Жду агента</string>
     <string name="factory_away">Агент не на связи</string>
     <string name="factory_intro_title">Придумай свой тайл</string>

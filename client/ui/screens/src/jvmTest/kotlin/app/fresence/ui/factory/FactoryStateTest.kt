@@ -967,6 +967,20 @@ class FactoryStateTest : MainClockTest() {
     }
 
     @Test
+    fun aStoredDrawingSaysThatItIsLookedOverOnlyWhileItIs() = runTestOnMain {
+        val host = computer(OPENCODE)
+        val tiles = Tiles(host)
+        tiles.hold("one", wish = TileWishView.Improving("a cup"))
+        val drawing = TileRun.Drawing(TILE, "OpenCode", NOW)
+        host.run.value = drawing.copy(looking = true)
+        val state = factory(tiles)
+        assertTrue(assertIs<FactoryLine.Improving>(stage(state).line).looking)
+
+        host.run.value = drawing
+        assertFalse(assertIs<FactoryLine.Improving>(stage(state).line).looking)
+    }
+
+    @Test
     fun anAgentWithNoCallForAMinuteOffersWhatItSaid() = runTestOnMain {
         val host = computer(OPENCODE)
         val tiles = Tiles(host)

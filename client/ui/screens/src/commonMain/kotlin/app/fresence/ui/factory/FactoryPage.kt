@@ -33,7 +33,7 @@ sealed interface FactoryLine {
     data object Working : FactoryLine
 
     /** The version with this `note` is on the page and the agent may still replace it. */
-    data class Improving(val note: String) : FactoryLine
+    data class Improving(val note: String, val looking: Boolean = false) : FactoryLine
 
     data object Waiting : FactoryLine
 
@@ -355,15 +355,17 @@ private fun line(id: String, tile: CustomTile?, world: FactoryWorld, choices: Fa
 }
 
 internal fun wishLine(id: String, wish: TileWishView?, world: FactoryWorld, choices: FactoryChoices, note: String = ""): FactoryLine? =
-    choices.starting?.let { FactoryLine.Drawing(it) } ?: ownLine(id, wish, world) ?: agentLine(wish, world.view.agent, world.overdue, note)
+    choices.starting?.let { FactoryLine.Drawing(it) } ?: ownLine(id, wish, world, note) ?: agentLine(wish, world.view.agent, world.overdue, note)
 
 /** Null when the line is not up to an agent the app starts. */
-private fun ownLine(id: String, wish: TileWishView?, world: FactoryWorld): FactoryLine? {
+private fun ownLine(id: String, wish: TileWishView?, world: FactoryWorld, note: String): FactoryLine? {
     val own = world.own ?: return null
     val run = own.run
+    val drawing = (run as? TileRun.Drawing)?.takeIf { it.tile == id }
     return when (wish) {
-        null, is TileWishView.Improving -> null
-        is TileWishView.Working -> (run as? TileRun.Drawing)?.takeIf { it.tile == id }?.let { FactoryLine.Drawing(it.agent, own.silent > 0) }
+        null -> null
+        is TileWishView.Improving -> FactoryLine.Improving(note, looking = true).takeIf { drawing?.looking == true }
+        is TileWishView.Working -> drawing?.let { FactoryLine.Drawing(it.agent, own.silent > 0) }
         is TileWishView.Failed -> gaveUp(id, run)
         is TileWishView.Waiting -> gaveUp(id, run) ?: waitingLine(id, run, world)
     }

@@ -58,7 +58,12 @@ internal data class BenchResult(
     val inputTokens: Long?,
     val outputTokens: Long?,
     val ended: String,
+    val look: BenchLook? = null,
 )
+
+/** `fixSeconds` is from the end of the look to the end of the run, so it holds what the agent does after its last put too. */
+@Serializable
+internal data class BenchLook(val end: String, val bothers: String?, val lookSeconds: Double, val fixSeconds: Double)
 
 internal fun benchRequests(): List<BenchRequest> {
     val text = checkNotNull(BenchRequest::class.java.getResource("/tile-bench/requests.json")).readText()

@@ -4,6 +4,7 @@ import app.fresence.client.TestClock
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
+import app.fresence.client.tiles.TileRequest
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
@@ -73,12 +74,20 @@ class TileRunsTest {
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
     private val programs = listOf(
-        AgentProgram("helper", "Helper", AgentLaunch(setOf(HostOs.current), arguments = { url, _, _ -> listOf("--url", url) })),
+        AgentProgram(
+            "helper",
+            "Helper",
+            AgentLaunch(setOf(HostOs.current), arguments = { url, _, _ -> listOf("--url", url) }),
+            look = LookLaunch(setOf(HostOs.current), "helper-client", arguments = { _, picture -> listOf("look", "$picture") }),
+        ),
         AgentProgram("talker", "Talker"),
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
-    private val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, search)
-    private val server = TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs)
+    private var lookLimit = 20.seconds
+    private val runs by lazy {
+        TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, search, fresh = FreshLook(log, Dispatchers.IO, lookLimit))
+    }
+    private val server by lazy { TileAgentServer(scope, log, bench, { config.value }, { config.update(it) }, "1.0", runs) }
 
     private val serving get() = assertIs<TileAgentState.Serving>(server.state.value)
     private val secret get() = dir.resolve("secret").readText().trim()
@@ -102,11 +111,17 @@ class TileRunsTest {
     private fun pipe(name: String): Path = dir.resolve(name).also { check(ProcessBuilder("mkfifo", it.toString()).start().waitFor() == 0) }
 
     /** Writes down what it was given, says so in the `ready` pipe, then does `then`. */
-    private fun helper(then: String) {
+    private fun helper(then: String, look: String = "exit 3") {
         pipe("ready")
         pipe("go")
         val script = """
             #!/bin/sh
+            if [ "${'$'}1" = look ]; then
+            echo "${'$'}(wc -c < "${'$'}2") ${'$'}$SECRET_ENV" >> '$dir/looks'
+            cat > '$dir/lookPrompt'
+            $look
+            exit
+            fi
             printf '%s\n' "${'$'}@" > '$dir/arguments'
             printf '%s' "${'$'}$SECRET_ENV" > '$dir/secret'
             cat > '$dir/prompt'
@@ -246,6 +261,98 @@ class TileRunsTest {
 
         assertFalse(start("steps"))
         assertNull(account.value!!.tile_wishes.getValue("steps").taken_at)
+    }
+
+    private fun wishAndStartWithLook(look: String) {
+        helper("read line < '$dir/go'", look)
+        wishAndStart()
+    }
+
+    private fun looks(): List<String> = dir.resolve("looks").takeIf { it.exists() }?.readText()?.trim()?.lines().orEmpty()
+
+    private fun lookingProcess(): ProcessHandle? {
+        val pid = CompletableFuture.supplyAsync { dir.resolve("lookUp").readText().trim().toLong() }.get(20, TimeUnit.SECONDS)
+        return ProcessHandle.of(pid).orElse(null)
+    }
+
+    private fun assertPlain(put: String) = assertTrue("Added version" in put && "if you can make it better" in put, put)
+
+    @Test
+    fun theFirstPutBringsWhatBotheredAFreshReaderAndTheNextOneDoesNot() {
+        wishAndStartWithLook("echo 'Sees: a mug.'; echo '**Flaws:** the handle floats'")
+
+        val first = call("tile_put", PUT)
+        assertTrue("Added version 1" in first && "the handle floats" in first && "a mug" !in first, first)
+        assertPlain(call("tile_put", PUT))
+
+        val (size, secretOfTheRun) = looks().single().split(' ', limit = 2).let { it[0].toInt() to it.getOrElse(1) { "" } }
+        assertTrue(size > 0)
+        assertEquals("", secretOfTheRun)
+        assertTrue(WISH in dir.resolve("lookPrompt").readText())
+        assertFalse("the handle floats" in log.all.joinToString())
+    }
+
+    @Test
+    fun aReaderThatFindsNothingOrFailsLeavesThePutAsItWas() {
+        listOf("echo 'Flaws: none.'" to "NOTHING", "echo 'Flaws: half an answer'; exit 1" to "FAILED", "echo 'no credit'" to "FAILED")
+            .forEach { (look, end) ->
+                val shown = Shown(TileRequest("cups", look, null), card = false, byteArrayOf(1))
+                program("helper", "#!/bin/sh\n$look\n")
+                assertNull(runBlocking { runs.look(shown, null, "helper-client") })
+                assertTrue(log.all.last { "tile_look_ended" in it }.contains(end), log.all.toString())
+            }
+    }
+
+    @Test
+    fun aSessionOfTheUserGetsALookOnlyFromAProgramThatIsKnown() {
+        program("helper", "#!/bin/sh\necho 'Flaws: it leans'\n")
+        val shown = Shown(TileRequest("cups", WISH, null), card = false, byteArrayOf(1))
+
+        assertNull(runBlocking { runs.look(shown, null, "somebody") })
+        assertNull(runBlocking { runs.look(shown, null, null) })
+        assertEquals("it leans", runBlocking { runs.look(shown, null, "helper-client") })
+        assertNull(runBlocking { runs.look(shown, null, "helper-client") })
+    }
+
+    @Test
+    fun aReaderThatHangsIsEndedAndThePutIsAnswered() {
+        lookLimit = 1.seconds
+        pipe("lookUp")
+        wishAndStartWithLook("echo ${'$'}${'$'} > '$dir/lookUp'; sleep 60")
+        val put = CompletableFuture.supplyAsync { call("tile_put", PUT) }
+        val reader = lookingProcess()
+
+        assertPlain(put.get(20, TimeUnit.SECONDS))
+        assertGone(reader)
+        assertEquals(1, versions)
+    }
+
+    @Test
+    fun aStoppedOrClosedRunEndsItsReaderAndKeepsTheVersion() {
+        listOf<() -> Unit>({ runBlocking { server.stop() } }, { server.close() }).forEachIndexed { index, end ->
+            if (index == 0) pipe("lookUp")
+            if (index == 0) wishAndStartWithLook("echo ${'$'}${'$'} > '$dir/lookUp'; sleep 60") else wishAndStart()
+            CompletableFuture.supplyAsync { call("tile_put", PUT) }
+            val reader = lookingProcess()
+            assertTrue(assertIs<TileRun.Drawing>(server.run.value).looking)
+
+            end()
+
+            assertGone(reader)
+            assertEquals(index + 1, versions)
+            scheduler.advanceTimeBy(1.seconds)
+        }
+    }
+
+    @Test
+    fun aPutWithFaultsGetsNoLookAndTheOneThatFixesThemDoes() {
+        wishAndStartWithLook("echo 'Flaws: the handle floats'")
+        val faulty = PUT.replace("nodes: []", "nodes: [text('Cups of tea today', 500, 0, 12)]")
+
+        val first = call("tile_put", faulty)
+        assertTrue("fix the problems" in first, first)
+        assertEquals(emptyList(), looks())
+        assertTrue("the handle floats" in call("tile_put", PUT))
     }
 
     @Test

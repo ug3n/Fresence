@@ -64,6 +64,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_agent_draws
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_improving
+import app.fresence.ui.resources.factory_looked_over
 import app.fresence.ui.resources.factory_on_your_computer
 import app.fresence.ui.resources.factory_refused
 import app.fresence.ui.resources.factory_refused_why
@@ -280,7 +281,7 @@ private fun FactoryLine.status(): String = when (this) {
     FactoryLine.Working -> stringResource(Res.string.factory_working)
     FactoryLine.Waiting -> stringResource(Res.string.factory_waiting)
     FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer)
-    is FactoryLine.Improving -> stringResource(Res.string.factory_improving)
+    is FactoryLine.Improving -> stringResource(if (looking) Res.string.factory_looked_over else Res.string.factory_improving)
     FactoryLine.Failed -> stringResource(Res.string.factory_refused)
     FactoryLine.Unclaimed, is FactoryLine.Busy -> stringResource(Res.string.factory_wish_waits)
     is FactoryLine.Drawing -> stringResource(Res.string.factory_agent_draws, agent)

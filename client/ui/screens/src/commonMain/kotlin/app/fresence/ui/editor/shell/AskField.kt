@@ -63,6 +63,7 @@ import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
 import app.fresence.ui.resources.ask_hint
 import app.fresence.ui.resources.card_kept_name
+import app.fresence.ui.resources.factory_looked_over
 import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
@@ -224,6 +225,8 @@ private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modi
             Text(request.wish.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val line = if (drawing == null) {
                 stringResource(Res.string.factory_waiting)
+            } else if (drawing.looking) {
+                stringResource(Res.string.factory_looked_over)
             } else {
                 val minutes = (LocalNow.current.value - drawing.startedAt).inWholeMinutes.toInt().coerceAtLeast(1)
                 val drawn = if (request.kind == AskKind.CARD) Res.string.ask_drawing_card else Res.string.ask_drawing_tile

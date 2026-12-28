@@ -1411,6 +1411,7 @@
     <string name="factory_card_throw_note">The set goes with all its tiles. This cannot be undone.</string>
     <string name="factory_working">The agent is working</string>
     <string name="factory_improving">The agent is still at work</string>
+    <string name="factory_looked_over">Taking a fresh look at the drawing</string>
     <string name="factory_waiting">Waiting for the agent</string>
     <string name="factory_away">The agent is away</string>
     <string name="factory_intro_title">Make your own tile</string>

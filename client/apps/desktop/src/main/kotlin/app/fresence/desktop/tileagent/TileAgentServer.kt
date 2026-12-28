@@ -340,7 +340,9 @@ internal class TileAgentServer(
         run?.let(runs::called)
         bench.called(client, session)
         if (name == WISHES_TOOL && run == null) return wishes(server, exchange, id, arguments)
-        val answer = server.cancellable(session to id, run?.work ?: server.work) { tools.call(name, arguments, session, run) }.await()
+        val answer = server.cancellable(session to id, run?.work ?: server.work) {
+            tools.call(name, arguments, session, run) { runs.look(it, run, client) }
+        }.await()
         run?.let(runs::called)
         bench.called(client, session)
         exchange.answer(OK, answer?.let { result(id, content(it)) } ?: failure(id, INVALID_PARAMS, "unknown tool"))

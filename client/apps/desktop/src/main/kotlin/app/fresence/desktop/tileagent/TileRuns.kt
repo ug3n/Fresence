@@ -33,16 +33,17 @@ import kotlin.time.Instant
 
 private val LOOKS_EVERY = 250.milliseconds
 private const val PROMPT = "Make the tile the user asked for with the fresence tools: tile_list tells what they want, " +
-    "tile_guide how a tile is written, tile_put stores it. Ask nothing, nobody reads your answer. Stop when the tile is stored without problems.\n"
+    "tile_guide how a tile is written, tile_put stores it. Ask nothing, nobody reads your answer. Stop when the tile is stored without problems " +
+    "and the answer asks for no fix.\n"
 private const val CARD_PROMPT = "Make the card the user asked for with the fresence tools: tile_list tells what they want, " +
     "card_guide with the card id what a card is made of, tile_guide how a tile is written, tile_put with card and size stores each tile of your own, " +
-    "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored.\n"
+    "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored and the answer asks for no fix.\n"
 
 private const val OPEN_PROMPT = "Do what the user asked for with the fresence tools. The request has no kind yet: tile_list tells what they want, " +
     "then call request_kind once, with tile for a new tile, card for a new card or change for a change of the card they were looking at. " +
     "Words that do not say which mean the kind of the place they were typed at, a tile when the place says nothing. " +
     "Then go on as its answer says: tile_guide before writing a tile, card_guide before making a card, tile_put stores a tile, card_put a card. " +
-    "Ask nothing, nobody reads your answer. Stop when it is stored without problems.\n"
+    "Ask nothing, nobody reads your answer. Stop when it is stored without problems and the answer asks for no fix.\n"
 
 private val TILE_RUNS_FOR = 10.minutes
 private val CARD_RUNS_FOR = 30.minutes
@@ -54,7 +55,7 @@ private fun TileWishHeld.prompt() = when {
 }
 
 /** What the secret of one run opens: the wish it took. Calls run in `work`, which ends with the run. */
-internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope) {
+internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope, val agent: FoundAgent? = null) {
     @Volatile var made = false
 
     /** The id the wish stood at when last seen: a change moves it, and it is gone once stored. */
@@ -70,6 +71,7 @@ internal class TileRuns(
     directory: Path,
     private val search: AgentSearch = AgentSearch(),
     private val turn: AgentTurn = AgentTurn(),
+    private val fresh: FreshLook = FreshLook(env.log, env.dispatchers.io),
 ) : AutoCloseable {
     private enum class End { EXITED, NOT_ASKED, OUT_OF_TIME }
 
@@ -149,6 +151,7 @@ internal class TileRuns(
         pass?.work?.cancel()
         pass = null
         process?.kill()
+        fresh.close()
         job?.cancel()
     }
 
@@ -156,8 +159,29 @@ internal class TileRuns(
         if (run is TileRun.Drawing && this.pass === pass) run.copy(tile = pass.tile, calledAt = env.clock.now()) else run
     }
 
+    /** What bothers somebody new to the picture, asked of the program that draws; null when nobody looks or nothing does. */
+    suspend fun look(shown: Shown, run: RunPass?, client: String?): String? {
+        val agent = (run?.agent ?: agentOf(client))?.takeIf(search::looks) ?: return null
+        if (!fresh.isFirst(shown.request)) return null
+        looking(run, true)
+        try {
+            return fresh.at(shown, agent)
+        } finally {
+            looking(run, false)
+        }
+    }
+
+    private suspend fun agentOf(client: String?): FoundAgent? = withContext(env.dispatchers.io) {
+        search.find().firstOrNull { client != null && it.program.look?.client == client }
+    }
+
+    private fun looking(pass: RunPass?, on: Boolean) = mutableState.update { run ->
+        if (run is TileRun.Drawing && pass != null && this.pass === pass) run.copy(looking = on) else run
+    }
+
     private suspend fun run(found: FoundAgent, taken: TileTaken, url: String) {
-        val given = RunPass(taken, newSecret(TOKEN_BYTES), CoroutineScope(env.scope.coroutineContext + SupervisorJob(env.scope.coroutineContext.job)))
+        val work = CoroutineScope(env.scope.coroutineContext + SupervisorJob(env.scope.coroutineContext.job))
+        val given = RunPass(taken, newSecret(TOKEN_BYTES), work, found)
         var end: End? = null
         words = LastWords(given.secret)
         val startedAt = env.clock.now()

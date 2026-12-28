@@ -24,8 +24,8 @@ private val LAST_WORDS = 1.seconds
 private const val SAME_START_MS = 2000L
 private val TERMINAL_CODES = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
 
-/** The end of what a program printed, without the secret it was given. */
-internal class LastWords(private val secret: String? = null) {
+/** The end of what a program printed, with its errors or without, and without the secret it was given. */
+internal class LastWords(private val secret: String? = null, val withErrors: Boolean = true) {
     private val held = StringBuilder()
     private var cut = false
 
@@ -89,7 +89,8 @@ internal class AgentProcess private constructor(private val process: Process, pr
     companion object {
         /** The secret goes only into the environment and `prompt` only into stdin, which is then closed: nobody is there to answer a question. */
         fun start(command: List<String>, environment: Map<String, String>, directory: Path, prompt: String, words: LastWords): AgentProcess {
-            val builder = ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true)
+            val builder = ProcessBuilder(command).directory(directory.toFile())
+            if (words.withErrors) builder.redirectErrorStream(true) else builder.redirectError(ProcessBuilder.Redirect.DISCARD)
             builder.environment().apply {
                 remove(JPACKAGE_LAUNCHER_ENV)
                 val path = keys.firstOrNull { it.equals("PATH", ignoreCase = true) } ?: "PATH"

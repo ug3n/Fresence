@@ -83,6 +83,7 @@ import app.fresence.ui.resources.factory_idea_rocket_ask
 import app.fresence.ui.resources.factory_idea_tank
 import app.fresence.ui.resources.factory_idea_tank_ask
 import app.fresence.ui.resources.factory_intro_note
+import app.fresence.ui.resources.factory_looked_over
 import app.fresence.ui.resources.factory_on_your_computer
 import app.fresence.ui.resources.factory_on_your_computer_note
 import app.fresence.ui.resources.factory_out_of_time
@@ -375,7 +376,8 @@ internal fun <T> Swapped(value: T, label: String, modifier: Modifier = Modifier,
 
 @Composable
 internal fun FactoryLine.said(): String = when (this) {
-    FactoryLine.Working, is FactoryLine.Improving -> stringResource(Res.string.factory_drawing)
+    FactoryLine.Working -> stringResource(Res.string.factory_drawing)
+    is FactoryLine.Improving -> stringResource(if (looking) Res.string.factory_looked_over else Res.string.factory_drawing)
     is FactoryLine.Drawing -> stringResource(Res.string.factory_agent_draws, agent)
     FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer)
     FactoryLine.Failed -> stringResource(Res.string.factory_refused)

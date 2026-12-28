@@ -159,8 +159,14 @@ sealed interface TileRun {
     val tile: String
     val agent: String
 
-    /** `calledAt` is when the agent last used a tool, null while it has not. */
-    data class Drawing(override val tile: String, override val agent: String, val startedAt: Instant, val calledAt: Instant? = null) : TileRun
+    /** `calledAt` is when the agent last used a tool, null while it has not; `looking` is while somebody new looks over what it stored. */
+    data class Drawing(
+        override val tile: String,
+        override val agent: String,
+        val startedAt: Instant,
+        val calledAt: Instant? = null,
+        val looking: Boolean = false,
+    ) : TileRun
 
     data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean) : TileRun
 }

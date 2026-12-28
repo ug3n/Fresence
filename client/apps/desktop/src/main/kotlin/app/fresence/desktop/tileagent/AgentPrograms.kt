@@ -38,12 +38,21 @@ internal class FolderLaunch(
     val arguments: (access: FolderAccess, model: String?, effort: String?) -> List<String>,
 )
 
+/** How an agent answers once about one picture, with no other file, tool or setting; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
+internal class LookLaunch(
+    val provenOn: Set<HostOs>,
+    /** What it calls itself over MCP. */
+    val client: String,
+    val arguments: (program: Path, picture: Path) -> List<String>,
+)
+
 /** An agent with no `launch` for a job is started by the user in a terminal. */
 internal class AgentProgram(
     val id: String,
     val name: String,
     val launch: AgentLaunch? = null,
     val folderLaunch: FolderLaunch? = null,
+    val look: LookLaunch? = null,
     /** The models it offers with the ones a run takes when the user picked nothing. */
     val models: (program: Path) -> TileAgentModels = { TileAgentModels() },
 )
@@ -64,9 +73,9 @@ private fun flags(name: String, values: List<String>) = values.flatMap { listOf(
 private val codexExtras = listOf("view_image", "hooks", "plugins", "apps", "multi_agent", "goals", "image_generation")
 private val codexSettings = listOf("approval_policy=\"never\"", "web_search=\"disabled\"")
 
-private fun codexRun(model: String?, effort: String?, off: List<String>, settings: List<String>): List<String> =
+private fun codexRun(model: String?, effort: String?, off: List<String>, settings: List<String>, pictures: List<String> = emptyList()): List<String> =
     listOf("exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never") +
-        flags("--model", listOfNotNull(model)) + flags("--disable", off) +
+        flags("--model", listOfNotNull(model)) + flags("--image", pictures) + flags("--disable", off) +
         flags("-c", listOfNotNull(effort?.let { "model_reasoning_effort=\"$it\"" }) + codexSettings + settings) + "-"
 
 /** Its sandbox starts the program again for every command, so the program itself has to be readable; one from npm runs a file of a package beside it. */
@@ -116,9 +125,29 @@ internal val agentPrograms = listOf(
                 codexRun(model, effort, codexExtras, listOf("default_permissions=\"folder\"", "permissions.folder.filesystem=${codexAccess(access)}"))
             },
         ),
+        LookLaunch(
+            provenOn = setOf(HostOs.LINUX),
+            client = "codex-mcp-client",
+            arguments = { program, picture ->
+                val settings = listOf("default_permissions=\"look\"", "permissions.look.filesystem={\":minimal\"=\"read\"}")
+                codexRun(codexModels(program).model, "low", listOf("shell_tool") + codexExtras, settings, listOf(picture.toString()))
+            },
+        ),
         models = ::codexModels,
     ),
-    AgentProgram("claude", "Claude Code", models = { claudeModels }),
+    AgentProgram(
+        "claude",
+        "Claude Code",
+        look = LookLaunch(
+            provenOn = setOf(HostOs.LINUX),
+            client = "claude-code",
+            arguments = { _, picture ->
+                listOf("-p", "--model", "sonnet", "--effort", "medium", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence") +
+                    listOf("--disable-slash-commands", "--tools", "Read", "--allowedTools", "Read(./${picture.fileName})", "--permission-mode", "dontAsk")
+            },
+        ),
+        models = { claudeModels },
+    ),
 )
 
 /** Finds the agents by their files, in `PATH` and where their installers put them. */
@@ -134,6 +163,8 @@ internal class AgentSearch(
     }
 
     fun starts(agent: FoundAgent): Boolean = agent.program.launch?.provenOn?.contains(os) == true
+
+    fun looks(agent: FoundAgent): Boolean = agent.program.look?.provenOn?.contains(os) == true
 
     fun startsInFolder(agent: FoundAgent): Boolean = agent.program.folderLaunch?.provenOn?.contains(os) == true
 
