@@ -115,6 +115,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -186,6 +187,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 val FieldShape = RoundedCornerShape(16.dp)
 val ScreenColumnWidth = 640.dp
@@ -421,6 +423,16 @@ fun Modifier.fixedWidth(width: () -> Dp): Modifier = layout { measurable, constr
     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
 }
 
+/**
+ * Moves a page, a room or anything else with a tree under it. A layer that is itself translated, scaled or turned makes
+ * Compose recalculate the bounds of every node below it, each up to the root, in every frame of the move.
+ */
+fun Modifier.movedTo(layer: GraphicsLayerScope.() -> Unit = {}, at: (IntSize) -> IntOffset): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val size = IntSize(placeable.width, placeable.height)
+    layout(size.width, size.height) { placeable.placeWithLayer(at(size), layerBlock = layer) }
+}
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -509,7 +521,7 @@ fun FresenceSheet(
                         size = Size(window.containerSize.width.toFloat(), window.containerSize.height.toFloat()),
                     )
                 }
-                .graphicsLayer { translationY = back.value - keyboardFit.lift }
+                .movedTo { IntOffset(0, (back.value - keyboardFit.lift).roundToInt()) }
                 .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)),
             contentWindowInsets = {
                 (if (withKeyboard) WindowInsets.safeDrawingWithoutKeyboard else WindowInsets.systemBars).only(WindowInsetsSides.Vertical)

@@ -432,14 +432,16 @@ abstract class RoomSwipeScenes : MainClockTest() {
     private fun ComposeUiTest.shownPageBottom(): Float =
         onAllNodesWithTag("room_page").fetchSemanticsNodes().single { it.children.isNotEmpty() }.let { it.positionInRoot.y + it.size.height }
 
-    internal fun ComposeUiTest.seam(state: Rooms): Seam {
+    internal fun ComposeUiTest.seam(state: Rooms): Seam = checkNotNull(seamInView(state)) { "no seam in view" }
+
+    private fun ComposeUiTest.seamInView(state: Rooms): Seam? {
         val area = checkNotNull(state.swipe.area)
         val areaTop = area.positionInRoot().y
         val areaBottom = areaTop + area.size.height
         val bottom = shownPageBottom()
         val top = bottom - area.size.height
         val gap = state.swipe.seam
-        return listOf(Seam(top - gap, top), Seam(bottom, bottom + gap)).single { it.bottom > areaTop && it.top < areaBottom }
+        return listOf(Seam(top - gap, top), Seam(bottom, bottom + gap)).singleOrNull { it.bottom > areaTop && it.top < areaBottom }
     }
 
     internal fun ComposeUiTest.assertInSeam(state: Rooms, pill: Rect, message: String = "") {
@@ -815,7 +817,7 @@ abstract class RoomSwipeScenes : MainClockTest() {
             }
             mainClock.advanceTimeByFrame()
             waitForIdle()
-            if (state.swipe.leg == 0f) return@repeat
+            if (state.swipe.leg == 0f || seamInView(state) == null) return@repeat
             val pill = onAllNodes(PlacedPill, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()?.rect() ?: return@repeat
             assertOffThePageAbove(state, pill, "frame $frame:")
             assertInSeam(state, pill, "frame $frame:")

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.card.grid.HeldClock
 import app.fresence.card.grid.LocalTileMountPage
@@ -61,6 +62,7 @@ import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.minute
+import app.fresence.uikit.movedTo
 import app.fresence.uikit.rememberFedState
 import app.fresence.uikit.rememberPageMarks
 import app.fresence.uikit.scroll.keyScroll
@@ -267,11 +269,12 @@ private fun WindowPages(
             val placed = remember {
                 Modifier
                     .onFocusChanged { if (it.hasFocus) focused[room] = true else focused -= room }
-                    .graphicsLayer {
-                        translationY = shift() * (size.height - bar + (swipe?.seam ?: 0))
-                        alpha = swipe?.pageAlpha(room) ?: 1f
-                        blendMode = if (swipe.dissolves) BlendMode.Plus else BlendMode.SrcOver
-                    }
+                    .movedTo(
+                        layer = {
+                            alpha = swipe?.pageAlpha(room) ?: 1f
+                            blendMode = if (swipe.dissolves) BlendMode.Plus else BlendMode.SrcOver
+                        },
+                    ) { IntOffset(0, (shift() * (it.height - bar + (swipe?.seam ?: 0))).roundToInt()) }
             }
             holder.SaveableStateProvider(room) {
                 rooms.Page(room, { shown.value }, offset, shift, bar, placed, softEdgeLayers, content)

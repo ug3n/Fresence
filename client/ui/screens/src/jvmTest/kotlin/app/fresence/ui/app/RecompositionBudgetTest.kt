@@ -62,6 +62,8 @@ private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
 private const val EDITOR_MOVES = 12
+private const val MOVE_FRAMES = 40
+private const val CARRIED_NODES = 40
 
 @OptIn(ExperimentalTestApi::class)
 class RecompositionBudgetTest : MainClockTest() {
@@ -315,5 +317,45 @@ class RecompositionBudgetTest : MainClockTest() {
         onNodeWithTag(CONNECTION_ICON_TAG).performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
         measure("connection trouble change", CONNECTION_CHANGE) { stage.connection(Connection.Connecting) }
+    }
+
+    private fun ComposeUiTest.assertMovesByPlacement(what: String, frames: Int = MOVE_FRAMES, step: (frame: Int) -> Unit = {}) {
+        val carried = CarriedNodes(this)
+        carried.next()
+        val nodes = List(frames) { frame ->
+            step(frame)
+            mainClock.advanceTimeBy(FRAME_MS)
+            carried.next().size
+        }
+        assertTrue(nodes.max() <= CARRIED_NODES, "$what: a layer carries more than $CARRIED_NODES nodes in a frame, move them with movedTo: $nodes")
+    }
+
+    @Test
+    fun aPageMovesWithoutAWalkOverItsNodes() = runBare {
+        shell(SampleAgent(DemoClock()))
+        onNodeWithContentDescription("Settings").performClick()
+        assertMovesByPlacement("settings open")
+        onNodeWithText("Devices").performClick()
+        assertMovesByPlacement("settings pane open")
+    }
+
+    @Test
+    fun theEditorOpensWithoutAWalkOverItsNodes() = runBare {
+        shell(SampleAgent(DemoClock()))
+        editRequests.trySend(Unit)
+        assertMovesByPlacement("card editor open")
+    }
+
+    @Test
+    fun aRoomFollowsTheFingerWithoutAWalkOverItsNodes() = runBare {
+        val agent = SampleAgent(DemoClock())
+        shell(agent)
+        roomOpens.tryEmit(agent.model.value.rooms.last().id)
+        assertMovesByPlacement("room switch")
+        val page = onNodeWithTag("room_page")
+        page.performTouchInput { down(center) }
+        assertMovesByPlacement("room pull") { if (it < MOVES) page.performTouchInput { moveBy(Offset(0f, 30f)) } }
+        page.performTouchInput { up() }
+        assertMovesByPlacement("room pull released")
     }
 }

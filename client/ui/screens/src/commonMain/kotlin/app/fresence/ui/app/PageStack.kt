@@ -30,14 +30,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker1D
 import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -68,6 +70,7 @@ import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.MotionProgress
 import app.fresence.uikit.OpenLayers
 import app.fresence.uikit.PagePosition
+import app.fresence.uikit.movedTo
 import app.fresence.uikit.position
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
@@ -76,6 +79,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 private const val PARALLAX = 0.3f
 private const val FADE_SWAP = 0.35f
@@ -541,17 +545,12 @@ private fun fadedIn(progress: Float): Float = ((progress - FADE_SWAP) / (GONE - 
 internal class PagePlace(val offset: Float, private val fade: Float = GONE, private val scale: Float = GONE) {
     val content: Float get() = fade.coerceIn(0f, 1f)
 
-    fun GraphicsLayerScope.apply() {
-        translationX = size.width * offset
-    }
+    fun at(page: IntSize) = IntOffset((page.width * offset).roundToInt(), 0)
 
-    fun GraphicsLayerScope.applyToContent() {
-        scaleX = scale
-        scaleY = scale
-    }
-
-    fun DrawScope.cover(surface: Color) {
-        if (content < 1f) drawRect(surface, alpha = 1f - content)
+    fun ContentDrawScope.drawPage(surface: Color, cover: Color) {
+        drawRect(surface)
+        scale(scale) { this@drawPage.drawContent() }
+        if (content < 1f) drawRect(cover, alpha = 1f - content)
     }
 }
 
@@ -591,20 +590,16 @@ private fun PageLayer(
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { with(place()) { apply() } }
+            .movedTo { place().at(it) }
             .then(stillness.watcher)
             .testTag(tag)
             .inertUnless(top)
             .drawnWhile(gate.drawn)
-            .drawWithContent {
-                drawRect(surface)
-                drawContent()
-                with(place()) { cover(scheme.cover()) }
-            }
+            .drawWithContent { with(place()) { drawPage(surface, scheme.cover()) } }
             .pointerInput(Unit) {},
     ) {
         // Its own layer at alpha 1: the draw above records again in every moving frame, the content is not recorded with it.
-        Box(Modifier.fillMaxSize().graphicsLayer { with(place()) { applyToContent() } }) {
+        Box(Modifier.fillMaxSize().graphicsLayer()) {
             CompositionLocalProvider(
                 LocalNow provides clock,
                 LocalTilesShown provides gate.live,
