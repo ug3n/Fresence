@@ -47,7 +47,7 @@ private const val IDLE_MS = 3_000L
 private const val FRAME_MS = 16L
 private const val MOVES = 10
 private const val HOME_IDLE = 12
-private const val HOME_OBSERVERS = 51
+private const val HOME_OBSERVERS = 49
 private const val SWITCH_WITH_TILES_WHEEL = 943
 private const val SWITCH_WITH_TILES_OPEN = 794
 private const val FRAMES_TO_BUILD_THE_TOUCHED_DETAIL = 20
@@ -127,9 +127,10 @@ class RecompositionBudgetTest : MainClockTest() {
 
     @Test
     fun aTileAddsNoObserverToEveryFrame() = runBare {
+        val before = applyObservers()
         shell(SampleAgent(DemoClock()))
-        val observers = applyObservers()
-        assertTrue(observers <= HOME_OBSERVERS, "every frame runs $observers apply observers, $HOME_OBSERVERS allowed: 1 for our flows, 1 per AnimatedContent")
+        val observers = applyObservers() - before
+        assertTrue(observers <= HOME_OBSERVERS, "the home adds $observers apply observers, $HOME_OBSERVERS allowed: 1 for our flows, 1 per AnimatedContent")
     }
 
     @Test
