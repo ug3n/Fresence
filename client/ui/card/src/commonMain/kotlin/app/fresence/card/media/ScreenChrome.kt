@@ -125,6 +125,7 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifier: Modifier = Modifier) {
     val viewer = position.viewer ?: return
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
+    val mount = rememberChromeMount(viewer)
     val pages = position.onScreen.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
         position.pages.forEach { page ->
@@ -138,11 +139,14 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             }
         }
         Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
-            CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
-            pages.forEach { page ->
+            if (mount.has(ChromePart.HEADER)) {
+                CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
+            }
+            val panels = if (mount.has(ChromePart.CONTROLS)) pages else emptyList()
+            panels.forEach { page ->
                 key(viewer, page.friend) {
                     CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
-                        ScreenPanel(page, Modifier.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen))
+                        ScreenPanel(page, mount, Modifier.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen))
                     }
                 }
             }
@@ -164,7 +168,7 @@ private fun Modifier.ridesWith(friend: TileSite, position: FriendPosition, scree
     offset { IntOffset((position.away(friend) * screen.pageWidth).roundToInt(), 0) }
 
 @Composable
-private fun ScreenPanel(page: ChromePage, modifier: Modifier = Modifier) {
+private fun ScreenPanel(page: ChromePage, mount: ChromeMount, modifier: Modifier = Modifier) {
     val item = page.shown
     Column(
         modifier.padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth).fillMaxWidth().testTag(VIEWER_PANEL),
@@ -172,7 +176,7 @@ private fun ScreenPanel(page: ChromePage, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PostControls(page.opening, item, page.reel)
-        if (item != null) OwnFloor(page.opening, item)
+        if (item != null && mount.has(ChromePart.FLOOR)) OwnFloor(page.opening, item)
     }
 }
 

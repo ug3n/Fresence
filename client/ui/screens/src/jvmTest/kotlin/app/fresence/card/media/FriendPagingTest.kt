@@ -221,6 +221,26 @@ class FriendPagingTest {
     }
 
     @Test
+    fun theChromeIsComposedPieceByPieceBeforeTheOpeningFlightShowsIt() = phone {
+        closes()
+        frames(FRAMES)
+        ann.open = "Ann_0"
+        val arrivals = mutableMapOf<String, Int>()
+        var flights = 0
+        repeat(FRAMES) {
+            frames(1)
+            val flight = screen.shown?.flight ?: return@repeat
+            flights++
+            listOf(VIEWER_HEADER, VIEWER_PANEL)
+                .filter { onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+                .forEach { arrivals.getOrPut(it) { flights } }
+            if (flight.p > CHROME_SHOWS) assertEquals(2, arrivals.size, "the chrome shows at ${flight.p} without all of its parts")
+        }
+        assertTrue(arrivals.getValue(VIEWER_HEADER) > 1, "the header is composed in the frame that starts the flight")
+        assertTrue(arrivals.getValue(VIEWER_PANEL) > arrivals.getValue(VIEWER_HEADER), "the panel shares a frame with the header")
+    }
+
+    @Test
     fun twoFriendsOnTheWayShareOneHeader() = phone(from = bob) {
         onRoot().performTouchInput {
             down(center)
@@ -676,6 +696,7 @@ class FriendPagingTest {
 
     private companion object {
         const val ROOM_OF_MANY = 12
+        const val CHROME_SHOWS = 0.75f
         const val PASSING_PHOTO_RED = 0.35f
         const val SEED = 20261227
         const val TOUCHES = 60
