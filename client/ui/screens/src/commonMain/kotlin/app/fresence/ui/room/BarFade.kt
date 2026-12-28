@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import app.fresence.ui.layer.NodePlace
 import app.fresence.uikit.blockTouches
@@ -37,6 +38,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private val GoneAboveBarEnd = 34.dp
+private val ClearAboveBarEnd = 12.dp
 private val WholeBelowBarEnd = 20.dp
 private val FadeIn = 24.dp
 private const val EASE_STOPS = 12
@@ -47,9 +49,9 @@ internal data class BelowBar(val bar: Dp, private val room: PaddingValues) : Pad
 
 private fun smootherstep(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
 
-private fun easedStops(share: Float) = Array(EASE_STOPS + 1) { i ->
+private val EasedStops = Array(EASE_STOPS + 1) { i ->
     val x = i / EASE_STOPS.toFloat()
-    x to Color.Black.copy(alpha = 1f - share * (1f - smootherstep(x)))
+    x to Color.Black.copy(alpha = smootherstep(x))
 }
 
 internal fun barFadeShare(scrolled: Float, position: Float, step: Float, dissolve: Float, full: Float): Float {
@@ -68,10 +70,10 @@ internal fun Modifier.fadesUnderBar(swipe: RoomSwipe, bar: Dp): Modifier = if (b
 
 private fun CacheDrawScope.fadeUnderBar(swipe: RoomSwipe, bar: Dp): DrawResult {
     val goneAt = (bar - GoneAboveBarEnd).toPx().coerceAtLeast(0f)
+    val clearAt = (bar - ClearAboveBarEnd).toPx()
     val wholeAt = (bar + WholeBelowBarEnd).toPx()
-    val end = ceil(wholeAt)
-    fun mask(share: Float) = Brush.verticalGradient(*easedStops(share), startY = goneAt, endY = wholeAt)
-    val fullMask = mask(1f)
+    fun mask(end: Float) = Brush.verticalGradient(*EasedStops, startY = goneAt, endY = end)
+    val fullMask = mask(wholeAt)
     val layer = Paint()
     return onDrawWithContent {
         val share = swipe.barFade(FadeIn.toPx())
@@ -79,13 +81,15 @@ private fun CacheDrawScope.fadeUnderBar(swipe: RoomSwipe, bar: Dp): DrawResult {
             drawContent()
             return@onDrawWithContent
         }
+        val edge = lerp(clearAt, wholeAt, share)
+        val end = ceil(edge)
         clipRect(top = end) { this@onDrawWithContent.drawContent() }
-        val top = if (share == 1f) floor(goneAt) else 0f
+        val top = floor(goneAt)
         val canvas = drawContext.canvas
         canvas.saveLayer(Rect(0f, top, size.width, end), layer)
         drawContent()
         // One row past each end: a mask that half covers an edge row would keep half of it.
-        drawRect(if (share == 1f) fullMask else mask(share), Offset(0f, top - 1f), Size(size.width, end - top + 2f), blendMode = BlendMode.DstIn)
+        drawRect(if (share == 1f) fullMask else mask(edge), Offset(0f, top - 1f), Size(size.width, end - top + 2f), blendMode = BlendMode.DstIn)
         canvas.restore()
     }
 }

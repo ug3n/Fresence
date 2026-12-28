@@ -49,7 +49,9 @@ private const val HEADER_TAG = "header"
 private const val ROOM_TAG = "room"
 private const val CARD_TAG = "card"
 private val Bar = 84.dp
+private val StatusBar = 28.dp
 private const val MID_SLIDE_MS = 150L
+private const val PULLED_PX = 8
 
 @OptIn(ExperimentalTestApi::class)
 class RoomSlideClipTest {
@@ -161,6 +163,33 @@ class RoomSlideClipTest {
         assertTrue(rows.drop(bar + 24).all { it > 0.99f }, "cards below the bar are dimmed")
         val steps = rows.zipWithNext { above, below -> below - above }
         assertTrue(steps.all { it in -0.01f..0.08f }, "the fade has a step: ${steps.min()}..${steps.max()}")
+    }
+
+    @Test
+    fun theRoomAboveDoesNotPopIntoTheStatusBarAsASwitchStarts() = runSkikoComposeUiTest(Size(360f, 640f)) {
+        val rooms = listOf("a", "b")
+        setContent {
+            swipe = rememberRoomSwipe()
+            SideEffect { swipe.sync(rooms, "b") }
+            TileTime(mutableStateOf(Instant.parse("2026-10-06T12:00:00Z"))) {
+                CompositionLocalProvider(LocalRoomSwipe provides swipe) {
+                    Box(Modifier.size(360.dp, 640.dp).testTag(ROOM_TAG)) {
+                        Box(Modifier.fillMaxSize().fadesUnderBar(swipe, Bar)) {
+                            RoomPager(rooms, { "b" }, bar = Bar) { _, _ -> Box(Modifier.fillMaxSize().padding(top = Bar).background(Color.Red)) }
+                        }
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        runOnIdle { swipe.pressed(true) }
+        val statusBar = with(density) { StatusBar.roundToPx() }
+        for (pulled in 1..PULLED_PX) {
+            runOnIdle { swipe.pullTo(pulled.toFloat()) }
+            waitForIdle()
+            assertTrue(swipe.offset > 0f, "the room did not move")
+            assertTrue(redByRow().take(statusBar).all { it == 0f }, "the room above shows in the status bar at a $pulled px pull")
+        }
     }
 
     @Test
