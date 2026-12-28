@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -289,7 +290,7 @@ class RoomsState(
             if (friend == null) handoffShown() else keep { copy(handoff = friend) }
             attempt { agent.editConfig { it.copy(samples_gone = true) } }
         }
-        work.launch { sampleHome.live { ui.samples } }
+        work.launch { sampleHome.live(flow.map { it.samples }) }
         work.launch { tryOnChoice.load() }
         work.launch { tileActs.follow() }
         work.launch { tryOnChoice.save { fail(it) } }

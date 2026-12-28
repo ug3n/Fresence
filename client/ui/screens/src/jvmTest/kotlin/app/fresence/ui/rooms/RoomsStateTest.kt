@@ -64,6 +64,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -74,8 +75,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class RoomsStateTest : MainClockTest() {
@@ -706,6 +711,7 @@ class RoomsStateTest : MainClockTest() {
     fun sampleFriendsKeepLivingWhileTheSamplesShow() = runTestOnMain {
         val state = closing(RoomsState(OnboardingAgent(clock), clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
         val opening = state.sampleHome.cards
+        backgroundScope.launch { state.sampleHome.cardsState.collect {} }
         var away = false
         var back = false
         repeat(SampleTimeline.LAP.inWholeSeconds.toInt() + 60) {
@@ -723,6 +729,33 @@ class RoomsStateTest : MainClockTest() {
         assertTrue(back, "the incognito sample did not come back")
         assertTrue(state.sampleHome.cards != opening)
         assertTrue(state.ui.samples)
+    }
+
+    @Test
+    fun sampleFriendsStandStillWhileNoScreenShowsThemAndCatchUpWhenOneDoes() = runTestOnMain {
+        val state = closing(RoomsState(OnboardingAgent(clock), clock, awaitedJoin = AwaitedJoin())).also { runCurrent() }
+        val opening = state.sampleHome.cards
+
+        clock.advance(1.minutes)
+        advanceTimeBy(1.minutes)
+        assertSame(opening.first(), state.sampleHome.cards.first())
+
+        backgroundScope.launch { state.sampleHome.cardsState.collect {} }
+        runCurrent()
+        assertNotSame(opening.first(), state.sampleHome.cards.first())
+    }
+
+    @Test
+    fun aHomeWithoutSamplesKeepsNoTimerRunning() = runTestOnMain {
+        val home = SampleHome(clock, Duration.ZERO, gone = true)
+        backgroundScope.launch { home.cardsState.collect {} }
+        val living = launch { home.live(MutableStateFlow(false)) }
+
+        advanceTimeBy(1.minutes)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1.minutes.inWholeMilliseconds, testScheduler.currentTime)
+        living.cancel()
     }
 
     @Test

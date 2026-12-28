@@ -18,9 +18,13 @@ import app.fresence.ui.onboarding.sample.sampleMediaFile
 import fresence.content.v1.Sticker
 import fresence.media.v1.Kind
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.random.Random
@@ -53,10 +57,12 @@ class SampleHome(private val clock: Clock, elapsed: Duration, gone: Boolean) : L
 
     fun card(owner: AccountId): PersonUi? = cards.filterIsInstance<PersonUi>().firstOrNull { it.account == owner }
 
-    suspend fun live(showing: () -> Boolean) {
-        while (true) {
-            delay(SAMPLES_TICK)
-            if (showing()) refresh()
+    suspend fun live(offered: Flow<Boolean>) {
+        combine(offered, flow.subscriptionCount) { some, screens -> some && screens > 0 }.distinctUntilChanged().collectLatest { seen ->
+            while (seen) {
+                refresh()
+                delay(SAMPLES_TICK)
+            }
         }
     }
 
