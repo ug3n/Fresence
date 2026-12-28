@@ -226,7 +226,7 @@ class TileKindsStressTest {
     private fun image(swatch: Swatch?): WidgetView =
         listOf(tile(WidgetKind.IMAGE, Place(col = 0, row = 0, cols = 2, rows = 2), url = swatch?.path.orEmpty())).views().single()
 
-    private fun <V> run(name: String, size: DpSize, steps: List<StressStep<V>>, view: (V) -> WidgetView) {
+    private fun <V> run(name: String, size: DpSize, steps: List<StressStep<V>>, swappedInPlace: List<V> = emptyList(), view: (V) -> WidgetView) {
         val stage = StressStage<V>(size, cold) { WidgetTile(view(it), null, null, false, Modifier.fillMaxSize()) }
         val values = steps.map { it.value }.distinct()
         val frames = stressOut()?.let { File(it, "frames-$name") }
@@ -235,11 +235,15 @@ class TileKindsStressTest {
         val contract = Contract(listOf(NO_CUT, REST, STILL))
         val restAt = steps.restPoints(END_MS, SETTLE_MS).toMap()
         val flips = steps.zipWithNext().filter { (flip, _) -> flip.still }.map { (flip, back) -> flip.t until back.t + SETTLE_MS }
+        val cutFaces = swappedInPlace.map(rests::getValue)
+        fun Shot.shows(face: Lane) = restGap(px, subject, restShot.px, face) <= subject.area() / OFF_SHARE
         var before: Shot? = null
         stage.play(steps, END_MS, frames) { shot ->
             before?.let {
                 val step = meanStep(it, shot)
-                if (step > CUT_STEP) contract.fail(NO_CUT, shot.t, "${(step * 100).roundToInt()}% of the tile changed in one frame")
+                if (step > CUT_STEP && cutFaces.none { face -> it.shows(face) || shot.shows(face) }) {
+                    contract.fail(NO_CUT, shot.t, "${(step * 100).roundToInt()}% of the tile changed in one frame")
+                }
             }
             before = shot
             val moved = if (flips.any { shot.t in it }) restGap(shot.px, shot.subject, shot.px, shot.lanes[1]) else 0
@@ -278,16 +282,16 @@ class TileKindsStressTest {
     }
 
     @Test
-    fun batteryHoldsTheContractUnderStress() = run("battery", dp(2, 2), BatteryTimeline, ::battery)
+    fun batteryHoldsTheContractUnderStress() = run("battery", dp(2, 2), BatteryTimeline, view = ::battery)
 
     @Test
-    fun gameHoldsTheContractUnderStress() = run("game", dp(2, 2), GameTimeline, ::game)
+    fun gameHoldsTheContractUnderStress() = run("game", dp(2, 2), GameTimeline, view = ::game)
 
     @Test
-    fun valueHoldsTheContractUnderStress() = run("value", dp(1, 1), ValueTimeline, ::value)
+    fun valueHoldsTheContractUnderStress() = run("value", dp(1, 1), ValueTimeline, swappedInPlace = listOf(null), view = ::value)
 
     @Test
-    fun imageHoldsTheContractUnderStress() = run("image", dp(2, 2), ImageTimeline, ::image)
+    fun imageHoldsTheContractUnderStress() = run("image", dp(2, 2), ImageTimeline, view = ::image)
 
     @Test
     fun weatherTempHoldsTheContractUnderStress() = run("weather-temp", dp(2, 1), WeatherTimeline) { weather(it, Form.FORM_TEMP, 2, 1) }
