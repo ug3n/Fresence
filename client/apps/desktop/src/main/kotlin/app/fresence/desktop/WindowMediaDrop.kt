@@ -93,7 +93,12 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
         return true
     }
 
-    private fun holdsFiles(contents: Transferable?) = contents != null && runCatching { copiedFiles(contents).isNotEmpty() }.getOrDefault(false)
+    private fun holdsFiles(contents: Transferable?): Boolean = try {
+        contents != null && copiedFiles(contents).isNotEmpty()
+    } catch (e: Exception) {
+        ProcessLog.info("window_paste_unreadable", cause = e)
+        false
+    }
 }
 
 private class WindowDrops(private val intake: WindowMediaIntake, private val enabled: () -> Boolean, private val hovering: (Boolean) -> Unit) :
