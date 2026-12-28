@@ -3,14 +3,11 @@ package app.fresence.ui.connection
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
-import app.fresence.demo.DemoClock
-import app.fresence.uikit.LocalNow
+import app.fresence.ui.BarScrim
 import app.fresence.uikit.chaos
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.twitch
@@ -33,14 +30,10 @@ class ConnectionScrimChaosTest {
         runComposeUiTest(testTimeout = twitchyTimeout(touches)) {
             mainClock.autoAdvance = false
             var closes = 0
-            val events = ConnectionPanelEvents({ closes++ }, {}, {}, {}, {})
-            val clock = DemoClock()
             setContent {
                 MaterialTheme {
-                    CompositionLocalProvider(LocalNow provides mutableStateOf(clock.now())) {
-                        Box(Modifier.fillMaxSize().testTag(SCRIM_AREA)) {
-                            ConnectionPanelContent(ConnectionUi(), open = true, anchor = { null }, events = events)
-                        }
+                    Box(Modifier.fillMaxSize().testTag(SCRIM_AREA)) {
+                        BarScrim(open = true, onTap = { closes++ })
                     }
                 }
             }

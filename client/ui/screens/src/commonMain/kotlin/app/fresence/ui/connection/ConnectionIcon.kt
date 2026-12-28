@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -65,11 +66,11 @@ private fun ConnectionUi.sendingProgress(): Float? =
 @Composable
 internal fun ConnectionIcon(host: ConnectionPanelHost) {
     val ui by host.state.ui.collectAsStateWithLifecycle()
-    ConnectionIconContent(ui, host.open, onToggle = { host.open = !host.open })
+    ConnectionIconContent(ui, host.open, onToggle = { host.open = !host.open }, Modifier.onGloballyPositioned { host.iconPlaced(HostPanel.CONNECTION, it) })
 }
 
 @Composable
-internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: () -> Unit) {
+internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val current = ui.glyph()
     var shown by remember { mutableStateOf(current) }
     if (current != null) shown = current
@@ -83,7 +84,7 @@ internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: ()
         Tooltip(description) {
             IconButton(
                 onClick = onToggle,
-                modifier = Modifier.size(48.dp).testTag(CONNECTION_ICON_TAG),
+                modifier = modifier.size(48.dp).testTag(CONNECTION_ICON_TAG),
                 shapes = IconButtonDefaults.shapes(),
             ) {
                 val problem = ui.problem != null || ui.account != null

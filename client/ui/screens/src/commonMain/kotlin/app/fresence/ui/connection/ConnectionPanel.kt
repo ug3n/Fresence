@@ -30,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +50,7 @@ import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.ui.BarPanel
 import app.fresence.ui.BarPanelInset
+import app.fresence.ui.BarScrim
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
@@ -119,7 +122,7 @@ private val CancelSize = 48.dp
 private const val PERCENT = 100
 internal const val CONNECTION_PANEL_TAG = "connection_panel"
 
-private enum class HostPanel { CONNECTION, NOTICE }
+internal enum class HostPanel { CONNECTION, NOTICE }
 
 @Stable
 class ConnectionPanelHost(val state: ConnectionState) {
@@ -134,6 +137,17 @@ class ConnectionPanelHost(val state: ConnectionState) {
         set(value) = show(HostPanel.NOTICE, value)
 
     internal var anchor: LayoutCoordinates? = null
+
+    private val icons = mutableMapOf<HostPanel, LayoutCoordinates>()
+
+    internal fun iconPlaced(panel: HostPanel, at: LayoutCoordinates) {
+        icons[panel] = at
+    }
+
+    internal fun tapOutside(at: Offset) {
+        val tapped = icons.entries.firstOrNull { (_, icon) -> icon.isAttached && at in icon.boundsInWindow() }?.key
+        shown = tapped?.takeIf { it != shown }
+    }
 
     private fun show(panel: HostPanel, open: Boolean) {
         if (open) {
@@ -215,6 +229,7 @@ fun ConnectionPanelLayer(host: ConnectionPanelHost) {
             wasOpen = open
         }
     }
+    BarScrim(host.open || host.noticeOpen, host::tapOutside)
     ConnectionPanelContent(ui, host.open, { host.anchor }, events)
     state.notice?.let { ServerNoticeLayer(it, host) }
 }

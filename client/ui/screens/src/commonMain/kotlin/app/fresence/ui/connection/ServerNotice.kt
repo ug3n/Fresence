@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -68,16 +69,21 @@ internal fun ServerBell(host: ConnectionPanelHost) {
         exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + shrinkHorizontally(Motion.page(IntSize.VisibilityThreshold)),
     ) {
         val unread = lastWhile(notice?.read == false, notice != null)
-        BellButton(unread = unread && !host.noticeOpen, open = host.noticeOpen, onClick = { host.noticeOpen = !host.noticeOpen })
+        BellButton(
+            unread = unread && !host.noticeOpen,
+            open = host.noticeOpen,
+            onClick = { host.noticeOpen = !host.noticeOpen },
+            Modifier.onGloballyPositioned { host.iconPlaced(HostPanel.NOTICE, it) },
+        )
     }
 }
 
 @Composable
-private fun BellButton(unread: Boolean, open: Boolean, onClick: () -> Unit) {
+private fun BellButton(unread: Boolean, open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val description = stringResource(if (unread) Res.string.notice_bell_unread else Res.string.notice_bell)
     Tooltip(description) {
-        IconButton(onClick = onClick, modifier = Modifier.size(48.dp).testTag(NOTICE_BELL_TAG), shapes = IconButtonDefaults.shapes()) {
+        IconButton(onClick = onClick, modifier = modifier.size(48.dp).testTag(NOTICE_BELL_TAG), shapes = IconButtonDefaults.shapes()) {
             val disc by animateColorAsState(
                 if (open) colors.secondaryContainer else Color.Transparent,
                 MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -102,7 +108,7 @@ private fun BellButton(unread: Boolean, open: Boolean, onClick: () -> Unit) {
 internal fun ServerNoticeLayer(state: NoticeState, host: ConnectionPanelHost) {
     val notice by state.notice.collectAsStateWithLifecycle()
     val open = host.noticeOpen
-    LaunchedEffect(host, notice == null) { if (notice == null) host.noticeOpen = false }
+    LaunchedEffect(host, open, notice == null) { if (notice == null) host.noticeOpen = false }
     LaunchedEffect(state, open, notice?.id) { if (open) notice?.takeUnless { it.read }?.let { state.markRead(it.id) } }
     val content = lastWhile(notice, notice != null)
     BarPanel(

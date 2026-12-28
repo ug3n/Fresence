@@ -452,4 +452,38 @@ class ConnectionPanelTest : MainClockTest() {
         onAllNodesWithTag(NOTICE_PANEL_TAG).assertCountEquals(0)
         assertBell(true, unread = true)
     }
+
+    private fun ComposeUiTest.assertPanels(connection: Boolean = false, notice: Boolean = false) {
+        onAllNodesWithTag(CONNECTION_PANEL_TAG).assertCountEquals(if (connection) 1 else 0)
+        onAllNodesWithTag(NOTICE_PANEL_TAG).assertCountEquals(if (notice) 1 else 0)
+    }
+
+    @Test
+    fun oneClickSwitchesBetweenTheTwoHeaderPanels() = runEagerOnMainClock {
+        screen()
+        stage.notice(notice("a", "Backups tonight"))
+        stage.connection(Connection.NoNetwork)
+        settle(TroubleGrace + 1.seconds)
+        openPanel()
+        assertPanels(connection = true)
+
+        openNotice()
+        assertPanels(notice = true)
+
+        openPanel()
+        settle()
+        assertPanels(connection = true)
+    }
+
+    @Test
+    fun aClickOnTheIconOfTheOpenPanelClosesIt() = runEagerOnMainClock {
+        screen()
+        stage.notice(notice("a", "Backups tonight"))
+        settle()
+        openNotice()
+        assertPanels(notice = true)
+
+        openNotice()
+        assertPanels()
+    }
 }
