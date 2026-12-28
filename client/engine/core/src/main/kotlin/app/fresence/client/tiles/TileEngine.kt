@@ -253,7 +253,8 @@ internal class TileEngine(
             .withLogger(Silent)
             .build()
         private val instance = instanceField.get(engine) as Instance
-        private var runner = 0
+        private val loader: Int
+        private val runner: Int
         private var memory = ByteArray(0)
         private var globals = LongArray(0)
 
@@ -262,6 +263,8 @@ internal class TileEngine(
 
         init {
             engine.exec(engine.compile("(0,eval)(${JsonPrimitive("$bootstrap\n__start($seed, 0);\n$glue")});"))
+            loader = engine.compile("__load();")
+            runner = engine.compile("__run();")
         }
 
         private fun host() = Builtins.builder("host")
@@ -281,9 +284,7 @@ internal class TileEngine(
             .build()
 
         fun load(code: String): TileResult<String> {
-            val load = engine.compile("__load();")
-            runner = engine.compile("__run();")
-            val loaded = exec(load, "\n".repeat(PROGRAM_LINE) + "(() => {$code\n})()")
+            val loaded = exec(loader, "\n".repeat(PROGRAM_LINE) + "(() => {$code\n})()")
             if (loaded is TileResult.Ok) {
                 memory = instance.memory().readBytes(0, instance.memory().pages() * PAGE_BYTES)
                 globals = LongArray(instance.globalCount()) { instance.global(it).value }
