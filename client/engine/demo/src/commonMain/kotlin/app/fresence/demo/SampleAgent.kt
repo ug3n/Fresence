@@ -123,6 +123,7 @@ import kotlinx.coroutines.launch
 import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -138,6 +139,8 @@ private val samplePlaces = listOf(
     WeatherPlace(name = "Londinium", area = "Britannia", lat_e4 = 515_072, lon_e4 = -1_276),
     WeatherPlace(name = "Lundy", area = "England, United Kingdom", lat_e4 = 511_781, lon_e4 = -46_700),
 )
+
+private class Posted(val bytes: ByteArray?, val path: String)
 
 private class Arrival(val since: Instant, val inviter: AccountId, val inviterName: String)
 
@@ -159,7 +162,7 @@ class SampleAgent(
     private val roomsJoinedByInvite = mutableSetOf<RoomId>()
     private val fileScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val requestedFiles = mutableSetOf<MediaId>()
-    private val postedMedia = mutableMapOf<MediaId, LocalFile>()
+    private val postedMedia = mutableMapOf<MediaId, Posted>()
     private var counter = 0
 
     var offline = false
@@ -577,7 +580,7 @@ class SampleAgent(
             clipElement(stamp, now, seed, Duration.ZERO, ttl).let { if (notify) it.copy(clip = it.clip?.copy(notify_at = wire(now))) else it }
         }
         val media = MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id))
-        postedMedia[media] = file
+        postedMedia[media] = keep(file, kind)
         val id = UploadId("up-$seed")
         change { it.copy(media = it.media.copy(postIds = it.media.postIds + (id to media))) }
         val refusal = uploadRefusal
@@ -596,6 +599,14 @@ class SampleAgent(
         changeUploads { it + app.fresence.model.UploadView(id, kind, rooms, UploadStatus.Failed(refusal)) }
         val row = if (kind == Kind.KIND_CLIP) PendingKind.Clip else PendingKind.Photo
         change { it.copy(pending = it.pending + PendingWrite(row, PendingTarget.Upload(id, rooms), PendingState.Held(refusal))) }
+    }
+
+    private suspend fun keep(picked: LocalFile, kind: MediaKind): Posted {
+        val bytes = readFile(picked.path) ?: return Posted(null, picked.path)
+        // A browser object URL lives as long as the page and carries the clip's trim as its fragment.
+        if (picked.path.startsWith("blob:")) return Posted(bytes, picked.path)
+        val name = "posted-" + bytes.toByteString().sha256().hex() + if (kind == Kind.KIND_CLIP) ".mp4" else ""
+        return Posted(bytes, writeSampleFile(name, bytes) ?: picked.path)
     }
 
     private suspend fun Element.withPicture(file: LocalFile): Element {
@@ -675,7 +686,7 @@ class SampleAgent(
 
     override suspend fun openMedia(item: MediaRef): MediaBytes {
         if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")
-        val bytes = postedMedia[item.id]?.let { readFile(it.path) } ?: Res.readBytes("files/${sampleImageOf(item.id, item.kind).file}")
+        val bytes = postedMedia[item.id]?.bytes ?: Res.readBytes("files/${sampleImageOf(item.id, item.kind).file}")
         return MediaBytes(Buffer().apply { write(bytes) })
     }
 
