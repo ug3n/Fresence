@@ -30,7 +30,7 @@ private const val LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitaensmuetz
 private const val EMOJI = "Party \uD83C\uDF89\uD83C\uDF8A\uD83C\uDF88 \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67 all night long with everyone we know"
 private const val HEBREW = "שיר ארוך מאוד על הים ועל הרוח שבאה בלילה אל העיר הישנה"
 
-private fun title(text: String, lines: Int = 2, align: String = "start", x: Float = 4f) = Scene(
+internal fun title(text: String, lines: Int = 2, align: String = "start", x: Float = 4f) = Scene(
     width = WIDE.toFloat(),
     height = HIGH.toFloat(),
     plate = "#000000",

@@ -96,7 +96,7 @@ internal fun interface PlacedText {
 internal class SceneTexts(private val measurer: TextMeasurer, private val faces: Map<String, FontFamily>, private val cyrillic: FontFamily? = null) {
     private val layouts = LinkedHashMap<LayoutKey, TextLayoutResult>()
 
-    private data class LayoutKey(val text: String, val face: String, val size: Float, val block: Block?)
+    private data class LayoutKey(val text: String, val face: String, val size: Float, val block: Block?, val tabular: Boolean)
 
     internal data class Block(val lines: Int, val width: Int?, val align: TextAlign, val lineHeight: Float)
 
@@ -105,30 +105,36 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
         return fallback ?: faces[face] ?: faces.getValue("strong")
     }
 
-    private fun layout(text: String, face: String, size: Float, block: Block? = null): TextLayoutResult = layouts.getOrPut(LayoutKey(text, face, size, block)) {
-        if (layouts.size > MAX_LAYOUTS) layouts.remove(layouts.keys.first())
-        val style = TextStyle(
-            fontFamily = family(text, face),
-            fontSize = size.sp,
-            fontWeight = weights[face],
-            fontFeatureSettings = if (face == "icon") null else "tnum",
-            lineHeight = block?.lineHeight?.sp ?: TextUnit.Unspecified,
-            textAlign = block?.align ?: TextAlign.Unspecified,
-            textDirection = if (block == null) TextDirection.Unspecified else TextDirection.Content,
-        )
-        measurer.measure(
-            text,
-            style,
-            overflow = if (block == null) TextOverflow.Clip else TextOverflow.Ellipsis,
-            softWrap = block != null && block.lines > 1,
-            maxLines = block?.lines ?: 1,
-            constraints = block?.width?.let { Constraints(minWidth = it, maxWidth = it) } ?: Constraints(),
-            density = Density(1f),
-            layoutDirection = LayoutDirection.Ltr,
-        )
-    }
+    private fun layout(text: String, face: String, size: Float, block: Block? = null, tabular: Boolean = false): TextLayoutResult =
+        layouts.getOrPut(LayoutKey(text, face, size, block, tabular)) {
+            if (layouts.size > MAX_LAYOUTS) layouts.remove(layouts.keys.first())
+            val style = TextStyle(
+                fontFamily = family(text, face),
+                fontSize = size.sp,
+                fontWeight = weights[face],
+                fontFeatureSettings = "tnum".takeIf { tabular },
+                lineHeight = block?.lineHeight?.sp ?: TextUnit.Unspecified,
+                textAlign = block?.align ?: TextAlign.Unspecified,
+                textDirection = if (block == null) TextDirection.Unspecified else TextDirection.Content,
+            )
+            measurer.measure(
+                text,
+                style,
+                overflow = if (block == null) TextOverflow.Clip else TextOverflow.Ellipsis,
+                softWrap = block != null && block.lines > 1,
+                maxLines = block?.lines ?: 1,
+                constraints = block?.width?.let { Constraints(minWidth = it, maxWidth = it) } ?: Constraints(),
+                density = Density(1f),
+                layoutDirection = LayoutDirection.Ltr,
+            )
+        }
 
-    fun widthOf(text: String, face: String): Float = layout(text, face, MEASURE_SIZE).let { it.getLineRight(0) - it.getLineLeft(0) } / MEASURE_SIZE
+    fun widthOf(text: String, face: String): Float = widthOf(text, face, tabular = false)
+
+    fun widthOf(text: String, face: String, tabular: Boolean): Float =
+        layout(text, face, MEASURE_SIZE, tabular = tabular).let { it.getLineRight(0) - it.getLineLeft(0) } / MEASURE_SIZE
+
+    fun measure(text: String, face: String): Float = widthOf(filled(text, SceneTime(wallMs = 0L)), face, runs(text))
 
     fun draw(scope: DrawScope, live: LiveText, node: ScenePlayer.LiveNode, unit: Float, alpha: Float, color: Color, time: SceneTime) =
         place(live, node, unit, alpha, time) { layout, at, k, shown -> scope.scale(k, k, Offset.Zero) { drawText(layout, color, at, shown) } }
@@ -140,9 +146,13 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
         val icon = node.kind == NodeKind.ICON
         val place = Place(node.word("align") ?: if (icon) "center" else "start", node.word("base") ?: if (icon) "mid" else "base", icon)
         val block = blockOf(if (icon) 0 else node.lines, room, place.align, node.lineHeight?.times(unit) ?: (goal * LINE_PITCH))
-        fun fit(text: String) = if (block == null) fitted(text, live.face, goal, room) else boxed(text, live.face, goal, block)
-        val next = fit(filled(live.text, time))
-        val old = live.before?.let { fit(filled(it, time)) }
+        fun fit(raw: String): Fitted {
+            val text = filled(raw, time)
+            val tabular = !icon && runs(raw)
+            return if (block == null) fitted(text, live.face, goal, room, tabular) else boxed(text, live.face, goal, block, tabular)
+        }
+        val next = fit(live.text)
+        val old = live.before?.let(::fit)
         val scale = size / goal
         val progress = live.progress.coerceIn(0f, 1f)
         when {
@@ -154,7 +164,7 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
 
     private class Place(val align: String, val base: String, val icon: Boolean)
 
-    private class Fitted(val layout: TextLayoutResult, val text: String, val size: Float, val face: String, val boxed: Boolean = false)
+    private class Fitted(val layout: TextLayoutResult, val text: String, val size: Float, val face: String, val tabular: Boolean, val boxed: Boolean = false)
 
     private fun blockOf(lines: Int, room: Float?, align: String, lineHeight: Float): Block? {
         if (lines <= 0) return null
@@ -166,12 +176,13 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
         return Block(lines, room?.let { ceil(it).toInt().coerceAtLeast(0) }, textAlign, lineHeight)
     }
 
-    private fun boxed(text: String, face: String, size: Float, block: Block) = Fitted(layout(text, face, size, block), text, size, face, boxed = true)
+    private fun boxed(text: String, face: String, size: Float, block: Block, tabular: Boolean) =
+        Fitted(layout(text, face, size, block, tabular), text, size, face, tabular, boxed = true)
 
-    private fun fitted(text: String, face: String, size: Float, room: Float?): Fitted {
-        val natural = widthOf(text, face) * size
+    private fun fitted(text: String, face: String, size: Float, room: Float?, tabular: Boolean): Fitted {
+        val natural = widthOf(text, face, tabular) * size
         val fit = if (room != null && natural > room) size * room / natural else size
-        return Fitted(layout(text, face, fit), text, fit, face)
+        return Fitted(layout(text, face, fit, tabular = tabular), text, fit, face, tabular)
     }
 
     private fun Place.corner(of: Fitted): Offset {
@@ -200,7 +211,7 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
         for (i in next.text.indices) {
             val j = if (kept == null) -1 else i + kept
             val end = to + Offset(next.layout.getHorizontalPosition(i, true), 0f)
-            val glyph = layout(next.text[i].toString(), next.face, next.size)
+            val glyph = layout(next.text[i].toString(), next.face, next.size, tabular = next.tabular)
             if (j in old.text.indices && old.text[j] == next.text[i]) {
                 val start = from + Offset(old.layout.getHorizontalPosition(j, true), 0f)
                 put(glyph, Offset(start.x + (end.x - start.x) * progress, end.y), scale, alpha)
@@ -211,7 +222,7 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
         for (j in old.text.indices) {
             val i = if (kept == null) -1 else j - kept
             if (i in next.text.indices && old.text[j] == next.text[i]) continue
-            val glyph = layout(old.text[j].toString(), old.face, old.size)
+            val glyph = layout(old.text[j].toString(), old.face, old.size, tabular = old.tabular)
             put(glyph, from + Offset(old.layout.getHorizontalPosition(j, true), -shift * progress), scale, alpha * leaving(progress))
         }
     }
@@ -245,6 +256,8 @@ private const val SECOND_MS = 1000L
 private const val MINUTE_MS = 60_000L
 private const val HOUR = 3600
 private const val DAY = 86400
+
+internal fun runs(raw: String) = Token.containsMatchIn(raw)
 
 /** `{until:<epoch ms>:<format>}` and `{since:...}` tick on the viewer; formats are `ms` (14:05), `hm` (2:14) and `d` (12). */
 internal fun filled(text: String, time: SceneTime): String {

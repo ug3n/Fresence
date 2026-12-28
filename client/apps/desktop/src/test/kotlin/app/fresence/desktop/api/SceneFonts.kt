@@ -20,20 +20,21 @@ private const val UNITS_PER_PX = 1000
 private const val PAIRS_PER_LINE = 32
 private const val SHORTEST_KERN = 25
 private const val LIGATURE_LOOKUP = 4
+private const val TABULAR = "0123456789 .,:;#$%+-=<>\u00a2\u00a3\u00a4\u00a7\u00ac\u00b1\u00d7\u00f7\u20ac\u20b9\u2212\u2248\u2260\u2264\u2265"
 private const val EXTENSION_LOOKUP = 7
 private const val LIGATING = "ftT"
 
 private val ascii = (' '..'~').toList()
 private val latin = ('\u00a0'..'\u017f').toList()
 private val punctuation = ('\u2010'..'\u2027') + ('\u2030'..'\u203a') + "\u20ac\u20bd\u2116\u2122\u2190\u2191\u2192\u2193\u2212".toList()
-private const val ELLIPSIS = '\u2026'
+private val symbols = (latin + punctuation).filterNot { it.isLetter() }
 private val russian = ('\u0410'..'\u044f') + "\u0401\u0451".toList()
 private val cyrillicBlock = ('\u0400'..'\u045f') + "\u0490\u0491".toList()
 private val iconNameChars = ('a'..'z') + ('0'..'9') + '_'
 
 private val layoutOf = SceneTexts::class.java.declaredMethods.single { it.name == "layout" }.apply { isAccessible = true }
 
-private fun SceneTexts.laid(text: String, face: String) = layoutOf.invoke(this, text, face, SIZE, null) as TextLayoutResult
+private fun SceneTexts.laid(text: String, face: String, tabular: Boolean = false) = layoutOf.invoke(this, text, face, SIZE, null, tabular) as TextLayoutResult
 
 internal fun <T> SceneTexts.part(name: String): T {
     @Suppress("UNCHECKED_CAST")
@@ -71,6 +72,12 @@ private fun js(text: String) = text.map {
 
 private fun SceneTexts.advance(char: Char, face: String) = laid(char.toString(), face).between(0, 1)
 
+/** Whether the pair is one cluster, whose inner position is the middle of it. */
+private fun SceneTexts.joins(pair: String, face: String): Boolean {
+    val laid = laid(pair, face)
+    return units(laid.between(0, 1)) == units(laid.between(1, 2))
+}
+
 private fun SceneTexts.kerns(face: String, chars: List<Char>, advances: Map<Char, Float>): List<String> = chars.flatMap { first ->
     val kerned = if (first in LIGATING) {
         chars.map { second ->
@@ -92,7 +99,14 @@ private fun SceneTexts.table(face: String, font: Typeface, advanced: List<Char>,
     val advances = chars.associateWith { advance(it, face) }
     val widths = chars.map { units(advances.getValue(it)) }.chunked(16).joinToString("") { "        ${it.joinToString(",")},\n" }
     val kern = kerns(face, paired.filter(font::has), advances).chunked(8).joinToString("") { "        ${it.joinToString(",")},\n" }
-    return "{\n    chars: ${js(chars.joinToString(""))},\n    adv: [\n$widths    ],\n    kern: {\n$kern    },\n}"
+    val tab = chars.filter { it in TABULAR }.joinToString(",") { "${js("$it")}:${units(laid("$it", face, tabular = true).between(0, 1))}" }
+    val letters = paired.filter { font.has(it) && it.isLetter() }
+    val joined = chars.filter { it in LIGATING }
+        .flatMap { first -> letters.map { "$first$it" } }
+        .filter { joins(it, face) }
+        .joinToString(" ", postfix = " ")
+    return "{\n    chars: ${js(chars.joinToString(""))},\n    tab: {$tab},\n    joined: ${js(joined)},\n" +
+        "    adv: [\n$widths    ],\n    kern: {\n$kern    },\n}"
 }
 
 private fun SceneTexts.monoTable(font: Typeface): String {
@@ -160,9 +174,9 @@ private fun fontTables(): Map<String, String> {
             "icon" -> tables[face] = texts.iconTable()
             "mono" -> tables[face] = texts.monoTable(typeface("google_sans_code"))
             else -> {
-                tables[face] = texts.table(face, flex, ascii + latin + punctuation, ascii + ELLIPSIS)
+                tables[face] = texts.table(face, flex, ascii + latin + punctuation, ascii + symbols)
                 val fallback = SceneTexts(measurer, mapOf(face to cyrillic, "strong" to cyrillic), null)
-                tables["$face-cyrillic"] = fallback.table(face, sans, ascii + latin + punctuation + cyrillicBlock, ascii + russian + ELLIPSIS)
+                tables["$face-cyrillic"] = fallback.table(face, sans, ascii + latin + punctuation + cyrillicBlock, ascii + russian + symbols)
             }
         }
     }

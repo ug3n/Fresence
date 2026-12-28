@@ -68,7 +68,7 @@ class TinyTileTest {
 
     @Test
     fun theRecordTileAndItsSceneLookAlike() = runComposeUiTest {
-        assertAlike("record", tolerance = 52, sizes = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1))
+        assertAlike("record", tolerance = 53, sizes = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1))
     }
 
     @Test

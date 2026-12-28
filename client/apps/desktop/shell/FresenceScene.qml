@@ -302,8 +302,13 @@ Item {
                 axes: {},
                 features: {}
             };
-        const cyrillic = font.endsWith("-cyrillic");
-        const face = cyrillic ? font.slice(0, -9) : font;
+        const tabular = font.endsWith("-tabular");
+        const named = tabular ? font.slice(0, -8) : font;
+        const cyrillic = named.endsWith("-cyrillic");
+        const face = cyrillic ? named.slice(0, -9) : named;
+        const figures = tabular ? {
+            tnum: 1
+        } : {};
         const axes = Scene.FACES[face];
         const plain = cyrillic || face === "mono";
         // A font of the shell may be static, so the weight is asked for by name and not by axis.
@@ -312,9 +317,7 @@ Item {
                 family: root.family,
                 weight: axes[1],
                 axes: {},
-                features: {
-                    tnum: 1
-                }
+                features: figures
             };
         return {
             family: cyrillic ? sans.name : face === "mono" ? mono.name : flex.name,
@@ -326,9 +329,7 @@ Item {
                 wght: axes[1],
                 ROND: axes[2]
             },
-            features: {
-                tnum: 1
-            }
+            features: figures
         };
     }
 

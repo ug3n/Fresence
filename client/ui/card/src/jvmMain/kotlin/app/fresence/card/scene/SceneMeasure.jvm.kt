@@ -25,5 +25,5 @@ suspend fun sceneMeasure(): (text: String, face: String) -> Float {
     )
     val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr, 0)
     val texts = SceneTexts(measurer, faces, bundledFamily("google_sans.ttf"))
-    return { text, face -> synchronized(texts) { texts.widthOf(text, face) } }
+    return { text, face -> synchronized(texts) { texts.measure(text, face) } }
 }

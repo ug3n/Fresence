@@ -91,7 +91,8 @@ class SceneScriptStyleTest {
             """
             var text = { text: "Rain 7", size: 20, align: "center" };
             var app = shown(text)[0], shell = shown(text, wide)[0];
-            [near(shell.width, app.width), shell.size < app.size, near(shell.x, app.x)].join(" ");
+            var short = app.width - shell.width, sizeStep = wide("", text.text) / 64;
+            [short > -0.000001 && short < sizeStep, shell.size < app.size, near(shell.x, app.x)].join(" ");
             """,
         )
 

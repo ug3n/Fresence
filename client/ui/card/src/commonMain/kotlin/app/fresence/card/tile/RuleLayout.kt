@@ -334,31 +334,3 @@ internal fun RuleText(
         layout(placeable.width, placeable.height, baselines) { placeable.place(0, 0) }
     }
 }
-
-@Composable
-@Suppress("ktlint:standard:max-line-length")
-internal fun RuleTime(
-    id: String,
-    widest: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = LocalTextStyle.current,
-    color: Color = Color.Unspecified,
-    textAlign: TextAlign = TextAlign.Start,
-    text: @Composable () -> String?,
-) {
-    val slots = LocalRuleSlots.current
-    val measurer = tileTextMeasurer()
-    val shade = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
-    val token = reportsFor(slots)
-    SubcomposeLayout(modifier.slot(id)) { constraints ->
-        val wide = measurer.measure(widest, style.tabular, maxLines = 1, softWrap = false)
-        slots?.reports?.report(token, wide.size.width <= constraints.maxWidth && wide.size.height <= constraints.maxHeight)
-        val width = constraints.constrainWidth(wide.size.width)
-        val placeables = subcompose(Unit) {
-            text()?.let { Text(it, color = shade, style = style.tabular, maxLines = 1, softWrap = false, textAlign = textAlign) }
-        }.map { it.measure(Constraints.fixedWidth(width)) }
-        layout(width, constraints.constrainHeight(wide.size.height)) { placeables.forEach { it.place(0, 0) } }
-    }
-}
-
-private val TextStyle.tabular: TextStyle get() = copy(fontFeatureSettings = "tnum")

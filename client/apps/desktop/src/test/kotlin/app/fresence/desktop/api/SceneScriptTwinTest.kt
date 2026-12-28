@@ -636,14 +636,16 @@ private class Twin(val js: QuickJs) {
                 val left = layout.getLineLeft(line)
                 runs += buildJsonObject {
                     put("text", "'" + layout.shownLine(line))
-                    put("font", if (style.fontFamily == shellCyrillic) "$face-cyrillic" else face)
+                    val tabular = style.fontFeatureSettings == "tnum"
+                    val font = if (style.fontFamily == shellCyrillic) "$face-cyrillic" else face
+                    put("font", if (tabular && face != "mono") "$font-tabular" else font)
                     put("x", (at.x + left) * k)
                     put("y", (at.y + if (line == 0) layout.firstBaseline else layout.lastBaseline) * k)
                     put("size", style.fontSize.value * k)
                     val shown = layout.shownLine(line)
                     // A line's right edge leaves its ellipsis out.
                     val cut = shown.endsWith('\u2026')
-                    val width = if (cut) shellTexts.widthOf(shown, face) * style.fontSize.value else layout.getLineRight(line) - left
+                    val width = if (cut) shellTexts.widthOf(shown, face, tabular) * style.fontSize.value else layout.getLineRight(line) - left
                     put("width", width * k)
                     put("alpha", alpha)
                 }

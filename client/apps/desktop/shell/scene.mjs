@@ -853,8 +853,14 @@ var CAP = f(0.7);
 var ROLL = f(0.42);
 var CYRILLIC = /[\u0400-\u04FF]/;
 
-function fontOf(text, face) {
-    return face !== "mono" && face !== "icon" && CYRILLIC.test(text) ? face + "-cyrillic" : face;
+var TABULAR = "-tabular";
+
+function isRunning(text) { return text.search(TOKEN) >= 0; }
+
+function fontOf(text, face, tabular) {
+    if (face === "icon") return face;
+    var font = face !== "mono" && CYRILLIC.test(text) ? face + "-cyrillic" : face;
+    return tabular && face !== "mono" ? font + TABULAR : font;
 }
 
 function iconWidth(name) {
@@ -862,20 +868,42 @@ function iconWidth(name) {
     return Fonts.FONTS.icon.width * (known ? 1 : name.length);
 }
 
+// Google Sans raises a colon that stands between digits, and the raised one kerns with neither.
+function raisedColon(text, i) {
+    return text.charAt(i) === ":" && DIGIT.test(text.charAt(i - 1)) && DIGIT.test(text.charAt(i + 1));
+}
+
+var DIGIT = /[0-9]/;
+
 function offsetOf(font, text, count) {
     if (font === "icon") {
         var name = text.replace(/ +$/, "");
         return count === 0 ? 0 : iconWidth(name) * Math.min(count / name.length, 1);
     }
-    var table = Fonts.FONTS[font];
+    var tabular = font.endsWith(TABULAR);
+    var table = Fonts.FONTS[tabular ? font.slice(0, -TABULAR.length) : font];
     if (table.every) return table.every * count;
+    function kern(i) {
+        if (i + 1 >= text.length || raisedColon(text, i) || raisedColon(text, i + 1)) return 0;
+        var tabbed = tabular && (table.tab[text.charAt(i)] !== undefined || table.tab[text.charAt(i + 1)] !== undefined);
+        return tabbed ? 0 : table.kern[text.substr(i, 2)] || 0;
+    }
+    function advance(i) {
+        var fixed = tabular ? table.tab[text.charAt(i)] : undefined;
+        var at = table.chars.indexOf(text.charAt(i));
+        return fixed !== undefined ? fixed : at < 0 ? FONT_UNITS : table.adv[at];
+    }
     var sum = 0;
     for (var i = 0; i < count; i++) {
-        var at = table.chars.indexOf(text.charAt(i));
-        sum += at < 0 ? FONT_UNITS : table.adv[at];
-        if (i + 1 < text.length) sum += table.kern[text.substr(i, 2)] || 0;
+        if (i === count - 1 && i + 1 < text.length && table.joined.indexOf(" " + text.substr(i, 2) + " ") >= 0) return sum + (advance(i) + kern(i) + advance(i + 1) + kern(i + 1)) / 2;
+        sum += advance(i) + kern(i);
     }
     return sum;
+}
+
+/** What the pair adds to the two advances, per unit of size. */
+function kernOf(font, pair) {
+    return (offsetOf(font, pair, 2) - offsetOf(font, pair.charAt(0), 1) - offsetOf(font, pair.charAt(1), 1)) / FONT_UNITS;
 }
 
 function rasterSize(size) { return Math.floor(f(size) * 64) / 64; }
@@ -889,10 +917,10 @@ function knownFace(face) {
     return has(Fonts.FONTS, face) && face.indexOf("-") < 0 ? face : "strong";
 }
 
-function fitted(text, face, size, room) {
-    var font = fontOf(text, face);
+function fitted(text, face, size, room, tabular) {
+    var font = fontOf(text, face, tabular);
     var natural = widthOf(font, text) * size;
-    return { text: text, face: face, font: font, size: room !== null && natural > room ? size * room / natural : size };
+    return { text: text, face: face, font: font, tabular: tabular, size: room !== null && natural > room ? size * room / natural : size };
 }
 
 function spanOf(font, text, shell) {
@@ -920,7 +948,7 @@ function turnRuns(old, next, place, progress, put) {
     }
     function glyph(of, i, x, y, alpha) {
         var char = of.text.charAt(i);
-        put({ text: char, font: fontOf(char, of.face), size: of.size }, x, y, alpha);
+        put({ text: char, font: fontOf(char, of.face, of.tabular), size: of.size }, x, y, alpha);
     }
     for (var i = 0; i < next.text.length; i++) {
         var end = to.x + along(next, i);
@@ -943,13 +971,18 @@ var ELLIPSIS = "\u2026";
 var BREAKS = /[^ \-\u3000-\u9fff]*(?:-|[\u3000-\u9fff])? *|./g;
 
 /** `text` in at most `lines` lines of `room`, broken between words where they fit. The last one ends with an ellipsis when text is left. */
-function brokenLines(text, width, room, lines) {
+function brokenLines(text, width, room, lines, joint) {
     var out = [];
     var paragraphs = text.split("\n");
-    function fits(line) { return room === null || width(line) <= room; }
+    function fits(line, loose) { return room === null || width(line) + (loose || 0) <= room; }
+    // Skia shapes the ellipsis apart from the line it ends, so the two never kern.
+    function apart(head) { return -joint(head.slice(-1) + ELLIPSIS); }
     function headOf(chars, tail) {
         var count = chars.length;
-        while (count > 0 && !fits(chars.slice(0, count).join("") + tail)) count--;
+        for (; count > 0; count--) {
+            var head = chars.slice(0, count).join("");
+            if (fits(head + tail, tail === ELLIPSIS ? apart(head) : 0)) break;
+        }
         return count;
     }
     for (var p = 0; p < paragraphs.length; p++) {
@@ -995,11 +1028,11 @@ function stretchOf(width, drawn) {
 }
 
 /** The lines of a text that keeps its size, placed from the corner of its box: `x` and the baseline `y` of each. */
-function boxed(text, face, size, room, lines, pitch, place, shell) {
-    var font = fontOf(text, face);
+function boxed(text, face, size, room, lines, pitch, place, shell, tabular) {
+    var font = fontOf(text, face, tabular);
     function width(line) { return widthOf(font, line) * rasterSize(size); }
     var limit = room === null ? null : Math.max(Math.ceil(room), 0);
-    var broken = brokenLines(text, width, limit, lines);
+    var broken = brokenLines(text, width, limit, lines, function (pair) { return kernOf(font, pair) * rasterSize(size); });
     var box = limit === null ? Math.ceil(Math.max.apply(null, broken.map(width))) : limit;
     var drawn = size * Math.min.apply(null, broken.map(function (line) { return shellFit(font, line, shell); }));
     var left = place.align === "center" ? -box / 2 : place.align === "end" ? -box : 0;
@@ -1026,7 +1059,7 @@ function textData(node, unit, time, measure) {
     var place = { align: node.words.align || (icon ? "center" : "start"), base: node.words.base || (icon ? "mid" : "base"), icon: icon };
     var shell = face === "icon" ? null : measure || null;
     function laid(text) {
-        var of = fitted(filled(text, time.wallMs), face, goal, room);
+        var of = fitted(filled(text, time.wallMs), face, goal, room, !icon && isRunning(text));
         if (!shell) return of;
         of.size *= shellFit(of.font, of.text, shell);
         of.shell = shell;
@@ -1043,7 +1076,7 @@ function textData(node, unit, time, measure) {
         var roll = goal * ROLL;
         var pitch = node.lineHeight ? node.lineHeight * unit : goal * LINE_PITCH;
         function lay(text, rise, alpha) {
-            boxed(filled(text, time.wallMs), face, goal, room, node.lines, pitch, place, shell).forEach(function (line) { put(line, line.x, line.y + rise, alpha); });
+            boxed(filled(text, time.wallMs), face, goal, room, node.lines, pitch, place, shell, isRunning(text)).forEach(function (line) { put(line, line.x, line.y + rise, alpha); });
         }
         if (live.before === null) {
             lay(live.text, 0, 1);

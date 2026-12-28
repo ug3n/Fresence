@@ -126,15 +126,16 @@ shape but `d` may be absent. Pass `ceil(max(player.width(), player.height()) * u
 
 Fonts by `font` of a run:
 
-| `font` | File in `fonts/` | Variation axes |
+| `font`, without a `-tabular` ending | File in `fonts/` | Variation axes |
 |---|---|---|
 | `icon` | `material_symbols_rounded.ttf`, the text is a ligature name | none |
 | `mono` | `google_sans_code.ttf` | `wght` |
 | ends with `-cyrillic` | `google_sans.ttf` | `wght` |
 | other | `google_sans_flex.ttf` | `wdth`, `wght`, `ROND` |
 
+A `font` ending with `-tabular` holds a running time: set tabular figures for it and for no other.
 `FACES[face]` of `scene.mjs` (drop `-cyrillic`) is `[wdth, wght, ROND]`; a file with `wght` alone takes the second.
-Set tabular figures and no hinting. A toolkit that cannot turn hinting off can fill the glyph outlines at 100 px and
+Set no hinting. A toolkit that cannot turn hinting off can fill the glyph outlines at 100 px and
 scale them; colour glyphs (emoji) are then drawn as text. The player lays text out by the widths of these fonts. With
 a font of your own pass `measure(font, text)`, its width per unit of size, and wider texts are drawn smaller; else
 pass `null`.

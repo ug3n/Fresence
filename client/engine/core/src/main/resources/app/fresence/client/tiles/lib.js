@@ -44,9 +44,8 @@ const group = (x, y, children, more = {}) => ({ k: "group", x, y, children: [chi
 const icon = (name, x, y, size, more = {}) => ({ k: "icon", text: name, face: "icon", x, y, size, ...more });
 const text = (value, x, y, size, more = {}) => ({ k: "text", text: String(value), x, y, size, face: "strong", fill: "onSurface", ...more });
 
-const __shown = value => String(value).replace(/\{(until|since):\d+:(\w+)\}/g, (_, k, f) => f === "ms" ? "00:00" : f === "hm" ? "0:00" : "00");
-const measure = (value, size, face = "strong") => __measure(__shown(value), face) * size;
-const fit = (value, room, size, face = "strong") => Math.min(size, room / __measure(__shown(value), face));
+const measure = (value, size, face = "strong") => __measure(String(value), face) * size;
+const fit = (value, room, size, face = "strong") => Math.min(size, room / __measure(String(value), face));
 
 const until = (ms, format = "ms") => `{until:${Math.round(ms)}:${format}}`;
 const since = (ms, format = "ms") => `{since:${Math.round(ms)}:${format}}`;

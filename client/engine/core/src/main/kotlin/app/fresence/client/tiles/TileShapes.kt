@@ -210,7 +210,7 @@ private fun outline(text: SceneText): Outline? {
     val shown = shownText(text.text)
     if (shown.isBlank()) return null
     val asked = text.size.rest(16f)
-    val natural = TileTextWidths.widthOf(shown, text.face) * asked
+    val natural = TileTextWidths.widthOf(text.text, text.face) * asked
     val room = text.max_w?.rest(0f)
     val size = if (room != null && natural > room) asked * room / natural else asked
     val width = min(natural, room ?: natural)

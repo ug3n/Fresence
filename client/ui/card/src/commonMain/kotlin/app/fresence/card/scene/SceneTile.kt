@@ -49,7 +49,7 @@ private val LivingPause = 20.milliseconds
 @Composable
 fun rememberSceneMeasure(): (text: String, face: String) -> Float {
     val texts = rememberSceneTexts()
-    return remember(texts) { texts::widthOf }
+    return remember(texts) { texts::measure }
 }
 
 @Composable

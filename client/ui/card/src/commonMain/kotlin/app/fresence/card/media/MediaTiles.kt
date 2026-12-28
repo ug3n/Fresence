@@ -101,7 +101,6 @@ import app.fresence.card.tile.MediaSource
 import app.fresence.card.tile.Picture
 import app.fresence.card.tile.RuleLayout
 import app.fresence.card.tile.RuleText
-import app.fresence.card.tile.RuleTime
 import app.fresence.card.tile.Strip
 import app.fresence.card.tile.StripOf
 import app.fresence.card.tile.StripState
@@ -610,15 +609,11 @@ internal fun isTracked(media: Media): Boolean = derivedAtMinute(media) { now -> 
 @Composable
 internal fun PlaybackDuration(media: Media, id: String = "duration", color: Color = Color.Unspecified) {
     Exchange(media, { it.length }) { shown ->
-        RuleTime(id, widestTime(shown), style = MaterialTheme.typography.labelSmall, color = color.takeOrElse { muted() }, textAlign = TextAlign.End) {
-            shown.length?.toDuration()?.let { clock(it).text() }
+        shown.length?.toDuration()?.let {
+            RuleText(id, clock(it).text(), style = MaterialTheme.typography.labelSmall, color = color.takeOrElse { muted() }, textAlign = TextAlign.End)
         }
     }
 }
-
-private val Digit = Regex("""\d""")
-
-private fun widestTime(media: Media): String = clock((media.length?.toDuration() ?: Duration.ZERO)).text().replace(Digit, "8")
 
 internal fun tickStep(media: Media): Float = media.length?.toDuration()?.takeIf { it.isPositive() }?.let { TICK_MS.toFloat() / it.inWholeMilliseconds } ?: 0f
 

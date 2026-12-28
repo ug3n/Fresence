@@ -21,11 +21,15 @@ private val chars = listOf(' '..'~', '\u00A0'..'\u00FF', '\u0400'..'\u045F', '\u
 
 private val kerned = (' '..'~').plus('\u0410'..'\u044F').plus(listOf('\u0401', '\u0451'))
 private const val MIN_KERN = 15
+private val CYRILLIC = '\u0400'..'\u04FF'
+private const val PAD = "|"
+private const val RUNNING_DIGIT = "{since:0:d}"
+private const val TABULAR = "0123456789 .,:;#$%+-=<>\u00a2\u00a3\u00a4\u00a7\u00ac\u00b1\u00d7\u00f7\u20ac\u20b9\u2212\u2248\u2260\u2264\u2265"
 
 private val lines = listOf(
-    "34%", "1 204", "99,9 ₽", "-12° · 48°", "GPU 96%", "0:00", "14:05", "12 / 30", "until Friday", "Ready to review",
+    "34%", "1 204", "99,9 ₽", "-12° · 48°", "GPU 96%", "0:00", "14:05", "11:11", "7:17", "12 / 30", "until Friday", "Ready to review",
     "3 reviews wait", "Coffee: 4 cups", "Today's focus", "WAVY AVATAR Type", "To-do, Yo.", "Жарко от 80°", "до отпуска 12 дней",
-    "Выпито 6 стаканов", "Сервер не отвечает", "ЗАГРУЗКА ГПУ", "Тут ждут ревью: 5",
+    "Выпито 6 стаканов", "Left 11 {until:0:hm}", "{since:0:hm} of 111", "Сервер не отвечает", "ЗАГРУЗКА ГПУ", "Тут ждут ревью: 5",
 )
 
 private val cardFonts by lazy {
@@ -39,7 +43,7 @@ private val cardFonts by lazy {
 class TileTextWidthsTest {
     @Test
     fun theRunnerMeasuresTextOfTheCardsOwnFontWithinTwoPercent() {
-        val own = (lines + chars.map { "0${it}0" }).filter(::shipped)
+        val own = (lines + chars.map { if (it in CYRILLIC) "\u0430${it}\u0430" else "$PAD$it$PAD" }).filter(::shipped)
         assertTrue(own.size > 200, "only ${own.size} texts are in the card's own font")
         assertMeasured(own, 0.02f)
     }
@@ -66,19 +70,29 @@ class TileTextWidthsTest {
     }
 
     private fun table(drawn: (String, String) -> Float): String {
-        fun advance(text: String, face: String) = ((drawn("0${text}0", face) - drawn("00", face)) * 1000).roundToInt()
+        fun bar(script: String, face: String) = drawn("$script$PAD$PAD", face) - drawn("$script$PAD", face)
+        fun advance(text: String, face: String): Int {
+            val script = if (text.any { it in CYRILLIC }) "\u0430" else "a"
+            return ((drawn("$PAD$text$PAD", face) - 2 * bar(script, face)) * 1000).roundToInt()
+        }
         val rows = faces.joinToString(",") { face -> "\"$face\":[${chars.map { advance("$it", face) }.joinToString(",")}]" }
         val kerns = faces.joinToString(",") { face ->
             val alone = kerned.associateWith { advance("$it", face) }
             val pairs = kerned.flatMap { left ->
                 kerned.mapNotNull { right ->
                     val by = advance("$left$right", face) - alone.getValue(left) - alone.getValue(right)
-                    "${quoted("$left$right")}:$by".takeIf { abs(by) >= MIN_KERN }
+                    "${quoted("$left$right")}:$by".takeIf { abs(by) >= MIN_KERN && (left in CYRILLIC) == (right in CYRILLIC) }
                 }
             }
             "\"$face\":{${pairs.joinToString(",")}}"
         }
-        return "{\"chars\":${quoted(chars)},\"other\":1000,\"faces\":{$rows},\"kerns\":{$kerns}}"
+        fun tabular(before: String) = faces.joinToString(",") { face ->
+            val alone = advance("$before$RUNNING_DIGIT", face)
+            val own = TABULAR.map { "${quoted("$it")}:${advance("$before$it$RUNNING_DIGIT", face) - alone}" }
+            "\"$face\":{${own.joinToString(",")}}"
+        }
+        val figures = "\"tabular\":{${tabular("")}},\"cyrillicTabular\":{${tabular("\u0430")}}"
+        return "{\"chars\":${quoted(chars)},\"other\":1000,$figures,\"faces\":{$rows},\"kerns\":{$kerns}}"
     }
 
     private fun quoted(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

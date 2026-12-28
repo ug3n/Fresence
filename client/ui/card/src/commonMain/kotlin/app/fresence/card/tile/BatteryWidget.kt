@@ -350,7 +350,7 @@ private fun BatteryValue(
         FitText(
             text,
             Modifier.weight(1f, fill = false).slot("${id}_value"),
-            style = valueStyle(MaterialTheme.typography.titleLarge),
+            style = valueStyle(MaterialTheme.typography.titleLarge).copy(fontFeatureSettings = null),
             color = color,
             minSize = minSize,
             maxSize = size.value.sp,

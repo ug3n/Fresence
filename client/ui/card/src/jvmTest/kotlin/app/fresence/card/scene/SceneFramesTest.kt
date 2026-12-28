@@ -516,7 +516,6 @@ class SceneFramesTest {
                 fontFamily = fresenceTypography().bodyMedium.fontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = SIZE.sp,
-                fontFeatureSettings = "tnum",
             )
             val line = measurer.measure(RUSSIAN, style, softWrap = false, maxLines = 1, density = Density(1f))
             drawn = measure(RUSSIAN, "body")
@@ -591,5 +590,29 @@ class SceneFramesTest {
         repeat(120) { player.step(1f / 60f, true, 0L) }
         assertEquals(Color.Blue, drawn())
         assertTrue(!player.settling)
+    }
+
+    @Test
+    fun twelveIsNotReadAsOneAndTwoButARunningTimeKeepsItsWidth() = runComposeUiTest {
+        var shipped: SceneTexts? = null
+        setContent { shipped = rememberSceneTexts() }
+        waitForIdle()
+        val own = checkNotNull(shipped)
+
+        fun drawn(text: String, wallMs: Long = 0L): Float {
+            val player = ScenePlayer(own).apply { show(title(text, lines = 0), lightColorScheme(), 0L, animate = false) }
+            val live = checkNotNull(player.roots.single().text)
+            var width = 0f
+            own.place(live, player.roots.single(), 1f, 1f, SceneTime(wallMs = wallMs)) { layout, _, scale, _ ->
+                width = (layout.getLineRight(0) - layout.getLineLeft(0)) * scale
+            }
+            return width
+        }
+
+        assertTrue(drawn("12") < drawn("00") - 0.5f, "12 is ${drawn("12")}, two equal slots are ${drawn("00")}")
+        val running = "{since:0:ms}"
+        val widths = (1..8).map { drawn(running, it * (11 * 60 + 11) * 1000L) }
+        assertTrue(widths.max() - widths.min() < 0.05f, "a running time changes its width: $widths")
+        assertTrue(drawn("11:11") < drawn(running, (11 * 60 + 11) * 1000L) - 0.5f, "a text that stands still shares no layout with a running one")
     }
 }
