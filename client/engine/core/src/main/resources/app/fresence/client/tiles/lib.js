@@ -121,6 +121,13 @@ const __words = (id, words, x, y, room, size, fill, more = {}) => {
 const __value = (value, x, y, room, size, fill, more = {}) =>
   text(value, x, y, fit(value, room, size, "hero"), { id: "value", face: "hero", base: "mid", fill, ...more });
 
+const __inside = (value, name, size, off = 0, most = 32) => {
+  const reach = size / 2 * (/burst|boom|flower|heart|clover4|very|triangle|arrow|fan|diamond/.test(name) ? 0.64 : 0.66);
+  for (let s = most; s >= 15; s--) if (Math.hypot(off + measure(value, s, "hero") / 2, off + s * 0.35) <= reach) return s;
+  return 0;
+};
+const __alone = (value, x, y, fill) => text(value, x, y, fit(value, 60, 32, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill });
+
 // The border of a split tile from `from` to `to`: `at` is where it runs, `point` turns (along, across) into x y.
 const __edge = (kind, from, to, at, deep, point) => {
   const long = to - from;
@@ -143,22 +150,27 @@ const __LAYOUTS = {
     const note = unit || foot;
     if (one) return [water, __value(v, 36, 37, 60, 46, number, { align: "center" })];
     if (cols === 4 && rows === 2) {
-      const s = fit(value, 250, 132, "hero"), end = 20 + measure(value, s, "hero");
-      return [water, __words("label", label, 20, 28, 200, 17, ink), mark(274, 38, 48), __value(v, 20, 92, 250, 132, number),
-        end + 16 + measure(note ?? "", 18) <= 292 && __words("unit", note, 292, 126, 140, 18, ink, { align: "end" })];
+      const room = unit ? 262 - Math.min(110, measure(unit, 18)) : 218;
+      const s = fit(value, Math.min(218, room), 108, "hero"), at = 30 + measure(value, s, "hero");
+      const n = fit(note ?? "", Math.min(110, 292 - at), 18);
+      return [water, __words("label", label, 20, 28, 200, 17, ink), mark(274, 38, 48), __value(v, 20, 134 - s * 0.35, s * 4 + 250, s, number),
+        (unit || n === 18) && __words("unit", note, at, 134 - n * 0.35, 292 - at, n, ink)];
     }
     if (cols === 4) {
       const s = fit(value, 170, 60, "hero"), at = 16 + measure(value, s, "hero") + 14;
       return [water, __value(v, 16, 36, 170, 60, number), __words("label", label, at, unit ? 27 : 36, 240 - at, 17, ink), unit && __words("unit", unit, at, 49, 240 - at, 15, ink), mark(276, 36, 44)];
     }
-    if (rows === 2) return [water, __words("label", label, 16, 30, 84, 16, ink), mark(118, 34, 40), __value(v, 76, 90, 120, 96, number, { align: "center" }), __words("unit", note, 76, 134, 120, 16, ink, { align: "center" })];
+    if (rows === 2) return [water, __words("label", label, 16, 30, 74, 16, ink), mark(120, 30, 36), __value(v, 76, 90, 120, 74, number, { align: "center" }), __words("unit", note, 76, 134, 120, 16, ink, { align: "center" })];
     return [water, __value(v, 76, 36, 124, 56, number, { align: "center" })];
   },
   cut: k => {
     const { cols, rows, one, w, c, kind, full, label, value, unit, name, number, value: v } = k;
     const grown = kind === "grow" ? lerp(0.86, 1.08, full) : 1;
     const form = (x, y, size) => shape(name, x, y, size * grown, { id: "badge", fill: c.accent });
-    if (one) return [form(50, 50, 88), __value(v, 39, 39, 46, 32, c.on, { align: "center" })];
+    if (one) {
+      const s = __inside(value, name, 92 * Math.min(1, grown), 6);
+      return s ? [form(48, 48, 92), __value(v, 42, 42, 60, s, c.on, { align: "center" })] : [__alone(v, 36, 36, number)];
+    }
     if (cols === 4 && rows === 2) return [form(252, 92, 224), __emblem(k, 236, 82, 96), __words("label", label, 20, 28, 120, 17, c.ink),
       __value(v, 20, 84, 116, 92, number), __words("unit", unit || k.foot, 20, 132, 116, 17, c.ink)];
     if (cols === 4) {
@@ -173,8 +185,10 @@ const __LAYOUTS = {
     const water = kind === "fill" && __water(p, full, w, h), grown = kind === "grow" ? lerp(0.82, 1, full) : 1;
     const heart = (x, y, size, signed) => {
       const s = size * grown;
+      const small = !signed && __inside(value, name, s);
+      if (!signed && !small) return __alone(v, x, y, c.ink);
       return [shape(name, x, y, s, { id: "badge", fill: c.accent }), signed && __emblem(k, x, y - s * 0.24, s * 0.22),
-        __value(v, x, y + (signed ? s * 0.11 : 0), s * 0.62, s * (signed ? 0.34 : 0.46), c.on, { align: "center" })];
+        __value(v, x, y + (signed ? s * 0.11 : 0), s * 0.62, signed ? s * 0.34 : small, c.on, { align: "center" })];
     };
     const under = [unit, label].filter(Boolean)[0];
     if (one) return [water, heart(36, 36, 68)];
@@ -243,10 +257,11 @@ const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look,
     if (!__LAYOUTS[layout]) throw new Error(`widget: no layout "${layout}", it takes side, ${Object.keys(__LAYOUTS).join(", ")}`);
     return shown(__LAYOUTS[layout]({ cols, rows, one, w, h, c, p, kind, full, sign, picture, name, label, value: value ?? "", unit, foot, number }));
   }
-  const queue = (x, y, size, step) => {
-    const shownCount = clamp(Math.round(count), 1, Math.max(1, Math.floor((w + size / 2 - x) / step)));
+  const queue = (middle, y, asked) => {
+    const piled = clamp(Math.round(count), 1, 3), left = middle - asked / 2;
+    const size = Math.min(asked, (w - 6 - left) / (1 + 0.16 * (piled - 1))), x = left + size / 2, step = size * 0.16;
     return [
-      range(shownCount - 1, i => shownCount - 1 - i).map(i => [
+      range(piled - 1, i => piled - 1 - i).map(i => [
         shape(name, x + i * step, y, size + 8, { id: `gap${i}`, fill: c.plate }),
         shape(name, x + i * step, y, size, { id: `copy${i}`, fill: mix(c.accent, c.plate, i % 2 ? 0.55 : 0.3) }),
       ]),
@@ -254,27 +269,28 @@ const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look,
       count < 1 ? group(0, 0, badge(x, y, size), { id: "none", alpha: 0.45 }) : badge(x, y, size),
     ];
   };
+  const single = size => {
+    const s = __inside(value, name, size);
+    if (s) return [shape(name, 36, 36, size, { id: "badge", fill: c.accent }), text(value, 36, 36, s, { id: "value", face: "hero", align: "center", base: "mid", fill: c.on })];
+    return fit(value, 60, 32, "hero") < 13 ? [badge(36, 36, 66)] : [__alone(value, 36, 36, number)];
+  };
   if (["grow", "fill", "stack"].includes(kind)) {
     const water = kind === "fill" && liquid(lerp(h + 6, -8, full), { id: "level", fill: mix(p.accent, "#000000", 0.32), fill2: mix(p.accent, "#000000", 0.16), amp: 3, length: Math.max(90, w / 2) });
-    const form = (x, y, small, big, step) => kind === "stack" ? queue(x, y, small * 0.45 + big * 0.55, step) : badge(x, y, kind === "fill" ? small : lerp(small, big, full));
+    const form = (x, y, small, big) => kind === "stack" ? queue(x, y, small * 0.45 + big * 0.55) : badge(x, y, kind === "fill" ? small : lerp(small, big, full));
     if (one) return shown(kind === "fill"
       ? [water, text(value, 36, 36, fit(value, 54, 34, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill: c.ink })]
-      : [shape(name, 36, 36, kind === "grow" ? lerp(56, 76, full) : 66, { id: "badge", fill: c.accent }),
-        text(value, 36, 36, fit(value, 46, 32, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill: c.on })]);
+      : single(kind === "grow" ? lerp(62, 70, full) : 68));
     if (rows === 1) {
       const wide = cols === 4, room = 72;
-      return shown([water, form(wide ? kind === "stack" ? 208 : 268 : kind === "stack" ? 108 : 118, 36, wide ? 48 : 42, wide ? 88 : 64, wide ? 16 : 11),
+      return shown([water, form(wide ? kind === "stack" ? 208 : 268 : kind === "stack" ? 108 : 118, 36, wide ? 48 : 42, wide ? 88 : 64),
         wide ? hero(18, 36, kind === "stack" ? 140 : 190, 48, 130)
           : [text(value, 16, unit || label ? 28 : 36, fit(value, room, 36, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit || label, 16, 54, room, 14)]]);
     }
-    if (cols === 2) return shown([water, form(kind === "stack" ? 92 : 112, 42, 52, 92, 15), say("label", label, 16, 92, 120, 14), hero(16, 120, 124, 46, 100)]);
-    return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160, 24), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
+    if (cols === 2) return shown([water, form(kind === "stack" ? 92 : 112, 42, 52, 92), say("label", label, 16, 92, 120, 14), hero(16, 120, 124, 46, 100)]);
+    return shown([water, form(kind === "stack" ? 206 : 244, 76, 84, 160), say("label", label, 20, 28, 150, 16), hero(20, 74, kind === "stack" ? 124 : 150, 72, kind === "stack" ? 96 : 150), line(foot, 20, 126, 150, 16)]);
   }
 
-  if (cols === 1) return shown(fit(value, 48, 32, "hero") < 13 ? [badge(36, 36, 66)] : [
-    shape(name, 36, 36, 66, { id: "badge", fill: c.accent }),
-    text(value, 36, 36, fit(value, 48, 32, "hero"), { id: "value", face: "hero", align: "center", base: "mid", fill: c.on }),
-  ]);
+  if (cols === 1) return shown(single(68));
   if (rows === 1) {
     const room = cols === 2 ? 68 : 96;
     return shown([badge(38, 36, 54), text(value, 74, 28, fit(value, room, 32, "hero"), { id: "value", face: "hero", base: "mid", fill: number }), say("label", unit || label, 74, 54, room, 14), cols === 4 && pill(178, 16, 120, 40)]);

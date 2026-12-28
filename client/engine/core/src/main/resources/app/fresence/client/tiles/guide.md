@@ -22,7 +22,7 @@ First the one number or word the tile is about. Then `look`, by what the data do
 
 - `"grow"`: something comes closer, gets stronger or hotter: days to a trip, load, noise. The sign grows with `share` from 0 to 1 until the tile's edge cuts it.
 - `"fill"`: something fills up or runs out: water, a disk, a goal, a battery. The tile itself is filled to `share`.
-- `"stack"`: a queue that waits for the user, 0 to about 12. Copies of the sign's shape stand behind it, `count` in all. Not for what the user drank, ran or read: a count of that is `poster` or `fill`, or it draws itself, see 2.
+- `"stack"`: a queue that waits for the user, 0 to about 12. Up to two copies of the sign's shape stand behind it as a pile; the value says how many. Not for what the user drank, ran or read: a count of that is `poster` or `fill`, or it draws itself, see 2.
 - `"bold"`: a fact to notice: weather, a price, what plays. The sign in a white shape on a strong colour.
 - `"band"`: a date or an event. A stripe below with `foot` says which one.
 - `"soft"`: something quiet: a pet, home, sleep. A pale tile, the sign in a strong shape.
