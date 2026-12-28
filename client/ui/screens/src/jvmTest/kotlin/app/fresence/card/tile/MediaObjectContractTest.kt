@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.toRect
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CARD_RESIZE_MS
@@ -35,6 +36,8 @@ import app.fresence.card.media.HostedViewer
 import app.fresence.media.FakeClipEngine
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
+import app.fresence.uikit.ColorMatch
+import app.fresence.uikit.boundsOf
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runSkikoComposeUiTest
 import fresence.content.v1.Widget
@@ -56,17 +59,18 @@ class MediaObjectContractTest {
     @Test
     fun aPausedClipClosedIntoItsTileShowsTheViewersFrameInsteadOfAnEarlierOne() = runPhoneUiTest {
         show(FakeClipEngine(length = 20.seconds), listOf(reel("a", 1, start)))
-        val tile = tileCentre()
+        val tile = tileBounds()
         openTile()
         play(2.seconds)
         press(Key.Spacebar)
         press(Key.DirectionRight)
         val left = assertNotNull(engine.position(A), "the viewer shows no frame")
+        val underTheWholeFlight = clipPicture().intersect(tile).center
         onNodeWithContentDescription(CLOSE).performClick()
         val shown = List(LANDED_FRAMES) {
             play(FRAME)
-            pixel(tile)
-        }.map { engine.positionIn(it) }
+            engine.positionIn(pixel(underTheWholeFlight))
+        }
         assertTrue(shown.all { it != null && it >= left - SLACK }, "the tile shows ${shown.distinct()} after the viewer left it on $left")
         val landed = shown.first()!!
         assertTrue(abs((landed - left).inWholeMilliseconds) <= SLACK.inWholeMilliseconds, "the tile lands on $landed, the viewer left it on $left")
@@ -325,7 +329,9 @@ class MediaObjectContractTest {
         play(2.seconds)
     }
 
-    private fun ComposeUiTest.tileCentre() = onAllNodesWithContentDescription(CLIP_TILE)[0].fetchSemanticsNode().boundsInRoot.center
+    private fun ComposeUiTest.tileBounds() = onAllNodesWithContentDescription(CLIP_TILE)[0].fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.tileCentre() = tileBounds().center
 
     private fun ComposeUiTest.openTile() {
         onAllNodesWithContentDescription(CLIP_TILE)[0].performTouchInput { click(center) }
@@ -343,6 +349,12 @@ class MediaObjectContractTest {
         play(CARD_RESIZE_MS.milliseconds * 2)
     }
 
+    private fun ComposeUiTest.clipPicture(): Rect {
+        val frame = engine.colorAt(A, assertNotNull(engine.position(A), "$A shows no frame"))
+        val map = onRoot().captureToImage().toPixelMap()
+        return assertNotNull(map.boundsOf(ColorMatch(listOf(frame), CLIP_COLOR_SLACK)), "no picture of $A on screen").toRect()
+    }
+
     private fun ComposeUiTest.pixel(at: Offset): Color {
         val image = onRoot().captureToImage().toPixelMap()
         return image[at.x.toInt().coerceIn(0, image.width - 1), at.y.toInt().coerceIn(0, image.height - 1)]
@@ -356,6 +368,7 @@ class MediaObjectContractTest {
         const val CLOSE = "Close"
         const val CLIP_TILE = "Clip"
         const val LANDED_FRAMES = 90
+        const val CLIP_COLOR_SLACK = 0.02f
         const val LATE_FRAMES = 120
         const val GLYPH_FRAMES = 20
         val FRAME = 16.milliseconds

@@ -39,6 +39,8 @@ import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.viewerStrip
+import app.fresence.card.media.without
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -95,6 +97,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.Surface
 import java.io.File
+import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -111,6 +114,7 @@ class LandingContractTest : MainClockTest() {
     private val tilelessOpen = mutableStateOf(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val output = File("../../../unsynced/check/landing-contract")
+    private val patterns = createTempDirectory("landing-patterns").toFile()
     private val trace = StringBuilder()
 
     @BeforeTest
@@ -124,6 +128,7 @@ class LandingContractTest : MainClockTest() {
     fun releaseImages() {
         scope.cancel()
         SingletonImageLoader.reset()
+        patterns.deleteRecursively()
     }
 
     @Test
@@ -312,7 +317,7 @@ class LandingContractTest : MainClockTest() {
             shots +=
                 LandingShot(
                     screen.flying,
-                    image.toPixelMap(),
+                    image.toPixelMap().without(viewerStrip()),
                 )
         }
         trace.appendLine("$leg:")
@@ -352,6 +357,7 @@ class LandingContractTest : MainClockTest() {
     }
 
     private fun save(pixels: PixelMap, name: String) {
+        output.mkdirs()
         Surface.makeRasterN32Premul(pixels.width, pixels.height).use { surface ->
             Paint().use { paint ->
                 for (y in 0 until pixels.height) {
@@ -375,8 +381,7 @@ class LandingContractTest : MainClockTest() {
 
     private fun Photo.patternSized(): Photo = copy(width = PATTERN_WIDTH, height = PATTERN_HEIGHT)
 
-    private fun pattern(name: String, color: Color): File = File(output, "media/$name.png").apply {
-        parentFile.mkdirs()
+    private fun pattern(name: String, color: Color): File = File(patterns, "$name.png").apply {
         Surface.makeRasterN32Premul(PATTERN_WIDTH, PATTERN_HEIGHT).use { surface ->
             surface.canvas.clear(color.toArgb())
             Paint().use { paint ->

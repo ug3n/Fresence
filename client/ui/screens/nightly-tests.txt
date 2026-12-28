@@ -29,7 +29,3 @@ TileTextFitCanaryTest
 RecompositionBudgetTest
 # red on master since 23f4eb3dee84, the 2 h owner clock ran out with no single commit to revert
 TileKindsStressTest
-# red on master since f2d80c3e6ba7, the 2 h owner clock ran out with no single commit to revert
-LandingContractTest
-# red on master since 0b13617e3ea0, the 2 h owner clock ran out with no single commit to revert
-MediaObjectContractTest
