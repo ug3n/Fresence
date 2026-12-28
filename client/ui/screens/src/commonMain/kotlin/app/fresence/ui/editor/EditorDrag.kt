@@ -208,7 +208,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         val resizing = (phase as? EditorPhase.Resizing)?.id == id
         if (!resizing && (!holds(id) || across != null)) return false
         val lands = released && (resizing || !releasedOverSheet())
-        end(if (resizing) PhaseEvent.ResizeEnd else PhaseEvent.Up, HoldEnd.Kept)
+        end(if (resizing) PhaseEvent.ResizeEnd else PhaseEvent.Up, if (released) HoldEnd.Kept else HoldEnd.Restored)
         return lands
     }
 

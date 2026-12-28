@@ -45,7 +45,9 @@ class CatalogDropTest {
 
         override fun overGallery(at: Offset) = false
 
-        override fun holdEnded(held: SheetHold, how: HoldEnd) = Unit
+        override fun holdEnded(held: SheetHold, how: HoldEnd) {
+            ended = how
+        }
 
         override fun replan(source: DragSource, target: Target, lifted: CarryFlight?) = this@CatalogDropTest.replan()
     }
@@ -53,6 +55,7 @@ class CatalogDropTest {
     private val base = WireLayout()
     private var refuse = false
     private var dropped: TileDrop? = null
+    private var ended: HoldEnd? = null
     private var held: Offset? = null
     private val lift = drag.lift(haptics)
 
@@ -151,6 +154,14 @@ class CatalogDropTest {
         assertNull(release())
         assertTrue(drag.flights.single().returning)
         assertIs<EditorPhase.Idle>(drag.phase)
+    }
+
+    @Test
+    fun aSheetLoweredByAMoveComesBackWhenTheSystemCancelsIt() {
+        drag.move(offered.id, GridKind.DETAIL, PointerId(0)) {}
+        drag.step(PhaseEvent.NearSheet(0f))
+        assertEquals(false, drag.end(offered.id, released = false))
+        assertEquals(HoldEnd.Restored, ended)
     }
 
     @Test
