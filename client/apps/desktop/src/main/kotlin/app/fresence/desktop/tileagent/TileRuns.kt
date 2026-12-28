@@ -4,6 +4,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileTaken
 import app.fresence.client.tiles.TileWishHeld
+import app.fresence.model.ClientError
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
@@ -134,10 +135,16 @@ internal class TileRuns(
         val found = withContext(env.dispatchers.io) { search.find() }.firstOrNull { it.program.id == agent && search.starts(it) } ?: return false
         if (!turn.take()) return false
         withContext(NonCancellable) {
-            val taken = bench.take(tile, newSecret(SESSION_BYTES)) ?: return@withContext false.also { turn.give() }
+            var started: Job? = null
+            try {
+                val taken = bench.take(tile, newSecret(SESSION_BYTES)) ?: return@withContext false
+                // Undispatched, so a scope that is already cancelled still gets to the block that gives the wish back.
+                started = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(found, taken, url) }
+            } finally {
+                if (started == null) turn.give()
+            }
+            job = started
             editConfig { it.copy(tile_agent_program = agent) }
-            // Undispatched, so a scope that is already cancelled still gets to the block that gives the wish back.
-            job = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(found, taken, url) }
             true
         }
     }
@@ -231,8 +238,7 @@ internal class TileRuns(
         val signedOut = end == End.EXITED && process?.exitCode() != 0 && found.program.signedOut?.let { it in said() } == true
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
-        bench.left(given.taken.session)
-        clearFiles()
+        if (leaves(given)) clearFiles()
         turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         mutableState.value = when (end) {
@@ -240,5 +246,14 @@ internal class TileRuns(
                 TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut).takeUnless { given.made }
             End.NOT_ASKED, null -> null
         }
+    }
+
+    /** False when the account kept the wish as taken: the files stay, so the next start of the app gives it back. */
+    private suspend fun leaves(given: RunPass): Boolean = try {
+        bench.left(given.taken.session)
+        true
+    } catch (e: ClientError) {
+        env.log.warn("tile_run_wish_kept", cause = e)
+        false
     }
 }

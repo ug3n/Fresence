@@ -8,6 +8,7 @@ import app.fresence.client.tiles.TileRequest
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
+import app.fresence.model.ClientError
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileAgentModel
 import app.fresence.model.scene.TileAgentModels
@@ -51,6 +52,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
@@ -72,7 +74,15 @@ class TileRunsTest {
     private val account = MutableStateFlow<AccountContent?>(AccountContent())
     private val config = MutableStateFlow(Config())
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
-    private val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+
+    @Volatile private var offline = false
+    private val bench = TileBench(
+        env,
+        account,
+        { emptyMap() },
+        { "device".encodeUtf8() },
+        { block -> if (offline) throw ClientError.Offline else account.update { block(it!!) } },
+    )
     private val programs = listOf(
         AgentProgram(
             "helper",
@@ -265,6 +275,34 @@ class TileRunsTest {
 
         assertIs<TileRun.Failed>(ended())
         assertGivenBack()
+    }
+
+    @Test
+    fun aStartTheAccountRefusedLeavesTheTurnFree() {
+        helperThatWaits()
+        runBlocking { bench.wish("cups", WISH) }
+        offline = true
+        assertFailsWith<ClientError.Offline> { start() }
+        offline = false
+
+        assertTrue(start())
+        up()
+    }
+
+    @Test
+    fun aRunThatEndsOfflineIsOverAndItsWishComesBackAtTheNextStart() {
+        helperThatWaits()
+        wishAndStart()
+        offline = true
+        go()
+
+        assertEquals(TileRun.Failed("cups", "Helper", outOfTime = false), ended())
+        offline = false
+        runBlocking { runs.recover() }
+        assertGivenBack()
+        assertFalse(runDir.exists())
+        assertTrue(start())
+        up()
     }
 
     @Test
