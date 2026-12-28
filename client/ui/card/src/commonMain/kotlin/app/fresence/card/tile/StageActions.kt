@@ -107,7 +107,7 @@ internal class StageActions(
 
     fun tap() = press(click = true)
 
-    private fun closesPopup(): Boolean = screen?.popup?.close?.invoke() != null
+    private fun closesPopup(): Boolean = screen?.popup?.dismiss() == true
 
     fun press(click: Boolean) {
         val playback = playback()

@@ -49,10 +49,12 @@ val LocalMediaScreen = staticCompositionLocalOf<MediaScreen?> { null }
 val LocalDrawnAlpha = compositionLocalOf<() -> Float> { { 1f } }
 val LocalStageReach = compositionLocalOf { true }
 
-// What lies open over the picture: a tap on the picture, Escape and Back close it before the viewer.
+// What lies open over the picture: a tap on the picture or outside it, Escape and Back close it before the viewer.
 @Stable
 class StagePopup {
     var close by mutableStateOf<(() -> Unit)?>(null)
+
+    fun dismiss(): Boolean = close?.invoke() != null
 }
 internal val LocalViewerSide = compositionLocalOf { 0.dp }
 internal val LocalViewerCorner = compositionLocalOf { 0.dp }

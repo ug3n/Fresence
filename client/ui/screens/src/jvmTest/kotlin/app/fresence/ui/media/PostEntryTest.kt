@@ -1,7 +1,6 @@
 package app.fresence.ui.media
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ComposeUiTest
@@ -23,7 +22,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -36,6 +34,7 @@ import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.Heard
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TestShell
@@ -750,15 +749,6 @@ class PostEntryTest : MainClockTest() {
 
         assertInADialog("Delete")
         onNodeWithText("Card stuck").assertExists()
-    }
-
-    @Composable
-    private fun Heard(back: TestBack) {
-        val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
-        DisposableEffect(dispatcher) {
-            dispatcher.addInput(back)
-            onDispose { dispatcher.removeInput(back) }
-        }
     }
 
     private fun ComposeUiTest.homeAfterARoomSwitch(platform: BarePlatform, back: TestBack? = null) {

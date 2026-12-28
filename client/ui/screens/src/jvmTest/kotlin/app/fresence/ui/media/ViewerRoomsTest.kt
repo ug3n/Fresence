@@ -13,11 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -27,7 +30,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
@@ -49,7 +56,9 @@ import app.fresence.model.MediaId
 import app.fresence.model.MediaPosting
 import app.fresence.model.RoomId
 import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.Heard
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.deleteOwnPosts
@@ -89,6 +98,7 @@ import kotlin.time.Duration.Companion.seconds
 class ViewerRoomsTest : MainClockTest() {
     private val clock = DemoClock()
     private val agent = SampleAgent(clock)
+    private val back = TestBack()
     private var roomsFail = false
     private lateinit var post: PostState
 
@@ -200,10 +210,54 @@ class ViewerRoomsTest : MainClockTest() {
         inRooms("Weekend").performClick()
         settle()
         inRooms("Friends").assertExists()
-        onRoot().performTouchInput { click(Offset(WIDTH / 2f, HEIGHT / 2f)) }
+        onRoot().performTouchInput { click(Offset(PHONE.width.value / 2, PHONE.height.value / 2)) }
         settle()
         inRooms("Friends").assertDoesNotExist()
         inRooms("Weekend").assertExists()
+    }
+
+    @Test
+    fun aTapOutsideTheLightboxClosesTheOpenListOfRoomsAndKeepsTheViewer() = tileViewer(posts = 1, window = LIGHTBOX) {
+        val outside = Offset(OUTSIDE_LIGHTBOX, LIGHTBOX.height.value / 2)
+        inRooms("Weekend").performClick()
+        settle()
+        onRoot().performTouchInput { click(outside) }
+        settle()
+        inRooms("Friends").assertDoesNotExist()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+
+        onRoot().performTouchInput { click(outside) }
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
+    }
+
+    @Test
+    fun escapeClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
+        // A click moves focus off the stage, and only a real window turns the unheard Escape into Back.
+        onAllNodes(hasText("Weekend") and hasClickAction() and inTheRow).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        settle()
+        inRooms("Friends").assertDoesNotExist()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+
+        onRoot().performKeyInput { pressKey(Key.Escape) }
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
+    }
+
+    @Test
+    fun backClosesTheOpenListOfRoomsBeforeTheViewer() = tileViewer(posts = 1) {
+        inRooms("Weekend").performClick()
+        settle()
+        runOnIdle { back.back() }
+        settle()
+        inRooms("Friends").assertDoesNotExist()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+
+        runOnIdle { back.back() }
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
     }
 
     @Test
@@ -241,7 +295,7 @@ class ViewerRoomsTest : MainClockTest() {
         return copy(card = card.copy(row = listOf(shown(tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 4, rows = 1)), held))))
     }
 
-    private fun tileViewer(posts: Int, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
+    private fun tileViewer(posts: Int, window: DpSize = PHONE, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
         runBlocking {
             listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) }
             agent.deleteOwnPosts()
@@ -262,6 +316,7 @@ class ViewerRoomsTest : MainClockTest() {
         val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)).apply { show("card", ids) }
         post = closing(PostState(posting, Sample.weekend, clock, null))
         setContent {
+            Heard(back)
             MaterialTheme {
                 val model by agent.model.collectAsState()
                 val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
@@ -272,7 +327,7 @@ class ViewerRoomsTest : MainClockTest() {
                     LocalMinute provides rememberMinute(now),
                     *LocalCardAmbient providesWithMedia remember { CardAmbient(null, ClipStills()) },
                 ) {
-                    MediaScreenLayout(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
+                    MediaScreenLayout(Modifier.size(window)) {
                         Box(Modifier.fillMaxSize()) {
                             RoomCards(
                                 room.copy(cards = room.cards.filterIsInstance<PersonUi>().map { if (it.me) it.withPostsInATile() else it.withoutPosts() }),
@@ -299,8 +354,9 @@ class ViewerRoomsTest : MainClockTest() {
     }
 
     private companion object {
-        const val WIDTH = 400
-        const val HEIGHT = 800
+        val PHONE = DpSize(400.dp, 800.dp)
+        val LIGHTBOX = DpSize(1000.dp, 760.dp)
+        const val OUTSIDE_LIGHTBOX = 50f
         const val SETTLE_MS = 1_000L
         const val DUST_FLIES_MS = 300L
         const val DOUBLE_TAP_MS = 150L

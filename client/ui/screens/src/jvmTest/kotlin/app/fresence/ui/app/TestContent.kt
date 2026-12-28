@@ -2,6 +2,7 @@ package app.fresence.ui.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventInput
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -39,6 +41,15 @@ fun TileTime(now: Instant, vararg provided: ProvidedValue<*>, zone: TimeZone = T
 @Suppress("ktlint:compose:state-param-check")
 fun TileTime(clock: State<Instant>, vararg provided: ProvidedValue<*>, zone: TimeZone = TimeZone.UTC, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalNow provides clock, LocalZone provides zone, *provided, content = content)
+}
+
+@Composable
+internal fun Heard(back: TestBack) {
+    val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+    DisposableEffect(dispatcher) {
+        dispatcher.addInput(back)
+        onDispose { dispatcher.removeInput(back) }
+    }
 }
 
 @Composable

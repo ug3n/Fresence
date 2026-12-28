@@ -150,7 +150,7 @@ internal fun Modifier.cardViewerInput(screen: MediaScreen): Modifier = onPlaced 
     .closesOnTapOutside(
         key = screen,
         inside = { at -> screen.carded?.place?.let { place -> screen.laid?.let { place.holds(it, at) } } != false },
-        close = { screen.carded?.showFullScreen(false) },
+        close = { if (!screen.popup.dismiss()) screen.carded?.showFullScreen(false) },
     )
     .keepsWheelLatched(screen) { screen.carded?.takeIf { it.showing }?.place?.wheel }
 
@@ -177,7 +177,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
             IntRect(Alignment.Center.align(px, IntSize(constraints.maxWidth, constraints.maxHeight), LayoutDirection.Ltr), px)
         }
         val decodeSize = stage?.size ?: IntSize(constraints.maxWidth, constraints.maxHeight)
-        ViewerBackdrop(viewer, stage) { playback.fullscreen = false }
+        ViewerBackdrop(viewer, stage) { if (!screen.popup.dismiss()) playback.fullscreen = false }
         Box(if (box == null) Modifier.fillMaxSize() else Modifier.align(Alignment.Center).size(box)) {
             Box(
                 Modifier.fillMaxSize().offset { dismiss.value.round() }.fadesWithItsTile(screen, viewer) { laid },

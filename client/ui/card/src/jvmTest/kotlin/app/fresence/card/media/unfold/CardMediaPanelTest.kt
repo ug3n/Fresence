@@ -218,6 +218,22 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun aClickOutsideTheCardClosesWhatLiesOverThePhotoBeforeTheViewer() = runComposeUiTest {
+        open(wide)
+        val popup = checkNotNull(screen).popup
+        popup.close = { popup.close = null }
+
+        clickAt(Offset(900f, 700f))
+
+        assertNull(popup.close)
+        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
+
+        clickAt(Offset(900f, 700f))
+
+        assertClosed()
+    }
+
+    @Test
     fun escStillClosesTheViewerAfterAClickOnAnotherPlayingTile() = runComposeUiTest {
         var tileCloses = 0
         val playing = SeriesPlayback("other", { 0 }, { 1 }, true, { false }, {}, { false }) {}
