@@ -4,6 +4,7 @@ import app.fresence.client.crypto.MlsCrypto
 import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.crypto.RefusalNames
 import app.fresence.client.crypto.Standing
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.sha256
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
@@ -12,6 +13,7 @@ import app.fresence.client.identity.Claimed
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.LeaveGuard
+import app.fresence.client.identity.REASON_COMMIT_REFUSED
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.identity.requireReady
 import app.fresence.client.identity.sendOrClear
@@ -107,6 +109,7 @@ internal object RoomReason {
     const val BROKEN = "room_broken"
     const val BUSY = "room_busy"
     const val CREATE_REFUSED = "room_create_refused"
+    const val COMMIT_REFUSED = REASON_COMMIT_REFUSED
     const val NOT_FOUND = REASON_ROOM_NOT_FOUND
     const val NOT_ADMIN = "not_admin"
     const val NAME_EMPTY = "name_empty"
@@ -248,6 +251,13 @@ private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.
 )
 
 private fun MlsStore.waitingJoins(): Set<ByteString> = rows(JOIN).filterValues { !OpenJoin.ADAPTER.decode(it).withdrawn }.keys
+
+// The server refuses what still waits on an invite within an hour of its end and keeps the refusal for LogRetention. A
+// request older than any invite, with neither a Welcome nor a refusal there, has lost its answer.
+private val JOIN_LIVES = MAX_INVITE_DAYS.days + 1.days
+
+private fun MlsStore.expiredJoins(now: Instant): Map<ByteString, OpenJoin> = rows(JOIN).mapValues { OpenJoin.ADAPTER.decode(it.value) }
+    .filterValues { !it.refused && !it.withdrawn && instantOf(checkNotNull(it.asked_at)) + JOIN_LIVES < now }
 
 private fun joinedRow(open: OpenJoin?, asked: List<AskedInviter>, signer: ByteString?, me: ByteString): GroupRow {
     val answered = asked.firstOrNull { it.account == signer && signer != me }
@@ -625,6 +635,23 @@ class Rooms(
         throw ClientError.Failed(RoomReason.BUSY)
     }
 
+    // False when the rules refuse a commit of this device.
+    private suspend fun removeSiblings(id: ByteString, me: AccountId, guard: LeaveGuard?): Boolean {
+        val own = crypto.ownLeaf(id.toByteArray())
+        fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
+        if (siblingsIn(crypto.members(id.toByteArray())).isEmpty()) return true
+        return try {
+            commit(id) { _, members ->
+                guard?.pass()
+                Plan(remove = siblingsIn(members))
+            }
+            true
+        } catch (e: ClientError.Failed) {
+            if (e.reason != RoomReason.COMMIT_REFUSED) throw e
+            false
+        }
+    }
+
     // False when the log moved, or took this device's leaf, before the leave was done. A guarded leave can still be called
     // off, so it is stored only once the server may have it.
     private suspend fun leaveByLeaf(id: ByteString, me: AccountId, guard: LeaveGuard?): Boolean {
@@ -633,18 +660,11 @@ class Rooms(
             session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
             return true
         }
-        val own = crypto.ownLeaf(group)
-        fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         return unlessLeafGone({ readLog(id).let { groupRow(id) == null } }) {
-            if (siblingsIn(crypto.members(group)).isNotEmpty()) {
-                commit(id) { _, members ->
-                    guard?.pass()
-                    Plan(remove = siblingsIn(members))
-                }
-            }
+            val mayCommit = removeSiblings(id, me, guard)
             val row = groupRow(id) ?: return false
             val alone = crypto.members(group).all { it.account.toByteString() == me.bytes }
-            if (alone) return@unlessLeafGone session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
+            if (alone || !mayCommit) return@unlessLeafGone session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
             suspend fun storeLeave() {
                 sink.left(group)
                 store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
@@ -752,13 +772,19 @@ class Rooms(
             val extensions = held.filter { it.kind != ROOM_POLICY_KIND } + GroupExtension(ROOM_POLICY_KIND, after.encode())
             val addressed = plan.add.map { Addressed(it.device, it.leaf.account, sha256(it.keyPackage)) }
             val dropped = members.filter { it.index in remove }
-            crypto.commit(
-                group,
-                CommitIntent(plan.add.map { it.keyPackage }, inline, extensions, true),
-                CommitTag.ADAPTER.encode(plan.tag),
-                transport.stage(group, addressed, dropped.map { DeviceRef(it.account.toByteString(), it.key.toByteString()) }),
-            )
-            if (identity.upkeep.adding(group, plan.add) { transport.sendOrClear(crypto, group) }) {
+            val sent = identity.upkeep.adding(group, plan.add) {
+                logs.stageAccepted(group, held) { rules ->
+                    crypto.commit(
+                        group,
+                        CommitIntent(plan.add.map { it.keyPackage }, inline, extensions, true),
+                        CommitTag.ADAPTER.encode(plan.tag),
+                        rules,
+                        transport.stage(group, addressed, dropped.map { DeviceRef(it.account.toByteString(), it.key.toByteString()) }),
+                    )
+                }
+                transport.sendOrClear(crypto, group)
+            }
+            if (sent) {
                 readLog(id)
                 return
             }
@@ -869,6 +895,8 @@ class Rooms(
         for (refusal in pending.refusals) {
             openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { sink.markRefused(store, refusal.group_id, it) }
         }
+        val welcomed = pending.welcomes.mapTo(mutableSetOf()) { it.group_id }
+        for ((group, open) in store.expiredJoins(env.clock.now()) - welcomed) sink.markRefused(store, group, open)
     }
 
     private suspend fun ack(joined: List<Long>, rejected: List<Long>) {

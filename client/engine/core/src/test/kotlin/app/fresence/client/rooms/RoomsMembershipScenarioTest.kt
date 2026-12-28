@@ -3,6 +3,7 @@ package app.fresence.client.rooms
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
+import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitWelcomeCommits
 import app.fresence.client.rpc.buildGrpc
@@ -655,6 +656,36 @@ class RoomsMembershipScenarioTest {
     fun aPersonOnTheInviteOfSomeoneKickedSinceIsTold() = membershipScenario {
         val (cleo, room) = harness.joinsAfterTheInviter { ann, bob, room -> ann.core.rooms.kick(room, bob) }
         cleo.awaitModel(PATIENCE) { m -> m.rooms.any { it.id == room && it.refused } }
+    }
+
+    @Test
+    fun aCommitTheOthersWouldRefuseIsNotSentAndTheRoomStaysUsable() = membershipScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room)
+
+        assertFailsWith<ClientError.Failed> { ann.core.rooms.setRole(room, ann.account(), Role.MEMBER) }
+
+        ann.core.rooms.setName(room, "Supper")
+        assertNull(bob.settled(room) { it.name == RoomName("Supper") }.broken)
+        assertNull(ann.settled(room).broken)
+    }
+
+    @Test
+    fun aPersonWhoseRequestOutlivedEveryInviteIsToldWithoutARefusalFromTheServer() = membershipScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.stop()
+        val clock = WallJumpClock()
+        val bob = harness.device("Bob", clock = clock).also { it.createAccount("Bob") }
+        bob.join(link)
+
+        clock.by = 30.days
+        assertTrue(bob.settled(room).let { it.joining && !it.refused })
+
+        clock.by = 32.days
+        bob.settled(room) { it.refused }
     }
 
     @Test

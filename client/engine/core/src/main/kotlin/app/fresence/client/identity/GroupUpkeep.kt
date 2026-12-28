@@ -38,6 +38,7 @@ private const val INITIAL_KEY_PACKAGES = 64
 private const val MIN_KEY_PACKAGES = 32
 private val REASON_KEY_PACKAGE_QUOTA = ErrorReason.ERROR_REASON_KEY_PACKAGE_QUOTA.wire
 private val REASON_MALFORMED = ErrorReason.ERROR_REASON_MALFORMED.wire
+internal const val REASON_COMMIT_REFUSED = "room_commit_refused"
 private val KEY_PACKAGE_REPLACE_AFTER = 30.days
 
 class Addressed(val device: DeviceId, val account: ByteArray, val keyPackageRef: ByteArray)
@@ -58,8 +59,10 @@ interface CommitTransport {
 internal fun ClientError.waitsOut(): Boolean = this is ClientError.Limit && clears() && limitKind()?.passes == LimitPasses.AfterWait
 
 // Any other limit drops it, or it would stop every later commit of the group, a removal included; so does a malformed
-// one, which is a Welcome to a device revoked since its KeyPackage was claimed. The DS stored nothing of either.
-internal fun ClientError.dropsCommit(): Boolean = !waitsOut() && (limitKind() != null || this is ClientError.Failed && reason == REASON_MALFORMED)
+// one, which is a Welcome to a device revoked since its KeyPackage was claimed. The DS stored nothing of either, and a
+// commit the readers' rules refuse never reached it.
+internal fun ClientError.dropsCommit(): Boolean =
+    !waitsOut() && (limitKind() != null || this is ClientError.Failed && reason in setOf(REASON_MALFORMED, REASON_COMMIT_REFUSED))
 
 // False: stale, and the caller builds the commit again.
 internal suspend fun CommitTransport.sendOrClear(crypto: MlsCrypto, group: ByteArray): Boolean {

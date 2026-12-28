@@ -293,6 +293,40 @@ fn welcome_for_a_held_group_is_refused_and_the_state_kept() {
     assert!(matches!(bob.device.process(group_id, 1, message, &anyone()).unwrap(), Processed::Application { .. }));
 }
 
+struct Refusing;
+
+impl Rules for Refusing {
+    fn commit(&self, _: &CommitView) -> Result<Verdict, MlsError> {
+        Ok(Verdict::Refuse { code: Refusal::InvariantBroken })
+    }
+
+    fn welcome(&self, _: &WelcomeView) -> Result<Verdict, MlsError> {
+        Ok(Verdict::Refuse { code: Refusal::InvariantBroken })
+    }
+}
+
+#[test]
+fn a_commit_its_readers_would_not_accept_stages_nothing_and_can_be_built_again() {
+    let (alice, bob) = (Peer::new("alice"), Peer::new("bob"));
+    let group_id = vec![8u8; 32];
+    alice.device.create_group(group_id.clone(), room()).unwrap();
+    let key_package = bob.device.key_packages(1).unwrap().key_packages.remove(0);
+    let add = || CommitIntent { add: vec![key_package.clone()], update_path: true, ..Default::default() };
+    alice.device.take_changes();
+
+    let refused = alice.device.commit_under(group_id.clone(), add(), vec![1], Some(&Refusing));
+    assert_eq!(refused, Err(MlsError::Refused { code: Refusal::InvariantBroken }));
+    assert_eq!(alice.device.commit_under(group_id.clone(), add(), vec![1], Some(&Unanswered)), Err(MlsError::Retry));
+    assert!(alice.group(&group_id).pending_commit().is_none());
+
+    let commit = alice.device.commit_under(group_id.clone(), add(), vec![1], Some(&anyone())).unwrap();
+    assert_eq!(
+        alice.device.process(group_id.clone(), 1, commit.commit, &anyone()).unwrap(),
+        Processed::OwnCommitMerged { tag: vec![1], path: true }
+    );
+    bob.device.join(commit.welcome.unwrap(), 0, &rules_of(&alice)).unwrap();
+}
+
 #[test]
 fn two_commits_for_one_epoch_the_loser_clears_its_pending_commit_and_takes_the_winner() {
     let (alice, bob) = (Peer::new("alice"), Peer::new("bob"));

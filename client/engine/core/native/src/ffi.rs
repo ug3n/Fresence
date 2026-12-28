@@ -113,8 +113,9 @@ impl MlsDevice {
         self.0.skip(group_id, seq)
     }
 
-    pub fn commit(&self, group_id: Vec<u8>, intent: CommitIntent, tag: Vec<u8>) -> Result<Commit, MlsError> {
-        self.0.commit(group_id, intent, tag)
+    pub fn commit(&self, group_id: Vec<u8>, intent: CommitIntent, tag: Vec<u8>, rules: Option<Arc<dyn GroupRules>>) -> Result<Commit, MlsError> {
+        let rules = rules.map(ForeignRules);
+        self.0.commit_under(group_id, intent, tag, rules.as_ref().map(|rules| rules as &dyn Rules))
     }
 
     pub fn clear_pending_commit(&self, group_id: Vec<u8>) -> Result<(), MlsError> {

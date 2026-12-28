@@ -801,6 +801,20 @@ class RoomsRecoveryScenarioTest {
     }
 
     @Test
+    fun aPersonOnTheInviteOfAnInviterWhoseRoomBrokeIsToldInsteadOfWaiting() = recoveryScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val bob = harness.joined(ann, "Bob", room)
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        bob.renameBehindTheRules(room, "Hijack")
+        ann.settled(room) { it.broken != null }
+
+        val carol = harness.person("Carol").also { it.join(link) }
+
+        carol.awaitModel { m -> m.rooms.any { it.id == room && it.refused } }
+    }
+
+    @Test
     fun anOwnLeafNeverAcknowledgedStaysThroughOtherCommitsUntilTheUserRemovesItOnAnotherOwnDevice() = recoveryScenario {
         val ann = harness.person("Ann")
         val room = ann.createRoom("Dinner")

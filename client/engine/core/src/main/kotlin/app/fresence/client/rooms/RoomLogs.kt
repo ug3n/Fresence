@@ -13,8 +13,12 @@ import app.fresence.client.identity.LeafFacts
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.namedWait
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.mls.CommitView
 import app.fresence.mls.GroupExtension
+import app.fresence.mls.GroupRules
 import app.fresence.mls.Leaf
+import app.fresence.mls.MlsException
+import app.fresence.mls.Refusal
 import app.fresence.mls.Verdict
 import app.fresence.mls.WelcomeView
 import app.fresence.model.AccountId
@@ -40,7 +44,7 @@ internal class RoomLogs(
     suspend fun of(group: ByteArray): RoomLog {
         val kind = crypto.extensions(group).firstOrNull { it.kind == GROUP_EXTENSION_KIND }?.data
         val rule = if (kind != null && kind.firstOrNull() == GROUP_KIND_ACCOUNT) {
-            { _: List<GroupExtension>, view: app.fresence.mls.CommitView, facts: LeafFacts -> AccountRules.commit(kind.copyOfRange(1, kind.size), view, facts) }
+            { _: List<GroupExtension>, view: CommitView, facts: LeafFacts -> AccountRules.commit(kind.copyOfRange(1, kind.size), view, facts) }
         } else {
             RoomRules::commit
         }
@@ -82,6 +86,27 @@ internal class RoomLogs(
     }
 
     suspend fun refreshChains(accounts: Set<AccountId>): Boolean = accounts.all { identity.chains.refresh(it) != ChainOutcome.NO_ANSWER }
+
+    // Stages a commit of this device under the readers' rules (RFC 9420, section 12.4): one they refuse breaks the room on
+    // every device once it is sent.
+    suspend fun stageAccepted(group: ByteArray, held: List<GroupExtension>, stage: suspend (GroupRules) -> Unit) {
+        for (fresh in listOf(false, true)) {
+            val facts = factsOf(fresh)
+            val rules = groupRules(
+                onCommit = { RoomRules.commit(held, it, facts) },
+                onWelcome = { Verdict.Refuse(Refusal.GROUP_KIND_MISMATCH) },
+            )
+            try {
+                return stage(rules)
+            } catch (e: MlsException.Retry) {
+                if (!fresh && !refreshChains(facts.missed())) break
+            } catch (e: MlsException.Refused) {
+                env.log.warn("room_own_commit_refused", "group" to group.toByteString().hex(), "reason" to RefusalNames.of(e.code))
+                throw ClientError.Failed(RoomReason.COMMIT_REFUSED)
+            }
+        }
+        throw ClientError.Failed(RoomReason.BUSY)
+    }
 
     // The pages of a refused fetch wait here and are applied only whole: applied one by one, they would leave a joiner above
     // cursor 0, where the expiry of entries from before its join breaks the room.

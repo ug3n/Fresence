@@ -48,7 +48,8 @@ class MlsBindingTest {
 
         alice.createGroup(groupId, listOf())
         val keyPackage = bob.keyPackages(1u).keyPackages.single()
-        val commit = alice.commit(groupId, CommitIntent(add = listOf(keyPackage), remove = listOf(), extensions = null, updatePath = false), ByteArray(0))
+        val intent = CommitIntent(add = listOf(keyPackage), remove = listOf(), extensions = null, updatePath = false)
+        val commit = alice.commit(groupId, intent, ByteArray(0), SignedBy(aliceAccount))
         assertIs<Processed.OwnCommitMerged>(alice.process(groupId, 1uL, commit.commit, SignedBy(aliceAccount)))
 
         val bobRules = SignedBy(aliceAccount)

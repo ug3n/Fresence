@@ -120,7 +120,7 @@ internal class Admission(
     }
 
     // False when the invite will never admit this request. The group may leave this device before the commit or while the
-    // commit reads the log: such an invite admits nobody.
+    // commit reads the log, or be broken: such an invite admits nobody. The others refuse an account the room has no place for.
     private suspend fun admit(request: JoinRequest, me: AccountId): Boolean {
         var claimed: List<Claimed>? = null
         var refused = false
@@ -138,6 +138,9 @@ internal class Admission(
                 }
             } catch (e: ClientError.NotFound) {
                 if (holdsGroup(request.group_id)) throw e
+            } catch (e: ClientError.Failed) {
+                if (e.reason != RoomReason.BROKEN && e.reason != RoomReason.COMMIT_REFUSED) throw e
+                refused = true
             }
         }
         return !refused && holdsGroup(request.group_id)

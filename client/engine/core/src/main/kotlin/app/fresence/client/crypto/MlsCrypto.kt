@@ -102,11 +102,12 @@ class MlsCrypto private constructor(
         groupId: ByteArray,
         intent: CommitIntent,
         tag: ByteArray = ByteArray(0),
+        rules: GroupRules? = null,
         rows: (Committed) -> List<RowWrite> = {
             emptyList()
         },
     ): Committed = durable(groupId, rows) {
-        val made = device.commit(groupId, intent, tag)
+        val made = device.commit(groupId, intent, tag, rules)
         made.changes to Committed(made.commit, made.welcome, device.epoch(groupId).toLong())
     }
 

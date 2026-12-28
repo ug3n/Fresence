@@ -426,6 +426,12 @@ impl Device {
     }
 
     pub fn commit(&self, group_id: Vec<u8>, intent: CommitIntent, tag: Vec<u8>) -> Result<Commit, MlsError> {
+        self.commit_under(group_id, intent, tag, None)
+    }
+
+    /// Stages nothing and returns `Refused` or `Retry` when `rules` do not
+    /// accept the commit as its readers will see it.
+    pub fn commit_under(&self, group_id: Vec<u8>, intent: CommitIntent, tag: Vec<u8>, rules: Option<&dyn Rules>) -> Result<Commit, MlsError> {
         let group_id = GroupId::from_slice(&group_id);
         let mut group = self.load(&group_id)?;
         if group.pending_commit().is_some() {
@@ -458,6 +464,14 @@ impl Device {
                 .map_err(MlsError::openmls)?
                 .stage_commit(provider)
                 .map_err(MlsError::openmls)?;
+            if let Some(rules) = rules {
+                let staged = group.pending_commit().expect("staged above");
+                match rules.commit(&commit_view(&group, &Sender::Member(own), staged)?)? {
+                    Verdict::Accept => {}
+                    Verdict::Refuse { code } => return Err(MlsError::Refused { code }),
+                    Verdict::Retry => return Err(MlsError::Retry),
+                }
+            }
             let (commit, welcome, _) = bundle.into_messages();
             let commit = encode(&commit)?;
             keep_pending_commit(provider, &group_id, &commit, &tag);

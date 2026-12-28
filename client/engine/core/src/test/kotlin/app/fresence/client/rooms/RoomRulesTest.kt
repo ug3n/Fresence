@@ -341,6 +341,16 @@ class RoomRulesTest {
     }
 
     @Test
+    fun aFullRoomTakesANewcomerInTheCommitThatCarriesAPendingLeave() {
+        val accounts = (1..50).map { member(it, if (it == 1) Role.ADMIN else Role.MEMBER) }
+        val full = RoomPolicy("room", accounts, InvitePolicy.ADMINS, emptyList())
+        val leaves = (1..50).map { leaf(it - 1, it) }
+        val after = full.without(50).let { it.copy(members = it.members + member(51, since = EPOCH)) }
+        val proposals = listOf(ref(49, remove(49)), inline(add(51)), inline(gce))
+        assertEquals(Verdict.Accept, commit(0, proposals, after, members = leaves, before = full))
+    }
+
+    @Test
     fun moreThanFiveHundredLeavesBreakTheInvariant() {
         val accounts = (1..50).map { member(it, if (it == 1) Role.ADMIN else Role.MEMBER) }
         val full = RoomPolicy("room", accounts, InvitePolicy.ADMINS, emptyList())
