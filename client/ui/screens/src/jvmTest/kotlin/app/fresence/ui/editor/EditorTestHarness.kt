@@ -5,6 +5,7 @@ package app.fresence.ui.editor
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -366,8 +367,9 @@ internal fun ComposeUiTest.showCardEditor(
     ask: app.fresence.ui.factory.AskState? = null,
     sets: (EditorState) -> app.fresence.ui.editor.sets.PanelSets? = { null },
     open: () -> Boolean = { true },
+    around: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
-    setContent {
+    val editor: @Composable () -> Unit = {
         val scope = rememberCoroutineScope()
         val runner = rememberRunner(scope)
         val state = remember { closing(EditorState(agent, platform.builtinSources, start, tile = openOn)).also(onState) }
@@ -390,6 +392,7 @@ internal fun ComposeUiTest.showCardEditor(
             }
         }
     }
+    setContent { around(editor) }
     mainClock.advanceTimeBy(HOVER_MS)
 }
 

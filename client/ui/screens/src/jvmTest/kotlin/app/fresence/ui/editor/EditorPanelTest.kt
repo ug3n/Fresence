@@ -1,10 +1,22 @@
 package app.fresence.ui.editor
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -30,6 +42,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.toSize
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.SampleAgent
@@ -47,11 +60,16 @@ import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
 import app.fresence.ui.factory.AskState
+import app.fresence.ui.factory.KeptPictures
+import app.fresence.ui.factory.Pictured
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.platform.MediaPicker
+import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.clipEntryOf
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
@@ -93,6 +111,27 @@ private class MadeCards(made: CustomCard, others: List<CustomCard>, private val 
         account.editAccount(null) { it.copy(saved_cards = it.saved_cards - card) }
         cards.value = cards.value.filter { it.id != card }
     }
+}
+
+private class TextClipboard(private val text: String) : Clipboard {
+    override val nativeClipboard: NativeClipboard get() = error("not used")
+
+    override suspend fun getClipEntry() = clipEntryOf(text)
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) = error("not used")
+}
+
+private class PastingPicker : MediaPicker {
+    var holds: TakenMedia? = null
+    override val takesDrops = false
+    override val taken = emptyFlow<TakenMedia>()
+    override val recovered = emptyFlow<TakenMedia>()
+
+    override suspend fun pick(): TakenMedia? = null
+
+    override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray()
+
+    override fun paste(into: (TakenMedia) -> Unit) = holds?.also(into) != null
 }
 
 private object FilePlatform : BarePlatform() {
@@ -408,5 +447,44 @@ class EditorPanelTest : MainClockTest() {
         assertTrue(value("mood").picksIcon)
         assertFalse(value("cpu").picksIcon)
         assertFalse(value("battery").picksIcon)
+    }
+
+    @Test
+    fun ctrlVInTheAskFieldBringsTheCopiedPictureAndStillPastesTextAsBefore() {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val picker = PastingPicker()
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+            override val mediaPicker = picker
+        }
+        var reachedTheWindow = 0
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask) { editor ->
+                Box(
+                    Modifier.onKeyEvent {
+                        if (it.key == Key.V && it.isCtrlPressed && it.type == KeyEventType.KeyDown) reachedTheWindow++
+                        false
+                    },
+                ) { CompositionLocalProvider(LocalClipboard provides TextClipboard("words"), content = editor) }
+            }
+            val field = onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
+            field.performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+
+            picker.holds = TakenMedia.Photo("cat")
+            field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            assertEquals(listOf("cat"), ask.pictures("").map { it.bytes.decodeToString() })
+            assertEquals("", ask.draft(""), "a picture brings no text with it")
+
+            picker.holds = null
+            field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            assertEquals("words", ask.draft(""))
+            assertEquals(0, reachedTheWindow, "the window must not take what the field has taken")
+        }
     }
 }

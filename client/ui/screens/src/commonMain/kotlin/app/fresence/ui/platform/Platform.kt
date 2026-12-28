@@ -218,6 +218,9 @@ interface MediaPicker {
     /** The file of a taken picture, read off the main thread; null when it holds more than `atMost` bytes and is left unread. */
     suspend fun readPicture(path: String, atMost: Int): ByteArray? = error("picture_files_not_read")
 
+    /** Ctrl+V in a field that takes pictures: true when the clipboard holds media for it, which goes to `into`; false pastes as usual. */
+    fun paste(into: (TakenMedia) -> Unit): Boolean = false
+
     /** Until the returned call, media brought to the window goes to `field` instead of a post. */
     fun claim(field: (TakenMedia) -> Unit): () -> Unit = {}
 }

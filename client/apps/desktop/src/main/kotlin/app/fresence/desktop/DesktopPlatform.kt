@@ -31,6 +31,7 @@ import app.fresence.ui.SettingsGroup
 import app.fresence.ui.builtinSources
 import app.fresence.ui.feedback.FEEDBACK_SCREENSHOT_QUALITY
 import app.fresence.ui.feedback.LogFile
+import app.fresence.ui.feedback.LogReports
 import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.feedback.feedbackScreenshotScale
 import app.fresence.ui.feedback.sendFeedback
@@ -78,8 +79,10 @@ import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.PhotoMime
 import io.sentry.Sentry
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -93,6 +96,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -162,6 +166,8 @@ class DesktopPlatform(
     override val shellHost: ShellHost? = null,
     override val accessories: Accessories? = null,
     internal val clipboard: () -> Transferable? = ::clipboardContents,
+    reports: LogReports = LogReports { Clock.System.now() },
+    private val ui: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) : Platform {
     private val cursorShakeSetting = OffMarker(cursorShakeOff)
     override val appOnly = emptySet<AppOnly>()
@@ -233,6 +239,7 @@ class DesktopPlatform(
     override val clipMaker: ClipMaker = FfmpegClipMaker
     private val taken = Channel<TakenMedia>(Channel.UNLIMITED)
     private var claimant: ((TakenMedia) -> Unit)? = null
+    private val fieldIntake = MediaIntake(reports, "field", http)
     override val mediaPicker: MediaPicker = object : MediaPicker {
         override val takesDrops = osCapabilities.takesDrops()
         override val taken: Flow<TakenMedia> = this@DesktopPlatform.taken.receiveAsFlow()
@@ -247,10 +254,26 @@ class DesktopPlatform(
             File(path).takeIf { it.length() <= atMost }?.readBytes()
         }
 
+        override fun paste(into: (TakenMedia) -> Unit): Boolean {
+            val contents = try {
+                clipboard()?.takeIf(::fieldTakes)
+            } catch (e: Exception) {
+                ProcessLog.info("field_paste_unreadable", cause = e)
+                null
+            } ?: return false
+            ui.launch { withContext(Dispatchers.IO) { fieldMedia(contents) }.forEach(into) }
+            return true
+        }
+
         override fun claim(field: (TakenMedia) -> Unit): () -> Unit {
             claimant = field
             return { if (claimant === field) claimant = null }
         }
+    }
+
+    private fun fieldMedia(contents: Transferable) = when (val read = fieldIntake.read(IntakeWay.PASTE) { contents }) {
+        is Intake.Found -> listOf(read.media) + read.rest
+        else -> listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
     }
 
     internal fun take(media: TakenMedia) {

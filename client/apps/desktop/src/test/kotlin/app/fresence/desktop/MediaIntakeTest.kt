@@ -52,6 +52,7 @@ import app.fresence.ui.media.PostRequest
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
+import app.fresence.ui.resources.flyout_paste_empty
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runDesktopComposeUiTest
@@ -66,7 +67,11 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import okhttp3.OkHttpClient
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
+import java.awt.image.BufferedImage
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URI
@@ -337,6 +342,53 @@ class MediaIntakeTest {
             release.countDown()
             server.stop(0)
         }
+    }
+
+    @Test
+    fun ctrlVInTheFieldTakesCopiedFilesAndALonePictureAndLeavesTextToTheTextField() {
+        val photo = File(dir, "cat.jpg").apply { writeBytes(JPEG) }
+        val notes = File(dir, "notes.txt").apply { writeText("hello") }
+        val refused = TakenMedia.Rejected(Res.string.flyout_paste_empty)
+
+        assertEquals(null, fieldPaste(StringSelection("hello")))
+        assertEquals(null, fieldPaste(Copied()))
+        assertEquals(listOf<TakenMedia>(TakenMedia.Photo(photo.absolutePath)), fieldPaste(files(photo)))
+        assertEquals(listOf<TakenMedia>(refused), fieldPaste(files(notes)))
+        assertTrue(fieldPaste(Copied(DataFlavor.imageFlavor to picture()))!!.single() is TakenMedia.Photo)
+
+        val both = Copied(DataFlavor.stringFlavor to "cat", DataFlavor.imageFlavor to picture())
+        assertEquals(null, fieldPaste(both))
+        assertEquals(emptyList<DataFlavor>(), both.fetched, "a text paste must not wait for the picture")
+    }
+
+    @Test
+    fun listingWhatIsOnTheClipboardDoesNotFetchIt() {
+        val copied = Copied(DataFlavor.stringFlavor to "cat", DataFlavor.imageFlavor to picture())
+        val contents = OnDemandContents(Clipboard("test").apply { setContents(copied, null) })
+
+        assertTrue(contents.isDataFlavorSupported(DataFlavor.imageFlavor))
+        assertEquals(2, contents.transferDataFlavors.size)
+        assertEquals(emptyList<DataFlavor>(), copied.fetched)
+        assertEquals("cat", contents.getTransferData(DataFlavor.stringFlavor))
+    }
+
+    private fun fieldPaste(copied: Transferable): List<TakenMedia>? {
+        val brought = mutableListOf<TakenMedia>()
+        val takes = runBlocking { DesktopPlatform(clipboard = { copied }, ui = this).mediaPicker.paste { brought += it } }
+        return brought.takeIf { takes }
+    }
+
+    private fun picture() = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)
+
+    private class Copied(vararg data: Pair<DataFlavor, Any>) : Transferable {
+        private val data = data.toMap()
+        val fetched = mutableListOf<DataFlavor>()
+
+        override fun getTransferDataFlavors() = data.keys.toTypedArray()
+
+        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor in data
+
+        override fun getTransferData(flavor: DataFlavor): Any = data.getValue(flavor).also { fetched += flavor }
     }
 
     private fun files(vararg files: File) = droppedFiles(files.toList())

@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.awt.Image
 import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
@@ -24,7 +25,16 @@ import javax.swing.ImageIcon
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
-internal fun clipboardContents(): Transferable? = Toolkit.getDefaultToolkit().systemClipboard.getContents(null)
+internal fun clipboardContents(): Transferable? = OnDemandContents(Toolkit.getDefaultToolkit().systemClipboard)
+
+// Clipboard.getContents fetches every format at once, so a copied picture would hold up a paste that only needs the text.
+internal class OnDemandContents(private val clipboard: Clipboard) : Transferable {
+    override fun getTransferDataFlavors(): Array<DataFlavor> = clipboard.availableDataFlavors
+
+    override fun isDataFlavorSupported(flavor: DataFlavor) = clipboard.isDataFlavorAvailable(flavor)
+
+    override fun getTransferData(flavor: DataFlavor): Any = clipboard.getData(flavor)
+}
 
 internal fun copyToClipboard(image: Image) = Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageSelection(image), null)
 
@@ -55,6 +65,9 @@ internal fun mediaOf(contents: Transferable): TakenMedia? {
     photoOf(contents)?.let { return TakenMedia.Photo(it) }
     return copiedFiles(contents).firstOrNull(::isVideo)?.let { TakenMedia.Video(it.absolutePath) }
 }
+
+internal fun fieldTakes(contents: Transferable): Boolean = copiedFiles(contents).isNotEmpty() ||
+    !contents.isDataFlavorSupported(DataFlavor.stringFlavor) && contents.isDataFlavorSupported(DataFlavor.imageFlavor)
 
 // Several files are a line: each gets its turn, and one that cannot be added says so in its own.
 internal fun mediaLineOf(contents: Transferable): List<TakenMedia> {

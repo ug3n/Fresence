@@ -46,6 +46,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -238,7 +247,8 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
                     if (it.text != text) state.type(ask.card, it.text)
                 },
                 send,
-                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field).onFocusChanged { writing.onFocus(it.isFocused) },
+                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field).onFocusChanged { writing.onFocus(it.isFocused) }
+                    .pastesPictures(state, ask.card, picker),
             )
         }
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
@@ -268,6 +278,16 @@ private fun TakeWindowMedia(state: AskState, card: String, picker: MediaPicker) 
         onDispose { release() }
     }
 }
+
+private fun Modifier.pastesPictures(state: AskState, card: String, picker: MediaPicker?) = if (picker == null) {
+    this
+} else {
+    onPreviewKeyEvent { it.asksToPaste && picker.paste { media -> state.takeMedia(card, media, picker) } }
+}
+
+// AltGr arrives as Ctrl with Alt, and AltGr+V types a character on some layouts.
+private val KeyEvent.asksToPaste
+    get() = type == KeyEventType.KeyDown && key == Key.V && (isCtrlPressed || isMetaPressed) && !isAltPressed
 
 @Composable
 private fun AskReferences(ask: EditorAsk, work: EditorWork, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {

@@ -182,7 +182,7 @@ fun main(args: Array<String>) {
         DesktopPlatform(
             core::installedApps, updates?.canUpdate == true, updates, autostart, logFile, coreLog,
             stateDir(APP_DIR).resolve(CURSOR_SHAKE_OFF_FILE),
-            probing, slowFrames, core.restClient, reportConsent, core.coverLookup, core.shellHost, accessories,
+            probing, slowFrames, core.restClient, reportConsent, core.coverLookup, core.shellHost, accessories, reports = reports,
         )
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }

@@ -90,7 +90,7 @@ internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
 }
 
 /** A file whose text names a [PictureRefusal] is refused with it. */
-private class KeptPictures : RequestPictures {
+internal class KeptPictures : RequestPictures {
     val kept = mutableMapOf<String, List<String>>()
     val forgotten = mutableListOf<String>()
     var keeps = true
@@ -115,7 +115,7 @@ private class KeptPictures : RequestPictures {
     override suspend fun of(request: String) = kept[request].orEmpty().map { RequestPicture(it.encodeToByteArray()) }
 }
 
-private class Pictured(of: CustomTiles, store: RequestPictures) : CustomTiles by of {
+internal class Pictured(of: CustomTiles, store: RequestPictures) : CustomTiles by of {
     override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(of.tileAgentHost) {
         override val pictures = store
     }
