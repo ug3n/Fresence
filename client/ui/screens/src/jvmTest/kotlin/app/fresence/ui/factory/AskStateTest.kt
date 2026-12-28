@@ -61,9 +61,12 @@ internal class Refusing(private val of: CustomTiles) : CustomTiles by of {
 
 internal class Drawn(of: CustomTiles, first: CustomTile) : CustomTiles by of {
     var stops = true
+    var refusal: ClientError? = null
     override val view = MutableStateFlow(CustomTilesView(listOf(first)))
 
-    override suspend fun askForTile(tile: String, text: String) = Unit
+    override suspend fun askForTile(tile: String, text: String) {
+        refusal?.let { throw it }
+    }
 
     override suspend fun stopAsking(tile: String) {
         if (!stops) throw ClientError.Offline
@@ -91,9 +94,9 @@ class AskStateTest : MainClockTest() {
         assertEquals(emptyList(), state.remade.first(), "the agent still draws")
 
         tiles.becomes(changed)
-        assertEquals(listOf<Remade>(Remade.Version("t", before = 1)), state.remade.first())
+        assertEquals(listOf<Remade>(Remade.Version("", "t", before = 1)), state.remade.first())
 
-        state.placed("t")
+        state.placed(Remade.Version("", "t", before = 1))
         assertEquals(emptyList(), state.remade.first(), "it is placed once")
     }
 
@@ -107,7 +110,7 @@ class AskStateTest : MainClockTest() {
         state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
         runCurrent()
         tiles.becomes(asked.copy(versions = listOf(TileVersion(1, "", at(70)), TileVersion(2, "", at(90))), onCard = 1))
-        assertEquals(listOf<Remade>(Remade.Version("t", before = 0)), state.remade.first(), "a tile that came with a card has no version of its own")
+        assertEquals(listOf<Remade>(Remade.Version("", "t", before = 0)), state.remade.first(), "a tile that came with a card has no version of its own")
         tiles.stops = false
         state.stop("", AskRequest("t", AskKind.TILE, TileWishView.Working("greener")))
         runCurrent()
@@ -158,6 +161,66 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aRefusedChangeKeepsTheOfferThatStood() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
+        val changed = asked.copy(versions = asked.versions + TileVersion(2, "", at(90)))
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        tiles.becomes(changed)
+
+        tiles.refusal = ClientError.Offline
+        state.type("", "bluer")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(changed))
+        runCurrent()
+
+        assertEquals("bluer", state.draft(""))
+        assertEquals(listOf<Remade>(Remade.Version("", "t", before = 1)), state.remade.first())
+    }
+
+    @Test
+    fun aLinkOfOneCardIsNotOfferedToAnother() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        tiles.becomes(asked.copy(versions = asked.versions + TileVersion(2, "", at(90))))
+
+        val ready = state.remade.first()
+
+        assertEquals(emptyList(), ready.askedOn("0a"))
+        assertEquals(listOf<Remade>(Remade.Version("", "t", before = 1)), ready.askedOn(""))
+    }
+
+    @Test
+    fun placingAnOldLinkKeepsTheNewerOne() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
+        val changed = asked.copy(versions = asked.versions + TileVersion(2, "", at(90)))
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        tiles.becomes(changed)
+        val old = state.remade.first().single()
+        state.type("", "bluer")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(changed))
+        runCurrent()
+
+        state.placed(old)
+        tiles.becomes(changed.copy(versions = changed.versions + TileVersion(3, "", at(95))))
+
+        assertEquals(listOf<Remade>(Remade.Version("", "t", before = 2)), state.remade.first())
+    }
+
+    @Test
     fun aRequestBegunFromAWidgetStaysWithItsCard() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
@@ -170,7 +233,7 @@ class AskStateTest : MainClockTest() {
 
         tiles.becomes(asked.copy(versions = asked.versions + TileVersion(2, "", at(90))))
 
-        assertEquals(listOf<Remade>(Remade.Version("t", before = 1)), state.remade.first())
+        assertEquals(listOf<Remade>(Remade.Version("0a", "t", before = 1)), state.remade.first())
     }
 
     @Test

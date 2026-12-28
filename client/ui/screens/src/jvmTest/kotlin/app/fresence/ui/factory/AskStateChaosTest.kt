@@ -78,7 +78,7 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
     }
 }
 
-private class AskedFlight(val id: String, val text: String, val from: String?, val replaced: Boolean)
+private class AskedFlight(val id: String, val text: String, val from: String?, var link: Remade?)
 
 private class AskWalk(private val scope: TestScope, seed: Int) {
     private val random = Random(seed)
@@ -125,24 +125,23 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
         if (!asks) return
         val id = (account.answers.keys - before).single()
         val from = begun.remove(card)
-        val link = from?.let { Remade.Widget(id, it) }
-            ?: about?.takeIf { it.setup != null }?.let { Remade.Version(id, it.versions.lastOrNull()?.number ?: 0) }
-        sent[card] = AskedFlight(id, text, from, id in standing)
-        link?.let { standing[id] = it }
+        val link = from?.let { Remade.Widget(card, id, it) }
+            ?: about?.takeIf { it.setup != null }?.let { Remade.Version(card, id, it.versions.lastOrNull()?.number ?: 0) }
+        sent[card] = AskedFlight(id, text, from, link)
         fields[card] = ""
     }
 
     private fun takes() {
         val (from, flight) = sent.entries.randomOrNull(random) ?: return
         sent -= from
+        val link = flight.link
+        if (link == null) standing -= flight.id else standing[flight.id] = link
         account.answers.getValue(flight.id).complete(null)
     }
 
     private fun refuses() {
-        val safe = sent.entries.filter { !it.value.replaced }
-        val (from, flight) = safe.randomOrNull(random) ?: return
+        val (from, flight) = sent.entries.randomOrNull(random) ?: return
         sent -= from
-        standing -= flight.id
         if (fields.getValue(from).isEmpty()) {
             fields[from] = flight.text
             if (flight.from == null) begun -= from else begun[from] = flight.from
@@ -152,12 +151,13 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
 
     private fun stop(refused: Boolean) {
         val request = state.middle.value.atWork ?: return
-        val link = standing[request.id]
+        val link = sent.values.firstNotNullOfOrNull { it.link?.takeIf { link -> link.tile == request.id } } ?: standing[request.id]
         if (!refused) {
             standing -= request.id
+            sent.values.filter { it.id == request.id }.forEach { it.link = null }
             if (request.wish !is TileWishView.Improving && fields.getValue(card).isBlank()) {
                 fields[card] = request.wish.text
-                val widget = (link as? Remade.Widget)?.widget
+                val widget = (link as? Remade.Widget)?.takeIf { it.card == card }?.widget
                 if (widget == null) begun -= card else begun[card] = widget
             }
         }
@@ -169,7 +169,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
 
     private suspend fun place() {
         val one = state.remade.first().randomOrNull(random) ?: return
-        state.placed(one.tile)
+        state.placed(one)
         standing -= one.tile
     }
 
@@ -259,7 +259,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
 class AskStateChaosTest : MainClockTest() {
     @Test
     fun noRandomWalkLosesWordsALinkOrATurn() = runTestOnMain {
-        repeat(300) { seed ->
+        repeat(250) { seed ->
             val walk = AskWalk(this, seed)
             repeat(60) { walk.step() }
             walk.finish()

@@ -43,6 +43,7 @@ import app.fresence.ui.factory.Remade
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.TileStandIns
+import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.remakable
 import app.fresence.ui.factory.rememberAskedTiles
@@ -195,8 +196,9 @@ internal fun rememberShownGallery(
 @Composable
 internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing) {
     val ready by remember(field) { field.remade }.collectAsStateWithLifecycle(emptyList())
-    PlaceVersions(ready.filterIsInstance<Remade.Version>(), field, card, editing)
-    PlaceWidgets(ready.filterIsInstance<Remade.Widget>(), field, card, editing)
+    val here = ready.askedOn(card.open())
+    PlaceVersions(here.filterIsInstance<Remade.Version>(), field, card, editing)
+    PlaceWidgets(here.filterIsInstance<Remade.Widget>(), field, card, editing)
 }
 
 @Composable
@@ -208,7 +210,7 @@ private fun PlaceVersions(ready: List<Remade.Version>, field: AskState, card: Ca
                 runner.runOnce("tile-place-${one.tile}", {
                     val undo = card.putNewest(one.tile)
                     if (undo != null) editing.selection.offerUndo(PushedOut(0, PlacedChange.REMADE, undo))
-                    field.placed(one.tile)
+                    field.placed(one)
                 })
             }
         }
@@ -224,7 +226,7 @@ private fun PlaceWidgets(ready: List<Remade.Widget>, field: AskState, card: Card
         val widget = (editing.shown.row + editing.shown.detail).firstOrNull { it.id == one.widget && it.remakable } ?: return@forEach
         val tile = made.firstOrNull { it.look.tile == one.tile } ?: return@forEach
         key(one.tile) {
-            LaunchedEffect(Unit) {
+            LaunchedEffect(one) {
                 runner.runOnce("tile-place-${one.tile}", {
                     card.place(
                         MadeTile(tile.name, tile.look.copy(size = widget.tileSize), tile.drawings),
@@ -232,7 +234,7 @@ private fun PlaceWidgets(ready: List<Remade.Widget>, field: AskState, card: Card
                         from = widget.id,
                         undoable = true,
                     )
-                    field.placed(one.tile)
+                    field.placed(one)
                 })
             }
         }

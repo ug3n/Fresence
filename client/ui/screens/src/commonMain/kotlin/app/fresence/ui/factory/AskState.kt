@@ -113,22 +113,30 @@ class FieldCall
 
 /** A drawn tile that answers a request made on the card. */
 sealed interface Remade {
+    val card: String
     val tile: String
 
     /** Asked from the built-in `widget`, whose place it takes. */
-    data class Widget(override val tile: String, val widget: String) : Remade
+    data class Widget(override val card: String, override val tile: String, val widget: String) : Remade
 
     /** An own tile of the card with a version newer than `before`, the one asked about. */
-    data class Version(override val tile: String, val before: Int) : Remade
+    data class Version(override val card: String, override val tile: String, val before: Int) : Remade
 }
+
+fun List<Remade>.askedOn(card: String): List<Remade> = filter { it.card == card }
 
 /** What the field of a card holds, with the built-in widget it was asked from. */
 private data class Draft(val text: String, val widget: String? = null)
 
+/** A draft on its way, with the link it makes once the account takes it. */
+private class Outgoing(val draft: Draft) {
+    var link: Remade? = null
+}
+
 /** A text on its way is stored until the account takes it, unless the field already holds another. */
 private class AskWords(kept: Map<String, String>) {
     private var typed by mutableStateOf(kept.mapValues { Draft(it.value) })
-    private var sent = emptyMap<String, Draft>()
+    private var sent = emptyMap<String, Outgoing>()
     private val all = MutableStateFlow(kept)
     val stored: StateFlow<Map<String, String>> = all.asStateFlow()
 
@@ -142,23 +150,27 @@ private class AskWords(kept: Map<String, String>) {
 
     fun put(card: String, text: String, widget: String?) = keep(typed + (card to Draft(text.take(WISH_CHARS), widget)), sent)
 
-    fun send(card: String): Draft {
-        val draft = typed.getValue(card)
-        keep(typed - card, sent + (card to draft))
-        return draft
+    fun send(card: String): Outgoing {
+        val outgoing = Outgoing(typed.getValue(card))
+        keep(typed - card, sent + (card to outgoing))
+        return outgoing
     }
+
+    fun linkOnTheWay(tile: String): Remade? = sent.values.firstNotNullOfOrNull { outgoing -> outgoing.link?.takeIf { it.tile == tile } }
+
+    fun unlink(tile: String) = sent.values.filter { it.link?.tile == tile }.forEach { it.link = null }
 
     fun taken(card: String) = keep(typed, sent - card)
 
     fun refused(card: String) {
-        val back = sent[card]?.takeIf { card !in typed }
+        val back = sent[card]?.draft?.takeIf { card !in typed }
         keep(if (back == null) typed else typed + (card to back), sent - card)
     }
 
-    private fun keep(typed: Map<String, Draft>, sent: Map<String, Draft>) {
+    private fun keep(typed: Map<String, Draft>, sent: Map<String, Outgoing>) {
         this.typed = typed
         this.sent = sent
-        all.value = (sent + typed).mapValues { it.value.text }
+        all.value = (sent.mapValues { it.value.draft } + typed).mapValues { it.value.text }
     }
 }
 
@@ -229,7 +241,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         is Remade.Version -> tile.versions.any { it.number > before }
     }
 
-    fun placed(tile: String) = asked.update { it - tile }
+    fun placed(remade: Remade) = asked.update { if (it[remade.tile] == remade) it - remade.tile else it }
 
     fun draft(card: String): String = words[card]
 
@@ -243,21 +255,26 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
         val text = draft(card)
         if (text.isBlank() || words.isSending(card)) return
-        val from = words.send(card).widget
+        val outgoing = words.send(card)
+        val from = outgoing.draft.widget
         val about = subject.takeUnless { from != null }
         if (about != null && about.id == opened.value) opened.value = null
         work.launch {
             val id = about?.id ?: tiles.newCustomTile()
-            val link = if (from != null) Remade.Widget(id, from) else (about as? AskResult.Tile)?.correction()
-            if (link != null) asked.update { it + (id to link) }
+            outgoing.link = if (from != null) Remade.Widget(card, id, from) else (about as? AskResult.Tile)?.correction(card)
             val sent = attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
-            if (!sent) asked.update { it - id }
-            if (sent) words.taken(card) else words.refused(card)
+            if (sent) {
+                val link = outgoing.link
+                asked.update { if (link == null) it - id else it + (id to link) }
+                words.taken(card)
+            } else {
+                words.refused(card)
+            }
             if (sent && agent != null) attempt { host?.start(id, agent) }
         }
     }
 
-    private fun AskResult.Tile.correction() = Remade.Version(id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
+    private fun AskResult.Tile.correction(card: String) = Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
 
     private suspend fun post(about: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup) = when (about) {
         null -> tiles.ask(id, text, over, keepAs, makeup)
@@ -282,13 +299,19 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     /** The words of a request taken back return to the field of `card`. */
     fun stop(card: String, request: AskRequest) {
-        val link = asked.value[request.id]
-        placed(request.id)
+        val accepted = asked.value[request.id]
+        val link = words.linkOnTheWay(request.id) ?: accepted
+        asked.update { it - request.id }
         work.launch {
             val stopped = attempt { tiles.stopAsking(request.id) }.isSuccess
-            if (!stopped && link != null) asked.update { mapOf(request.id to link) + it }
+            if (stopped) {
+                asked.update { it - request.id }
+                words.unlink(request.id)
+            } else if (accepted != null) {
+                asked.update { mapOf(request.id to accepted) + it }
+            }
             if (stopped && request.wish !is TileWishView.Improving && draft(card).isBlank()) {
-                words.put(card, request.wish.text, (link as? Remade.Widget)?.widget)
+                words.put(card, request.wish.text, (link as? Remade.Widget)?.takeIf { it.card == card }?.widget)
             }
         }
     }
