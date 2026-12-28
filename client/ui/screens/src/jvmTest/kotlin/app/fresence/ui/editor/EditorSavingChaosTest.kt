@@ -4,12 +4,16 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.onboarding.sample.Sample
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
+import fresence.content.v1.TileProgram
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -107,6 +111,80 @@ class EditorSavingChaosTest : MainClockTest() {
         assertTrue(saved == lastValid || saved == remoteLast)
         assertFalse(editor.saves.working)
         assertEquals(saved, editor.ui.layout)
+    }
+
+    @Test
+    fun refusedValuesAndTilesBackBySyncLeaveNothingLostOrUnexplained() = runTestOnMain {
+        val random = Random(0x3E7A)
+        val sample = SampleAgent(DemoClock())
+        val own = WireWidget(scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + "water")), id = "water").at(0, 1, 2, 1)
+        val programs = mapOf("water" to TileProgram(code = "water"))
+        sample.setLayout(detail = listOf(SavedImage, SavedText, own))
+        sample.editAccount(null) { it.copy(tiles = programs) }
+        val agent = HeldAgent(sample)
+        val saves = closing(EditorSaves(agent))
+        var editor = closing(EditorState(agent, emptyList(), null, saves))
+        runCurrent()
+        var label = SavedText.label
+        var placed = true
+        var refused = false
+        val done = IntArray(5)
+        fun Layout.text() = detail.single { it.id == SavedText.id }
+        fun type(next: String) {
+            editor.submit(EditorEdit.TileChange(GridKind.DETAIL, SavedText.id, editor.ui.layout.text().copy(label = next)))
+            label = next
+            refused = false
+        }
+        repeat(120) { step ->
+            val operation = random.nextInt(done.size)
+            when (operation) {
+                0 -> type("typed $step")
+                1 -> {
+                    agent.hold()
+                    type("sent $step")
+                    advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+                    runCurrent()
+                    val newer = random.nextBoolean()
+                    if (newer) type("newer $step")
+                    agent.failHeld(ClientError.Limit("too_large", null))
+                    refused = !newer
+                }
+                2 -> if (editor.ui.layout.detail.any { it.id == own.id }) {
+                    editor.cardTiles.remove("water")
+                    placed = false
+                    refused = false
+                } else {
+                    return@repeat
+                }
+                3 -> if (!placed && !saves.working) {
+                    sample.editAccount(null) { it.copy(tiles = programs) }
+                    sample.updateLayout { it.copy(detail = it.detail + own) }
+                    placed = true
+                } else {
+                    return@repeat
+                }
+                4 -> {
+                    editor.close()
+                    runCurrent()
+                    assertEquals(refused, saves.events.any { it is EditorEvent.Reverted }, "step $step")
+                    saves.events.forEach(saves::consumed)
+                    if (refused) label = agent.layout().text().label
+                    refused = false
+                    editor = closing(EditorState(agent, emptyList(), null, saves))
+                }
+            }
+            done[operation]++
+            advanceTimeBy(random.nextLong(0, 900))
+            runCurrent()
+            if (saves.working && editor.ui.refusal == null) return@repeat
+            assertEquals(refused, editor.ui.refusal != null, "step $step")
+            assertEquals(placed, agent.layout().detail.any { it.id == own.id }, "step $step")
+            assertEquals(label, (if (refused) editor.ui.layout else agent.layout()).text().label, "step $step")
+        }
+        assertTrue(done.all { it > 5 })
+        advanceTimeBy(EDITOR_SAVE_DELAY_MS)
+        runCurrent()
+        assertEquals(refused, saves.working)
     }
 
     private class Placed(val scope: EditorScope, val claims: Set<String>, val write: CompletableDeferred<Unit>) {
