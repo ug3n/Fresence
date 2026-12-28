@@ -186,6 +186,32 @@ data class TileAgentModel(val id: String, val name: String, val efforts: List<St
 /** What one agent offers and what its next run takes; no models means the program picks its own. */
 data class TileAgentModels(val models: List<TileAgentModel> = emptyList(), val model: String? = null, val effort: String? = null)
 
+const val REQUEST_PICTURES_MAX = 3
+
+/** A picture that goes with a request: scaled down, re-encoded as WebP, without metadata. */
+class RequestPicture(val bytes: ByteArray)
+
+enum class PictureRefusal { TOO_MANY, TOO_LARGE, NOT_A_PICTURE }
+
+sealed interface PictureRead {
+    data class Taken(val picture: RequestPicture) : PictureRead
+
+    data class Refused(val why: PictureRefusal) : PictureRead
+}
+
+/** Reference pictures of requests. They stay on this computer for as long as the tile or card they were given for. */
+interface RequestPictures {
+    /** Nothing is stored yet; `held` is how many pictures the request already has in hand. */
+    suspend fun read(bytes: ByteArray, held: Int): PictureRead
+
+    /** Call before the request is asked. In place of what `request` had; with none it stays as it was. False when not stored. */
+    suspend fun keep(request: String, pictures: List<RequestPicture>): Boolean
+
+    suspend fun forget(request: String)
+
+    suspend fun of(request: String): List<RequestPicture>
+}
+
 /** The endpoint on this computer through which the user's own agent connects, and the one agent the app runs itself. */
 interface TileAgentHost {
     val state: StateFlow<TileAgentState>
@@ -195,6 +221,9 @@ interface TileAgentHost {
     suspend fun connect()
 
     suspend fun disconnect()
+
+    /** Null where no picture can go with a request. */
+    val pictures: RequestPictures? get() = null
 
     /** Ends the key the user's own agent was given; a run of the app goes on. */
     suspend fun revoke() = disconnect()

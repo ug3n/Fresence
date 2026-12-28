@@ -110,6 +110,15 @@ data class TileVersionSummary(val number: Int, val name: String, val note: Strin
 
 data class TileSummary(val tile: String, val name: String, val placed: Boolean, val versions: List<TileVersionSummary>)
 
+/** What a request can still be about. `moved` is where a request typed under another id went; `loaded` once the account is read. */
+data class RequestIds(val live: Set<String>, val moved: Map<String, String> = emptyMap(), val loaded: Boolean = false)
+
+private fun AccountContent.requestIds() = RequestIds(
+    live = tile_wishes.keys + tiles.keys + tile_drafts.keys.map { it.substringBeforeLast('/') } + saved_cards.keys,
+    moved = tile_wishes.entries.filter { it.value.asked_as.isNotEmpty() }.associate { it.value.asked_as to it.key },
+    loaded = main_card != null,
+)
+
 /** Where the user's agent and the screen meet the custom tiles of the account: wishes, versions and the check of one. */
 class TileBench(
     private val env: CoreEnv,
@@ -157,6 +166,10 @@ class TileBench(
             emit(TileAgentStatus.AWAY)
         }
         .stateIn(env.scope, SharingStarted.Eagerly, TileAgentStatus.AWAY)
+
+    val requestIds: Flow<RequestIds?> = content.map { it?.requestIds() }.distinctUntilChanged()
+
+    fun requestIdsNow(): RequestIds? = content.value?.requestIds()
 
     fun newTileId(): String = "t" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
 
