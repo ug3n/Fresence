@@ -109,7 +109,7 @@ class PostState(
     private var session = 0
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
     val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
-    val quickSends = PostQuickSends(::publish, ::announce, ::takeBack)
+    val quickSends = PostQuickSends(::publish, work, agent) { events += MediaEvent.SendFailed(it) }
     private var failures by published(emptyMap<MediaId, PostFailure>())
     private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
@@ -491,19 +491,6 @@ class PostState(
         closeViewer()
         removals.finish()
         quickSends.finish()
-    }
-
-    // Both outlive the screen that offered Undo, so a closing scope must not drop them.
-    private fun announce(upload: UploadId) {
-        work.launch(start = CoroutineStart.UNDISPATCHED) { withContext(NonCancellable) { attempt { agent.notifyUpload(upload) } } }
-    }
-
-    private fun takeBack(upload: UploadId) {
-        work.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                attempt { agent.cancelUpload(upload) }.onFailure { events += MediaEvent.SendFailed(it.asClientError()) }
-            }
-        }
     }
 
     fun viewerItem(row: PostRow): SeriesItem? = ownItem(agent.model.value, row.media, row.postedAt, files.file(row.media.bytes.hex()))

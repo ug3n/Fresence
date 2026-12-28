@@ -74,6 +74,7 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
+import app.fresence.ui.room.clip.CLIP_QUICK_SEND_TAG
 import app.fresence.ui.room.clip.ClipControl
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.ClipMaxLength
@@ -115,6 +116,9 @@ private const val RECORD_MORE = "Record more"
 private const val EDIT = "Edit"
 private const val DONE = "Done"
 private const val UNDO = "Undo"
+private const val CLIP_SENT = "Clip sent"
+private const val HOLD_HINT = "Hold to zoom or switch"
+private const val PAST_UNDO_MS = 7000L
 private const val SENT_FILE = "clip-sent.mp4"
 private val TrimStripAboveBar = 40.dp
 private val TrimHandleInset = 32.dp
@@ -133,16 +137,34 @@ class ClipSendStepTest : MainClockTest() {
     private var failPosts = 0
     private var failure: Throwable = IllegalStateException("rejected")
     private var postHeld: Job? = null
+    private val postedTo = mutableListOf<Set<RoomId>>()
+    private val uploads = mutableListOf<UploadId>()
+    private val announced = mutableListOf<UploadId>()
+    private val cancelled = mutableListOf<UploadId>()
 
     private val agent = object : Agent by sample {
         override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
             posted += file
+            postedTo += rooms
             postHeld?.join()
             if (failPosts > 0) {
                 failPosts--
                 throw failure
             }
-            return sample.post(file, kind, rooms, ttl, notify)
+            return sample.post(file, kind, rooms, ttl, notify).also {
+                uploads += it
+                if (notify) announced += it
+            }
+        }
+
+        override suspend fun notifyUpload(id: UploadId) {
+            announced += id
+            sample.notifyUpload(id)
+        }
+
+        override suspend fun cancelUpload(id: UploadId) {
+            cancelled += id
+            sample.cancelUpload(id)
         }
     }
 
@@ -300,12 +322,87 @@ class ClipSendStepTest : MainClockTest() {
                 WithRunner {
                     val now = remember { mutableStateOf(clock.now()) }
                     TileTime(now, LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
-                        Box(Modifier.size(360.dp, 760.dp)) { PostLayer(post, outbox, clips, BarePlatform(), desktop = false) }
+                        Box(Modifier.size(360.dp, 760.dp)) {
+                            PostLayer(post, outbox, clips, BarePlatform(), desktop = false)
+                            NoticeHost(LocalRunner.current.notices)
+                        }
                     }
                 }
             }
         }
         frames(SETTLE_MS)
+    }
+
+    private fun ComposeUiTest.quickSend() {
+        onNodeWithTag(CLIP_QUICK_SEND_TAG).performTouchInput { click() }
+        frames(2000)
+    }
+
+    @Test
+    fun oneTapInHandsFreeSendsTheWholeTakeToTheDefaultRoomsAndHoldsTheNotification() = runBare {
+        postLayer()
+        handsFree(2.seconds)
+        quickSend()
+        assertEquals(ClipStage.IDLE, control.gesture.stage)
+        assertEquals(listOf(LocalFile(SENT_FILE)), posted)
+        assertEquals(listOf<ClipCut?>(null), session.cuts)
+        assertEquals(post.ui.chosen, postedTo.single())
+        onNodeWithText(CLIP_SENT).assertExists()
+        assertEquals(emptyList(), announced)
+    }
+
+    @Test
+    fun undoOfAQuickSendCancelsThePostAndNobodyIsNotified() = runBare {
+        postLayer()
+        handsFree(2.seconds)
+        quickSend()
+        onNodeWithText(UNDO).performClick()
+        frames(PAST_UNDO_MS)
+        assertEquals(uploads, cancelled)
+        assertEquals(1, cancelled.size)
+        assertEquals(emptyList(), announced)
+    }
+
+    @Test
+    fun aQuickSendNotifiesOnceTheUndoWindowLapses() = runBare {
+        postLayer()
+        handsFree(2.seconds)
+        quickSend()
+        frames(PAST_UNDO_MS)
+        onNodeWithText(CLIP_SENT).assertDoesNotExist()
+        assertEquals(uploads, announced)
+        assertEquals(1, announced.size)
+        assertEquals(emptyList(), cancelled)
+    }
+
+    @Test
+    fun aQuickSendWithNowhereToOfferUndoNotifiesAtOnce() = runBare {
+        overlay()
+        handsFree(2.seconds)
+        quickSend()
+        assertEquals(1, uploads.size)
+        assertEquals(uploads, announced)
+    }
+
+    @Test
+    fun theQuickSendStaysClearOfTheHintAtALargeFontScale() = runBare {
+        overlay(fontScale = LARGE_FONT)
+        handsFree(2.seconds)
+        frames(SETTLE_MS)
+        val send = onNodeWithTag(CLIP_QUICK_SEND_TAG).fetchSemanticsNode().boundsInRoot
+        val hint = onNodeWithText(HOLD_HINT).fetchSemanticsNode().boundsInRoot
+        assertFalse(send.overlaps(hint), "the hint $hint runs under the quick send $send")
+    }
+
+    @Test
+    fun stopInHandsFreeStillOpensTheSendStepInPlaceOfTheQuickSend() = runBare {
+        overlay()
+        handsFree(2.seconds)
+        onNodeWithTag(CLIP_QUICK_SEND_TAG).assertExists()
+        stop()
+        onNodeWithTag(CLIP_QUICK_SEND_TAG).assertDoesNotExist()
+        sendNode().assertExists()
+        assertEquals(emptyList(), posted)
     }
 
     @Test

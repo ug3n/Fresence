@@ -121,7 +121,7 @@ private val ClipChevronReach = 64.dp
 private val ClipStopSide = 24.dp
 internal val ClipThumbStep = 104.dp
 private val ClipThumbHintRise = 57.dp
-private val ClipQuickSendRise = 72.dp
+private val ClipQuickSendRise = 104.dp
 private val ClipStopTap = 250.milliseconds
 private val ClipLabelGap = 6.dp
 
