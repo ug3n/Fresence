@@ -174,6 +174,14 @@ internal class AccountData(
         }
     }
 
+    suspend fun pickSet(index: Int, layout: suspend () -> Layout?) = inTurn { queued ->
+        config.edit { it.copy(chosen_set = index) }
+        if (held().content().main_card != null) {
+            val picked = layout() ?: return@inTurn
+            write(null, queued) { it.copy(main_card = it.main_card?.copy(layout = picked)) }
+        }
+    }
+
     // The turn ends when the edit is queued: the next one starts from it and never waits for the server.
     private suspend fun inTurn(edit: suspend (queued: () -> Unit) -> Unit) {
         val turn = Any()
@@ -209,10 +217,12 @@ internal class AccountData(
     // The name and tiles given at creation and the name secret, unless already held. Only the creating device runs this;
     // a second maker of the secret would rename every avatar, so every other device waits for the objects a member device
     // sends it (LiveObjects).
-    suspend fun nameAccount(fallback: String, layout: Layout?) {
+    suspend fun nameAccount(fallback: String, layouts: List<Layout>) {
         edit { held ->
+            val chosen = config.state.value
+            val layout = layouts.getOrNull(chosen.chosen_set) ?: layouts.firstOrNull()
             held.copy(
-                main_card = held.main_card ?: Card(name = config.state.value.chosen_name.ifEmpty { fallback }, layout = layout),
+                main_card = held.main_card ?: Card(name = chosen.chosen_name.ifEmpty { fallback }, layout = layout),
                 name_secret = held.name_secret.takeIf { it.size > 0 } ?: random.bytes(NAME_SECRET_BYTES).toByteString(),
             )
         }

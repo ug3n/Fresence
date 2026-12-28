@@ -73,7 +73,7 @@ class FirstHomeReadingsTest {
             stores,
             CorePlatform("android", "test", null, DeviceInfo(DeviceName("Phone"), DeviceKind.DEVICE_KIND_PHONE), "http://127.0.0.1:1", tempDir()),
             collector = collector,
-            starterLayout = { layout },
+            starterLayouts = { listOf(layout) },
             graph = CoreGraph(
                 weatherUrls = WeatherUrls("http://127.0.0.1:1", emptyList(), "http://127.0.0.1:1"),
                 wrapAccountService = { real ->

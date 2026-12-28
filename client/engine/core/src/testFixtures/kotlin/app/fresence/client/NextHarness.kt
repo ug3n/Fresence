@@ -138,6 +138,7 @@ class NextHarness(
         keyProviders: Map<String, KeyProvider>? = null,
         collector: Collector? = null,
         starterLayout: suspend (DeviceId) -> Layout? = { null },
+        starterLayouts: suspend (DeviceId) -> List<Layout> = { listOfNotNull(starterLayout(it)) },
         wrapMediaHttp: (OkHttpClient) -> OkHttpClient = { it },
         readTimeout: java.time.Duration = DEFAULT_READ_TIMEOUT,
         wrapMediaService: (MediaServiceClient) -> MediaServiceClient = { it },
@@ -172,7 +173,7 @@ class NextHarness(
             collector = collector,
             thumbnails = thumbnails,
             photos = photos,
-            starterLayout = starterLayout,
+            starterLayouts = starterLayouts,
             graph = CoreGraph(
                 weatherUrls = weatherUrls, publicSourceRandom = publicSourceRandom, refresh = refresh, keyProviders = keyProviders,
                 wrapAccountService = wrapAccountService, wrapRoomService = wrapRoomService, wrapSessionService = wrapSessionService,

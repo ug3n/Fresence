@@ -138,7 +138,7 @@ class Core(
     thumbnails: ClipThumbnails? = null,
     photos: PhotoEncoder? = null,
     graph: CoreGraph = CoreGraph(),
-    private val starterLayout: suspend (DeviceId) -> Layout? = { null },
+    private val starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
 ) : Agent {
     private val started = MutableStateFlow(false)
     private val closed = MutableStateFlow(false)
@@ -174,7 +174,7 @@ class Core(
     internal val elements get() = publish.elements
     internal val media get() = publish.media
 
-    private val creation = AccountCreation(identity, accountData, starterLayout, ::listOwnDevice)
+    private val creation = AccountCreation(identity, accountData, starterLayouts, ::listOwnDevice)
 
     private val pushTargets = PushTargets(env, base.feedService, base.session, identity.state, stores.sync, base.reconnect)
 
@@ -260,7 +260,9 @@ class Core(
         pushTargets.start()
         delivery.start(passive = true)
         if (identity.state.value == IdentityState.NoAccount) {
-            env.scope.launch(env.dispatchers.default) { starterCard.value = starterLayout(DeviceId(ByteString.EMPTY))?.let { Card(layout = it) } }
+            env.scope.launch(env.dispatchers.default) {
+                starterCard.value = starterLayouts(DeviceId(ByteString.EMPTY)).firstOrNull()?.let { Card(layout = it) }
+            }
         }
         publisher.start()
         media.start()
@@ -398,7 +400,7 @@ class Core(
 
     private suspend fun completeLink(shown: Shown, offer: Offer) = catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
         // A first account pass that lost to this link must not make its room in the joined account.
-        val joined = identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "", chosen_name = "") } }
+        val joined = identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "", chosen_name = "", chosen_set = 0) } }
         if (!joined) return@catchNonCancel
         identity.connect()
         listOwnDevice()
@@ -449,7 +451,7 @@ class Core(
 
     private suspend fun completeJoin(request: JoinRequest, confirmed: CompletableDeferred<Boolean>) {
         identity.completeJoin(request, { if (!confirmed.complete(true)) throw CancellationException() }) {
-            editConfig { it.copy(generated_name = "", chosen_name = "") }
+            editConfig { it.copy(generated_name = "", chosen_name = "", chosen_set = 0) }
         }
         catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
             identity.connect()
@@ -499,6 +501,8 @@ class Core(
     }
 
     override suspend fun rename(name: String) = accountData.rename(name)
+
+    override suspend fun pickStarterSet(index: Int) = creation.pickSet(index)
 
     override suspend fun retryPending(write: PendingWrite) {
         when (val target = write.target) {

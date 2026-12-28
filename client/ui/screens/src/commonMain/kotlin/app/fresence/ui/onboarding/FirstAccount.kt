@@ -112,9 +112,9 @@ data class FirstAccountUi(
     val offline: Boolean get() = !done && problem == AccountProblem.Offline
 }
 
-// Makes the account of a device that has none, with a generated name kept in the config across launches, the picked
-// starter set and a room of its own, and retries until they exist. A failed card edit or room after the account was made
-// is retried without making the account or a second room. Nothing is made while the device shows a code to join an
+// Makes the account of a device that has none, with a generated name kept in the config across launches, and a room of
+// its own, and retries until they exist. A failed room after the account was made is retried without making the account
+// or a second room. Nothing is made while the device shows a code to join an
 // account, and a device that joined one that way is done as it is. `first_room_made` is written once, when a room exists.
 // The room it made goes away when the person is in a friend's room and has not used their own: judged once, when the join is through.
 class FirstAccount(
@@ -126,13 +126,14 @@ class FirstAccount(
     private val carry: LinkCarry,
     private val logWarn: LogError,
 ) : UiViewModel() {
-    private val state = MutableStateFlow(FirstAccountUi(nameIn(agent.model.value), done = agent.model.value.me != null))
+    private val state = MutableStateFlow(
+        FirstAccountUi(nameIn(agent.model.value), done = agent.model.value.me != null, set = agent.model.value.config.chosen_set),
+    )
     val ui: StateFlow<FirstAccountUi> = state.asStateFlow()
 
     private val kicks = Channel<Unit>(Channel.CONFLATED)
 
     private var made = false
-    private var written: Int? = null
 
     init {
         work.launch { agent.model.map(::nameIn).distinctUntilChanged().collect { name -> state.update { it.copy(name = name) } } }
@@ -163,28 +164,16 @@ class FirstAccount(
     }
 
     fun tryOn(page: Int) {
-        if (!state.value.done) state.update { it.copy(set = page) }
+        if (state.value.done || joinedAccount()) return
+        state.update { it.copy(set = page) }
+        work.launch { attempt { agent.pickStarterSet(page) } }
     }
+
+    // make() sets the generated name before it makes an account, and joining one clears it.
+    private fun joinedAccount() = agent.model.value.let { it.me != null && it.config.generated_name.isEmpty() }
 
     fun retry() {
         if (state.value.problem != null && !state.value.trying) kicks.trySend(Unit)
-    }
-
-    private suspend fun writeSet(starter: StarterSet): Int {
-        val page = state.value.set
-        val device = agent.model.first { it.me != null }.me!!.device
-        val layout = if (page == 0) starter.layout(device) else tryOnLayouts(starter, device)[page]
-        agent.editAccount(null) { content -> content.copy(main_card = content.main_card?.copy(layout = layout)) }
-        return page
-    }
-
-    // A set can be picked while a call that carries the older one is still in flight.
-    private suspend fun catchUp() {
-        while (true) {
-            val page = written
-            if (set == null || page == null || page == state.value.set) return
-            written = writeSet(set)
-        }
     }
 
     private suspend fun makeRoom() {
@@ -221,12 +210,7 @@ class FirstAccount(
                     agent.createAccount(nameIn(agent.model.value))
                     made = true
                 }
-                if (!leftToLink()) {
-                    if (made && set != null) written = writeSet(set)
-                    catchUp()
-                    if (agent.model.value.rooms.isEmpty()) makeRoom()
-                    catchUp()
-                }
+                if (!leftToLink() && agent.model.value.rooms.isEmpty()) makeRoom()
             }
             val error = outcome.exceptionOrNull() ?: break
             if (error is ClientError.Failed && error.reason == REASON_SERVER_MOVING) {

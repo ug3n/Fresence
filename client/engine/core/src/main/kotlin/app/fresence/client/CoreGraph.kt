@@ -57,9 +57,9 @@ class CoreGraph(
         thumbnails: ClipThumbnails? = null,
         photos: PhotoEncoder? = null,
         copiesDir: File? = null,
-        starterLayout: suspend (DeviceId) -> Layout? = { null },
+        starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
     ): Core {
         val stores = Stores.open(env, dir, oldIn, mediaDir, copiesDir, key = key)
-        return Core(env, stores, platform(stores), collector, thumbnails, photos, this, starterLayout)
+        return Core(env, stores, platform(stores), collector, thumbnails, photos, this, starterLayouts)
     }
 }

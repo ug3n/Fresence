@@ -64,7 +64,7 @@ import app.fresence.ui.feedback.ReportConsent
 import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.feedback.reportCrashesOnly
 import app.fresence.ui.onboarding.LinkCarry
-import app.fresence.ui.onboarding.firstStarterLayout
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.SeenMedia
 import app.fresence.ui.report.SentReports
@@ -362,7 +362,7 @@ class FresenceApplication :
                 },
                 collector = collector, thumbnails = MediaMetadataFrameExtractor(), photos = BitmapPhotoEncoder(cacheDir, log),
                 copiesDir = outgoingDir(this),
-                starterLayout = { firstStarterLayout(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), it) },
+                starterLayouts = { firstCardLayouts(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), it) },
             )
         } catch (_: NewerDataException) {
             return NewerData

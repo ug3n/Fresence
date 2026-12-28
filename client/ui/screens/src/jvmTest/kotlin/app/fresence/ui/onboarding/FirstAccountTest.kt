@@ -5,7 +5,6 @@ import app.fresence.demo.OnboardingAgent
 import app.fresence.demo.SampleAgent
 import app.fresence.demo.demoInviteLink
 import app.fresence.media.LogError
-import app.fresence.model.AccountContent
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -34,6 +33,7 @@ import app.fresence.uikit.resources.unlinked_room_log
 import app.fresence.uikit.resources.unlinked_rooms
 import app.fresence.uikit.unlinkedText
 import fresence.content.v1.Layout
+import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,7 +72,6 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
     var offline = false
     var limited = false
     var integrityDown = false
-    var editFails = false
     var codeAskedDuringCreate = false
     var deletes = 0
     var roomCalls = 0
@@ -108,6 +107,11 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
 
     fun advance(by: Duration) = inner.advance(by)
 
+    suspend fun joinOtherAccount() {
+        inner.createAccount("Nika")
+        inner.editConfig { it.copy(generated_name = "") }
+    }
+
     var deletionCancelled = false
 
     override suspend fun deleteAccountOnceOnline(code: String?) {
@@ -115,17 +119,14 @@ private class FlakyAgent(private val inner: OnboardingAgent) : Agent by inner {
         if (deletionCancelled) throw ClientError.NotAllowed(REASON_DELETION_CANCELLED)
         inner.deleteAccountOnceOnline(code)
     }
-
-    override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
-        if (editFails) throw ClientError.Failed("conflict")
-        inner.editAccount(basedOn, edit)
-    }
 }
 
 class FirstAccountTest : MainClockTest() {
-    private var agent = FlakyAgent(OnboardingAgent(DemoClock()))
-    private val online = MutableStateFlow(true)
     private val set = starterSets(Packs, emptyList()).first()
+    private var agent = newcomer()
+    private val online = MutableStateFlow(true)
+
+    private fun newcomer(config: Config = Config()) = FlakyAgent(OnboardingAgent(DemoClock(), config) { tryOnLayouts(set, it) })
 
     private suspend fun TestScope.first() = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog)).also { first ->
         settle { first.ui.value.done || first.ui.value.problem != null || agent.model.value.config.linking }
@@ -214,32 +215,94 @@ class FirstAccountTest : MainClockTest() {
 
     @Test
     fun theSetTriedOnBeforeTheAccountExistsIsTheOneItGetsAlsoAfterARetry() = runTestOnMain {
-        agent.editFails = true
+        agent.offline = true
         val first = first()
         first.tryOn(2)
 
-        agent.editFails = false
+        agent.offline = false
         first.retry()
         settle { first.ui.value.done }
 
-        val me = checkNotNull(agent.model.value.me)
-        assertEquals(tryOnLayouts(set, me.device)[2], me.content.main_card?.layout)
+        assertCardHasSet(2)
     }
 
     @Test
-    fun aFailedCardEditIsRetriedWithoutASecondAccount() = runTestOnMain {
-        agent.editFails = true
+    fun theFirstSetPickedAfterAnotherOneIsTheOneTheAccountGets() = runTestOnMain {
+        agent.offline = true
         val first = first()
-        assertEquals(AccountProblem.NoRoom, first.ui.value.problem)
-        assertNotNull(agent.model.value.me)
+        first.tryOn(2)
+        first.tryOn(0)
 
-        agent.editFails = false
+        agent.offline = false
         first.retry()
         settle { first.ui.value.done }
-        assertTrue(first.ui.value.done)
-        assertEquals(1, agent.creates)
-        assertTrue(agent.model.value.me?.content?.main_card?.layout.let { it != null && (it.row + it.detail).isNotEmpty() })
+
+        assertCardHasSet(0)
     }
+
+    @Test
+    fun aSetPickedWhileTheRoomIsStillOwedGoesOnTheCard() = runTestOnMain {
+        agent.roomFails = true
+        val first = first()
+        assertCardHasSet(0)
+        first.tryOn(2)
+        val picked = layoutOf(2)
+        settle { agent.model.value.me?.content?.main_card?.layout == picked }
+
+        assertCardHasSet(2)
+    }
+
+    @Test
+    fun aSetTriedOnRightAfterJoiningAnotherAccountLeavesItsCardAlone() = runTestOnMain {
+        agent.createAnswer = CompletableDeferred()
+        val first = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog))
+        runCurrent()
+        agent.joinOtherAccount()
+        assertFalse(first.ui.value.done)
+
+        first.tryOn(2)
+        quiet()
+
+        assertCardHasSet(0)
+    }
+
+    @Test
+    fun theSetPickedOfflineIsStillThereAfterARestart() = runTestOnMain {
+        agent.offline = true
+        val killed = first()
+        killed.tryOn(2)
+        runCurrent()
+        killed.close()
+
+        agent.offline = false
+        val restarted = closing(FirstAccount(agent, set, "Quiet Otter", "Friends", online, LinkCarry(), noLog))
+        assertEquals(2, restarted.ui.value.set)
+        settle { restarted.ui.value.done }
+
+        assertCardHasSet(2)
+    }
+
+    @Test
+    fun aWrittenSetIsNotWrittenAgainOverTheCardOnTheNextLaunch() = runTestOnMain {
+        agent.offline = true
+        val made = first()
+        made.tryOn(2)
+        agent.offline = false
+        made.retry()
+        settle { made.ui.value.done }
+        assertCardHasSet(2)
+        made.close()
+        agent.editAccount(null) { content -> content.copy(main_card = content.main_card?.copy(layout = Layout())) }
+
+        first()
+        quiet()
+
+        assertEquals(Layout(), agent.model.value.me?.content?.main_card?.layout)
+    }
+
+    private suspend fun layoutOf(page: Int) = tryOnLayouts(set, checkNotNull(agent.model.value.me).device)[page]
+
+    private suspend fun assertCardHasSet(page: Int) = assertEquals(layoutOf(page), agent.model.value.me?.content?.main_card?.layout)
 
     @Test
     fun theRegistrationLimitWaitsItsTime() = runTestOnMain {
@@ -455,12 +518,12 @@ class FirstAccountTest : MainClockTest() {
     @Test
     fun aRetriedSetUpKeepsANameGivenToTheAccountSince() = runTestOnMain {
         val (first, answer) = whileTheAccountIsBeingMade()
-        agent.editFails = true
+        agent.roomFails = true
         first.rename("Nika")
         answer.complete(Unit)
         settle { first.ui.value.problem != null }
 
-        agent.editFails = false
+        agent.roomFails = false
         agent.editAccount(null) { it.named("Bo") }
         first.retry()
         settle { first.ui.value.done }
@@ -609,7 +672,7 @@ class FirstAccountTest : MainClockTest() {
         first()
         settle { agent.model.value.config.first_room_made }
         agent.deleteAccount()
-        agent = FlakyAgent(OnboardingAgent(DemoClock(), agent.model.value.config))
+        agent = newcomer(agent.model.value.config)
 
         agent.roomFails = true
         first().close()
@@ -713,7 +776,7 @@ class FirstAccountTest : MainClockTest() {
             },
         )
         for ((use, act) in uses) {
-            agent = FlakyAgent(OnboardingAgent(DemoClock()))
+            agent = newcomer()
             val starter = withStarterRoom()
             val joined = askToJoin()
             act(starter)

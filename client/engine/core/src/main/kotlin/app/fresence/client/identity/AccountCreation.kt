@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal class AccountCreation(
     private val identity: Identity,
     private val accountData: AccountData,
-    private val starterLayout: suspend (DeviceId) -> Layout?,
+    private val starterLayouts: suspend (DeviceId) -> List<Layout>,
     private val listDevice: suspend () -> Unit,
 ) {
     private val running = MutableStateFlow(false)
@@ -38,9 +38,11 @@ internal class AccountCreation(
         return true
     }
 
+    suspend fun pickSet(index: Int) = accountData.pickSet(index) { starterLayouts(identity.state.value.requireReady().device).getOrNull(index) }
+
     private suspend fun complete() {
         val setup = identity.unfinishedSetup ?: return
-        accountData.nameAccount(setup.name, starterLayout(identity.state.value.requireReady().device))
+        accountData.nameAccount(setup.name, starterLayouts(identity.state.value.requireReady().device))
         listDevice()
         identity.setupDone()
     }

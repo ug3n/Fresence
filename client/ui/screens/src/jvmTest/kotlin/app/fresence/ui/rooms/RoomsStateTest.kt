@@ -40,7 +40,7 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.SealedUi
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.onboarding.SampleTimeline
-import app.fresence.ui.onboarding.firstStarterLayout
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -1068,7 +1068,7 @@ class RoomsStateTest : MainClockTest() {
         val me = checkNotNull(agent.model.value.me)
         assertEquals(DeviceKind.DEVICE_KIND_DESKTOP, me.devices.first { it.id == me.device }.kind)
         val state = tryingOn(agent)
-        agent.wear(checkNotNull(firstStarterLayout(DeviceKind.DEVICE_KIND_DESKTOP.builtinSources(), me.device)))
+        agent.wear(firstCardLayouts(DeviceKind.DEVICE_KIND_DESKTOP.builtinSources(), me.device).first())
         runCurrent()
 
         assertEquals(0, state.ui.tryOn?.page)

@@ -45,7 +45,7 @@ import app.fresence.protocol.HelperApp
 import app.fresence.ui.app.AppState
 import app.fresence.ui.builtinSources
 import app.fresence.ui.onboarding.LinkCarry
-import app.fresence.ui.onboarding.firstStarterLayout
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.KeyringNotice
 import fresence.local.v1.Config
@@ -277,7 +277,7 @@ internal class DesktopCore(
                 )
             },
             copiesDir = requestPicturesDir.toFile(), collector = collector, thumbnails = FfmpegClipFrameExtractor, photos = SkiaPhotoEncoder,
-            starterLayout = { firstStarterLayout(device.kind.builtinSources(), it) },
+            starterLayouts = { firstCardLayouts(device.kind.builtinSources(), it) },
         )
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)
         val state = AppState(core, version, actions, linkCarry = linkCarry) { startOver(id) }

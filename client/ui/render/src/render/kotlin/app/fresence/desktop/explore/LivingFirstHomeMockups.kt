@@ -20,8 +20,8 @@ import app.fresence.model.AppModel
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.Shell
 import app.fresence.ui.builtinSources
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.firstHomeOwn
-import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -84,7 +84,7 @@ class LivingFirstHomeMockups {
     }
 
     private fun home(clock: DemoClock): AppModel {
-        val layout = checkNotNull(runBlocking { firstStarterLayout(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), Sample.phone) })
+        val layout = runBlocking { firstCardLayouts(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), Sample.phone).first() }
         val base = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false, launch_shown = false))
         val own = base.cards.getValue(Sample.friends).getValue(Sample.me)
         val alone = base.copy(

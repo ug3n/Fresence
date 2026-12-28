@@ -13,6 +13,7 @@ class StarterSet internal constructor(internal val pack: BuiltinPack, val source
     suspend fun layout(device: DeviceId): Layout = pack.layoutFor(sources).layout(device.bytes)
 }
 
-suspend fun firstStarterLayout(sources: List<String>, device: DeviceId): Layout? = starterSets(Packs, sources).firstOrNull()?.layout(device)
+suspend fun firstCardLayouts(sources: List<String>, device: DeviceId): List<Layout> =
+    starterSets(Packs, sources).firstOrNull()?.let { tryOnLayouts(it, device) }.orEmpty()
 
 internal fun starterSets(builtin: List<BuiltinPack>, sources: List<String>): List<StarterSet> = builtin.map { StarterSet(it, sources) }

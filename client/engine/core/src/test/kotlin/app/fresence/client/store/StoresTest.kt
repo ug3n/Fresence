@@ -377,13 +377,14 @@ class StoresTest {
         )
         for (leave in leaving) {
             val dir = tempDir()
-            Stores.open(testEnv(), dir) { key }.config.edit { it.copy(samples_gone = true, first_room_made = true, detect_dnd = true) }
+            Stores.open(testEnv(), dir) { key }.config.edit { it.copy(samples_gone = true, first_room_made = true, chosen_set = 2, detect_dnd = true) }
 
             leave(dir)
 
             val config = Stores.open(testEnv(), dir) { key }.config.state.value
             assertEquals(false, config.samples_gone)
             assertEquals(false, config.first_room_made)
+            assertEquals(0, config.chosen_set)
             assertEquals(true, config.detect_dnd)
         }
     }

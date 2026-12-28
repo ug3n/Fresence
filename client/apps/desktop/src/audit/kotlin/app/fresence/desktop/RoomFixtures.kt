@@ -43,8 +43,8 @@ import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostMenuContent
 import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.firstHomeOwn
-import app.fresence.ui.onboarding.firstStarterLayout
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleBytes
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -103,7 +103,7 @@ fun withoutRooms(model: AppModel): AppModel {
 }
 
 fun withFirstHome(model: AppModel): AppModel {
-    val layout = checkNotNull(runBlocking { firstStarterLayout(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), Sample.phone) })
+    val layout = runBlocking { firstCardLayouts(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), Sample.phone).first() }
     return firstHomeOwn(withoutRooms(model), layout, DemoClock().now())
 }
 

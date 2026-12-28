@@ -151,6 +151,7 @@ class SampleAgent(
     servesAgent: Boolean = true,
     agentConnected: Boolean = false,
     tileEngine: CustomTiles? = null,
+    private val starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
 ) : Agent {
     private val state = MutableStateFlow(initial.copy(config = initial.config.afterCat(clock.now())).withSceneTiles(clock.now()))
     private val keys = MutableStateFlow(sampleIntegrations(initial, clock.now()))
@@ -210,7 +211,7 @@ class SampleAgent(
         val device = DeviceId(sampleBytes(nextSeed()))
         val content = AccountContent(
             name_secret = sampleBytes(nextSeed()),
-            main_card = Card(name = state.value.config.chosen_name.ifEmpty { trimmed }, layout = Layout()),
+            main_card = Card(name = state.value.config.chosen_name.ifEmpty { trimmed }, layout = starterLayout(device, state.value.config.chosen_set)),
             devices = listOf(deviceEntry(device, THIS_DEVICE, DeviceKind.DEVICE_KIND_PHONE)),
         )
         change {
@@ -293,6 +294,15 @@ class SampleAgent(
     override fun cancelAccountDeletion() = false
 
     override suspend fun useServer(address: String): Unit = throw ClientError.Offline
+
+    private suspend fun starterLayout(device: DeviceId, index: Int): Layout = starterLayouts(device).let { it.getOrNull(index) ?: it.firstOrNull() ?: Layout() }
+
+    override suspend fun pickStarterSet(index: Int) {
+        editConfig { it.copy(chosen_set = index) }
+        val me = state.value.me ?: return
+        val picked = starterLayout(me.device, index)
+        editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = picked)) }
+    }
 
     override suspend fun rename(name: String) {
         if (state.value.me?.content?.main_card == null) {

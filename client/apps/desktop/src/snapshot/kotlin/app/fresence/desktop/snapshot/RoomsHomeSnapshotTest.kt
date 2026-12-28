@@ -52,6 +52,7 @@ import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
 import app.fresence.ui.feedback.LocalFeedback
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleBytes
 import app.fresence.ui.onboarding.sample.sampleModel
@@ -268,7 +269,7 @@ abstract class RoomsHomeSnapshotBase {
         dark = true,
         fontScale = fontScale,
         make = { scope ->
-            val demo = OnboardingAgent(DemoClock(), Config(generated_name = GENERATED_NAME))
+            val demo = OnboardingAgent(DemoClock(), Config(generated_name = GENERATED_NAME)) { firstCardLayouts(rule.platform.builtinSources, it) }
             val agent = if (failure == null) {
                 demo
             } else {

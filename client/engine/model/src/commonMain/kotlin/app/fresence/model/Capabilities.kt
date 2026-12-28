@@ -32,6 +32,9 @@ interface AccountEditing : ModelSource {
     // The only way to set the own name. A device with no account card yet keeps it, on disk, for the card to be made.
     suspend fun rename(name: String)
 
+    // Dresses the own card in a ready set, by its place in the list. Before the card exists the pick is kept as the name is.
+    suspend fun pickStarterSet(index: Int)
+
     // Moves a device with an untouched account, or none, to the server at address; AppModel.serverMoved then asks the
     // host to start over. Cancelling stops it only until AppModel.serverLeaving. Changes nothing when it throws: Offline
     // when no server answers there, Failed(server_address | server_insecure) for the address,

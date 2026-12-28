@@ -12,6 +12,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.SessionState
 import com.squareup.wire.GrpcCall
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.ClockTile
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.Widget
@@ -124,6 +125,10 @@ private fun withAFullStock(lastResorts: AtomicInteger): (AccountServiceClient) -
 
 private fun batteryOf(device: DeviceId) =
     Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), battery = BatteryTile(devices = listOf(device.bytes)))))
+
+private val clockLayout = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), clock = ClockTile())))
+
+private fun setsOf(device: DeviceId) = listOf(batteryOf(device), clockLayout)
 
 private fun creationScenario(block: suspend CoroutineScope.() -> Unit) = scenario {
     try {
@@ -240,6 +245,43 @@ class AccountCreationCrashScenarioTest {
         creating.cancelAndJoin()
 
         harness.assertSetUpAfterRestart(first)
+    }
+
+    @Test
+    fun aSetPickedBeforeAKillMidSetupDressesTheResumedAccount() = creationScenario {
+        val dying = DyingCall(answered = true)
+        val first = harness.device("dora", wrapRoomService = dyingInCreateGroup(dying), starterLayouts = ::setsOf)
+        first.core.pickStarterSet(1)
+        killedWhileCreating(first, dying)
+
+        val back = harness.device("dora again", home = first.home, starterLayouts = ::setsOf)
+
+        val card = checkNotNull(back.awaitModel("the card") { it.me?.content?.main_card != null }.me?.content?.main_card)
+        assertEquals(clockLayout, card.layout)
+    }
+
+    @Test
+    fun aSetPickedWhileTheAccountIsMadeDressesItsCard() = creationScenario {
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = harness.device("dora", wrapRoomService = holdingCreateGroup(held, release), starterLayouts = ::setsOf)
+        val creating = launch { first.createAccount("Dora") }
+        held.await()
+        first.core.pickStarterSet(1)
+        release.complete(Unit)
+        creating.join()
+
+        val card = checkNotNull(first.awaitModel("the card") { it.me?.content?.main_card != null }.me?.content?.main_card)
+        assertEquals(clockLayout, card.layout)
+    }
+
+    @Test
+    fun aSetPickedOnceTheCardExistsReplacesItsTiles() = creationScenario {
+        val first = harness.device("dora", starterLayouts = ::setsOf)
+        first.createAccount("Dora")
+        first.core.pickStarterSet(1)
+
+        first.awaitModel("the picked tiles") { it.me?.content?.main_card?.layout == clockLayout }
     }
 
     @Test

@@ -56,6 +56,7 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.PhotoSource
@@ -68,6 +69,7 @@ import app.fresence.uikit.captureWindowLayers
 import app.fresence.uikit.now
 import app.fresence.uikit.oklabDistance
 import fresence.content.v1.DeviceKind
+import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,6 +93,8 @@ private const val MAX_TAB_STOPS = 40
 private const val MOTION_SAMPLES = 6
 private const val CREATING = "Creating your account"
 private const val FILL_INSET_PX = 30
+
+private fun newcomer(clock: DemoClock = DemoClock(), config: Config = Config()) = OnboardingAgent(clock, config) { firstCardLayouts(emptyList(), it) }
 
 @OptIn(ExperimentalTestApi::class)
 class FirstRunJourneyTest : MainClockTest() {
@@ -180,7 +184,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun theOwnNameIsEditedInTheCard() = runBare {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember { AppState(agent, "test", actions) {} }
@@ -205,7 +209,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun theOpenNameFieldKeepsTheTypedNameWhenTheAccountArrives() = runBare {
-        val demo = OnboardingAgent(DemoClock())
+        val demo = newcomer()
         val made = CompletableDeferred<Unit>()
         val roomed = CompletableDeferred<Unit>()
         val agent = object : Agent by demo {
@@ -244,7 +248,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun theHeaderKeepsTheConfirmedNameWhileTheAccountIsMade() = runBare {
-        val demo = OnboardingAgent(DemoClock())
+        val demo = newcomer()
         val made = CompletableDeferred<Unit>()
         val arrived = CompletableDeferred<Unit>()
         val agent = object : Agent by demo {
@@ -276,7 +280,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun aTouchOutsideTheNameFieldSavesTheNameAndLeavesTheField() = runBare {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember { AppState(agent, "test", actions) {} }
@@ -329,7 +333,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun fiveTapsOnTheFirstSampleOpenTheDemo() = runBare {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         var demos = 0
         setContent {
             val actions = rememberCoroutineScope()
@@ -345,7 +349,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun theSixthTapOfTheDemoBurstPicksNothing() = runBare {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         var picks = 0
         setContent {
             val actions = rememberCoroutineScope()
@@ -372,11 +376,11 @@ class FirstRunJourneyTest : MainClockTest() {
     @Test
     fun aDesktopShowsACodeInsteadOfItsFreshAccount() = runBare {
         val clock = DemoClock()
-        var agent by mutableStateOf(OnboardingAgent(clock))
+        var agent by mutableStateOf(newcomer(clock))
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember(agent) {
-                AppState(agent, "test", actions) { agent = OnboardingAgent(clock, agent.model.value.config) }
+                AppState(agent, "test", actions) { agent = newcomer(clock, agent.model.value.config) }
             }
             TestShell(state, BarePlatform(), actions, computer = true)
         }
@@ -402,11 +406,11 @@ class FirstRunJourneyTest : MainClockTest() {
                 return base.createRoom(name)
             }
         }
-        var agent by mutableStateOf(held(OnboardingAgent(clock)))
+        var agent by mutableStateOf(held(newcomer(clock)))
         setContent {
             val actions = rememberCoroutineScope()
             val state = remember(agent) {
-                AppState(agent, "test", actions) { agent = held(OnboardingAgent(clock, agent.model.value.config)) }
+                AppState(agent, "test", actions) { agent = held(newcomer(clock, agent.model.value.config)) }
             }
             TestShell(state, BarePlatform(), actions, computer = true)
         }
@@ -422,7 +426,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     @Test
     fun everyKeyboardStopOfTheDesktopFirstHomeDrawsFocusAndAClickLeavesNone() = runSkikoOnMainClock(size = Size(1100f, 2000f)) {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         val desktop = object : BarePlatform() {
             override val hasHover = true
         }
@@ -490,7 +494,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
     private fun firstLaunch(invited: Boolean = false) = runBare {
         val clock = DemoClock()
-        val agent = OnboardingAgent(clock)
+        val agent = newcomer(clock)
         val links = if (invited) {
             flowOf(IncomingLink.Invite(demoInviteLink(Sample.SERVER, Sample.weekend.bytes, 1, "Maya's room", "Maya")))
         } else {
@@ -611,7 +615,7 @@ class FirstRunJourneyTest : MainClockTest() {
     fun theInviteDockIsInPlaceFromTheFirstFrameWhenTheAccountAlreadyExists() = inviteDockNeverMoves(account = true)
 
     private fun inviteDockNeverMoves(account: Boolean) = runBare {
-        val agent = OnboardingAgent(DemoClock())
+        val agent = newcomer()
         if (account) {
             kotlinx.coroutines.runBlocking {
                 agent.createAccount("Quiet Otter")
@@ -779,7 +783,7 @@ class FirstRunJourneyTest : MainClockTest() {
     @Test
     fun theCardOfAFriendWhoWaitedInARowOpensThereAndTheSamplesDoNotJump() = runBare {
         val clock = DemoClock()
-        val base = OnboardingAgent(clock)
+        val base = newcomer(clock)
         val sample = sampleModel(clock.now())
         val stage = MutableStateFlow(0)
         fun AppModel.withFriend(at: Int): AppModel {
@@ -871,7 +875,7 @@ class FirstRunJourneyTest : MainClockTest() {
     private fun accountArrival(pixels: Boolean = false, wide: Boolean = false, early: Boolean = false, eachFrame: ComposeUiTest.() -> Unit) =
         (if (pixels) ::runPixels else ::runBare) {
             val clock = DemoClock()
-            val base = OnboardingAgent(clock)
+            val base = newcomer(clock)
             val release = CompletableDeferred<Unit>()
             val agent = object : Agent by base {
                 override suspend fun createAccount(name: String) {
@@ -925,7 +929,7 @@ class FirstRunJourneyTest : MainClockTest() {
     private fun waitingAccount(body: ComposeUiTest.(Agent, CompletableDeferred<Unit>) -> Unit) = runBare {
         val clock = DemoClock()
         val release = CompletableDeferred<Unit>()
-        val base = OnboardingAgent(clock)
+        val base = newcomer(clock)
         val agent = object : Agent by base {
             override suspend fun createAccount(name: String) {
                 release.await()
