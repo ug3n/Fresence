@@ -99,6 +99,7 @@ private const val SWAP_FRAMES = 60
 private const val PANE_WIDTH = 1200
 private const val PANE_HEIGHT = 800
 private const val LOW_PANE_HEIGHT = 420
+private const val OVER_THE_LIMIT = "huge"
 private const val NOTE = "Back at six"
 private const val LINK = "https://example.com/cat.png"
 private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
@@ -135,7 +136,7 @@ private class PastingPicker : MediaPicker {
 
     override suspend fun pick(): TakenMedia? = null
 
-    override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray()
+    override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray().takeIf { path != OVER_THE_LIMIT }
 
     override fun paste(into: (TakenMedia) -> Unit) = holds?.also(into) != null
 
@@ -510,6 +511,47 @@ class EditorPanelTest : MainClockTest() {
 
             assertEquals(picker.claims, picker.releases)
         }
+    }
+
+    @Test
+    fun aPastedFileThatIsNoPictureSaysWhyInTheField() {
+        withAskField { ask, picker, field ->
+            picker.holds = TakenMedia.Video("trip.mp4")
+            pressCtrlV(field)
+
+            onNodeWithText("Only pictures can go with a request").assertExists()
+            assertEquals(emptyList(), ask.pictures(""))
+        }
+    }
+
+    @Test
+    fun aPastedPictureOverTwentyMegabytesSaysItIsTooLarge() {
+        withAskField { ask, picker, field ->
+            picker.holds = TakenMedia.Photo(OVER_THE_LIMIT)
+            pressCtrlV(field)
+
+            onNodeWithText("This picture is too large").assertExists()
+            assertEquals(emptyList(), ask.pictures(""))
+        }
+    }
+
+    @Test
+    fun aFourthPastedPictureSaysHowManyARequestTakes() {
+        withAskField { ask, picker, field ->
+            listOf("cat", "sea", "sky", "fog").forEach {
+                picker.holds = TakenMedia.Photo(it)
+                pressCtrlV(field)
+            }
+
+            onNodeWithText("A request takes 3 pictures at most").assertExists()
+            assertEquals(listOf("cat", "sea", "sky"), ask.pictures("").map { it.bytes.decodeToString() })
+        }
+    }
+
+    private fun ComposeUiTest.pressCtrlV(field: SemanticsNodeInteraction) {
+        mainClock.autoAdvance = false
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+        mainClock.advanceTimeBy(HOVER_MS)
     }
 
     private fun withAskField(open: () -> Boolean = { true }, check: ComposeUiTest.(AskState, PastingPicker, SemanticsNodeInteraction) -> Unit) {
