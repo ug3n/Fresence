@@ -71,7 +71,8 @@ func (s *MetricsServer) Addr() net.Addr {
 var rpcDurationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
 // MetricsInterceptor counts finished calls by procedure and code and times unary calls; a stream would
-// skew the durations with its lifetime. It runs outside RecoveryInterceptor, so a panic counts as internal.
+// skew the durations with its lifetime. The time a message takes to cross the client's network is left out.
+// It runs outside RecoveryInterceptor, so a panic counts as internal.
 func MetricsInterceptor(registry *prometheus.Registry) connect.ServerInterceptor {
 	calls := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "fresence_rpc_calls_total", Help: "Finished Connect calls by procedure and result code.",
@@ -82,16 +83,38 @@ func MetricsInterceptor(registry *prometheus.Registry) connect.ServerInterceptor
 	registry.MustRegister(calls, duration)
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			unary := spec.StreamType == connect.StreamTypeUnary
+			timed := &transferTimer{ServerStream: stream}
+			if unary {
+				stream = timed
+			}
 			start := time.Now()
 			err := next(ctx, spec, stream)
 			calls.WithLabelValues(spec.Procedure, codeName(err)).Inc()
-			if spec.StreamType == connect.StreamTypeUnary {
-				duration.WithLabelValues(spec.Procedure).Observe(time.Since(start).Seconds())
+			if unary {
+				duration.WithLabelValues(spec.Procedure).Observe((time.Since(start) - timed.spent).Seconds())
 			}
 			return err
 		}
 	}
 }
+
+type transferTimer struct {
+	connect.ServerStream
+	spent time.Duration
+}
+
+func (t *transferTimer) Receive(msg any) error {
+	defer t.add(time.Now())
+	return t.ServerStream.Receive(msg) //nolint:wrapcheck // the errors of the stream pass as they are
+}
+
+func (t *transferTimer) Send(msg any) error {
+	defer t.add(time.Now())
+	return t.ServerStream.Send(msg) //nolint:wrapcheck // the errors of the stream pass as they are
+}
+
+func (t *transferTimer) add(since time.Time) { t.spent += time.Since(since) }
 
 // poolStats exports the pgx pool counters, read from memory on every scrape. A wait total that grows
 // next to an acquired gauge at the max means the pool is the limit.
