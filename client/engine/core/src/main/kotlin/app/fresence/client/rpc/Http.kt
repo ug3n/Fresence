@@ -53,11 +53,16 @@ private fun answers(onAnswer: () -> Unit) = Interceptor { chain ->
     chain.proceed(chain.request()).also { if (it.code == HTTP_OK) onAnswer() }
 }
 
-// Wire reports a 5xx without grpc-status, a proxy's answer, as a plain IOException, no different from a lost connection.
-internal class ServerErrorStatus(status: Int) : IOException("server answered HTTP $status")
+internal sealed class BareAnswer(status: Int) : IOException("server answered HTTP $status")
 
-// A server older than this client answers a new method with UNIMPLEMENTED, and a new service with HTTP 404.
-internal class UnknownRoute : IOException("server answered HTTP 404")
+// Wire reports a 5xx without grpc-status, a proxy's answer, as a plain IOException, no different from a lost connection.
+internal class ServerErrorStatus(status: Int) : BareAnswer(status)
+
+private const val HTTP_VERSION_NOT_SUPPORTED = 505
+
+// A server older than this client answers a new method with UNIMPLEMENTED, and a new service with HTTP 404. Behind a proxy
+// that speaks HTTP/1.1 to it connect-go answers a new method with a bare 505: it takes an unknown call for a two-way stream.
+internal class UnknownRoute(status: Int) : BareAnswer(status)
 
 // Runs a call such a server may lack; false when it does.
 internal inline fun unlessMissing(call: () -> Unit): Boolean = try {
@@ -74,8 +79,8 @@ private val serverErrors = Interceptor { chain ->
     val response = chain.proceed(chain.request())
     if (response.header("grpc-status") == null) {
         val failure = when {
+            response.code == HTTP_NOT_FOUND || response.code == HTTP_VERSION_NOT_SUPPORTED -> UnknownRoute(response.code)
             response.code >= HTTP_SERVER_ERROR -> ServerErrorStatus(response.code)
-            response.code == HTTP_NOT_FOUND -> UnknownRoute()
             else -> null
         }
         if (failure != null) {

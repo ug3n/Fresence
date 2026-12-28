@@ -57,6 +57,7 @@ private const val GRPC_INTERNAL = 13
 private const val GRPC_UNAVAILABLE = 14
 private const val PIPE_READ = 64
 private const val HTTP_BAD_GATEWAY = 502
+private const val HTTP_VERSION_NOT_SUPPORTED = 505
 
 private val sharedKey = aesKey()
 
@@ -142,13 +143,28 @@ class TraceTest {
     }
 
     @Test
-    fun aServerErrorOfAProxyIsNotTakenForALostConnection() = runTest {
+    fun anAnswerWithoutAGrpcStatusIsNotTakenForALostConnection() = runTest {
         FakeHost().use { host ->
-            host.statuses[CHALLENGE] = HTTP_BAD_GATEWAY
-            assertFalse(lostConnection(host.url))
+            for (status in listOf(HTTP_BAD_GATEWAY, HTTP_NOT_FOUND, HTTP_VERSION_NOT_SUPPORTED)) {
+                host.statuses[CHALLENGE] = status
+                assertFalse(lostConnection(host.url), "$status")
+            }
         }
         val refused = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
         assertTrue(lostConnection("http://127.0.0.1:$refused"))
+    }
+
+    @Test
+    fun aCallTheServerBehindAProxyLacksCountsAsMissing() = runTest {
+        FakeHost().use { host ->
+            val sessions = GrpcSessionServiceClient(buildGrpc(OkHttpClient(), host.url))
+            for (status in listOf(HTTP_NOT_FOUND, HTTP_VERSION_NOT_SUPPORTED)) {
+                host.statuses[CHALLENGE] = status
+                assertFalse(unlessMissing { sessions.Challenge().execute(ChallengeRequest()) }, "$status")
+            }
+            host.statuses[CHALLENGE] = HTTP_BAD_GATEWAY
+            assertFails { unlessMissing { sessions.Challenge().execute(ChallengeRequest()) } }
+        }
     }
 
     private suspend fun lostConnection(origin: String): Boolean {

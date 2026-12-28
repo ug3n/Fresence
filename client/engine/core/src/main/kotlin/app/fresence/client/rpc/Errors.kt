@@ -85,7 +85,7 @@ internal suspend fun <T> tellingLost(failed: (failure: Exception, lost: Boolean)
 @PublishedApi
 internal suspend fun noteServerAnswer(failure: Throwable) {
     if (failure is ClientError) return
-    val answered = generateSequence(failure) { it.cause }.any { it is GrpcException || it is ServerErrorStatus }
+    val answered = generateSequence(failure) { it.cause }.any { it is GrpcException || it is BareAnswer }
     currentCoroutineContext()[ServerAnswers]?.note(answered)
 }
 
