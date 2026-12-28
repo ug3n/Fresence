@@ -143,6 +143,21 @@ class EditorStateTest : MainClockTest() {
         assertEquals(full, editor.ui.layout)
     }
 
+    @Test
+    fun aLeftEditorComesBackWithNoOldPill() = runTestOnMain {
+        val editor = twoTiles()
+
+        editor.editing().remove(GridKind.DETAIL, 1)
+        val removed = editor.ui.layout
+        assertNotNull(editor.pill)
+        editor.leave()
+        runCurrent()
+
+        assertNull(editor.pill)
+        editor.undo()
+        assertEquals(removed, editor.ui.layout)
+    }
+
     private fun coffeeLook(version: Int) = TileLook("coffee", version, TileSize(2, 2), state = null, setup = TileSetup())
 
     private fun coffeeOnCard() = agent.customTiles.view.value.tiles.first { it.id == "coffee" }.onCard

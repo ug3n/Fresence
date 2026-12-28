@@ -342,7 +342,10 @@ class EditorState(
         leave()
     }
 
-    fun leave() = saves.leave(ui.scope, inEditor = false)
+    fun leave() {
+        entry = null
+        saves.leave(ui.scope, inEditor = false)
+    }
 
     fun select(scope: EditorScope) {
         if (scope != ui.scope) saves.leave(ui.scope, inEditor = true)
