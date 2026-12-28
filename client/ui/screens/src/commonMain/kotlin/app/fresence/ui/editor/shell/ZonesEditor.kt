@@ -192,8 +192,8 @@ private fun ZonesPanel(
     }
 }
 
-internal fun LazyListScope.versionsOr(versions: ShownVersions?, shown: LazyListScope.() -> Unit) {
-    if (versions != null) item { TileVersions(versions.own, versions.tile) } else shown()
+internal fun LazyListScope.versionsOr(versions: ShownVersions?, onFirstRow: (Int) -> Unit = {}, shown: LazyListScope.() -> Unit) {
+    if (versions != null) item { TileVersions(versions.own, versions.tile, onFirstRow = onFirstRow) } else shown()
 }
 
 @Composable
@@ -225,13 +225,14 @@ internal fun sheetPage(work: EditorWork, content: SheetContent, items: EditorPan
     val head = paneHead(view, items, versions, selection)
     val close = head.close ?: { selection.select(null) }
     val pinned: (@Composable () -> Unit)? = head.title.takeIf { versions != null }?.let { title -> { PageHead(title, close) } }
+    val firstRow = remember(versions?.tile) { mutableStateOf<Int?>(null) }
     val rows: LazyListScope.() -> Unit = {
-        versionsOr(versions) {
+        versionsOr(versions, { firstRow.value = it }) {
             with(items) { sheet(room) }
             if (widget?.ownTile != null && work.env.tiles is EditorTiles.InField) item { TileRemoval(work) }
         }
     }
-    return SheetPage(head.title ?: items.title, close, rows, pinned)
+    return SheetPage(head.title ?: items.title, close, rows, pinned, versions?.let { { firstRow.value } })
 }
 
 @Composable

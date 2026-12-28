@@ -52,6 +52,8 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     val anchored = AnchoredDraggableState(SheetStop.Open)
     private var anchors: SheetAnchors? = null
     private var carried by mutableStateOf<Float?>(null)
+    private var raised by mutableStateOf<Float?>(null)
+    private var raisedFrom: SheetStop? = null
     private var listPulled = false
     var listDragged = false
     private var fromCollapsed = false
@@ -70,7 +72,7 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
 
     val moving: Boolean get() = away
 
-    fun anchors(base: SheetAnchors): SheetAnchors = base.carrying(carried)
+    fun anchors(base: SheetAnchors): SheetAnchors = base.carrying(carried, raised)
 
     fun height(base: SheetAnchors): Float = if (moving) -anchored.offset else anchors(base).height(anchored.currentValue)
 
@@ -85,6 +87,7 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     fun pull(dy: Float): Float {
         if (anchored.isAnimationRunning) scope.launch(start = CoroutineStart.UNDISPATCHED) { anchored.anchoredDrag(MutatePriority.UserInput) { } }
         val takenWithRounding = anchored.dispatchRawDelta(dy)
+        if (takenWithRounding != 0f) raisedFrom = null
         return takenWithRounding.coerceIn(minOf(dy, 0f), maxOf(dy, 0f))
     }
 
@@ -165,7 +168,31 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
         return false
     }
 
-    fun toggle(collapsed: Boolean) = go(if (collapsed) SheetStop.Open else SheetStop.Collapsed)
+    fun toggle(collapsed: Boolean) {
+        raisedFrom = null
+        go(if (collapsed) SheetStop.Open else SheetStop.Collapsed)
+    }
+
+    fun raise(height: Float) {
+        val base = anchors ?: return
+        val higher = base.carrying(carried, height)
+        if (higher.height(SheetStop.Raised) <= this.height(base) + 1f) return
+        raisedFrom = stop
+        raised = height
+        anchors = higher
+        anchored.updateAnchors(higher.draggable(), anchored.targetValue)
+        go(SheetStop.Raised)
+    }
+
+    fun lower() {
+        val back = raisedFrom
+        raisedFrom = null
+        if (back != null) {
+            go(back) { raised = null }
+        } else if (stop != SheetStop.Raised) {
+            raised = null
+        }
+    }
 
     fun catchFlight() {
         if (anchored.isAnimationRunning) scope.launch(start = CoroutineStart.UNDISPATCHED) { anchored.anchoredDrag(MutatePriority.UserInput) { } }
@@ -174,7 +201,8 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     fun keepLowered(height: Float) {
         val base = anchors ?: return
         carried = height
-        val anchors = base.carrying(height)
+        raisedFrom = null
+        val anchors = base.carrying(height, raised)
         this.anchors = anchors
         anchored.updateAnchors(anchors.draggable(), SheetStop.Carry)
     }
@@ -182,11 +210,16 @@ internal class EditorSheetState(val carry: SheetCarry, private val scope: Corout
     suspend fun reset() {
         listDragged = false
         anchored.snapTo(SheetStop.Open)
+        raised = null
+        raisedFrom = null
         carried = null
     }
 
-    private fun go(stop: SheetStop) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { anchored.animateTo(stop, Motion.panel(SHEET_REST_PX)) }
+    private fun go(stop: SheetStop, arrived: () -> Unit = {}) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            anchored.animateTo(stop, Motion.panel(SHEET_REST_PX))
+            arrived()
+        }
     }
 }
 

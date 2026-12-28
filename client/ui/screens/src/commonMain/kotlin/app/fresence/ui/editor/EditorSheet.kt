@@ -100,6 +100,7 @@ import app.fresence.uikit.theme.dockedSheetSurface
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -146,7 +147,13 @@ internal class GridShift(var offset: Float = 0f, var peek: Float = 0f)
 
 internal data class SheetContent(val gallery: Boolean, val kind: GridKind, val index: Int?, val widget: Widget?)
 
-internal class SheetPage(val title: String?, val close: () -> Unit, val items: LazyListScope.() -> Unit, val pinned: (@Composable () -> Unit)? = null)
+internal class SheetPage(
+    val title: String?,
+    val close: () -> Unit,
+    val items: LazyListScope.() -> Unit,
+    val pinned: (@Composable () -> Unit)? = null,
+    val wholeRow: (() -> Int?)? = null,
+)
 
 private val NoItems: LazyListScope.() -> Unit = {}
 
@@ -179,7 +186,7 @@ internal fun EditorSheet(
     val listTouch = remember(state, list, density, still) { SheetListTouch(state, list, density, scope, still, { latestDismiss() }, down) }
     val headerHeight = { strip?.drawnHeader() ?: SheetHeader }
     val header by rememberUpdatedState(with(density) { (strip?.header ?: SheetHeader).roundToPx() })
-    ReportFit(list, above = { header + pinnedHeight }, onFit)
+    FitToList(state, list, page.wholeRow, shown, above = { header + pinnedHeight }, onFit)
     Box(
         modifier.fillMaxWidth().fixedHeight(height).then(sheetPane(page.title, shown))
             .fingers(fingers, TouchSite.Sheet) {
@@ -220,9 +227,11 @@ private fun rememberSheetList(paged: Boolean): LazyListState {
 }
 
 @Composable
-private fun ReportFit(list: LazyListState, above: () -> Int, onFit: (Float) -> Unit) {
+private fun FitToList(state: EditorSheetState, list: LazyListState, row: (() -> Int?)?, shown: Boolean, above: () -> Int, onFit: (Float) -> Unit) {
     val fit by rememberUpdatedState(onFit)
     val extra by rememberUpdatedState(above)
+    val latest by rememberUpdatedState(row)
+    val paged = row != null
     LaunchedEffect(list) {
         snapshotFlow {
             val info = list.layoutInfo
@@ -230,6 +239,12 @@ private fun ReportFit(list: LazyListState, above: () -> Int, onFit: (Float) -> U
             items.lastOrNull()?.takeIf { items.first().index == 0 && list.firstVisibleItemScrollOffset == 0 && items.size == info.totalItemsCount }
                 ?.let { it.offset + it.size + info.afterContentPadding + extra() }
         }.collect { it?.let { end -> fit(end.toFloat()) } }
+    }
+    LaunchedEffect(state, list, paged, shown) {
+        if (!shown) return@LaunchedEffect
+        if (!paged) return@LaunchedEffect state.lower()
+        val bottom = snapshotFlow { latest?.invoke() }.filterNotNull().first()
+        state.raise((extra() + bottom + list.layoutInfo.afterContentPadding).toFloat())
     }
 }
 

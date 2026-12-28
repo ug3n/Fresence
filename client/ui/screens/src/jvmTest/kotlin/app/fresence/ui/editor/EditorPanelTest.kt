@@ -67,6 +67,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.IntSize
@@ -581,6 +582,7 @@ class EditorPanelTest : MainClockTest() {
             fun scrolled() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
             fun top(node: SemanticsMatcher) = onNode(node).fetchSemanticsNode().positionInRoot.y
             fun listTop() = list.fetchSemanticsNode().boundsInRoot.top
+            fun sheetTop() = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
             fun swipe() {
                 list.performTouchInput { swipeUp() }
                 settle()
@@ -595,9 +597,10 @@ class EditorPanelTest : MainClockTest() {
             val row = top(title) - listTop()
             assertTrue(panel > 0f, "the panel of the tile does not scroll")
 
+            val low = sheetTop()
             onNode(title).performClick()
             settle()
-            swipe()
+            assertTrue(sheetTop() < low, "the versions did not raise the sheet")
             val head = top(title)
             val way = top(back)
             val first = top(version)
@@ -612,6 +615,50 @@ class EditorPanelTest : MainClockTest() {
             onNode(version).assertDoesNotExist()
             assertEquals(panel, scrolled())
             assertEquals(row, top(title) - listTop())
+            assertEquals(low, sheetTop(), "the way back kept the raised height")
+        }
+    }
+
+    @Test
+    fun openingVersionsRaisesTheSheetToTheirFirstRowAndBackKeepsAHeightTheUserChose() {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        inNarrowWindow(agent) {
+            fun handle() = onNodeWithTag(SHEET_HANDLE_TAG, useUnmergedTree = true)
+            fun sheetTop() = handle().fetchSemanticsNode().positionInRoot.y
+            fun press(node: SemanticsMatcher) {
+                onNode(node).performClick()
+                settle()
+            }
+            val title = hasText("Versions")
+            val back = hasContentDescription("Close")
+            fun openVersions() {
+                onNode(hasScrollToIndexAction()).performScrollToNode(title)
+                settle()
+                press(title)
+            }
+            tapTile("cup")
+            val low = sheetTop()
+            openVersions()
+            val cell = onNode(hasTestTag(tileVersionTag(1))).fetchSemanticsNode()
+            assertEquals(cell.size.height.toFloat(), cell.boundsInRoot.height, "the first row of versions is cut")
+            assertTrue(sheetTop() < low, "the versions did not raise the sheet")
+            press(back)
+            assertEquals(low, sheetTop(), "the way back kept the raised height")
+
+            openVersions()
+            val raised = sheetTop()
+            fun drag(by: Float) {
+                handle().performTouchInput {
+                    if (by > 0) swipeDown(startY = center.y, endY = center.y + by) else swipeUp(startY = center.y, endY = center.y + by)
+                }
+                settle()
+            }
+            drag((low - raised) / 2)
+            assertEquals(low, sheetTop(), "the sheet did not follow the finger down")
+            drag((raised - low) / 2)
+            assertEquals(raised, sheetTop(), "the sheet did not follow the finger back up")
+            press(back)
+            assertEquals(raised, sheetTop(), "the way back moved a sheet the user had placed")
         }
     }
 

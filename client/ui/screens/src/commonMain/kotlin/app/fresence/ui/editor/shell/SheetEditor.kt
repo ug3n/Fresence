@@ -228,7 +228,7 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
                             fingers = place.fingers,
                             pushedOut = work.frame.undo.pill,
                             onUndoPush = work.frame.undo.take,
-                            onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall) fit = it },
+                            onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall && sheetState.stop != SheetStop.Raised) fit = it },
                             strip = strip,
                             shown = sheetVisible,
                         )

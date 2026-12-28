@@ -35,7 +35,7 @@ internal fun scrollToShow(top: Float, bottom: Float, area: Float, gap: Float): F
     else -> 0f
 }
 
-internal enum class SheetStop { Collapsed, Open, Tall, Carry }
+internal enum class SheetStop { Collapsed, Open, Tall, Carry, Raised }
 
 private const val TALL_FRACTION = 0.7f
 
@@ -46,21 +46,26 @@ internal class SheetAnchors(
     collapsed: Float,
     private val carry: Float? = null,
     private val fit: Float? = null,
+    private val raised: Float? = null,
 ) {
     private val fullest = area * TALL_FRACTION
     val collapsed = maxOf(collapsed, area - gridsHeight).coerceAtMost(fullest)
     val open = (area - gridsHeight).coerceAtLeast(peekMin).coerceIn(this.collapsed, fullest)
     val tall = fit?.coerceIn(open, fullest) ?: fullest
-    private val stops = SheetStop.entries.filter { (it != SheetStop.Carry || carry != null) && (it != SheetStop.Tall || tall > open + 1f) }
+    private val stops = SheetStop.entries.filter {
+        (it != SheetStop.Carry || carry != null) && (it != SheetStop.Raised || raised != null) &&
+            (it != SheetStop.Tall || tall > open + 1f)
+    }
 
     fun height(stop: SheetStop): Float = when (stop) {
         SheetStop.Collapsed -> collapsed
         SheetStop.Open -> open
         SheetStop.Tall -> tall
         SheetStop.Carry -> carry?.coerceIn(collapsed, tall) ?: open
+        SheetStop.Raised -> raised?.coerceIn(collapsed, fullest) ?: open
     }
 
-    fun carrying(height: Float?): SheetAnchors = SheetAnchors(area, gridsHeight, peekMin, collapsed, height, fit)
+    fun carrying(height: Float?, raised: Float? = null): SheetAnchors = SheetAnchors(area, gridsHeight, peekMin, collapsed, height, fit, raised)
 
     fun sameStops(other: SheetAnchors): Boolean = stops == other.stops && stops.all { height(it) == other.height(it) }
 

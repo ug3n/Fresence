@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -33,6 +35,7 @@ import app.fresence.ui.resources.factory_version
 import app.fresence.uikit.pressable
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 internal fun tileVersionTag(number: Int) = "tile-version-$number"
 
@@ -44,15 +47,16 @@ private val CellCorner = 22.dp
 private val RingedCorner = 16.dp
 
 @Composable
-internal fun TileVersions(own: EditorTiles, id: String, modifier: Modifier = Modifier) {
+internal fun TileVersions(own: EditorTiles, id: String, modifier: Modifier = Modifier, onFirstRow: (Int) -> Unit = {}) {
     val card = own.card
     val view by card.tiles.view.collectAsStateWithLifecycle()
     val tile = view.tiles.firstOrNull { it.id == id } ?: return
     val setup = card.aheadOf(id)?.look?.setup ?: tile.setup ?: TileSetup()
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(Gap)) {
         TileTroubleLine(own, tile)
-        tile.versions.asReversed().chunked(ACROSS).forEach { line ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap)) {
+        tile.versions.asReversed().chunked(ACROSS).forEachIndexed { at, line ->
+            val first = if (at == 0) Modifier.onPlaced { onFirstRow(it.positionInParent().y.roundToInt() + it.size.height) } else Modifier
+            Row(first.fillMaxWidth(), Arrangement.spacedBy(Gap)) {
                 line.forEach { version ->
                     key(version.number) {
                         VersionCell(
