@@ -15,6 +15,9 @@ import app.fresence.model.avatarIn
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -138,6 +141,55 @@ class EditorStateTest : MainClockTest() {
         assertTrue(editor.ui.tilesLeftOut)
         assertNull(editor.pill)
         assertEquals(full, editor.ui.layout)
+    }
+
+    private fun coffeeLook(version: Int) = TileLook("coffee", version, TileSize(2, 2), state = null, setup = TileSetup())
+
+    private fun coffeeOnCard() = agent.customTiles.view.value.tiles.first { it.id == "coffee" }.onCard
+
+    private suspend fun TestScope.newestCoffeePut(): EditorState {
+        agent.customTiles.placeTile(coffeeLook(version = 1), approvedLine = null)
+        val editor = state(null)
+        val put = assertNotNull(editor.cardTiles.putNewest("coffee"))
+        editor.submit(EditorEdit.Version(put))
+        runCurrent()
+        assertEquals(2, coffeeOnCard())
+        assertNotNull(editor.pill)
+        return editor
+    }
+
+    @Test
+    fun undoOfANewVersionPutsTheOneBeforeBack() = runTestOnMain {
+        val editor = newestCoffeePut()
+
+        editor.undo()
+        runCurrent()
+
+        assertEquals(1, coffeeOnCard())
+    }
+
+    @Test
+    fun undoOfAVersionKeepsANewerOnePutSince() = runTestOnMain {
+        val editor = newestCoffeePut()
+
+        agent.customTiles.pasteTile("coffee", "tile({})")
+        agent.customTiles.placeTile(coffeeLook(version = 3), approvedLine = null)
+        runCurrent()
+        assertNull(editor.pill)
+        editor.undo()
+        runCurrent()
+
+        assertEquals(3, coffeeOnCard())
+    }
+
+    @Test
+    fun noUndoOfAVersionIsOfferedOnceItsTileLeftTheAccount() = runTestOnMain {
+        val editor = newestCoffeePut()
+
+        agent.customTiles.removeCustomTile("coffee")
+        runCurrent()
+
+        assertNull(editor.pill)
     }
 
     private suspend fun onlyRoom(kept: RoomId) = agent.model.value.rooms.filter { it.id != kept && !it.joining }.forEach { agent.leave(it.id) }

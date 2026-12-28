@@ -208,8 +208,8 @@ private fun PlaceVersions(ready: List<Remade.Version>, field: AskState, card: Ca
         key(one.tile) {
             LaunchedEffect(one) {
                 runner.runOnce("tile-place-${one.tile}", {
-                    val undo = card.putNewest(one.tile)
-                    if (undo != null) editing.onEdit(EditorEdit.Version(undo))
+                    val put = card.putNewest(one.tile)
+                    if (put != null) editing.onEdit(EditorEdit.Version(put))
                     field.placed(one)
                 })
             }

@@ -38,6 +38,8 @@ import app.fresence.ui.editor.sets.showsSameTiles
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
+import app.fresence.ui.factory.VersionPut
+import app.fresence.ui.factory.stillOn
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.Accessories
@@ -115,7 +117,7 @@ internal sealed interface UndoEntry {
         }
     }
 
-    class Version(override val scope: EditorScope, val revert: () -> Unit) : UndoEntry {
+    class Version(override val scope: EditorScope, val put: VersionPut) : UndoEntry {
         val pill = PushedOut(0, PlacedChange.REMADE)
     }
 
@@ -184,7 +186,7 @@ sealed interface EditorEdit {
         internal val offer: TileOffer? = null,
     ) : EditorEdit
 
-    class Version internal constructor(internal val revert: () -> Unit) : EditorEdit
+    class Version internal constructor(internal val put: VersionPut) : EditorEdit
 
     data class TileChange(val kind: GridKind, val id: String, val tile: Widget) : EditorEdit
 
@@ -279,7 +281,7 @@ class EditorState(
     internal val pill: PushedOut? by derivedStateOf {
         when (val held = entry?.takeIf { it.scope == ui.scope }) {
             is UndoEntry.Tiles -> held.offer.pill.takeIf { held.matters(ui.layout) }
-            is UndoEntry.Version -> held.pill
+            is UndoEntry.Version -> held.pill.takeIf { ownTiles.stillOn(held.put) }
             is UndoEntry.SetUsed, is UndoEntry.Unfit, null -> null
         }
     }
@@ -374,7 +376,7 @@ class EditorState(
         when (change) {
             is EditorEdit.Tiles -> edit(change.before, change.after, change.offer)
             is EditorEdit.Place -> place(change)
-            is EditorEdit.Version -> entry = UndoEntry.Version(ui.scope, change.revert)
+            is EditorEdit.Version -> entry = UndoEntry.Version(ui.scope, change.put)
             is EditorEdit.TileChange -> {
                 val shown = ui.layout.fitted()
                 val tiles = shown.widgets(change.kind)
@@ -458,7 +460,7 @@ class EditorState(
             is UndoEntry.Tiles -> takeBack(held)
             is UndoEntry.Version -> {
                 entry = null
-                held.revert()
+                cardTiles.putBack(held.put)
             }
             is UndoEntry.SetUsed -> {
                 val current = ui.layout

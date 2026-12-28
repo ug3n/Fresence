@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import app.fresence.card.geometry.GridKind
 import app.fresence.media.LogError
 import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileSize
@@ -40,6 +41,10 @@ class LineReview(val tile: String, val line: String)
 
 /** A look the user chose that the card may not draw yet; `written` once the account holds it, `drawn` what it looked like where it was chosen. */
 data class LookAhead(val look: TileLook, val written: Boolean, val drawn: Map<TileSize, Scene> = emptyMap())
+
+class VersionPut(val tile: String, val from: Int, val to: Int)
+
+fun List<CustomTile>.stillOn(put: VersionPut): Boolean = any { it.id == put.tile && it.onCard == put.to }
 
 /** What the card editor does with the user's own tiles. */
 @OptIn(FlowPreview::class)
@@ -104,12 +109,17 @@ class CardTiles(
         scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null) } }
     }
 
-    /** Draws the tile by its newest version as it is set up now and returns the way back; throws when the account did not take it. */
-    suspend fun putNewest(id: String): (() -> Unit)? {
+    /** Draws the tile by its newest version as it is set up now; throws when the account did not take it. */
+    suspend fun putNewest(id: String): VersionPut? {
         val tile = tiles.view.value.tiles.firstOrNull { it.id == id } ?: return null
         val before = tile.onCard
-        write(MadeTile(tile.name, asSetUp(id, tile.versions.last().number) ?: return null, emptyMap()))
-        return before?.let { { asSetUp(id, it)?.let(::putVersion) } }
+        val newest = tile.versions.last().number
+        write(MadeTile(tile.name, asSetUp(id, newest) ?: return null, emptyMap()))
+        return before?.takeIf { it != newest }?.let { VersionPut(id, it, newest) }
+    }
+
+    fun putBack(put: VersionPut) {
+        if (tiles.view.value.tiles.stillOn(put)) asSetUp(put.tile, put.from)?.let(::putVersion)
     }
 
     private fun asSetUp(id: String, version: Int): TileLook? {
