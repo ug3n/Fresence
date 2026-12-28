@@ -196,6 +196,9 @@ interface TileAgentHost {
 
     suspend fun disconnect()
 
+    /** Ends the key the user's own agent was given; a run of the app goes on. */
+    suspend fun revoke() = disconnect()
+
     /** Looks on the disk each time and runs nothing. */
     suspend fun agents(): List<TileAgentProgram>
 

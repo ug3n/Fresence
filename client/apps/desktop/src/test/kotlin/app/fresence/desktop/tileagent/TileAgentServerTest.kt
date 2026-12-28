@@ -451,6 +451,24 @@ internal class TileAgentServerTest : ServedAgent() {
     }
 
     @Test
+    fun revokeEndsAWaitAndRefusesTheOldKeyOnTheSamePort() {
+        connect()
+        val (port, token) = serving.port to serving.token
+        open(request("initialize", """{"clientInfo":{"name":"cursor"}}""")).answer()
+        val waiting = call("tile_wishes", """{"wait":true}""")
+        awaitListening(true)
+
+        runBlocking { server.revoke() }
+
+        assertFalse("result" in waiting.answer().body)
+        assertEquals(port to null, serving.port to serving.client)
+        assertEquals(serving.token to "", config.value.tile_agent_token to config.value.tile_agent_client)
+        assertNull(account.value!!.tile_agent)
+        assertEquals(401, open(request("ping"), token = token).answer().status)
+        assertEquals(200, open(request("ping")).answer().status)
+    }
+
+    @Test
     fun theLineOfAnEarlierRunKeepsWorkingAndATakenPortIsAState() {
         connect()
         val (port, token) = serving.port to serving.token

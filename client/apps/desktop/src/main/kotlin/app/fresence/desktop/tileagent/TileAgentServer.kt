@@ -113,7 +113,7 @@ internal class TileAgentServer(
     private class Running(
         val http: HttpServer,
         val port: Int,
-        val token: String,
+        @Volatile var token: String,
         val threads: ExecutorService,
         val requests: CoroutineScope,
         val work: CoroutineScope,
@@ -187,6 +187,18 @@ internal class TileAgentServer(
         end()?.let { server ->
             withTimeoutOrNull(1.seconds) { server.requests.coroutineContext.job.children.toList().joinAll() }
             shut(server)
+        }
+        bench.unlink()
+    }
+
+    override suspend fun revoke() = mutex.withLock {
+        val token = newSecret(TOKEN_BYTES)
+        editConfig { if (it.tile_agent_token.isEmpty()) it else it.copy(tile_agent_token = token, tile_agent_client = "") }
+        running?.let { server ->
+            server.token = token
+            val ofRun = runs.pass?.taken?.session
+            server.cancellable.forEach { (call, job) -> if (ofRun == null || call.first != ofRun) job.cancel() }
+            mutableState.update { if (it is TileAgentState.Serving) it.copy(token = token, client = null) else it }
         }
         bench.unlink()
     }
@@ -416,9 +428,10 @@ internal class TileAgentServer(
         exchange.responseHeaders["Cache-Control"] = "no-cache"
         exchange.sendResponseHeaders(OK, 0)
         server.streams.merge(session, 1, Int::plus)
+        val opened = server.token
         try {
             val out = exchange.responseBody
-            while (true) {
+            while (server.token == opened) {
                 repeat(2) {
                     out.write(":\n\n".encodeToByteArray())
                     out.flush()

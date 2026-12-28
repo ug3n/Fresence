@@ -244,6 +244,19 @@ class TileRunsTest {
     }
 
     @Test
+    fun revokingTheOutsideKeyLeavesTheRunDrawing() {
+        helperThatWaits()
+        wishAndStart()
+        val outside = serving.token
+
+        runBlocking { server.revoke() }
+
+        assertIs<TileRun.Drawing>(server.run.value)
+        assertEquals(401, ask("ping", token = outside).statusCode())
+        assertEquals(200, ask("ping", token = secret).statusCode())
+    }
+
+    @Test
     fun aProgramThatEndsWithoutATileFailedWhateverItsExitCode() {
         helper("echo out of credit; echo key ${'$'}$SECRET_ENV; exit 0")
         wishAndStart()
