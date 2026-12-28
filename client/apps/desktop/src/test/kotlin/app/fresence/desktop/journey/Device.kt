@@ -347,6 +347,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         links.trySend(checkNotNull(incomingLinkOf("$origin/link#$code")) { "$code makes no link of the app" })
     }
 
+    val copied get() = clipboard.text
+
     fun putsOnTheClipboard(text: String) {
         clipboard.text = text
     }

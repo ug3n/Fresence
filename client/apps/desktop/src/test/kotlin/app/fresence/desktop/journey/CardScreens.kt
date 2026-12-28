@@ -20,7 +20,6 @@ import app.fresence.desktop.tileagent.SECRET_ENV
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.editor.GRID_TAG
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -30,6 +29,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
@@ -49,6 +49,7 @@ private val AskMenu = hasTestTag("ask-menu")
 private val InAskField = hasAnyAncestor(hasTestTag("ask-field"))
 private val AskInput = hasSetTextAction() and InAskField
 private const val SOCKET_TIMEOUT_MS = 20_000
+private const val HTTP_OK = 200
 
 internal fun Device.opensTheEditor() = step("opens the card editor") {
     rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))
@@ -154,11 +155,18 @@ internal fun Device.savedCards() = model.me?.content?.saved_cards.orEmpty()
 
 internal fun Device.mainLayout() = model.me?.content?.main_card?.layout
 
-internal class UsersAgent(private val computer: Device, private val secret: String? = null) {
+internal class UsersAgent(private val computer: Device, private val secret: String? = null, private val address: String? = null) {
     /** The same calls as the program the app started with `secret` makes them. */
     fun runs(secret: String) = UsersAgent(computer, secret)
 
     private val serving get() = computer.engine { customTiles.tileAgentHost!!.state.value as TileAgentState.Serving }
+
+    fun introducesItself(name: String) = computer.step("serves the agent that calls itself $name") {
+        val answer = request("initialize") { putJsonObject("clientInfo") { put("name", name) } }
+        check(answer.status == HTTP_OK) { "initialize: ${answer.status}" }
+    }
+
+    fun statusOfAPing() = request("ping") {}.status
 
     fun namesACard(card: String) = call("request_kind") {
         put("id", card)
@@ -191,26 +199,23 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
     }
 
     private fun call(tool: String, arguments: JsonObjectBuilder.() -> Unit): String = computer.step("serves $tool to the agent") {
-        val body = buildJsonObject {
-            put("jsonrpc", "2.0")
-            put("id", 1)
-            put("method", "tools/call")
-            put(
-                "params",
-                buildJsonObject {
-                    put("name", tool)
-                    put("arguments", buildJsonObject(arguments))
-                },
-            )
-        }.toString()
-        val result = post(body)
+        val result = request("tools/call") {
+            put("name", tool)
+            put("arguments", buildJsonObject(arguments))
+        }.result
         val text = result.getValue("content").jsonArray.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }.joinToString("\n")
         check(result["isError"] != JsonPrimitive(true)) { "$tool: $text" }
         text
     }
 
-    private fun post(body: String): JsonObject {
-        val port = URI(serving.url).port
+    private fun request(method: String, params: JsonObjectBuilder.() -> Unit): Answer {
+        val body = buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", method)
+            put("params", buildJsonObject(params))
+        }.toString()
+        val port = URI(address ?: serving.url).port
         val bytes = body.encodeToByteArray()
         val head = listOf(
             "POST /mcp HTTP/1.1",
@@ -226,6 +231,6 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
             it.getOutputStream().write(head.encodeToByteArray() + bytes)
             it.getInputStream().readBytes().decodeToString()
         }
-        return Answer(raw.substringAfter(" ").take(3).toInt(), raw.substringAfter("\r\n\r\n"), raw.substringBefore("\r\n\r\n")).result
+        return Answer(raw.substringAfter(" ").take(3).toInt(), raw.substringAfter("\r\n\r\n"), raw.substringBefore("\r\n\r\n"))
     }
 }
