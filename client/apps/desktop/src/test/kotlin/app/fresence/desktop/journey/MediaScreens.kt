@@ -48,7 +48,7 @@ private val NextFriend = hasTestTag(VIEWER_NEXT_FRIEND) and hasClickAction()
 private val StripDrag = 60.dp
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
-private const val PHOTO_SHARE = 0.05
+private const val PHOTO_SHARE = 0.03
 
 internal fun Device.sendsAPhoto() = step("sends a photo") {
     choosesNext(somePhoto())
