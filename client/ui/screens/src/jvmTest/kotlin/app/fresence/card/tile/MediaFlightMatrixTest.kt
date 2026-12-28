@@ -23,9 +23,9 @@ import androidx.compose.ui.unit.toRect
 import app.fresence.card.media.MediaStageRig
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
-import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.media.VIEWER_PANEL
 import app.fresence.media.ViewerPhase
 import app.fresence.ui.app.inUiModules
@@ -417,7 +417,7 @@ abstract class MediaFlightRig : MediaStageRig() {
         const val SWIPE_MS = 16L
         const val RETREAT_DP = 1f
         const val MESSAGE_CUT = 400
-        val ChromeTags = BottomTags + listOf(POST_RING_NAME, POST_RING_AGE, VIEWER_HEADER, VIEWER_PANEL, VIEWER_METER, VIEWER_NOTIFY, VIEWER_DELETE)
+        val ChromeTags = BottomTags + listOf(VIEWER_DOTS, POST_RING_NAME, POST_RING_AGE, VIEWER_HEADER, VIEWER_PANEL, VIEWER_METER, VIEWER_DELETE)
         val SlotCell = SemanticsMatcher.expectValue(TileSlot, "cell")
         const val SWIPE_DURING_OPEN = 3
         const val SWIPE_STEPS = 4

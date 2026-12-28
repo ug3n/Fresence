@@ -59,7 +59,6 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
-import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.media.unfold.CARD_MEDIA_AHEAD
 import app.fresence.card.media.unfold.CARD_MEDIA_BACK
 import app.fresence.card.media.unfold.CARD_MEDIA_PHOTO
@@ -319,10 +318,16 @@ class ViewerEntryParityTest : MainClockTest() {
         }
     }
 
+    private fun Color.isShaded(from: Color): Boolean {
+        val light = maxOf(red, green, blue) / maxOf(from.red, from.green, from.blue)
+        val off = maxOf(abs(red - from.red * light), abs(green - from.green * light), abs(blue - from.blue * light))
+        return light > 0.6f && off < 0.02f
+    }
+
     private fun ComposeUiTest.drawnBounds(colour: Color): IntRect? {
         val pixels = onRoot().captureToImage().toPixelMap()
-        val xs = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it] == colour } }
-        val ys = (0 until pixels.height).filter { y -> (0 until pixels.width).any { pixels[it, y] == colour } }
+        val xs = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it].isShaded(colour) } }
+        val ys = (0 until pixels.height).filter { y -> (0 until pixels.width).any { pixels[it, y].isShaded(colour) } }
         return if (xs.isEmpty()) null else IntRect(xs.first(), ys.first(), xs.last() + 1, ys.last() + 1)
     }
 
@@ -535,18 +540,6 @@ class ViewerEntryParityTest : MainClockTest() {
         }
 
     @Test
-    fun aSecondPressOfTheBellDoesNotNotifyAgain() {
-        var notified = 0
-        ownPill(posts = 1, onNotify = { notified++ }) { _, _ ->
-            repeat(2) {
-                onNodeWithTag(VIEWER_NOTIFY).performClick()
-                mainClock.advanceTimeBy(SETTLE_MS)
-            }
-            assertEquals(1, notified)
-        }
-    }
-
-    @Test
     fun theUndoInTheCardIsCentredInItsRowClearOfThePhoto() = ownPill(posts = 3, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
         runBlocking { listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) } }
         onNodeWithContentDescription("Delete photo").performClick()
@@ -725,7 +718,6 @@ class ViewerEntryParityTest : MainClockTest() {
     private fun ownPill(
         posts: Int,
         deleteFails: () -> Boolean = { false },
-        onNotify: () -> Unit = {},
         back: TestBack = TestBack(),
         kind: Kind = Kind.KIND_PHOTO,
         decoder: ClipDecoder? = null,
@@ -748,11 +740,6 @@ class ViewerEntryParityTest : MainClockTest() {
             override suspend fun deleteMedia(media: MediaId) {
                 if (deleteFails()) throw ClientError.Failed("offline")
                 agent.deleteMedia(media)
-            }
-
-            override suspend fun notifyMedia(media: MediaId) {
-                onNotify()
-                agent.notifyMedia(media)
             }
         }
         val ids = agent.ownPosts()

@@ -125,12 +125,7 @@ sealed interface RoomsPlace {
 }
 
 /** [rooms] draws who sees the post the way its place needs it. */
-class OwnPostActions(
-    val notified: (SeriesItem) -> Boolean,
-    val notify: (SeriesItem) -> Unit,
-    val delete: (SeriesItem) -> Unit,
-    val rooms: (@Composable (SeriesItem, RoomsPlace) -> Unit)? = null,
-)
+class OwnPostActions(val delete: (SeriesItem) -> Unit, val rooms: (@Composable (SeriesItem, RoomsPlace) -> Unit)? = null)
 
 @Immutable
 @Suppress("ktlint:standard:max-line-length")

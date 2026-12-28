@@ -73,8 +73,6 @@ import app.fresence.card.resources.media_share_copied
 import app.fresence.card.resources.media_share_saved
 import app.fresence.card.resources.viewer_delete_clip
 import app.fresence.card.resources.viewer_delete_photo
-import app.fresence.card.resources.viewer_notified
-import app.fresence.card.resources.viewer_notify
 import app.fresence.card.sky.at
 import app.fresence.card.sky.symbol
 import app.fresence.card.tile.ClipMeter
@@ -119,7 +117,6 @@ const val VIEWER_SHARE_ANSWER = "viewer_share_answer"
 const val VIEWER_CLOSE = "viewer_close"
 const val VIEWER_PRESENCE = "viewer_presence"
 const val VIEWER_METER = "viewer_meter"
-const val VIEWER_NOTIFY = "viewer_notify"
 const val VIEWER_DELETE = "viewer_delete"
 private val OwnButtonSize = 48.dp
 private val OwnBarGap = 4.dp
@@ -251,14 +248,7 @@ internal fun ViewerChrome(
         }
         Spacer(Modifier.height(BarGap))
         if (own != null && item != null && !ownInline) {
-            Row(
-                Modifier.align(Alignment.CenterHorizontally),
-                horizontalArrangement = Arrangement.spacedBy(OwnBarGap),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OwnBell(own, item)
-                OwnDelete(opening, own, item)
-            }
+            Box(Modifier.align(Alignment.CenterHorizontally)) { OwnDelete(opening, own, item) }
             Spacer(Modifier.height(OwnBarGap))
         }
         val buttonSize = if (ownInline) OwnButtonSize else ViewerButtonSize
@@ -273,7 +263,6 @@ internal fun ViewerChrome(
             } else {
                 ViewerShare(share, item, buttonSize)
             }
-            if (own != null && item != null && ownInline) OwnBell(own, item)
             val viewer = opening.viewer
             PageScrubber(
                 count,
@@ -381,37 +370,6 @@ internal fun SeekMeter(playback: SeriesPlayback, color: Color, modifier: Modifie
             tickStep = METER_FRAME_STEP,
             follows = { playback.seeking },
         )
-    }
-}
-
-@Composable
-internal fun OwnBell(own: OwnPostActions, item: SeriesItem, ground: ButtonGround = ButtonGround.PAGE) {
-    val colors = MaterialTheme.colorScheme
-    val notified = own.notified(item)
-    val bell = stringResource(if (notified) Res.string.viewer_notified else Res.string.viewer_notify)
-    val haptics = rememberHaptics()
-    val filled = notified && ground == ButtonGround.PAGE
-    val glyph = ground.ink()
-    val bellFill = if (filled) Modifier.background(colors.primaryContainer, CircleShape) else Modifier.restingFill(ground)
-    Tooltip(bell) {
-        IconButton(
-            {
-                haptics.play(Haptic.SWITCH_ON)
-                own.notify(item)
-            },
-            Modifier.size(ground.ownButtonSize).testTag(VIEWER_NOTIFY).then(bellFill),
-            enabled = !notified && LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = glyph,
-                disabledContentColor = if (filled) colors.onPrimaryContainer else glyph,
-            ),
-        ) {
-            Symbol(
-                if (notified) "notifications_active" else "notifications",
-                size = ground.glyphSize,
-                contentDescription = bell,
-            )
-        }
     }
 }
 

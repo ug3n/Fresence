@@ -84,7 +84,6 @@ internal fun ScreenPanel(opening: TileOpening, item: SeriesItem?, own: OwnPostAc
 private fun OwnButtons(opening: TileOpening, own: OwnPostActions, item: SeriesItem, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         OwnDelete(opening, own, item, ButtonGround.SCREEN)
-        OwnBell(own, item, ButtonGround.SCREEN)
         val answered = (opening.share as? ShareAction)?.reply?.value != null
         Box(Modifier.weight(1f).height(ButtonRow).hiddenWhile(answered).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
             own.rooms?.invoke(item, RoomsPlace.Screen)

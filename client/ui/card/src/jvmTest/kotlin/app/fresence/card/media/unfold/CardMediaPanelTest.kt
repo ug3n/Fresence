@@ -66,7 +66,6 @@ import app.fresence.card.media.ThumbPicture
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_METER
-import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.VIEWER_SHARE_ANSWER
 import app.fresence.card.media.rememberMediaViewing
@@ -759,7 +758,7 @@ class CardMediaPanelTest {
 
     @Test
     fun theCrossStandsInTheCornerOfAnOwnPhotoAndClosesIt() = runComposeUiTest {
-        open(wide, own = OwnPostActions({ false }, {}, {}))
+        open(wide, own = OwnPostActions({}))
         val cross = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode()
         assertEquals(photo().topRight + Offset(-15f, 15f), Rect(cross.positionInRoot, cross.size.toSize()).center)
 
@@ -790,42 +789,40 @@ class CardMediaPanelTest {
 
     @Test
     fun theCrossTakesATouchSizedClickAndTheOwnButtonsUnderThePhotoDoNot() = runComposeUiTest {
-        open(wide, own = OwnPostActions({ false }, {}, {}))
+        open(wide, own = OwnPostActions({}))
         mouseTo(photo().center)
 
         assertEquals(IntSize(48, 48), onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().size)
-        listOf(VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach {
+        listOf(VIEWER_SHARE, VIEWER_DELETE).forEach {
             val size = onNodeWithTag(it).fetchSemanticsNode().size
             assertEquals(IntSize(40, 40), size, it)
         }
     }
 
     @Test
-    fun aFriendsPostHasNoDeleteAndNoNotify() = runComposeUiTest {
+    fun aFriendsPostHasNoDelete() = runComposeUiTest {
         open(wide)
         mouseTo(photo().center)
 
         onNodeWithTag(VIEWER_DELETE).assertDoesNotExist()
-        onNodeWithTag(VIEWER_NOTIFY).assertDoesNotExist()
     }
 
     @Test
-    fun anOwnPostIsNotifiedAndDeletedInOneTapFromThePhoto() = runComposeUiTest {
+    fun anOwnPostIsDeletedInOneTapFromThePhoto() = runComposeUiTest {
         val done = mutableListOf<String>()
-        open(wide, own = OwnPostActions({ false }, { done += "notify ${it.id}" }, { done += "delete ${it.id}" }))
+        open(wide, own = OwnPostActions({ done += "delete ${it.id}" }))
 
-        clickByMouse(VIEWER_NOTIFY)
         clickByMouse(VIEWER_DELETE)
 
-        assertEquals(listOf("notify wide", "delete wide"), done)
+        assertEquals(listOf("delete wide"), done)
         onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
     }
 
     @Test
     fun theButtonsOfAnOwnPostStandUnderThePhotoAndUnderTheSeekBarOfAClip() = runComposeUiTest {
-        open(wide, SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"), own = OwnPostActions({ false }, {}, {}))
+        open(wide, SeriesItem.Reel(ClipPost("clip", Clip(posted_at = java.time.Instant.EPOCH)), "clip.mp4"), own = OwnPostActions({}))
         fun bounds(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-        val own = listOf(VIEWER_NOTIFY, VIEWER_DELETE, VIEWER_SHARE)
+        val own = listOf(VIEWER_DELETE, VIEWER_SHARE)
         own.forEach { assertTrue(bounds(it).top >= photo().bottom, "$it at ${bounds(it)} covers ${photo()}") }
 
         checkNotNull(place.viewer).flipTo(1)

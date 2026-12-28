@@ -27,8 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,7 +42,6 @@ import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_METER
-import app.fresence.card.media.VIEWER_NOTIFY
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.VIEWER_SHARE_ANSWER
 import app.fresence.ui.app.TileTime
@@ -63,26 +61,8 @@ class ViewerOwnActionsTest {
     private val start = Instant.parse("2026-10-01T12:00:00Z")
     private val jpeg = photoOf("photo_jpeg", start + 1.hours, start).toShot("/files/photo_jpeg")
     private val deleted = mutableListOf<String>()
-    private val notifiedIds = mutableListOf<String>()
-    private var notified by mutableStateOf(false)
 
-    private val actions = OwnPostActions(
-        notified = { notified },
-        notify = {
-            notifiedIds += it.id
-            notified = true
-        },
-        delete = { deleted += it.id },
-    )
-
-    @Test
-    fun theBellNotifiesFriendsOfTheShownPostInOneTapAndStaysOnAsAMark() = runSkikoComposeUiTest(PhoneWindow) {
-        show(actions)
-        onNodeWithTag(VIEWER_NOTIFY).assertIsEnabled().performClick()
-        frames()
-        assertEquals(listOf(jpeg.id), notifiedIds)
-        onNodeWithTag(VIEWER_NOTIFY).assertIsNotEnabled()
-    }
+    private val actions = OwnPostActions(delete = { deleted += it.id })
 
     @Test
     fun theTrashDeletesInOneTap() = runSkikoComposeUiTest(PhoneWindow) {
@@ -96,20 +76,30 @@ class ViewerOwnActionsTest {
     fun theOwnActionsStandAtTheBottomOfThePhoneAndTheHeaderKeepsTheAgeAndTheClose() = runSkikoComposeUiTest(PhoneWindow) {
         show(actions)
         val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
-        val bell = onNodeWithTag(VIEWER_NOTIFY).fetchSemanticsNode().boundsInRoot
         val delete = onNodeWithTag(VIEWER_DELETE).fetchSemanticsNode().boundsInRoot
         val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
-        assertTrue(minOf(bell.top, delete.top) > maxOf(age.bottom, close.bottom), "own actions stand in the header")
-        assertTrue(minOf(bell.top, delete.top) > PhoneWindow.height / 2, "own actions left the bottom of the screen")
-        assertTrue(maxOf(bell.bottom, delete.bottom) <= PhoneWindow.height, "own actions overflow the phone height")
-        assertTrue(bell.left >= 0f && delete.right <= PhoneWindow.width, "own actions overflow the phone width")
+        assertTrue(delete.top > maxOf(age.bottom, close.bottom), "own actions stand in the header")
+        assertTrue(delete.top > PhoneWindow.height / 2, "own actions left the bottom of the screen")
+        assertTrue(delete.bottom <= PhoneWindow.height, "own actions overflow the phone height")
+        assertTrue(delete.left >= 0f && delete.right <= PhoneWindow.width, "own actions overflow the phone width")
         assertTrue(age.right <= close.left && close.right <= PhoneWindow.width, "the header overflows the phone width")
     }
 
     @Test
-    fun aViewerWithoutOwnActionsHasNeitherButton() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theViewerOfAnOwnPostOffersNoNotifyOnAPhone() = runSkikoComposeUiTest(PhoneWindow) { assertNothingNotifies() }
+
+    @Test
+    fun theLightboxOfAnOwnPostOffersNoNotify() = runSkikoComposeUiTest(SmallestLightbox) { assertNothingNotifies() }
+
+    private fun ComposeUiTest.assertNothingNotifies() {
+        show(actions)
+        onNodeWithTag(VIEWER_DELETE).assertExists()
+        onAllNodes(hasContentDescription("notif", substring = true, ignoreCase = true), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aViewerWithoutOwnActionsHasNoDelete() = runSkikoComposeUiTest(PhoneWindow) {
         show(null)
-        onAllNodesWithTag(VIEWER_NOTIFY).assertCountEquals(0)
         onAllNodesWithTag(VIEWER_DELETE).assertCountEquals(0)
     }
 
@@ -131,7 +121,7 @@ class ViewerOwnActionsTest {
                 val reply = Answer<ShareReply> { 1.hours }
                 val share = ShareAction(reply) {}
                 val fullscreen = mutableIntStateOf(0)
-                val rooms = OwnPostActions({ false }, {}, {}) { _, _ -> Box(Modifier.fillMaxWidth().height(48.dp).testTag(ROOMS)) }
+                val rooms = OwnPostActions({}) { _, _ -> Box(Modifier.fillMaxWidth().height(48.dp).testTag(ROOMS)) }
                 mainClock.autoAdvance = false
                 setContent {
                     CompositionLocalProvider(LocalDensity provides Density(1f, case.fontScale)) {
@@ -167,7 +157,6 @@ class ViewerOwnActionsTest {
 
     private fun ComposeUiTest.assertOwnControls(case: OwnCase, copied: String, lightbox: Boolean) {
         val tags = listOfNotNull(
-            VIEWER_NOTIFY,
             VIEWER_DELETE,
             VIEWER_CLOSE,
             VIEWER_METER,

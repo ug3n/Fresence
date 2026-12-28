@@ -38,7 +38,6 @@ import app.fresence.card.media.ButtonGround
 import app.fresence.card.media.LocalStageReach
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.NotDownloadedSlot
-import app.fresence.card.media.OwnBell
 import app.fresence.card.media.OwnDelete
 import app.fresence.card.media.PhotoButtonSize
 import app.fresence.card.media.PhotoGlyphSize
@@ -182,7 +181,6 @@ internal fun OwnRow(viewer: MediaViewerState, opening: TileOpening, playback: Se
     val item = viewer.shownIn(opening, playback) ?: return
     val buttons = @Composable {
         Row(horizontalArrangement = Arrangement.spacedBy(ActionsGap)) {
-            OwnBell(own, item, ButtonGround.CARD)
             OwnDelete(opening, own, item, ButtonGround.CARD)
             opening.share?.let { ViewerShare(it, item, PhotoButtonSize, ButtonGround.CARD) }
         }
