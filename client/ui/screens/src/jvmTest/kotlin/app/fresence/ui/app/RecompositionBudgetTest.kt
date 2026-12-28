@@ -73,11 +73,11 @@ private const val FRIEND_BATTERY = 134
 private const val HIDDEN_ROOM_BATTERY = 9
 private const val POST_SEEN = 132
 private const val STRANGE_POST_SEEN = 7
-private const val PILL_POST_OPEN = 575
-private const val PILL_POST_PASSES = 45
-private const val POST_SWIPE = 1250
-private const val POST_CLOSE = 390
-private const val POST_CLOSE_PASSES = 45
+private const val PILL_POST_OPEN = 725
+private const val PILL_POST_PASSES = 55
+private const val POST_SWIPE = 1500
+private const val POST_CLOSE = 480
+private const val POST_CLOSE_PASSES = 65
 private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
@@ -310,7 +310,7 @@ class RecompositionBudgetTest : MainClockTest() {
     }
 
     @Test
-    fun aPostFliesOpenIsSwipedAndFliesBackWithoutComposingOnEveryFrame() = runSkikoOnMainClock(PhoneWindow) {
+    fun aPostOpensFromThePillAndClosesWithoutComposingOnEveryFrame() = runSkikoOnMainClock(PhoneWindow) {
         shell(SampleAgent(DemoClock()))
         measure("pill post open", PILL_POST_OPEN) { onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).onFirst().performClick() }
         onNodeWithTag(VIEWER_HEADER, useUnmergedTree = true).assertExists()

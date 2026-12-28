@@ -79,6 +79,7 @@ class MediaViewerState internal constructor(
     internal val firstPage: Int get() = firstPageOf(tile)
     internal val viewed: ViewedSeries? get() = tile.viewed
     internal val neighbour = NeighbourClip()
+    internal val chrome = ChromeMount(this)
 
     // Changes only on opening from closed: a resize must not move a playing clip to another host.
     internal var place by mutableStateOf(place)
@@ -180,6 +181,8 @@ class MediaViewerState internal constructor(
     internal val friendAt: Float get() = path?.friendAt(position) ?: 0f
 
     internal fun friendIn(slot: Int): TileSite = friends[slot.mod(friends.size)]
+
+    internal fun shownAndBeside(): List<TileSite> = friends.indexOf(tile).let { at -> listOf(tile, friendIn(at + 1), friendIn(at - 1)).distinct() }
 
     /** How far [site] stands from the shown friend, the shortest way round; of two equal ways, ahead. */
     internal fun away(site: TileSite): Float? = friends.indexOf(site).takeIf { it >= 0 }?.let { -PageLoop(friends.size).wrapped(friendAt - it) }

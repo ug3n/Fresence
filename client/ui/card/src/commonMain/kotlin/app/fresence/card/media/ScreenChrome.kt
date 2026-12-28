@@ -113,6 +113,8 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 
     val onScreen: List<TileSite> by derivedStateOf { near.filter { it === this.viewer?.tile || abs(away(it)) < 1f } }
 
+    val composed: List<TileSite> by derivedStateOf { (onScreen + this.viewer?.chrome?.ready.orEmpty()).distinct() }
+
     val pages: List<Int> by derivedStateOf {
         val place = this.viewer?.position ?: return@derivedStateOf emptyList()
         (floor(place).toInt()..ceil(place).toInt()).toList()
@@ -125,8 +127,9 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifier: Modifier = Modifier) {
     val viewer = position.viewer ?: return
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
-    val mount = rememberChromeMount(viewer)
-    val pages = position.onScreen.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
+    val mount = viewer.chrome
+    RunsChromeMount(viewer)
+    val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
         position.pages.forEach { page ->
             val item = viewer.itemAt(page) ?: return@forEach
@@ -146,7 +149,8 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             panels.forEach { page ->
                 key(viewer, page.friend) {
                     CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
-                        ScreenPanel(page, mount, Modifier.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen))
+                        val beside = if (page.friend in position.onScreen) Modifier else Modifier.clearAndSetSemantics {}
+                        Box(beside.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen)) { ScreenPanel(page, mount) }
                     }
                 }
             }
@@ -170,10 +174,10 @@ private fun Modifier.ridesWith(friend: TileSite, position: FriendPosition, scree
     offset { IntOffset((position.away(friend) * screen.pageWidth).roundToInt(), 0) }
 
 @Composable
-private fun ScreenPanel(page: ChromePage, mount: ChromeMount, modifier: Modifier = Modifier) {
+private fun ScreenPanel(page: ChromePage, mount: ChromeMount) {
     val item = page.shown
     Column(
-        modifier.padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth).fillMaxWidth().testTag(VIEWER_PANEL),
+        Modifier.padding(horizontal = PanelEdge).padding(bottom = ScreenInset).widthIn(max = PanelMaxWidth).fillMaxWidth().testTag(VIEWER_PANEL),
         verticalArrangement = Arrangement.spacedBy(FloorGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

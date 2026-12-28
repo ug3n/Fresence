@@ -980,7 +980,7 @@ class SeriesPlayerTest {
         val flight = mutableListOf<IntRect?>()
         repeat(LANDING_FRAMES) {
             mainClock.advanceTimeByFrame()
-            if (onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().isNotEmpty()) flight += liveBounds()
+            if (onAllNodesWithTag(MEDIA_ZOOM_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) flight += liveBounds()
         }
         assertTrue(flight.size > 1, "the viewer never flew back")
         assertEquals(emptyList(), flight.indices.filter { flight[it] == null }, "the clip was off screen on these frames of the way back")
@@ -994,7 +994,7 @@ class SeriesPlayerTest {
             abs(last.top - tile.top) <= LANDING_SLACK_PX && abs(last.height - tile.height) <= LANDING_SLACK_PX,
             "the clip landed off its card: card $tile, last frame in the viewer $last",
         )
-        onNodeWithContentDescription(CLOSE).assertDoesNotExist()
+        onNodeWithTag(MEDIA_ZOOM_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     private fun ComposeUiTest.liveBounds(matches: (Color) -> Boolean = ::isLive): IntRect? {
