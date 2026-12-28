@@ -22,8 +22,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -49,7 +50,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
-import app.fresence.ui.rooms.FRESH_PILL_TAG
+import app.fresence.ui.rooms.FRESH_THUMB_TAG
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.SampleCards
@@ -149,7 +150,7 @@ class ViewerJourneyTest : MainClockTest() {
             assertNotNull(initial, "the sample has no patterned media")
             val tile = initial.bounds!!
             if (journey.entry == Entry.PILL) {
-                onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performTouchInput { click() }
+                onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast().performTouchInput { click() }
             } else {
                 onRoot().performTouchInput { click(tile.center + Offset(random.nextFloat() * 8 - 4, random.nextFloat() * 8 - 4)) }
             }

@@ -76,7 +76,6 @@ import app.fresence.card.tile.TilePhase
 import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.Visibility
 import app.fresence.card.tile.WidgetKind
-import app.fresence.card.tile.cover
 import app.fresence.card.tile.kind
 import app.fresence.card.tile.postId
 import app.fresence.card.tile.seriesItem
@@ -293,10 +292,7 @@ fun PersonCard(
     val allPosts = cardMedia.items(view.posts)
     val postedIds = seen?.keys ?: allPosts.mapTo(HashSet()) { it.id }
     val posted = TileSeries(allPosts.takeIf { shown }.orEmpty(), postedIds, card.me, share, ownActions, owner, onOpened = cardMedia.markOpened)
-    val series = items.takeIf { it.isNotEmpty() }?.let {
-        val cover = remember(items.map { it.id }) { items.cover(seenIds).id }
-        posted.inTiles(items, seenIds, media?.drawnRims ?: cardRims, cover, unfolding.offered)
-    }
+    val series = items.takeIf { it.isNotEmpty() }?.let { posted.inTiles(items, seenIds, media?.drawnRims ?: cardRims, unfolding.offered) }
     val fraction = rememberSettle(if (expanded && hasDetail) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
     val detailShown = remember { Section(fraction) }
     val scroll = remember { CardScroll(detailShown, { currentPhase() }) { send(it) } }
@@ -453,7 +449,8 @@ fun PersonCard(
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
                                                     viewing = mediaViewing,
-                                                    onOpen = { viewer.pick(live, pillSeen) },
+                                                    onOpen = { send(CardEvent.PillPicked((if (card.me) live.last() else allPosts.first()).id)) },
+                                                    onOpenPost = { send(CardEvent.PillPicked(it.id)) },
                                                 )
                                             } else {
                                                 Box(Modifier.clearOfNotes { notesFootprint }.fillMaxWidth(), contentAlignment = Alignment.Center) {

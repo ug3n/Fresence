@@ -36,11 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -83,6 +87,7 @@ internal fun FreshPill(
     fresh: Boolean,
     expands: Boolean,
     onOpen: () -> Unit,
+    onOpenPost: (SeriesItem) -> Unit,
     modifier: Modifier = Modifier,
     viewing: MediaViewing? = null,
 ) {
@@ -99,8 +104,9 @@ internal fun FreshPill(
     val content by animateColorAsState(if (fresh) colors.onSecondaryContainer else colors.onSurfaceVariant, Motion.crossfade())
     val ring by animateColorAsState(if (fresh) colors.fresh else colors.surfaceContainerHighest, Motion.crossfade())
     val press = remember { MutableInteractionSource() }
+    val openLabel = stringResource(Res.string.fresh_open)
     Box(
-        modifier.clickable(interactionSource = press, indication = null, onClickLabel = stringResource(Res.string.fresh_open), onClick = onOpen),
+        modifier.clickable(interactionSource = press, indication = null, onClickLabel = openLabel, onClick = onOpen),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -115,25 +121,10 @@ internal fun FreshPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PillGap),
         ) {
-            val (thumbs, drawn) = rememberThumbs(items)
-            Row(Modifier.padding(end = ThumbOverlap)) {
-                drawn.forEach { (item, leaving) ->
-                    key(item.id) {
-                        val hosting = viewing?.takeIf { it.current.id == item.id }
-                        val leaves = leaving && hosting == null
-                        val presence = remember { Animatable(if (thumbs.opening) 1f else 0f) }
-                        LaunchedEffect(leaves) {
-                            if (!leaves) thumbs.back(item.id)
-                            presence.animateTo(if (leaves) 0f else 1f, Motion.panel(Motion.RestFraction))
-                            if (leaves) thumbs.left(item.id)
-                        }
-                        val glyph = animateFloatAsState(if (hosting?.overlayShows == true) 0f else 1f, Motion.handoffFade, label = "pill_glyph")
-                        key(hosting?.generation) {
-                            FreshThumb(item, ring, hosting, { glyph.value }, Modifier.thumbSlot { presence.value }.cardMediaFace(viewing, item.id))
-                        }
-                    }
-                }
-                viewing?.takeIf { open -> drawn.none { it.first.id == open.current.id } }?.let { UnseenBehindLastFace(it) }
+            PillThumbs(items, ring, viewing) { item, leaving ->
+                Modifier
+                    .focusProperties { canFocus = false }
+                    .clickable(press, indication = null, enabled = !leaving, onClickLabel = openLabel) { onOpenPost(item) }
             }
             AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
@@ -141,6 +132,45 @@ internal fun FreshPill(
             if (expands) Symbol("keyboard_arrow_down", Modifier.testTag(FRESH_ARROW_TAG), size = ArrowSize, tint = content)
         }
     }
+}
+
+@Composable
+private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewing: MediaViewing?, tap: (SeriesItem, leaving: Boolean) -> Modifier) {
+    val (thumbs, drawn) = rememberThumbs(items)
+    ThumbTouchTargets {
+        Row(Modifier.padding(end = ThumbOverlap)) {
+            drawn.forEach { (item, leaving) ->
+                key(item.id) {
+                    val hosting = viewing?.takeIf { it.current.id == item.id }
+                    val leaves = leaving && hosting == null
+                    val presence = remember { Animatable(if (thumbs.opening) 1f else 0f) }
+                    LaunchedEffect(leaves) {
+                        if (!leaves) thumbs.back(item.id)
+                        presence.animateTo(if (leaves) 0f else 1f, Motion.panel(Motion.RestFraction))
+                        if (leaves) thumbs.left(item.id)
+                    }
+                    val glyph = animateFloatAsState(if (hosting?.overlayShows == true) 0f else 1f, Motion.handoffFade, label = "pill_glyph")
+                    key(hosting?.generation) {
+                        val face = Modifier.thumbSlot { presence.value }.then(tap(item, leaving)).cardMediaFace(viewing, item.id)
+                        FreshThumb(item, ring, hosting, { glyph.value }, face)
+                    }
+                }
+            }
+            viewing?.takeIf { open -> drawn.none { it.first.id == open.current.id } }?.let { UnseenBehindLastFace(it) }
+        }
+    }
+}
+
+// The default 48 dp touch target of a face would take the taps meant for the pill around it.
+@Composable
+private fun ThumbTouchTargets(content: @Composable () -> Unit) {
+    val platform = LocalViewConfiguration.current
+    val narrow = remember(platform) {
+        object : ViewConfiguration by platform {
+            override val minimumTouchTargetSize = DpSize(0.dp, PillHeight)
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides narrow, content = content)
 }
 
 @Composable

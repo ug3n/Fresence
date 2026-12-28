@@ -134,7 +134,6 @@ class TileSeries(
     val ownActions: OwnPostActions? = null,
     val owner: PostRingEntry? = null,
     val drawnRims: DrawnRims? = null,
-    private val cover: String? = null,
     val place: CardMediaPlace? = null,
     private val posted: TileSeries? = null,
     val onOpened: (SeriesItem) -> Unit = {},
@@ -144,10 +143,10 @@ class TileSeries(
     val items: List<SeriesItem> = items.distinctBy { it.id }
     val friend: FriendPosts? get() = owner?.posts
 
-    fun inTiles(items: List<SeriesItem>, seen: Set<String>, drawnRims: DrawnRims, cover: String, place: CardMediaPlace?): TileSeries =
-        TileSeries(items, seen, own, onShare, ownActions, owner, drawnRims, cover, place, posted = takeIf { !own && place == null }, onOpened)
+    fun inTiles(items: List<SeriesItem>, seen: Set<String>, drawnRims: DrawnRims, place: CardMediaPlace?): TileSeries =
+        TileSeries(items, seen, own, onShare, ownActions, owner, drawnRims, place, posted = takeIf { !own && place == null }, onOpened)
 
-    fun shown(held: String?): SeriesItem = itemOf(held) ?: itemOf(cover) ?: items.cover(seen)
+    fun shown(held: String?): SeriesItem = itemOf(held) ?: items.first()
 
     private fun itemOf(id: String?) = items.firstOrNull { it.id == id }
 
@@ -159,12 +158,10 @@ class TileSeries(
     override fun equals(other: Any?): Boolean =
         other is TileSeries && items == other.items && seen == other.seen && own == other.own && onOpened == other.onOpened && onShare == other.onShare &&
             ownActions == other.ownActions && owner == other.owner &&
-            drawnRims == other.drawnRims && cover == other.cover && place == other.place && posted == other.posted
+            drawnRims == other.drawnRims && place == other.place && posted == other.posted
 
     override fun hashCode(): Int = items.hashCode()
 }
-
-fun List<SeriesItem>.cover(seen: Set<String>): SeriesItem = firstOrNull { it.id !in seen } ?: first()
 
 val SeriesKinds = listOf(WidgetKind.PHOTOS, WidgetKind.CLIPS)
 

@@ -1266,22 +1266,32 @@ class PersonCardToggleTest {
         waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { mediaScreen?.opened?.isEmpty() == true }
         onNodeWithText("2 photos").assertIsDisplayed().performClick()
         awaitViewerOpen()
-        assertEquals(1, mediaScreen?.opened?.single()?.screenPager?.settledPage, "rewatch starts on the newest post")
+        assertEquals(0, mediaScreen?.opened?.single()?.screenPager?.settledPage, "rewatch starts on the first post")
         assertEquals(2, seen.expiries.value.size)
     }
 
     @Test
-    fun thePillOpensTheOldestUnseenPost() = runBare {
-        val model = SampleAgent(DemoClock()).model.value
-        val posts = checkNotNull(roomUi(model, Sample.friends, Start)).cards.filterIsInstance<PersonUi>()
-            .single { it.account == Sample.ilya }.card.posts.mapNotNull { it.seriesItem(null) }.sortedWith(SeriesOrder)
-        val seen = MemorySeenMedia(mapOf(posts.last().id to posts.last().expiresAt))
-        cards(this, seen, fetched = true, only = Sample.ilya)
-        onNodeWithText("New photo").performClick()
+    fun aTapOnThePillOpensTheFirstPostThoughItIsSeen() = runBare {
+        val posts = ilyaPosts()
+        cards(this, MemorySeenMedia(mapOf(posts.first().id to posts.first().expiresAt)), fetched = true, only = Sample.ilya)
+        onNodeWithText("New photo").performTouchInput { click() }
         awaitViewerOpen()
         assertEquals(0, mediaScreen?.opened?.single()?.screenPager?.settledPage)
-        assertTrue(posts.first().id in seen.expiries.value)
     }
+
+    @Test
+    fun aTapOnAPillThumbnailOpensThatPost() = runBare {
+        val posts = ilyaPosts()
+        val seen = MemorySeenMedia()
+        cards(this, seen, fetched = true, only = Sample.ilya)
+        onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)[1].performTouchInput { click() }
+        awaitViewerOpen()
+        assertEquals(1, mediaScreen?.opened?.single()?.screenPager?.settledPage)
+        assertEquals(setOf(posts[1].id), seen.expiries.value.keys)
+    }
+
+    private fun ilyaPosts() = checkNotNull(roomUi(SampleAgent(DemoClock()).model.value, Sample.friends, Start)).cards.filterIsInstance<PersonUi>()
+        .single { it.account == Sample.ilya }.card.posts.mapNotNull { it.seriesItem(null) }.sortedWith(SeriesOrder)
 
     @Test
     fun aViewerOpenedFromThePillLandsOnThePictureOfTheThumbItWasPagedTo() = runBare {
@@ -1354,7 +1364,7 @@ class PersonCardToggleTest {
         }
         try {
             cards(this, MemorySeenMedia(posts.associate { it.id to it.expiresAt }), fetched = true, only = Sample.ilya)
-            onNodeWithText("2 photos").performSemanticsAction(SemanticsActions.OnClick)
+            openNewestThumb()
             mainClock.autoAdvance = false
             mainClock.advanceTimeUntil(FETCH_TIMEOUT_MS) { mediaScreen?.flying == true }
             mainClock.advanceTimeBy(pagedAfterMs)
@@ -1434,7 +1444,7 @@ class PersonCardToggleTest {
         val thumb = newestThumbCentre()
         waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { !onRoot().captureToImage().toPixelMap().flatIn(thumb) }
         mainClock.autoAdvance = false
-        onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick)
+        openNewestThumb()
         mainClock.advanceTimeUntil(FETCH_TIMEOUT_MS) { mediaScreen?.flying == true }
         val frames = buildList {
             while (mediaScreen?.flying == true) {
@@ -1470,7 +1480,7 @@ class PersonCardToggleTest {
         holds.set(true)
         try {
             mainClock.autoAdvance = false
-            onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick)
+            openNewestThumb()
             mainClock.advanceTimeUntil(FETCH_TIMEOUT_MS) { mediaScreen?.flying == true }
             var last = onRoot().captureToImage().toPixelMap()
             while (mediaScreen?.flying == true) {
@@ -1514,7 +1524,7 @@ class PersonCardToggleTest {
         )
         cards(this, MemorySeenMedia(posts.associate { it.id to it.expiresAt }), fetched = true, only = Sample.maya, decoder = decoder)
         val thumb = newestThumbCentre()
-        onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick)
+        openNewestThumb()
         mainClock.advanceTimeUntil(FETCH_TIMEOUT_MS) { mediaScreen?.opened?.singleOrNull()?.phase is ViewerPhase.Open && decoder.plays.get() > 0 }
         mainClock.advanceTimeBy(LANDING_SETTLE_MS)
         mainClock.autoAdvance = false
@@ -1543,7 +1553,7 @@ class PersonCardToggleTest {
         )
         cards(this, MemorySeenMedia(posts.associate { it.id to it.expiresAt }), fetched = true, only = Sample.maya, decoder = decoder)
         val thumb = newestThumbCentre()
-        onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick)
+        openNewestThumb()
         mainClock.advanceTimeUntil(FETCH_TIMEOUT_MS) { mediaScreen?.opened?.singleOrNull()?.phase is ViewerPhase.Open && decoder.plays.get() > 0 }
         mainClock.advanceTimeBy(LANDING_SETTLE_MS)
         mainClock.autoAdvance = false
@@ -1745,7 +1755,7 @@ class PersonCardToggleTest {
             .single { it.account == Sample.ilya }.card.posts.mapNotNull { it.seriesItem(null) }
         cards(this, MemorySeenMedia(if (seen) posts.associate { it.id to it.expiresAt } else emptyMap()), fetched = true, only = Sample.ilya)
         val areas = thumbAreas()
-        if (seen) onNodeWithText("2 photos").performClick() else onNodeWithText(FRESH_PHOTO_TEXT).performClick()
+        if (seen) openNewestThumb() else onNodeWithText(FRESH_PHOTO_TEXT).performClick()
         awaitViewerOpen()
         mainClock.advanceTimeBy(LANDING_SETTLE_MS)
         return areas
@@ -1813,7 +1823,7 @@ class PersonCardToggleTest {
         val resting = onRoot().captureToImage().toPixelMap()
         val clip = areas.indices.maxBy { resting.glyph(areas[it]) }
         val photos = areas.indices.filter { it != clip }
-        onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick)
+        openNewestThumb()
         awaitViewerOpen()
         mainClock.advanceTimeBy(LANDING_SETTLE_MS)
         val opened = checkNotNull(mediaScreen?.opened?.single()?.screenPager?.settledPage)
@@ -1970,8 +1980,12 @@ class PersonCardToggleTest {
         if (toLeft) swipe(center + Offset(reach, 0f), center - Offset(reach, 0f)) else swipe(center - Offset(reach, 0f), center + Offset(reach, 0f))
     }
 
+    private fun ComposeUiTest.openNewestThumb() {
+        onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     private fun ComposeUiTest.openAndClose(page: Int, paged: ComposeUiTest.() -> Unit) {
-        onNodeWithText("2 photos").performClick()
+        openNewestThumb()
         awaitViewerOpen()
         mainClock.advanceTimeBy(LANDING_SETTLE_MS)
         paged()
@@ -1983,17 +1997,17 @@ class PersonCardToggleTest {
     }
 
     @Test
-    fun thePillOpensTheViewerOnTheDetailTilesOldestUnseenPost() = runBare {
+    fun thePillOpensTheViewerOnTheFirstPostOfTheFriend() = runBare {
         val model = SampleAgent(DemoClock()).model.value
         val posts = checkNotNull(roomUi(model, Sample.friends, Start)).cards.filterIsInstance<PersonUi>()
             .single { it.account == Sample.maya }.card.posts.mapNotNull { it.seriesItem(null) }.sortedWith(SeriesOrder)
-        val seen = MemorySeenMedia(mapOf(posts.first().id to posts.first().expiresAt))
+        val seen = MemorySeenMedia()
         cards(this, seen, fetched = true, only = Sample.maya)
         onNodeWithText(PILL_TEXT).performClick()
-        waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { posts[1].id in seen.expiries.value }
+        waitUntil(timeoutMillis = FETCH_TIMEOUT_MS) { posts.first().id in seen.expiries.value }
         awaitViewerOpen()
         onNodeWithTag(POST_RING_NAME).assertTextEquals("Maya")
-        assertEquals(2, seen.expiries.value.size, "only the selected detail post is marked seen")
+        assertEquals(setOf(posts.first().id), seen.expiries.value.keys, "only the opened post is marked seen")
     }
 
     private class SeeAll : SeenMedia {

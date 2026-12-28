@@ -27,6 +27,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -65,6 +66,7 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.FRESH_PILL_TAG
+import app.fresence.ui.rooms.FRESH_THUMB_TAG
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.SampleCards
@@ -157,7 +159,7 @@ class LandingContractTest : MainClockTest() {
             val left = before.picture(marker)
             if (route != Route.TILELESS && left.ink == 0) fail("$route: the source shows no picture at $source")
             when (route) {
-                Route.PILL -> onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performTouchInput { click() }
+                Route.PILL -> onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast().performTouchInput { click() }
                 Route.TILELESS -> tilelessOpen.value = true
                 else -> onRoot().performTouchInput { click(source.center) }
             }

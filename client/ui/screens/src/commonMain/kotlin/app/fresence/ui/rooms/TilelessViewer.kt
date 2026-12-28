@@ -59,11 +59,6 @@ internal class TilelessViewer(private val send: (CardEvent) -> Unit, private val
         release()
     }
 
-    fun pick(offered: List<SeriesItem>, seen: Set<String>?) {
-        val item = offered.firstOrNull { seen != null && it.id !in seen } ?: offered.last()
-        send(CardEvent.PillPicked(item.id))
-    }
-
     fun pages(viewing: TilelessPhase.Viewing, offered: List<SeriesItem>, posted: List<SeriesItem>): List<SeriesItem> {
         if (!viewing.paged) {
             opened = null

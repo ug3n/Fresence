@@ -604,7 +604,7 @@ class FriendPagingTest {
                 items.first().file,
                 null,
                 reveal = posts.revealed?.let { Revealing(WidgetKind.PHOTOS, opens = true, onDone = posts::revealDone, serial = it.serial, item = it.id) },
-                series = posted.inTiles(items, emptySet(), rims, items.first().id, place = null),
+                series = posted.inTiles(items, emptySet(), rims, place = null),
                 opening = opening,
             )
         }
