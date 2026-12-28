@@ -5,10 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.model.DeviceId
 import app.fresence.model.scene.CardMakeup
-import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
-import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
@@ -22,7 +20,6 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileWishView
 import app.fresence.model.scene.WorkTile
-import app.fresence.model.scene.declaresTile
 import app.fresence.ui.viewmodel.UiViewModel
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -65,59 +62,28 @@ private val HELD_WITHIN = 5.seconds
 private const val IDEA_CHARS = 2000
 internal const val WISH_CHARS = 1000
 
-/** A saved instance state has about half a megabyte for the whole app, and the clipboard can hold more than that. */
-private const val KEPT_ANSWER_CHARS = 20_000
-
-/** Why the last paste was not taken. */
-sealed interface Refusal {
-    /** The last refused answer, still to be sent back. */
-    val standing: Answer?
-
-    fun kept(): Refusal
-
-    /** The app's own task came back in place of the answer. */
-    data class Task(override val standing: Answer? = null) : Refusal {
-        override fun kept(): Task = Task(standing?.kept())
-    }
-
-    /** `words` say what was wrong, for the chat. A paste with no tile program has a null `answer`: it may be anything private. */
-    @ConsistentCopyVisibility
-    data class Answer private constructor(val words: String, val answer: String?) : Refusal {
-        override val standing: Answer get() = this
-
-        override fun kept(): Answer = of(words, answer.orEmpty().take(KEPT_ANSWER_CHARS))
-
-        companion object {
-            fun of(words: String, pasted: String): Answer = Answer(words, pasted.takeIf(::declaresTile))
-        }
-    }
-}
-
-/** What is typed or sent out for a tile no agent takes; it outlives the Factory's page and the process. */
-data class FactoryDraft(val tile: String, val text: String, val handed: Boolean, val fresh: Boolean, val refusal: Refusal? = null)
-
 class FactoryState(
     private val tiles: CustomTiles,
     tile: String?,
     size: TileSize,
     private val clock: Clock,
-    request: String = "",
+    private val request: String = "",
     draft: FactoryDraft? = null,
     private val cards: CustomCards = CustomCards.None,
-    correction: String = "",
 ) : UiViewModel() {
     val id: String = tile ?: tiles.newCustomTile()
-    private val kept = draft?.takeIf { it.tile == id }
-    private val openedOnCard = cards.cards.value.any { it.id == id }
+    private val kept = draft?.takeIf { it.tile == id || it.subject == id }
+    private val openedOnCard = kept?.card?.id == id || cards.cards.value.any { it.id == id }
+    private val recalled = kept?.recalled ?: isHeld(id, tiles.view.value, cards.cards.value)
 
     /** The page of a new tile can turn into that of a new card. */
     val switches: Boolean = cards !== CustomCards.None && !openedOnCard
-    private var newCard: String? = null
+    private var newCard: String? = kept?.card?.id
 
     /** What the requests, the runs and "Stop" are about. */
     private val subject: String get() = choices.value.card ?: id
 
-    private var idea by mutableStateOf(correction.ifEmpty { kept?.text ?: request }.take(IDEA_CHARS))
+    private var idea by mutableStateOf((kept?.text ?: request).take(IDEA_CHARS))
     var text: String
         get() = idea
         set(value) {
@@ -126,7 +92,14 @@ class FactoryState(
     private var removed by mutableStateOf(false)
 
     private val choices = MutableStateFlow(
-        FactoryChoices(size, begun = request.isNotEmpty(), handed = kept?.handed == true, refusal = kept?.refusal, card = id.takeIf { openedOnCard }),
+        FactoryChoices(
+            size,
+            begun = request.isNotEmpty(),
+            handed = kept?.handed == true,
+            refusal = kept?.refusal,
+            card = kept?.card?.id ?: id.takeIf { openedOnCard },
+            makeup = kept?.card?.makeup ?: CardMakeup.MIX,
+        ),
     )
     private val examples = MutableStateFlow(emptyList<Scene>())
     private val found = MutableStateFlow(emptyList<TileAgentProgram>())
@@ -155,8 +128,15 @@ class FactoryState(
 
     private var sends = 0
 
+    /** The whole text of the request the account has not answered; it takes no more than [WISH_CHARS] of it. */
+    private var sending by mutableStateOf<String?>(null)
+
+    /** The request the account holds with nothing drawn from it, until the user asks for something else or takes it back. */
+    private var undrawn: FactoryDraft? = null
+    private var following: Job? = null
+
     init {
-        if (correction.isNotEmpty() && correction.trim().take(WISH_CHARS) == wish()?.text) text = ""
+        kept?.takeIf { !it.handed && (it.onTheWay || requestOf(it) == RequestState.STANDS) }?.let(::follow)
         work.launch { examples.value = tiles.exampleTiles() }
         work.launch { findAgents() }
         work.launch { arrivals().collect { choose { it.copy(connecting = false, choosing = false) } } }
@@ -169,10 +149,36 @@ class FactoryState(
 
     private fun world(): Flow<FactoryWorld> = combine(tiles.view, host?.state ?: flowOf(null), overdue(), own(), cards.cards, ::FactoryWorld)
 
-    private fun wishIn(view: CustomTilesView, all: List<CustomCard>): TileWishView? =
-        all.firstOrNull { it.id == subject }?.wish ?: view.tiles.firstOrNull { it.id == subject }?.wish
+    private fun requestOf(draft: FactoryDraft) = draft.request(tiles.view.value, cards.cards.value)
 
-    private fun wish(): TileWishView? = wishIn(tiles.view.value, cards.cards.value)
+    private fun follow(left: FactoryDraft) {
+        unfollow()
+        undrawn = left
+        settle(left.text, requestOf(left))
+        following = work.launch {
+            var last = requestOf(left)
+            combine(tiles.view, cards.cards, ::Pair).collect { (view, all) ->
+                val held = undrawn ?: return@collect
+                val request = held.request(view, all)
+                undrawn = held.followed(view, all)
+                if (request != last) settle(held.text, request)
+                last = request
+            }
+        }
+    }
+
+    private fun unfollow() {
+        following?.cancel()
+        undrawn = null
+    }
+
+    /** The words show beside no request that says the same, and return once the account has dropped it undrawn. */
+    private fun settle(words: String, request: RequestState) = when (request) {
+        RequestState.ABSENT -> if (text.isBlank()) text = words else Unit
+        RequestState.STANDS, RequestState.DRAWN -> if (text == words) text = "" else Unit
+    }
+
+    private fun wish(): TileWishView? = wishOf(subject, tiles.view.value, cards.cards.value)
 
     private fun own(): Flow<OwnAgents?> {
         val run = host?.run ?: return flowOf(null)
@@ -219,7 +225,7 @@ class FactoryState(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun overdue(): Flow<Boolean> = combine(tiles.view, cards.cards, choices) { view, all, _ -> (wishIn(view, all) as? TileWishView.Waiting)?.since }
+    private fun overdue(): Flow<Boolean> = combine(tiles.view, cards.cards, choices) { _, _, _ -> (wish() as? TileWishView.Waiting)?.since }
         .distinctUntilChanged()
         .transformLatest { since -> passed(since, UNSEEN_AFTER) }
 
@@ -340,29 +346,32 @@ class FactoryState(
         send((listOf(task()) + answer + "## What was wrong with it" + refused.words).joinToString("\n\n"))
     }
 
-    /** A finished card or a made tile and the words the field holds for it, empty once it is thrown away; null elsewhere. */
-    fun correction(): Pair<String, String>? {
-        if (removed) return subject to ""
-        val card = choices.value.card
-        val made = if (card != null) {
-            cards.cards.value.any { it.id == card && it.layout != null }
-        } else {
-            tiles.view.value.tiles.any { it.id == id && it.versions.isNotEmpty() }
+    /** The words a user would lose by leaving, a request the account has not answered included. Empty when there are none. */
+    fun draft(): FactoryDraft {
+        if (removed) return draftOf("")
+        val standing = standing()?.takeIf { text.isBlank() }
+        if (standing != null) return standing.copy(onTheWay = true)
+        val sent = sending
+        return when {
+            sent != null && (text.isBlank() || text.trim() == sent) -> draftOf(sent, onTheWay = true)
+            text == request.take(IDEA_CHARS) && !choices.value.handed -> draftOf("")
+            else -> draftOf(text)
         }
-        return (subject to text.ifBlank { choices.value.sent.orEmpty() }).takeIf { made }
     }
 
-    /** Null when `page` holds nothing a user would lose by leaving. */
-    fun draft(page: FactoryPage): FactoryDraft? {
-        val keeps = when (page) {
-            is FactoryPage.Handoff -> page.handed || text.isNotBlank()
-            is FactoryPage.Connecting, is FactoryPage.FirstRequest -> !serves && text.isNotBlank() && choices.value.card == null
-            is FactoryPage.Chat, is FactoryPage.Stage, is FactoryPage.CardAsk, is FactoryPage.CardDone -> false
-        }
-        if (removed || !keeps) return null
-        val unmade = tiles.view.value.tiles.none { it.id == id && it.versions.isNotEmpty() }
+    private fun draftOf(words: String, onTheWay: Boolean = false): FactoryDraft {
         val held = choices.value
-        return FactoryDraft(id, text, held.handed, fresh = unmade, held.refusal?.takeIf { held.handed }?.kept())
+        val handed = held.handed && !removed
+        return FactoryDraft(
+            tile = id,
+            text = words,
+            handed = handed,
+            refusal = held.refusal?.takeIf { handed }?.kept(),
+            card = held.card?.let { CardDraft(it, held.makeup) },
+            onTheWay = onTheWay,
+            recalled = recalled,
+            madeAt = madeAt(subject, tiles.view.value, cards.cards.value),
+        )
     }
 
     /** The page outlives the removed tile while it leaves, and would offer its unsent text as a new one. */
@@ -447,7 +456,10 @@ class FactoryState(
         }
     }
 
-    private suspend fun awaitHeld() = withTimeoutOrNull(HELD_WITHIN) { combine(tiles.view, cards.cards, ::wishIn).first { it != null } }
+    private suspend fun awaitHeld() = withTimeoutOrNull(HELD_WITHIN) { combine(tiles.view, cards.cards) { _, _ -> wish() }.first { it != null } }
+
+    private suspend fun awaitShown(sent: FactoryDraft) =
+        withTimeoutOrNull(HELD_WITHIN) { combine(tiles.view, cards.cards, sent::request).first { it != RequestState.ABSENT } }
 
     /** A null `agent` is one the app does not know. */
     fun startByHand(agent: TileAgentProgram?) {
@@ -496,28 +508,39 @@ class FactoryState(
     }
 
     /** Asks once more for what the agent could not make. */
-    fun retry(): Deferred<Unit>? = wish()?.let { send(it.text) }
+    fun retry(): Deferred<Unit>? = wish()?.let { send(standing()?.text ?: it.text) }
+
+    private fun standing(): FactoryDraft? = undrawn?.takeIf { requestOf(it) == RequestState.STANDS }
 
     private fun send(wish: String): Deferred<Unit> {
         val request = wish.take(WISH_CHARS)
         val card = choices.value.card
         val makeup = choices.value.makeup
+        sending = wish
+        unfollow()
         choose { it.copy(sent = request) }
         val sent = ++sends
+        val left = draftOf(wish, onTheWay = true)
         return work.async {
             try {
                 if (card != null) cards.askForCard(card, request, makeup) else tiles.askForTile(id, request)
-                awaitHeld()
+                awaitShown(left)
+                if (sent == sends && sending != null) follow(left)
             } finally {
-                if (sent == sends) choose { it.copy(sent = null) }
+                if (sent == sends) {
+                    sending = null
+                    choose { it.copy(sent = null) }
+                }
             }
         }
     }
 
     /** A request taken back returns to the field. */
     fun stop() {
-        val asked = choices.value.sent ?: wish()?.text
-        if (asked != null && text.isBlank()) text = asked
+        val taking = sending ?: standing()?.text ?: choices.value.sent ?: wish()?.text
+        sending = null
+        unfollow()
+        if (taking != null && text.isBlank()) text = taking
         choose { it.copy(sent = null) }
         drawing?.cancel()
         val taken = subject

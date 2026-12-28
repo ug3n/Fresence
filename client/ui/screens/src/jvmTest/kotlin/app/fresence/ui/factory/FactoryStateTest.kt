@@ -127,7 +127,10 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
 
     var wishRefusal: ClientError? = null
 
+    var gate: CompletableDeferred<Unit>? = null
+
     override suspend fun askForTile(tile: String, text: String) {
+        gate?.await()
         wishRefusal?.let { throw it }
         asked += text
     }
@@ -193,12 +196,12 @@ class FactoryStateTest : MainClockTest() {
         before.handOut {}
         runCurrent()
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, before.draft(before.page.value))
+        opened.keep(before.draft())
         val restored = restored(opened)
-        assertEquals(TILE, restored.factoryTile(FactoryVisit(null, SIZE)))
-        assertNull(restored.factoryTile(FactoryVisit(null, SIZE, request = "Weather, my way: ")))
+        assertEquals(TILE, restored.newTile(tiles))
+        assertNull(restored.newTile(tiles, request = "Weather, my way: "))
 
-        val after = factory(tiles, draft = restored.factoryDraft)
+        val after = factory(tiles, draft = restored.draftOn(TILE))
         assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true), after.page.value)
         assertEquals("steps", after.text)
 
@@ -208,8 +211,8 @@ class FactoryStateTest : MainClockTest() {
         after.paste("tile({})")
         stage(after)
         assertEquals(listOf("steps"), tiles.tasked)
-        restored.keepFactoryDraft(TILE, after.draft(after.page.value))
-        assertNull(restored.factoryDraft)
+        restored.keep(after.draft())
+        assertNull(restored.draftOn(TILE))
     }
 
     @Test
@@ -220,16 +223,16 @@ class FactoryStateTest : MainClockTest() {
         waiting.handOut {}
         runCurrent()
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, waiting.draft(waiting.page.value))
+        opened.keep(waiting.draft())
 
         val remake = factory(tiles, request = "Weather, my way: ", tile = "remake")
-        opened.keepFactoryDraft("remake", remake.draft(remake.page.value))
-        assertEquals(TILE, opened.factoryTile(FactoryVisit(null, SIZE)))
+        opened.keep(remake.draft())
+        assertEquals(TILE, opened.newTile(tiles))
 
         remake.handOut {}
         runCurrent()
-        opened.keepFactoryDraft("remake", remake.draft(remake.page.value))
-        assertEquals("remake", opened.factoryTile(FactoryVisit(null, SIZE)))
+        opened.keep(remake.draft())
+        assertEquals("remake", opened.newTile(tiles))
     }
 
     @Test
@@ -237,7 +240,7 @@ class FactoryStateTest : MainClockTest() {
         val tiles = Tiles(tileAgentHost = null)
         val state = factory(tiles)
         val opened = HomeOpened()
-        fun keep() = opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        fun keep() = opened.keep(state.draft())
         state.text = "steps"
         keep()
 
@@ -245,18 +248,20 @@ class FactoryStateTest : MainClockTest() {
         runCurrent()
         assertIs<FactoryPage.Connecting>(state.page.value)
         keep()
-        assertEquals("steps", opened.factoryDraft?.text)
+        assertEquals("steps", opened.draftOn(TILE)?.text)
 
         tiles.link(TileAgentStatus.LISTENING)
         runCurrent()
         assertIs<FactoryPage.FirstRequest>(state.page.value)
         keep()
-        assertEquals("steps", opened.factoryDraft?.text)
+        assertEquals("steps", opened.draftOn(TILE)?.text)
 
         state.ask()
         runCurrent()
+        tiles.hold("Drawn")
+        runCurrent()
         keep()
-        assertNull(opened.factoryDraft)
+        assertNull(opened.draftOn(TILE))
     }
 
     @Test
@@ -265,7 +270,7 @@ class FactoryStateTest : MainClockTest() {
         tiles.hold("one")
         val state = factory(tiles)
         val opened = HomeOpened()
-        fun keep() = opened.keepFactoryDraft(TILE, state.draft(state.page.value))
+        fun keep() = opened.keep(state.draft())
         state.text = "make it red"
         keep()
 
@@ -274,7 +279,7 @@ class FactoryStateTest : MainClockTest() {
         runCurrent()
         keep()
 
-        assertNull(opened.factoryDraft)
+        assertNull(opened.draftOn(TILE))
     }
 
     @Test
@@ -286,9 +291,9 @@ class FactoryStateTest : MainClockTest() {
         before.paste("tile({ cups: 0 })")
         runCurrent()
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, before.draft(before.page.value))
+        opened.keep(before.draft())
 
-        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        val after = factory(tiles, draft = restored(opened).draftOn(TILE))
         assertEquals(before.page.value, after.page.value)
         val sent = mutableListOf<String>()
         after.sendProblem(sent::add)
@@ -296,9 +301,323 @@ class FactoryStateTest : MainClockTest() {
 
         after.paste("tile({" + "x".repeat(1_000_000))
         runCurrent()
-        opened.keepFactoryDraft(TILE, after.draft(after.page.value))
+        opened.keep(after.draft())
         val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
         assertTrue(saved.toString().length < 100_000, "a saved instance state has about half a megabyte for the whole app")
+    }
+
+    private fun HomeOpened.newTile(tiles: Tiles, request: String = "") = factoryTile(FactoryVisit(null, SIZE, request = request), tiles.view.value, emptyList())
+
+    private fun Tiles.show(vararg tiles: CustomTile) = view.update { it.copy(tiles = tiles.toList()) }
+
+    private fun asked(tile: String, wish: String, vararg versions: TileVersion) =
+        CustomTile(tile, "", null, versions.toList(), TileWishView.Waiting(wish, NOW), null)
+
+    private suspend fun TestScope.refused(tiles: Tiles, tile: String, words: String, opened: HomeOpened) {
+        tiles.wishRefusal = ClientError.Limit("tiles_full", null)
+        val state = factory(tiles, tile = tile)
+        state.text = words
+        assertFailsWith<ClientError.Limit> { state.ask()?.await() }
+        runCurrent()
+        opened.keep(state.draft())
+        tiles.wishRefusal = null
+    }
+
+    @Test
+    fun wordsRefusedForANewTileAreThereOnTheNextTapOnNewTile() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        refused(tiles, "a", "a river", opened)
+
+        val restored = restored(opened)
+        assertEquals("a", restored.newTile(tiles))
+        assertEquals("a river", factory(tiles, draft = restored.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun takingBackAnotherTileKeepsTheRefusedWords() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        tiles.show(asked("b", "a clock"))
+        refused(tiles, "a", "a river", opened)
+
+        val other = factory(tiles, tile = "b")
+        other.stop()
+        runCurrent()
+        opened.keep(other.draft())
+        assertEquals("a", opened.newTile(tiles))
+        tiles.show()
+
+        val restored = restored(opened)
+        assertEquals("a", restored.newTile(tiles), "the words nobody has asked for yet come first")
+        assertEquals("a river", factory(tiles, draft = restored.draftOn("a"), tile = "a").text)
+        assertEquals("a clock", factory(tiles, draft = restored.draftOn("b"), tile = "b").text)
+        restored.keep(FactoryDraft("a", ""))
+        assertEquals("b", restored.newTile(tiles))
+    }
+
+    private fun TestScope.leftWhileSending(tiles: Tiles, opened: HomeOpened, words: String = "a river") {
+        tiles.gate = CompletableDeferred()
+        val state = factory(tiles, tile = "a")
+        state.text = words
+        state.ask()
+        runCurrent()
+        opened.keep(state.draft())
+        state.close()
+    }
+
+    @Test
+    fun aRefusalAfterThePageWasLeftKeepsTheWords() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftWhileSending(tiles, opened)
+        tiles.show(asked("a", "a river"))
+        assertNull(opened.newTile(tiles), "the queued request stands on its own page")
+        val waiting = factory(tiles, draft = opened.draftOn("a"), tile = "a")
+        assertEquals("", waiting.text)
+        opened.keep(waiting.draft())
+        waiting.close()
+
+        tiles.show()
+
+        assertEquals("a", opened.newTile(tiles))
+        assertEquals("a river", factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun aRefusalOnTheNextVisitReturnsTheWordsToTheField() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftWhileSending(tiles, opened)
+        tiles.show(asked("a", "a river"))
+        val state = factory(tiles, draft = opened.draftOn("a"), tile = "a")
+        assertEquals("", state.text)
+
+        tiles.show()
+        runCurrent()
+
+        assertEquals("a river", state.text)
+    }
+
+    @Test
+    fun theAccountLoadingAfterThePageDoesNotShowTheRequestTwice() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftWhileSending(tiles, opened)
+        val state = factory(tiles, draft = restored(opened).draftOn("a"), tile = "a")
+
+        tiles.show(asked("a", "a river"))
+        runCurrent()
+
+        assertEquals("", state.text)
+    }
+
+    @Test
+    fun wordsOfAWishThatWasDrawnDoNotComeBack() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftWhileSending(tiles, opened)
+        val drawn = asked("a", "a river", TileVersion(1, "", NOW)).copy(wish = null)
+        tiles.show(drawn)
+        assertNull(opened.newTile(tiles))
+        assertEquals("", factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+
+        opened.dropDrawn(tiles.view.value, emptyList())
+        tiles.show()
+
+        assertNull(opened.newTile(tiles))
+    }
+
+    @Test
+    fun wordsDrawnWhileThePageIsOpenAreNotKept() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        val state = leftAfterQueueing(tiles, opened)
+
+        tiles.show(asked("a", "a river", TileVersion(1, "", NOW)).copy(wish = TileWishView.Improving("a river")))
+        runCurrent()
+        opened.keep(state.draft())
+
+        assertEquals(emptyMap(), opened.drafts)
+        tiles.show()
+        runCurrent()
+        assertEquals("", state.text)
+    }
+
+    @Test
+    fun wordsOfARequestRemovedWithTheCrossDoNotComeBack() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftAfterQueueing(tiles, opened).close()
+
+        tiles.show()
+        opened.forget(setOf("a"))
+
+        assertNull(opened.newTile(tiles))
+    }
+
+    private fun TestScope.leftAfterQueueing(tiles: Tiles, opened: HomeOpened, vararg versions: TileVersion): FactoryState {
+        val state = factory(tiles, tile = "a")
+        state.text = "a river"
+        state.ask()
+        tiles.show(asked("a", "a river", *versions))
+        runCurrent()
+        opened.keep(state.draft())
+        return state
+    }
+
+    @Test
+    fun wordsOfARequestSentOfflineReturnWhenTheServerRefusesItLater() = runTestOnMain {
+        val tiles = Tiles()
+        val left = HomeOpened()
+        leftAfterQueueing(tiles, left).close()
+        val opened = restored(left)
+        assertNull(opened.newTile(tiles), "the queued request stands on its own page")
+
+        tiles.show()
+
+        assertEquals("a", opened.newTile(tiles))
+        assertEquals("a river", factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun wordsOfARequestSentOfflineReturnToTheOpenPageWhenTheServerRefusesItLater() = runTestOnMain {
+        val tiles = Tiles()
+        val state = leftAfterQueueing(tiles, HomeOpened())
+        assertEquals("", state.text)
+
+        tiles.show()
+        runCurrent()
+
+        assertEquals("a river", state.text)
+    }
+
+    @Test
+    fun aCorrectionOnItsWayIsNotLostWhileTheAccountIsStillLoading() = runTestOnMain {
+        val tiles = Tiles()
+        val left = HomeOpened()
+        val made = TileVersion(1, "", NOW)
+        tiles.show(asked("a", "", made).copy(wish = null))
+        leftAfterQueueing(tiles, left, made).close()
+        val opened = restored(left)
+
+        opened.dropDrawn(CustomTilesView(), emptyList())
+        tiles.show(asked("a", "", made).copy(wish = null))
+
+        assertEquals("a river", factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun aDrawingOfAnEarlierRequestDoesNotDropTheOneOnItsWay() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftAfterQueueing(tiles, opened).close()
+        val earlier = TileVersion(1, "", NOW)
+        tiles.show(asked("a", "a river", earlier))
+        opened.dropDrawn(tiles.view.value, emptyList())
+
+        tiles.show(asked("a", "", earlier).copy(wish = null))
+        opened.dropDrawn(tiles.view.value, emptyList())
+
+        assertEquals("a river", factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun wordsOfATileDrawnOnAnotherDeviceDoNotComeBackWhenItsVersionArrivesBeforeItsWish() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        val state = leftAfterQueueing(tiles, opened)
+        val version = TileVersion(1, "", NOW)
+        val waiting = asked("a", "a river")
+
+        val steps = listOf(
+            waiting.copy(wish = TileWishView.Working("a river")),
+            waiting.copy(wish = TileWishView.Working("a river"), versions = listOf(version)),
+            waiting.copy(wish = TileWishView.Improving("a river"), versions = listOf(version)),
+            waiting.copy(wish = null, versions = listOf(version)),
+        )
+        for (step in steps) {
+            tiles.show(step)
+            runCurrent()
+            opened.dropDrawn(tiles.view.value, emptyList())
+        }
+
+        assertEquals("", state.text)
+        assertEquals(emptyMap(), opened.drafts)
+    }
+
+    private fun TestScope.failedOtherRequest(tiles: Tiles): FactoryState {
+        val state = leftAfterQueueing(tiles, HomeOpened())
+        tiles.show()
+        runCurrent()
+        state.text = ""
+        tiles.show(asked("a", "a clock").copy(wish = TileWishView.Failed("a clock")))
+        runCurrent()
+        return state
+    }
+
+    @Test
+    fun tryAgainSendsTheRequestThatFailedAndNotAnEarlierRefusedOne() = runTestOnMain {
+        val tiles = Tiles()
+        val state = failedOtherRequest(tiles)
+
+        state.retry()
+        runCurrent()
+
+        assertEquals(listOf("a river", "a clock"), tiles.asked)
+    }
+
+    @Test
+    fun takeBackReturnsTheRequestThatStandsAndNotAnEarlierRefusedOne() = runTestOnMain {
+        val tiles = Tiles()
+        val state = failedOtherRequest(tiles)
+
+        state.stop()
+
+        assertEquals("a clock", state.text)
+    }
+
+    @Test
+    fun aLongFailedRequestAskedAgainKeepsItsWholeText() = runTestOnMain {
+        val tiles = Tiles()
+        val words = "a river ".repeat(200).trim()
+        val cut = words.take(WISH_CHARS)
+        val state = factory(tiles, tile = "a")
+        state.text = words
+        state.ask()
+        tiles.show(asked("a", cut).copy(wish = TileWishView.Failed(cut)))
+        runCurrent()
+        assertEquals("", state.text)
+
+        state.retry()
+        runCurrent()
+        tiles.show()
+        runCurrent()
+
+        assertEquals(words, state.text)
+    }
+
+    @Test
+    fun aLongRequestRefusedAfterLeavingKeepsItsWholeText() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        val words = "a river ".repeat(200).trim()
+        leftWhileSending(tiles, opened, words)
+
+        assertEquals(words, factory(tiles, draft = opened.draftOn("a"), tile = "a").text)
+    }
+
+    @Test
+    fun severalRefusedAnswersDoNotSwellTheSavedState() = runTestOnMain {
+        val opened = HomeOpened()
+        for (tile in 1..20) {
+            val refusal = Refusal.Answer.of("no program", "tile({" + "x".repeat(20_000)).kept()
+            opened.keep(FactoryDraft("t$tile", "steps", handed = true, refusal = refusal))
+        }
+
+        val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
+        assertTrue(saved.toString().length < 100_000)
+        assertEquals(20, restored(opened).drafts.size)
     }
 
     private fun restored(opened: HomeOpened): HomeOpened {
@@ -323,8 +642,8 @@ class FactoryStateTest : MainClockTest() {
         assertEquals("steps", state.text)
 
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
-        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        opened.keep(state.draft())
+        val after = factory(tiles, draft = restored(opened).draftOn(TILE))
         assertEquals(state.page.value, after.page.value)
     }
 
@@ -392,7 +711,7 @@ class FactoryStateTest : MainClockTest() {
         state.paste("my card number is 4111")
         runCurrent()
 
-        val draft = state.draft(state.page.value)
+        val draft = state.draft()
         assertFalse("4111" in draft.toString(), draft.toString())
         val sent = mutableListOf<String>()
         state.sendProblem(sent::add)
@@ -416,8 +735,8 @@ class FactoryStateTest : MainClockTest() {
         runCurrent()
 
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
-        val after = factory(tiles, draft = restored(opened).factoryDraft)
+        opened.keep(state.draft())
+        val after = factory(tiles, draft = restored(opened).draftOn(TILE))
         assertEquals(state.page.value, after.page.value)
         val sent = mutableListOf<String>()
         after.sendProblem(sent::add)
@@ -434,8 +753,8 @@ class FactoryStateTest : MainClockTest() {
         assertEquals(2000, state.text.length)
 
         val opened = HomeOpened()
-        opened.keepFactoryDraft(TILE, state.draft(state.page.value))
-        assertEquals(2000, restored(opened).factoryDraft?.text?.length)
+        opened.keep(state.draft())
+        assertEquals(2000, restored(opened).draftOn(TILE)?.text?.length)
     }
 
     @Test

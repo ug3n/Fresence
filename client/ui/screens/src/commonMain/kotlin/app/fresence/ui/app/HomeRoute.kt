@@ -19,10 +19,12 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.ui.factory.FactoryDraft
 import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.MadeTileSize
-import app.fresence.ui.factory.Refusal
+import app.fresence.ui.factory.isHeld
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.rooms.RoomsState
@@ -228,53 +230,45 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(panel: String? = null, factoryDraft: FactoryDraft? = null, corrections: Map<String, String> = emptyMap()) {
+internal class HomeOpened(panel: String? = null, drafts: List<FactoryDraft> = emptyList()) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
 
-    var factoryDraft by mutableStateOf(factoryDraft)
+    /** The unsent words of the Factory by the tile or the card they are for, the last changed last. */
+    var drafts by mutableStateOf(drafts.associateBy { it.subject })
         private set
 
-    /** The unsent correction of each finished card and made tile, by its id. */
-    var corrections by mutableStateOf(corrections)
-        private set
+    fun draftOn(tile: String): FactoryDraft? = drafts[tile] ?: drafts.values.lastOrNull { it.tile == tile }
 
-    fun keepCorrection(correction: Pair<String, String>?) {
-        val (card, words) = correction ?: return
-        corrections = if (words.isBlank()) corrections - card else corrections + (card to words)
+    fun keep(draft: FactoryDraft) {
+        val others = drafts.filterValues { it.subject != draft.subject && it.tile != draft.tile }
+        drafts = if (draft.isEmpty) others else others + (draft.subject to draft)
     }
 
-    /** A new tile asked for again is the one still waiting for its answer. */
-    fun factoryTile(visit: FactoryVisit): String? = visit.tile ?: factoryDraft?.takeIf { it.fresh && visit.request.isEmpty() }?.tile
+    fun dropDrawn(view: CustomTilesView, cards: List<CustomCard>) {
+        drafts = drafts.values.mapNotNull { if (it.onTheWay) it.followed(view, cards) else it }.associateBy { it.subject }
+    }
 
-    fun keepFactoryDraft(tile: String, draft: FactoryDraft?) {
-        val held = factoryDraft
-        if (draft == null) {
-            if (held?.tile == tile) factoryDraft = null
-        } else if (draft.handed || held?.handed != true || held.tile == draft.tile) {
-            factoryDraft = draft
-        }
+    fun forget(removed: Set<String>) {
+        drafts = drafts - removed
+    }
+
+    /** A new tile asked for again is one the account does not hold, first the one still waiting for its answer. */
+    fun factoryTile(visit: FactoryVisit, view: CustomTilesView, cards: List<CustomCard>): String? {
+        if (visit.tile != null || visit.request.isNotEmpty()) return visit.tile
+        val unasked = drafts.values.filter { it.madeAt == null && !isHeld(it.subject, view, cards) }
+        val next = unasked.lastOrNull { it.handed } ?: unasked.lastOrNull { !it.recalled } ?: unasked.lastOrNull()
+        return next?.tile
     }
 
     companion object {
+        /** A saved state has room for one pasted answer. */
         val Saver = listSaver<HomeOpened, String?>(
             save = {
-                val draft = it.factoryDraft
-                val refused = draft?.refusal?.standing
-                val pastedTask = (draft?.refusal is Refusal.Task).toString()
-                val factory = listOf(draft?.tile, draft?.text, draft?.handed.toString(), draft?.fresh.toString(), pastedTask, refused?.words, refused?.answer)
-                listOf(it.panel) + factory +
-                    it.corrections.flatMap { (card, words) -> listOf(card, words) }
+                val answered = it.drafts.values.lastOrNull { draft -> draft.refusal?.standing?.answer != null }
+                listOf(it.panel) + it.drafts.values.flatMap { draft -> draft.saved(withAnswer = draft === answered) }
             },
-            restore = { saved ->
-                val (tile, text, handed, fresh, pastedTask) = saved.drop(1)
-                val (words, answer) = saved.drop(6)
-                val corrections = saved.drop(8).chunked(2).associate { (card, typed) -> card.orEmpty() to typed.orEmpty() }
-                val standing = words?.let { Refusal.Answer.of(it, answer.orEmpty()) }
-                val refusal = if (pastedTask.toBoolean()) Refusal.Task(standing) else standing
-                val draft = tile?.let { FactoryDraft(it, text.orEmpty(), handed.toBoolean(), fresh.toBoolean(), refusal) }
-                HomeOpened(saved.first(), draft, corrections)
-            },
+            restore = { saved -> HomeOpened(saved.first(), FactoryDraft.restored(saved.drop(1))) },
         )
     }
 }

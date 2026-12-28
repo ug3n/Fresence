@@ -83,7 +83,7 @@ private fun made(used: Boolean = false, name: String = "") =
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FactoryCardStateTest : MainClockTest() {
-    private fun TestScope.factory(tiles: Tiles, cards: Cards, id: String = NEW_TILE, draft: FactoryDraft? = null, correction: String = "") = closing(
+    private fun TestScope.factory(tiles: Tiles, cards: Cards, id: String = NEW_TILE, draft: FactoryDraft? = null) = closing(
         FactoryState(
             tiles,
             id,
@@ -93,7 +93,6 @@ class FactoryCardStateTest : MainClockTest() {
             },
             draft = draft,
             cards = cards,
-            correction = correction,
         ),
     ).also { runCurrent() }
 
@@ -274,9 +273,9 @@ class FactoryCardStateTest : MainClockTest() {
         val opened = HomeOpened()
         val before = factory(tiles, Cards())
         before.text = "bigger digits"
-        opened.keep(before, NEW_TILE)
+        opened.keep(before)
 
-        val after = factory(tiles, Cards(), correction = opened.corrections[NEW_TILE].orEmpty())
+        val after = factory(tiles, Cards(), draft = opened.draftOn(NEW_TILE))
 
         assertEquals("bigger digits", after.text)
     }
@@ -335,13 +334,67 @@ class FactoryCardStateTest : MainClockTest() {
         assertEquals("no clock", state.text)
     }
 
-    private fun HomeOpened.keep(state: FactoryState, tile: String = CARD) {
-        keepFactoryDraft(tile, state.draft(state.page.value))
-        keepCorrection(state.correction())
+    private fun HomeOpened.keep(state: FactoryState) = keep(state.draft())
+
+    private fun TestScope.revisit(cards: Cards, opened: HomeOpened, card: String = CARD) = factory(computer(), cards, id = card, draft = opened.draftOn(card))
+
+    private fun HomeOpened.newTile(tiles: Tiles, cards: Cards) = factoryTile(FactoryVisit(null, TileSize(2, 2)), tiles.view.value, cards.cards.value)
+
+    @Test
+    fun aRefusedThemeReturnsAsACardWithItsMakeup() = runTestOnMain {
+        val tiles = computer()
+        val cards = Cards().also { it.refusal = ClientError.Limit("cards_full", null) }
+        val before = factory(tiles, cards)
+        before.makeCard(true)
+        before.choose(CardMakeup.OWN)
+        before.text = THEME
+        runCurrent()
+        assertFailsWith<ClientError.Limit> { before.ask()?.await() }
+        runCurrent()
+        val left = HomeOpened()
+        left.keep(before)
+        val opened = checkNotNull(HomeOpened.Saver.restore(checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(left) })))
+        assertEquals(NEW_TILE, opened.newTile(tiles, cards))
+
+        val after = revisit(cards, opened, NEW_TILE)
+        assertEquals(THEME, after.text)
+        assertEquals(CardMakeup.OWN, asking(after).makeup)
+        assertTrue(after.switches)
+        cards.refusal = null
+        after.ask()?.await()
+        runCurrent()
+
+        assertEquals(listOf(Triple(CARD, THEME, CardMakeup.OWN)), cards.asked)
+        opened.keep(after)
+        assertNull(opened.newTile(tiles, cards))
+        assertEquals("", revisit(cards, opened).text)
     }
 
-    private fun TestScope.revisit(cards: Cards, opened: HomeOpened, card: String = CARD) =
-        factory(computer(), cards, id = card, draft = opened.factoryDraft, correction = opened.corrections[card].orEmpty())
+    @Test
+    fun wordsForACardWithNoLayoutAreThereOnTheNextVisit() = runTestOnMain {
+        val tiles = computer()
+        val cards = Cards().also { it.hold(CARD, TileWishView.Failed(THEME)) }
+        val opened = HomeOpened()
+        val before = factory(tiles, cards, id = CARD)
+        before.stop()
+        cards.hold(CARD, null)
+        before.text = "a calm sea"
+        cards.refusal = ClientError.Limit("cards_full", null)
+        runCurrent()
+        assertFailsWith<ClientError.Limit> { before.ask()?.await() }
+        runCurrent()
+        opened.keep(before)
+
+        assertEquals("a calm sea", revisit(cards, opened).text)
+        assertNull(opened.newTile(tiles, cards))
+
+        cards.cards.value = emptyList()
+        assertEquals(CARD, opened.newTile(tiles, cards))
+        val after = revisit(cards, opened)
+        assertEquals("a calm sea", after.text)
+        assertFalse(after.switches)
+        asking(after)
+    }
 
     @Test
     fun aCorrectionLeftInTheFieldIsThereOnTheNextVisitUntilItIsSent() = runTestOnMain {
@@ -357,26 +410,26 @@ class FactoryCardStateTest : MainClockTest() {
         after.ask()?.await()
         runCurrent()
         opened.keep(after)
-        assertEquals(emptyMap(), opened.corrections)
+        assertEquals("", revisit(cards, opened).text)
     }
 
     @Test
     fun correctionsSurviveNextToAHandedDraftAndEachOtherAlsoAfterTheProcess() = runTestOnMain {
         val cards = Cards(made(), made().copy(id = "other"))
         val opened = HomeOpened()
-        val handed = FactoryDraft("tile", "steps", handed = true, fresh = true)
-        opened.keepFactoryDraft("tile", handed)
+        val handed = FactoryDraft("tile", "steps", handed = true)
+        opened.keep(handed)
         val first = factory(computer(), cards, id = CARD)
         first.text = "no clock"
         opened.keep(first)
         val second = factory(computer(), cards, id = "other")
         second.text = "bigger"
-        opened.keep(second, "other")
+        opened.keep(second)
 
         val saved = checkNotNull(with(HomeOpened.Saver) { SaverScope { true }.save(opened) })
         val restored = checkNotNull(HomeOpened.Saver.restore(saved))
 
-        assertEquals(handed, restored.factoryDraft)
+        assertEquals(handed, restored.draftOn("tile"))
         assertEquals("no clock", revisit(cards, restored).text)
         assertEquals("bigger", revisit(cards, restored, "other").text)
     }
@@ -446,7 +499,7 @@ class FactoryCardStateTest : MainClockTest() {
         runCurrent()
         opened.keep(state)
 
-        assertEquals(emptyMap(), opened.corrections)
+        assertEquals(emptyMap(), opened.drafts)
     }
 
     @Test
@@ -459,7 +512,7 @@ class FactoryCardStateTest : MainClockTest() {
         cards.cards.value = listOf(made())
         runCurrent()
         before.text = "no clock"
-        opened.keep(before, NEW_TILE)
+        opened.keep(before)
 
         assertEquals("no clock", revisit(cards, opened).text)
     }
@@ -477,7 +530,7 @@ class FactoryCardStateTest : MainClockTest() {
         assertIs<FactoryPage.Connecting>(state.page.value)
         opened.keep(state)
 
-        assertEquals("no clock", opened.corrections[CARD])
+        assertEquals("no clock", opened.draftOn(CARD)?.text)
     }
 
     @Test

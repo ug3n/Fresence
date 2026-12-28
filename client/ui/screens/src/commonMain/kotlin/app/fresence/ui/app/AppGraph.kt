@@ -97,8 +97,8 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, accessories: Accessories?, logWarn: LogError) =
         factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile, accessories) }
 
-    fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?, correction: String) =
-        factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards, correction) }
+    fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?) =
+        factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards) }
 
     fun packPreview(link: String, sources: List<String>) = linkSheet { PackPreviewState(agent, link, clock, sources) }
 

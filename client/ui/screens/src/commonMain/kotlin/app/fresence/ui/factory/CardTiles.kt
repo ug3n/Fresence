@@ -17,8 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -75,6 +78,13 @@ class CardTiles(
     /** The tiles just placed or being tuned, one look of each, until the card draws it so. */
     var ahead by mutableStateOf(emptyList<LookAhead>())
         private set
+
+    private val userRemoved = MutableStateFlow(emptySet<String>())
+
+    /** The tiles and requests the user removed here; the account alone does not tell a removal from a refusal. */
+    val letGo: StateFlow<Set<String>> = userRemoved.asStateFlow()
+
+    fun forgotten(removed: Set<String>) = userRemoved.update { it - removed }
 
     private val unwritten = MutableStateFlow<TileLook?>(null)
     private val writes = Mutex()
@@ -151,12 +161,17 @@ class CardTiles(
 
     /** A card that was only asked for loses nothing but the words, so nothing is asked first. */
     fun takeBack(card: String) {
-        scope.launch { attempt { tiles.stopAsking(card) }.onFailure { failed("card_take_back_failed", card, it) } }
+        scope.launch {
+            attempt { tiles.stopAsking(card) }
+                .onSuccess { userRemoved.update { it + card } }
+                .onFailure { failed("card_take_back_failed", card, it) }
+        }
     }
 
     /** Takes the tile off the cards once the account let it go; throws when the account kept it. */
     suspend fun remove(tile: String) {
         attempt { tiles.removeCustomTile(tile) }.onFailure { failed("tile_remove_failed", tile, it) }.getOrThrow()
+        userRemoved.update { it + tile }
         if (unwritten.value?.tile == tile) unwritten.value = null
         ahead = ahead.filterNot { it.look.tile == tile }
         if (dropFromCards(tile)) removed = tile

@@ -831,6 +831,15 @@ private fun MarkRoom(rooms: RoomsState) {
 @Composable
 private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavigator, agent: Agent, platform: Platform, layoutClass: LayoutClass) {
     val pages = navigator.pages
+    val opened = navigator.opened
+    val own = editor.cardTiles
+    LaunchedEffect(opened, own) { combine(own.tiles.view, own.cards.cards, ::Pair).collect { (view, cards) -> opened.dropDrawn(view, cards) } }
+    LaunchedEffect(opened, own) {
+        own.letGo.collect {
+            opened.forget(it)
+            own.forgotten(it)
+        }
+    }
     CardEditor(
         editor,
         platform,
@@ -838,7 +847,9 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onIntegrations = { pages.open(HomeRoute.Integrations) },
         onPacks = { pages.open(HomeRoute.Packs) },
         layoutClass = layoutClass,
-        onFactory = { visit -> navigator.openFactory(navigator.opened.factoryTile(visit) ?: editor.cardTiles.tiles.newCustomTile(), visit) },
+        onFactory = { visit ->
+            navigator.openFactory(opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value) ?: own.tiles.newCustomTile(), visit)
+        },
         ask = ask,
         sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator::openSetCard),
     )
@@ -849,16 +860,11 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
     val pages = navigator.pages
     val opened = navigator.opened
     val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
-    val kept = opened.corrections[route.tile].orEmpty()
-    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.factoryDraft, kept)
+    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.draftOn(route.tile))
     val factory = viewModelOf<FactoryState>(create, opening)
     val page by factory.page.collectAsStateWithLifecycle()
-    val draft = factory.draft(page)
-    val correction = factory.correction()
-    SideEffect {
-        opened.keepFactoryDraft(route.tile, draft)
-        opened.keepCorrection(correction)
-    }
+    val draft = factory.draft()
+    SideEffect { opened.keep(draft) }
     val leave = { if (pages.top == route) pages.pop() }
     val runner = LocalRunner.current
     val card = editor?.cardTiles

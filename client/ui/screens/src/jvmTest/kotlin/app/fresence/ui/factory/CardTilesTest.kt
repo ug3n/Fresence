@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -261,5 +262,25 @@ class CardTilesTest {
         runCurrent()
 
         assertEquals(listOf("card_take_back_failed"), logged)
+    }
+
+    @Test
+    fun onlyWhatTheAccountLetGoIsReportedAsRemovedByTheUser() = runTest {
+        val card = card()
+        account.refusal = ClientError.Failed("denied")
+        card.takeBack("kept")
+        assertFailsWith<ClientError.Failed> { card.remove("kept tile") }
+        runCurrent()
+        assertEquals(emptySet(), card.letGo.value)
+
+        account.refusal = null
+        card.takeBack("c1")
+        card.remove("cup")
+        runCurrent()
+
+        assertEquals(setOf("c1", "cup"), card.letGo.value)
+
+        card.forgotten(setOf("c1"))
+        assertEquals(setOf("cup"), card.letGo.value)
     }
 }
