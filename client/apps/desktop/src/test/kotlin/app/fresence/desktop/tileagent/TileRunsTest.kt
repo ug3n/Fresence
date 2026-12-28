@@ -34,7 +34,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.Assume.assumeTrue
 import java.net.URI
@@ -64,6 +68,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val WISH = "count my cups of tea"
+private val AGY_FLAGS = listOf("--no-server", "--model", "--agent", "--disable-slash-commands", "--settings") +
+    listOf("--input-format", "--output-format", "--print-timeout")
 private const val PUT = """{"id":"cups","code":"tile({ name: 'Cups', sample: {}, render: () => ({ plate: '#000000', nodes: [] }) });"}"""
 
 class TileRunsTest {
@@ -94,6 +100,7 @@ class TileRunsTest {
             signedOut = "Not logged in",
         ),
         AgentProgram("talker", "Talker"),
+        antigravity,
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
     private var lookLimit = 20.seconds
@@ -328,6 +335,7 @@ class TileRunsTest {
 
         assertEquals(TileRun.Failed("cups", "Helper", outOfTime = false), ended())
         offline = false
+        assertFalse(runDir.resolve("work").exists() || runDir.resolve("settings").exists())
         runBlocking { runs.recover() }
         assertGivenBack()
         assertFalse(runDir.exists())
@@ -703,11 +711,151 @@ class TileRunsTest {
         listOf(secret, WISH, "something private").forEach { assertFalse(it in lines, "the log holds $it") }
     }
 
+    /** An `agy` that answers what it is asked about itself and, run, writes down what it was given. */
+    private fun agy(then: String, flags: List<String> = AGY_FLAGS) {
+        assumeTrue(HostOs.current == HostOs.LINUX)
+        pipe("ready")
+        pipe("go")
+        val script = """
+            #!/bin/sh
+            case "${'$'}*" in
+            --help) printf '  %s  text\n' ${flags.joinToString(" ")} >&2; exit 0;;
+            '--no-server models') printf 'Fetching available models...\ngemini-helium-low\tGemini Helium (Low)\ngemini-helium-medium\tGemini Helium (Medium)\n'; exit 0;;
+            esac
+            printf '%s\n' "${'$'}@" > '$dir/arguments'
+            printf '%s' "${'$'}$SECRET_ENV" > '$dir/secret'
+            printf '%s\n' "${'$'}HOME" "${'$'}(ls -A "${'$'}HOME" | wc -l)" > '$dir/home'
+            stat -c %a .agents/mcp_config.json > '$dir/mode'
+            cp .agents/mcp_config.json '$dir/servers'
+            cp .agents/agents/tile.md '$dir/agent'
+            cat .git/HEAD > '$dir/root'
+            cat > '$dir/prompt'
+            echo ${'$'}${'$'} > '$dir/ready'
+            $then
+        """
+        program("agy", script.trimIndent() + "\n")
+    }
+
+    private fun wishAndStartAgy(): ProcessHandle? {
+        runBlocking { bench.wish("cups", WISH) }
+        assertTrue(start(agent = "agy"))
+        return up()
+    }
+
+    private fun read(name: String) = dir.resolve(name).readText().trim()
+
+    private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
+
+    @Test
+    fun anAgyRunGetsItsFilesAndAnEmptyHomeAndLeavesNothing() {
+        agy("read line < '$dir/go'")
+        wishAndStartAgy()
+
+        assertEquals("600", read("mode"))
+        assertEquals(listOf("$runDir/settings", "0"), read("home").lines().map { it.trim() })
+        assertEquals(
+            listOf(
+                "--no-server", "--model", "gemini-helium-medium", "--agent", "tile", "--disable-slash-commands", "--settings",
+                """{"permissions":{"allow":["mcp(fresence/*)"],"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)"]}}""",
+                "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", "1860s",
+            ),
+            read("arguments").lines(),
+        )
+        val server = json(read("servers")).getValue("mcpServers").jsonObject.getValue("fresence").jsonObject
+        assertEquals(JsonPrimitive(serving.url), server["serverUrl"])
+        assertEquals(JsonPrimitive("Bearer $secret"), server.getValue("headers").jsonObject["Authorization"])
+        val listed = json(ask("tools/list").body()).getValue("result").jsonObject.getValue("tools").jsonArray
+        val eager = server.getValue("tools").jsonObject
+        assertEquals(listed.map { it.jsonObject.getValue("name").jsonPrimitive.content }, eager.keys.toList())
+        assertTrue(eager.values.all { it.jsonObject["eager"] == JsonPrimitive(true) })
+        assertTrue("excludeDefaultComponents: true\ntools: []\n" in read("agent"))
+        val event = json(read("prompt"))
+        assertEquals(JsonPrimitive("user"), event["event"])
+        assertTrue("tile_put" in event.getValue("message").jsonObject.getValue("content").jsonPrimitive.content)
+
+        call("tile_put", PUT)
+        go()
+
+        assertEquals(TileRun.Made("cups", "Antigravity CLI", card = false), ended())
+        assertFalse(runDir.exists())
+    }
+
+    @Test
+    fun anAgyNobodyIsSignedInToSaysSoAndLeavesNothing() {
+        agy("echo \"Error: authentication required. Run 'agy' to log in, then retry.\"; exit 1")
+        wishAndStartAgy()
+
+        assertEquals(TileRun.Failed("cups", "Antigravity CLI", outOfTime = false, signedOut = true), ended())
+        assertFalse(runDir.exists())
+    }
+
+    @Test
+    fun aStoppedAgyRunLeavesNothing() {
+        agy("read line < '$dir/go'")
+        val process = wishAndStartAgy()
+
+        runBlocking { server.stop() }
+
+        assertGone(process)
+        assertFalse(runDir.exists())
+    }
+
+    @Test
+    fun anAgyRunLoadsNothingOfAFolderAboveItsOwn() {
+        agy("read line < '$dir/go'")
+        wishAndStartAgy()
+
+        assertEquals("ref: refs/heads/main", read("root"))
+        go()
+        ended()
+    }
+
+    @Test
+    fun anAgyRunThatFailsSaysItInWordsAndNotInItsEvents() {
+        agy(
+            """
+            echo '{"event":"init","init":{"tools":["run_command"]}}'
+            echo 'Warning: no network'
+            echo '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"Let me"}}'
+            echo '{"event":"result","result":{"status":"ERROR","response":"","error":"quota is used up"}}'
+            exit 1
+            """.trimIndent(),
+        )
+        wishAndStartAgy()
+
+        ended()
+
+        assertEquals("Warning: no network\nquota is used up", server.said())
+    }
+
+    @Test
+    fun anAgyWithoutAFlagOfARunIsNotStarted() {
+        agy("exit 0", flags = AGY_FLAGS - "--no-server")
+        runBlocking { bench.wish("cups", WISH) }
+
+        assertEquals(listOf(TileAgentProgram("agy", "Antigravity CLI", starts = false, picked = false)), runBlocking { server.agents() })
+        assertFalse(start(agent = "agy"))
+        assertFalse(dir.resolve("arguments").exists())
+    }
+
+    @Test
+    fun theFilesOfARunKilledBeforeItsNoteAreClearedAtTheNextStart() {
+        RunFiles(runDir).apply {
+            prepare()
+            write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
+        }
+
+        runBlocking { server.start() }
+
+        assertFalse(runDir.exists())
+    }
+
     @Test
     fun aRunCutShortByACrashIsCleanedUpAtTheNextStart() {
         val orphan = ProcessBuilder("sleep", "60").start()
         RunFiles(runDir).apply {
             prepare()
+            write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
             keep("cups", orphan.toHandle())
         }
         runBlocking {
@@ -806,12 +954,82 @@ class AgentSearchTest {
     }
 
     @Test
-    fun noLaunchCarriesTheSecretItself() {
+    fun noLaunchCarriesTheSecretInItsArgumentsOrEnvironment() {
+        val url = "http://127.0.0.1:1/mcp"
         agentPrograms.mapNotNull { it.launch }.forEach { launch ->
-            val given = launch.arguments("http://127.0.0.1:1/mcp", null, null) + launch.environment("http://127.0.0.1:1/mcp", home).values
-            assertTrue(given.any { SECRET_ENV in it })
-            assertTrue(given.any { "http://127.0.0.1:1/mcp" in it })
+            val given = launch.arguments(url, null, null) + launch.environment(url, home).values
+            val files = launch.files(url, "the secret", listOf("tile_put")).values
+            assertFalse(given.any { "the secret" in it })
+            assertTrue(given.any { SECRET_ENV in it } || files.any { "the secret" in it })
+            assertTrue((given + files).any { url in it })
         }
+    }
+
+    @Test
+    fun theLaunchesOfTheOtherAgentsStayAsTheyWere() {
+        val url = "http://127.0.0.1:1/mcp"
+        val launches = agentPrograms.associate { it.id to checkNotNull(it.launch) }
+        val codex = """exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check --color never --model m
+            |--disable shell_tool --disable view_image --disable hooks --disable plugins --disable apps --disable multi_agent
+            |--disable goals --disable image_generation -c model_reasoning_effort="low" -c approval_policy="never" -c web_search="disabled"
+            |-c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
+            |-c mcp_servers.fresence.bearer_token_env_var="$SECRET_ENV" -c mcp_servers.fresence.default_tools_approval_mode="approve" -
+        """.trimMargin().split(Regex("\\s+")).filter {
+            it.isNotEmpty()
+        }
+        val claude = listOf("-p", "--restricted", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "") +
+            listOf("--model", "m", "--effort", "low", "--strict-mcp-config", "--mcp-config") +
+            """{"mcpServers":{"fresence":{"type":"http","url":"$url","headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}""" +
+            listOf("--tools", "", "--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
+        val opencode = mapOf(
+            "OPENCODE_CONFIG_CONTENT" to """{"mcp":{"fresence":{"type":"remote","url":"$url",""" +
+                """"headers":{"Authorization":"Bearer {env:$SECRET_ENV}"},"oauth":false}},"permission":{"*":"deny","fresence_*":"allow"}}""",
+            "XDG_CONFIG_HOME" to home.toString(),
+            "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
+            "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
+        )
+
+        assertEquals(listOf("run", "--standalone", "--archived"), launches.getValue("opencode").arguments(url, "m", "low"))
+        assertEquals(codex, launches.getValue("codex").arguments(url, "m", "low"))
+        assertEquals(claude, launches.getValue("claude").arguments(url, "m", "low"))
+        assertEquals(opencode, launches.getValue("opencode").environment(url, home))
+        listOf("opencode", "codex", "claude").map(launches::getValue).forEach { launch ->
+            assertEquals(emptyMap(), launch.files(url, "s", listOf("tile_put")))
+            assertEquals("a prompt\n", launch.input("a prompt\n"))
+        }
+        listOf("codex", "claude").map(launches::getValue).forEach { assertEquals(emptyMap(), it.environment(url, home)) }
+    }
+
+    @Test
+    fun agyListsOneModelForTheIdsThatDifferByEffort() {
+        assumeTrue(HostOs.current == HostOs.LINUX)
+        val agy = install(path, "agy")
+        agy.writeText(
+            "#!/bin/sh\nprintf 'Fetching available models...\\ngemini-helium-high\\tGemini Helium (High)\\n" +
+                "gemini-helium-low\\tGemini Helium (Low)\\ngemini-4-hydrogen-medium\\tGemini Hydrogen (Medium)\\n'\n",
+        )
+
+        assertEquals(
+            TileAgentModels(
+                listOf(
+                    TileAgentModel("gemini-helium", "Gemini Helium", listOf("low", "high")),
+                    TileAgentModel("gemini-4-hydrogen", "Gemini Hydrogen", listOf("medium")),
+                ),
+                model = "gemini-helium",
+                effort = "medium",
+            ),
+            antigravity.models(agy),
+        )
+    }
+
+    @Test
+    fun agyThatCannotListItsModelsIsLeftItsOwn() {
+        assumeTrue(HostOs.current == HostOs.LINUX)
+        val agy = install(path, "agy")
+        agy.writeText("#!/bin/sh\necho 'Error: Please sign in to view available models.'\nexit 1\n")
+
+        assertEquals(TileAgentModels(), antigravity.models(agy))
+        assertTrue("--model" !in checkNotNull(antigravity.launch).arguments("", null, null))
     }
 }
 

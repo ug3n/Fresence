@@ -198,6 +198,7 @@ internal fun AgentIcon(agent: TileAgentProgram, size: Dp, tint: Color = LocalCon
         "claude" -> Image(painterResource(Res.drawable.ic_agent_claude), agent.name, modifier)
         "codex" -> Icon(painterResource(Res.drawable.ic_agent_codex), agent.name, modifier, tint)
         "opencode" -> Icon(painterResource(Res.drawable.ic_agent_opencode), agent.name, modifier, tint)
+        "agy" -> Symbol("rocket_launch", size = size, tint = tint, contentDescription = agent.name)
         else -> Symbol("terminal", size = size, tint = tint, contentDescription = agent.name)
     }
 }

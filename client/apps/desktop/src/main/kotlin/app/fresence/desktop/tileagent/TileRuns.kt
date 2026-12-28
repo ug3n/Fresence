@@ -47,7 +47,7 @@ private const val OPEN_PROMPT = "Do what the user asked for with the fresence to
     "Ask nothing, nobody reads your answer. Stop when it is stored without problems and the answer asks for no fix.\n"
 
 private val TILE_RUNS_FOR = 10.minutes
-private val CARD_RUNS_FOR = 30.minutes
+internal val CARD_RUNS_FOR = 30.minutes
 
 private fun TileWishHeld.prompt() = when {
     open -> OPEN_PROMPT
@@ -121,14 +121,15 @@ internal class TileRuns(
 
     /** Ends what the last start of the app left when it was killed. */
     suspend fun recover() = mutex.withLock {
-        val left = withContext(env.dispatchers.io) { files.left()?.also { it.kill() } } ?: return@withLock
-        bench.putBackOnceLoaded(left.tile)
+        if (job?.isActive == true) return@withLock
+        val left = withContext(env.dispatchers.io) { files.left()?.also { it.kill() } }
+        if (left != null) bench.putBackOnceLoaded(left.tile)
         clearFiles()
     }
 
-    private suspend fun clearFiles() = withContext(env.dispatchers.io) {
+    private suspend fun clearFiles(clear: () -> Unit = files::clear) = withContext(env.dispatchers.io) {
         try {
-            files.clear()
+            clear()
         } catch (e: IOException) {
             env.log.warn("tile_run_files_kept", cause = e)
         }
@@ -136,7 +137,7 @@ internal class TileRuns(
 
     suspend fun start(tile: String, agent: String, url: String): Boolean = mutex.withLock {
         if (closed || mutableState.value is TileRun.Drawing) return false
-        val found = withContext(env.dispatchers.io) { search.find() }.firstOrNull { it.program.id == agent && search.starts(it) } ?: return false
+        val found = withContext(env.dispatchers.io) { search.find().firstOrNull { it.program.id == agent && search.starts(it) } } ?: return false
         if (!turn.take()) return false
         withContext(NonCancellable) {
             var started: Job? = null
@@ -194,7 +195,7 @@ internal class TileRuns(
         val work = CoroutineScope(env.scope.coroutineContext + SupervisorJob(env.scope.coroutineContext.job))
         val given = RunPass(taken, newSecret(TOKEN_BYTES), work, found)
         var end: End? = null
-        words = LastWords(given.secret)
+        words = LastWords(given.secret, said = checkNotNull(found.program.launch).said)
         val startedAt = env.clock.now()
         mutableState.value = TileRun.Drawing(taken.tile, found.program.name, startedAt)
         pass = given
@@ -217,10 +218,11 @@ internal class TileRuns(
     private fun open(found: FoundAgent, given: RunPass, url: String, prompt: String) {
         val launch = checkNotNull(found.program.launch)
         files.prepare()
+        files.write(launch.files(url, given.secret, runToolNames))
         val taken = found.models(config())
         val command = listOf(found.file.toString()) + launch.arguments(url, taken.model, taken.effort)
         val environment = launch.environment(url, files.settings) + (SECRET_ENV to given.secret)
-        val started = AgentProcess.start(command, environment, files.work, prompt, checkNotNull(words))
+        val started = AgentProcess.start(command, environment, files.work, launch.input(prompt), checkNotNull(words))
         process = started
         if (closed) started.kill()
         files.keep(given.taken.tile, started.handle)
@@ -245,7 +247,7 @@ internal class TileRuns(
         val signedOut = end == End.EXITED && process?.exitCode() != 0 && found.program.signedOut?.let { it in said() } == true
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
-        if (leaves(given)) clearFiles()
+        if (leaves(given)) clearFiles() else clearFiles(files::clearAgent)
         turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         val stored = given.cardMade || given.made && !given.forCard

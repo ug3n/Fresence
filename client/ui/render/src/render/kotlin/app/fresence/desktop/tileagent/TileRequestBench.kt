@@ -160,9 +160,15 @@ private suspend fun run(request: BenchRequest, agent: String, directory: File, p
         AgentProgram(
             program.id,
             program.name,
-            AgentLaunch(launch.provenOn, launch.arguments) { url, settings ->
-                launch.environment(url, settings) + (EVENTS_ENV to events.absolutePath)
-            },
+            AgentLaunch(
+                launch.provenOn,
+                launch.arguments,
+                environment = { url, settings -> launch.environment(url, settings) + (EVENTS_ENV to events.absolutePath) },
+                files = launch.files,
+                input = launch.input,
+                usable = launch.usable,
+                said = launch.said,
+            ),
             look = program.look,
             models = program.models,
         )

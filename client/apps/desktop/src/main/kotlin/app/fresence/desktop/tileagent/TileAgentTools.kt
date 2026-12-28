@@ -105,6 +105,8 @@ internal val toolList: JsonArray = buildJsonArray {
 /** What a run of the app sees: its one wish is taken already. */
 internal val runToolList = JsonArray(toolList.filter { (it as JsonObject).string("name") != WISHES_TOOL })
 
+internal val runToolNames = runToolList.mapNotNull { (it as JsonObject).string("name") }
+
 internal fun kotlinx.serialization.json.JsonArrayBuilder.tool(
     name: String,
     description: String,

@@ -5,15 +5,18 @@ import app.fresence.desktop.killTree
 import java.io.File
 import java.io.IOException
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
 import kotlin.io.path.deleteRecursively
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.io.path.writeLines
+import kotlin.io.path.writeText
 import kotlin.math.absoluteValue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -22,15 +25,28 @@ private const val MAX_SAID_CHARS = 4000
 private const val CUT = "..."
 private val LAST_WORDS = 1.seconds
 private const val SAME_START_MS = 2000L
+private val OWNER_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
 private val TERMINAL_CODES = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
 
 /** The end of what a program printed, with its errors or without, and without the secret it was given. */
-internal class LastWords(private val secret: String? = null, val withErrors: Boolean = true) {
+internal class LastWords(private val secret: String? = null, val withErrors: Boolean = true, private val said: ((line: String) -> String?)? = null) {
     private val held = StringBuilder()
+    private val line = StringBuilder()
     private var cut = false
 
     @Synchronized
     fun add(text: String) {
+        if (said == null) return hold(text)
+        line.append(text)
+        var end = line.indexOf("\n")
+        while (end >= 0) {
+            said(line.substring(0, end))?.let { hold(it + "\n") }
+            line.delete(0, end + 1)
+            end = line.indexOf("\n")
+        }
+    }
+
+    private fun hold(text: String) {
         held.append(text)
         val over = held.length - MAX_SAID_CHARS - secret.orEmpty().length
         if (over > 0) {
@@ -42,7 +58,8 @@ internal class LastWords(private val secret: String? = null, val withErrors: Boo
     /** What the cut left at the front may be the rest of a secret, so as much as one secret goes too. */
     @Synchronized
     fun text(): String {
-        val whole = if (secret == null) held.toString() else held.toString().replace(secret, CUT).drop(if (cut) secret.length else 0)
+        val printed = held.toString() + said?.invoke(line.toString()).orEmpty()
+        val whole = if (secret == null) printed else printed.replace(secret, CUT).drop(if (cut) secret.length else 0)
         return whole.replace(TERMINAL_CODES, "").trim()
     }
 }
@@ -140,6 +157,13 @@ internal class RunFiles(private val directory: Path) {
         settings.createDirectories()
     }
 
+    fun write(files: Map<String, String>) = files.forEach { (path, text) ->
+        val file = work.resolve(path)
+        file.parent.createDirectories()
+        if ("posix" in file.fileSystem.supportedFileAttributeViews()) file.createFile(OWNER_ONLY) else file.createFile()
+        file.writeText(text)
+    }
+
     fun keep(tile: String, process: ProcessHandle) {
         val started = process.info().startInstant().orElse(null)?.toEpochMilli() ?: 0
         note.writeLines(listOf(tile, process.pid().toString(), started.toString()))
@@ -153,4 +177,11 @@ internal class RunFiles(private val directory: Path) {
 
     @OptIn(ExperimentalPathApi::class)
     fun clear() = directory.deleteRecursively()
+
+    /** What the agent was given and wrote, without the note of the run. */
+    @OptIn(ExperimentalPathApi::class)
+    fun clearAgent() {
+        work.deleteRecursively()
+        settings.deleteRecursively()
+    }
 }

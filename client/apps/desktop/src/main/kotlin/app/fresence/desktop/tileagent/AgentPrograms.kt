@@ -29,6 +29,14 @@ internal class AgentLaunch(
     val arguments: (url: String, model: String?, effort: String?) -> List<String>,
     /** `settings` is an empty directory of the run. */
     val environment: (url: String, settings: Path) -> Map<String, String> = { _, _ -> emptyMap() },
+    /** By their paths in the working directory of the run, for the user's eyes only; `tools` are the names the server gives a run. */
+    val files: (url: String, secret: String, tools: List<String>) -> Map<String, String> = { _, _, _ -> emptyMap() },
+    /** What goes on stdin for a prompt. */
+    val input: (prompt: String) -> String = { it },
+    /** False for a version of the program that cannot run this way. */
+    val usable: (program: Path) -> Boolean = { true },
+    /** What the user reads of one line it printed, null for none of it; without this, all of them as they are. */
+    val said: ((line: String) -> String?)? = null,
 )
 
 /** `folder` is all the agent may write, `readOnly` the parts of it that it may not; besides them it reads `module`. */
@@ -169,6 +177,7 @@ internal val agentPrograms = listOf(
         signedOut = "Not logged in",
         models = { claudeModels },
     ),
+    antigravity,
 )
 
 /** Finds the agents by their files, in `PATH` and where their installers put them. */
@@ -183,7 +192,11 @@ internal class AgentSearch(
         return programs.mapNotNull { program -> places.firstNotNullOfOrNull { fileIn(it, program.id) }?.let { FoundAgent(program, it) } }
     }
 
-    fun starts(agent: FoundAgent): Boolean = agent.program.launch?.provenOn?.contains(os) == true
+    /** It may run the program to ask what it can do. */
+    fun starts(agent: FoundAgent): Boolean {
+        val launch = agent.program.launch ?: return false
+        return os in launch.provenOn && launch.usable(agent.file)
+    }
 
     fun looks(agent: FoundAgent): Boolean = agent.program.look?.provenOn?.contains(os) == true
 
