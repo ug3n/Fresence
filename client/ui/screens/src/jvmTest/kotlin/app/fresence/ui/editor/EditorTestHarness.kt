@@ -64,9 +64,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlin.test.assertEquals
 import kotlin.time.Instant
 
+internal fun ComposeUiTest.assertTheNextCarryLands(agent: SampleAgent, from: GridKind) {
+    val to = if (from == GridKind.ROW) GridKind.DETAIL else GridKind.ROW
+    val grids = grids(wide = true)
+    onRoot().performTouchInput { down(grids.of(from).cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+    mainClock.advanceTimeBy(LONG_PRESS_MS)
+    onRoot().performTouchInput { moveTo(grids.of(to).cellCenter(col = 2, row = 0, cols = 1, rows = 1)) }
+    mainClock.advanceTimeBy(HOVER_MS)
+    onRoot().performTouchInput { up() }
+    mainClock.advanceTimeBy(SAVE_MS)
+    val saved = agent.layout().withoutIds()
+    val (left, landed) = if (from == GridKind.ROW) saved.row to saved.detail else saved.detail to saved.row
+    val expected = emptyList<WireWidget>() to listOf(Clock1.at(col = 2, row = 0, cols = 1, rows = 1))
+    assertEquals(expected, left to landed, "the drag after it did not carry")
+}
+
 internal const val LONG_PRESS_MS = 1_000L
+
 internal const val HOVER_MS = 1_000L
 internal const val SAVE_MS = 2_000L
 internal const val PHONE_WIDTH = 420

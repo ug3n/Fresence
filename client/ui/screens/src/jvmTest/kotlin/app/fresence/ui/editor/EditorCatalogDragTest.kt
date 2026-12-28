@@ -2,6 +2,9 @@
 
 package app.fresence.ui.editor
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -122,6 +125,40 @@ class EditorCatalogDragTest : EditorCatalogScenes() {
         mainClock.advanceTimeBy(SAVE_MS)
         assertTrue(onAllNodes(hasTestTag(LIFTED_TILE_TAG)).fetchSemanticsNodes().isEmpty(), "the lifted tile stays drawn after the cancel")
         assertEquals(emptyList(), agent.layout().detail.map { it.gridPlace }, "a cancelled drag drops the tile on the card")
+    }
+
+    @Test
+    fun aCatalogLiftIsNotLeftAliveWhenTheWindowSwapsItsShell() {
+        var layoutClass by mutableStateOf(LayoutClass.PHONE)
+        liftedOverTheCard(width = SHEET_WINDOW_WIDTH, layoutClass = { layoutClass }) { agent ->
+            layoutClass = LayoutClass.DESKTOP
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+            mainClock.advanceTimeBy(SAVE_MS)
+            assertTrue(onAllNodes(hasTestTag(LIFTED_TILE_TAG)).fetchSemanticsNodes().isEmpty(), "the lifted tile stays drawn after the swap")
+            assertEquals(emptyList(), agent.layout().detail.map { it.gridPlace }, "a drag cut by the swap drops the tile on the card")
+            layoutClass = LayoutClass.PHONE
+            mainClock.advanceTimeBy(HOVER_MS)
+            assertTheNextCarryLands(agent, GridKind.ROW)
+        }
+    }
+
+    private fun liftedOverTheCard(
+        width: Int = PHONE_WIDTH,
+        layoutClass: () -> LayoutClass = { LayoutClass.PHONE },
+        block: ComposeUiTest.(SampleAgent) -> Unit,
+    ) = runDesktopOnMainClock(width, PHONE_TALL_HEIGHT) {
+        val agent = SampleAgent(DemoClock())
+        runBlocking { agent.setLayout(row = listOf(Clock1), detail = emptyList(), commands = emptyList()) }
+        mainClock.autoAdvance = false
+        showEditor(agent, layoutClass = layoutClass)
+        onRoot().performTouchInput { click(grids().row.cellCenter(col = 3, row = 0, cols = 1, rows = 1)) }
+        mainClock.advanceTimeBy(HOVER_MS)
+        assertTrue(galleryShown(), "the gallery did not open")
+        dragDate(to = grids().detail.cellCenter(col = 1, row = 2, cols = 2, rows = 1), release = false)
+        settle()
+        assertTrue(bounds(LIFTED_TILE_TAG) != null, "no tile is lifted before the drag ends")
+        block(agent)
     }
 
     @Test

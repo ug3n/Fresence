@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -26,9 +27,11 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.composedFrames
+import app.fresence.uikit.cancelTouch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
@@ -48,6 +51,8 @@ private const val CATALOG_THUMB_SHARE = 0.35f
 private const val CATALOG_MOVES = 24
 private const val CATALOG_MOVE_PX = 0.5f
 private const val RESTARTING_FONT_SCALE = 1.001f
+private const val STRETCH_MOVES = 16
+private const val STRETCH_MOVE_SHARE = 0.08f
 
 @OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class, InternalComposeUiApi::class)
 class EditorCarryTest : MainClockTest() {
@@ -272,19 +277,58 @@ class EditorCarryTest : MainClockTest() {
 
     @Test
     fun aCarryToTheOtherGridThatTheSystemCancelsReturnsTheTile() = carriedToTheOtherGrid {
-        (this as SkikoComposeUiTest).scene.cancelPointerInput()
+        cancelTouch(onRoot())
     }
 
     @Test
     fun aCarriedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
         var layoutClass by mutableStateOf(LayoutClass.PHONE)
-        carriedToTheOtherGrid(layoutClass = { layoutClass }) { grids ->
+        carriedToTheOtherGrid(layoutClass = { layoutClass }) {
             layoutClass = LayoutClass.DESKTOP
             mainClock.advanceTimeBy(HOVER_MS)
-            onRoot().performTouchInput {
-                up()
-                click(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1))
-            }
+            onRoot().performTouchInput { up() }
+            layoutClass = LayoutClass.PHONE
+            mainClock.advanceTimeBy(HOVER_MS)
+        }
+    }
+
+    @Test
+    fun aBackDuringACarryToTheOtherGridReturnsTheTile() {
+        val back = TestBack()
+        carriedToTheOtherGrid(back = back) {
+            back.back()
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+        }
+    }
+
+    @Test
+    fun aMoveInAGridThatTheSystemCancelsReturnsTheTile() = movedInsideTheGrid { cancelTouch(onRoot()) }
+
+    @Test
+    fun aMovedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
+        var layoutClass by mutableStateOf(LayoutClass.PHONE)
+        movedInsideTheGrid(layoutClass = { layoutClass }) {
+            layoutClass = LayoutClass.DESKTOP
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+            layoutClass = LayoutClass.PHONE
+            mainClock.advanceTimeBy(HOVER_MS)
+        }
+    }
+
+    @Test
+    fun aStretchThatTheSystemCancelsKeepsTheSize() = stretched { cancelTouch(onRoot()) }
+
+    @Test
+    fun aStretchedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
+        var layoutClass by mutableStateOf(LayoutClass.PHONE)
+        stretched(layoutClass = { layoutClass }) {
+            layoutClass = LayoutClass.DESKTOP
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+            layoutClass = LayoutClass.PHONE
+            mainClock.advanceTimeBy(HOVER_MS)
         }
     }
 
@@ -319,7 +363,7 @@ class EditorCarryTest : MainClockTest() {
     }
 
     @Test
-    fun aRestartOfThePointerInputDuringACarryDoesNotCommitItWhileTheFingerIsDown() = carriedToTheOtherGrid { grids ->
+    fun aRestartOfThePointerInputDuringACarryDoesNotCommitItWhileTheFingerIsDown() = carriedToTheOtherGrid(then = {}) { grids ->
         val scene = (this as SkikoComposeUiTest).scene
         scene.density = Density(scene.density.density, fontScale = RESTARTING_FONT_SCALE)
         mainClock.advanceTimeBy(HOVER_MS)
@@ -329,12 +373,17 @@ class EditorCarryTest : MainClockTest() {
 
     private enum class RestingFinger { LANDS_FIRST, LANDS_DURING_THE_PRESS, LANDS_AFTER_THE_LIFT }
 
-    private fun carriedToTheOtherGrid(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.(Grids) -> Unit) {
+    private fun carriedToTheOtherGrid(
+        layoutClass: () -> LayoutClass = { LayoutClass.PHONE },
+        back: TestBack? = null,
+        then: ComposeUiTest.(SampleAgent) -> Unit = { assertTheNextCarryLands(it, GridKind.ROW) },
+        end: ComposeUiTest.(Grids) -> Unit,
+    ) {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1)) } }
         runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
             mainClock.autoAdvance = false
-            showEditor(agent, layoutClass = layoutClass)
+            showEditor(agent, back = back, layoutClass = layoutClass)
             val grids = grids()
             onRoot().performTouchInput { down(grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
             mainClock.advanceTimeBy(LONG_PRESS_MS)
@@ -344,6 +393,57 @@ class EditorCarryTest : MainClockTest() {
             mainClock.advanceTimeBy(SAVE_MS)
             val saved = agent.layout().withoutIds()
             assertEquals(listOf(Clock1) to emptyList(), saved.row to saved.detail)
+            then(agent)
+        }
+    }
+
+    private fun movedInsideTheGrid(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.() -> Unit) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.updateLayout { WireLayout(detail = listOf(Clock1)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent, layoutClass = layoutClass)
+            val grids = grids()
+            fun tile() = onNodeWithTag(GRID_TILE_TAG).fetchSemanticsNode().positionInRoot
+            val home = tile()
+            onRoot().performTouchInput { down(grids.detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            assertTrue((tile() - home).getDistance() > grids.detail.cell, "the drag did not move the tile from $home: ${tile()}")
+            end()
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(emptyList<WireWidget>() to listOf(Clock1), saved.row to saved.detail)
+            assertTheNextCarryLands(agent, GridKind.DETAIL)
+        }
+    }
+
+    private fun stretched(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.() -> Unit) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent, layoutClass = layoutClass)
+            val grids = grids()
+            val grid = grids.row
+            val center = grid.cellCenter(col = 0, row = 0, cols = 1, rows = 1)
+            onRoot().performTouchInput { click(center) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            fun width() = onNodeWithTag(GRID_TILE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+            val rest = width()
+            val handle = Offset(grid.topLeft.x + grid.cell, center.y)
+            onRoot().performTouchInput { down(handle) }
+            repeat(STRETCH_MOVES) { move ->
+                onRoot().performTouchInput { moveTo(handle + Offset(grid.step * STRETCH_MOVE_SHARE * (move + 1), 0f)) }
+                mainClock.advanceTimeBy(DROP_FRAME_MS)
+            }
+            assertTrue(width() - rest > grid.step / 2, "the handle did not stretch the tile from $rest: ${width()}")
+            end()
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(Clock1) to emptyList(), saved.row to saved.detail)
+            assertTheNextCarryLands(agent, GridKind.ROW)
         }
     }
 
