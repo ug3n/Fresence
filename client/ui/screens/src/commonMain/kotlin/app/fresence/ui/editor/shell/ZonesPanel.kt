@@ -1,11 +1,5 @@
 package app.fresence.ui.editor.shell
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.editor.GallerySection
 import app.fresence.ui.editor.PaneGroupInset
@@ -42,7 +35,6 @@ import app.fresence.ui.resources.editor_tab_tiles
 import app.fresence.ui.resources.packs_title
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
-import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class PanelTab { TILES, SETS }
@@ -108,7 +100,6 @@ private val ChipMinWidth = 48.dp
 private val ChipGap = 4.dp
 private val ChipPadding = PaddingValues(horizontal = 12.dp)
 private val ChipIcon = 18.dp
-private val ChipIconGap = 6.dp
 
 @Composable
 internal fun SectionSwitch(sections: List<GallerySection>, chosen: GallerySection?, onChoose: (GallerySection) -> Unit) = Row(
@@ -126,13 +117,6 @@ internal fun SectionSwitch(sections: List<GallerySection>, chosen: GallerySectio
             contentPadding = ChipPadding,
         ) {
             Symbol(section.icon, size = ChipIcon)
-            AnimatedVisibility(
-                checked,
-                enter = expandHorizontally(Motion.panel(IntSize.VisibilityThreshold), Alignment.Start) + fadeIn(Motion.swapIn),
-                exit = shrinkHorizontally(Motion.panel(IntSize.VisibilityThreshold), Alignment.Start) + fadeOut(Motion.swapOut),
-            ) {
-                Text(name, Modifier.padding(start = ChipIconGap), maxLines = 1, softWrap = false)
-            }
         }
     }
 }
