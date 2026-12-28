@@ -2,25 +2,22 @@ package app.fresence.client.rpc
 
 import app.fresence.client.RecordingLogger
 import app.fresence.client.SeededRunner
-import app.fresence.client.TestPace
+import app.fresence.client.runtime.Pace
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.testDispatcher
 import app.fresence.model.ClientError
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.runner.RunWith
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 import kotlin.test.Test
@@ -34,7 +31,13 @@ import kotlin.time.Duration.Companion.seconds
 
 @RunWith(SeededRunner::class)
 class OutboxLoopTest {
-    private val pace = TestPace(rate = 10.0)
+    private val scheduler = TestCoroutineScheduler()
+    private var paceStopped = false
+    private val pace = object : Pace by Pace.Real {
+        override fun now(): Duration = scheduler.currentTime.milliseconds
+
+        override suspend fun <T> race(wait: Duration, block: suspend () -> T): T? = if (paceStopped) block() else Pace.Real.race(wait, block)
+    }
     private val reconnect = Reconnect(pace)
     private val log = RecordingLogger()
     private val queue = MutableStateFlow(listOf("a"))
@@ -78,249 +81,230 @@ class OutboxLoopTest {
         },
     )
 
-    private suspend fun TestScope.within(loopOn: CoroutineContext = testDispatcher(), block: suspend CoroutineScope.() -> Unit) =
-        withContext(Dispatchers.Default) {
-            val running = launch(loopOn) { loop.run() }
-            try {
-                block()
-            } finally {
-                running.cancel()
-            }
-        }
+    private fun TestScope.start() {
+        backgroundScope.launch(testDispatcher()) { loop.run() }
+    }
 
-    private suspend fun attempt(): String = withTimeout(10.seconds) { attempts.receive() }
+    private fun TestScope.attemptNow(): String? {
+        runCurrent()
+        return attempts.tryReceive().getOrNull()
+    }
 
-    private suspend fun emptied() = withTimeout(10.seconds) { queue.first { it.isEmpty() } }
+    private suspend fun attempt(): String = withTimeout(30.seconds) { attempts.receive() }
 
-    private suspend fun paused(count: Int = 1) = log.awaitCount(count, "info:outbox_paused", timeout = 10.seconds)
-
-    private suspend fun passUntilAttempt(step: Duration = 50.milliseconds): Duration = withTimeout(30.seconds) {
+    private suspend fun untilAttempt(): Duration {
         val start = pace.now()
-        var sent = attempts.tryReceive().getOrNull()
-        while (sent == null) {
-            pace.advance(step)
-            delay(2)
-            sent = attempts.tryReceive().getOrNull()
-        }
-        pace.now() - start
+        attempt()
+        return pace.now() - start
+    }
+
+    private fun TestScope.emptied() {
+        runCurrent()
+        assertEquals(emptyList(), queue.value)
+    }
+
+    private fun TestScope.paused(count: Int = 1) {
+        runCurrent()
+        assertEquals(count, log.events.count { it == "info:outbox_paused" })
     }
 
     @Test
-    fun aTransientFailureWaitsOutAGrowingBackoffAndTheItemIsSentAgain() = runTest {
+    fun aTransientFailureWaitsOutAGrowingBackoffAndTheItemIsSentAgain() = runTest(scheduler) {
         failures += listOf(ClientError.Offline, ClientError.Offline, ClientError.Offline)
-        within {
-            val stamps = List(4) { attempt().let { pace.now() } }
-            val gaps = stamps.zipWithNext { before, after -> after - before }
-            assertTrue(gaps[0] >= 500.milliseconds && gaps[1] >= 1.seconds && gaps[2] >= 2.seconds, "gaps $gaps")
-            emptied()
-        }
+        start()
+        attempt()
+        val gaps = List(3) { untilAttempt() }
+        assertTrue(gaps[0] >= 500.milliseconds && gaps[1] >= 1.seconds && gaps[2] >= 2.seconds, "gaps $gaps")
+        emptied()
     }
 
     @Test
-    fun theBackoffStartsOverAfterASuccess() = runTest {
-        pace.hold()
+    fun theBackoffStartsOverAfterASuccess() = runTest(scheduler) {
         failures += listOf(ClientError.Offline, ClientError.Offline, ClientError.Offline)
-        within {
-            attempt()
-            repeat(3) { passUntilAttempt() }
-            emptied()
-            queue.value = listOf("b")
-            failures += ClientError.Offline
-            loop.wake()
-            attempt()
-            val waited = passUntilAttempt()
-            assertTrue(waited < 3.seconds, "waited $waited")
-        }
-    }
-
-    @Test
-    fun aPausedLoopSendsAgainRightWhenTheNetworkReturns() = runTest {
-        pace.hold()
+        start()
+        attempt()
+        repeat(3) { untilAttempt() }
+        emptied()
+        queue.value = listOf("b")
         failures += ClientError.Offline
-        within {
-            assertEquals("a", attempt())
-            reconnect.signal()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        loop.wake()
+        attempt()
+        val waited = untilAttempt()
+        assertTrue(waited < 3.seconds, "waited $waited")
     }
 
     @Test
-    fun aSendCancelledByAForeignChannelPausesTheItemInsteadOfEndingTheLoop() = runTest {
-        pace.hold()
+    fun aPausedLoopSendsAgainRightWhenTheNetworkReturns() = runTest(scheduler) {
+        failures += ClientError.Offline
+        start()
+        assertEquals("a", attemptNow())
+        reconnect.signal()
+        assertEquals("a", attemptNow())
+        emptied()
+    }
+
+    @Test
+    fun aNetworkReturnDuringAnAttemptCutsItsPause() = runTest(scheduler) {
+        failures += ClientError.Offline
+        duringSend = {
+            duringSend = {}
+            reconnect.signal()
+        }
+        start()
+        assertEquals("a", attemptNow())
+        assertEquals("a", attemptNow())
+        emptied()
+    }
+
+    @Test
+    fun aSendCancelledByAForeignChannelPausesTheItemInsteadOfEndingTheLoop() = runTest(scheduler) {
         foreign += CancellationException("request channel cancelled")
-        within {
-            assertEquals("a", attempt())
-            paused()
-            reconnect.signal()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        paused()
+        reconnect.signal()
+        assertEquals("a", attemptNow())
+        emptied()
     }
 
     @Test
-    fun aPermanentFailureDropsTheItemAndTheNextOneGoesAtOnce() = runTest {
+    fun aPermanentFailureDropsTheItemAndTheNextOneGoesAtOnce() = runTest(scheduler) {
         queue.value = listOf("a", "b")
         failures += ClientError.Failed("refused")
-        within {
-            assertEquals("a", attempt())
-            assertEquals("b", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        assertEquals("b", attemptNow())
+        emptied()
     }
 
     @Test
-    fun anInDoubtFailureKeepsTheItemAndOffersItAgainAfterThePause() = runTest {
-        pace.hold()
+    fun anInDoubtFailureKeepsTheItemAndOffersItAgainAfterThePause() = runTest(scheduler) {
         failures += ClientError.Failed("in_doubt")
-        within {
-            assertEquals("a", attempt())
-            assertEquals(listOf("a"), queue.value)
-            reconnect.signal()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        assertEquals(listOf("a"), queue.value)
+        reconnect.signal()
+        assertEquals("a", attemptNow())
+        emptied()
     }
 
     @Test
-    fun aPausedKeyDoesNotHoldBackTheOthers() = runTest {
-        pace.hold()
+    fun aPausedKeyDoesNotHoldBackTheOthers() = runTest(scheduler) {
         keyOf = { it }
         queue.value = listOf("a", "b")
         failures += ClientError.Offline
-        within {
-            assertEquals("a", attempt())
-            assertEquals("b", attempt())
-            reconnect.signal()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        assertEquals("b", attemptNow())
+        reconnect.signal()
+        assertEquals("a", attemptNow())
+        emptied()
     }
 
     @Test
-    fun aGivenWaitSurvivesTheNetworkReturningAndARetryNow() = runTest {
+    fun aGivenWaitSurvivesTheNetworkReturningAndARetryNow() = runTest(scheduler) {
+        paceStopped = true
         failures += ClientError.Failed("limited")
-        // The given wait is a delay() on the wall clock, which a virtual-time dispatcher would skip.
-        within(loopOn = Dispatchers.Default) {
-            assertEquals("a", attempt())
-            reconnect.signal()
-            loop.retryNow()
-            delay(300)
-            assertNull(attempts.tryReceive().getOrNull())
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        reconnect.signal()
+        loop.retryNow()
+        advanceTimeBy(2.seconds)
+        assertNull(attempts.tryReceive().getOrNull())
+        assertEquals("a", attempt())
+        emptied()
     }
 
     @Test
-    fun aRetryNowEndsABackoffPause() = runTest {
-        pace.hold()
+    fun aRetryNowEndsABackoffPause() = runTest(scheduler) {
         failures += ClientError.Offline
-        within {
-            assertEquals("a", attempt())
-            paused()
-            loop.retryNow()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        paused()
+        loop.retryNow()
+        assertEquals("a", attemptNow())
+        emptied()
     }
 
     @Test
-    fun aRetryNowStartsTheBackoffOver() = runTest {
-        pace.hold()
+    fun aRetryNowStartsTheBackoffOver() = runTest(scheduler) {
         failures += List(4) { ClientError.Offline }
-        within {
-            attempt()
-            repeat(2) { passUntilAttempt() }
-            paused(3)
-            loop.retryNow()
-            attempt()
-            paused(4)
-            val waited = passUntilAttempt()
-            assertTrue(waited < 3.seconds, "waited $waited")
-        }
+        start()
+        attempt()
+        repeat(2) { untilAttempt() }
+        paused(3)
+        loop.retryNow()
+        assertEquals("a", attemptNow())
+        paused(4)
+        val waited = untilAttempt()
+        assertTrue(waited < 3.seconds, "waited $waited")
     }
 
     @Test
-    fun anUnreadableQueueIsReadAgainWithinSeconds() = runTest {
-        pace.hold()
+    fun anUnreadableQueueIsReadAgainWithinSeconds() = runTest(scheduler) {
         unread += List(7) { IllegalStateException("unread") }
-        within {
-            repeat(110) {
-                pace.advance(500.milliseconds)
-                delay(5)
-            }
-            assertEquals("a", attempts.tryReceive().getOrNull())
-        }
+        start()
+        advanceTimeBy(55.seconds)
+        assertEquals("a", attemptNow())
     }
 
     @Test
-    fun anAcceptedWriteOfAnotherSenderStartsTheBackoffOverForASendInFlight() = runTest {
-        pace.hold()
+    fun anAcceptedWriteOfAnotherSenderStartsTheBackoffOverForASendInFlight() = runTest(scheduler) {
         failures += List(5) { ClientError.Offline }
-        within {
-            attempt()
-            repeat(3) { passUntilAttempt(step = 1.seconds) }
-            paused(4)
-            duringSend = loop::serverAccepted
-            passUntilAttempt(step = 1.seconds)
-            paused(5)
-            val wait = log.fields("info:outbox_paused").last()["wait_ms"] as Long
-            assertTrue(wait <= 1000L, "waits $wait ms")
-        }
+        start()
+        attempt()
+        repeat(3) { untilAttempt() }
+        paused(4)
+        duringSend = loop::serverAccepted
+        untilAttempt()
+        paused(5)
+        val wait = log.fields("info:outbox_paused").last()["wait_ms"] as Long
+        assertTrue(wait <= 1000L, "waits $wait ms")
     }
 
     @Test
-    fun aWakeInAPauseAsksForNothingAndSendsNothing() = runTest {
-        pace.hold()
+    fun aWakeInAPauseAsksForNothingAndSendsNothing() = runTest(scheduler) {
         failures += ClientError.Offline
-        within {
-            assertEquals("a", attempt())
-            paused()
-            val asked = nexts.get()
-            repeat(3) { loop.wake() }
-            delay(200)
-            assertEquals(asked, nexts.get())
-            assertNull(attempts.tryReceive().getOrNull())
-        }
+        start()
+        assertEquals("a", attemptNow())
+        paused()
+        val asked = nexts.get()
+        repeat(3) { loop.wake() }
+        assertNull(attemptNow())
+        assertEquals(asked, nexts.get())
     }
 
     @Test
-    fun aClassifierThatThrowsIsLoggedAndPausedInsteadOfEndingTheLoop() = runTest {
-        pace.hold()
+    fun aClassifierThatThrowsIsLoggedAndPausedInsteadOfEndingTheLoop() = runTest(scheduler) {
         failures += ClientError.NotFound("gone")
-        within {
-            assertEquals("a", attempt())
-            paused()
-            assertEquals(listOf("error:outbox_step_failed"), log.events.filter { it.endsWith("outbox_step_failed") })
-            reconnect.signal()
-            assertEquals("a", attempt())
-            emptied()
-        }
+        start()
+        assertEquals("a", attemptNow())
+        paused()
+        assertEquals(listOf("error:outbox_step_failed"), log.events.filter { it.endsWith("outbox_step_failed") })
+        reconnect.signal()
+        assertEquals("a", attemptNow())
+        emptied()
     }
 
     @Test
-    fun aPauseIsLoggedOnceWithItsQueueAndWait() = runTest {
-        pace.hold()
+    fun aPauseIsLoggedOnceWithItsQueueAndWait() = runTest(scheduler) {
         failures += ClientError.Offline
-        within {
-            attempt()
-            paused()
-            val fields = log.fields("info:outbox_paused").single()
-            assertEquals("test", fields["queue"])
-            assertEquals(true, fields["cuttable"])
-            assertTrue(fields["wait_ms"] is Long)
-        }
+        start()
+        attempt()
+        paused()
+        val fields = log.fields("info:outbox_paused").single()
+        assertEquals("test", fields["queue"])
+        assertEquals(true, fields["cuttable"])
+        assertTrue(fields["wait_ms"] is Long)
     }
 
     @Test
-    fun clientsRefusedTogetherDoNotReturnExactlyAtTheServersWait() = runTest {
+    fun clientsRefusedTogetherDoNotReturnExactlyAtTheServersWait() = runTest(scheduler) {
         failures += ClientError.Failed("limited")
-        within {
-            attempt()
-            paused()
-            val wait = log.fields("info:outbox_paused").single()["wait_ms"] as Long
-            assertTrue(wait in 2001L..2400L, "waits $wait ms")
-        }
+        start()
+        attempt()
+        paused()
+        val wait = log.fields("info:outbox_paused").single()["wait_ms"] as Long
+        assertTrue(wait in 2001L..2400L, "waits $wait ms")
     }
 }
