@@ -560,6 +560,7 @@ class Core(
     override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = this.media.setRooms(media, rooms)
     override suspend fun deleteMedia(media: MediaId) = this.media.delete(media)
     override suspend fun notifyMedia(media: MediaId) = this.media.notify(media)
+    override suspend fun notifyUpload(id: UploadId) = media.notifyUpload(id)
     override suspend fun openMedia(item: MediaRef): MediaBytes = MediaBytes(media.open(item))
     override fun mediaOnScreen(ids: Set<MediaId>) = media.onScreen(ids)
     override suspend fun openPack(code: String): Pack = catalog.openPack(code)

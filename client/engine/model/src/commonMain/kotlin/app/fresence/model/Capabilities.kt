@@ -127,6 +127,7 @@ interface MediaPosting : ModelSource {
     suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>)
     suspend fun deleteMedia(media: MediaId)
     suspend fun notifyMedia(media: MediaId)
+    suspend fun notifyUpload(id: UploadId)
     suspend fun openMedia(item: MediaRef): MediaBytes
     fun mediaOnScreen(ids: Set<MediaId>)
 }

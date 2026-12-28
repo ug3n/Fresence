@@ -620,10 +620,22 @@ class SampleAgent(
     }
 
     override suspend fun cancelUpload(id: UploadId) {
-        if (state.value.media.uploads.none { it.id == id }) return
+        if (state.value.media.uploads.none { it.id == id }) {
+            state.value.media.postIds[id]?.let { deleteMedia(it) }
+            return
+        }
         heldUploads.remove(id)
         changeUploads { list -> list.filterNot { it.id == id } }
         change { m -> m.copy(pending = m.pending.filterNot { (it.target as? PendingTarget.Upload)?.id == id }) }
+    }
+
+    override suspend fun notifyUpload(id: UploadId) {
+        val held = heldUploads[id]
+        if (held == null) {
+            state.value.media.postIds[id]?.let { notifyMedia(it) }
+        } else {
+            heldUploads[id] = HeldUpload(held.me, held.element.notifying(wire(clock.now())), held.rooms)
+        }
     }
 
     override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) {
@@ -643,13 +655,13 @@ class SampleAgent(
 
     override suspend fun notifyMedia(media: MediaId) {
         val at = wire(clock.now())
-        editMedia(media) { element ->
-            element.copy(
-                photo = element.photo?.copy(notify_at = element.photo?.notify_at ?: at),
-                clip = element.clip?.copy(notify_at = element.clip?.notify_at ?: at),
-            )
-        }
+        editMedia(media) { it.notifying(at) }
     }
+
+    private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
+        photo = photo?.copy(notify_at = photo?.notify_at ?: at),
+        clip = clip?.copy(notify_at = clip?.notify_at ?: at),
+    )
 
     override suspend fun openMedia(item: MediaRef): MediaBytes {
         if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")

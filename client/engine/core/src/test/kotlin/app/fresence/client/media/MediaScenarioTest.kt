@@ -834,6 +834,47 @@ class MediaScenarioTest {
     }
 
     @Test
+    fun aQuietPostAskedToNotifyWhileStillUploadingArrivesWithTheNotify() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val id = ann.post(file(jpeg(3 * MIB)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        ann.notifyUpload(id)
+
+        bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
+    }
+
+    @Test
+    fun aQuietPostAskedToNotifyWhilePublishingStillNotifies() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val id = ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.awaitModel { id in it.media.postIds }
+
+        ann.notifyUpload(id)
+
+        bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
+    }
+
+    @Test
+    fun aPublishedQuietPostNotifiesByItsUploadAndCancellingTheUploadTakesItBack() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val id = ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        assertNull(bob.waitItems(room, 1).single().notifyAt)
+        ann.awaitModel { it.media.uploads.isEmpty() }
+
+        ann.notifyUpload(id)
+        bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
+
+        ann.cancelUpload(id)
+        bob.waitItems(room, 0)
+    }
+
+    @Test
     fun aDeletedPostCannotBeOpenedAndLeavesTheRoom() = scenario {
         val (ann, bob) = harness.people("Ann", "Bob")
         val room = ann.createRoom("Home")

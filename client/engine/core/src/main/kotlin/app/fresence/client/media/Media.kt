@@ -305,7 +305,7 @@ class Media internal constructor(
     }
 
     suspend fun cancel(id: UploadId) {
-        var upload = pending(id) ?: return
+        var upload = pending(id) ?: return deletePublished(id)
         outbox.edit { box ->
             upload = box.uploads.firstOrNull { it.id == id.value } ?: upload
             val ids = elementIds(MediaId(upload.media_id))
@@ -337,6 +337,21 @@ class Media internal constructor(
             }
         }
         release(OPEN_UPLOADS_REASON)
+    }
+
+    private suspend fun deletePublished(id: UploadId) {
+        val media = postIds.value[id] ?: return
+        if (ownPost(media) != null) delete(media)
+    }
+
+    suspend fun notifyUpload(id: UploadId) {
+        val now = wireOf(serverClock.now())
+        var queued = false
+        outbox.edit { box ->
+            queued = box.uploads.any { it.id == id.value }
+            box.copy(uploads = box.uploads.map { if (it.id == id.value) it.copy(notify_at = now) else it })
+        }
+        if (!queued) postIds.value[id]?.let { notify(it) }
     }
 
     suspend fun delete(media: MediaId) {
@@ -741,13 +756,19 @@ class Media internal constructor(
         val audience = upload.rooms.map { RoomId(it) }.toSet()
         val element = announced(upload, finished, ttl)
         postIds.update { it + (UploadId(upload.id) to MediaId(upload.media_id)) }
-        keepingSent(upload) { publisher.submitMedia(element, audience, upload.id, null) }
+        keepingSent(upload) {
+            publisher.submitMedia(element, audience, upload.id) { it.notifyingIfAsked(pending(UploadId(upload.id))) }
+        }
         if (pending(UploadId(upload.id)) == null) {
             finish(upload)
             env.log.info("media_upload_done", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
         }
         release(OPEN_UPLOADS_REASON)
     }
+
+    // `asked` is read inside the write that takes the upload out, so notifyUpload lands before it or finds it gone.
+    private fun WantedMedia.notifyingIfAsked(asked: PendingUpload?): WantedMedia =
+        if (asked?.notify_at == null) this else copy(element = element?.let { it.withNotify(it.observed_at) })
 
     private fun announced(upload: PendingUpload, finished: Instant, ttl: Duration): Element {
         val body = checkNotNull(upload.element) { "pending upload without element" }

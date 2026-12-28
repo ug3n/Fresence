@@ -256,4 +256,6 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
     override suspend fun deleteMedia(media: MediaId) = write { sample.deleteMedia(media) }
 
     override suspend fun notifyMedia(media: MediaId) = write { sample.notifyMedia(media) }
+
+    override suspend fun notifyUpload(id: UploadId) = write { sample.notifyUpload(id) }
 }
