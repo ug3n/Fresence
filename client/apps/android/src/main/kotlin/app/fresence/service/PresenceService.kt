@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
+import java.time.ZonedDateTime
 import kotlin.time.Duration.Companion.seconds
 
 private const val CHANNEL_ID = "presence"
@@ -50,6 +51,8 @@ private const val LOW_BATTERY_PERCENT = 15
 private const val MEDIA = "media"
 private const val APP = "app"
 private const val GAME = "game"
+private const val STEPS = "steps"
+private const val STEPS_ALARM_TAG = "steps"
 private val FOREGROUND_APP_POLL_INTERVAL = 5.seconds
 private val ENGAGED_AFTER_SCREEN_ON = 3.seconds
 
@@ -65,6 +68,13 @@ internal fun shouldWatchMediaSessions(content: AccountContent?, notificationAcce
 internal fun readsForegroundApp(content: AccountContent?): Boolean =
     content != null && (Elements.referenced(content, APP) || Elements.referenced(content, GAME))
 
+internal fun countsSteps(content: AccountContent?): Boolean = content != null && Elements.referenced(content, STEPS)
+
+internal fun nextStepsRefresh(now: ZonedDateTime): ZonedDateTime = minOf(
+    now.plusHours(1),
+    now.toLocalDate().plusDays(1).atStartOfDay(now.zone),
+)
+
 private fun crossedLowThreshold(previous: Int, current: Int) = (previous > LOW_BATTERY_PERCENT) != (current > LOW_BATTERY_PERCENT)
 
 class PresenceService : LifecycleService() {
@@ -79,6 +89,11 @@ class PresenceService : LifecycleService() {
     private var engageJob: Job? = null
     private var watchingMediaSessions = false
     private var watchedControllers: List<MediaController> = emptyList()
+    private val alarms by lazy { getSystemService(AlarmManager::class.java) }
+    private val stepsAlarm = AlarmManager.OnAlarmListener {
+        scheduleStepsRefresh()
+        tasks.launch { collector.refreshSteps() }
+    }
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private var interactive = false
@@ -95,6 +110,7 @@ class PresenceService : LifecycleService() {
                     engage()
                 }
                 Intent.ACTION_SCREEN_OFF -> screenOff()
+                Intent.ACTION_SHUTDOWN -> collector.saveSteps()
                 AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> collector.sourceChanged()
                 NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> collector.sourceChanged()
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> updateEngagedWork()
@@ -138,6 +154,7 @@ class PresenceService : LifecycleService() {
         tasks.launch {
             app.runs.flatMapLatest { it.core.model }.map { it.me?.content }.distinctUntilChanged().collect {
                 content = it
+                scheduleStepsRefresh()
                 updateEngagedWork()
                 syncMediaSessionWatch()
             }
@@ -154,6 +171,7 @@ class PresenceService : LifecycleService() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SHUTDOWN)
             addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
@@ -204,6 +222,14 @@ class PresenceService : LifecycleService() {
         if (readsForegroundApp(shown) && !power.isPowerSaveMode) startForegroundAppPolling() else stopForegroundAppPolling()
     }
 
+    // Not a wakeup alarm: the hardware counts while the phone sleeps, the read can wait for it to wake.
+    private fun scheduleStepsRefresh() {
+        alarms.cancel(stepsAlarm)
+        if (!countsSteps(content)) return
+        val at = nextStepsRefresh(ZonedDateTime.now()).toInstant().toEpochMilli()
+        alarms.set(AlarmManager.RTC, at, STEPS_ALARM_TAG, stepsAlarm, null)
+    }
+
     private fun syncMediaSessionWatch() {
         if (shouldWatchMediaSessions(content, hasNotificationAccess(this))) watchMediaSessions() else unwatchMediaSessions()
     }
@@ -240,6 +266,7 @@ class PresenceService : LifecycleService() {
         stopForegroundAppPolling()
         unregisterReceiver(systemReceiver)
         unregisterReceiver(batteryReceiver)
+        alarms.cancel(stepsAlarm)
         unwatchMediaSessions()
         core?.setPresent(false)
         super.onDestroy()

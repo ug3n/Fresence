@@ -46,6 +46,14 @@ class AndroidCollector(
         pushed.tryEmit(Unit)
     }
 
+    // Registering the sensor anew also brings back one that went silent.
+    suspend fun refreshSteps() {
+        steps.stop()
+        sourceChanged()
+    }
+
+    fun saveSteps() = steps.save()
+
     override suspend fun collect(request: CollectRequest): Readings = withContext(Dispatchers.IO) { readings.collect(request) }
 
     override fun incognitoStarted(at: Instant) {

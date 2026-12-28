@@ -18,7 +18,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +26,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -42,6 +42,7 @@ private const val BASE_KEY = "base"
 private const val LAST_KEY = "last"
 private const val HOURS_KEY = "hours"
 private const val BOOT_KEY = "boot"
+private const val STEPS_BETWEEN_SAVES = 500
 
 internal fun shouldFlushSteps(sinceLastFlush: Duration?, interactive: Boolean): Boolean =
     sinceLastFlush == null || (interactive && sinceLastFlush >= MIN_FLUSH_INTERVAL)
@@ -54,13 +55,16 @@ class StepsTracker(private val context: Context) {
     private val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1).takeIf { it >= 0 }
     private var registered = false
 
+    @Volatile private var savedCounter = 0L
+
     @Volatile private var flushed: CompletableDeferred<Unit>? = null
     private var lastFlush: TimeMark? = null
 
     private val listener = object : SensorEventListener2 {
         override fun onSensorChanged(event: SensorEvent) {
             val at = wallTime(event.timestamp)
-            day.update { it.next(event.values[0].toLong(), at, boot) }
+            val counted = day.updateAndGet { it.next(event.values[0].toLong(), at, boot) } ?: return
+            if (abs(counted.last - savedCounter) >= STEPS_BETWEEN_SAVES) store(counted)
         }
 
         override fun onFlushCompleted(sensor: Sensor) {
@@ -82,6 +86,11 @@ class StepsTracker(private val context: Context) {
             store(rolled)
             rolled.reading(now)
         }
+    }
+
+    // The counter restarts at zero with the phone: what was not stored by then is gone.
+    fun save() {
+        day.value?.let { store(it, durably = true) }
     }
 
     suspend fun stop() = lock.withLock {
@@ -116,7 +125,8 @@ class StepsTracker(private val context: Context) {
         return stepDay.copy(hours = hours ?: stepDay.hours, boot = boot)
     }
 
-    private fun store(day: StepDay) = prefs.edit {
+    private fun store(day: StepDay, durably: Boolean = false) = prefs.edit(commit = durably) {
+        savedCounter = day.last
         putString(DAY_KEY, day.day.toString())
         putLong(BASE_KEY, day.base)
         putLong(LAST_KEY, day.last)

@@ -9,7 +9,10 @@ import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.MediaTile
 import fresence.content.v1.Widget
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -70,5 +73,13 @@ class PresenceServiceTest {
         assertTrue(readsForegroundApp(contentWith(Widget(measure = MeasureTile(ref = ElementRef(element = "app"))))))
         assertFalse(readsForegroundApp(mediaCard))
         assertFalse(readsForegroundApp(null))
+    }
+
+    @Test
+    fun stepsAreReadAgainWithinAnHourAndAtMidnight() {
+        val noon = ZonedDateTime.of(2026, 10, 5, 12, 0, 0, 0, ZoneOffset.UTC)
+
+        assertEquals(noon.plusHours(1), nextStepsRefresh(noon))
+        assertEquals(noon.plusHours(12), nextStepsRefresh(noon.plusHours(11).plusMinutes(40)))
     }
 }
