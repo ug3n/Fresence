@@ -2,15 +2,17 @@ package app.fresence.client.delivery
 
 import app.fresence.client.crypto.MlsCrypto
 import app.fresence.client.delivery.publish.liveAt
-import app.fresence.client.rooms.ForwardsOwed
 import app.fresence.client.rooms.RoomPolicy
+import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.rooms.RoomsState
 import app.fresence.client.rooms.policyIn
+import app.fresence.client.rpc.OutboxLoop
+import app.fresence.client.rpc.SendOutcome
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.ServerClock
-import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.UNREACHABLE_CAP
 import app.fresence.client.runtime.launchOwned
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
@@ -25,8 +27,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
+
+private val RETRY_FIRST = 1.seconds
 
 // The server refuses a message over 320 KiB after MLS sealed it; the difference is room for the framing.
 internal const val FORWARD_BYTES = 316 * 1024
@@ -71,7 +76,7 @@ internal class ForwardSource(
 
     suspend fun current(group: ByteString, queued: Forwards): Forwards {
         val live = live(group).associateBy(::placeOf)
-        return Forwards(queued.items.mapNotNull { live[placeOf(it)] })
+        return queued.copy(items = queued.items.mapNotNull { live[placeOf(it)] })
     }
 
     private fun Content.liveIn(policy: RoomPolicy, now: Instant): Content? {
@@ -101,19 +106,28 @@ internal class RoomForwards(
     private val rooms: Rooms,
     private val source: ForwardSource,
     private val writer: ContentWriter,
-    private val reconnect: Reconnect,
+    reconnect: Reconnect,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
+    private val queue = OutboxLoop(
+        name = "forwards",
+        log = env.log,
+        pace = env.pace,
+        reconnect = reconnect,
+        first = RETRY_FIRST,
+        cap = UNREACHABLE_CAP,
+        key = { it.first },
+        next = { if (rooms.synced.value) rooms.state.value.forwardsOwed().toList() else emptyList() },
+        send = { (room, addSeq) -> forward(room, addSeq) },
+        classify = { (room, _), e ->
+            env.log.warn("forwards_not_queued", "room_id" to room.bytes.hex(), cause = e)
+            SendOutcome.Retry()
+        },
+    )
 
     fun start() {
-        env.launchOwned(jobs) {
-            combine(rooms.synced, rooms.state, reconnect.count) { synced, _, _ -> synced }.collect { synced ->
-                if (!synced) return@collect
-                for ((room, owed) in rooms.state.value.forwardsOwed()) {
-                    catchNonCancel({ e -> env.log.warn("forwards_not_queued", "room_id" to room.bytes.hex(), cause = e) }) { forward(room, owed) }
-                }
-            }
-        }
+        env.launchOwned(jobs) { queue.run() }
+        env.launchOwned(jobs) { combine(rooms.synced, rooms.state) { _, _ -> }.collect { queue.wake() } }
     }
 
     suspend fun awaitSent() {
@@ -124,15 +138,16 @@ internal class RoomForwards(
         jobs.cancel()
     }
 
-    private suspend fun forward(room: RoomId, owed: ForwardsOwed) {
-        val items = source.live(room.bytes).filter { it.seq < owed.addSeq && it.author !in owed.added }
+    private suspend fun forward(room: RoomId, addSeq: Long) {
+        val items = source.live(room.bytes).filter { it.seq < addSeq }
         val batches = batched(items)
         if (batches.tooBig.isNotEmpty()) env.log.warn("forward_too_big", "room_id" to room.bytes.hex(), "count" to batches.tooBig.size)
-        if (writer.forward(room.bytes, batches.messages)) rooms.forwarded(room, owed.addSeq)
+        if (!writer.forward(room.bytes, batches.messages)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        rooms.forwarded(room, addSeq)
     }
 
     private fun carriesForwards(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).forwards != null
 }
 
-private fun RoomsState.forwardsOwed(): Map<RoomId, ForwardsOwed> =
+private fun RoomsState.forwardsOwed(): Map<RoomId, Long> =
     rooms.filterValues { it.broken == null }.mapNotNull { (room, entry) -> entry.forwardsOwed?.let { room to it } }.toMap()

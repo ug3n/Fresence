@@ -190,10 +190,10 @@ private fun drawingKey(content: Content): String? = content.scene?.let { "$SCENE
 
 private fun avatarKey(avatar: fresence.content.v1.Avatar): String = if (avatar.name.size == 0) "avatar" else "avatar/${avatar.name.hex()}"
 
-private fun attemptKey(content: ByteString): String {
-    val decoded = Content.ADAPTER.decode(content)
-    return objectKey(decoded) ?: decoded.forwards?.let { "$FORWARDS_KEY${content.sha256().hex()}" }.orEmpty()
-}
+// The name of a write in the outbox. A batch of a forward has one here and none in the store: it is no object.
+private fun rowKey(content: Content): String? = objectKey(content) ?: content.forwards?.let { "$FORWARDS_KEY${it.batch}" }
+
+private fun attemptKey(content: ByteString): String = rowKey(Content.ADAPTER.decode(content)).orEmpty()
 
 // The rows of a room as last read. A write only names the ones to read again, so a write that failed leaves no trace.
 // Not a data class: a fill is kept by compareAndSet, so a write must leave an instance that equals no earlier one.
@@ -263,6 +263,13 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     fun echoed(group: ByteString, key: String): ByteString? = store.row(ECHO, objectId(group, key))
 
     fun clearEcho(group: ByteString, key: String) = store.removeRow(ECHO, objectId(group, key))
+
+    fun clearEcho(group: ByteString, key: String, holding: ByteString) = store.removeRow(ECHO, objectId(group, key), holding)
+
+    fun forwardEchoes(): List<Pair<ByteString, ByteString>> {
+        val separator = "/$FORWARDS_KEY".encodeUtf8()
+        return store.rows(ECHO) { it.lastIndexOf(separator) >= 0 }.map { (id, sent) -> id.substring(0, id.lastIndexOf(separator)) to sent }
+    }
 
     fun stageAttempt(group: ByteString, key: String, attempt: SendAttempt): RowWrite = RowWrite(ATTEMPT, objectId(group, key), attempt.encodeByteString())
 
@@ -423,7 +430,7 @@ class ContentIntake(
 
     private fun echo(group: ByteArray, plaintext: ByteArray): RowWrite? {
         val key = try {
-            objectKey(Content.ADAPTER.decodeUntrusted(plaintext))
+            rowKey(Content.ADAPTER.decodeUntrusted(plaintext))
         } catch (_: IOException) {
             null
         }
@@ -694,11 +701,13 @@ internal class ContentWriter(
 
     private fun forwardsOf(row: ContentWrite): Forwards? = Content.ADAPTER.decode(row.content).forwards
 
-    // A kill between the outbox edit and the drop leaves an attempt whose write is gone. Nothing seals under `serial`.
+    // A kill between the outbox edit and the drop leaves an attempt or the echo of a forward whose write is gone. Nothing
+    // seals under `serial`.
     private suspend fun dropOrphanAttempts() = serial.withLock {
         val sealed = content.attempts().map { (group, attempt) -> ContentWrite(group, attempt.content) }
+        val echoed = content.forwardEchoes().map { (group, sent) -> ContentWrite(group, sent) }
         val queuedRows = outbox.state.value.writes
-        dropAttempts(sealed.filter { orphan -> queuedRows.none { it.group == orphan.group && it.content == orphan.content } })
+        dropAttempts((sealed + echoed).filter { orphan -> queuedRows.none { it.group == orphan.group && it.content == orphan.content } })
     }
 
     fun wake() = resend.wake()
@@ -826,9 +835,12 @@ internal class ContentWriter(
 
     // True once every message is in the outbox, false when the device no longer holds the room.
     suspend fun forward(group: ByteString, messages: List<Forwards>): Boolean {
-        val rows = messages.map { ContentWrite(group, Content(forwards = it).encodeByteString()) }
+        val rows = messages.mapIndexed { n, message -> ContentWrite(group, Content(forwards = message.copy(batch = n)).encodeByteString()) }
         if (rows.isEmpty()) return true
-        return (enqueue(rows) != null).also { resend.wake() }
+        if (enqueue(rows) == null) return false
+        removeRows { row -> row.group == group && forwardsOf(row)?.let { it.batch >= rows.size } == true }
+        resend.wake()
+        return true
     }
 
     private suspend fun readBack(group: ByteString) {
@@ -966,7 +978,7 @@ internal class ContentWriter(
             if (fresh.any { left(it.group) }) return null
             outbox.edit { box ->
                 fresh.fold(box) { held, row ->
-                    val key = objectKey(Content.ADAPTER.decode(row.content))
+                    val key = rowKey(Content.ADAPTER.decode(row.content))
                     if (yields && held.writes.any { it.refused == null && replaces(it, row.group, key) }) return@fold held
                     key?.let { content.clearEcho(row.group, it) }
                     val same = held.writes.firstOrNull { it == row }
@@ -989,6 +1001,15 @@ internal class ContentWriter(
         val groupId = group.toByteString()
         val written = plaintext.toByteString()
         removeRows { it.group == groupId && it.content == written }
+        dropForwardEcho(ContentWrite(groupId, written))
+    }
+
+    // Kept while the row is queued only: it holds up to a whole message and no later write needs it.
+    private suspend fun dropForwardEcho(row: ContentWrite) {
+        if (forwardsOf(row) == null) return
+        catchNonCancel({ e -> env.log.warn("content_echo_kept", "group" to row.group.hex(), cause = e) }) {
+            content.clearEcho(row.group, attemptKey(row.content), holding = row.content)
+        }
     }
 
     suspend fun forgotten(group: ByteArray) {
@@ -1037,6 +1058,7 @@ internal class ContentWriter(
     // could not be dropped is left to the sweep of the next start.
     private suspend fun dropAttempts(rows: List<ContentWrite>) {
         for (row in rows) {
+            dropForwardEcho(row)
             if (attemptOf(row) == null) continue
             val cleared = listOf(content.stageNoAttempt(row.group, attemptKey(row.content)))
             catchNonCancel({ e -> env.log.warn("content_attempt_kept", "group" to row.group.hex(), cause = e) }) {
@@ -1087,7 +1109,7 @@ internal class ContentWriter(
         sectionOf(row)?.let { !outbox.state.value.stillWants(row.group, it, serverClock.now()) } ?: false
 
     private fun echoed(row: ContentWrite): Boolean {
-        val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return false
+        val key = rowKey(Content.ADAPTER.decode(row.content)) ?: return false
         return content.echoed(row.group, key) == row.content
     }
 
@@ -1202,7 +1224,7 @@ internal class ContentWriter(
     // The server drops the entry this device stored before under the same slot. A note has none: stickers count by its
     // first write.
     private suspend fun slot(row: ContentWrite): ByteString {
-        val key = objectKey(Content.ADAPTER.decode(row.content))
+        val key = rowKey(Content.ADAPTER.decode(row.content))
         if (key == null || key.startsWith(NOTE_KEY) || isAccountGroup(row.group.toByteArray())) return ByteString.EMPTY
         return Buffer().write(row.group).writeUtf8(key).hmacSha256(slotKey()).substring(0, SLOT_BYTES)
     }
@@ -1217,7 +1239,7 @@ internal class ContentWriter(
     private suspend fun hasProposals(group: ByteString): Boolean = crypto().pendingProposals(group.toByteArray()).isNotEmpty()
 
     private fun replaces(held: ContentWrite, group: ByteString, key: String?): Boolean =
-        key != null && held.group == group && objectKey(Content.ADAPTER.decode(held.content)) == key
+        key != null && held.group == group && rowKey(Content.ADAPTER.decode(held.content)) == key
 
     private suspend fun remove(row: ContentWrite) = removeRows { it === row }
 

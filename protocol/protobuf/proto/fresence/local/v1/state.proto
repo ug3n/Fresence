@@ -234,8 +234,7 @@ message GroupRow {
   int64 leave_sent = 10; // epoch of the newest own leave proposal the server answered, plus 1; 0 when none
   bytes adder_account = 11; // who signed the Welcome this device joined by, the own account included; empty when not known
   int64 own_add_seq = 12; // log seq of the newest commit of this device that added a leaf
-  repeated bytes own_add_accounts = 13; // the accounts of the leaves that commit added
-  int64 forwarded_add_seq = 14; // the own_add_seq whose forwards are in the outbox or gone; below own_add_seq they are still owed
+  int64 forwarded_add_seq = 13; // the own_add_seq whose forwards are in the outbox or gone; below own_add_seq they are still owed
 }
 
 // Kept from the Welcome until the server has the ack of it: a write of this device to the group is refused before that.

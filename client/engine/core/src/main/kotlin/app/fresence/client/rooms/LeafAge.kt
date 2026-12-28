@@ -21,7 +21,6 @@ internal fun GroupRow.after(event: LogEvent, now: Instant): GroupRow {
     return copy(
         last_add_seq = if (added) event.seq else last_add_seq,
         own_add_seq = if (added && own != null) event.seq else own_add_seq,
-        own_add_accounts = if (added && own != null) event.added.toList() else own_add_accounts,
         leaf_renewed_at = if (own?.path == true) now.toEpochMilliseconds() else leaf_renewed_at,
     )
 }

@@ -57,6 +57,7 @@ import fresence.content.v1.Avatar
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Element
+import fresence.content.v1.Forwards
 import fresence.content.v1.Hidden
 import fresence.content.v1.Incognito
 import fresence.content.v1.Note
@@ -256,9 +257,9 @@ internal class Rig(scope: TestScope) {
         else -> "account".encodeUtf8()
     }
 
-    fun writer() = ContentWriter(
+    fun writer(stillLive: suspend (ByteString, Forwards) -> Forwards = { _, queued -> queued }) = ContentWriter(
         env, GatedRoomService(rooms, mls), session, ::cryptoOrFail, outbox, { catchUps(it) }, Reconnect(), content,
-        { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock), random = Random(RETRY_SEED),
+        { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock), stillLive = stillLive, random = Random(RETRY_SEED),
     )
 
     suspend fun wantPost(element: Element, room: ByteString) {

@@ -39,6 +39,7 @@ message Content {
 // same account may forward too. A message of more than 1150 items is refused whole.
 message Forwards {
   repeated Forwarded items = 1;
+  int32 batch = 2; // the place of this message among those of one forward, from 0; names it for its sender only
 }
 
 // 1 <= first_seq <= seq < the seq of the message that carries it, and first_received_at <= received_at <= the time of that
