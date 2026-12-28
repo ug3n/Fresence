@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -81,6 +82,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -114,6 +116,26 @@ class FriendPagingTest {
         assertEquals("Bob_0", shownPost())
         assertEquals(listOf(null, "Bob_0", null), listOf(ann.open, bob.open, cid.open))
         assertEquals("Bob", headerName())
+    }
+
+    @Test
+    fun thePageUnderTheViewerIsDrawnOnlyWhileItShows() = phone {
+        assertTrue(screen.covers, "the page is drawn under an opaque viewer")
+        swipes(-1)
+        assertTrue(screen.covers)
+        onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, PULL_PX))
+        }
+        frames(1)
+        assertFalse(screen.covers, "the page is missing behind a pulled post")
+        onRoot().performTouchInput {
+            repeat(PULL_STEPS) { moveBy(Offset(0f, PULL_PX)) }
+            up()
+        }
+        frames(FRAMES)
+        assertNull(screen.shown)
+        assertEquals(PageCorner.toArgb(), onRoot().captureToImage().toPixelMap().let { it[1, it.height - 2] }.toArgb())
     }
 
     @Test
@@ -608,6 +630,7 @@ class FriendPagingTest {
                     CompositionLocalProvider(LocalContentColor provides Color.White) {
                         Box(Modifier.fillMaxSize().background(Color(0xFF304050))) {
                             MediaScreenLayout {
+                                Box(Modifier.fillMaxSize(), Alignment.BottomStart) { Box(Modifier.size(4.dp).background(PageCorner)) }
                                 val media = LocalMediaScreen.current
                                 DisposableEffect(media) {
                                     screen = checkNotNull(media)
@@ -702,6 +725,9 @@ class FriendPagingTest {
         const val TOUCHES = 60
         const val CROSSED = "crossed"
         const val FRAMES = 60
+        const val PULL_PX = 60f
+        const val PULL_STEPS = 6
+        val PageCorner = Color(0xFFCC3355)
         const val DRAG_STEPS = 10
         const val SHARE_STEP = 0.6f
         const val REACH = 0.9f

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateListOf
@@ -110,6 +111,10 @@ class MediaScreen internal constructor(internal val scope: CoroutineScope) {
         return viewer
     }
 
+    internal val backdrops = mutableStateListOf<() -> Float>()
+
+    val covers: Boolean by derivedStateOf { backdrops.any { alpha -> alpha() >= 1f } }
+
     internal val ruleVerdicts = RuleVerdicts()
     internal var keys: StageActions? = null
     internal var laid: LayoutCoordinates? = null
@@ -194,7 +199,7 @@ fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> 
         MarkFrames(FrameAction.MEDIA_FLIGHT, screen.motion) { screen.flying }
         MarkFrames(FrameAction.POST_SWIPE) { screen.shown?.paging == true }
         CompositionLocalProvider(LocalMediaScreen provides screen, *LocalCardAmbient providesWithMedia cardAmbient()) {
-            content()
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (screen.covers) 0f else 1f }) { content() }
             ViewerSessions(screen)
             MediaScreenHost(screen)
             CardViewerKeys(screen)

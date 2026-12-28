@@ -177,7 +177,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
             IntRect(Alignment.Center.align(px, IntSize(constraints.maxWidth, constraints.maxHeight), LayoutDirection.Ltr), px)
         }
         val decodeSize = stage?.size ?: IntSize(constraints.maxWidth, constraints.maxHeight)
-        ViewerBackdrop(viewer, stage) { if (!screen.popup.dismiss()) playback.fullscreen = false }
+        ViewerBackdrop(screen, viewer, stage) { if (!screen.popup.dismiss()) playback.fullscreen = false }
         Box(if (box == null) Modifier.fillMaxSize() else Modifier.align(Alignment.Center).size(box)) {
             Box(
                 Modifier.fillMaxSize().offset { dismiss.value.round() }.fadesWithItsTile(screen, viewer) { laid },
@@ -232,18 +232,24 @@ private fun ViewerStageLayer(screen: MediaScreen, viewer: MediaViewerState, open
 }
 
 @Composable
-private fun ViewerBackdrop(viewer: MediaViewerState, stage: IntRect?, close: () -> Unit) {
+private fun ViewerBackdrop(screen: MediaScreen, viewer: MediaViewerState, stage: IntRect?, close: () -> Unit) {
     val flight = viewer.flight
     val kept = { 1f - dismissFraction(flight.pulledAway) }
+    val backdrop = remember(viewer) { { kept() * flight.p.coerceIn(0f, 1f) } }
+    if (stage == null) {
+        DisposableEffect(screen, backdrop) {
+            screen.backdrops += backdrop
+            onDispose { screen.backdrops -= backdrop }
+        }
+    }
     Box(
         Modifier.fillMaxSize()
             .then(if (viewer.showing && stage != null) Modifier.closesOnTapOutside(stage, { stage.contains(it.round()) }, close) else Modifier)
             .drawBehind {
-                val backdrop = kept() * flight.p.coerceIn(0f, 1f)
                 if (stage == null) {
-                    drawRect(ViewerBackdropColor, alpha = backdrop)
+                    drawRect(ViewerBackdropColor, alpha = backdrop())
                 } else {
-                    drawRect(ViewerBackdropColor, alpha = LIGHTBOX_SCRIM_ALPHA * backdrop)
+                    drawRect(ViewerBackdropColor, alpha = LIGHTBOX_SCRIM_ALPHA * backdrop())
                     drawRoundRect(
                         ViewerBackdropColor,
                         stage.topLeft.toOffset(),
