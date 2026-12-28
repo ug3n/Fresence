@@ -108,7 +108,7 @@ On Linux without a Secret Service the key is written to a file next to the data.
 These requests are not end-to-end encrypted, and most do not touch the Fresence server.
 
 - Android wake-ups go through Google's push service. The wake-up carries no content, but Google sees the timing.
-- Official builds send crash reports, and the feedback you write with its attachments, to Sentry. With "Crash reports" off in Settings (on by default) only the feedback you send goes there. A build configured without Sentry sends nothing there.
+- Official builds send crash reports, and the feedback you write with its attachments, to Sentry. On Android they also send a daily report of processor time, traffic and readings, with the settings that affect battery use. With "Crash reports" off in Settings (on by default) only the feedback you send goes there. A build configured without Sentry sends nothing there.
 - The desktop app sends the artist and title of the playing track to Yandex Music and Apple's iTunes search to find cover art, unless "Cover art lookup" is off in Settings.
 - The Android app asks Google Play for the art of a game you are playing, by its package name.
 - The desktop app checks that the internet is reachable with plain requests to Google and Microsoft, which see your IP address.

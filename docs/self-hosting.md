@@ -90,4 +90,4 @@ All your devices and everyone in your rooms must use the same server. An invite 
 ## What does not work
 
 - Push notifications are not supported.
-- Official builds still send crash reports and feedback to the Fresence project, not to you, and the app cannot show the status of that feedback. "Crash reports" in Settings turns the automatic reports off.
+- Official builds still send crash reports and feedback to the Fresence project, not to you, and the app cannot show the status of that feedback. The daily battery report from Android goes there too. "Crash reports" in Settings turns the automatic reports off.
