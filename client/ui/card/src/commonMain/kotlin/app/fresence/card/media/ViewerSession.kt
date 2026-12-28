@@ -98,7 +98,7 @@ private fun ViewerSession(screen: MediaScreen, viewer: MediaViewerState) {
     viewer.path?.let { path -> LaunchedEffect(viewer) { path.follows(viewer) } }
     val site by remember(viewer) { derivedStateOf { viewer.tile } }
     val near by remember(viewer) {
-        derivedStateOf { viewer.friends.filter { it === viewer.tile || it in viewer.chrome.ready || abs(viewer.away(it) ?: 1f) < 1f } }
+        derivedStateOf { viewer.friends.filter { it === viewer.tile || viewer.chrome.has(it, FriendPart.POST) || abs(viewer.away(it) ?: 1f) < 1f } }
     }
     val openings = near.map { key(it) { composesOpening(viewer, it) } }
     val (current, playback, opening) = openings.getOrNull(near.indexOf(site)) ?: return

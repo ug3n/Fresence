@@ -113,7 +113,9 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 
     val onScreen: List<TileSite> by derivedStateOf { near.filter { it === this.viewer?.tile || abs(away(it)) < 1f } }
 
-    val composed: List<TileSite> by derivedStateOf { (onScreen + this.viewer?.chrome?.ready.orEmpty()).distinct() }
+    val composed: List<TileSite> by derivedStateOf { onScreenOr(FriendPart.AGE) }
+
+    val withControls: List<TileSite> by derivedStateOf { onScreenOr(FriendPart.CONTROLS) }
 
     val pages: List<Int> by derivedStateOf {
         val place = this.viewer?.position ?: return@derivedStateOf emptyList()
@@ -121,6 +123,8 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     }
 
     fun away(friend: TileSite): Float = viewer?.away(friend) ?: OUT_OF_SIGHT
+
+    private fun onScreenOr(part: FriendPart) = (onScreen + viewer?.chrome?.friendsWith(part).orEmpty()).distinct()
 }
 
 @Composable
@@ -145,7 +149,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             if (mount.has(ChromePart.HEADER)) {
                 CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
             }
-            val panels = if (mount.has(ChromePart.CONTROLS)) pages else emptyList()
+            val panels = if (mount.has(ChromePart.CONTROLS)) pages.filter { it.friend in position.withControls } else emptyList()
             panels.forEach { page ->
                 key(viewer, page.friend) {
                     CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {

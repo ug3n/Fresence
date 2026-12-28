@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.collectLatest
 
 internal enum class ChromePart { HEADER, CONTROLS, FLOOR }
 
+internal enum class FriendPart { POST, AGE, CONTROLS }
+
 // The chrome is out of sight for most of a flight and a friend beside the shown one until a swipe, so both are composed
 // and dropped there one piece per frame instead of in the frame that starts or ends a move.
 @Stable
@@ -23,15 +25,18 @@ internal class ChromeMount(private val viewer: MediaViewerState) {
     private var mounted by mutableIntStateOf(0)
     private val visible by derivedStateOf { chromeWindow(viewer.flight.p) > 0f }
 
-    var ready by mutableStateOf(emptyList<TileSite>())
-        private set
+    private var prepared by mutableStateOf(emptyMap<TileSite, Int>())
 
     fun has(part: ChromePart): Boolean = part.ordinal < mounted || visible
+
+    fun has(friend: TileSite, part: FriendPart): Boolean = part.ordinal < partsOf(friend)
+
+    fun friendsWith(part: FriendPart): List<TileSite> = prepared.keys.filter { has(it, part) }
 
     suspend fun run() = snapshotFlow(::stage).collectLatest { stage ->
         when (stage) {
             Stage.Leaving -> {
-                becomesReady(emptyList())
+                prepares(emptyList())
                 while (mounted > 0) {
                     awaitDrawn()
                     mounted--
@@ -40,14 +45,14 @@ internal class ChromeMount(private val viewer: MediaViewerState) {
             Stage.Moving -> mountsAll()
             is Stage.Resting -> {
                 mountsAll()
-                becomesReady(stage.friends)
+                prepares(stage.friends)
             }
         }
     }
 
     fun clear() {
         mounted = 0
-        ready = emptyList()
+        prepared = emptyMap()
     }
 
     private fun stage(): Stage {
@@ -62,16 +67,20 @@ internal class ChromeMount(private val viewer: MediaViewerState) {
         }
     }
 
-    private suspend fun becomesReady(friends: List<TileSite>) {
-        (ready - friends.toSet()).forEach {
+    private suspend fun prepares(friends: List<TileSite>) {
+        (prepared.keys - friends.toSet()).forEach {
             awaitDrawn()
-            ready -= it
+            prepared -= it
         }
-        (friends - ready.toSet()).forEach {
-            awaitDrawn()
-            ready += it
+        friends.forEach { friend ->
+            while (partsOf(friend) < FriendPart.entries.size) {
+                awaitDrawn()
+                prepared += friend to if (friend === viewer.tile) FriendPart.entries.size else partsOf(friend) + 1
+            }
         }
     }
+
+    private fun partsOf(friend: TileSite): Int = prepared[friend] ?: 0
 
     private sealed interface Stage {
         data object Leaving : Stage
