@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import app.fresence.card.tile.SeriesItem
@@ -53,8 +55,14 @@ internal class CardMedia(
     }
 
     @Composable
-    fun seenExpiries(): Map<String, Instant>? = seenMedia?.let { store ->
-        produceState(remember(store) { store.expiries.value }, store) { store.expiries.collect { value = it } }.value
+    fun seenAmong(posts: List<ResolvedElement>, tileless: String?): Set<String>? = seenMedia?.let { store ->
+        val expiries = produceState(remember(store) { store.expiries.value }, store) { store.expiries.collect { value = it } }
+        val seen by remember(expiries, posts, tileless) {
+            val ids = posts.mapTo(HashSet()) { it.postId }
+            tileless?.let { ids += it }
+            derivedStateOf { ids.filterTo(HashSet()) { it in expiries.value.keys } }
+        }
+        seen
     }
 }
 

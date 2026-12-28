@@ -283,14 +283,14 @@ fun PersonCard(
     val tilelessPost = tileless.view?.id ?: tilelessReveal?.post ?: tileless.picked
     val cardMedia = rememberCardMedia(media, account, postsWithRemoved, tilelessPost)
     val share = rememberMediaShare(media?.share)
-    val seen = cardMedia.seenExpiries()
+    val seen = cardMedia.seenAmong(postsWithRemoved, tilelessPost)
     val items = cardMedia.items(posts)
     val owner = rememberOwnerEntry(card, avatarImage, follow?.posts)
     val cardRims = remember(account) { DrawnRims() }
-    val seenIds = seen?.keys ?: items.mapTo(HashSet()) { it.id }
+    val seenIds = seen ?: items.mapTo(HashSet()) { it.id }
     val ownActions = own?.posts?.cardActions?.collectAsStateWithLifecycle()?.value
     val allPosts = cardMedia.items(view.posts)
-    val postedIds = seen?.keys ?: allPosts.mapTo(HashSet()) { it.id }
+    val postedIds = seen ?: allPosts.mapTo(HashSet()) { it.id }
     val posted = TileSeries(allPosts.takeIf { shown }.orEmpty(), postedIds, card.me, share, ownActions, owner, onOpened = cardMedia.markOpened)
     val series = items.takeIf { it.isNotEmpty() }?.let { posted.inTiles(items, seenIds, media?.drawnRims ?: cardRims, unfolding.offered) }
     val fraction = rememberSettle(if (expanded && hasDetail) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
@@ -299,13 +299,13 @@ fun PersonCard(
     val latestMedia by rememberUpdatedState(cardMedia)
     val viewer = remember { TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) }
     val pillItems = allPosts.filter { shown && view.drawnSpot(it.id, expanded) == null }
-    val pillSeen = seen?.keys.takeUnless { card.me }
+    val pillSeen = seen.takeUnless { card.me }
     val stack = pillStack(pillItems, pillSeen)
     val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
         val paged = viewer.pages(viewing, if (card.me || unfolding.offered != null) stack.series(unfolding.offered != null) else allPosts, allPosts)
         val pagedSeries = TileSeries(
             paged,
-            seen?.keys ?: paged.mapTo(HashSet()) { it.id },
+            seen ?: paged.mapTo(HashSet()) { it.id },
             own = card.me,
             onOpened = viewer.markOpened,
             onShare = share,

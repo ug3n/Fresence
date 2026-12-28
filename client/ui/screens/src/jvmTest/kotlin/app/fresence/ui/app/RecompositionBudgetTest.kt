@@ -29,6 +29,7 @@ import app.fresence.ui.connection.CONNECTION_ICON_TAG
 import app.fresence.ui.connection.Stage
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.GRID_TILE_TAG
+import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
@@ -38,9 +39,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 private const val SETTLE_MS = 1_500L
 private const val IDLE_MS = 3_000L
@@ -63,6 +66,8 @@ private const val CARD_IDLE = 12
 private const val CARD_FINGER = 77
 private const val FRIEND_BATTERY = 134
 private const val HIDDEN_ROOM_BATTERY = 9
+private const val POST_SEEN = 132
+private const val STRANGE_POST_SEEN = 7
 private const val EDITOR_OPEN = 1210
 private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
@@ -269,6 +274,29 @@ class RecompositionBudgetTest : MainClockTest() {
         val agent = ReadingAgent(SampleAgent(DemoClock()))
         shell(agent)
         measure("hidden room battery", HIDDEN_ROOM_BATTERY) { agent.changeBattery(agent.roomsWithBattery.last()) }
+    }
+
+    private class SeenPlatform : BarePlatform() {
+        override val seenMedia = MemorySeenMedia()
+
+        fun mark(post: String) = runBlocking { seenMedia.update { it + (post to Instant.DISTANT_FUTURE) } }
+    }
+
+    @Test
+    fun aPostSeenOnOneCardLeavesTheOtherCardsAlone() = runBare {
+        val agent = SampleAgent(DemoClock())
+        val platform = SeenPlatform()
+        shell(agent, platform)
+        val model = agent.model.value
+        val photosByRoom = model.cards.mapValues { (_, members) ->
+            (members - checkNotNull(model.me).account).values.flatMap { it.elements.values }.flatMap { it.values }.mapNotNull { it.photo?.media_id?.hex() }
+        }
+        val post = photosByRoom.getValue(model.rooms.first().id).first()
+        measure("post seen", POST_SEEN) { platform.mark(post) }
+        val cardsWithThePost = photosByRoom.values.count { post in it }
+        assertEquals(cardsWithThePost, counts.composed("ui.rooms.PersonCard"), counts.line("post seen"))
+        measure("strange post seen", STRANGE_POST_SEEN) { platform.mark("ff") }
+        assertEquals(0, counts.composed("ui.rooms.PersonCard"), "a post no card shows composes none")
     }
 
     @Test
