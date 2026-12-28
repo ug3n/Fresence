@@ -1,7 +1,9 @@
 package app.fresence.desktop.journey
 
 import app.fresence.desktop.tileagent.DRAWS
+import java.awt.Color
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class AskCardJourneyTest {
     @Test
@@ -35,6 +37,30 @@ class AskCardJourneyTest {
         ann.seesInTheAskField("What to change in the tile?")
         ann.letsGoOfTheOwnTile()
         ann.seesInTheAskField("Ask for a tile or a whole card")
+    }
+
+    @Test
+    fun theAgentGetsThePhotosOfTheRequestAfterARestart() = journey("a request with photos", computer("ann")) { (ann) ->
+        ann.installsAnAgentThatStaysAtWork()
+        ann.opensTheApp()
+        ann.opensTheEditor()
+        ann.addsAPhotoToTheRequest(somePhoto())
+        ann.addsAPhotoToTheRequest(somePhoto(Color.RED))
+        ann.leavesTheEditor()
+        ann.opensTheEditor()
+        assertEquals(2, ann.photosOfTheRequest(), "the photos went with the closed editor")
+        ann.asksInTheEditor("a card in the style of the photos")
+        val card = ann.wishes().keys.single()
+        ann.restartsTheApp()
+        ann.servesAnAgent()
+        val agent = UsersAgent(ann)
+        assertEquals(listOf(640, 640), agent.widthsOfThePicturesWith(card))
+        agent.draws(card, "main", DRAWS)
+        agent.puts(card, "Red and blue")
+        ann.opensTheEditor()
+        ann.isOfferedTheMadeCard()
+        ann.usesTheMadeCard()
+        assertEquals(0, ann.photosOfTheRequest(), "the photos of an answered request are in the next one")
     }
 
     @Test

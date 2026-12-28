@@ -20,6 +20,7 @@ import app.fresence.desktop.tileagent.SECRET_ENV
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.editor.GRID_TAG
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -30,10 +31,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import org.jetbrains.skia.Image
 import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
 import java.nio.file.Path
+import kotlin.io.encoding.Base64
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
@@ -47,8 +50,10 @@ private val UndoOfATile = hasContentDescription("Undo") and hasClickAction()
 private val RemoveTile = hasContentDescription("Remove") and hasClickAction()
 private val KeepMine = hasText("Keep mine") and hasClickAction()
 private val Send = hasContentDescription("Send") and hasClickAction()
-private val AskMenu = hasTestTag("ask-menu")
 private val InAskField = hasAnyAncestor(hasTestTag("ask-field"))
+private val AddPhoto = hasContentDescription("Photo for the style", substring = true) and hasClickAction() and InAskField
+private val TakePhotoOff = hasContentDescription("Remove", substring = true) and hasClickAction() and InAskField
+private val AskMenu = hasTestTag("ask-menu")
 private val AskInput = hasSetTextAction() and InAskField
 private const val SOCKET_TIMEOUT_MS = 20_000
 private const val HTTP_OK = 200
@@ -106,6 +111,18 @@ internal fun Device.seesTheAgentLeave() = step("sees the agent program end") {
     agentLeaves.writeText("")
     await("the run over") { noRun() }
 }
+
+internal fun Device.addsAPhotoToTheRequest(file: String) {
+    val before = photosOfTheRequest()
+    choosesNext(file)
+    step("adds a photo to the request") {
+        press(AskInput)
+        press(AddPhoto)
+        await("one more photo") { photosOfTheRequest() == before + 1 }
+    }
+}
+
+internal fun Device.photosOfTheRequest() = count(TakePhotoOff)
 
 internal fun Device.asksInTheEditor(request: String) = step("sends a request in the field") {
     typesInTheAskField(request)
@@ -185,6 +202,11 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
         put("kind", "card")
     }
 
+    fun widthsOfThePicturesWith(card: String): List<Int> = answerOf("request_kind") {
+        put("id", card)
+        put("kind", "card")
+    }.strings("data").map { picture -> Image.makeFromEncoded(Base64.decode(picture)).use { it.width } }
+
     fun draws(card: String?, tile: String, code: String, source: String? = null) = call("tile_put") {
         put("id", tile)
         card?.let { put("card", it) }
@@ -210,15 +232,18 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
         put("rows", rows)
     }
 
-    private fun call(tool: String, arguments: JsonObjectBuilder.() -> Unit): String = computer.step("serves $tool to the agent") {
+    private fun call(tool: String, arguments: JsonObjectBuilder.() -> Unit) = answerOf(tool, arguments).strings("text").joinToString("\n")
+
+    private fun answerOf(tool: String, arguments: JsonObjectBuilder.() -> Unit): JsonObject = computer.step("serves $tool to the agent") {
         val result = request("tools/call") {
             put("name", tool)
             put("arguments", buildJsonObject(arguments))
         }.result
-        val text = result.getValue("content").jsonArray.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.content }.joinToString("\n")
-        check(result["isError"] != JsonPrimitive(true)) { "$tool: $text" }
-        text
+        check(result["isError"] != JsonPrimitive(true)) { "$tool: ${result.strings("text")}" }
+        result
     }
+
+    private fun JsonObject.strings(key: String) = getValue("content").jsonArray.mapNotNull { it.jsonObject[key]?.jsonPrimitive?.content }
 
     private fun request(method: String, params: JsonObjectBuilder.() -> Unit): Answer {
         val body = buildJsonObject {
