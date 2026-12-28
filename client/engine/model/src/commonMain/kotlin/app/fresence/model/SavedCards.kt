@@ -168,7 +168,10 @@ private fun AccountContent.rebound(tile: Widget, bind: (String) -> ByteString): 
     return tile.withRefs { if (gone(it.device)) it.copy(device = bind(it.element)) else it }.copy(
         computer = tile.computer?.let { if (gone(it.device)) it.copy(device = bind(it.elements.firstOrNull().orEmpty())) else it },
         battery = tile.battery?.let { battery ->
-            battery.copy(devices = battery.devices.map { if (gone(it)) bind("battery") else it }.filter { it.size > 0 }.distinct())
+            battery.copy(
+                devices = battery.devices.map { if (gone(it)) bind("battery") else it }.filter { it.size > 0 }.distinct(),
+                accessories = battery.accessories.filterNot { gone(it.device) },
+            )
         },
     )
 }

@@ -70,7 +70,7 @@ class CardFallbackTest {
         val bodies = protoBlock("state.proto", "Element", "body")
         val known = setOf(
             "battery", "load", "storage", "uptime", "steps", "sleep", "app", "media", "game", "weather", "chess", "time_zone", "dnd",
-            "photo", "clip", "value", "air", "flight", "refreshed", "scene",
+            "photo", "clip", "value", "air", "flight", "refreshed", "scene", "accessory",
         )
 
         assertEquals(known, bodies.toSet(), "an Element.body case was added: add it to Element.hasBody and here")

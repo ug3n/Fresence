@@ -140,7 +140,7 @@ message Fallback {
   string text = 3;
 }
 
-// Names a state element; an empty device means the newest element of that id among the account's devices.
+// Names a state element; an empty device, except in BatteryTile.accessories, means the newest element of that id among the account's devices.
 message ElementRef {
   string element = 1;
   bytes device = 2;
@@ -164,8 +164,11 @@ message MeasureTile {
   }
 }
 
+// One row per device, then one per accessory, 4 rows together. An accessory counts only while a battery tile of the
+// same card lists its device: whoever does not get the charge of the phone does not get that of its accessories.
 message BatteryTile {
   repeated bytes devices = 1;
+  repeated ElementRef accessories = 2; // element accessory:<id>:battery, device is the one that reports it
 }
 
 // 2-3 of cpu, memory, disk.

@@ -42,4 +42,28 @@ class AudienceTest {
 
         assertEquals(setOf("battery", "steps"), reached(Config(detect_dnd = false), content).keys)
     }
+
+    private fun headphones(of: DeviceId) = ElementRef(element = "accessory:1:battery", device = of.bytes)
+
+    @Test
+    fun headphonesReachOnlyTheRoomWhoseCardListsThem() {
+        val both = Card(layout = Layout(row = listOf(Widget(battery = BatteryTile(devices = listOf(device.bytes), accessories = listOf(headphones(device)))))))
+        val phoneOnly = Card(layout = Layout(row = listOf(Widget(battery = BatteryTile(devices = listOf(device.bytes))))))
+        val content = AccountContent(main_card = phoneOnly, room_cards = mapOf(rooms[0].bytes.hex() to both))
+
+        val reached = reached(Config(detect_dnd = false), content)
+
+        assertEquals(setOf(rooms[0]), reached["accessory:1:battery"])
+        assertEquals(rooms.toSet(), reached["battery"])
+    }
+
+    @Test
+    fun headphonesStayOnThePhoneWhileTheCardDoesNotShowItsCharge() {
+        val alone = Widget(battery = BatteryTile(accessories = listOf(headphones(device))))
+        val besideTheLaptop = Widget(battery = BatteryTile(devices = listOf(laptop.bytes), accessories = listOf(headphones(device))))
+
+        assertEquals(emptySet(), reached(Config(detect_dnd = false), card(alone, besideTheLaptop)).keys)
+        val phone = Widget(battery = BatteryTile(devices = listOf(device.bytes)))
+        assertEquals(setOf("battery", "accessory:1:battery"), reached(Config(detect_dnd = false), card(alone, phone)).keys)
+    }
 }

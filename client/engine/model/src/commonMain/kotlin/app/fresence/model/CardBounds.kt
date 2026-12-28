@@ -21,6 +21,7 @@ import app.fresence.protocol.SCENE_MAX_TAP_VALUE_BYTES
 import app.fresence.protocol.SCENE_MAX_TEXT_CHARS
 import app.fresence.protocol.SCENE_VERSION
 import app.fresence.protocol.SECTION_SCENES_MAX_BYTES
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -99,7 +100,7 @@ private fun bounded(widget: Widget): Widget {
         },
         background = background?.takeUnless { it.url.tooLong() }?.let { it.copy(element = it.element?.bounded()) },
         measure = widget.measure?.let { it.copy(ref = it.ref?.bounded(), day = it.pickedDay?.toString()) },
-        battery = widget.battery?.let { it.copy(devices = it.devices.distinct().take(4)) },
+        battery = widget.battery?.bounded(),
         computer = widget.computer?.let { it.copy(elements = it.elements.take(CARD_COMPUTER_ELEM_MAX).map { e -> e.cut(CARD_TEXT_MAX_CHARS) }) },
         image = image?.takeUnless { it.url.tooLong() },
         text = widget.text?.let { it.copy(text = it.text.cut(CARD_TEXT_MAX_CHARS), subtext = it.subtext.cut(CARD_TEXT_MAX_CHARS)) },
@@ -115,6 +116,15 @@ private fun bounded(widget: Widget): Widget {
         },
     )
 }
+
+private fun BatteryTile.bounded(): BatteryTile {
+    val shown = devices.distinct().take(BATTERY_ROWS_MAX)
+    val worn = accessories.filter { it.namesAccessoryBattery() }.distinct()
+    return copy(devices = shown, accessories = worn.take(BATTERY_ROWS_MAX - shown.size))
+}
+
+private fun ElementRef.namesAccessoryBattery() =
+    device.size > 0 && element.startsWith(ACCESSORY_PREFIX) && element.endsWith(BATTERY_READING) && element.length <= CARD_TEXT_MAX_CHARS
 
 private fun ElementRef.bounded(): ElementRef = copy(element = element.cut(CARD_TEXT_MAX_CHARS))
 

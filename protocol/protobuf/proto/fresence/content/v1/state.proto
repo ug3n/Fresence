@@ -14,7 +14,7 @@ message SectionContent {
 // A viewer treats an element past observed_at + valid_for as absent. The registry in elements.textproto lists
 // the built-in ids with their body and initial valid_for.
 message Element {
-  string id = 1; // battery, cpu, memory, disk, uptime, steps, sleep, app, media, game, weather, chess, time_zone, dnd, air, flight, photo:<id>, clip:<id>, refreshed:<owner account hex>:<element id>, cmd_<id>, tile_<id>
+  string id = 1; // battery, cpu, memory, disk, uptime, steps, sleep, app, media, game, weather, chess, time_zone, dnd, air, flight, photo:<id>, clip:<id>, refreshed:<owner account hex>:<element id>, accessory:<id>:<reading>, cmd_<id>, tile_<id>
   google.protobuf.Timestamp observed_at = 2; // server time learned on Subscribe
   google.protobuf.Duration valid_for = 3;
   bool deleted = 4; // on the expired copy of a media post its author deleted, unlike one moved out of a room
@@ -39,6 +39,7 @@ message Element {
     Flight flight = 28;
     Refreshed refreshed = 29; // a member's refresh of the owner's air or flight element
     SceneSizes scene = 30; // never sent in a section: a viewer fills it from the device's SceneDrawing objects
+    Accessory accessory = 31;
   }
   reserved 26;
   reserved "day";
@@ -47,6 +48,16 @@ message Element {
 message Battery {
   float level = 1; // 0-1
   bool charging = 2;
+}
+
+// A device without Fresence that a device of the account reports for. The id in accessory:<id>:<reading> is random and
+// minted by the reporting device; a hardware address is never sent. One element carries one reading, the field the id
+// names, so each reading has its own audience and valid_for.
+message Accessory {
+  string name = 1;
+  string kind = 2; // headphones; a viewer draws a kind it does not know as a generic device
+  google.protobuf.Timestamp seen_at = 3; // set while there is no reading now: when the last one was taken
+  Battery battery = 10;
 }
 
 message Load {

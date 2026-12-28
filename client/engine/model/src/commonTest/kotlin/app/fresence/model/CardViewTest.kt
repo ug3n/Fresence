@@ -2,6 +2,7 @@ package app.fresence.model
 
 import com.squareup.wire.ProtoAdapter
 import com.squareup.wire.ProtoWriter
+import fresence.content.v1.Accessory
 import fresence.content.v1.AirQuality
 import fresence.content.v1.AirTile
 import fresence.content.v1.App
@@ -43,6 +44,7 @@ import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -406,6 +408,25 @@ class CardViewTest {
         assertTrue(state.offline)
         assertEquals(seen, state.lastSeen)
         assertTrue(state.elements.values.single().stale)
+    }
+
+    @Test
+    fun headphonesAreARowAfterThePhoneAndKeepTheirChargeWhileAway() {
+        val id = ElementId("accessory:1:battery")
+        val tile = Widget(battery = BatteryTile(devices = listOf(phone.bytes), accessories = listOf(ElementRef(element = id.value, device = phone.bytes))))
+        val charge = ElementId("battery") to element("battery", 1.minutes) { copy(battery = Battery(level = 0.4f)) }
+        fun rows(accessory: Accessory) =
+            resolve(card(tile), mapOf(phone to mapOf(charge, id to element(id.value, 1.minutes) { copy(accessory = accessory) }))).row.single().batteries
+
+        val live = rows(Accessory(name = "WH-1000XM4", kind = "headphones", battery = Battery(level = 0.7f))).last()
+        val away = rows(Accessory(name = "WH-1000XM4", kind = "headphones", battery = Battery(level = 0.7f), seen_at = wire(NOW - 3.hours))).last()
+
+        assertEquals(listOf(null, id), rows(Accessory(kind = "toaster", battery = Battery())).map { it.accessory })
+        assertEquals(DeviceName("WH-1000XM4"), live.device.name)
+        assertFalse(live.offline)
+        assertTrue(away.offline)
+        assertEquals(NOW - 3.hours, away.lastSeen)
+        assertEquals(0.7f, away.element?.element?.accessory?.battery?.level)
     }
 
     @Test

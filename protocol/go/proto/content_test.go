@@ -24,7 +24,7 @@ const (
 	bodyOneof      = "body"
 )
 
-var bodiesWithoutRegistryEntry = []string{"value", "photo", "clip", "refreshed", "scene"}
+var bodiesWithoutRegistryEntry = []string{"value", "photo", "clip", "refreshed", "scene", "accessory"}
 
 // touchSources reads every file under the module so that go test caches by their content, not by the buf binary.
 func touchSources(t *testing.T) {
