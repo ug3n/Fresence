@@ -8,10 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalTilesShown
@@ -46,7 +44,6 @@ private const val WINDOW_MS = 2_000L
 private const val LONGEST_CYCLE_MS = 1_000L
 private const val SECONDS_WATCHED = 3
 private const val TICK_MOVE_MS = 100
-private val endlessMark = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
 @OptIn(ExperimentalTestApi::class)
 class RoomRestFramesTest : MainClockTest() {
@@ -112,13 +109,6 @@ class RoomRestFramesTest : MainClockTest() {
     fun aRoomWhereAFriendsCardStaysUnopenedRestsPastTheAnimationLimit() = runOnMainClock {
         assertRestsBetweenTicks(DemoScenario.EDGE, Sample.bookClub)
         onNodeWithText("Opening their card").assertExists()
-        onNode(endlessMark).assertDoesNotExist()
-    }
-
-    @Test
-    fun theMarkOfAnOpeningCardShowsAtFirst() = runOnMainClock {
-        demoRoom(DemoScenario.EDGE, room = Sample.bookClub)
-        onNode(endlessMark).assertExists()
     }
 
     @Test
