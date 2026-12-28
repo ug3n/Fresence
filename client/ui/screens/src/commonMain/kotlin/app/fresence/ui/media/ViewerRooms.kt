@@ -137,7 +137,7 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
                 if (initialState.face == RoomsFace.AWAY) fadeIn(Motion.swapInOverlap) togetherWith ExitTransition.None else swapInPlace(clip = false)
             },
             contentAlignment = Alignment.BottomCenter,
-            contentKey = { if (buttons == null) it else it.face },
+            contentKey = { it.face },
             label = "viewer_rooms",
         ) { shown ->
             val held = remember(shown.post) { row }
@@ -179,15 +179,26 @@ private fun RoomsFaceContent(
 
 @Composable
 private fun RoomsPill(row: PostRow, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Pill("group", colors.surfaceContainerHigh, colors.onSurface, onClick, onClickLabel = stringResource(Res.string.posts_seen_in)) {
+        AnimatedContent(
+            row,
+            transitionSpec = { swapInPlace(clip = false) },
+            contentAlignment = Alignment.CenterStart,
+            contentKey = { it.rooms },
+            label = "viewer_rooms_pill",
+        ) { PillText(it) }
+    }
+}
+
+@Composable
+private fun PillText(row: PostRow) {
     val now by LocalNow.current
     val rooms = row.rooms.map { roomLabel(it.name) }.joinToString()
     val left = stringResource(Res.string.posts_left_after_rooms, shortSpanText(row.expiresAt - now))
-    val colors = MaterialTheme.colorScheme
-    Pill("group", colors.surfaceContainerHigh, colors.onSurface, onClick, onClickLabel = stringResource(Res.string.posts_seen_in)) {
-        Row {
-            Text(rooms, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-            Text(left, maxLines = 1, style = MaterialTheme.typography.labelLarge)
-        }
+    Row {
+        Text(rooms, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        Text(left, maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
 }
 

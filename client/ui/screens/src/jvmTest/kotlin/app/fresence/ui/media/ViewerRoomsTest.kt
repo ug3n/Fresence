@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.Place
@@ -90,6 +92,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -149,6 +152,23 @@ class ViewerRoomsTest : MainClockTest() {
         inRooms("Weekend").assertExists()
         onAllNodes(hasText("Undo")).assertCountEquals(0)
         assertTrue(drawn.min() > drawn.first() / 2, "the row of the rooms blinks while Undo gives way: $drawn")
+    }
+
+    @Test
+    fun theRoomsPillDoesNotBlinkWhenTheNextPhotoHasAnotherTimeLeft() = tileViewer(posts = 2, hours = { 3 * (it + 1) }) {
+        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun left() = onNode(hasText("h left", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        val before = left()
+        val still = contrastIn(row)
+
+        onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
+        val drawn = List(PAGE_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            contrastIn(row)
+        }
+
+        assertNotEquals(before, left(), "the swipe did not turn the page")
+        assertTrue(drawn.min() > still / 2, "the pill blinks between two photos of one room: $drawn")
     }
 
     private fun ComposeUiTest.contrastIn(row: Rect): Float {
@@ -309,12 +329,12 @@ class ViewerRoomsTest : MainClockTest() {
         return copy(card = card.copy(row = listOf(shown(tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 4, rows = 1)), held))))
     }
 
-    private fun tileViewer(posts: Int, window: DpSize = PHONE, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
+    private fun tileViewer(posts: Int, window: DpSize = PHONE, hours: (Int) -> Int = { 1 }, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
         runBlocking {
             listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) }
             agent.deleteOwnPosts()
             repeat(posts) {
-                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), hours(it).hours, notify = false)
                 clock.advance(1.seconds)
             }
         }
@@ -372,6 +392,7 @@ class ViewerRoomsTest : MainClockTest() {
         val LIGHTBOX = DpSize(1000.dp, 760.dp)
         const val OUTSIDE_LIGHTBOX = 50f
         const val SETTLE_MS = 1_000L
+        const val PAGE_FRAMES = 60
         const val DUST_FLIES_MS = 300L
         const val DOUBLE_TAP_MS = 150L
         const val HANDOFF_FRAMES = 150
