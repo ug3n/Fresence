@@ -255,6 +255,9 @@ interface ImageClipboard {
 enum class MediaShared { SENT, COPIED, SAVED, CANCELLED }
 
 interface MediaShare {
+    /** Sharing only puts the media on the clipboard, so the button offers to copy. */
+    val copies: Boolean get() = false
+
     suspend fun share(file: String, mime: String): MediaShared
 }
 

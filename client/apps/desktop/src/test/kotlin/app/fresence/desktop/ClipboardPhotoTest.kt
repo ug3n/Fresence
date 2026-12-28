@@ -60,6 +60,12 @@ class ClipboardPhotoTest {
     }
 
     @Test
+    fun aSharedClipIsCopiedAsAFileToPaste() {
+        val clip = Files.createTempFile("fresence-share-", ".mp4").toFile()
+        assertEquals(listOf(clip), copiedFiles(FileSelection(clip)))
+    }
+
+    @Test
     fun takesAPictureDraggedFromAWaylandFileManager() {
         val photo = Files.createTempFile("fresence-drop-", ".png").toFile().apply { writeBytes(PNG) }
         val uriList = DataFlavor("text/uri-list;class=java.lang.String")

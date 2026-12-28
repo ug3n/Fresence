@@ -308,15 +308,17 @@ class DesktopPlatform(
         override fun copy(image: ImageBitmap) = copyToClipboard(image.toAwtImage())
     }
     override val mediaShare: MediaShare = object : MediaShare {
+        override val copies = true
+
         override suspend fun share(file: String, mime: String): MediaShared = withContext(Dispatchers.IO) {
             val source = File(file)
             if (mime.startsWith("video/")) {
-                if (saveCopy(source)) MediaShared.SAVED else MediaShared.CANCELLED
+                copyToClipboard(source)
             } else {
                 imageClipboard.copy(requireNotNull(decodedImage(source)) { "photo_undecodable" })
-                runCatching { BrowserUriHandler.openUri(TELEGRAM_URI) }
-                MediaShared.COPIED
             }
+            runCatching { BrowserUriHandler.openUri(TELEGRAM_URI) }
+            MediaShared.COPIED
         }
     }
     override val haptics: HapticEngine? = null
@@ -497,15 +499,6 @@ private fun chooseFile(title: String, extensions: Set<String>): File? {
     dialog.isVisible = true
     val file = dialog.file ?: return null
     return File(dialog.directory, file)
-}
-
-private fun saveCopy(source: File): Boolean {
-    val dialog = fileDialog("Save the clip", FileDialog.SAVE)
-    dialog.file = source.name
-    dialog.isVisible = true
-    val name = dialog.file ?: return false
-    source.copyTo(File(dialog.directory, name), overwrite = true)
-    return true
 }
 
 internal fun decodedImage(file: File): ImageBitmap? = runCatching {

@@ -151,6 +151,7 @@
     <string name="media_fullscreen">Full screen</string>
     <string name="media_fullscreen_exit">Exit full screen</string>
     <string name="media_share">Share</string>
+    <string name="media_copy">Copy</string>
     <string name="media_share_copied">Copied</string>
     <string name="media_share_saved">Saved</string>
     <string name="viewer_controls">Show or hide controls</string>

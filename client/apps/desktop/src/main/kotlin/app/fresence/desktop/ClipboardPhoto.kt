@@ -43,6 +43,19 @@ internal class OnDemandContents(private val clipboard: Clipboard) : Transferable
 
 internal fun copyToClipboard(image: Image) = Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageSelection(image), null)
 
+internal fun copyToClipboard(file: File) = Toolkit.getDefaultToolkit().systemClipboard.setContents(FileSelection(file), null)
+
+internal class FileSelection(private val file: File) : Transferable {
+    override fun getTransferDataFlavors() = arrayOf(DataFlavor.javaFileListFlavor)
+
+    override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
+
+    override fun getTransferData(flavor: DataFlavor): Any {
+        if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
+        return listOf(file)
+    }
+}
+
 private class ImageSelection(private val image: Image) : Transferable {
     override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
 

@@ -67,6 +67,7 @@ import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.resources.clip_sound_on
+import app.fresence.card.resources.media_copy
 import app.fresence.card.resources.media_share
 import app.fresence.card.resources.media_share_copied
 import app.fresence.card.resources.media_share_saved
@@ -126,7 +127,7 @@ private val RoomsMaxWidth = 480.dp
 private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
 internal val PhotoGlyphSize = 18.dp
-private val PhotoOpticalSizes = mapOf("close" to 22.dp, "share" to 16.dp)
+private val PhotoOpticalSizes = mapOf("close" to 22.dp, "share" to 16.dp, "content_copy" to 16.dp)
 private val ButtonGlyphSize = 24.dp
 private val CardGlyphSize = 20.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
@@ -342,7 +343,15 @@ internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: D
         contentAlignment = Alignment.Center,
     ) { face ->
         if (face == null) {
-            ViewerButton("share", stringResource(Res.string.media_share), VIEWER_SHARE, size, enabled = item?.file != null, ground = ground) {
+            val copies = (share as? ShareAction)?.copies == true
+            ViewerButton(
+                if (copies) "content_copy" else "share",
+                stringResource(if (copies) Res.string.media_copy else Res.string.media_share),
+                VIEWER_SHARE,
+                size,
+                enabled = item?.file != null,
+                ground = ground,
+            ) {
                 item?.let(share)
             }
         } else {

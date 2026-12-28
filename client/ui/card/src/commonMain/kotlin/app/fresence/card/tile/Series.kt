@@ -112,7 +112,7 @@ enum class Segment { FRESH, SEEN }
 
 enum class ShareReply { COPIED, SAVED }
 
-class ShareAction(val reply: Answer<ShareReply>, private val send: (SeriesItem) -> Unit) : (SeriesItem) -> Unit {
+class ShareAction(val reply: Answer<ShareReply>, val copies: Boolean = false, private val send: (SeriesItem) -> Unit) : (SeriesItem) -> Unit {
     override fun invoke(item: SeriesItem) = send(item)
 }
 

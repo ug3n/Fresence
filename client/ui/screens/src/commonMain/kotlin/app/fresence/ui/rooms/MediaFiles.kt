@@ -97,7 +97,7 @@ fun rememberMediaShare(share: MediaShare?): ShareAction? {
     val runner = LocalRunner.current
     val reply = rememberAnswer<ShareReply> { REPLY_HOLD }
     return remember(share, runner, reply) {
-        ShareAction(reply) { item ->
+        ShareAction(reply, share.copies) { item ->
             val file = item.file
             if (file != null) {
                 runner.runOnce(SHARE_KEY, { share.share(file, item.mimeType) }) { shared ->
