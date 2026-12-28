@@ -67,7 +67,7 @@ internal fun PostStrip(reel: PostReel, items: List<SeriesItem>, room: Dp, modifi
     val density = LocalDensity.current
     val count = items.size
     val ids = items.map { it.id }
-    remember(reel, ids) { reel.shows(items) }
+    remember(reel, ids) { reel.apply { shows(items) } }
     LaunchedEffect(reel, ids) { reel.closeUp() }
     val row = remember(count, room, density) { StripRow(count, with(density) { room.toPx() }, density) }
     val latest by rememberUpdatedState(row)

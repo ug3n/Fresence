@@ -321,7 +321,7 @@ fun CardGrid(
                             computers = computers,
                             liveValues = liveValues,
                         )
-                        remember(timing) { timing?.composed() }
+                        remember<TileTiming?>(timing) { timing?.also { it.composed() } }
                     }
                 }
             }
