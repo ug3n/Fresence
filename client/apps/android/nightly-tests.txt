@@ -1,3 +1,1 @@
 # Tests the landing queue moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
-# failed with no input moved at 6d653bdcbe95 and passed again: master set red at 6d653bdcb, the rerun at 6d653bdcb passed with no input moved
-AccelerometerBatchingTest

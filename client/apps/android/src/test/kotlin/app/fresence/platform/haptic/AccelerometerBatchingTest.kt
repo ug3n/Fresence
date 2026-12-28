@@ -28,7 +28,8 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-@Implements(SensorManager::class)
+// Robolectric creates the shadow from SystemSensorManager's own call site, which a shadow of the parent never invalidates.
+@Implements(className = "android.hardware.SystemSensorManager")
 class BatchRecordingSensorManager : ShadowSensorManager() {
     var listener: SensorEventListener? = null
     var samplingPeriod: Int? = null
