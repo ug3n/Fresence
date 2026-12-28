@@ -4,6 +4,7 @@
     <string name="device_kind_phone">Телефон</string>
     <string name="device_kind_tablet">Планшет</string>
     <string name="device_kind_laptop">Ноутбук</string>
+    <string name="device_kind_other">Устройство</string>
     <string name="device_kind_desktop">Компьютер</string>
     <plurals name="timer_days">
         <item quantity="one">день</item>

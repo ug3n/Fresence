@@ -196,10 +196,10 @@ private fun ApiTile.withSource(kind: WidgetKind, elements: List<Element>, now: I
 } ?: this
 
 private fun batteryItems(person: PersonUi, view: WidgetView): List<ApiItem> = view.batteries.map { row ->
-    val battery = row.element?.element?.battery
+    val battery = row.element?.element?.run { battery ?: accessory?.battery }
     ApiItem(
         type = "value",
-        device = row.device.name?.value ?: deviceName(person, row.device.device),
+        device = row.device.name?.value ?: deviceName(person, row.device.device).takeIf { row.accessory == null },
         source = "battery",
         stale = true.takeIf { row.offline },
         fill = battery?.level?.exact(),

@@ -16,8 +16,10 @@ import app.fresence.card.tile.comingNewYear
 import app.fresence.card.tile.gridPlace
 import app.fresence.card.tile.shownForm
 import app.fresence.card.tile.withGridPlace
+import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.PUSHED_PREFIX
 import app.fresence.model.computerElements
+import app.fresence.model.rowCount
 import fresence.content.v1.AirTile
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.ChessTile
@@ -138,11 +140,12 @@ internal fun samplePictureUrl(kind: WidgetKind): String? = when (kind) {
 internal fun WireWidget.togglingBattery(device: ByteString): WireWidget {
     val battery = battery ?: return this
     val devices = if (device in battery.devices) battery.devices - device else battery.devices + device
-    if (devices.size !in 1..4) return this
-    val preferred = preferredSizes(WidgetKind.BATTERY, null, deviceCount = devices.size)
+    val next = battery.copy(devices = devices)
+    if (next.rowCount !in 1..BATTERY_ROWS_MAX) return this
+    val preferred = preferredSizes(WidgetKind.BATTERY, null, deviceCount = next.rowCount)
     val current = GridSize(place?.cols ?: 1, place?.rows ?: 1)
     val size = current.takeIf { it in preferred } ?: preferred.firstOrNull { it.cols == current.cols } ?: preferred.first()
-    return copy(battery = battery.copy(devices = devices), place = (place ?: WirePlace()).copy(cols = size.cols, rows = size.rows))
+    return copy(battery = next, place = (place ?: WirePlace()).copy(cols = size.cols, rows = size.rows))
 }
 
 internal fun WireWidget.togglingComputerPart(part: String): WireWidget {

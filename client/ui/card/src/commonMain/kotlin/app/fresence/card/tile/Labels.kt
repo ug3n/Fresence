@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.device_kind_desktop
 import app.fresence.card.resources.device_kind_laptop
+import app.fresence.card.resources.device_kind_other
 import app.fresence.card.resources.device_kind_phone
 import app.fresence.card.resources.device_kind_tablet
 import app.fresence.card.resources.source_app
@@ -33,6 +34,7 @@ import app.fresence.card.resources.type_text
 import app.fresence.card.resources.type_value
 import app.fresence.card.resources.type_weather
 import app.fresence.card.sky.at
+import app.fresence.model.BatteryRow
 import app.fresence.model.PUSHED_PREFIX
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.uikit.derivedAtMinute
@@ -118,7 +120,17 @@ fun sourceSymbol(id: String, shape: ValueShape): String = builtinSymbol(id) ?: s
 @Composable
 fun sourceName(id: String): String = (SourceNames[id] ?: sourceKind(id)?.label)?.let { stringResource(it) } ?: id.removePrefix(PUSHED_PREFIX)
 
-fun elementSymbol(element: Element): String = sourceSymbol(element.id, element.reading()?.shape ?: ValueShape.TEXT)
+private val AccessoryIcons = mapOf("headphones" to "headphones", "mouse" to "mouse")
+
+fun accessoryIcon(kind: String): String = AccessoryIcons[kind] ?: "devices_other"
+
+internal val BatteryRow.accessoryIcon: String? get() = accessory?.let { accessoryIcon(element?.element?.accessory?.kind.orEmpty()) }
+
+@Composable
+fun elementName(element: Element): String = element.accessory?.run { name.ifBlank { stringResource(Res.string.device_kind_other) } } ?: sourceName(element.id)
+
+fun elementSymbol(element: Element): String =
+    element.accessory?.let { accessoryIcon(it.kind) } ?: sourceSymbol(element.id, element.reading()?.shape ?: ValueShape.TEXT)
 
 @Composable
 fun elementText(element: Element): String? {
@@ -143,6 +155,7 @@ internal fun deviceKindResource(kind: DeviceKind) = when (kind) {
     DeviceKind.DEVICE_KIND_PHONE -> Res.string.device_kind_phone
     DeviceKind.DEVICE_KIND_TABLET -> Res.string.device_kind_tablet
     DeviceKind.DEVICE_KIND_LAPTOP -> Res.string.device_kind_laptop
+    DeviceKind.DEVICE_KIND_UNSPECIFIED -> Res.string.device_kind_other
     else -> Res.string.device_kind_desktop
 }
 

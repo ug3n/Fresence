@@ -9,11 +9,10 @@ import app.fresence.card.tile.Charge
 import app.fresence.card.tile.NUMERAL_SCALE
 import app.fresence.card.tile.TILE_FLOOR_SP
 import app.fresence.card.tile.TILE_MAX_FONT_SCALE
+import app.fresence.card.tile.accessoryIcon
 import app.fresence.card.tile.charge
 import app.fresence.card.tile.kindIcon
-import app.fresence.card.tile.reading
 import app.fresence.model.BatteryRow
-import app.fresence.model.DeviceId
 import fresence.content.v1.DeviceKind
 
 internal class BatterySpace(val cols: Int, val width: Float, val height: Float, val textScale: Float, val rtl: Boolean = false, val reserve: Float = 0f)
@@ -51,7 +50,7 @@ internal fun batteryScene(
     space: BatterySpace,
     inks: BatteryInks,
     strings: BatteryStrings,
-    parked: Set<DeviceId> = emptySet(),
+    parked: Set<String> = emptySet(),
     measure: (text: String, face: String) -> Float,
 ): Scene {
     val draw = BatteryDrawing(space, inks, strings, measure, parked)
@@ -70,7 +69,7 @@ private class BatteryDrawing(
     private val inks: BatteryInks,
     private val strings: BatteryStrings,
     private val measure: (String, String) -> Float,
-    private val parked: Set<DeviceId>,
+    private val parked: Set<String>,
 ) {
     private val textScale = space.textScale.coerceAtMost(TILE_MAX_FONT_SCALE)
     private val large = space.textScale > 1f
@@ -101,7 +100,7 @@ private class BatteryDrawing(
         val level = fill.takeIf { it > 0f }?.let {
             if (rounded) pill("fill", box.left(0f, it), it, height, ink.fill) else rect("fill", box.left(0f, it), 0f, it, height, ink.fill)
         }
-        val sweep = level?.let { sweepAlong(box, fill, rounded, glowInk(charge, ink), row.device.device in parked) }
+        val sweep = level?.let { sweepAlong(box, fill, rounded, glowInk(charge, ink), row.key in parked) }
         val back = listOfNotNull(rect("track", 0f, 0f, width, height, ink.track), level, sweep)
         return group("row:${row.key}", x, y, back + content, clip = roundShape("clip", width / 2, height / 2, width, height, height / 2))
     }
@@ -155,8 +154,8 @@ private class BatteryDrawing(
         val content = if (wide) wideSingle(row, charge, ink, box) else squareSingle(row, charge, ink, box)
         val sweep = when {
             fraction <= 0f -> null
-            wide -> sweepAlong(box, box.width * fraction, rounded = false, glowInk(charge, ink), row.device.device in parked)
-            else -> sweepUp(box, box.height * fraction, glowInk(charge, ink), row.device.device in parked)
+            wide -> sweepAlong(box, box.width * fraction, rounded = false, glowInk(charge, ink), row.key in parked)
+            else -> sweepUp(box, box.height * fraction, glowInk(charge, ink), row.key in parked)
         }
         val back = listOfNotNull(rect("track", 0f, 0f, box.width, box.height, ink.track), level.takeIf { fraction > 0f }, sweep)
         return group("single:${row.key}", 0f, 0f, back + content)
@@ -241,7 +240,7 @@ private class BatteryDrawing(
     }
 
     private fun glyph(row: BatteryRow, x: Float, y: Float, size: Float, ink: String): List<SceneNode> {
-        if (row.device.kind != DeviceKind.DEVICE_KIND_TABLET) return listOf(icon("device", kindIcon(row.device.kind), x, y, size, ink))
+        if (row.device.kind != DeviceKind.DEVICE_KIND_TABLET) return listOf(icon("device", row.accessoryIcon ?: kindIcon(row.device.kind), x, y, size, ink))
         val unit = size / GLYPH_GRID
         val frame = node(
             "tablet",
@@ -260,10 +259,6 @@ private class BatteryBox(val width: Float, val height: Float, private val rtl: B
 
     fun left(fromStart: Float, span: Float) = if (rtl) width - fromStart - span else fromStart
 }
-
-private val BatteryRow.key: String get() = device.device.bytes.hex()
-
-private fun BatteryRow.charge(): Charge? = element?.element?.reading().charge()
 
 private fun BatteryRow.shownName(kindName: (DeviceKind) -> String): String = device.name?.value?.takeIf { it.isNotBlank() } ?: kindName(device.kind)
 

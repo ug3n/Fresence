@@ -133,7 +133,7 @@ internal fun packProblem(error: ClientError): PackProblem = when (error) {
 fun Layout.unbound(batteryDevice: ByteString): Layout = copy(row = row.map { it.unbound(batteryDevice) }, detail = detail.map { it.unbound(batteryDevice) })
 
 private fun Widget.unbound(batteryDevice: ByteString): Widget = copy(
-    battery = battery?.copy(devices = listOf(batteryDevice)),
+    battery = battery?.copy(devices = listOf(batteryDevice), accessories = emptyList()),
     computer = computer?.copy(device = ByteString.EMPTY),
     measure = measure?.let { m -> m.copy(ref = m.ref?.copy(device = ByteString.EMPTY)) },
     media = media?.let { m -> m.copy(ref = m.ref?.copy(device = ByteString.EMPTY)) },

@@ -4,6 +4,7 @@
     <string name="device_kind_phone">Phone</string>
     <string name="device_kind_tablet">Tablet</string>
     <string name="device_kind_laptop">Laptop</string>
+    <string name="device_kind_other">Device</string>
     <string name="device_kind_desktop">Computer</string>
     <plurals name="timer_days">
         <item quantity="one">day</item>

@@ -58,9 +58,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.tile.elementName
 import app.fresence.card.tile.elementSymbol
 import app.fresence.card.tile.elementText
-import app.fresence.card.tile.sourceName
 import app.fresence.model.ClientError
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
@@ -268,7 +268,7 @@ private fun SharedRows(ui: HideUiState, players: List<InstalledApp>, apps: List<
     SettingsGroup {
         view.readings.forEachIndexed { i, element ->
             key(element.id) {
-                SettingsItem(groupPosition(i, count), elementSymbol(element), IconTone.PRIMARY, sourceName(element.id), elementText(element))
+                SettingsItem(groupPosition(i, count), elementSymbol(element), IconTone.PRIMARY, elementName(element), elementText(element))
             }
         }
         SharedAppsRow(

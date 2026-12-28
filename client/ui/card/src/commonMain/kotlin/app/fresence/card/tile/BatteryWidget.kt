@@ -69,7 +69,6 @@ import app.fresence.card.motion.shownColor
 import app.fresence.card.motion.shownFloat
 import app.fresence.card.sky.at
 import app.fresence.model.BatteryRow
-import app.fresence.model.DeviceId
 import app.fresence.model.WidgetView
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
@@ -134,11 +133,11 @@ private fun BoxWithConstraintsScope.BatteryRows(view: WidgetView, fill: Color, r
 private fun rowId(index: Int) = RowIds.getOrElse(index) { "row$index" }
 
 private class ShownRow(val row: BatteryRow, val alive: Boolean, val state: MutableTransitionState<Boolean>, val order: Int) {
-    val id: DeviceId get() = row.device.device
+    val id: String get() = row.key
 }
 
 private class RowPresence {
-    private val states = HashMap<DeviceId, MutableTransitionState<Boolean>>()
+    private val states = HashMap<String, MutableTransitionState<Boolean>>()
     private var shown = emptyList<ShownRow>()
     private var first = true
     private var version by mutableIntStateOf(0)
@@ -148,7 +147,7 @@ private class RowPresence {
         val visibleAtOnce = first || !moves
         var fresh = 0
         val live = rows.map { row ->
-            val id = row.device.device
+            val id = row.key
             val existing = states[id]
             val state = existing ?: MutableTransitionState(visibleAtOnce).also {
                 states[id] = it
@@ -168,7 +167,7 @@ private class RowPresence {
         return live
     }
 
-    fun drop(id: DeviceId) {
+    fun drop(id: String) {
         states.remove(id)
         shown = shown.filter { it.id != id }
         version++
@@ -260,8 +259,6 @@ private fun FilledRow(offered: BatteryRow, id: String, width: Dp, height: Dp, in
         }
     }
 }
-
-private fun BatteryRow.charge(): Charge? = element?.element?.reading().charge()
 
 private const val SWEEP_PEAK = 0.2f
 
@@ -363,7 +360,9 @@ private fun BatteryValue(
 
 @Composable
 private fun DeviceGlyph(row: BatteryRow, id: String, size: Dp, tint: Color) {
-    DeviceKindGlyph(row.device.kind, Modifier.slot("${id}_device"), size, tint)
+    val modifier = Modifier.slot("${id}_device")
+    val worn = row.accessoryIcon
+    if (worn != null) Symbol(worn, modifier, size = size, tint = tint) else DeviceKindGlyph(row.device.kind, modifier, size, tint)
 }
 
 @Composable

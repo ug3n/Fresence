@@ -17,6 +17,7 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
+import app.fresence.model.rowCount
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import app.fresence.ui.onboarding.sample.chess
@@ -84,7 +85,7 @@ private val SampleLaterRatings = listOf(
 internal fun previewCard(layout: Layout, own: OwnReadings, samples: SampleElements, now: Instant): PreviewedCard {
     val resolved = own.resolve(layout, now).let { card ->
         fun List<WidgetView>.unboundBatteries() = map { view ->
-            if (view.widget.battery?.devices?.isEmpty() == true) view.copy(state = WidgetState.Absent) else view
+            if (view.widget.battery?.rowCount == 0) view.copy(state = WidgetState.Absent) else view
         }
         card.copy(row = card.row.unboundBatteries(), detail = card.detail.unboundBatteries())
     }

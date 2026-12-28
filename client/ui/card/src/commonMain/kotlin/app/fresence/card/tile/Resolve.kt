@@ -17,6 +17,7 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
+import app.fresence.model.rowCount
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneFor
 import fresence.content.v1.Background
@@ -138,7 +139,7 @@ fun batterySizes(count: Int): List<GridSize> = when (count) {
 fun computerSizes(parts: Int): List<GridSize> = if (parts in 2..computerElements.size) listOf(GridSize(parts, 1)) else emptyList()
 
 fun Widget.fits(size: GridSize): Boolean = when (kind) {
-    WidgetKind.BATTERY -> size in batterySizes(battery?.devices?.size ?: 0)
+    WidgetKind.BATTERY -> size in batterySizes(battery?.rowCount ?: 0)
     WidgetKind.COMPUTER -> size in computerSizes(computer?.elements?.size ?: 0)
     WidgetKind.SEASON -> size == seasonSize
     WidgetKind.MEDIA -> !(shownForm == Form.FORM_PLAYER && size == GridSize(1, 1))

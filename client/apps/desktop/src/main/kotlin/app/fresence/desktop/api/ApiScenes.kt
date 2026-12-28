@@ -13,7 +13,6 @@ import app.fresence.card.scene.sceneMeasure
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.tile.WidgetKind
 import app.fresence.model.BatteryRow
-import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.WidgetView
 import app.fresence.protocol.ApiLoop
@@ -64,19 +63,19 @@ private class Charging(val since: Instant?, val seen: Instant)
 
 // A player sweeps on the move from a parked scene to the next one, so a device that just started to charge is parked first.
 private class ChargeSweeps {
-    private val devices = HashMap<Pair<RoomId, DeviceId>, Charging>()
+    private val charging = HashMap<Pair<RoomId, String>, Charging>()
 
     @Synchronized
-    fun parked(room: RoomId, rows: List<BatteryRow>, now: Instant): Set<DeviceId> = rows.mapNotNull { row ->
-        val device = row.device.device
-        val last = devices[room to device]?.takeIf { now - it.seen < UNWATCHED_AFTER }
+    fun parked(room: RoomId, rows: List<BatteryRow>, now: Instant): Set<String> = rows.mapNotNull { row ->
+        val key = row.key
+        val last = charging[room to key]?.takeIf { now - it.seen < UNWATCHED_AFTER }
         val since = when {
-            row.element?.element?.battery?.charging != true -> null
+            row.element?.element?.run { battery ?: accessory?.battery }?.charging != true -> null
             last == null -> Instant.DISTANT_PAST
             else -> last.since ?: now
         }
-        devices[room to device] = Charging(since, now)
-        device.takeIf { since != null && now - since < PARKED_FOR }
+        charging[room to key] = Charging(since, now)
+        key.takeIf { since != null && now - since < PARKED_FOR }
     }.toSet()
 }
 

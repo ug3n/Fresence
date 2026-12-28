@@ -10,6 +10,7 @@ import app.fresence.card.resources.tile_battery_low
 import app.fresence.card.resources.tile_charged
 import app.fresence.card.resources.tile_charging
 import app.fresence.card.resources.tile_on_battery
+import app.fresence.model.BatteryRow
 import org.jetbrains.compose.resources.stringResource
 
 const val BATTERY_SOURCE = "battery"
@@ -34,6 +35,8 @@ data class Charge(val percent: Int, val charging: Boolean) {
 }
 
 fun MeasureReading?.charge(): Charge? = this?.fill?.let { Charge(wholePercent(it.coerceIn(0f, 1f)), charging) }
+
+internal fun BatteryRow.charge(): Charge? = element?.element?.reading().charge()
 
 @Composable
 fun Charge?.levelColor(): Color = if (this?.low == true) MaterialTheme.colorScheme.error else LocalContentColor.current

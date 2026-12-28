@@ -58,12 +58,9 @@ class AudienceTest {
     }
 
     @Test
-    fun headphonesStayOnThePhoneWhileTheCardDoesNotShowItsCharge() {
-        val alone = Widget(battery = BatteryTile(accessories = listOf(headphones(device))))
-        val besideTheLaptop = Widget(battery = BatteryTile(devices = listOf(laptop.bytes), accessories = listOf(headphones(device))))
+    fun aHeadphonesOnlyTileSharesThemWithoutTheChargeOfThePhone() {
+        val alone = card(Widget(battery = BatteryTile(accessories = listOf(headphones(device), headphones(laptop).copy(element = "accessory:2:battery")))))
 
-        assertEquals(emptySet(), reached(Config(detect_dnd = false), card(alone, besideTheLaptop)).keys)
-        val phone = Widget(battery = BatteryTile(devices = listOf(device.bytes)))
-        assertEquals(setOf("battery", "accessory:1:battery"), reached(Config(detect_dnd = false), card(alone, phone)).keys)
+        assertEquals(setOf("accessory:1:battery"), reached(Config(detect_dnd = false), alone).keys)
     }
 }

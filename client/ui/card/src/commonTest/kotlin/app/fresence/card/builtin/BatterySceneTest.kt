@@ -10,7 +10,9 @@ import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
 import app.fresence.model.DeviceLabel
 import app.fresence.model.DeviceName
+import app.fresence.model.ElementId
 import app.fresence.model.ResolvedElement
+import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
@@ -78,6 +80,22 @@ class BatterySceneTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun accessoriesOfOnePhoneAreRowsOfTheirOwnWithAGlyphByKind() {
+        val phone = row(0)
+        fun worn(id: String, kind: String): BatteryRow {
+            val accessory = Accessory(name = kind, kind = kind, battery = Battery(level = 0.7f))
+            val reading = ResolvedElement(phone.device.device, Element(id = id, accessory = accessory), Instant.fromEpochSeconds(0), stale = false)
+            return BatteryRow(DeviceLabel(phone.device.device, DeviceKind.DEVICE_KIND_UNSPECIFIED, DeviceName(kind)), reading, ElementId(id))
+        }
+        val rows = listOf(phone, worn("accessory:1:battery", "headphones"), worn("accessory:2:battery", "mouse"), worn("accessory:3:battery", "toaster"))
+        val scene = scene(rows, cols = 2, lines = 2)
+
+        assertEquals(listOf("smartphone", "headphones", "mouse", "devices_other"), scene.words("device"))
+        assertEquals(listOf("72", "70", "70", "70"), scene.words("value"))
+        assertEquals(4, scene.nodes.map { it.id }.distinct().size)
     }
 
     @Test

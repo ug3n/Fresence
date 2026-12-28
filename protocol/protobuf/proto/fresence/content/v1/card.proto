@@ -164,8 +164,8 @@ message MeasureTile {
   }
 }
 
-// One row per device, then one per accessory, 4 rows together. An accessory counts only while a battery tile of the
-// same card lists its device: whoever does not get the charge of the phone does not get that of its accessories.
+// One row per device, then one per accessory, 4 rows together. A tile may list accessories only: naming one here is what
+// shares it with whoever sees the card.
 message BatteryTile {
   repeated bytes devices = 1;
   repeated ElementRef accessories = 2; // element accessory:<id>:battery, device is the one that reports it

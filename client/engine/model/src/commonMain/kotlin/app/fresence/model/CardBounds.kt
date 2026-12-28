@@ -123,8 +123,7 @@ private fun BatteryTile.bounded(): BatteryTile {
     return copy(devices = shown, accessories = worn.take(BATTERY_ROWS_MAX - shown.size))
 }
 
-private fun ElementRef.namesAccessoryBattery() =
-    device.size > 0 && element.startsWith(ACCESSORY_PREFIX) && element.endsWith(BATTERY_READING) && element.length <= CARD_TEXT_MAX_CHARS
+private fun ElementRef.namesAccessoryBattery() = device.size > 0 && isAccessoryBattery(element) && element.length <= CARD_TEXT_MAX_CHARS
 
 private fun ElementRef.bounded(): ElementRef = copy(element = element.cut(CARD_TEXT_MAX_CHARS))
 

@@ -550,7 +550,7 @@ internal fun WidgetView.reading(): MeasureReading? {
     return widget.source?.let { elements[it]?.element?.reading() }
 }
 
-internal fun Element.reading(): MeasureReading? = battery?.let { MeasureReading(fill = it.level, charging = it.charging) }
+internal fun Element.reading(): MeasureReading? = (battery ?: accessory?.battery)?.let { MeasureReading(fill = it.level, charging = it.charging) }
     ?: load?.let { MeasureReading(fill = it.fraction, parts = it.per_core) }
     ?: storage?.let { bytesReading(it.used_bytes, it.total_bytes) }
     ?: uptime?.let { MeasureReading(time = it.since?.toInstant()) }

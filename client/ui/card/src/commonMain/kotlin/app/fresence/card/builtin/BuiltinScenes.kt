@@ -24,7 +24,6 @@ import app.fresence.card.tile.mediaSource
 import app.fresence.card.tile.mediaTarget
 import app.fresence.card.tile.rows
 import app.fresence.card.tile.shownShape
-import app.fresence.model.DeviceId
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.toDuration
@@ -64,13 +63,13 @@ suspend fun loadSceneStrings(): SceneStrings = SceneStrings(
     loadShortSpanText(),
 )
 
-/** [parked] are the devices whose charging sweep has not started: the next scene without them plays it. */
+/** [parked] are the keys of the rows whose charging sweep has not started: the next scene without them plays it. */
 fun builtinBatteryScene(
     view: WidgetView,
     strings: SceneStrings,
     measure: (text: String, face: String) -> Float,
     now: Instant = Clock.System.now(),
-    parked: Set<DeviceId> = emptySet(),
+    parked: Set<String> = emptySet(),
 ): Scene? {
     if (view.batteries.isEmpty()) return null
     val cols = view.widget.cols

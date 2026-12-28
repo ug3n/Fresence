@@ -3,6 +3,7 @@ package app.fresence.client.collect
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.elementRefs
+import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
 import app.fresence.model.scene.TileSize
 import fresence.content.v1.Card
@@ -30,7 +31,7 @@ object Elements {
             val command = config.commands.firstOrNull { COMMAND_PREFIX + it.id == id } ?: return null
             return command.interval_s.seconds * INTERVAL_FACTOR
         }
-        val spec = Registry.spec(id) ?: return null
+        val spec = Registry.spec(if (isAccessoryBattery(id)) "battery" else id) ?: return null
         if (id !in intervalScaled || config.collect_interval_s == 0) return spec.validFor
         return maxOf(spec.validFor, config.collect_interval_s.seconds * INTERVAL_FACTOR)
     }

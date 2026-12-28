@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -30,6 +31,10 @@ const val ACCESSORY_PREFIX = "accessory:"
 const val BATTERY_READING = ":battery"
 const val BATTERY_ROWS_MAX = 4
 
+val BatteryTile.rowCount: Int get() = devices.size + accessories.size
+
+fun isAccessoryBattery(id: String): Boolean = id.startsWith(ACCESSORY_PREFIX) && id.endsWith(BATTERY_READING)
+
 private fun Element.isPost(): Boolean = isPostId(id)
 
 data class PersonCardView(
@@ -46,9 +51,10 @@ data class SealedView(val note: String, val until: Instant?)
 
 data class WidgetView(val widget: Widget, val state: WidgetState, val device: DeviceLabel?, val batteries: List<BatteryRow> = emptyList())
 
-// An offline row keeps its last reading however old. accessory is set on the row of an accessory: device is then the
-// one that reports it, with the name of the accessory.
+// An offline row keeps its last reading however old. On the row of an accessory device is the one that reports it,
+// with the name of the accessory and no kind.
 data class BatteryRow(val device: DeviceLabel, val element: ResolvedElement?, val accessory: ElementId? = null) {
+    val key: String get() = listOfNotNull(device.device.bytes.hex(), accessory?.value).joinToString("/")
     private val away: Instant? get() = element?.element?.accessory?.seen_at?.toInstant()
     val offline: Boolean get() = element?.stale == true || away != null
     val lastSeen: Instant? get() = away ?: element?.observedAt
@@ -98,7 +104,6 @@ fun resolveCard(
 }
 
 private class Resolver(card: Card, private val active: Set<DeviceId>, private val elements: Map<DeviceId, Map<ElementId, Element>>, private val now: Instant) {
-    private val charged = card.batteryDevices()
     private val listed: Map<DeviceId, Device> = card.devices.associateBy { DeviceId(it.device_id) }
     private val eligible: Map<DeviceId, Device> = listed.filterKeys { it in active }
     private val kinds: Map<DeviceKind, Int> = eligible.values.groupingBy { it.kind }.eachCount()
@@ -124,14 +129,13 @@ private class Resolver(card: Card, private val active: Set<DeviceId>, private va
 
     private fun battery(widget: Widget): WidgetView {
         val battery = widget.battery!!
-        val worn = battery.accessories.filter { it.device in charged }
-        val ids = (battery.devices + worn.map { it.device }).map(::DeviceId)
+        val ids = (battery.devices + battery.accessories.map { it.device }).map(::DeviceId)
         val rows = battery.devices.map(::DeviceId).mapNotNull { id ->
             val entry = eligible[id] ?: return@mapNotNull null
             val reading = resolved(id, elements[id]?.get(ElementId(BATTERY)), keepOld = true)?.takeIf { it.element.battery != null }
             BatteryRow(DeviceLabel(id, entry.kind, DeviceName(entry.name).takeIf { !it.isBlank() }), reading)
-        } + worn.mapNotNull(::accessory)
-        val found = rows.mapNotNull { row -> row.element?.let { (row.accessory?.value ?: it.device.bytes.hex()) to it } }.toMap()
+        } + battery.accessories.mapNotNull(::accessory)
+        val found = rows.mapNotNull { row -> row.element?.let { row.key to it } }.toMap()
         val state = when {
             rows.isEmpty() -> WidgetState.Hidden(if (ids.any { it !in active }) HiddenWhy.Revoked else HiddenWhy.Unlisted)
             found.isEmpty() -> WidgetState.Absent
@@ -143,10 +147,10 @@ private class Resolver(card: Card, private val active: Set<DeviceId>, private va
     private fun accessory(ref: ElementRef): BatteryRow? {
         val phone = DeviceId(ref.device)
         val id = ElementId(ref.element)
-        val entry = eligible[phone] ?: return null
-        val reading = resolved(phone, elements[phone]?.get(id), keepOld = true)?.takeIf { it.element.accessory?.battery != null }
+        if (phone !in eligible) return null
+        val reading = resolved(phone, elements[phone]?.get(id), keepOld = true)?.takeIf { it.element.accessory != null }
         val name = DeviceName(reading?.element?.accessory?.name.orEmpty()).takeIf { !it.isBlank() }
-        return BatteryRow(DeviceLabel(phone, entry.kind, name), reading, id)
+        return BatteryRow(DeviceLabel(phone, DeviceKind.DEVICE_KIND_UNSPECIFIED, name), reading, id)
     }
 
     // A series tile shows the live posts of every listed device, newest first; a post past its expiry is gone at once.
