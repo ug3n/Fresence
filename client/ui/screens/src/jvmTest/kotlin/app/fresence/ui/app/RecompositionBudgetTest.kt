@@ -43,17 +43,20 @@ import app.fresence.uikit.Recompositions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val SETTLE_MS = 1_500L
 private const val IDLE_MS = 3_000L
-private const val FILES_MS = 10_000L
+private val FILES_LIMIT = 10.seconds
 private const val FRAME_MS = 16L
 private const val MOVES = 10
 private const val HOME_IDLE = 12
@@ -316,7 +319,7 @@ class RecompositionBudgetTest : MainClockTest() {
         val model = agent.model.value
         val friends = model.cards.getValue(model.rooms.first().id) - checkNotNull(model.me).account
         val posts = friends.values.flatMap { it.elements.values }.flatMap { it.values }.mapNotNull { it.photo?.media_id }.map(::MediaId)
-        waitUntil(timeoutMillis = FILES_MS) { agent.model.value.media.files.keys.containsAll(posts) }
+        runBlocking { withTimeout(FILES_LIMIT) { agent.model.first { it.media.files.keys.containsAll(posts) } } }
         mainClock.advanceTimeBy(SETTLE_MS)
     }
 
