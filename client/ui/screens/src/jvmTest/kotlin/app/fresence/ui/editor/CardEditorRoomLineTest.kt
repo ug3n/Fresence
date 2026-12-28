@@ -24,6 +24,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -46,7 +47,9 @@ import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.SampleAvatar
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.avatar_title
 import app.fresence.ui.resources.card_editor_scope_own_state
 import app.fresence.ui.resources.card_editor_use_main
 import app.fresence.ui.resources.devices_scope_all
@@ -59,6 +62,7 @@ import app.fresence.uikit.assertTextsLaidOut
 import app.fresence.uikit.rememberRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import okio.ByteString
 import org.jetbrains.compose.resources.getString
 import kotlin.math.abs
 import kotlin.test.Test
@@ -86,9 +90,9 @@ class CardEditorRoomLineTest : MainClockTest() {
         width: Int = PHONE_WIDTH,
         fontScale: Float = 1f,
         open: () -> Boolean = { true },
+        sample: SampleAgent = SampleAgent(DemoClock()),
         check: androidx.compose.ui.test.ComposeUiTest.(EditorState) -> Unit,
     ) {
-        val sample = SampleAgent(DemoClock())
         val agent: Agent = if (!unnamed) {
             sample
         } else {
@@ -126,6 +130,36 @@ class CardEditorRoomLineTest : MainClockTest() {
         val fallback = runBlocking { getString(Res.string.home_default_room) }
         inRoom(unnamed = true) {
             onNodeWithText(fallback).assertExists()
+        }
+    }
+
+    @Test
+    fun theAvatarButtonKeepsItsPictureInsteadOfALetterWhileItLeavesForAllRooms() {
+        val label = runBlocking { getString(Res.string.avatar_title) }
+        val sample = SampleAgent(DemoClock())
+        runBlocking {
+            sample.setAvatar(null, ByteString.EMPTY)
+            sample.setAvatar(Sample.friends, SampleAvatar)
+        }
+        inRoom(sample = sample) { state ->
+            fun buttons() = onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().size
+            fun letters() = onAllNodes(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasContentDescription(label)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().size
+            assertEquals(1, buttons())
+            assertEquals(0, letters(), "the room has a picture")
+
+            mainClock.autoAdvance = false
+            state.select(EditorScope.Main)
+            var leaving = 0
+            repeat(ANIMATION_FRAMES) {
+                mainClock.advanceTimeByFrame()
+                leaving += buttons()
+                assertEquals(0, letters(), "a letter replaced the picture of the leaving button, frame $it")
+            }
+            assertTrue(leaving > 0, "the button leaves over several frames")
+            assertEquals(0, buttons(), "the button is gone in All rooms")
         }
     }
 

@@ -252,7 +252,7 @@ private fun EditorPage(
                             val label = stringResource(Res.string.avatar_title)
                             Tooltip(label, Modifier.padding(end = AvatarButtonEnd)) {
                                 IconButton(onClick = state::editAvatar, modifier = Modifier.semantics { contentDescription = label }) {
-                                    val image = rememberAvatarImage(ui.avatar?.bytes)
+                                    val image = rememberAvatarImage(lastWhile(ui.avatar, inRoom)?.bytes)
                                     Avatar(ui.accountName, Presence.Unknown, size = TopBarAvatarSize, image = image)
                                 }
                             }
