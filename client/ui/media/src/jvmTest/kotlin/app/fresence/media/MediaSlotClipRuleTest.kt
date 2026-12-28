@@ -24,6 +24,7 @@ class MediaSlotClipRuleTest {
         "$ui/media/PostLayer.kt",
         "$ui/rooms/FreshPill.kt",
         "$ui/rooms/PersonCard.kt",
+        "$ui/rooms/TilelessViewer.kt",
     )
 
     private val notMedia = mapOf(

@@ -707,7 +707,7 @@ class UiRatchetsTest {
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 26/0/1
                 PageStack.kt PageStack.tick 22/0/3
-                PersonCard.kt PersonCard 256/3/15
+                PersonCard.kt PersonCard 238/2/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 126/6/9
                 PullHint.kt PullHint 98/0/5

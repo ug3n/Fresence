@@ -28,6 +28,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.Connection
+import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.ui.connection.CONNECTION_ICON_TAG
 import app.fresence.ui.connection.Stage
@@ -52,6 +53,7 @@ import kotlin.time.Instant
 
 private const val SETTLE_MS = 1_500L
 private const val IDLE_MS = 3_000L
+private const val FILES_MS = 10_000L
 private const val FRAME_MS = 16L
 private const val MOVES = 10
 private const val HOME_IDLE = 12
@@ -69,9 +71,9 @@ private const val CONNECTION_CHANGE = 87
 private const val CARD_OPEN = 380
 private const val CARD_IDLE = 12
 private const val CARD_FINGER = 77
-private const val FRIEND_BATTERY = 134
+private const val FRIEND_BATTERY = 135
 private const val HIDDEN_ROOM_BATTERY = 9
-private const val POST_SEEN = 132
+private const val POST_SEEN = 134
 private const val STRANGE_POST_SEEN = 7
 private const val PILL_POST_OPEN = 725
 private const val PILL_POST_PASSES = 55
@@ -309,15 +311,28 @@ class RecompositionBudgetTest : MainClockTest() {
         assertEquals(0, counts.composed("ui.rooms.PersonCard"), "a post no card shows composes none")
     }
 
+    // The sample files come from a real thread, and a pill opens a post only once its file is there.
+    private fun ComposeUiTest.awaitPosts(agent: SampleAgent) {
+        val model = agent.model.value
+        val friends = model.cards.getValue(model.rooms.first().id) - checkNotNull(model.me).account
+        val posts = friends.values.flatMap { it.elements.values }.flatMap { it.values }.mapNotNull { it.photo?.media_id }.map(::MediaId)
+        waitUntil(timeoutMillis = FILES_MS) { agent.model.value.media.files.keys.containsAll(posts) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
     @Test
     fun aPostOpensFromThePillAndClosesWithoutComposingOnEveryFrame() = runSkikoOnMainClock(PhoneWindow) {
-        shell(SampleAgent(DemoClock()))
+        val agent = SampleAgent(DemoClock())
+        shell(agent)
+        awaitPosts(agent)
         measure("pill post open", PILL_POST_OPEN) { onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).onFirst().performClick() }
         onNodeWithTag(VIEWER_HEADER, useUnmergedTree = true).assertExists()
         assertTrue(counts.passes <= PILL_POST_PASSES, counts.line("pill post open"))
+        assertEquals(0, counts.composed("ui.rooms.PersonCard"), counts.line("the card under an opening viewer"))
         measure("post swipe", POST_SWIPE) { onRoot().performTouchInput { swipe(center, center - Offset(width * 0.4f, 0f), durationMillis = 80) } }
         measure("post close", POST_CLOSE) { onRoot().performTouchInput { swipe(center, center + Offset(0f, height * 0.4f), durationMillis = 120) } }
         assertTrue(counts.passes <= POST_CLOSE_PASSES, counts.line("post close"))
+        assertEquals(0, counts.composed("ui.rooms.PersonCard"), counts.line("the card under a closing viewer"))
     }
 
     @Test

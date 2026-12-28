@@ -27,6 +27,7 @@ import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -59,8 +59,6 @@ import app.fresence.card.grid.rememberTileOpenState
 import app.fresence.card.media.FriendPosts
 import app.fresence.card.media.LocalDrawnAlpha
 import app.fresence.card.media.LocalMediaFetch
-import app.fresence.card.media.Registers
-import app.fresence.card.media.rememberMediaViewing
 import app.fresence.card.scene.LivingTiles
 import app.fresence.card.scene.LocalLivingTiles
 import app.fresence.card.scene.LocalTileActs
@@ -125,10 +123,8 @@ import app.fresence.uikit.ExpandChevron
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.Haptic
-import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.MarkFrames
-import app.fresence.uikit.StatePart
 import app.fresence.uikit.fixedHeight
 import app.fresence.uikit.rememberFedState
 import app.fresence.uikit.rememberHaptics
@@ -253,11 +249,10 @@ fun PersonCard(
     val room = animateFloatAsState(if (card.stickers.isNotEmpty() || incomingSticker) 1f else 0f, Motion.panel(ROOM_THRESHOLD))
     val notes = remember { NodePlace(Rect.Zero) { it.boundsInRoot() } }
     val account = card.account.bytes.hex()
-    var phase by rememberSaveable(account, stateSaver = CardPhase.Saver) { mutableStateOf(CardPhase.initial(openAtStart)) }
-    val expanded = phase.expanded
-    val tileless = phase.tileless
-    val currentPhase by rememberUpdatedState { phase }
-    val send by rememberUpdatedState { event: CardEvent -> phase = phase.on(event) }
+    val phase = rememberSaveable(account, stateSaver = CardPhase.Saver) { mutableStateOf(CardPhase.initial(openAtStart)) }
+    val expanded by remember(phase) { derivedStateOf { phase.value.expanded } }
+    val currentPhase by rememberUpdatedState { phase.value }
+    val send by rememberUpdatedState { event: CardEvent -> phase.value = phase.value.on(event) }
     val named = rememberNamedComputer(account)
     val shown = view.sealed == null
     val body = lastWhile(view, shown)
@@ -280,10 +275,12 @@ fun PersonCard(
     val postsWithRemoved = remember(card.card) { card.card.posts() + card.card.posts }
     val avatarImage = rememberAvatarImage(view.avatar?.bytes)
     val tilelessReveal = reveal?.takeIf { spot == null }
-    val tilelessPost = tileless.view?.id ?: tilelessReveal?.post ?: tileless.picked
-    val cardMedia = rememberCardMedia(media, account, postsWithRemoved, tilelessPost)
+    val outsidePost by remember(phase, postsWithRemoved, tilelessReveal) {
+        derivedStateOf { phase.value.tileless.postOutside(postsWithRemoved, tilelessReveal?.post) }
+    }
+    val cardMedia = rememberCardMedia(media, account, postsWithRemoved, outsidePost)
     val share = rememberMediaShare(media?.share)
-    val seen = cardMedia.seenAmong(postsWithRemoved, tilelessPost)
+    val seen = cardMedia.seenAmong(postsWithRemoved, outsidePost)
     val items = cardMedia.items(posts)
     val owner = rememberOwnerEntry(card, avatarImage, follow?.posts)
     val cardRims = remember(account) { DrawnRims() }
@@ -301,27 +298,9 @@ fun PersonCard(
     val pillItems = allPosts.filter { shown && view.drawnSpot(it.id, expanded) == null }
     val pillSeen = seen.takeUnless { card.me }
     val stack = pillStack(pillItems, pillSeen)
-    val mediaViewing = (tileless as? TilelessPhase.Viewing)?.let { viewing ->
-        val paged = viewer.pages(viewing, if (card.me || unfolding.offered != null) stack.series(unfolding.offered != null) else allPosts, allPosts)
-        val pagedSeries = TileSeries(
-            paged,
-            seen ?: paged.mapTo(HashSet()) { it.id },
-            own = card.me,
-            onOpened = viewer.markOpened,
-            onShare = share,
-            ownActions = ownActions.takeIf { viewing.paged },
-            owner = owner,
-            place = unfolding.offered,
-        )
-        rememberMediaViewing(pagedSeries, viewing.item.id, DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2), viewer.close)
-    }
-    val viewedFromPill = rememberUpdatedState(mediaViewing?.also { it.Registers() })
-    val stateMarks = LocalFrameMarks.current
-    val viewedPost = (tileless as? TilelessPhase.Viewing)?.shown
-    DisposableEffect(stateMarks, viewedPost) {
-        stateMarks.state(StatePart.VIEWER, viewedPost?.let { "$account/$it" })
-        onDispose { stateMarks.state(StatePart.VIEWER, null) }
-    }
+    val offered = if (card.me || unfolding.offered != null) stack.series(unfolding.offered != null) else allPosts
+    val viewed by rememberUpdatedState(ViewedCard(account, offered, allPosts, seen, posted, unfolding.offered, own?.posts))
+    viewer.Views({ phase.value }) { viewed }
     val photo = items.newest(WidgetKind.PHOTOS)
     val clip = items.newest(WidgetKind.CLIPS)
     val fetch = LocalMediaFetch.current.copy(photoUnavailable = photo?.unavailable == true, clipUnavailable = clip?.unavailable == true)
@@ -342,7 +321,6 @@ fun PersonCard(
     }
     SideEffect {
         owner.posts?.holdsCard(posted, { view.drawnSpot(it, expanded) }) { send(CardEvent.PillPicked(it)) }
-        viewer.picked(tileless.picked, allPosts.firstOrNull { it.id == tileless.picked }, own?.posts, mediaViewing)
         viewer.watching(reveal, spot?.grid, missing, tilelessItem, onReveal)
         scroll.shown(account, follow, expanded, hasDetail, incomingSticker, density)
     }
@@ -448,7 +426,7 @@ fun PersonCard(
                                                     fresh,
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
-                                                    viewing = { viewedFromPill.value },
+                                                    viewing = { viewer.viewing },
                                                     onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) live.last() else allPosts.first()).id)) },
                                                 )
                                             } else {

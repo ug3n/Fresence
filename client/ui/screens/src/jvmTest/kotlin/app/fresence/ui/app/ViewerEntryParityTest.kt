@@ -200,7 +200,7 @@ class ViewerEntryParityTest : MainClockTest() {
 
     @Test
     fun theTilelessViewerFliesBackToItsCardOnCloseInsteadOfDepartingDownward() {
-        val tileless = calls().filter { it.file == "PersonCard.kt" }
+        val tileless = calls().filter { it.file == "TilelessViewer.kt" }
         assertEquals(1, tileless.size, "the pill and watch intent share the card-centre entry")
         val departing = tileless.filter { "departsOnClose" in it.call }.map { it.call }
         assertEquals(emptyList<String>(), departing, "departsOnClose dismisses at once and slides the media down, it does not fly back to where it grew from")
@@ -210,7 +210,7 @@ class ViewerEntryParityTest : MainClockTest() {
     fun everyEntryIntoTheMediaViewerHasTheSeriesDotsOfItsTwinsOrListsWhyNot() {
         val entries = calls()
         assertEquals(
-            listOf("PersonCard.kt", "PostLayer.kt"),
+            listOf("PostLayer.kt", "TilelessViewer.kt"),
             entries.map { it.file }.sorted(),
             "a new entry into rememberMediaViewing: a tile opens it through TileSeries and the card grid, the others through this call; list the entry and what it lacks",
         )
