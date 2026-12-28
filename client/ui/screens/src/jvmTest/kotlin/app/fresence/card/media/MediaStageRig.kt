@@ -484,7 +484,8 @@ abstract class MediaStageRig {
 
     private fun ComposeUiTest.bottomControls(): Map<String, Rect> {
         val nodes = onAllNodes(BOTTOM_CONTROLS).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
-        if (nodes.isEmpty()) return emptyMap()
+        val inFlight = screen?.opened?.none { it.phase.settledOnScreen } ?: true
+        if (nodes.isEmpty() || inFlight && nodes.size < BottomTags.size) return emptyMap()
         check(nodes.size == BottomTags.size) { "the bottom controls are ${nodes.size} nodes, not ${BottomTags.size}" }
         val found = nodes.associate { it.config[SemanticsProperties.TestTag] to it.boundsInRoot }
         return BottomTags.associateWith { found.getValue(it) }
