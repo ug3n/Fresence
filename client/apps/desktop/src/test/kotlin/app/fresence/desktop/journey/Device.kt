@@ -59,6 +59,7 @@ import app.fresence.desktop.DesktopPlatform
 import app.fresence.desktop.DesktopSources
 import app.fresence.desktop.MainContent
 import app.fresence.desktop.MediaSource
+import app.fresence.desktop.SystemSource
 import app.fresence.desktop.WindowMediaIntake
 import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
@@ -72,6 +73,7 @@ import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.Shell
 import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.feedback.LogReports
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -82,7 +84,9 @@ import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
+import fresence.content.v1.Battery
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
 import kotlinx.coroutines.channels.Channel
@@ -120,7 +124,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private var chosenFile: String? = null
     var shell: ShellHost? = null
     private val desktop = DesktopPlatform()
-    private val platform = ChooserPlatform(desktop, { shell }) { chosenFile }.let { if (spec.phone) PhonePlatform(it, camera) else it }
+    private val computer: Platform = ChooserPlatform(desktop, { shell }) { chosenFile }
+    private val platform = if (spec.phone) PhonePlatform(computer, camera, spec.headphones) else computer
 
     fun drops(vararg files: String) = step("drops ${files.size} files on the window") {
         val contents = droppedFiles(files.map(::File))
@@ -163,6 +168,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     private fun sources() = DesktopSources(
         media = spec.song?.let { song -> MediaSource { _, _, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = song) } },
+        system = spec.headphones?.let { SystemSource { id -> Element(id = id, battery = Battery(level = 0.8f)).takeIf { id == "battery" } } },
+        accessories = spec.headphones,
     )
 
     private fun startsTheCore() = network.carries {
@@ -391,7 +398,7 @@ private fun showing(text: String) = hasText(text, substring = true) or hasConten
 
 private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
 
-private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner) : Platform by desktop {
+private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner, override val accessories: Accessories?) : Platform by desktop {
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
     override val hasShortcuts = false
