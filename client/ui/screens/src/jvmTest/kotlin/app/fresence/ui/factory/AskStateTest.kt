@@ -123,6 +123,41 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun wordsGivenBackByStopAreStored() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup())
+        val state = closing(AskState(agent, Drawn(agent.customTiles, asked), agent.customCards, DemoClock()))
+        state.type("", "greener")
+        runCurrent()
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+
+        state.stop("", AskRequest("t", AskKind.TILE, TileWishView.Waiting("greener", at(80))))
+        runCurrent()
+
+        assertEquals("greener", state.draft(""))
+        assertEquals("greener", agent.model.value.config.ask_drafts[""])
+    }
+
+    @Test
+    fun wordsGivenBackByARefusalAndErasedDoNotComeBack() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val tiles = Refusing(agent.customTiles).also { it.refusal = ClientError.Offline }
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        runCurrent()
+        state.send("", null, "Mine", CardMakeup.MIX)
+        state.type("0a", "for the room")
+        runCurrent()
+        assertEquals("a clock", state.draft(""))
+
+        state.type("", "")
+        runCurrent()
+
+        assertEquals(mapOf("0a" to "for the room"), agent.model.value.config.ask_drafts)
+    }
+
+    @Test
     fun middleOfTheEditor() {
         val drawing = TileRun.Drawing("t", "agent", at(60))
         listOf(

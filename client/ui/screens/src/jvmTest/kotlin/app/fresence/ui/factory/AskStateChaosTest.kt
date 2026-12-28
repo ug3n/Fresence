@@ -91,7 +91,6 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private val standing = mutableMapOf<String, Remade>()
     private var card = ""
     private var begun: String? = null
-    private var written = false
 
     private fun over(tile: CustomTile) = tile.wish == null || tile.wish is TileWishView.Improving && account.drawing?.tile != tile.id
 
@@ -103,7 +102,6 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
         state.type(card, text)
         fields[card] = text.take(WISH_CHARS)
         if (text.isEmpty()) begun = null
-        written = text.isNotBlank()
     }
 
     private fun remake() {
@@ -136,7 +134,6 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private fun takes() {
         val (from, flight) = sent.entries.randomOrNull(random) ?: return
         sent -= from
-        written = true
         account.answers.getValue(flight.id).complete(null)
     }
 
@@ -144,7 +141,6 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
         val safe = sent.entries.filter { (from, flight) -> !flight.replaced && (from == card || flight.from == null && state.remaking == null) }
         val (from, flight) = safe.randomOrNull(random) ?: return
         sent -= from
-        written = true
         standing -= flight.id
         if (fields.getValue(from).isEmpty()) {
             fields[from] = flight.text
@@ -232,8 +228,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
         assertEquals(begun, state.remaking, told())
         assertEquals(offered(), state.remade.first().toSet(), told())
         val kept = sent.mapValues { it.value.text } + fields.filterValues { it.isNotEmpty() }
-        if (written) assertEquals(kept, agent.model.value.config.ask_drafts, told())
-        written = false
+        assertEquals(kept, agent.model.value.config.ask_drafts, told())
     }
 
     suspend fun finish() {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -121,12 +122,41 @@ sealed interface Remade {
     data class Version(override val tile: String, val before: Int) : Remade
 }
 
+/** A text on its way is stored until the account takes it, unless the field already holds another. */
+private class AskWords(kept: Map<String, String>) {
+    private var typed by mutableStateOf(kept)
+    private var sent = emptyMap<String, String>()
+    private val all = MutableStateFlow(kept)
+    val stored: StateFlow<Map<String, String>> = all.asStateFlow()
+
+    operator fun get(card: String): String = typed[card].orEmpty()
+
+    fun isSending(card: String) = card in sent
+
+    fun type(card: String, text: String) = keep(if (text.isEmpty()) typed - card else typed + (card to text), sent)
+
+    fun send(card: String) = keep(typed - card, sent + (card to get(card)))
+
+    fun taken(card: String) = keep(typed, sent - card)
+
+    /** True when the text came back to the field. */
+    fun refused(card: String): Boolean {
+        val back = sent[card]?.takeIf { card !in typed }
+        keep(if (back == null) typed else typed + (card to back), sent - card)
+        return back != null
+    }
+
+    private fun keep(typed: Map<String, String>, sent: Map<String, String>) {
+        this.typed = typed
+        this.sent = sent
+        all.value = sent + typed
+    }
+}
+
 /** The field where the user asks the agent for anything. A card is the room id as hex, empty for the main card. */
 class AskState(private val store: AccountEditing, val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
     private val config get() = store.model.value.config
-    private var drafts by mutableStateOf(config.ask_drafts)
-    private val sending = mutableMapOf<String, String>()
-    private val edits = MutableStateFlow(drafts)
+    private val words = AskWords(config.ask_drafts)
     private val host = tiles.tileAgentHost
     val agents = AskAgents(host, work)
 
@@ -156,7 +186,9 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     ) { view, all, run, (answered, since), set -> middleOf(view.tiles, all, run, answered, since, set) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
-    private fun writeWhatIsTyped() = work.launch { edits.collect { attempt { writeDrafts() } } }
+    private fun writeWhatIsTyped() = work.launch {
+        words.stored.collect { drafts -> attempt { store.editConfig { it.copy(ask_drafts = drafts) } } }
+    }
 
     init {
         work.launch { store.editConfig { if (it.asks_since_ms == 0L) it.copy(asks_since_ms = clock.now().toEpochMilliseconds()) else it } }
@@ -190,13 +222,12 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     fun placed(tile: String) = asked.update { it - tile }
 
-    fun draft(card: String): String = drafts[card].orEmpty()
+    fun draft(card: String): String = words[card]
 
     fun type(card: String, text: String) {
         val typed = text.take(WISH_CHARS)
         if (typed.isEmpty()) remaking = null
-        drafts = if (typed.isEmpty()) drafts - card else drafts + (card to typed)
-        edits.value = drafts
+        words.type(card, typed)
     }
 
     fun drawings(card: String) = cards.cardDrawings(card)
@@ -206,9 +237,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
     fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
         val text = draft(card)
-        if (text.isBlank() || card in sending) return
-        sending[card] = text
-        drafts = drafts - card
+        if (text.isBlank() || words.isSending(card)) return
+        words.send(card)
         val from = remaking
         remaking = null
         val about = subject.takeUnless { from != null }
@@ -218,13 +248,12 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             val link = if (from != null) Remade.Widget(id, from) else (about as? AskResult.Tile)?.correction()
             if (link != null) asked.update { it + (id to link) }
             val sent = attempt { post(about, id, text.trim(), over, keepAs, makeup) }.isSuccess
-            sending -= card
             if (!sent) asked.update { it - id }
-            if (!sent && card !in drafts) {
-                drafts = drafts + (card to text)
+            if (sent) {
+                words.taken(card)
+            } else if (words.refused(card)) {
                 remaking = from
             }
-            writeDrafts()
             if (sent && agent != null) attempt { host?.start(id, agent) }
         }
     }
@@ -236,9 +265,6 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         is AskResult.Card -> cards.askForCard(id, text, about.card.makeup ?: makeup)
         is AskResult.Tile -> tiles.askForTile(id, text)
     }
-
-    /** A text on its way is stored until the account takes it. */
-    private suspend fun writeDrafts() = store.editConfig { it.copy(ask_drafts = sending + drafts) }
 
     /** The user used the result, kept their own or threw it away. */
     fun answer(result: AskResult.Card) {
