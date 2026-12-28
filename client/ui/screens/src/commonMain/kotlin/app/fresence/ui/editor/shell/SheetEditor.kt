@@ -229,8 +229,8 @@ internal fun SheetEditor(work: EditorWork, width: Dp) {
                             live,
                             onDismiss = { selection.select(null) },
                             fingers = place.fingers,
-                            pushedOut = selection.pushedOut,
-                            onUndoPush = selection::undo,
+                            pushedOut = work.frame.undo.pill,
+                            onUndoPush = work.frame.undo.take,
                             onFit = { if (sheetVisible && sheetState.stop != SheetStop.Tall) fit = it },
                             strip = strip,
                             shown = sheetVisible,
@@ -249,7 +249,7 @@ private fun sheetStrip(work: EditorWork, tileOpen: Boolean): SheetStrip? {
     val height = remember { mutableStateOf(PacksSlotHeight) }
     val compact = animateFloatAsState(if (tileOpen) 1f else 0f, Motion.panel(Motion.RestFraction))
     val compactShown = { compact.value.coerceIn(0f, 1f) }
-    val pushedOut = work.selection.pushedOut
+    val pushedOut = work.frame.undo.pill
     val undoRoom = animateFloatAsState(
         if (pushedOut != null) 1f else 0f,
         if (pushedOut != null) Motion.panel(Motion.RestFraction) else Motion.afterSwapOut(Motion.panel(Motion.RestFraction)),

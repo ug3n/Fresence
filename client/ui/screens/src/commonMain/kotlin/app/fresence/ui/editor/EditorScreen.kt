@@ -69,6 +69,7 @@ internal data class EditorFrame(
     val previewing: Boolean = false,
     val ownCard: Boolean = false,
     val onUseMain: () -> Unit = {},
+    val undo: UndoOffer = UndoOffer(),
     val top: (@Composable (acrossZone: Boolean) -> Unit)? = null,
     val header: (@Composable () -> Unit)? = null,
     val ask: EditorAsk? = null,

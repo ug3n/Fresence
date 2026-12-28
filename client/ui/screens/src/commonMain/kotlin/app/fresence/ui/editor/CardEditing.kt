@@ -32,8 +32,6 @@ import fresence.content.v1.Value
 import fresence.content.v1.WeatherPlace
 import fresence.content.v1.Widget
 import fresence.local.v1.Command
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.seconds
 
 internal class Addition(
     val kind: WidgetKind,
@@ -71,8 +69,6 @@ private fun Widget.drawnBy(program: ElementRef): Widget {
 
 internal class PendingAddition(val kind: GridKind, val addition: Addition, val variant: TileVariant)
 
-private val PushUndoWindow = 6.seconds
-
 @Stable
 internal class EditorSelection(firstTab: GridKind, first: String? = null, private val onBrowsing: (Boolean) -> Unit) {
     var tab by mutableStateOf(firstTab)
@@ -85,9 +81,6 @@ internal class EditorSelection(firstTab: GridKind, first: String? = null, privat
         private set
     var landed by mutableStateOf<String?>(null)
         private set
-    var pushedOut by mutableStateOf<PushedOut?>(null)
-        private set
-
     fun select(next: String?) {
         selected = next
         cell = null
@@ -128,25 +121,6 @@ internal class EditorSelection(firstTab: GridKind, first: String? = null, privat
         landed = id
     }
 
-    fun offerUndo(removed: PushedOut) {
-        pushedOut = removed
-    }
-
-    fun closeUndo() {
-        pushedOut = null
-    }
-
-    suspend fun closeUndoInTime() {
-        delay(PushUndoWindow)
-        closeUndo()
-    }
-
-    fun undo() {
-        val removed = pushedOut ?: return
-        closeUndo()
-        removed.undo()
-    }
-
     fun closeGallery() {
         onBrowsing(false)
         cell = null
@@ -165,37 +139,33 @@ internal class CardEditing(
     val weatherPlace: WeatherPlace? = null,
     private val device: () -> okio.ByteString?,
 ) {
-    fun edit(after: Layout) = onEdit(EditorEdit.Tiles(shown, after))
+    fun edit(after: Layout, offer: TileOffer? = null) = onEdit(EditorEdit.Tiles(shown, after, offer))
 
     fun editGrid(grid: GridKind, next: List<Widget>) = edit(shown.withWidgets(grid, next))
 
     fun remove(grid: GridKind, index: Int) {
-        val before = shown
-        val tiles = before.widgets(grid)
+        val tiles = shown.widgets(grid)
         val removed = tiles.getOrNull(index)?.id ?: return
-        val after = before.withWidgets(grid, tiles.removed(index))
-        edit(after)
-        selection.select(null)
-        selection.offerUndo(
-            PushedOut(1) {
-                onEdit(EditorEdit.Tiles(after, before))
+        edit(
+            shown.withWidgets(grid, tiles.removed(index)),
+            TileOffer(PushedOut(1)) { back ->
+                if (back.widgets(grid).none { it.id == removed }) return@TileOffer
                 selection.activate(grid)
                 selection.select(removed)
             },
         )
+        selection.select(null)
     }
 
     fun placeTiles(grid: GridKind, next: List<Widget>) {
-        val before = shown
-        val after = before.withWidgets(grid, next)
-        edit(after)
-        if (after == before) return
         val chosen = selection.selected
-        val was = before.widgets(grid).firstOrNull { it.id == chosen }?.gridPlace?.size
+        val was = shown.widgets(grid).firstOrNull { it.id == chosen }?.gridPlace?.size
         val now = next.firstOrNull { it.id == chosen }?.gridPlace?.size
         val change = if (was == now) PlacedChange.MOVED else PlacedChange.RESIZED
-        selection.offerUndo(PushedOut(0, change) { onEdit(EditorEdit.Tiles(after, before)) })
+        edit(shown.withWidgets(grid, next), TileOffer(PushedOut(0, change)))
     }
+
+    fun pushOut(grid: GridKind, kept: List<Widget>, offer: TileOffer) = edit(shown.withWidgets(grid, kept), offer)
 
     fun editCommands(next: List<Command>) = onEdit(EditorEdit.Commands(next))
 
@@ -212,8 +182,8 @@ internal class CardEditing(
             ?.also { added(it, addition, into, k) }
             ?.id
 
-    private fun added(plan: DropPlan, addition: Addition, into: Int?, k: GridKind, write: () -> Unit = { edit(plan.layout) }) {
-        write()
+    private fun added(plan: DropPlan, addition: Addition, into: Int?, k: GridKind, write: (TileOffer?) -> Unit = { edit(plan.layout, it) }) {
+        write(TileOffer(PushedOut(plan.pushed.size)).takeIf { plan.pushed.isNotEmpty() })
         val opened = plan.id.takeIf { addition.open }
         if (into != null) {
             selection.replace(k, opened)
@@ -222,11 +192,6 @@ internal class CardEditing(
             selection.select(opened)
         }
         if (addition.command != null) editCommands(plan.commands)
-        if (plan.pushed.isNotEmpty()) {
-            val before = shown
-            val after = plan.layout
-            selection.offerUndo(PushedOut(plan.pushed.size) { onEdit(EditorEdit.Tiles(after, before)) })
-        }
     }
 
     fun offer(addition: Addition, variant: TileVariant, k: GridKind = kind) {
@@ -239,7 +204,7 @@ internal class CardEditing(
 
     fun offerAt(addition: Addition, variant: TileVariant, at: TileDrop?) {
         if (at == null) return offer(addition, variant)
-        dropAt(addition, variant, at) { _, plan -> edit(plan.layout) }
+        dropAt(addition, variant, at) { _, plan, offer -> edit(plan.layout, offer) }
     }
 
     /** A tile of the user's own goes on the card at once; the card is what waits for the account to take it. */
@@ -247,18 +212,18 @@ internal class CardEditing(
         val ref = made.ref ?: return
         val addition = Addition(WidgetKind.SCENE, ref.element, null, open = false, device = ref.device)
         val variant = TileVariant(null, GridSize(made.look.size.cols, made.look.size.rows), ref.element)
-        dropAt(addition, variant, at) { placed, _ -> onEdit(EditorEdit.Place(addition, placed, at, made)) }
+        dropAt(addition, variant, at) { placed, _, offer -> onEdit(EditorEdit.Place(addition, placed, at, made, offer)) }
     }
 
-    private fun dropAt(addition: Addition, variant: TileVariant, at: TileDrop, write: (placed: TileVariant, plan: DropPlan) -> Unit) {
+    private fun dropAt(addition: Addition, variant: TileVariant, at: TileDrop, write: (TileVariant, DropPlan, TileOffer?) -> Unit) {
         val placed = variantIn(PendingAddition(kind, addition, variant), at.grid)
         val plan = putAt(PutContext(shown, commands, device()), addition, placed, at)
         if (plan?.restyled != null) {
-            write(placed, plan)
+            write(placed, plan, null)
             selection.replace(at.grid, null)
         } else {
             selection.aim(at.grid, at.col to at.row)
-            if (plan != null) added(plan, addition, null, at.grid) { write(placed, plan) }
+            if (plan != null) added(plan, addition, null, at.grid) { write(placed, plan, it) }
         }
         if (!addition.open) selection.land(plan?.id)
     }
@@ -281,12 +246,8 @@ internal class CardEditing(
     fun receive(arrival: TileArrival, opens: Boolean = true) {
         val source = arrival.ref.element
         val size = GridSize(arrival.size.cols, arrival.size.rows)
-        val before = shown
-        val after = arrival.from?.let { update(it, arrival.ref, size) }
-        if (after != null) {
-            if (arrival.undoable) selection.offerUndo(PushedOut(0, PlacedChange.REMADE) { onEdit(EditorEdit.Tiles(after, before)) })
-            return
-        }
+        val offer = TileOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
+        if (arrival.from != null && update(arrival.from, arrival.ref, size, offer)) return
         val addition = Addition(WidgetKind.SCENE, source, null, open = opens, device = arrival.ref.device)
         val variant = TileVariant(null, size, source)
         offer(addition, variant, if (size.rows > 1) GridKind.DETAIL else kind)
@@ -295,19 +256,19 @@ internal class CardEditing(
     /** Closes what is open on the card, for a widget that has left it. */
     fun deselect() = selection.select(null)
 
-    private fun update(from: String, ref: ElementRef, size: GridSize): Layout? {
+    private fun update(from: String, ref: ElementRef, size: GridSize, offer: TileOffer?): Boolean {
         for (grid in GridKind.entries) {
             val list = shown.widgets(grid)
             val index = list.indexOfFirst { it.id == from && (it.remakable || it.scene?.ref?.element == ref.element) }
             if (index < 0) continue
             val next = list.resized(index, size, grid) ?: list
             val after = shown.withWidgets(grid, next.mapIndexed { i, w -> if (i == index) w.drawnBy(ref) else w })
-            edit(after)
+            edit(after, offer)
             selection.activate(grid)
             selection.select(from)
-            return after
+            return true
         }
-        return null
+        return false
     }
 
     fun variantIn(p: PendingAddition, k: GridKind): TileVariant {

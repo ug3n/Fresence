@@ -1227,6 +1227,7 @@
     <string name="card_editor_scope_own_state">Own card</string>
     <string name="card_editor_unpublished_title">Not all of this card reaches %1$s</string>
     <string name="card_editor_unpublished">This card is too large to send, so its updates do not reach this room. Use fewer tiles</string>
+    <string name="card_editor_tiles_left_out">Not all tiles fit back</string>
     <string name="card_editor_use_main">Use main card</string>
     <string name="card_editor_set_applied_room">%1$s now uses %2$s</string>
     <string name="card_editor_set_applied_main">Your main card now uses %1$s</string>

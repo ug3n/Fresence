@@ -334,7 +334,7 @@ internal fun ComposeUiTest.showEditor(
                         Editor(
                             card = ui.card(ui.layout),
                             env = EditorEnv(platform = platform, tiles = tiles),
-                            frame = EditorFrame(onPacks = null, quick = null),
+                            frame = EditorFrame(onPacks = null, quick = null, undo = state.undoOffer),
                             browsing = browsing,
                             onBrowsing = {
                                 if (it) onBrowsed()

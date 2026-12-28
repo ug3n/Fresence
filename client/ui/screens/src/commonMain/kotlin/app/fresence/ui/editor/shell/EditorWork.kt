@@ -36,6 +36,7 @@ import app.fresence.ui.editor.HoldPage
 import app.fresence.ui.editor.PACKS_STEPS
 import app.fresence.ui.editor.SampleElements
 import app.fresence.ui.editor.SheetFingers
+import app.fresence.ui.editor.UndoOffer
 import app.fresence.ui.editor.fitted
 import app.fresence.ui.editor.rememberDrawnSamples
 import app.fresence.ui.editor.rememberEditorStage
@@ -48,7 +49,9 @@ import app.fresence.uikit.LocalZone
 import app.fresence.uikit.rememberHaptics
 import fresence.content.v1.Layout
 import fresence.content.v1.Widget
+import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import androidx.compose.runtime.State as ComposeState
 
@@ -102,6 +105,18 @@ internal class EditorWork(
 
 internal class Browsing(val on: Boolean, val set: (Boolean) -> Unit)
 
+private val PushUndoWindow = 6.seconds
+
+@Composable
+private fun UndoLapse(undo: UndoOffer) {
+    val timed = undo.timed ?: return
+    val lapse by rememberUpdatedState(undo.lapse)
+    LaunchedEffect(timed) {
+        delay(PushUndoWindow)
+        lapse(timed)
+    }
+}
+
 @Composable
 internal fun rememberEditorWork(
     card: EditorCard,
@@ -122,10 +137,7 @@ internal fun rememberEditorWork(
     val animations = rememberCoroutineScope()
     val stage = rememberEditorStage()
     val drag = remember(scope, opening) { EditorDrag(selection, animations, stage) }
-    val pushedOut = selection.pushedOut
-    if (pushedOut != null) {
-        LaunchedEffect(pushedOut) { selection.closeUndoInTime() }
-    }
+    UndoLapse(frame.undo)
     val haptics = rememberHaptics()
     LaunchedEffect(drag) { drag.carryAcrossOnHover(haptics) }
     val scroll = rememberScrollState()

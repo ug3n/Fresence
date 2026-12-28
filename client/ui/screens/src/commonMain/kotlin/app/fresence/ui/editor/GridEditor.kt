@@ -147,7 +147,7 @@ private fun DepartingTile(tile: Departed, edge: TileEdge, step: Dp, departed: ()
     ) { content() }
 }
 
-internal class PushedOut(val count: Int, val change: PlacedChange? = null, val undo: () -> Unit)
+internal class PushedOut(val count: Int, val change: PlacedChange? = null)
 
 internal enum class PlacedChange { RESIZED, MOVED, REMADE }
 
@@ -180,8 +180,7 @@ internal data class GridEvents(
     val onMoving: (String, by: PointerId?) -> Unit,
     val onResizing: (String, TileEdge?, by: PointerId?) -> Unit,
     val onCarryTarget: (Place?, DropPlan?, Layout) -> Unit,
-    val onRestore: (List<Widget>) -> Unit = { onChange(it) },
-    val onPushedOut: (PushedOut) -> Unit = {},
+    val onPushOut: (List<Widget>, TileOffer) -> Unit = { kept, _ -> onChange(kept) },
     val releasedOverSheet: () -> Boolean = { false },
 )
 
@@ -191,7 +190,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
     val (widgets, kind, selected, target, replaceable, errors) = tiles
     val (samples, spread, contentScroll) = look
     val (carried, flying, held) = carry
-    val (onReplace, onSelect, onChange, onRemove, onEmptyCell, onMoving, onResizing, onCarryTarget, onRestore, onPushedOut) = events
+    val (onReplace, onSelect, onChange, onRemove, onEmptyCell, onMoving, onResizing, onCarryTarget, onPushOut) = events
     val minute = minute()
     BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = HandleOverhang)) {
         val cell = cellSize(maxWidth)
@@ -223,28 +222,27 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
         val carryPushing = plan?.takeIf { it.pushed.isNotEmpty() }?.let { Pushing(kind.pushOutEdge(), 0f, emptySet()) }
         val activePushing = carryPushing ?: pushing
         val layout = carryLayout ?: stretching?.takeIf { it.size == widgets.size } ?: widgets
-        val restore by rememberUpdatedState(onRestore)
-        val pushedOut by rememberUpdatedState(onPushedOut)
+        val pushOut by rememberUpdatedState(onPushOut)
         fun keepPushed(stretched: Int, edge: TileEdge, result: List<Widget>) {
             val kept = result.withoutPushedOut(kind)
             val before = widgets
             val chosen = selected
+            val out = result.indices.filter { !result[it].gridPlace.fitsIn(kind) }
             departing = Departing(
                 edge,
-                result.indices.filter { !result[it].gridPlace.fitsIn(kind) }.map { i ->
-                    Departed(before[i].withGridPlace(result[i].gridPlace.atWall(edge, kind)), result.newerOut(i, before, edge, kind))
-                },
+                out.map { i -> Departed(before[i].withGridPlace(result[i].gridPlace.atWall(edge, kind)), result.newerOut(i, before, edge, kind)) },
             )
-            onChange(kept)
-            onSelect(before[stretched].id)
-            pushedOut(
-                PushedOut(result.size - kept.size) {
+            pushOut(
+                kept,
+                TileOffer(PushedOut(out.size)) { back ->
+                    val now = back.widgets(kind)
+                    val gone = out.mapTo(HashSet()) { before[it].id }
                     departing = null
-                    restored = Restored(before, edge, result.indices.filter { !result[it].gridPlace.fitsIn(kind) }.toSet())
-                    restore(before)
+                    restored = Restored(now, edge, now.indices.filter { now[it].id in gone }.toSet())
                     onSelect(chosen)
                 },
             )
+            onSelect(before[stretched].id)
         }
         val occupied = carried?.id?.let { id -> layout.removed(layout.indexOfFirst { it.id == id }) } ?: layout
 

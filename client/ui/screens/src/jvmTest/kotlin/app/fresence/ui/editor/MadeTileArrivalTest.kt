@@ -28,6 +28,14 @@ class MadeTileArrivalTest {
 
     private val selection = EditorSelection(GridKind.ROW) {}
 
+    private var undo: UndoEntry.Tiles? = null
+
+    private fun apply(edit: EditorEdit.Tiles) {
+        val before = card
+        card = checkNotNull(card.applying(edit.before, edit.after))
+        edit.offer?.let { undo = UndoEntry.Tiles(EditorScope.Main, before, card, it) }
+    }
+
     private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false) {
         val editing = CardEditing(
             card,
@@ -35,7 +43,7 @@ class MadeTileArrivalTest {
             "",
             GridKind.ROW,
             selection,
-            { if (it is EditorEdit.Tiles) card = checkNotNull(card.applying(it.before, it.after)) },
+            { if (it is EditorEdit.Tiles) apply(it) },
         ) { "mine".encodeUtf8() }
         editing.receive(TileArrival("", ref, size, from = from, undoable = undoable))
     }
@@ -85,7 +93,7 @@ class MadeTileArrivalTest {
 
     @Test
     fun aBuiltInTileRemadeWithTheAgentGivesItsPlaceToTheMadeOne() {
-        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(label = "Home")
+        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(id = "weather", label = "Home")
         card = Layout(detail = listOf(weather))
 
         arrive(ref("sky"), SMALL, from = weather.id)
@@ -95,12 +103,12 @@ class MadeTileArrivalTest {
 
     @Test
     fun undoOfARemadeBuiltInTileBringsTheBuiltInOneBack() {
-        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(label = "Home")
+        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(id = "weather", label = "Home")
         val before = Layout(detail = listOf(weather))
         card = before
         arrive(ref("sky"), SMALL, from = weather.id, undoable = true)
 
-        selection.undo()
+        card = checkNotNull(undo).over(card)
 
         assertEquals(before, card)
     }

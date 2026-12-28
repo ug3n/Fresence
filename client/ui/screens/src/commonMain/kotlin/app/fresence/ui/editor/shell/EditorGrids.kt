@@ -25,7 +25,6 @@ import app.fresence.ui.editor.VisibleBounds
 import app.fresence.ui.editor.carryPlan
 import app.fresence.ui.editor.laidInWindow
 import app.fresence.ui.editor.widgets
-import app.fresence.ui.editor.withWidgets
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_replace_pick
 import app.fresence.ui.resources.editor_replace_pick_desktop
@@ -97,8 +96,7 @@ private fun EditorGrid(work: EditorWork, k: GridKind, modifier: Modifier = Modif
                 selection.select(it)
             },
             onChange = { editing.placeTiles(k, it) },
-            onRestore = { tiles -> editing.edit(shown.withWidgets(k, tiles)) },
-            onPushedOut = selection::offerUndo,
+            onPushOut = { kept, offer -> editing.pushOut(k, kept, offer) },
             onRemove = { editing.remove(k, it) },
             onEmptyCell = { col, row ->
                 val waiting = selection.pending

@@ -1,5 +1,10 @@
 package app.fresence.ui.editor
 
+import app.fresence.card.geometry.GRID_COLUMNS
+import app.fresence.card.geometry.GridKind
+import app.fresence.card.geometry.Place
+import app.fresence.card.tile.WidgetKind
+import app.fresence.card.tile.withGridPlace
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -65,6 +70,75 @@ class EditorStateTest : MainClockTest() {
     private fun shownIn(room: RoomId): Layout? = cardFor(content, room).layout
 
     private fun Layout.dropRowTile() = copy(row = row.drop(1))
+
+    private fun tile(id: String, col: Int, cols: Int = 1, rows: Int = 1) =
+        newTile(WidgetKind.MEASURE, id)!!.copy(id = id).withGridPlace(Place(col = col, cols = cols, row = 0, rows = rows))
+
+    private fun TestScope.twoTiles() = state(Sample.friends).also { editor -> editor.editBy { Layout(detail = listOf(tile("cpu", 0), tile("ram", 1))) } }
+
+    private fun EditorState.editing() =
+        CardEditing(ui.layout.fitted(), emptyList(), "", GridKind.DETAIL, EditorSelection(GridKind.DETAIL) {}, ::submit) { null }
+
+    private fun EditorState.relabel() = editBy { card -> card.copy(detail = card.detail.map { it.copy(label = "edited") }) }
+
+    private fun EditorState.detailTile(id: String) = ui.layout.detail.first { it.id == id }
+
+    @Test
+    fun undoOfAStretchKeepsWhatWasEditedSince() = runTestOnMain {
+        val editor = twoTiles()
+
+        editor.editing().pushOut(GridKind.DETAIL, listOf(tile("cpu", 0, cols = 2)), TileOffer(PushedOut(1)))
+        editor.relabel()
+        editor.undo()
+
+        assertEquals("edited", editor.detailTile("cpu").label)
+        assertEquals(tile("cpu", 0).place, editor.detailTile("cpu").place)
+        assertEquals(tile("ram", 1).place, editor.detailTile("ram").place)
+    }
+
+    @Test
+    fun undoOfAMoveStillWorksAfterTheTileWasRelabelled() = runTestOnMain {
+        val editor = twoTiles()
+
+        editor.editing().placeTiles(GridKind.DETAIL, listOf(tile("cpu", 3), tile("ram", 1)))
+        editor.relabel()
+        assertNotNull(editor.pill)
+        editor.undo()
+
+        assertEquals(tile("cpu", 0).place, editor.detailTile("cpu").place)
+        assertEquals("edited", editor.detailTile("cpu").label)
+    }
+
+    @Test
+    fun aSetUsedAfterARemovalTakesThePillsPlace() = runTestOnMain {
+        val editor = twoTiles()
+
+        editor.editing().remove(GridKind.DETAIL, 1)
+        val removed = editor.ui.layout
+        assertNotNull(editor.pill)
+        editor.applySet("coder")
+        runCurrent()
+        assertNull(editor.pill)
+        editor.undo()
+        runCurrent()
+
+        assertEquals(removed, editor.ui.layout)
+    }
+
+    @Test
+    fun aRemovedTileWithNoRoomLeftSaysSo() = runTestOnMain {
+        val editor = twoTiles()
+
+        editor.editing().remove(GridKind.DETAIL, 1)
+        editor.editBy { it.copy(detail = listOf(tile("cpu", 0, cols = GRID_COLUMNS, rows = GridKind.DETAIL.rows))) }
+        val full = editor.ui.layout
+        assertNotNull(editor.pill)
+        editor.undo()
+
+        assertTrue(editor.ui.tilesLeftOut)
+        assertNull(editor.pill)
+        assertEquals(full, editor.ui.layout)
+    }
 
     private suspend fun onlyRoom(kept: RoomId) = agent.model.value.rooms.filter { it.id != kept && !it.joining }.forEach { agent.leave(it.id) }
 

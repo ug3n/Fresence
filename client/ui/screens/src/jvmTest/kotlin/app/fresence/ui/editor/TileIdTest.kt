@@ -59,7 +59,7 @@ class TileIdTest : MainClockTest() {
         editing().remove(GridKind.DETAIL, 0)
         assertTrue(editor.ui.layout.detail.none { it.id == removed })
         editor.submit(EditorEdit.TileChange(GridKind.DETAIL, other, editor.ui.layout.detail.first { it.id == other }.copy(label = "edited")))
-        selection.pushedOut!!.undo()
+        editor.undo()
 
         assertTrue(editor.ui.layout.detail.any { it.id == removed })
         assertEquals("edited", editor.ui.layout.detail.first { it.id == other }.label)

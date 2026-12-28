@@ -81,6 +81,7 @@ import app.fresence.ui.resources.card_editor_open_sets
 import app.fresence.ui.resources.card_editor_scope_own_state
 import app.fresence.ui.resources.card_editor_set_applied_main
 import app.fresence.ui.resources.card_editor_set_applied_room
+import app.fresence.ui.resources.card_editor_tiles_left_out
 import app.fresence.ui.resources.card_editor_title
 import app.fresence.ui.resources.card_editor_unpublished
 import app.fresence.ui.resources.card_editor_unpublished_title
@@ -257,7 +258,6 @@ private fun EditorPage(
                     },
                 ) { EditorScopeTitle(state, main, acrossZone, avatarShown) }
             }
-            val noticeLine: @Composable () -> Unit = { EditorNotice(editorLine(ui, explained), state, openSets) }
             var browsing by remember { mutableStateOf(startBrowsing) }
             val keptName = stringResource(Res.string.card_kept_name)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -279,8 +279,9 @@ private fun EditorPage(
                             previewing = previewing != null,
                             ownCard = ui.line == ScopeLine.RoomOwn,
                             onUseMain = state::useMainCard,
+                            undo = state.undoOffer,
                             top = topBar,
-                            header = noticeLine,
+                            header = { EditorNotice(editorLine(ui, explained), state, openSets) },
                             ask = links.ask?.let { ask ->
                                 EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
@@ -355,6 +356,8 @@ private sealed interface EditorLine {
     data class Refused(val text: String, val cardsFull: Boolean) : EditorLine
 
     data class Unpublished(val text: String) : EditorLine
+
+    data class TilesLeftOut(val text: String) : EditorLine
 }
 
 @Composable
@@ -363,6 +366,7 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
     val undo = ui.undo
     return when {
         refusal != null -> EditorLine.Refused(saveRefusalText(refusal), refusal.cardsFull)
+        ui.tilesLeftOut -> EditorLine.TilesLeftOut(stringResource(Res.string.card_editor_tiles_left_out))
         explained && ui.unpublished != null -> EditorLine.Unpublished(stringResource(Res.string.card_editor_unpublished))
         undo != null -> EditorLine.SetApplied(
             undo.roomName?.let { stringResource(Res.string.card_editor_set_applied_room, roomLabel(it), undo.set.title()) }
@@ -406,6 +410,7 @@ private fun EditorLineRow(line: EditorLine?, state: EditorState, onSets: () -> U
                 if (line.cardsFull) TextButton(onClick = onSets) { Text(stringResource(Res.string.card_editor_open_sets)) }
             }
             is EditorLine.Unpublished -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            is EditorLine.TilesLeftOut -> Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             null -> Unit
         }
     }

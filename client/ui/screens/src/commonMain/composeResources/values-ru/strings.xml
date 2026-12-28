@@ -1266,6 +1266,7 @@
     <string name="card_editor_scope_own_state">Своя карточка</string>
     <string name="card_editor_unpublished_title">Не вся карточка доходит до %1$s</string>
     <string name="card_editor_unpublished">Карточка слишком большая для отправки, и ее обновления не доходят до этой комнаты. Уберите часть плиток</string>
+    <string name="card_editor_tiles_left_out">Не все плитки поместились обратно</string>
     <string name="card_editor_use_main">Как основная</string>
     <string name="card_editor_set_applied_room">%1$s теперь с набором %2$s</string>
     <string name="card_editor_set_applied_main">Основная карточка теперь с набором %1$s</string>

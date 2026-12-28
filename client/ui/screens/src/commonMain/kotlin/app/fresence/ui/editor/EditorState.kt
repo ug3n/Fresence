@@ -24,6 +24,7 @@ import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
 import app.fresence.model.scene.TileTrouble
+import app.fresence.model.takenBack
 import app.fresence.ui.Packs
 import app.fresence.ui.editor.battery.keepingAccessoriesOf
 import app.fresence.ui.editor.battery.observedAt
@@ -88,7 +89,40 @@ data class EditorSet(val id: String, val name: String?, val label: StringResourc
 // slot: what the edited card held before the set, null when the room had no card of its own.
 data class SetUndo(val scope: EditorScope, val slot: Card?, val set: EditorSet, val roomName: String?)
 
-private class AppliedSet(val use: CardUse, val undo: SetUndo)
+internal class TileOffer(val pill: PushedOut, val undone: (Layout) -> Unit = {})
+
+internal data class UndoOffer(val pill: PushedOut? = null, val timed: Any? = null, val take: () -> Unit = {}, val lapse: (Any) -> Unit = {})
+
+internal sealed interface UndoEntry {
+    val scope: EditorScope
+
+    class Tiles(override val scope: EditorScope, val before: Layout, val after: Layout, val offer: TileOffer) : UndoEntry {
+        fun over(current: Layout): Layout = takenBack(before, after, current)
+
+        fun leftOut(current: Layout, back: Layout): Boolean {
+            val kept = after.tileIds()
+            val found = current.tileIds() + back.tileIds()
+            return before.tileIds().any { it !in kept && it !in found }
+        }
+
+        fun matters(current: Layout): Boolean {
+            val back = over(current)
+            return back != current || leftOut(current, back)
+        }
+    }
+
+    class Version(override val scope: EditorScope, val revert: () -> Unit) : UndoEntry {
+        val pill = PushedOut(0, PlacedChange.REMADE)
+    }
+
+    class SetUsed(val use: CardUse, val undo: SetUndo) : UndoEntry {
+        override val scope: EditorScope get() = undo.scope
+    }
+
+    class Unfit(override val scope: EditorScope) : UndoEntry
+}
+
+private fun Layout.tileIds(): Set<String> = (row + detail).mapTo(HashSet()) { it.id }
 
 // A device publishes its battery only once a tile names it, so a choice cannot wait for a reading; the desktop app is a laptop only when it has a battery.
 private val BatteryKinds = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KIND_LAPTOP)
@@ -136,14 +170,17 @@ sealed interface EditorEvent {
 }
 
 sealed interface EditorEdit {
-    data class Tiles(val before: Layout, val after: Layout) : EditorEdit
+    class Tiles internal constructor(val before: Layout, val after: Layout, internal val offer: TileOffer? = null) : EditorEdit
 
     class Place internal constructor(
         internal val addition: Addition,
         internal val variant: TileVariant,
         internal val at: TileDrop,
         internal val made: MadeTile,
+        internal val offer: TileOffer? = null,
     ) : EditorEdit
+
+    class Version internal constructor(internal val revert: () -> Unit) : EditorEdit
 
     data class TileChange(val kind: GridKind, val id: String, val tile: Widget) : EditorEdit
 
@@ -178,6 +215,7 @@ data class EditorUi(
     val unpublished: EditorRoom? = null,
     val accountSets: List<EditorSet> = emptyList(),
     val undo: SetUndo? = null,
+    val tilesLeftOut: Boolean = false,
     val problems: List<TileProblem> = emptyList(),
     val refusal: ClientError? = null,
     val placing: List<MadeTile> = emptyList(),
@@ -208,7 +246,7 @@ class EditorState(
 
     fun editAvatar() {
         val target = ui.scope as? EditorScope.Room ?: return
-        applied = null
+        endSetUndo()
         avatar.start(target.room)
     }
 
@@ -219,7 +257,7 @@ class EditorState(
 
     internal val opening = EditorOpening(tile)
     private var keys by mutableStateOf(agent.integrations.value.held)
-    private var applied by mutableStateOf<AppliedSet?>(null)
+    private var entry by mutableStateOf<UndoEntry?>(null)
     private var lastUse by mutableStateOf<SetUse?>(null)
     private var ownTiles by mutableStateOf(agent.customTiles.view.value.tiles)
     private var answered by mutableStateOf(emptySet<LineApproval>())
@@ -233,6 +271,23 @@ class EditorState(
             .firstOrNull { it !in answered }
     }
     val ui: EditorUi by derivedStateOf(structuralEqualityPolicy()) { project(saves.model) }
+
+    internal val pill: PushedOut? by derivedStateOf {
+        when (val held = entry?.takeIf { it.scope == ui.scope }) {
+            is UndoEntry.Tiles -> held.offer.pill.takeIf { held.matters(ui.layout) }
+            is UndoEntry.Version -> held.pill
+            is UndoEntry.SetUsed, is UndoEntry.Unfit, null -> null
+        }
+    }
+
+    internal val undoOffer: UndoOffer
+        get() {
+            val timed = when (val held = entry) {
+                is UndoEntry.Tiles, is UndoEntry.Version, is UndoEntry.Unfit -> held
+                is UndoEntry.SetUsed, null -> null
+            }
+            return UndoOffer(pill, timed, ::undo, ::lapse)
+        }
 
     var own by mutableStateOf(ownReadings(ui.scope, agent.model.value))
         private set
@@ -273,6 +328,7 @@ class EditorState(
     private fun keepScope() {
         requested = ui.scope
         saves.follow(requested)
+        if (entry?.scope != requested) entry = null
     }
 
     override fun onClose() {
@@ -287,22 +343,34 @@ class EditorState(
         saves.enter(scope)
         requested = scope
         if (scope is EditorScope.Room) offered = scope.room
-        applied = null
+        entry = null
         keepScope()
     }
 
-    fun edit(before: Layout, after: Layout) {
+    fun edit(before: Layout, after: Layout) = edit(before, after, null)
+
+    private fun edit(before: Layout, after: Layout, offer: TileOffer?) {
         val full = ui.layout
         val merged = if (before == full) after else full.applying(before, after)
         if (merged == null) return
         saves.edit(ui.scope, merged)
-        applied = null
+        offerBack(full, offer)
+    }
+
+    private fun offerBack(before: Layout, offer: TileOffer?) {
+        val after = ui.layout
+        if (offer != null && after != before) entry = UndoEntry.Tiles(ui.scope, before, after, offer) else endSetUndo()
+    }
+
+    private fun endSetUndo() {
+        if (entry is UndoEntry.SetUsed) entry = null
     }
 
     fun submit(change: EditorEdit) {
         when (change) {
-            is EditorEdit.Tiles -> edit(change.before, change.after)
+            is EditorEdit.Tiles -> edit(change.before, change.after, change.offer)
             is EditorEdit.Place -> place(change)
+            is EditorEdit.Version -> entry = UndoEntry.Version(ui.scope, change.revert)
             is EditorEdit.TileChange -> {
                 val shown = ui.layout.fitted()
                 val tiles = shown.widgets(change.kind)
@@ -318,8 +386,9 @@ class EditorState(
     }
 
     private fun place(change: EditorEdit.Place) {
+        val before = ui.layout
         saves.place(ui.scope, change.addition, change.variant, change.at, change.made) { cardTiles.write(change.made) }
-        applied = null
+        offerBack(before, change.offer)
     }
 
     fun editSources(typed: List<Command>, chessUser: String) {
@@ -329,7 +398,7 @@ class EditorState(
     fun useMainCard() {
         val target = ui.scope as? EditorScope.Room ?: return
         saves.replace(target, null)
-        applied = null
+        entry = null
     }
 
     fun applySet(id: String) {
@@ -355,11 +424,11 @@ class EditorState(
         when (outcome) {
             is SetUse.Changed -> {
                 lastUse = outcome
-                applied = AppliedSet(outcome.use, SetUndo(target, snapshot, shownAs(outcome.use.planned), roomName))
+                entry = UndoEntry.SetUsed(outcome.use, SetUndo(target, snapshot, shownAs(outcome.use.planned), roomName))
             }
             is SetUse.AlreadyShown -> {
                 if (lastUse?.pending != true) lastUse = outcome
-                applied = applied?.takeIf { it.use.planned.showsSameTiles(outcome.layout) }
+                if ((entry as? UndoEntry.SetUsed)?.use?.planned?.showsSameTiles(outcome.layout) == false) entry = null
             }
         }
         return true
@@ -375,14 +444,36 @@ class EditorState(
     }
 
     fun undo() {
-        val last = applied ?: return
-        saves.undo(last.undo.scope, last.undo.slot, last.use)
-        lastUse = null
-        applied = null
+        val held = entry ?: return
+        when (held) {
+            is UndoEntry.Tiles -> takeBack(held)
+            is UndoEntry.Version -> {
+                entry = null
+                held.revert()
+            }
+            is UndoEntry.SetUsed -> {
+                saves.undo(held.scope, held.undo.slot, held.use)
+                lastUse = null
+                entry = null
+            }
+            is UndoEntry.Unfit -> Unit
+        }
+    }
+
+    private fun takeBack(held: UndoEntry.Tiles) {
+        val current = ui.layout
+        val back = held.over(current)
+        entry = UndoEntry.Unfit(held.scope).takeIf { held.leftOut(current, back) }
+        if (back != current) saves.edit(held.scope, back)
+        held.offer.undone(ui.layout.fitted())
+    }
+
+    internal fun lapse(timed: Any) {
+        if (entry === timed) entry = null
     }
 
     private fun project(model: AppModel): EditorUi {
-        val me = model.me ?: return EditorUi(scope = requested, keys = keys, undo = applied?.undo)
+        val me = model.me ?: return EditorUi(scope = requested, keys = keys, undo = (entry as? UndoEntry.SetUsed)?.undo)
         val rooms = model.rooms.map { EditorRoom(it.id, it.name.value) }
         val joined = model.rooms.filterNot { it.joining }
         val roomSwitch = joined.size > 1 || joined.any { me.content.room_cards.containsKey(it.id.bytes.hex()) || me.content.ownAvatar(it.id).size > 0 }
@@ -414,7 +505,8 @@ class EditorState(
             unpublished = rooms.firstOrNull { it.id in model.unpublished && me.content.showsCardOf(scope, it.id) },
             accountSets = account,
             keys = keys,
-            undo = applied?.undo,
+            undo = (entry as? UndoEntry.SetUsed)?.undo,
+            tilesLeftOut = entry is UndoEntry.Unfit,
         )
     }
 }
