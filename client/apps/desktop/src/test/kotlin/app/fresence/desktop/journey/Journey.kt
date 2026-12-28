@@ -17,9 +17,9 @@ private val JOURNEY_TIMEOUT = 3.minutes
 private const val STEP_TIMEOUT_MS = 30_000L
 private const val LOG_TAIL = 60
 
-internal class DeviceSpec(val name: String, val phone: Boolean, val song: String?, val headphones: PairedHeadphones? = null)
+internal class DeviceSpec(val name: String, val phone: Boolean, val song: String?, val headphones: PairedHeadphones? = null, val powerSupply: Path? = null)
 
-internal fun computer(name: String) = DeviceSpec(name, phone = false, song = null)
+internal fun computer(name: String, powerSupply: Path? = null) = DeviceSpec(name, phone = false, song = null, powerSupply = powerSupply)
 
 internal fun phone(name: String, song: String? = null, headphones: PairedHeadphones? = null) = DeviceSpec(name, phone = true, song, headphones)
 

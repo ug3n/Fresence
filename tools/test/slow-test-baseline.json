@@ -290,6 +290,7 @@
   "desktopApp:IncognitoJourneyTest": 30.7,
   "desktopApp:KickAndLeaveJourneyTest": 23.6,
   "desktopApp:LaunchRevealTest": 2.1,
+  "desktopApp:MouseJourneyTest": 21.5,
   "desktopApp:MprisSourceTest": 2.1,
   "desktopApp:NextFriendJourneyTest": 74.4,
   "desktopApp:OfflineEditJourneyTest": 16.8,

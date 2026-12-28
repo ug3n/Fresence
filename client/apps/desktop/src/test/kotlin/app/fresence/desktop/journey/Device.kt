@@ -61,8 +61,10 @@ import app.fresence.desktop.MainContent
 import app.fresence.desktop.MediaSource
 import app.fresence.desktop.SystemSource
 import app.fresence.desktop.WindowMediaIntake
+import app.fresence.desktop.accessories.DesktopAccessories
 import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
+import app.fresence.desktop.linux.PoweredMice
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -109,6 +111,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private val network = DeviceNetwork()
     private val storage = memoryDir("fresence-journey").toPath()
     private var scope = CheckedScope()
+    private var mouse = opensTheMouse()
     private var core = newCore()
     private var running by mutableStateOf<DesktopCore?>(null)
     private var mustStayQuiet = false
@@ -123,9 +126,15 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
     private var chosenFile: String? = null
     var shell: ShellHost? = null
-    private val desktop = DesktopPlatform()
-    private val computer: Platform = ChooserPlatform(desktop, { shell }) { chosenFile }
-    private val platform = if (spec.phone) PhonePlatform(computer, camera, spec.headphones) else computer
+    private var desktop = DesktopPlatform(accessories = mouse)
+    private var platform = platformOver(desktop)
+
+    private fun opensTheMouse() = spec.powerSupply?.let { DesktopAccessories.of(storage, log, nearby = PoweredMice(it)::read) }
+
+    private fun platformOver(desktop: DesktopPlatform): Platform {
+        val computer = ChooserPlatform(desktop, { shell }) { chosenFile }
+        return if (spec.phone) PhonePlatform(computer, camera, spec.headphones) else computer
+    }
 
     fun drops(vararg files: String) = step("drops ${files.size} files on the window") {
         val contents = droppedFiles(files.map(::File))
@@ -150,6 +159,9 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         core.close()
         scope.finish()
         scope = CheckedScope()
+        mouse = opensTheMouse()
+        desktop = DesktopPlatform(accessories = mouse)
+        platform = platformOver(desktop)
         core = newCore()
         startsTheCore()
     }
@@ -169,7 +181,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private fun sources() = DesktopSources(
         media = spec.song?.let { song -> MediaSource { _, _, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = song) } },
         system = spec.headphones?.let { SystemSource { id -> Element(id = id, battery = Battery(level = 0.8f)).takeIf { id == "battery" } } },
-        accessories = spec.headphones,
+        accessories = spec.headphones ?: mouse,
     )
 
     private fun startsTheCore() = network.carries {
