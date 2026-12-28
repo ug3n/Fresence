@@ -254,8 +254,13 @@ private fun FriendSlot(viewer: MediaViewerState, friend: PostRingEntry?, step: I
             .narrowed(widest, wide, shown),
     ) {
         val name = friend?.name()
+        val spoken = when {
+            !named -> Modifier.clearAndSetSemantics {}
+            name == null -> Modifier
+            else -> Modifier.testTag(POST_RING_NAME).semantics { contentDescription = name }
+        }
         Row(
-            (if (named && name != null) Modifier.testTag(POST_RING_NAME).semantics { contentDescription = name } else Modifier.clearAndSetSemantics {})
+            spoken
                 .padding(start = if (friend == null) PillEnd else 6.dp, end = PillEnd)
                 .height(HeaderHeight),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
