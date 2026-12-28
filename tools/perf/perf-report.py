@@ -49,7 +49,8 @@ CONTENT_LAYER_SLICE = "d.name like 'drawLayer [graphicsLayer]%'"
 SAMPLE_MS = 0.25
 SIMPLEPERF_TOP = 25
 ANDROID_HOME = Path(os.environ.get("ANDROID_HOME", Path.home() / ".local/share/android-sdk"))
-MAPPING = Path(__file__).resolve().parents[2] / "unsynced/app/build/androidApp/outputs/mapping/githubDev/mapping.txt"
+BUILT_MAPPING = Path(__file__).resolve().parents[2] / "unsynced/app/build/androidApp/outputs/mapping/githubDev/mapping.txt"
+MAPPING = Path(os.environ.get("PERF_MAPPING", BUILT_MAPPING))
 Window = namedtuple("Window", "ts dur")
 CUT = [None, None]
 PERF_DIR = Path(__file__).resolve().parents[2] / "unsynced/perf"
@@ -311,10 +312,9 @@ def summary(label, values):
 
 
 def deobfuscator():
-    path = Path(os.environ.get("PERF_MAPPING", MAPPING))
     classes, methods, group = {}, None, None
-    if path.exists():
-        with path.open() as lines:
+    if MAPPING.exists():
+        with MAPPING.open() as lines:
             for line in lines:
                 if line.startswith("#"):
                     continue
