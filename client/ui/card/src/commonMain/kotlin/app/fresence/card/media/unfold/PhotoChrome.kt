@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,7 +80,7 @@ private val SeekLineHeight = 4.dp
 private const val SEEK_TRACK_ALPHA = 0.28f
 
 @Composable
-internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback) {
+internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening, playback: SeriesPlayback, picture: () -> Rect) {
     val item = viewer.shownIn(opening, playback)
     val arrives = Modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }
     val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
@@ -92,9 +93,11 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
         MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
             Box(Modifier.matchParentSize().then(arrives).clip(PhotoShape)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
-                if (item?.postedAt != null) Age(viewer, opening, item)
-                Actions(opening, item, playback)
-                ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) }
+                Box(Modifier.standingAt(picture)) {
+                    if (item?.postedAt != null) Age(viewer, opening, item)
+                    Actions(opening, item, playback)
+                    ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) }
+                }
             }
         }
     }

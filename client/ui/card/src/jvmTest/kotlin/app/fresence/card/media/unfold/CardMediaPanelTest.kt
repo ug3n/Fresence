@@ -366,7 +366,7 @@ class CardMediaPanelTest {
         fun placed(node: SemanticsNode) = Rect(node.positionInRoot, node.size.toSize())
         fun at(node: SemanticsNodeInteraction) = placed(node.fetchSemanticsNode())
         fun buttons() = listOf(onNodeWithTag(VIEWER_CLOSE), onNodeWithTag(VIEWER_SHARE), onNode(isToggleable()), onNodeWithTag(VIEWER_METER)).map(::at)
-        fun assertAgeInTheCorner() = assertEquals(photo().left + 6f, at(onNodeWithTag(POST_RING_AGE)).left, 1f)
+        fun assertAgeInTheCorner() = assertEquals(at(onNodeWithTag(MEDIA_ZOOM_TAG)).left + 6f, at(onNodeWithTag(POST_RING_AGE)).left, 3f)
         val rest = buttons()
         var glyphs = 0
         assertAgeInTheCorner()
@@ -391,6 +391,20 @@ class CardMediaPanelTest {
 
         assertTrue(glyphs > 0, "the pause glyph was never seen")
         assertAgeInTheCorner()
+    }
+
+    @Test
+    fun theControlsOfANarrowPostStandOnThePictureNotOnTheCardBesideIt() = runComposeUiTest {
+        place.lift = ListLift(lift = 0f, photoLimit = 300f)
+        open(SeriesItem.Shot("narrow", Photo(width = 400, height = 800, posted_at = java.time.Instant.EPOCH), "narrow.jpg"))
+        val frame = photo()
+        val half = frame.height / 4
+        val picture = Rect(frame.center.x - half, frame.top, frame.center.x + half, frame.bottom)
+        fun placed(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+
+        assertTrue(picture.width < frame.width / 2, "$picture in $frame")
+        assertEquals(picture.topRight + Offset(-15f, 15f), placed(VIEWER_CLOSE).center)
+        assertEquals(picture.left + 6f, placed(POST_RING_AGE).left, 1f)
     }
 
     @Test

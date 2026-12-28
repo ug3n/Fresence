@@ -70,6 +70,7 @@ import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val CARD_MEDIA_PHOTO = "card_media_photo"
@@ -178,6 +179,16 @@ private class UnfoldedPictures(private val viewer: MediaViewerState, val unfold:
 
     fun picture(id: String?): Rect = unfold().picture(page(id))
 
+    /** Where the drawn posts' pictures stand side to side inside [frame], in its coordinates. */
+    fun fitted(): Rect {
+        val frame = frame()
+        val drawn = viewer.stack.drawn
+        val taken = drawn.entries.sumOf { (id, share) -> (picture(id).let { min(it.width, it.height * aspect(id)) } * share).toDouble() }
+        val width = (taken / drawn.values.sum().coerceAtLeast(Float.MIN_VALUE)).toFloat()
+        val side = (frame.width - width) / 2
+        return Rect(side, 0f, side + width, frame.height)
+    }
+
     fun covering(id: String?): Rect = unfold().covering(page(id), viewer.drawnPages())
 
     private fun page(id: String?): Int = id?.let(viewer::pageOf)?.coerceAtLeast(0) ?: 0
@@ -193,7 +204,7 @@ private fun UnfoldedPhoto(screen: MediaScreen, viewer: MediaViewerState, opening
     Box(Modifier.standingAt(pictures::frame).testTag(CARD_MEDIA_PHOTO)) {
         FlyingPhoto(screen, viewer, opening, pictures::covering, pictures.corner(viewer.shown?.id))
         PhotoTouches(opening, playback)
-        PhotoChrome(viewer, opening, playback)
+        PhotoChrome(viewer, opening, playback, pictures::fitted)
     }
 }
 
