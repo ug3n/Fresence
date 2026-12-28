@@ -17,6 +17,13 @@ internal val BarGlyph = 16.dp
 internal const val BAR_ICON_ALPHA = 0.6f
 val RoomPanelWidth = 420.dp
 
+fun interface PageDoor {
+    operator fun invoke()
+
+    /** A finger came down on the way in; most often the page opens next. */
+    fun touched() = Unit
+}
+
 @Composable
 internal fun BarAction(symbol: String, description: String, onClick: () -> Unit) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.outline.copy(alpha = BAR_ICON_ALPHA)) {

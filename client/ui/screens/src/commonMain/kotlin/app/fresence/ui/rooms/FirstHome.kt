@@ -58,6 +58,7 @@ import app.fresence.model.ElementId
 import app.fresence.model.PersonCardView
 import app.fresence.model.RoomId
 import app.fresence.model.resolveCard
+import app.fresence.ui.PageDoor
 import app.fresence.ui.WARM_ALPHA
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.layer.NameField
@@ -394,7 +395,7 @@ internal fun Modifier.sampleOutline(color: Color): Modifier = drawWithContent {
 
 @Composable
 internal fun NoRoomBar(
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     connection: ConnectionPanelHost?,
     account: FirstAccount?,
     onSignIn: (() -> Unit)?,

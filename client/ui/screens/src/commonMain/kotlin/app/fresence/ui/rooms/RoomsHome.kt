@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.scene.LocalTileActs
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
+import app.fresence.ui.PageDoor
 import app.fresence.ui.RoomPanelWidth
 import app.fresence.ui.cat.CatRoom
 import app.fresence.ui.connection.ConnectionIcon
@@ -237,7 +238,7 @@ fun RoomsWithPanel(
     state: RoomsState,
     page: RoomPageState?,
     platform: Platform,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
     onEditCard: (EditorVisit) -> Unit,
@@ -273,7 +274,7 @@ fun RoomsWithPanel(
 fun RoomsScreen(
     state: RoomsState,
     platform: Platform,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
     onEditCard: (EditorVisit) -> Unit,
@@ -317,7 +318,7 @@ fun RoomsContent(
     media: MediaFiles?,
     connection: ConnectionPanelHost?,
     platform: Platform,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     onRoomPage: (RoomId) -> Unit,
     status: StatusState,
     onEditCard: (EditorVisit) -> Unit,
@@ -551,7 +552,7 @@ private data class HomeRooms(val rooms: List<RoomItem>, val current: RoomItem?, 
 private class LeftRoom(var ui: RoomUiState? = null)
 
 @Composable
-internal fun HomeBar(onSettings: () -> Unit, connection: ConnectionPanelHost?, modifier: Modifier = Modifier, title: @Composable RowScope.() -> Unit) {
+internal fun HomeBar(onSettings: PageDoor, connection: ConnectionPanelHost?, modifier: Modifier = Modifier, title: @Composable RowScope.() -> Unit) {
     Row(
         modifier.fillMaxWidth().height(HeaderSlot).onGloballyPositioned { connection?.anchor = it }.padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -656,7 +657,7 @@ private fun SwitchableRooms(
     hold: HoldMenu,
     swipe: RoomSwipe,
     roomPanel: RoomPanelHost,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     onRoomPage: (RoomId) -> Unit,
     onUpdate: () -> Unit,
     fabClearance: Boolean,
@@ -731,7 +732,7 @@ private fun VisibleRoomHeader(
     shown: () -> RoomItem,
     swipe: RoomSwipe,
     roomPanel: RoomPanelHost,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     onRoomPage: (RoomId) -> Unit,
     readsCopied: Boolean,
     onSignIn: (() -> Unit)?,

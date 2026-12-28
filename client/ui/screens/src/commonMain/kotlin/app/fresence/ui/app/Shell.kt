@@ -640,7 +640,7 @@ private fun HomeScreen(
                     rooms,
                     panel,
                     platform,
-                    onSettings = { pages.open(HomeRoute.Settings) },
+                    onSettings = remember(pages) { pages.door(HomeRoute.Settings) },
                     onRoomPage = navigator::openRoomPage,
                     status = status,
                     onEditCard = navigator::openEditor,

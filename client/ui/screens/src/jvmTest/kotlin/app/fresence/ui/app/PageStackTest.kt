@@ -156,6 +156,74 @@ class PageStackTest {
         assertFalse(frames.any { (moving, read) -> !moving && read }, "the tiles read a pause while nothing moves: $frames")
     }
 
+    private fun ComposeUiTest.homeAndKeptSettings(onMade: () -> Unit, onHomeClick: () -> Unit = {}): PageStack<HomeRoute> {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        setContent {
+            TileTime(DemoClock().now()) {
+                PageHost(
+                    pages,
+                    Motion.route(PAGE_POSITION_THRESHOLD),
+                    { route ->
+                        NavEntry(route) {
+                            if (route == HomeRoute.Home) {
+                                Box(Modifier.fillMaxSize().clickable(onClick = onHomeClick).testTag("home"))
+                            } else {
+                                remember { onMade() }
+                                Box(Modifier.fillMaxSize().testTag("settings"))
+                            }
+                        }
+                    },
+                    arrangement = PageArrangement(keeps = { it == HomeRoute.Settings }),
+                )
+            }
+        }
+        waitForIdle()
+        return pages
+    }
+
+    @Test
+    fun aTouchOnTheDoorBuildsThePageOutOfSightAndTheOpeningOnlyMovesIt() = runComposeUiTest {
+        var made = 0
+        var homeClicks = 0
+        val pages = homeAndKeptSettings({ made++ }, { homeClicks++ })
+        val door = pages.door(HomeRoute.Settings)
+        door.touched()
+        waitForIdle()
+        assertEquals(1, made, "the touch did not build the page")
+        assertFalse(pages.busy, "a page built ahead keeps the frames running")
+        onNodeWithTag("settings").assertDoesNotExist()
+        onNodeWithTag("home").performClick()
+        assertEquals(1, homeClicks, "the page built ahead takes the touches of Home")
+        door()
+        waitForIdle()
+        onNodeWithTag("settings").assertExists()
+        assertEquals(1, made, "the opening built the page again")
+    }
+
+    @Test
+    fun aTapFasterThanAFrameStillMovesAnEmptyPageFirst() = runComposeUiTest {
+        var made = 0
+        val pages = homeAndKeptSettings({ made++ })
+        mainClock.autoAdvance = false
+        val door = pages.door(HomeRoute.Settings)
+        door.touched()
+        door()
+        mainClock.advanceTimeByFrame()
+        assertEquals(0, made, "the page was built in the frame that mounts it")
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(1, made)
+    }
+
+    @Test
+    fun aTouchOnTheDoorOfAPageThatIsNotKeptBuildsNothing() = runComposeUiTest {
+        var made = 0
+        val pages = homeAndKeptSettings({ made++ })
+        pages.door(HomeRoute.About).touched()
+        waitForIdle()
+        assertEquals(0, made)
+    }
+
     @Test
     fun aKeptPageOpensAgainAsNewWithoutBeingComposed() = runComposeUiTest {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))

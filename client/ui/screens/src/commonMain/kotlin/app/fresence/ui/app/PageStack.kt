@@ -60,6 +60,7 @@ import app.fresence.ui.AT_REST
 import app.fresence.ui.GONE
 import app.fresence.ui.LocalPageContext
 import app.fresence.ui.PageContext
+import app.fresence.ui.PageDoor
 import app.fresence.ui.PageLoad
 import app.fresence.ui.layer.drawnWhile
 import app.fresence.ui.layer.inertUnless
@@ -175,6 +176,8 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     internal var kept by mutableStateOf<T?>(null)
         private set
 
+    private var unbuilt: T? = null
+
     // From a gesture's first frame until its cancelled or completed, also after the top changed under it.
     internal var swipe by mutableStateOf<Swipe<T>?>(null)
         private set
@@ -212,9 +215,24 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
         sync()
         val at = known.placeOf(page)
         val path = (if (at >= 0) known.take(at) else known) + page
-        if (!layers.holds(page) && !isKept(page) && paged(path).holds(page)) loads[page.pageId] = PageLoad().apply { body = fades(page) }
+        if (!layers.holds(page) && !built(page) && paged(path).holds(page)) loads[page.pageId] = PageLoad().apply { body = fades(page) }
         go(path)
     }
+
+    fun door(page: T) = object : PageDoor {
+        override fun invoke() = open(page)
+
+        override fun touched() = prepare(page)
+    }
+
+    /** Composes a page that is kept anyway before it is opened, out of sight. */
+    internal fun prepare(page: T) {
+        if (!keeps(page) || kept != null || layers.holds(page)) return
+        kept = page
+        unbuilt = page
+    }
+
+    private fun built(page: T): Boolean = isKept(page) && unbuilt != page
 
     fun pop() {
         sync()
@@ -408,6 +426,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     internal fun position(page: T): PagePosition = positions.getValue(page.pageId)
 
     internal fun mounted(page: T) {
+        if (unbuilt == page) unbuilt = null
         positions[page.pageId]?.mounted = true
     }
 

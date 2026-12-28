@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.model.RoomId
 import app.fresence.ui.BarAction
+import app.fresence.ui.PageDoor
 import app.fresence.ui.RoomPanelWidth
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
@@ -72,6 +74,7 @@ import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.MarkMovement
 import app.fresence.uikit.TextButton
+import app.fresence.uikit.onPressAt
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.rememberSettle
@@ -104,7 +107,7 @@ internal class RoomPanelHost {
     internal var resting by mutableStateOf<() -> Boolean>({ true })
     internal var roomShown by mutableStateOf<(RoomId) -> Float>({ 1f })
     internal var menu by mutableStateOf<RoomMenu?>(null)
-    internal var onSettings: () -> Unit = {}
+    internal var onSettings = PageDoor {}
     internal var anchor: LayoutCoordinates? = null
     internal var gear: LayoutCoordinates? = null
     internal var title: LayoutCoordinates? = null
@@ -117,7 +120,7 @@ internal class RoomPanelHost {
 internal fun RoomHeader(
     menu: RoomMenu,
     panel: RoomPanelHost,
-    onSettings: () -> Unit,
+    onSettings: PageDoor,
     modifier: Modifier = Modifier,
     connection: ConnectionPanelHost? = null,
     onSignIn: (() -> Unit)? = null,
@@ -340,9 +343,11 @@ internal fun HeaderAvatar(person: PersonUi, size: Dp, modifier: Modifier = Modif
 }
 
 @Composable
-internal fun SettingsAction(onClick: () -> Unit) {
-    Box {
-        BarAction("settings", stringResource(Res.string.settings), onClick)
+internal fun SettingsAction(door: PageDoor) {
+    val latest by rememberUpdatedState(door)
+    val press = remember { { _: Offset -> latest.touched() } }
+    Box(Modifier.onPressAt(press)) {
+        BarAction("settings", stringResource(Res.string.settings)) { latest() }
         if (LocalFeedback.current.crash.pending) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = CrashDotInset, end = CrashDotInset).size(CrashDotSize)
