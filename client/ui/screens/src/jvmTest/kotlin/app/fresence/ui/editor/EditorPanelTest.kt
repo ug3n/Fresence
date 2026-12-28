@@ -2,6 +2,9 @@ package app.fresence.ui.editor
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -123,6 +127,8 @@ private class TextClipboard(private val text: String) : Clipboard {
 
 private class PastingPicker : MediaPicker {
     var holds: TakenMedia? = null
+    var claims = 0
+    var releases = 0
     override val takesDrops = false
     override val taken = emptyFlow<TakenMedia>()
     override val recovered = emptyFlow<TakenMedia>()
@@ -132,6 +138,11 @@ private class PastingPicker : MediaPicker {
     override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray()
 
     override fun paste(into: (TakenMedia) -> Unit) = holds?.also(into) != null
+
+    override fun claim(field: (TakenMedia) -> Unit): () -> Unit {
+        claims++
+        return { releases++ }
+    }
 }
 
 private object FilePlatform : BarePlatform() {
@@ -485,6 +496,36 @@ class EditorPanelTest : MainClockTest() {
             waitForIdle()
             assertEquals("words", ask.draft(""))
             assertEquals(0, reachedTheWindow, "the window must not take what the field has taken")
+        }
+    }
+
+    @Test
+    fun closingTheEditorReleasesTheAskFieldsClaimOnThePicker() {
+        var shown by mutableStateOf(true)
+        withAskField(open = { shown }) { _, picker, _ ->
+            assertTrue(picker.claims > picker.releases, "the open field claims the picker")
+
+            shown = false
+            waitForIdle()
+
+            assertEquals(picker.claims, picker.releases)
+        }
+    }
+
+    private fun withAskField(open: () -> Boolean = { true }, check: ComposeUiTest.(AskState, PastingPicker, SemanticsNodeInteraction) -> Unit) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val picker = PastingPicker()
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+            override val mediaPicker = picker
+        }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask, open = open)
+            val field = onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
+            field.performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            check(ask, picker, field)
         }
     }
 }
