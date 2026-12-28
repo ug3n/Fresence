@@ -1499,6 +1499,7 @@
     <string name="factory_agent_failed">У %1$s не получилось</string>
     <string name="factory_agent_failed_note">Просьба сохранена, можно попробовать еще раз</string>
     <string name="factory_out_of_time">Он не успел за 10 минут. Просьба сохранена</string>
+    <string name="factory_signed_out">Войди в %1$s на этом компьютере и попробуй еще раз</string>
     <string name="factory_said">Что он сказал</string>
     <string name="factory_said_nothing">Пока ничего</string>
     <string name="factory_on_your_computer">Ждет тебя на компьютере</string>

@@ -65,44 +65,18 @@ private object Quiet : Logger {
     override fun error(event: String, vararg fields: Pair<String, Any?>, cause: Throwable?) = println("error $event ${fields.toList()} $cause")
 }
 
-/** The app's own launch with the events of the run on stdout; Claude Code has none in the app yet. */
-private val benchPrograms = listOf(
-    agentPrograms.single { it.id == "codex" }.let { codex ->
-        val launch = checkNotNull(codex.launch)
-        AgentProgram(
-            codex.id,
-            codex.name,
-            AgentLaunch(
-                launch.provenOn,
-                arguments = { url, model, effort ->
-                    val arguments = launch.arguments(url, model, effort)
-                    listOf(arguments.first(), "--json") + arguments.drop(1)
-                },
-                environment = launch.environment,
-            ),
-            look = codex.look,
-            models = codex.models,
-        )
-    },
-    AgentProgram(
-        "claude",
-        "Claude Code",
-        AgentLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            arguments = { url, model, effort ->
-                val server = """{"mcpServers":{"fresence":{"type":"http","url":"$url",""" +
-                    """"headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}"""
-                listOf("-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--disable-slash-commands") +
-                    listOfNotNull(model).flatMap { listOf("--model", it) } +
-                    listOfNotNull(effort).flatMap { listOf("--effort", it) } +
-                    listOf("--setting-sources", "", "--strict-mcp-config", "--mcp-config", server, "--tools", "") +
-                    listOf("--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
-            },
-        ),
-        look = agentPrograms.single { it.id == "claude" }.look,
-        models = { claudeModels },
-    ),
-)
+/** The app's own launch with the events of the run on stdout. */
+private fun withEvents(id: String, vararg events: String): AgentProgram {
+    val program = agentPrograms.single { it.id == id }
+    val launch = checkNotNull(program.launch)
+    val arguments = { url: String, model: String?, effort: String? ->
+        val own = launch.arguments(url, model, effort)
+        listOf(own.first()) + events + own.drop(1)
+    }
+    return AgentProgram(id, program.name, AgentLaunch(launch.provenOn, arguments, launch.environment), look = program.look, models = program.models)
+}
+
+private val benchPrograms = listOf(withEvents("codex", "--json"), withEvents("claude", "--output-format", "stream-json", "--verbose"))
 
 private fun wrapper(program: FoundAgent, directory: File) {
     val real = program.file.toAbsolutePath()

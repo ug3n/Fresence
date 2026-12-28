@@ -19,6 +19,9 @@ internal const val SECRET_ENV = "FRESENCE_TILE_TOKEN"
 private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","url":"%s",""" +
     """"headers":{"Authorization":"Bearer {env:$SECRET_ENV}"},"oauth":false}},"permission":{"*":"deny","fresence_*":"allow"}}"""
 
+private const val CLAUDE_SERVERS = """{"mcpServers":{"fresence":{"type":"http","url":"%s",""" +
+    """"headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}"""
+
 /** How an agent runs once with our tools and nothing else; `provenOn` is where that was seen to hold. The prompt comes on stdin. */
 internal class AgentLaunch(
     val provenOn: Set<HostOs>,
@@ -53,6 +56,8 @@ internal class AgentProgram(
     val launch: AgentLaunch? = null,
     val folderLaunch: FolderLaunch? = null,
     val look: LookLaunch? = null,
+    /** What it prints when nobody is signed in to it. */
+    val signedOut: String? = null,
     /** The models it offers with the ones a run takes when the user picked nothing. */
     val models: (program: Path) -> TileAgentModels = { TileAgentModels() },
 )
@@ -133,11 +138,21 @@ internal val agentPrograms = listOf(
                 codexRun(codexModels(program).model, "low", listOf("shell_tool") + codexExtras, settings, listOf(picture.toString()))
             },
         ),
+        signedOut = "Not logged in",
         models = ::codexModels,
     ),
     AgentProgram(
         "claude",
         "Claude Code",
+        AgentLaunch(
+            provenOn = setOf(HostOs.LINUX),
+            arguments = { url, model, effort ->
+                listOf("-p", "--restricted", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "") +
+                    flags("--model", listOfNotNull(model)) + flags("--effort", listOfNotNull(effort)) +
+                    listOf("--strict-mcp-config", "--mcp-config", CLAUDE_SERVERS.format(url), "--tools", "") +
+                    listOf("--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
+            },
+        ),
         look = LookLaunch(
             provenOn = setOf(HostOs.LINUX),
             client = "claude-code",
@@ -146,6 +161,7 @@ internal val agentPrograms = listOf(
                     listOf("--disable-slash-commands", "--tools", "Read", "--allowedTools", "Read(./${picture.fileName})", "--permission-mode", "dontAsk")
             },
         ),
+        signedOut = "Not logged in",
         models = { claudeModels },
     ),
 )

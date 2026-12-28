@@ -50,7 +50,7 @@ sealed interface FactoryLine {
     /** The app runs `agent` for this tile; a `silent` one has not used a tool for a while. */
     data class Drawing(val agent: String, val silent: Boolean = false) : FactoryLine
 
-    data class GaveUp(val agent: String, val outOfTime: Boolean) : FactoryLine
+    data class GaveUp(val agent: String, val outOfTime: Boolean, val signedOut: Boolean = false) : FactoryLine
 }
 
 enum class FactoryButton { PLACE, STOP, TAKE_BACK }
@@ -372,7 +372,7 @@ private fun ownLine(id: String, wish: TileWishView?, world: FactoryWorld, note: 
 }
 
 private fun gaveUp(id: String, run: TileRun?): FactoryLine? =
-    (run as? TileRun.Failed)?.takeIf { it.tile == id }?.let { FactoryLine.GaveUp(it.agent, it.outOfTime) }
+    (run as? TileRun.Failed)?.takeIf { it.tile == id }?.let { FactoryLine.GaveUp(it.agent, it.outOfTime, it.signedOut) }
 
 private fun waitingLine(id: String, run: TileRun?, world: FactoryWorld): FactoryLine? = when {
     world.listened -> null

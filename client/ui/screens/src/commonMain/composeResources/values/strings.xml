@@ -1456,6 +1456,7 @@
     <string name="factory_agent_failed">%1$s could not make it</string>
     <string name="factory_agent_failed_note">The request is kept, you can try again</string>
     <string name="factory_out_of_time">It did not finish in 10 minutes. The request is kept</string>
+    <string name="factory_signed_out">Sign in to %1$s on this computer and try again</string>
     <string name="factory_said">What it said</string>
     <string name="factory_said_nothing">Nothing yet</string>
     <string name="factory_on_your_computer">Waiting for you on the computer</string>

@@ -63,8 +63,11 @@ import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
 import app.fresence.ui.resources.ask_hint
 import app.fresence.ui.resources.card_kept_name
+import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
+import app.fresence.ui.resources.factory_out_of_time
 import app.fresence.ui.resources.factory_send
+import app.fresence.ui.resources.factory_signed_out
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
@@ -211,6 +214,28 @@ private fun AskText(text: String, subject: AskResult?, onType: (String) -> Unit,
 }
 
 @Composable
+private fun AskRequest.line(): String {
+    val drawing = drawing
+    val gaveUp = gaveUp
+    return when {
+        drawing?.looking == true -> stringResource(Res.string.factory_looked_over)
+
+        drawing != null -> {
+            val minutes = (LocalNow.current.value - drawing.startedAt).inWholeMinutes.toInt().coerceAtLeast(1)
+            stringResource(if (kind == AskKind.CARD) Res.string.ask_drawing_card else Res.string.ask_drawing_tile, drawing.agent, minutes)
+        }
+
+        gaveUp?.signedOut == true -> stringResource(Res.string.factory_signed_out, gaveUp.agent)
+
+        gaveUp?.outOfTime == true -> stringResource(Res.string.factory_out_of_time)
+
+        gaveUp != null -> stringResource(Res.string.factory_agent_failed, gaveUp.agent)
+
+        else -> stringResource(Res.string.factory_waiting)
+    }
+}
+
+@Composable
 private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val drawing: TileRun.Drawing? = request.drawing
@@ -223,16 +248,7 @@ private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modi
         Box(Modifier.size(20.dp).background(colors.primary, MaterialShapes.Cookie4Sided.toShape()))
         Column(Modifier.weight(1f)) {
             Text(request.wish.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = if (drawing == null) {
-                stringResource(Res.string.factory_waiting)
-            } else if (drawing.looking) {
-                stringResource(Res.string.factory_looked_over)
-            } else {
-                val minutes = (LocalNow.current.value - drawing.startedAt).inWholeMinutes.toInt().coerceAtLeast(1)
-                val drawn = if (request.kind == AskKind.CARD) Res.string.ask_drawing_card else Res.string.ask_drawing_tile
-                stringResource(drawn, drawing.agent, minutes)
-            }
-            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1)
+            Text(request.line(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
         if (drawing == null && agent != null) {
             val again = stringResource(Res.string.factory_try_again)

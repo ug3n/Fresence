@@ -172,7 +172,7 @@ sealed interface TileRun {
         val looking: Boolean = false,
     ) : TileRun
 
-    data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean) : TileRun
+    data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean, val signedOut: Boolean = false) : TileRun
 }
 
 /** `more` keeps a model off the short list. */

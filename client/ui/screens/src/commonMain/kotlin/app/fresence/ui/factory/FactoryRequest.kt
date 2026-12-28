@@ -88,6 +88,7 @@ import app.fresence.ui.resources.factory_on_your_computer
 import app.fresence.ui.resources.factory_on_your_computer_note
 import app.fresence.ui.resources.factory_out_of_time
 import app.fresence.ui.resources.factory_refused
+import app.fresence.ui.resources.factory_signed_out
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_take_back
 import app.fresence.ui.resources.factory_try_again
@@ -391,7 +392,11 @@ internal fun FactoryLine.said(): String = when (this) {
 internal fun FactoryLine.why(): String? = when (this) {
     FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer_note)
 
-    is FactoryLine.GaveUp -> stringResource(if (outOfTime) Res.string.factory_out_of_time else Res.string.factory_agent_failed_note)
+    is FactoryLine.GaveUp -> when {
+        signedOut -> stringResource(Res.string.factory_signed_out, agent)
+        outOfTime -> stringResource(Res.string.factory_out_of_time)
+        else -> stringResource(Res.string.factory_agent_failed_note)
+    }
 
     is FactoryLine.Busy -> when {
         tile.isEmpty() -> stringResource(Res.string.factory_busy, agent)

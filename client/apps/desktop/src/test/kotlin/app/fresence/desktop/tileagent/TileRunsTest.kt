@@ -79,6 +79,7 @@ class TileRunsTest {
             "Helper",
             AgentLaunch(setOf(HostOs.current), arguments = { url, _, _ -> listOf("--url", url) }),
             look = LookLaunch(setOf(HostOs.current), "helper-client", arguments = { _, picture -> listOf("look", "$picture") }),
+            signedOut = "Not logged in",
         ),
         AgentProgram("talker", "Talker"),
     )
@@ -225,6 +226,23 @@ class TileRunsTest {
         assertGivenBack()
         assertTrue("out of credit" in server.said())
         assertFalse(secret in server.said())
+    }
+
+    @Test
+    fun aProgramNobodyIsSignedInToSaysSo() {
+        helper("echo 'Not logged in. Please run /login'; exit 1")
+        wishAndStart()
+
+        assertEquals(TileRun.Failed("cups", "Helper", outOfTime = false, signedOut = true), ended())
+        assertGivenBack()
+    }
+
+    @Test
+    fun wordsAboutSigningInFromAProgramThatEndedWellAreNoSignOut() {
+        helper("echo 'the tile says Not logged in'; exit 0")
+        wishAndStart()
+
+        assertEquals(TileRun.Failed("cups", "Helper", outOfTime = false), ended())
     }
 
     @Test
@@ -657,7 +675,7 @@ class AgentSearchTest {
     fun onlyAnAgentWithAProvenLaunchIsStarted() {
         listOf("opencode", "codex", "claude").forEach { install(path, it) }
 
-        assertEquals(listOf("opencode", "codex"), foundHere().filter(search()::starts).map { it.program.id })
+        assertEquals(listOf("opencode", "codex", "claude"), foundHere().filter(search()::starts).map { it.program.id })
         assertEquals(emptyList(), foundHere().filter(search(HostOs.WINDOWS)::starts))
     }
 

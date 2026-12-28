@@ -1007,6 +1007,9 @@ class FactoryStateTest : MainClockTest() {
         val state = factory(tiles)
         assertEquals(FirstWish("a cup", FactoryLine.GaveUp("OpenCode", outOfTime = true)), firstWish(state))
 
+        host.run.value = TileRun.Failed(TILE, "OpenCode", outOfTime = false, signedOut = true)
+        assertEquals(FactoryLine.GaveUp("OpenCode", outOfTime = false, signedOut = true), firstWish(state)?.line)
+
         host.run.value = TileRun.Failed("other", "OpenCode", outOfTime = true)
         assertEquals(FactoryLine.Unclaimed, firstWish(state)?.line)
         host.run.value = TileRun.Drawing("other", "OpenCode", NOW)

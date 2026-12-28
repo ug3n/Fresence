@@ -228,6 +228,7 @@ internal class TileRuns(
         pass = null
         given.work.cancel()
         withContext(env.dispatchers.io) { process?.kill() }
+        val signedOut = end == End.EXITED && process?.exitCode() != 0 && found.program.signedOut?.let { it in said() } == true
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
         bench.left(given.taken.session)
@@ -236,7 +237,7 @@ internal class TileRuns(
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         mutableState.value = when (end) {
             End.EXITED, End.OUT_OF_TIME ->
-                TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME).takeUnless { given.made }
+                TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut).takeUnless { given.made }
             End.NOT_ASKED, null -> null
         }
     }
