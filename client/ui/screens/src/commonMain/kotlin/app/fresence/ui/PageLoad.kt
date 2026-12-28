@@ -91,9 +91,9 @@ private fun FiniteAnimationSpec<Float>.durationNanos(): Long =
 
 /**
  * What a page gives the content drawn on it. [relayouts] counts how many times the pages were laid out anew: a field
- * moved by that loses focus without the user leaving it.
+ * moved by that loses focus without the user leaving it. A page that left and stays composed is [kept].
  */
-internal data class PageContext(val load: PageLoad? = null, val relayouts: () -> Int = { 0 })
+internal data class PageContext(val load: PageLoad? = null, val relayouts: () -> Int = { 0 }, val kept: () -> Boolean = { false })
 
 internal val LocalPageContext = compositionLocalOf { PageContext() }
 

@@ -4,12 +4,15 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -28,13 +31,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import app.fresence.card.motion.LocalLivePaused
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DemoClock
 import app.fresence.ui.PageLoading
+import app.fresence.ui.SettingsColumn
+import app.fresence.ui.settings.LeaveEffect
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.MotionLog
@@ -145,6 +154,65 @@ class PageStackTest {
         }
         assertTrue(frames.any { (moving, read) -> moving && read }, "the tiles of the moving page never read a pause: $frames")
         assertFalse(frames.any { (moving, read) -> !moving && read }, "the tiles read a pause while nothing moves: $frames")
+    }
+
+    @Test
+    fun aKeptPageOpensAgainAsNewWithoutBeingComposed() = runComposeUiTest {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))
+        var made = 0
+        var leaves = 0
+        var homeClicks = 0
+        setContent {
+            TileTime(DemoClock().now()) {
+                PageHost(
+                    pages,
+                    Motion.route(PAGE_POSITION_THRESHOLD),
+                    { route ->
+                        NavEntry(route) {
+                            if (route == HomeRoute.Home) {
+                                Box(Modifier.fillMaxSize().clickable { homeClicks++ }.testTag("home"))
+                            } else {
+                                remember { made++ }
+                                LeaveEffect { leaves++ }
+                                SettingsColumn(Modifier) {
+                                    Box(Modifier.size(50.dp).testTag("first"))
+                                    Box(Modifier.size(50.dp, 4000.dp))
+                                    Box(Modifier.size(50.dp).testTag("last"))
+                                }
+                            }
+                        }
+                    },
+                    arrangement = PageArrangement(keeps = { it == HomeRoute.Settings }),
+                )
+            }
+        }
+        pages.open(HomeRoute.Settings)
+        waitForIdle()
+        val top = onNodeWithTag("first").fetchSemanticsNode().positionInRoot.y
+        onNodeWithTag("last").performScrollTo()
+        pages.pop()
+        waitForIdle()
+        assertEquals(1, leaves, "the closed page did not hear that it was left")
+        onNodeWithTag("first").assertDoesNotExist()
+        onNodeWithTag("home").performClick()
+        assertEquals(1, homeClicks, "the kept page takes the touches of Home")
+
+        mainClock.autoAdvance = false
+        pages.open(HomeRoute.Settings)
+        val moving = List(FRAMES) {
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithTag("first").fetchSemanticsNodes().firstOrNull()?.positionInRoot
+        }.filterNotNull()
+        assertTrue(moving.isNotEmpty() && moving.first().x > 0f, "the page is not in while it moves: $moving")
+        assertEquals(top, moving.first().y, "the page came back scrolled")
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(1, made, "the page was composed again")
+        assertEquals(1, leaves, "a page that comes back was told it is left")
+        pages.open(HomeRoute.About)
+        pages.reset(HomePath)
+        waitForIdle()
+        assertEquals(2, leaves)
     }
 
     @Test

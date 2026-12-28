@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import app.fresence.ui.LocalPageContext
 import app.fresence.ui.reasonOr
 import org.jetbrains.compose.resources.StringResource
 
@@ -13,5 +14,6 @@ internal fun SettingsFailure?.reasonOr(summary: String?, what: StringResource): 
 @Composable
 internal fun LeaveEffect(onLeave: () -> Unit) {
     val current by rememberUpdatedState(onLeave)
-    DisposableEffect(Unit) { onDispose { current() } }
+    val kept = LocalPageContext.current.kept()
+    DisposableEffect(kept) { onDispose { if (!kept) current() } }
 }

@@ -798,8 +798,7 @@ private fun HomeScreen(
         color = { pageColor(it) },
         fades = { it.fadesOn(layoutClass) },
         folds = { it.inSettingsPane },
-        layout = if (wide()) ListDetailPages else pages.asPushed,
-        beside = if (wide()) ProfileBesideTheList else NothingBeside,
+        arrangement = if (wide()) ListBesideDetail else OneByOne,
     )
 }
 

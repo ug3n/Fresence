@@ -163,7 +163,9 @@ internal val ProfileBesideTheList: (List<HomeRoute>) -> HomeRoute? = { path ->
     HomeRoute.Profile.takeIf { HomeRoute.Settings in path && settingsPaneRun(path).isEmpty() }
 }
 
-internal val NothingBeside: (List<HomeRoute>) -> HomeRoute? = { null }
+internal val ListBesideDetail = PageArrangement(layout = ListDetailPages, beside = ProfileBesideTheList)
+
+internal val OneByOne = PageArrangement<HomeRoute>(keeps = { it == HomeRoute.Settings })
 
 internal fun SettingsSection.route(): HomeRoute = when (this) {
     SettingsSection.Profile -> HomeRoute.Profile

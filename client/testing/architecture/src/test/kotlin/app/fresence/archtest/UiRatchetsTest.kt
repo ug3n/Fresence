@@ -724,7 +724,7 @@ class UiRatchetsTest {
                 SettingsPage.kt AccountGroup 85/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 257/9/18
+                Shell.kt HomeScreen 256/9/18
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

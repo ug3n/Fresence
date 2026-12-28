@@ -169,6 +169,12 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     // Pages that fade through in place of the page under them; every other page slides over it.
     internal var fades: (T) -> Boolean = { false }
 
+    // Pages that stay composed after they left, so opening them again only moves them in.
+    internal var keeps: (T) -> Boolean = { false }
+
+    internal var kept by mutableStateOf<T?>(null)
+        private set
+
     // From a gesture's first frame until its cancelled or completed, also after the top changed under it.
     internal var swipe by mutableStateOf<Swipe<T>?>(null)
         private set
@@ -206,7 +212,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
         sync()
         val at = known.placeOf(page)
         val path = (if (at >= 0) known.take(at) else known) + page
-        if (!layers.holds(page) && paged(path).holds(page)) loads[page.pageId] = PageLoad().apply { body = fades(page) }
+        if (!layers.holds(page) && !isKept(page) && paged(path).holds(page)) loads[page.pageId] = PageLoad().apply { body = fades(page) }
         go(path)
     }
 
@@ -237,6 +243,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
         now.forEach { positions.getOrPut(it.pageId) { PagePosition(AT_REST) }.snapTo(AT_REST) }
         layers.clear()
         layers.addAll(now)
+        kept = null
         moved = now.last().pageId
         lastNanos = NOT_DRAWN
     }
@@ -280,6 +287,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     }
 
     private fun seat(page: T, over: Boolean) {
+        if (isKept(page)) kept = null
         positions.getOrPut(page.pageId) { PagePosition(if (over) GONE else AT_REST) }
         val at = layers.placeOf(page)
         when {
@@ -294,7 +302,19 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
         layers += page
     }
 
+    private val away: T? get() = kept?.takeUnless { backStack.holds(it) }
+
+    internal val composed: List<T> get() = layers + listOfNotNull(away)
+
+    internal fun routesWith(extra: T?): List<T> {
+        val outside = listOfNotNull(extra?.takeUnless { backStack.holds(it) }, away)
+        return if (outside.isEmpty()) backStack else entries + outside
+    }
+
+    internal fun isKept(page: T): Boolean = kept?.pageId == page.pageId
+
     private fun leave(page: T) {
+        if (keeps(page) && loads[page.pageId]?.composed != false) kept = page
         layers.remove(page)
         positions.remove(page.pageId)
         loads.remove(page.pageId)
@@ -387,6 +407,10 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
 
     internal fun position(page: T): PagePosition = positions.getValue(page.pageId)
 
+    internal fun mounted(page: T) {
+        positions[page.pageId]?.mounted = true
+    }
+
     internal fun load(page: T): PageLoad? = loads[page.pageId]
 
     internal fun reveal(page: T, progress: Float): Float? {
@@ -423,6 +447,16 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     internal val closable: Boolean get() = pages.size > 1
 }
 
+/**
+ * How a window of one width holds its pages: which entries get a page of their own, the entry drawn beside the list
+ * before it is pushed, and the pages that stay composed after they close.
+ */
+class PageArrangement<T : PageKey>(
+    internal val layout: ((List<T>) -> List<T>)? = null,
+    internal val beside: (List<T>) -> T? = { null },
+    internal val keeps: (T) -> Boolean = { false },
+)
+
 @Composable
 fun <T : PageKey> rememberPageStack(backStack: NavBackStack<T>): PageStack<T> = remember(backStack) { PageStack(backStack) }
 
@@ -444,16 +478,14 @@ fun <T : PageKey> PageHost(
     color: ColorScheme.(T) -> Color = { surface },
     fades: (T) -> Boolean = { false },
     folds: (T) -> Boolean = { false },
-    layout: (List<T>) -> List<T> = pages.asPushed,
-    beside: (List<T>) -> T? = { null },
+    arrangement: PageArrangement<T> = PageArrangement(),
 ) {
-    pages.layOut(layout)
+    pages.layOut(arrangement.layout ?: pages.asPushed)
     val decorators = listOf(rememberSaveableStateHolderNavEntryDecorator<T>(), rememberViewModelStoreNavEntryDecorator<T>())
     val latest by rememberUpdatedState(entries)
     val provider = remember(pages) { { route: T -> NavEntry(route, route.pageId.toString()) { latest(route).Content() } } }
     // An entry a layout draws before it is pushed: the push keeps its state.
-    val extra = beside(pages.backStack)?.takeUnless { pages.backStack.holds(it) }
-    val routes: List<T> = if (extra == null) pages.backStack else pages.entries + extra
+    val routes = pages.routesWith(arrangement.beside(pages.backStack))
     val decorated = rememberDecoratedNavEntries(routes, decorators, provider)
     val cache = remember(pages) { mutableMapOf<Any, NavEntry<T>>() }
     routes.zip(decorated).forEach { (route, entry) -> cache[route.pageId] = entry }
@@ -465,6 +497,7 @@ fun <T : PageKey> PageHost(
     SideEffect {
         pages.spec = spec
         pages.fades = fades
+        pages.keeps = arrangement.keeps
     }
     MarkFrames(FrameAction.ROUTE_PUSH, pages.motion) { pages.moving && !pages.swiping }
     MarkFrames(FrameAction.BACK_SWIPE, pages.motion) { pages.swiping }
@@ -483,10 +516,9 @@ fun <T : PageKey> PageHost(
     }
     val relayouts = remember(pages) { { pages.relayouts } }
     Box(modifier.fillMaxSize()) {
-        for (entry in pages.layers) {
+        for (entry in pages.composed) {
             key(entry.pageId) {
-                val position = pages.position(entry)
-                SideEffect { position.mounted = true }
+                SideEffect { pages.mounted(entry) }
                 val gate = remember(pages) { PageGate(pages, entry) }
                 val load = pages.load(entry)
                 PageLayer(
@@ -497,7 +529,7 @@ fun <T : PageKey> PageHost(
                     cover = { color(pages.coverOf(entry)) },
                 ) {
                     if (load == null || load.body) {
-                        CompositionLocalProvider(LocalPageContext provides PageContext(load, relayouts)) {
+                        CompositionLocalProvider(LocalPageContext provides PageContext(load, relayouts, gate.kept::value)) {
                             // Movable content recomposes whole when the locals around it change, so only a foldable entry is one.
                             if (folds(entry)) draw(entry) else cache[entry.pageId]?.Content()
                         }
@@ -531,6 +563,7 @@ private fun <T : PageKey> movingEntries(cache: Map<Any, NavEntry<T>>): @Composab
 internal fun NavKey.pageName(): String = toString().substringBefore('(')
 
 private fun <T : PageKey> PageStack<T>.place(entry: T): PagePlace {
+    if (isKept(entry)) return PagePlace(GONE)
     val shown = shown(entry)
     val under = fadingOver(entry)?.let { fadedOut(shown(it)) } ?: GONE
     val content = minOf(reveal(entry, shown) ?: AT_REST, under)
@@ -561,7 +594,9 @@ private class PageGate<T : PageKey>(pages: PageStack<T>, entry: T) {
 
     val live: State<Boolean> = derivedStateOf { pages.live(entry) }
 
-    val drawn: State<Boolean> = derivedStateOf { abs(pages.positionOver(entry) ?: GONE) > AT_REST }
+    val kept: State<Boolean> = derivedStateOf { pages.isKept(entry) }
+
+    val drawn: State<Boolean> = derivedStateOf { !kept.value && abs(pages.positionOver(entry) ?: GONE) > AT_REST }
 
     val moving: () -> Boolean = { pages.moving }
 }

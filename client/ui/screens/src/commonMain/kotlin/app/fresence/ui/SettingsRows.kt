@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -304,7 +305,10 @@ fun SettingsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
 fun SettingsColumn(modifier: Modifier, gap: Dp = ColumnGap, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+    val scroll = rememberScrollState()
+    val kept = LocalPageContext.current.kept()
+    LaunchedEffect(kept) { if (kept) scroll.scrollTo(0) }
+    Box(modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = ScreenColumnWidth).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
