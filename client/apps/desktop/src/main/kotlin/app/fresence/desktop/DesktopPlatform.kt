@@ -159,6 +159,7 @@ class DesktopPlatform(
     override val crashReports: DeviceToggle? = null,
     override val coverLookup: DeviceToggle? = null,
     override val shellHost: ShellHost? = null,
+    override val accessories: Accessories? = null,
 ) : Platform {
     private val cursorShakeSetting = OffMarker(cursorShakeOff)
     override val appOnly = emptySet<AppOnly>()
@@ -275,7 +276,6 @@ class DesktopPlatform(
     override val haptics: HapticEngine? = null
     override val energy: Energy? = null
     override val cityLocator: CityLocator? = null
-    override val accessories: Accessories? = null
     override val deviceAccess: DeviceAccess? = null
     override val homeWidgets: HomeWidgets? = null
     override val appIcons: AppIcons? = null

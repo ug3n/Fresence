@@ -141,7 +141,9 @@ internal class DesktopCore(
     awaySignal: Flow<Boolean> = emptyFlow(),
     private val networkSignal: Flow<Network> = emptyFlow(),
     private val windowShown: Flow<Boolean> = emptyFlow(),
-    sourcesOf: (HttpClient, CoroutineScope, Logger, Path, Helper?) -> DesktopSources = ::desktopSources,
+    sourcesOf: (HttpClient, CoroutineScope, Logger, Path, Helper?) -> DesktopSources = { http, scope, log, cache, helper ->
+        desktopSources(http, scope, log, cache, helper)
+    },
     private val agentSearch: AgentSearch = AgentSearch(),
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
@@ -161,7 +163,10 @@ internal class DesktopCore(
             it.state.close()
             it.core.close()
         },
-        erase = { Stores.eraseAccount(dir.toFile(), mediaDir.toFile()) },
+        erase = {
+            sources.accessories?.forget()
+            Stores.eraseAccount(dir.toFile(), mediaDir.toFile())
+        },
         builds = dispatchers.io,
     )
 

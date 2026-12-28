@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private const val SERIAL = "c5-47-aa-bb"
 private const val MOUSE_AXES = "1943"
@@ -44,6 +45,15 @@ class PoweredMiceTest {
     }
 
     @Test
+    fun `a mouse on its cable is charging`() {
+        mouse()
+        assertFalse(mice.read().single().charging)
+        write("some_battery_0/status", "Charging")
+
+        assertTrue(mice.read().single().charging)
+    }
+
+    @Test
     fun `a mouse asleep has no charge now and is still the same mouse`() {
         mouse()
         val awake = mice.read().single()
@@ -52,7 +62,7 @@ class PoweredMiceTest {
         val asleep = mice.read().single()
 
         assertNull(asleep.percent)
-        assertEquals(awake.hardwareId, asleep.hardwareId)
+        assertEquals(awake.key, asleep.key)
     }
 
     @Test
@@ -63,7 +73,7 @@ class PoweredMiceTest {
         assertEquals(emptyList(), mice.read())
         mouse(name = "some_battery_3")
 
-        assertEquals(before.hardwareId, mice.read().single().hardwareId)
+        assertEquals(before.key, mice.read().single().key)
     }
 
     @Test
@@ -80,7 +90,7 @@ class PoweredMiceTest {
 
         val read = mice.read().single()
 
-        assertEquals("aa:bb:cc:dd:ee:ff", read.hardwareId)
+        assertEquals("aa:bb:cc:dd:ee:ff", read.key)
         assertEquals("Travel Mouse", read.name)
         assertEquals(50, read.percent)
     }

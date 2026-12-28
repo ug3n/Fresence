@@ -76,6 +76,8 @@ internal fun interface AccessorySource {
     suspend fun read(ids: Set<String>): List<Element>
 
     fun changes(): Flow<Unit> = emptyFlow()
+
+    fun forget() {}
 }
 
 /** A missing source means no data on this system. */
@@ -88,12 +90,20 @@ internal class DesktopSources(
     val accessories: AccessorySource? = null,
 )
 
-internal fun desktopSources(http: HttpClient, scope: CoroutineScope, log: Logger, cacheDir: Path, helper: Helper?): DesktopSources = DesktopSources(
+internal fun desktopSources(
+    http: HttpClient,
+    scope: CoroutineScope,
+    log: Logger,
+    cacheDir: Path,
+    helper: Helper?,
+    accessories: AccessorySource? = null,
+): DesktopSources = DesktopSources(
     system = systemMetrics(),
     window = osCapabilities.window(scope),
     media = osCapabilities.media(scope, helper),
     games = osCapabilities.gameSources(http, scope, log, cacheDir),
     apps = helper,
+    accessories = accessories,
 )
 
 internal class DesktopCollector(

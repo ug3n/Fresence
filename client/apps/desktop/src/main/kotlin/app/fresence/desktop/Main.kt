@@ -48,6 +48,7 @@ import app.fresence.client.rpc.TracedLogger
 import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.store.LOCAL_APPS_FILE
 import app.fresence.client.store.readLocalApps
+import app.fresence.desktop.accessories.DesktopAccessories
 import app.fresence.desktop.api.ApiConsentWindow
 import app.fresence.desktop.api.serveDemoApi
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
@@ -163,11 +164,13 @@ fun main(args: Array<String>) {
     val savedBounds = windowBounds.read()
     val app = AppWindowState(launch.opensWindow, windowStateOf(savedBounds, scale = displayScale), savedBounds?.zoom?.asZoom() ?: DEFAULT_ZOOM)
     val presence = WindowPresence.of(app, scope)
+    val accessories = osCapabilities.accessories?.let { DesktopAccessories.of(stateDir(APP_DIR), coreLog, nearby = it) }
     val core = DesktopCore(
         coreLog, scope, actions, CoreDispatchers.Default,
         origin = System.getProperty(ORIGIN_PROPERTY) ?: DEFAULT_ORIGIN,
         updates = updates,
         awaySignal = systemAway(coreLog), networkSignal = systemNetwork(), windowShown = presence.seen,
+        sourcesOf = { http, hostScope, log, cache, helper -> desktopSources(http, hostScope, log, cache, helper, accessories) },
     )
     core.start()
     scope.launch { watchMemory(reports) { core.client.value?.core?.model?.value?.me?.device?.bytes?.hex() } }
@@ -178,10 +181,8 @@ fun main(args: Array<String>) {
     val platform =
         DesktopPlatform(
             core::installedApps, updates?.canUpdate == true, updates, autostart, logFile, coreLog,
-            stateDir(
-                APP_DIR,
-            ).resolve(CURSOR_SHAKE_OFF_FILE),
-            probing, slowFrames, core.restClient, reportConsent, core.coverLookup, core.shellHost,
+            stateDir(APP_DIR).resolve(CURSOR_SHAKE_OFF_FILE),
+            probing, slowFrames, core.restClient, reportConsent, core.coverLookup, core.shellHost, accessories,
         )
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }

@@ -1,6 +1,7 @@
 package app.fresence.desktop.os
 
 import app.fresence.client.Core
+import app.fresence.client.collect.NearbyAccessory
 import app.fresence.client.runtime.Logger
 import app.fresence.desktop.AccentSource
 import app.fresence.desktop.ArchiveInstall
@@ -32,6 +33,7 @@ import app.fresence.desktop.linux.LinuxWindowStartup
 import app.fresence.desktop.linux.LocaltimeZone
 import app.fresence.desktop.linux.MprisSource
 import app.fresence.desktop.linux.PosixShell
+import app.fresence.desktop.linux.PoweredMice
 import app.fresence.desktop.linux.ProcStatusMemory
 import app.fresence.desktop.linux.StatusNotifierHost
 import app.fresence.desktop.linux.TiltWheel
@@ -76,6 +78,7 @@ internal class OsCapabilities(
     val processMemory: ProcessMemoryProbe,
     val zone: ZoneSource,
     val metrics: () -> SystemMetrics,
+    val accessories: (() -> List<NearbyAccessory>)?,
     val media: (scope: CoroutineScope, helper: Helper?) -> MediaSource?,
     val window: (scope: CoroutineScope) -> WindowSource?,
     val windowWatch: () -> WindowWatch?,
@@ -114,6 +117,7 @@ private fun linuxCapabilities() = OsCapabilities(
     processMemory = ProcStatusMemory,
     zone = LocaltimeZone,
     metrics = { LinuxSystem() },
+    accessories = PoweredMice()::read,
     media = { scope, _ -> MprisSource(scope) },
     window = ::sessionWindows,
     windowWatch = { compositor.windowWatch },
@@ -147,6 +151,7 @@ private fun windowsCapabilities() = OsCapabilities(
     processMemory = WindowsProcessMemory,
     zone = WindowsZone,
     metrics = { WindowsSystem() },
+    accessories = null,
     media = { _, helper -> helper?.let(::SmtcSource) },
     window = { WindowsWindowSource },
     windowWatch = { null },
