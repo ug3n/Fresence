@@ -151,6 +151,57 @@ class EditorResizeFollowTest : MainClockTest() {
     }
 
     @Test
+    fun aSecondFingerCarryingATileOfTheOtherGridMidResizeMovesNothing() = onRow(listOf(Clock1), detail = listOf(Clock1)) { agent, grid ->
+        val handle = selectAndGrab(grid, col = 0, TileEdge.RIGHT)
+        onRoot().performTouchInput { down(0, handle) }
+        mainClock.advanceTimeBy(FRAME_MS)
+        repeat(FOLLOW_FRAMES) { leg ->
+            onRoot().performTouchInput { moveTo(0, handle + Offset(FINGER_STEP_CELLS * grid.step * (leg + 1), 0f)) }
+            mainClock.advanceTimeBy(FRAME_MS)
+        }
+        val body = grids().detail.cellCenter(0, 0, 1, 1)
+        onRoot().performTouchInput { down(1, body) }
+        mainClock.advanceTimeBy(HOVER_MS)
+        repeat(PARTIAL_LEGS) { leg ->
+            onRoot().performTouchInput { moveTo(1, body + Offset(grid.step * (leg + 1) / PARTIAL_LEGS, 0f)) }
+            mainClock.advanceTimeBy(FRAME_MS)
+        }
+        onRoot().performTouchInput { up(1) }
+        mainClock.advanceTimeBy(FRAME_MS)
+        onRoot().performTouchInput { up(0) }
+        mainClock.advanceTimeBy(SAVE_MS)
+        assertEquals(0, agent.layout().detail.single().gridPlace.col, "the second finger carried a tile under the resize")
+        assertEquals(2, agent.rowNow().single().gridPlace.cols, "the resize of the first finger was lost")
+        assertTrue(
+            onAllNodesWithContentDescription("Remove").fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty(),
+            "the second finger dropped the selection of the resized tile",
+        )
+    }
+
+    @Test
+    fun aSecondHandlePulledBeforeTheFirstIsDrawnStretchesNothing() = onRow(listOf(LoneSecond)) { agent, grid ->
+        val right = selectAndGrab(grid, col = 1, TileEdge.RIGHT)
+        val left = Offset(grid.topLeft.x + grid.step, right.y)
+        onRoot().performTouchInput {
+            down(0, right)
+            down(1, left)
+        }
+        mainClock.advanceTimeBy(FRAME_MS)
+        onRoot().performTouchInput {
+            updatePointerTo(0, right + Offset(grid.step, 0f))
+            updatePointerTo(1, left - Offset(grid.step, 0f))
+            move()
+        }
+        mainClock.advanceTimeBy(FRAME_MS)
+        onRoot().performTouchInput { up(1) }
+        mainClock.advanceTimeBy(FRAME_MS)
+        onRoot().performTouchInput { up(0) }
+        mainClock.advanceTimeBy(SAVE_MS)
+        val place = agent.rowNow().single().gridPlace
+        assertEquals(1 to 2, place.col to place.cols, "the second handle took the resize over")
+    }
+
+    @Test
     fun aPushOutPulledBackBeforeReleaseShrinksToItsCellWithoutAJump() = onRow(SingleRow) { _, grid ->
         val handle = selectAndGrab(grid, col = 0, TileEdge.RIGHT)
         val firstX = grid.topLeft.x + 1f
@@ -259,9 +310,9 @@ class EditorResizeFollowTest : MainClockTest() {
         assertEquals(2, agent.rowNow().single().gridPlace.cols)
     }
 
-    private fun onRow(row: List<WireWidget>, block: ComposeUiTest.(SampleAgent, Grid) -> Unit) {
+    private fun onRow(row: List<WireWidget>, detail: List<WireWidget> = emptyList(), block: ComposeUiTest.(SampleAgent, Grid) -> Unit) {
         val agent = SampleAgent(DemoClock())
-        runBlocking { agent.setLayout(row = row) }
+        runBlocking { agent.setLayout(row = row, detail = detail) }
         runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
             mainClock.autoAdvance = false
             showEditor(agent)

@@ -106,10 +106,7 @@ private fun EditorGrid(work: EditorWork, k: GridKind, modifier: Modifier = Modif
                 selection.aim(k, next)
                 if (waiting != null) editing.offer(waiting.addition, editing.variantIn(waiting, k), k) else onBrowsing(next != null)
             },
-            onMoving = { id, by ->
-                if (by != null) selection.activate(k)
-                drag.moved(id, k, by)
-            },
+            onMoving = { id, by -> drag.moved(id, k, by).also { if (it) selection.activate(k) } },
             onResizing = { id, edge, by -> drag.resized(edge, id, by) },
             releasedOverSheet = drag::releasedOverSheet,
             onCarryTarget = { at, plan, made -> drag.over(k, at, plan, made) },

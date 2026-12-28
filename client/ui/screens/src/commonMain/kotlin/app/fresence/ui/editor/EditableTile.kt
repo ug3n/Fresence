@@ -68,6 +68,7 @@ import app.fresence.uikit.GestureEffect
 import app.fresence.uikit.GestureHandlers
 import app.fresence.uikit.GestureTouch
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.Haptics
 import app.fresence.uikit.gestureOwner
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.snapshot.snapshotFlow
@@ -119,8 +120,8 @@ internal data class TileEvents(
     val onStretch: (List<Widget>?) -> Unit,
     val onPushing: (Pushing?) -> Unit,
     val onPushedOut: (TileEdge, List<Widget>) -> Unit,
-    val onMoving: (by: PointerId?) -> Unit,
-    val onResizing: (TileEdge?, by: PointerId?) -> Unit,
+    val onMoving: (by: PointerId?) -> Boolean,
+    val onResizing: (TileEdge?, by: PointerId?) -> Boolean,
     val onRemove: () -> Unit,
     val releasedOverSheet: () -> Boolean = { false },
 )
@@ -226,10 +227,11 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                 liftOnHold = { !(isSelected || it == PointerType.Mouse) },
                 handlers = GestureHandlers(
                     onDragStart = { touch ->
-                        tile.startMove()
-                        moving(touch.pointer)
-                        tile.moveBy(touch.pastSlop(slop), onStretch)
-                        follow.begin(touch, tile.offset)
+                        if (moving(touch.pointer)) {
+                            tile.startMove()
+                            tile.moveBy(touch.pastSlop(slop), onStretch)
+                            follow.begin(touch, tile.offset)
+                        }
                     },
                     onDrag = { touch ->
                         if (tile.drag == Drag.Move) {
@@ -323,23 +325,22 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                         requireUnconsumed = false,
                         handlers = GestureHandlers(
                             onDragStart = { touch ->
-                                stretching.widgets = current
-                                stretching.finger = originPx + touch.down + touch.travel * (slop / touch.travel.getDistance())
-                                tile.startStretch(edge)
-                                resizing(edge, touch.pointer)
+                                if (resizing(edge, touch.pointer)) {
+                                    stretching.widgets = current
+                                    stretching.finger = originPx + touch.down + touch.travel * (slop / touch.travel.getDistance())
+                                    tile.startStretch(edge)
+                                }
                             },
                             onDrag = { touch ->
-                                val finger = originPx + touch.position
-                                val next = tile.stretchBy(edge, finger - stretching.finger, onPushing)
-                                stretching.finger = finger
-                                if (next != stretching.widgets) {
-                                    if (next[index].gridPlace != stretching.widgets[index].gridPlace) haptics.play(Haptic.CELL_FREE)
-                                    stretching.widgets = next
-                                    onStretch(next)
+                                if (tile.resizedEdge == edge) {
+                                    val finger = originPx + touch.position
+                                    val next = tile.stretchBy(edge, finger - stretching.finger, onPushing)
+                                    stretching.finger = finger
+                                    stretching.show(next, index, haptics, onStretch)
                                 }
                             },
                             onEnd = { effect, touch ->
-                                if (touch.dragging) if (effect == GestureEffect.Released) finish() else abandon()
+                                if (touch.dragging && tile.resizedEdge == edge) if (effect == GestureEffect.Released) finish() else abandon()
                             },
                         ),
                     ),
@@ -355,7 +356,14 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
     }
 }
 
-private class Stretching(var widgets: List<Widget>, var finger: Offset = Offset.Zero)
+private class Stretching(var widgets: List<Widget>, var finger: Offset = Offset.Zero) {
+    fun show(next: List<Widget>, index: Int, haptics: Haptics, onStretch: (List<Widget>?) -> Unit) {
+        if (next == widgets) return
+        if (next[index].gridPlace != widgets[index].gridPlace) haptics.play(Haptic.CELL_FREE)
+        widgets = next
+        onStretch(next)
+    }
+}
 
 private class MoveFollow {
     private var tracker = VelocityTracker()

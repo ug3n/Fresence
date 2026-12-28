@@ -174,19 +174,16 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         if (held == null) host.holdEnded(hold, how)
     }
 
-    fun moved(id: String, from: GridKind, by: PointerId?) {
-        when {
-            by != null -> press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart)
-            holds(id) && across == null -> end(PhaseEvent.Up, HoldEnd.Kept)
-        }
+    fun moved(id: String, from: GridKind, by: PointerId?): Boolean {
+        if (by != null) return press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart)
+        if (holds(id) && across == null) end(PhaseEvent.Up, HoldEnd.Kept)
+        return false
     }
 
-    fun resized(edge: TileEdge?, id: String, by: PointerId?) {
-        if (edge != null) {
-            if (by != null) take(by, PhaseEvent.ResizeStart(id, host.resting()))
-        } else if ((phase as? EditorPhase.Resizing)?.id == id) {
-            end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
-        }
+    fun resized(edge: TileEdge?, id: String, by: PointerId?): Boolean {
+        if (edge != null) return by != null && take(by, PhaseEvent.ResizeStart(id, host.resting()))
+        if ((phase as? EditorPhase.Resizing)?.id == id) end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
+        return false
     }
 
     fun over(grid: GridKind, place: Place?, plan: DropPlan?, made: Layout) {
