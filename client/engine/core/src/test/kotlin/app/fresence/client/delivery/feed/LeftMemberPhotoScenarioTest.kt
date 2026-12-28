@@ -57,9 +57,11 @@ private suspend fun TestDevice.postPhoto(room: RoomId, seed: Int): MediaId {
 private suspend fun TestDevice.photosOnceItHas(room: RoomId, owner: AccountId, id: MediaId): List<MediaId> =
     awaitModel(what = "$name sees the photo ${id.bytes.hex()}") { id in it.photosOf(room, owner) }.photosOf(room, owner)
 
-private suspend fun TestDevice.photosOnceGone(room: RoomId, owner: AccountId): List<MediaId> = awaitModel(what = "$name sees the member gone") { m ->
-    m.rooms.firstOrNull { it.id == room }?.members?.none { it.account == owner } == true
-}.photosOf(room, owner)
+private suspend fun TestDevice.awaitGoneWithPhotos(room: RoomId, owner: AccountId) {
+    awaitModel(what = "$name sees the member gone with their photos") { m ->
+        m.rooms.firstOrNull { it.id == room }?.members?.none { it.account == owner } == true && m.photosOf(room, owner).isEmpty()
+    }
+}
 
 private suspend fun TestDevice.awaitOutOf(room: RoomId) {
     awaitModel(what = "$name is out of the room") { m -> m.rooms.none { it.id == room } }
@@ -91,7 +93,7 @@ class LeftMemberPhotoScenarioTest {
 
         bob.leave(room)
         bob.awaitOutOf(room)
-        assertEquals(emptyList(), ann.photosOnceGone(room, bobId))
+        ann.awaitGoneWithPhotos(room, bobId)
         bob.joinAndWait(ann.invite(room, 1, TTL))
         val fresh = bob.postPhoto(room, seed = 2)
 
