@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -126,6 +127,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runSkikoComposeUiTest
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightStage
+import app.fresence.uikit.theme.MediaShade
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.traceFrames
 import coil3.ImageLoader
@@ -521,7 +523,8 @@ abstract class MediaFlickerRig {
 
     internal fun ComposeUiTest.framedMedia(): FramedMedia {
         val map = capturedWithoutStrip()
-        return FramedMedia(map.boundsOf(BandedColors) ?: throw AssertionError("no media on screen"), map.boundsOf(listOf(BandedColors[0])))
+        val frame = map.boundsOf(BandedColors.flatMap(::underShade)) ?: throw AssertionError("no media on screen")
+        return FramedMedia(frame, map.boundsOf(underShade(BandedColors[0])))
     }
 
     internal fun PixelMap.boundsOf(colors: List<Color>): IntRect? = boundsOf(ColorMatch(colors, COLOR_SLACK))
@@ -1146,6 +1149,7 @@ abstract class MediaFlickerRig {
         const val STILL_SHARE = 0.002f
         const val SHARE_EPSILON = 1e-5f
         const val TAKE_OFF_MARGIN = 1.25f
+        const val SHADE_STEPS = 7
         val BandedColors = listOf(Color(0xFFE53935), Color(0xFF1E88E5))
         val LANDSCAPE_CARD = 200.dp
         val LIST_LEAD = 120.dp
@@ -1186,6 +1190,7 @@ abstract class MediaFlickerRig {
         )
 
         fun still(color: Color) = Color(color.red * 0.5f, color.green * 0.5f, color.blue * 0.5f)
+        fun underShade(color: Color) = List(SHADE_STEPS + 1) { MediaShade.copy(alpha = MediaShade.alpha * it / SHADE_STEPS).compositeOver(color) }
 
         fun solid(color: Color, side: Int = 8) = ImageBitmap(side, side).apply {
             Canvas(this).drawRect(
