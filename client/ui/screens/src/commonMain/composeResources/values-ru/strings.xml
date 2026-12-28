@@ -1559,6 +1559,7 @@
     <string name="factory_version">Версия %1$d из %2$d</string>
     <string name="factory_version_before">Предыдущая версия</string>
     <string name="factory_version_after">Следующая версия</string>
+    <string name="tile_versions">Версии</string>
     <string name="factory_place">На карточку</string>
     <string name="factory_stop">Остановить</string>
     <string name="factory_motion">Движение</string>

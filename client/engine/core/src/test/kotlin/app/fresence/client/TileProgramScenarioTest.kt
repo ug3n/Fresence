@@ -159,6 +159,32 @@ class TileProgramScenarioTest {
     }
 
     @Test
+    fun theVersionOnTheCardIsKnownWhateverItsKnobsAreSetTo() = scenario {
+        try {
+            val (ann) = harness.people("Ann")
+            ann.createRoom("Friends")
+            ann.awaitModel { it.me != null }
+            val tile = ann.core.customTiles.newCustomTile()
+            ann.core.customTiles.askForTile(tile, "my goal for the day")
+            assertIs<TilePasted.Added>(ann.core.customTiles.pasteTile(tile, GOAL))
+            ann.core.customTiles.askForTile(tile, "count sips instead")
+            assertIs<TilePasted.Added>(ann.core.customTiles.pasteTile(tile, GOAL.replace("'goal ' +", "'sips ' +")))
+            suspend fun onCard(expected: Int?) = ann.core.customTiles.view.first { view -> view.tiles.any { it.id == tile && it.onCard == expected } }
+            val first = TileLook(tile, 1, TileSize(2, 1), null, TileSetup())
+
+            onCard(null)
+            ann.core.customTiles.placeTile(first, approvedLine = null)
+            onCard(1)
+            ann.core.customTiles.tuneTile(first.copy(setup = TileSetup(knobs = mapOf("goal" to KnobValue.Amount(7.0)))))
+            onCard(1)
+            ann.core.customTiles.placeTile(first.copy(version = 2), approvedLine = null)
+            onCard(2)
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
     fun aFriendGetsTheCardOfATileAndNothingOfItsProgram() = scenario {
         try {
             val layout = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_gpu")))))

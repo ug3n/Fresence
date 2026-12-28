@@ -178,8 +178,10 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         }
     }
 
-    fun goOn(request: AskRequest, agent: String) {
-        work.launch { host?.start(request.id, agent) }
+    var versionsOf by mutableStateOf<String?>(null)
+
+    fun goOn(request: String, agent: String) {
+        work.launch { host?.start(request, agent) }
     }
 
     fun stop(request: AskRequest) {

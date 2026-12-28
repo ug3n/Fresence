@@ -90,6 +90,11 @@ class CardTiles(
 
     fun aheadOf(tile: String): LookAhead? = ahead.firstOrNull { it.look.tile == tile }
 
+    fun putVersion(look: TileLook) {
+        flush()
+        scope.launch { writes.withLock { writeLook(MadeTile("", look, emptyMap()), approvedLine = null) } }
+    }
+
     private fun drawAhead(next: LookAhead) {
         ahead = ahead.filterNot { it.look.tile == next.look.tile } + next
     }

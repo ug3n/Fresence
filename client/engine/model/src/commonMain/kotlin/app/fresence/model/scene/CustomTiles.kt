@@ -85,6 +85,7 @@ data class CustomTile(
     val trouble: TileTrouble?,
     /** A request of [CustomTiles.ask] whose kind the agent has not named: it may become a tile, a card or a change of one. */
     val open: Boolean = false,
+    val onCard: Int? = null,
 )
 
 enum class TileAgentStatus { AWAY, LISTENING, WORKING }

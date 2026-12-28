@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.ui.editor.EditorBarHeight
 import app.fresence.ui.editor.EditorPadding
 import app.fresence.ui.editor.EditorPane
+import app.fresence.ui.editor.EditorSelection
 import app.fresence.ui.editor.GallerySection
 import app.fresence.ui.editor.PaneBarTop
 import app.fresence.ui.editor.SheetAnchors
@@ -40,10 +41,16 @@ import app.fresence.ui.editor.editorWidth
 import app.fresence.ui.editor.rememberThumbnailQueue
 import app.fresence.ui.editor.sets.panelSetCells
 import app.fresence.ui.editor.sets.setRows
+import app.fresence.ui.factory.CardTiles
+import app.fresence.ui.factory.TileVersions
+import app.fresence.ui.factory.ownTile
 import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.theme.Motion
+import org.jetbrains.compose.resources.stringResource
 
 private val CardTop = 96.dp
 private const val CARD_BACK = 0.45f
@@ -139,14 +146,16 @@ private fun ZonesPanel(
     val cells = sets?.takeIf { onSets }?.let { panelSetCells(it, work.env.platform.builtinSources, freeing) }.orEmpty()
     val selection = work.selection
     val tiles = view == PanelView.Tab(PanelTab.TILES)
+    val versions = shownVersions(work, view)
+    val head = paneHead(view, items, versions, selection)
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val gallery = placed.takeIf { tiles }
     SideEffect { work.stage.galleryPane = gallery }
     EditorPane(
-        items.title.takeIf { view is PanelView.Tile },
-        view to sections.chosen.takeIf { tiles },
+        head.title,
+        Triple(view, sections.chosen.takeIf { tiles }, versions != null),
         list,
-        { selection.select(null) }.takeIf { view is PanelView.Tile },
+        head.close,
         modifier.onPlaced { placed = it },
         selection.pushedOut,
         selection::undo,
@@ -159,7 +168,35 @@ private fun ZonesPanel(
                 PanelTab.SETS -> setRows(cells)
                 PanelTab.TILES -> with(items) { gallery(sections.chosen) }
             }
-            is PanelView.Tile -> with(items) { tile() }
+            is PanelView.Tile -> if (versions != null) {
+                item { TileVersions(versions.card, versions.tile) }
+            } else {
+                with(items) { tile() }
+            }
         }
     }
+}
+
+private class ShownVersions(val card: CardTiles, val tile: String, val close: () -> Unit)
+
+private class PaneHead(val title: String?, val close: (() -> Unit)?)
+
+@Composable
+private fun paneHead(view: PanelView, items: EditorPanelItems, versions: ShownVersions?, selection: EditorSelection): PaneHead {
+    if (view !is PanelView.Tile) return PaneHead(null, null)
+    if (versions != null) return PaneHead(stringResource(Res.string.tile_versions), versions.close)
+    return PaneHead(items.title) { selection.select(null) }
+}
+
+@Composable
+private fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
+    val own = work.env.tiles ?: return null
+    val field = own.field ?: return null
+    val chosen = (view as? PanelView.Tile)?.id
+    SideEffect { if (field.versionsOf != null && field.versionsOf != chosen) field.versionsOf = null }
+    val open = chosen != null && field.versionsOf == chosen
+    val close = { field.versionsOf = null }
+    BackHandler(open, onBack = close)
+    val tile = work.index?.let { work.widgets[it].ownTile }
+    return if (open && tile != null) ShownVersions(own.card, tile, close) else null
 }

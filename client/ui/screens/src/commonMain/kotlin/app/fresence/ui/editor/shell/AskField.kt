@@ -291,7 +291,7 @@ private fun AskInWork(request: AskRequest, agent: String?, state: AskState, modi
         if (drawing == null && agent != null) {
             val again = stringResource(Res.string.factory_try_again)
             Tooltip(again) {
-                FilledIconButton({ state.goOn(request, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
+                FilledIconButton({ state.goOn(request.id, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
             }
         }
         val stop = stringResource(Res.string.factory_stop)

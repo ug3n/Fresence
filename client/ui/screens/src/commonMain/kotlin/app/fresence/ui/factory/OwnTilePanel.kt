@@ -1,11 +1,16 @@
 package app.fresence.ui.factory
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +20,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.cols
@@ -31,10 +38,14 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.factory_open
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_failed
+import app.fresence.ui.resources.tile_versions
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.Scene
 import fresence.content.v1.Widget
@@ -56,7 +67,7 @@ private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
 @Composable
 internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
 
-/** The panel of a placed tile the user made: its knobs and tones, and the way back to the Factory. */
+/** The panel of a placed tile the user made: its knobs and tones, then its versions and removal, or the way to the Factory. */
 @Composable
 internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier = Modifier) {
     val tiles = own.card.tiles
@@ -80,6 +91,18 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
             onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
         )
         if (said.toned) TonePanel(setup.tone, tones, FactoryEvents(onTone = { own.card.tune(look.copy(setup = setup.copy(tone = it))) }))
+        val field = own.field
+        if (field != null) {
+            if (tile.versions.size > 1) VersionsRow(tile.versions.size) { field.versionsOf = widget.id }
+            TextButton(
+                { own.card.askToRemove(tile.id, tile.name) },
+                Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(stringResource(Res.string.action_remove))
+            }
+            return@Column
+        }
         val openFactory = {
             own.card.flush()
             own.onFactory(FactoryVisit(tile.id, size, widget.id))
@@ -87,6 +110,27 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
         FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.factory_open))
         }
+    }
+}
+
+@Composable
+private fun VersionsRow(count: Int, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(colors.surfaceContainerHigh)
+            .pressable(onClick = onClick)
+            .padding(16.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Symbol("history", size = 24.dp)
+        Text(stringResource(Res.string.tile_versions), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(count.toString(), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+        Symbol("chevron_right", size = 24.dp)
     }
 }
 

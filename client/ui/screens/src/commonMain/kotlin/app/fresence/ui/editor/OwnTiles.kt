@@ -44,6 +44,7 @@ import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.rememberAskedTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.factory.rememberTileStandIns
+import app.fresence.ui.factory.starter
 import app.fresence.ui.factory.tileSize
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.uikit.LocalRunner
@@ -153,7 +154,11 @@ class YourTiles(
 
     private fun remove(asked: AskedTile) = if (asked.card) own.card.takeBack(asked.tile) else own.card.askToRemove(asked.tile, asked.wish.text)
 
-    internal fun open(tile: String?) = own.onFactory(FactoryVisit(tile, MadeTileSize))
+    internal fun open(tile: String?) {
+        val field = own.field ?: return own.onFactory(FactoryVisit(tile, MadeTileSize))
+        val agent = field.agents.drawers.value.starter()?.id ?: return
+        tile?.let { field.goOn(it, agent) }
+    }
 }
 
 @Composable

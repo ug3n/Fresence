@@ -186,6 +186,7 @@ internal class CustomTileFacade(
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
                 open = content.tile_wishes[id]?.open_ != null,
                 trouble = statuses[id]?.takeIf { placed != null }?.trouble(),
+                onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
             )
         }
         val agent = content.tile_agent?.let {
@@ -458,6 +459,8 @@ private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
 private fun AccountContent.onCard(tile: String, program: TileProgram) = writtenToSets(tile, tiles[tile], program).copy(tiles = tiles + (tile to program))
 
 private fun TileProgram.with(setup: TileSetup) = copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire())
+
+private fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "")
 
 private const val HUE = "hue"
 
