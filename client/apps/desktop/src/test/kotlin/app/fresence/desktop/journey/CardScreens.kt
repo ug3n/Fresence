@@ -16,7 +16,9 @@ import app.fresence.desktop.tileagent.AgentLaunch
 import app.fresence.desktop.tileagent.AgentProgram
 import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.Answer
+import app.fresence.desktop.tileagent.SECRET_ENV
 import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileRun
 import app.fresence.ui.editor.GRID_TAG
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -33,6 +35,9 @@ import java.net.Socket
 import java.net.URI
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 private val EditCard = hasText("Edit card") and hasClickAction()
@@ -66,8 +71,37 @@ internal fun journeyAgentSearch(folder: Path) = AgentSearch(
 
 internal fun Device.installsAnAgentThatStaysAtWork() = step("installs an agent program that stays at work") {
     val program = agentFolder.resolve("bin").createDirectories().resolve(JOURNEY_AGENT)
-    program.writeText("#!/bin/sh\ncat > /dev/null\nexec sleep 300\n")
+    program.writeText(
+        """
+        #!/bin/sh
+        cat > /dev/null
+        rm -f '$agentLeaves'
+        mkfifo '$agentLeaves'
+        printf '%s' "${'$'}$SECRET_ENV" > '$agentSecret.new'
+        mv '$agentSecret.new' '$agentSecret'
+        cat '$agentLeaves' > /dev/null
+        """.trimIndent() + "\n",
+    )
     program.toFile().setExecutable(true)
+}
+
+private val Device.agentSecret get() = agentFolder.resolve("secret")
+private val Device.agentLeaves get() = agentFolder.resolve("leaves")
+
+private fun Device.noRun() = engine { customTiles.tileAgentHost!!.run.value } !is TileRun.Drawing
+
+/** The secret of the run the request starts, for [UsersAgent.runs]. */
+internal fun Device.asksTheAgentItStarts(request: String): String {
+    await("the last run over") { noRun() }
+    agentSecret.deleteIfExists()
+    asksInTheEditor(request)
+    await("the agent started") { agentSecret.exists() }
+    return agentSecret.readText()
+}
+
+internal fun Device.seesTheAgentLeave() = step("sees the agent program end") {
+    agentLeaves.writeText("")
+    await("the run over") { noRun() }
 }
 
 internal fun Device.asksInTheEditor(request: String) = step("sends a request in the field") {
@@ -120,7 +154,10 @@ internal fun Device.savedCards() = model.me?.content?.saved_cards.orEmpty()
 
 internal fun Device.mainLayout() = model.me?.content?.main_card?.layout
 
-internal class UsersAgent(private val computer: Device) {
+internal class UsersAgent(private val computer: Device, private val secret: String? = null) {
+    /** The same calls as the program the app started with `secret` makes them. */
+    fun runs(secret: String) = UsersAgent(computer, secret)
+
     private val serving get() = computer.engine { customTiles.tileAgentHost!!.state.value as TileAgentState.Serving }
 
     fun namesACard(card: String) = call("request_kind") {
@@ -128,9 +165,9 @@ internal class UsersAgent(private val computer: Device) {
         put("kind", "card")
     }
 
-    fun draws(card: String, tile: String, code: String, source: String? = null) = call("tile_put") {
+    fun draws(card: String?, tile: String, code: String, source: String? = null) = call("tile_put") {
         put("id", tile)
-        put("card", card)
+        card?.let { put("card", it) }
         put("size", "4x2")
         put("code", code)
         source?.let { put("source", it) }
@@ -178,7 +215,7 @@ internal class UsersAgent(private val computer: Device) {
         val head = listOf(
             "POST /mcp HTTP/1.1",
             "Host: 127.0.0.1:$port",
-            "Authorization: Bearer ${serving.token}",
+            "Authorization: Bearer ${secret ?: serving.token}",
             "Content-Type: application/json",
             "Content-Length: ${bytes.size}",
             "Mcp-Session-Id: journey",
