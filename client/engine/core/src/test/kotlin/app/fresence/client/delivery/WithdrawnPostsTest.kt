@@ -1,6 +1,7 @@
 package app.fresence.client.delivery
 
 import app.fresence.client.crypto.wireOf
+import app.fresence.model.RoomId
 import fresence.content.v1.Element
 import fresence.content.v1.Photo
 import fresence.content.v1.SectionContent
@@ -29,7 +30,8 @@ private fun otherDevice(vararg sections: Pair<okio.ByteString, Element>) =
 private fun wanted(observed: Instant, roomsAt: Instant? = null) =
     Outbox(media = listOf(WantedMedia("photo:aa", copy(observed), listOf(den, home, work), rooms_at = roomsAt?.let(::wireOf))))
 
-private fun Outbox.roomsAfter(others: List<Map<okio.ByteString, SectionContent>>) = withoutWithdrawn(others).media.flatMap { it.rooms }
+private fun Outbox.roomsAfter(others: List<Map<okio.ByteString, SectionContent>>, conclude: (WantedMedia) -> Boolean = { false }) =
+    withoutWithdrawn(others, conclude).media.flatMap { it.rooms }
 
 class WithdrawnPostsTest {
     @Test
@@ -43,14 +45,31 @@ class WithdrawnPostsTest {
     fun aPostTheOtherDeviceKeepsInNoneOfTheRoomsLeavesThemAll() {
         val others = otherDevice(den to withdrawn(start + 1.minutes))
 
-        assertEquals(emptyList(), wanted(start).roomsAfter(others))
+        assertEquals(emptyList(), wanted(start).roomsAfter(others) { true })
+    }
+
+    @Test
+    fun aRemovalReadBeforeTheOtherRoomsDropsOnlyItsOwnRoom() {
+        val others = otherDevice(work to withdrawn(start + 1.minutes))
+
+        assertEquals(listOf(den, home), wanted(start).roomsAfter(others))
+        assertEquals(setOf("photo:aa"), wanted(start).doubtful(others))
+        assertEquals(emptyList(), wanted(start).roomsAfter(others) { true })
+    }
+
+    @Test
+    fun aPostTheOtherDeviceStillShowsSomewhereIsNotInDoubt() {
+        val others = otherDevice(den to copy(start + 2.minutes), work to withdrawn(start + 2.minutes))
+
+        assertEquals(emptySet(), wanted(start).doubtful(others))
+        assertEquals(listOf(den, home), wanted(start).roomsAfter(others) { true })
     }
 
     @Test
     fun aRestampMadeAfterAWithdrawalDoesNotHideIt() {
         val others = otherDevice(den to withdrawn(start + 1.minutes))
 
-        assertEquals(emptyList(), wanted(start + 2.minutes, roomsAt = start).roomsAfter(others))
+        assertEquals(emptyList(), wanted(start + 2.minutes, roomsAt = start).roomsAfter(others) { true })
     }
 
     @Test
@@ -65,5 +84,49 @@ class WithdrawnPostsTest {
         val others = otherDevice(den to withdrawn(start + 1.minutes))
 
         assertEquals(listOf(den, home, work), wanted(start + 2.minutes).roomsAfter(others))
+    }
+
+    @Test
+    fun aHeldBackPostKeepsItsWrittenCopyAndTheRestOfTheSectionGoes() {
+        val app = Element(id = "app", observed_at = wireOf(start))
+        val logged = listOf(den, home).associate { RoomId(it) to SectionContent(elements = listOf(copy(start))) }
+        val pinged = copy(start + 1.minutes)
+        val planned = mapOf(RoomId(den) to SectionContent(elements = listOf(pinged)), RoomId(home) to SectionContent(elements = listOf(pinged, app)))
+
+        assertEquals(setOf("photo:aa"), Outbox().changedPosts(planned, logged) { setOf("photo:aa") })
+        assertEquals(emptySet(), Outbox().changedPosts(planned, emptyMap()) { emptySet() }, "a new post")
+        assertEquals(mapOf(RoomId(home) to SectionContent(elements = listOf(copy(start), app))), planned.holdingBack(setOf("photo:aa"), logged))
+        assertEquals(emptyMap(), (planned - RoomId(home)).holdingBack(setOf("photo:aa"), emptyMap()))
+    }
+
+    @Test
+    fun theRoomAPostMovedToIsWrittenBeforeTheOneItLeft() {
+        val moved = mapOf(
+            RoomId(den) to SectionContent(elements = listOf(withdrawn(start))),
+            RoomId(work) to SectionContent(elements = listOf(copy(start))),
+        )
+
+        assertEquals(listOf(RoomId(work), RoomId(den)), moved.withdrawalsLast(emptyMap()).map { it.first })
+    }
+
+    @Test
+    fun aMoveThatHasToWaitStillTakesThePostOutOfTheRoomItLeft() {
+        val live = SectionContent(elements = listOf(copy(start)))
+        val moved = SectionContent(elements = listOf(copy(start + 1.minutes)))
+        val gone = SectionContent(elements = listOf(withdrawn(start + 1.minutes)))
+        val planned = mapOf(RoomId(den) to gone, RoomId(home) to moved, RoomId(work) to moved)
+
+        assertEquals(mapOf(RoomId(den) to gone), planned.holdingBack(setOf("photo:aa"), mapOf(RoomId(den) to live, RoomId(home) to live)))
+        assertEquals(mapOf(RoomId(den) to gone), planned.holdingBack(setOf("photo:aa"), emptyMap()))
+    }
+
+    @Test
+    fun aRemovalAlreadyWrittenDoesNotPutItsSectionLast() {
+        val old = withdrawn(start).copy(id = "photo:old")
+        val copies = SectionContent(elements = listOf(copy(start), old))
+        val gone = SectionContent(elements = listOf(withdrawn(start + 1.minutes)))
+        val planned = mapOf(RoomId(den) to gone, RoomId(home) to copies)
+
+        assertEquals(listOf(RoomId(home), RoomId(den)), planned.withdrawalsLast(mapOf(RoomId(home) to SectionContent(elements = listOf(old)))).map { it.first })
     }
 }

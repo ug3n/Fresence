@@ -14,6 +14,8 @@ import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.OwnLogs
+import app.fresence.client.delivery.SECTION_KEY
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.put
 import app.fresence.client.identity.IdentityState
@@ -59,6 +61,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneText
 import fresence.content.v1.SceneTile
+import fresence.content.v1.SectionContent
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import fresence.identity.v1.SessionServiceClient
@@ -173,6 +176,17 @@ private class Rig(scope: TestScope) {
         }
     }
 
+    var unreadPosts = emptySet<String>()
+    var duringRead: suspend () -> Unit = {}
+    private val logs = OwnLogs { groups, posts ->
+        if (posts.isNotEmpty()) {
+            log += "read"
+            duringRead()
+        }
+        echo(groups)
+        unreadPosts intersect posts
+    }
+
     private val identity = MutableStateFlow<IdentityState>(IdentityState.Ready(me, device, emptyMap(), withTile))
     private val rooms = MutableStateFlow(
         RoomsState(
@@ -190,8 +204,8 @@ private class Rig(scope: TestScope) {
     val publisher = Publisher(
         env,
         content,
-        ContentWriter(env, gated, session, { crypto }, stores.outbox, echo, Reconnect(), content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock),
-        echo,
+        ContentWriter(env, gated, session, { crypto }, stores.outbox, logs, Reconnect(), content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock),
+        logs,
         identity,
         rooms,
         stores,
@@ -228,6 +242,18 @@ private class Rig(scope: TestScope) {
 
     suspend fun postPhoto() = publisher.submitMedia(post, setOf(room), null, null)
 
+    private fun pinged() = wireOf(serverClock.now()).let { post.copy(observed_at = it, photo = Photo(notify_at = it)) }
+
+    suspend fun pingPhoto() = publisher.submitMedia(pinged(), setOf(room), null, null)
+
+    suspend fun showThePingInTheLog() {
+        lastSent = null
+        val section = Content(section = SectionContent(elements = listOf(pinged())))
+        content.put(room.bytes, me, device, SECTION_KEY, ++seq, env.clock.now(), section)
+    }
+
+    fun photosSent(): List<Element> = checkNotNull(lastSent).let { Content.ADAPTER.decode(it.content) }.section?.elements.orEmpty().filter { it.id == post.id }
+
     fun photoRefusals(): List<String> = stores.outbox.state.value.media.flatMap { it.refusals }.map { checkNotNull(it.refusal).reason }
 
     fun movePhotoOutOfTheRoomOnceItIsPlanned() {
@@ -244,8 +270,8 @@ private class Rig(scope: TestScope) {
         observe()
     }
 
-    fun observe() {
-        val photo = Element(id = "refreshed:one", photo = Photo(), observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours))
+    fun observe(name: String = "one") {
+        val photo = Element(id = "refreshed:$name", photo = Photo(), observed_at = wireOf(serverClock.now()), valid_for = wireDuration(1.hours))
         publisher.put(photo, setOf(room))
     }
 
@@ -422,6 +448,69 @@ class PublisherResendTest {
         advanceTimeBy(SETTLE)
 
         assertEquals(listOf("sent"), rig.log, "the section the new device is owed")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPingOfAPostWaitsUntilItsRoomsWereRead() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf("sent"), rig.log, "a new post reads no log")
+        rig.log.clear()
+
+        rig.unreadPosts = setOf("${PHOTO_PREFIX}one")
+        rig.pingPhoto()
+        advanceTimeBy(SETTLE)
+        assertEquals(setOf("read"), rig.log.toSet())
+        rig.log.clear()
+
+        rig.unreadPosts = emptySet()
+        advanceTimeBy(2.minutes)
+        assertEquals(listOf("read", "sent"), rig.log)
+        assertEquals(emptyList(), rig.problems.problems())
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPassWhosePrivacyRulesChangedWhileItsPostsWereReadIsPlannedAgain() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+        rig.duringRead = {
+            rig.duringRead = {}
+            rig.hideAnApp()
+        }
+
+        rig.pingPhoto()
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf("read", "read", "sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPingFoundInTheLogBeforeTheSendIsNotTakenBackByAnotherRoomLeftUnread() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+        rig.unreadPosts = setOf("${PHOTO_PREFIX}one")
+        rig.duringRead = {
+            rig.duringRead = {}
+            rig.showThePingInTheLog()
+        }
+
+        rig.pingPhoto()
+        rig.observe("two")
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("read", "sent"), rig.log.take(2))
+        assertEquals(listOf(true), rig.photosSent().map { it.photo?.notify_at != null })
         rig.publisher.close()
     }
 

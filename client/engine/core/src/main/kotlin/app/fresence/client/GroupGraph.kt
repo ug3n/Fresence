@@ -7,9 +7,9 @@ import app.fresence.client.delivery.ContentIntake
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.ForwardFacts
 import app.fresence.client.delivery.ForwardSource
+import app.fresence.client.delivery.OwnLogs
+import app.fresence.client.delivery.PostLogs
 import app.fresence.client.delivery.RoomCardCheck
-import app.fresence.client.delivery.applyWithdrawals
-import app.fresence.client.delivery.withRoomsOfQueuedPosts
 import app.fresence.client.identity.AccountGroupHost
 import app.fresence.client.identity.Addressed
 import app.fresence.client.identity.Check
@@ -69,10 +69,13 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
         env, roomService, base.session, identity, stores.mls, base.random, base.origin, inviterName, contentIntake,
     )
 
-    val catchUp: suspend (Collection<ByteString>) -> Unit = { groups ->
-        rooms.catchUp(stores.outbox.state.value.withRoomsOfQueuedPosts(groups))
-        stores.outbox.applyWithdrawals(base.contentStore, identity.state.value as? IdentityState.Ready, rooms.state.value.rooms.keys)
-    }
+    val logs: OwnLogs = PostLogs(
+        stores.outbox,
+        base.contentStore,
+        { identity.state.value as? IdentityState.Ready },
+        { rooms.state.value.rooms.keys },
+        rooms::catchUp,
+    )
 
     val forwardSource: ForwardSource = ForwardSource(
         base.contentStore,
@@ -82,7 +85,7 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
     )
 
     val writer: ContentWriter = ContentWriter(
-        env, roomService, base.session, { identity.crypto }, stores.outbox, catchUp, base.reconnect, base.contentStore,
+        env, roomService, base.session, { identity.crypto }, stores.outbox, logs, base.reconnect, base.contentStore,
         { stores.keys.slotKey(base.random) }, ::accountGroup, base.serverClock,
         RoomCardCheck(::accountGroup) { group, card -> roomCard(RoomId(group)) == card },
         forwardSource::current,

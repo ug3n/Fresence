@@ -157,6 +157,7 @@ internal class Rig(scope: TestScope) {
     var accountGroup = false
     var signedIn = true
     var catchUps: suspend (Collection<ByteString>) -> Unit = { echoLastSent() }
+    var unreadPosts = emptySet<String>()
     val mls = MlsStore(File(tempDir(), "mls.db"), AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }, env.log)
     private val outboxFile = File(tempDir(), "outbox.pb")
     fun storedOutbox() = OutboxStore(env, FileStateStore(outboxFile, AesGcmCipher("fresence/outbox/v1".encodeToByteArray()) { key }, env.log))
@@ -260,8 +261,13 @@ internal class Rig(scope: TestScope) {
         else -> "account".encodeUtf8()
     }
 
+    private val logs = OwnLogs { groups, posts ->
+        catchUps(groups)
+        unreadPosts intersect posts
+    }
+
     fun writer(stillLive: suspend (ByteString, Forwards) -> Forwards = { _, queued -> queued }) = ContentWriter(
-        env, GatedRoomService(rooms, mls), session, ::cryptoOrFail, outbox, { catchUps(it) }, Reconnect(), content,
+        env, GatedRoomService(rooms, mls), session, ::cryptoOrFail, outbox, logs, Reconnect(), content,
         { "slot key".encodeUtf8() }, ::knownAccountGroup, ServerClock(env.clock), stillLive = stillLive, random = Random(RETRY_SEED),
     )
 
@@ -395,6 +401,25 @@ class ContentWriterTest {
         runCurrent()
         assertEquals(1, rig.sends, "only the attempt made while the post was meant for the room")
         assertEquals(0, rig.rows().size)
+    }
+
+    @Test
+    fun aQueuedSectionWaitsWhileItsPostMayHaveBeenTakenBackElsewhereAndANoteBehindItDoesNot() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.wantPost(post, groupId.toByteString())
+        rig.sendFailure[0] = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+        assertFailsWith<ClientError.Offline> { writer.writeOrThrow(groupId, sectionOfPost) }
+        assertFailsWith<ClientError.Offline> { writer.writeOrThrow(groupId, sticker("note")) }
+        rig.sendFailure[0] = null
+        rig.unreadPosts = setOf(post.id)
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(5.minutes)
+        assertEquals(3, rig.sends, "only the note leaves while a room of the post is unread")
+
+        rig.unreadPosts = emptySet()
+        advanceTimeBy(5.minutes)
+        assertEquals(4, rig.sends)
     }
 
     @Test

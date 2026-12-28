@@ -605,7 +605,7 @@ internal class ContentWriter(
     private val session: Session,
     private val crypto: () -> MlsCrypto,
     private val outbox: OutboxStore,
-    private val catchUp: suspend (Collection<ByteString>) -> Unit,
+    private val logs: OwnLogs,
     reconnect: Reconnect,
     private val content: ContentStore,
     private val slotKey: suspend () -> ByteString,
@@ -635,7 +635,7 @@ internal class ContentWriter(
         first = RETRY_FIRST,
         cap = UNREACHABLE_CAP,
         random = random,
-        key = ContentWrite::group,
+        key = { it.group to postsOf(it).isNotEmpty() },
         next = {
             dropLeftRooms()
             readPostedRepeats()
@@ -861,7 +861,7 @@ internal class ContentWriter(
     }
 
     private suspend fun readBack(group: ByteString) {
-        catchNonCancel({ e -> env.log.info("content_write_catch_up_failed", cause = e) }) { catchUp(listOf(group)) }
+        catchNonCancel({ e -> env.log.info("content_write_catch_up_failed", cause = e) }) { logs.catchUp(listOf(group)) }
     }
 
     // The same row as `write`, for a caller with its own backoff: a write that could not leave reaches it as the error.
@@ -1103,16 +1103,18 @@ internal class ContentWriter(
 
     private fun needsRead(row: ContentWrite): Boolean {
         val queuedThen = queuedAtRead[row.group] ?: return true
-        if (queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null) return true
+        if (queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null || postsOf(row).isNotEmpty()) return true
         return (row.derived_by.size > 0 || forwardsOf(row) != null) && !(isRepeat(row) && queuedThen.any { it === row })
     }
+
+    private fun postsOf(row: ContentWrite): Set<String> = sectionOf(row)?.postIds().orEmpty()
 
     private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
 
     // A room card is read against the account too, which another device may have edited.
     private suspend fun readLogs(row: ContentWrite) {
         val account = checkedCard(row)?.let { roomCards?.accountGroup?.invoke() }
-        catchUp(listOfNotNull(account, row.group))
+        if (logs.read(listOfNotNull(account, row.group), postsOf(row)).isNotEmpty()) throw ClientError.NotSent
     }
 
     private fun carriesStaleCard(row: ContentWrite): Boolean = checkedCard(row)?.let { roomCards?.stillAsks?.invoke(row.group, it) == false }
@@ -1202,7 +1204,7 @@ internal class ContentWriter(
                 return Posting.Sent
             } catch (e: ClientError.Failed) {
                 if (e.reason !in REREAD_REASONS || !tries.another()) throw e
-                catchUp(listOf(row.group))
+                logs.catchUp(listOf(row.group))
             } catch (e: ClientError) {
                 if (e.putsOutOf(row.group) && readsItsRemoval(row.group)) return Posting.Stale
                 throw e
@@ -1251,7 +1253,7 @@ internal class ContentWriter(
     // MLS refuses an application message while the group holds a proposal that is not committed.
     private suspend fun settle(group: ByteString) {
         if (!hasProposals(group)) return
-        catchUp(listOf(group))
+        logs.catchUp(listOf(group))
         if (hasProposals(group)) throw ClientError.NotSent
     }
 

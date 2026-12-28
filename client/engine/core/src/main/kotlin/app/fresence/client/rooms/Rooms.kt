@@ -574,8 +574,9 @@ class Rooms(
     }
 
     // The logs of the groups a writer touched, without the full pass.
-    internal suspend fun catchUp(groups: Collection<ByteString>) = section(ALL_GROUPS) {
-        for (id in groups) tendGroup(id)
+    // Returns the groups whose log holds nothing this device has not read; one it cannot read any more is among them.
+    internal suspend fun catchUp(groups: Collection<ByteString>): Set<ByteString> = section(ALL_GROUPS) {
+        buildSet { for (id in groups) tendGroup(id, onRead = { add(id) }) }
     }
 
     // A log notice of one group. A held one is tended even with the cursor already at seq: whoever read the log that far may
@@ -594,8 +595,8 @@ class Rooms(
 
     internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { admission.answerJoinRequests() }
 
-    private suspend fun tendGroup(id: ByteString, fetch: Boolean = true): Exception? = contained(id) {
-        if (fetch) syncGroup(id)
+    private suspend fun tendGroup(id: ByteString, fetch: Boolean = true, onRead: () -> Unit = {}): Exception? = contained(id) {
+        if (fetch && syncGroup(id)) onRead()
         tend(id)
     }
 
@@ -799,12 +800,15 @@ class Rooms(
         throw ClientError.Failed(RoomReason.BUSY)
     }
 
-    private suspend fun syncGroup(id: ByteString) {
-        if (groupRow(id) == null) return
+    private suspend fun syncGroup(id: ByteString): Boolean {
+        if (groupRow(id) == null) return true
         val group = id.toByteArray()
-        if (crypto.broken(group) != null) return dropQueue(id)
+        if (crypto.broken(group) != null) {
+            dropQueue(id)
+            return true
+        }
         if (crypto.commitTag(group) != null) transport.sendStaged(crypto, group, env.log)
-        readLog(id)
+        return readLog(id) || id in removed || crypto.broken(group) != null
     }
 
     // Whether every entry up to the head of the log was read; a run that stalls returns false and throws nothing.

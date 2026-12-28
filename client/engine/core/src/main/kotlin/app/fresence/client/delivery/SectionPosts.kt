@@ -5,6 +5,8 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.lists
 import app.fresence.client.store.OutboxStore
+import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import fresence.content.v1.Content
 import fresence.content.v1.Element
@@ -23,7 +25,7 @@ internal fun Element.isWithdrawn(): Boolean = expiresAt?.let { it <= instantOf(c
 
 private fun SectionContent.posts(): List<Element> = elements.filter { isMedia(it.id) && !it.isWithdrawn() }
 
-private fun SectionContent.postIds(): Set<String> = posts().mapTo(mutableSetOf()) { it.id }
+internal fun SectionContent.postIds(): Set<String> = posts().mapTo(mutableSetOf()) { it.id }
 
 internal fun Outbox.stillWants(room: ByteString, section: SectionContent, now: Instant): Boolean = section.posts().all { post ->
     media.any { it.key == post.id && room in it.rooms } && post.expiresAt?.let { it > now } != false
@@ -44,58 +46,82 @@ internal fun Outbox.withAnswer(room: ByteString, section: SectionContent, refusa
     )
 }
 
-internal fun Outbox.withPostsRefused(room: ByteString, section: SectionContent, logged: SectionContent?, refusal: Refusal): Outbox {
-    val delivered = logged?.postIds().orEmpty()
-    return withAnswer(room, section.copy(elements = section.elements.filterNot { it.id in delivered }), refusal)
-}
+internal fun Outbox.withPostsRefused(sections: Map<RoomId, SectionContent>, logged: Map<RoomId, SectionContent>, refusal: Refusal): Outbox =
+    sections.entries.fold(this) { box, (room, section) ->
+        val delivered = logged[room]?.postIds().orEmpty()
+        box.withAnswer(room.bytes, section.copy(elements = section.elements.filterNot { it.id in delivered }), refusal)
+    }
 
-// A queued section is compared with the outbox right before it leaves, and another own device may have taken its post
-// back in any room of the post.
-internal fun Outbox.withRoomsOfQueuedPosts(groups: Collection<ByteString>): Collection<ByteString> {
-    val queued = writes.filter { it.group in groups }
-        .flatMapTo(mutableSetOf()) { row -> Content.ADAPTER.decode(row.content).section?.postIds().orEmpty() }
-    return (groups + media.filter { it.key in queued }.flatMap { it.rooms }).distinct()
-}
-
-internal suspend fun OutboxStore.applyWithdrawals(store: ContentStore, me: IdentityState.Ready?, rooms: Set<RoomId>) {
+// Returns the posts another own device took out of a room without a sign of where it keeps them.
+internal suspend fun OutboxStore.applyWithdrawals(
+    store: ContentStore,
+    me: IdentityState.Ready?,
+    rooms: Set<RoomId>,
+    conclude: (WantedMedia) -> Boolean = { false },
+): Set<String> {
     val box = state.value
-    if (me == null || box.media.none { it.key == it.element?.id }) return
+    if (me == null || box.media.none { it.isPost() }) return emptySet()
     val others = store.sectionsOfOtherDevices(me, rooms)
-    if (box.withoutWithdrawn(others) != box) edit { it.withoutWithdrawn(others) }
+    if (box.withoutWithdrawn(others, conclude) != box) edit { it.withoutWithdrawn(others, conclude) }
+    return state.value.doubtful(others)
 }
 
 private fun ContentStore.sectionsOfOtherDevices(me: IdentityState.Ready, rooms: Set<RoomId>): List<Map<ByteString, SectionContent>> =
-    rooms.flatMap { all(it.bytes) }
-        .filter { it.key == SECTION_KEY && it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
+    sectionsOf(me.account, rooms)
+        .filter { it.device != me.device && me.chains.lists(me.account, it.device) }
         .groupBy { it.device }
         .values.map { held -> held.mapNotNull { written -> written.content.section?.let { written.group to it } }.toMap() }
 
-internal fun Outbox.withoutWithdrawn(others: List<Map<ByteString, SectionContent>>): Outbox {
+private fun ContentStore.sectionsOf(account: AccountId, rooms: Set<RoomId>): List<Written> =
+    rooms.flatMap { all(it.bytes) }.filter { it.key == SECTION_KEY && it.author == account }
+
+internal fun ContentStore.sectionsOfDevice(account: AccountId, device: DeviceId, rooms: Set<RoomId>): Map<RoomId, SectionContent> =
+    sectionsOf(account, rooms).filter { it.device == device }.mapNotNull { held -> held.content.section?.let { RoomId(held.group) to it } }.toMap()
+
+internal fun ContentStore.roomsOfPosts(account: AccountId, rooms: Set<RoomId>): Map<String, Set<ByteString>> = sectionsOf(account, rooms)
+    .flatMap { held -> held.content.section?.elements.orEmpty().filter { isMedia(it.id) }.map { it.id to held.group } }
+    .groupBy({ it.first }, { it.second })
+    .mapValues { it.value.toSet() }
+
+private fun WantedMedia.isPost(): Boolean = key == element?.id
+
+// A withdrawal takes its own room off at once. A device that keeps the post in none of the rooms left deleted it or moved
+// it elsewhere, which is known only once every room of the post is read: `conclude` says for which posts it is.
+internal fun Outbox.withoutWithdrawn(others: List<Map<ByteString, SectionContent>>, conclude: (WantedMedia) -> Boolean = { false }): Outbox {
     val deleted = others.flatMap { it.values }.flatMap { it.elements }.filter { it.deleted }.mapTo(mutableSetOf()) { it.id }
     return copy(
         media = media.mapNotNull { wanted ->
-            val mine = wanted.element?.takeIf { it.id == wanted.key } ?: return@mapNotNull wanted
-            if (mine.id in deleted) return@mapNotNull null
-            val roomsAt = instantOf(checkNotNull(wanted.rooms_at ?: mine.observed_at))
-            val left = others.fold(wanted.rooms) { rooms, device -> rooms.keptBy(device, mine.id, since = roomsAt) }
+            if (!wanted.isPost()) return@mapNotNull wanted
+            if (wanted.key in deleted) return@mapNotNull null
+            val left = wanted.withoutWithdrawnRooms(others)
             when {
-                left == wanted.rooms -> wanted
-                left.isEmpty() -> null
-                else -> wanted.copy(rooms = left, refusals = wanted.refusals.filter { it.room in left })
+                left.isDoubtful(others) && conclude(wanted) -> null
+                left.rooms == wanted.rooms -> wanted
+                left.rooms.isEmpty() -> null
+                else -> left
             }
         },
     )
 }
 
-// Only a withdrawal takes a room off: a notify restamps just the rooms its device saw, so a missing copy says nothing.
-// A device that keeps the post in none of these rooms deleted it or moved it elsewhere.
-private fun List<ByteString>.keptBy(device: Map<ByteString, SectionContent>, post: String, since: Instant): List<ByteString> {
-    val newer = device.mapNotNull { (room, section) ->
-        section.elements.firstOrNull { it.id == post && it.stampedAfter(since) }?.let { room to it }
+internal fun Outbox.doubtful(others: List<Map<ByteString, SectionContent>>): Set<String> =
+    media.filter { it.isPost() && it.withoutWithdrawnRooms(others).isDoubtful(others) }.mapTo(mutableSetOf()) { it.key }
+
+private fun WantedMedia.withoutWithdrawnRooms(others: List<Map<ByteString, SectionContent>>): WantedMedia {
+    val withdrawn = others.flatMapTo(mutableSetOf()) { device -> newerCopies(device).filterValues { it.isWithdrawn() }.keys }
+    return copy(rooms = rooms - withdrawn, refusals = refusals.filter { it.room !in withdrawn })
+}
+
+private fun WantedMedia.isDoubtful(others: List<Map<ByteString, SectionContent>>): Boolean = rooms.isNotEmpty() && others.any { device ->
+    val newer = newerCopies(device)
+    newer.values.any { it.isWithdrawn() } && rooms.none { newer[it]?.isWithdrawn() == false }
+}
+
+private fun WantedMedia.newerCopies(device: Map<ByteString, SectionContent>): Map<ByteString, Element> {
+    val roomsAt = instantOf(checkNotNull(rooms_at ?: element?.observed_at))
+    return device.mapNotNull { (room, section) ->
+        section.elements.firstOrNull { it.id == key && it.stampedAfter(roomsAt) }?.let { room to it }
     }.toMap()
-    if (newer.values.none { it.isWithdrawn() }) return this
-    if (none { newer[it]?.isWithdrawn() == false }) return emptyList()
-    return filter { newer[it]?.isWithdrawn() != true }
 }
 
 private fun Element.stampedAfter(time: Instant): Boolean = observed_at?.let { instantOf(it) > time } ?: false
@@ -109,3 +135,26 @@ internal fun Outbox.roomsWithout(post: String, logged: Set<ByteString>): Set<Byt
     val refusing = media.firstOrNull { it.key == post }?.refusals.orEmpty().mapTo(mutableSetOf()) { it.room }
     return refusing - roomsHaving(post, logged)
 }
+
+// The posts of a planned section that change a copy some own device already wrote or queued.
+internal fun Outbox.changedPosts(planned: Map<RoomId, SectionContent>, logged: Map<RoomId, SectionContent>, inLogs: () -> Set<String>): Set<String> {
+    val changed = planned.flatMapTo(mutableSetOf()) { (room, section) -> (section.posts() - logged[room]?.elements.orEmpty().toSet()).map { it.id } }
+    if (changed.isEmpty()) return emptySet()
+    val queued = writes.flatMapTo(mutableSetOf()) { row -> Content.ADAPTER.decode(row.content).section?.postIds().orEmpty() }
+    val known = queued + inLogs()
+    return changed.filterTo(mutableSetOf()) { it in known }
+}
+
+internal fun Map<RoomId, SectionContent>.holdingBack(posts: Set<String>, logged: Map<RoomId, SectionContent>): Map<RoomId, SectionContent> {
+    if (posts.isEmpty()) return this
+    return mapNotNull { (room, section) ->
+        val before = logged[room]?.elements.orEmpty().associateBy { it.id }
+        val kept = section.elements.mapNotNull { if (it.id in posts && !it.isWithdrawn()) before[it.id] else it }
+        val same = kept == section.elements
+        if (!same && kept.toSet() == before.values.toSet()) null else room to section.copy(elements = kept)
+    }.toMap()
+}
+
+// Whoever reads a withdrawal then finds the copy that says where the post went.
+internal fun Map<RoomId, SectionContent>.withdrawalsLast(logged: Map<RoomId, SectionContent>): List<Pair<RoomId, SectionContent>> =
+    toList().sortedBy { (room, section) -> (section.elements - logged[room]?.elements.orEmpty().toSet()).any { it.isWithdrawn() } }

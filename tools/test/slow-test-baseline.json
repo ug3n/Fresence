@@ -233,6 +233,7 @@
   "core:OfflineIdentityScenarioTest": 9.9,
   "core:OfflineModelScenarioTest": 17.9,
   "core:OtherDeviceQueuedPostScenarioTest": 18.5,
+  "core:OtherDeviceUnreadRemovalScenarioTest": 11.1,
   "core:PairingPastTheClaimWindowScenarioTest": 49.5,
   "core:PendingCancelScenarioTest": 5.0,
   "core:PostArrivalsScenarioTest": 6.6,

@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.OwnPublicSources
 import app.fresence.client.delivery.Written
+import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.drawnKey
 import app.fresence.client.delivery.publish.LastBatteries
 import app.fresence.client.delivery.publish.PublishSignals
@@ -72,7 +73,7 @@ internal class PublishGraph(
     private val tileReads = MutableStateFlow<Set<String>>(emptySet())
 
     val publisher = Publisher(
-        env, base.contentStore, writer, group.catchUp, shown, rooms.state, stores, serverClock,
+        env, base.contentStore, writer, group.logs, shown, rooms.state, stores, serverClock,
         PublishSignals(rooms.loaded, rooms.synced, data.privacy, data.delivery.present, starterCard, ownCardBack, base.reconnect, tileReads),
         collector,
         data.pushed,
@@ -101,7 +102,7 @@ internal class PublishGraph(
         env, shown, stores.config.state, data.privacy, data.delivery.present, refreshView.state, serverClock, publisher, data.accountData, tileReads,
         platform.tileShell, BoundedText(base.publicHttp, platform.version, MAX_PRINTED_BYTES), editConfig,
         OwnTileRooms(
-            shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.catchUp,
+            shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
             { identity.crypto.cursor(it) }, data.cards::lastName,
         ),
         data.intake.state,

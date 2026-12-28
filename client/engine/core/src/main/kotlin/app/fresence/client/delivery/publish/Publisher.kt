@@ -12,16 +12,22 @@ import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.OwnLogs
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.Republish
-import app.fresence.client.delivery.SECTION_KEY
 import app.fresence.client.delivery.applyWithdrawals
+import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.hasPostNotRefused
+import app.fresence.client.delivery.holdingBack
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.roomsHaving
+import app.fresence.client.delivery.roomsOfPosts
 import app.fresence.client.delivery.sceneKey
+import app.fresence.client.delivery.sectionsOfDevice
 import app.fresence.client.delivery.tileStateKey
+import app.fresence.client.delivery.unreadPosts
 import app.fresence.client.delivery.withPostsRefused
+import app.fresence.client.delivery.withdrawalsLast
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.lists
 import app.fresence.client.pushed.PushedValues
@@ -81,6 +87,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -117,7 +124,7 @@ class Publisher internal constructor(
     private val env: CoreEnv,
     private val store: ContentStore,
     private val writer: ContentWriter,
-    private val catchUp: suspend (Collection<ByteString>) -> Unit,
+    private val logs: OwnLogs,
     private val shown: StateFlow<IdentityState>,
     private val rooms: StateFlow<RoomsState>,
     stores: Stores,
@@ -215,9 +222,12 @@ class Publisher internal constructor(
         launch { releaseHeldScenes() }
         launch { refused.wakeWhenDue(queue::wake) }
         launch {
-            store.changed.collect {
-                takeBackWithdrawn()
+            store.changed.conflate().collect {
+                val doubtful = takeBackWithdrawn()
                 if (scenes.value.isNotEmpty()) queue.wake()
+                if (doubtful.isNotEmpty()) {
+                    catchNonCancel({ e -> env.log.info("publish_doubtful_posts_unread", cause = e) }) { logs.read(emptyList(), doubtful) }
+                }
             }
         }
         if (collector != null) launch { collectLoop(collector) }
@@ -407,13 +417,7 @@ class Publisher internal constructor(
     // The sections of this device the log holds, per room: the record of what was published.
     internal fun ownSections(among: Set<RoomId> = rooms.value.rooms.keys): Map<RoomId, SectionContent> {
         val me = identity.value as? IdentityState.Ready ?: return emptyMap()
-        return among.mapNotNull { room ->
-            val held = store.all(room.bytes).firstOrNull {
-                it.key == SECTION_KEY && it.author == me.account && it.device == me.device &&
-                    it.content.tombstone == null
-            }
-            held?.content?.section?.let { room to it }
-        }.toMap()
+        return store.sectionsOfDevice(me.account, me.device, among)
     }
 
     // What this device's scene objects of a room hold, queued writes counted as written.
@@ -732,21 +736,23 @@ class Publisher internal constructor(
         (tooLarge.keys - leftOut.value).forEach { env.log.error("publish_section_too_large", "room_id" to it.bytes.hex()) }
         leftOut.value = tooLarge.keys
         if (tooLarge.isEmpty()) return
-        outbox.edit { box ->
-            tooLarge.entries.fold(box) { marked, (room, section) -> marked.withPostsRefused(room.bytes, section, logged[room], SECTION_TOO_LARGE) }
-        }
+        outbox.edit { it.withPostsRefused(tooLarge, logged, SECTION_TOO_LARGE) }
     }
 
     private suspend fun sendPass(pass: PlannedPass) {
+        val unread = logs.unreadPosts(outbox, pass.sections, ownSections()) { store.roomsOfPosts(pass.epoch.account.account, rooms.value.rooms.keys).keys }
+        if (epochOf(viewNow()) != pass.epoch) return queue.wake()
+        val logged = ownSections()
+        val sections = pass.sections.holdingBack(unread, logged).withdrawalsLast(logged)
         earliest = env.clock.now() + env.publishGap
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            var failure: Exception? = null
+            var failure: ClientError? = null
             // A wait may end while the pass is still sending, so the rooms refused in it are remembered here.
             val refusedNow = mutableSetOf<RoomId>()
             val dropped = mutableSetOf<RoomId>()
             try {
-                val writes = pass.sections.map { (room, content) -> SceneWrite(room, Content(section = content)) } + pass.scenes
+                val writes = sections.map { (room, content) -> SceneWrite(room, Content(section = content)) } + pass.scenes
                 for (write in writes) {
                     try {
                         if (!writer.writeOrThrow(write.room.bytes.toByteArray(), write.content)) {
@@ -765,9 +771,9 @@ class Publisher internal constructor(
                     }
                 }
             } finally {
-                catchUp(pass.sections.keys.map { it.bytes })
+                logs.catchUp(pass.sections.keys.map { it.bytes })
             }
-            failure?.let { throw it }
+            (failure ?: ClientError.NotSent.takeIf { unread.isNotEmpty() })?.let { throw it }
             settle(pass, refusedNow, dropped)
         }
         seams.reached(PublishSeam.Sent)
@@ -795,7 +801,7 @@ class Publisher internal constructor(
     }
 
     private fun otherFailure(e: ClientError): SendOutcome = when {
-        e is ClientError.Offline -> {
+        e is ClientError.Offline || e is ClientError.NotSent -> {
             env.log.info("publish_offline")
             SendOutcome.Retry()
         }
