@@ -28,6 +28,7 @@ import kotlin.time.Instant
 
 // at is the server time the delivery server stamped on the log entry: one value for every reader of the group.
 // holders is set by a commit that keeps this device in the group: the accounts that have a leaf after it.
+// leaves reads the group as this entry left it, so it answers only while LogSink.rows runs.
 class LogEvent(
     val seq: Long,
     val at: Instant,
@@ -36,6 +37,7 @@ class LogEvent(
     val kickedFrom: String? = null,
     val holders: Set<ByteString>? = null,
     val leafGone: Boolean = false,
+    val leaves: () -> List<Leaf> = { emptyList() },
 )
 
 sealed interface LogEnding {
@@ -230,7 +232,7 @@ class RoomLog(
                 val rows = { processed: Processed, leaves: () -> List<Leaf> ->
                     rowsOrNone({ rowsFailure = it }) {
                         val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
-                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone))
+                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone, leaves))
                     }
                 }
                 val processed = crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows)

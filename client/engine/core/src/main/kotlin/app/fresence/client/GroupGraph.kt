@@ -20,16 +20,13 @@ import app.fresence.client.identity.goneReason
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.ROOM_POLICY_KIND
 import app.fresence.client.rooms.Rooms
+import app.fresence.client.rooms.addedBy
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import fresence.content.v1.Card
-import fresence.local.v1.GroupRow
 import fresence.rooms.v1.DeviceRef
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-
-// The same row kind as GROUP in Rooms.kt.
-private const val GROUP_ROW = "group"
 
 internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String, roomCard: (RoomId) -> Card?) {
     private val env = base.env
@@ -62,8 +59,8 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
         { group -> writerRef.value.unaddress(group) },
         ForwardFacts(
             own = { (identity.state.value as? IdentityState.Ready)?.account },
-            addedBy = ::addedBy,
-            leaves = { emptyList() },
+            addedBy = { group -> stores.mls.addedBy(group.toByteString()) },
+            leaves = { event -> event.leaves() },
         ),
     )
 
@@ -83,10 +80,6 @@ internal class GroupGraph(private val base: BaseGraph, inviterName: () -> String
     )
 
     fun isAccountGroup(group: ByteArray): Boolean = accountGroup()?.toByteArray().contentEquals(group)
-
-    // Read from the row: the published rooms miss a room until its log was read once.
-    private fun addedBy(group: ByteArray): AccountId? = stores.mls.row(GROUP_ROW, group.toByteString())
-        ?.let { GroupRow.ADAPTER.decode(it).inviter_account }?.takeIf { it.size > 0 }?.let(::AccountId)
 
     private fun accountGroup(): ByteString? = (identity.state.value as? IdentityState.Ready)?.let { accountGroupId(it.account).toByteString() }
 

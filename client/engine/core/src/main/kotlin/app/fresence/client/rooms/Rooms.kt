@@ -286,6 +286,9 @@ private fun keepAsk(store: MlsStore, asked: AskedInviters, open: OpenJoin, repla
 
 private fun rowOf(group: ByteString, row: GroupRow) = RowWrite(GROUP, group, GroupRow.ADAPTER.encodeByteString(row))
 
+internal fun MlsStore.addedBy(group: ByteString): AccountId? =
+    row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it).inviter_account }?.takeIf { it.size > 0 }?.let(::AccountId)
+
 // An ended ask's Welcome is taken only to leave, so it does not answer a newer ask still open.
 private fun joinedRows(group: ByteString, row: GroupRow, open: OpenJoin?): List<RowWrite> {
     val stillOpen = row.withdrawn && open?.withdrawn == false
