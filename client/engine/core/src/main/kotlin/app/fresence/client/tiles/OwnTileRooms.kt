@@ -92,7 +92,7 @@ internal class OwnTileRooms(
 
     override suspend fun head(room: RoomId): LogHead? {
         catchUp(listOf(room.bytes))
-        val at = store.all(room.bytes).maxOfOrNull { it.receivedAt }
+        val at = store.newestTime(room.bytes)
         return cursor(room.bytes.toByteArray())?.let { seq -> at?.let { LogHead(seq, it) } }
     }
 

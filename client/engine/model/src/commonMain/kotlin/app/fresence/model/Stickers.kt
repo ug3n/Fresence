@@ -87,7 +87,7 @@ data class StuckSticker(val sticker: Sticker, val author: AccountId, val at: Ins
 
 data class StickerStack(val shown: List<StuckSticker> = emptyList(), val waiting: List<StuckSticker> = emptyList())
 
-private class Counted(val stuck: StuckSticker, val target: AccountId, val first: Long, val position: Int)
+private class Counted(val stuck: StuckSticker, val target: AccountId, val first: Long, val position: Int, val forwarded: Boolean)
 
 fun hiddenIds(entries: List<FeedEntry>, owner: AccountId): Map<AccountId, Set<ByteString>> = entries.filter { it.author == owner }
     .flatMap { it.content.hidden?.authors.orEmpty() }
@@ -130,11 +130,11 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
             sticker.id == entry.slot && sticker.isValid()
         if (!valid) return@mapIndexedNotNull null
         val first = if (entry.pending) Long.MAX_VALUE else entry.firstSeq
-        Counted(StuckSticker(sticker, entry.author, stuckAt(entry, sticker), entry.pending), target, first, position)
+        Counted(StuckSticker(sticker, entry.author, stuckAt(entry, sticker), entry.pending), target, first, position, entry.forwarded)
     }.sortedWith(compareBy({ it.first }, { it.position }))
     return counted.groupBy { it.target }.mapValues { (target, notes) ->
         val hidden = hiddenIds(entries, target)
-        val live = notes.groupBy { it.stuck.author }.values.flatMap { it.take(STICKERS_PER_AUTHOR) }
+        val live = notes.groupBy { it.stuck.author }.values.flatMap { own -> own.sortedBy { it.forwarded }.take(STICKERS_PER_AUTHOR) }
             .sortedWith(compareBy({ it.first }, { it.position }))
             .map { it.stuck }
             .filter { hidden[it.author]?.contains(it.sticker.id) != true }

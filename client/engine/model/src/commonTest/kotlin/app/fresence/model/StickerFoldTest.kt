@@ -112,6 +112,15 @@ class StickerFoldTest {
     }
 
     @Test
+    fun `forwarded notes with low places do not push out what their author wrote`() {
+        val forwarded = (1..10).map { note(anna, it).copy(forwarded = true) }
+        val written = (11..18).map { note(anna, it) }
+
+        assertEquals(listOf(1, 2) + (11..18), shown(forwarded + written))
+        assertEquals(emptyList(), waiting(forwarded + written))
+    }
+
+    @Test
     fun `the owner's hidden ids leave the stack and only the owner's count`() {
         val entries = listOf(note(anna, 1), note(boris, 2), hidden(anna, boris, 2))
 

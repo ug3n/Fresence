@@ -11,6 +11,8 @@ import app.fresence.client.identity.newestByKey
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rooms.LogSink
+import app.fresence.client.rooms.MAX_ACCOUNTS
+import app.fresence.client.rooms.MAX_LEAVES
 import app.fresence.client.rooms.RoomPolicy
 import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rpc.IN_DOUBT_REASONS
@@ -41,6 +43,7 @@ import app.fresence.mls.Processed
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
+import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.accountKey
 import app.fresence.model.tiles.compareRank
 import app.fresence.model.tiles.tileBodyFits
@@ -226,17 +229,16 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         return RowWrite(OBJECT, id, row.encodeByteString())
     }
 
-    // seq and receivedAt are those of the author's write, as the forwarding member names them.
-    fun stageForwarded(group: ByteString, author: AccountId, device: DeviceId, key: String, seq: Long, receivedAt: Instant, content: Content): RowWrite? {
-        val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
-        val held = store.row(OBJECT, id)?.let { read(group, id, it) }
-        if (held != null && (!held.forwarded || held.seq >= seq)) return null
+    fun stageForwarded(next: Written): RowWrite? {
+        val id = rowId(next.group, next.author, next.device.takeIf { perDevice(next.key) }, next.key)
+        val held = store.row(OBJECT, id)?.let { read(next.group, id, it) }
+        if (held != null && (!held.forwarded || held.seq >= next.seq)) return null
         val row = StoredObject(
-            seq = seq,
-            received_at = receivedAt.toJavaInstant(),
-            first_seq = held?.firstSeq ?: seq,
-            first_received_at = (held?.firstReceivedAt ?: receivedAt).toJavaInstant(),
-            content = content.copy(repeats_seq = 0),
+            seq = next.seq,
+            received_at = next.receivedAt.toJavaInstant(),
+            first_seq = next.firstSeq,
+            first_received_at = next.firstReceivedAt.toJavaInstant(),
+            content = next.content.copy(repeats_seq = 0),
             forwarded = true,
         )
         return RowWrite(OBJECT, id, row.encodeByteString())
@@ -273,6 +275,8 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     fun loggedSeq(group: ByteString, author: ByteString, key: String, device: ByteString = ByteString.EMPTY): Long =
         all(group).filter { it.author.bytes == author && it.key == key && (device.size == 0 || it.device.bytes == device) }
             .maxOfOrNull { it.seq } ?: 0L
+
+    fun newestTime(group: ByteString): Instant? = all(group).filterNot { it.forwarded }.maxOfOrNull { it.receivedAt }
 
     fun all(group: ByteString): List<Written> = held(group) { true }.all
 
@@ -367,15 +371,18 @@ private fun completeObject(row: ByteString): StoredObject {
     return stored
 }
 
-// What a forward is checked against: this account, the account that added this device to the group, and the leaves of the
-// group at the log entry that carries the forward.
+// What a forward is checked against: this account, whose other devices may forward too, the account that signed the Welcome
+// of this device, null when not known, and the leaves of the group at the log entry that carries the forward.
 class ForwardFacts(val own: () -> AccountId?, val addedBy: (ByteArray) -> AccountId?, val leaves: (LogEvent) -> List<Leaf>) {
     companion object {
         val None = ForwardFacts({ null }, { null }, { emptyList() })
     }
 }
 
-private class ForwardedWrite(val author: AccountId, val device: DeviceId, val key: String, val seq: Long, val at: Instant, val content: Content)
+private const val ACCOUNT_OBJECTS = 3 // a card, an avatar and a hide list
+
+// A full room: the account objects of every member, a section of every device and a full sticker stack on every card.
+internal const val MAX_FORWARDS = MAX_ACCOUNTS * ACCOUNT_OBJECTS + MAX_LEAVES + MAX_ACCOUNTS * STICKERS_PER_ROOM
 
 private fun forwardedKey(content: Content): String? = when {
     content.card != null || content.section != null || content.avatar != null || content.note != null || content.hidden != null -> objectKey(content)
@@ -449,31 +456,55 @@ class ContentIntake(
         if (own == null || (from != own && from != forwardFacts.addedBy(group))) {
             return log.warn("content_forward_sender", "seq" to event.seq).let { emptyList() }
         }
-        val leaves = forwardFacts.leaves(event)
-        return items.mapNotNull { checked(it, event, own, leaves) }
-            .groupBy { Triple(it.author, it.key, it.device.takeIf { _ -> perDevice(it.key) }) }
-            .mapNotNull { (_, writes) ->
-                val newest = writes.maxBy { it.seq }
-                store.stageForwarded(group.toByteString(), newest.author, newest.device, newest.key, newest.seq, newest.at, newest.content)
-            }
+        if (items.size > MAX_FORWARDS) {
+            return log.warn("content_forward_over_cap", "seq" to event.seq, "count" to items.size).let { emptyList() }
+        }
+        val devices = forwardFacts.leaves(event).groupBy({ it.account.toByteString() }, { it.key.toByteString() })
+        val refused = mutableMapOf<String, Int>()
+        val taken = items.mapNotNull { item ->
+            val reason = whyDropped(item, event, own, devices)
+            if (reason != null) refused.merge(reason, 1, Int::plus)
+            if (reason == null) writtenOf(group.toByteString(), item) else null
+        }
+        if (refused.isNotEmpty()) log.warn("content_forward_dropped", "seq" to event.seq, "dropped" to refused)
+        return taken.groupBy { Triple(it.author, it.key, it.device.takeIf { _ -> perDevice(it.key) }) }
+            .mapNotNull { (_, writes) -> store.stageForwarded(writes.maxBy { it.seq }) }
     }
 
-    private fun checked(item: Forwarded, event: LogEvent, own: AccountId, leaves: List<Leaf>): ForwardedWrite? {
-        val devices = leaves.filter { it.account.toByteString() == item.author }.map { it.key.toByteString() }
-        val content = item.content
-        val key = content?.let(::forwardedKey)
-        val at = item.received_at?.toKotlinInstant()
-        val refusal = when {
+    private fun whyDropped(item: Forwarded, event: LogEvent, own: AccountId, devices: Map<ByteString, List<ByteString>>): String? {
+        val key = item.content?.let(::forwardedKey)
+        val of = devices[item.author]
+        return when {
             item.author == own.bytes -> "own"
-            devices.isEmpty() -> "not_member"
+            of == null -> "not_member"
             key == null -> "kind"
-            !tileBodyFits(content) -> "over_bound"
-            perDevice(key) && item.device !in devices -> "device"
-            at == null || at > event.at || item.seq !in 1..<event.seq -> "time"
-            else -> return ForwardedWrite(AccountId(item.author), DeviceId(item.device), key, item.seq, at, content)
+            perDevice(key) && item.device !in of -> "device"
+            item.seq >= event.seq || item.first_seq !in 1..item.seq -> "seq"
+            !timesFit(item, event.at) -> "time"
+            else -> null
         }
-        log.warn("content_forward_dropped", "seq" to event.seq, "reason" to refusal)
-        return null
+    }
+
+    private fun timesFit(item: Forwarded, sentAt: Instant): Boolean {
+        val at = item.received_at?.toKotlinInstant() ?: return false
+        val first = item.first_received_at?.toKotlinInstant() ?: return false
+        return first <= at && at <= sentAt
+    }
+
+    private fun writtenOf(group: ByteString, item: Forwarded): Written {
+        val content = checkNotNull(item.content)
+        return Written(
+            group = group,
+            author = AccountId(item.author),
+            device = DeviceId(item.device),
+            key = checkNotNull(forwardedKey(content)),
+            seq = item.seq,
+            receivedAt = checkNotNull(item.received_at).toKotlinInstant(),
+            content = content,
+            firstSeq = item.first_seq,
+            firstReceivedAt = checkNotNull(item.first_received_at).toKotlinInstant(),
+            forwarded = true,
+        )
     }
 
     private fun direct(group: ByteArray, event: LogEvent, sender: Leaf, content: Content): RowWrite? {

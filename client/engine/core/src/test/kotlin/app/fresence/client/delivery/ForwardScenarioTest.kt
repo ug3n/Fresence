@@ -6,21 +6,32 @@ import app.fresence.client.TestDevice
 import app.fresence.client.awaitModel
 import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
+import app.fresence.client.showDeviceCode
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
+import com.squareup.wire.GrpcCall
 import com.squareup.wire.Instant
 import fresence.content.v1.Avatar
+import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Forwarded
 import fresence.content.v1.Forwards
+import fresence.local.v1.GroupRow
+import fresence.rooms.v1.GetWelcomesRequest
+import fresence.rooms.v1.GetWelcomesResponse
+import fresence.rooms.v1.RequestJoinRequest
+import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
+import kotlinx.coroutines.CompletableDeferred
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.toJavaInstant
 
@@ -46,10 +57,47 @@ private fun TestDevice.cardOf(room: RoomId, author: AccountId): Item {
 
 private suspend fun TestDevice.forward(room: RoomId, item: Item) {
     core.rooms.refresh()
-    val forwarded = Forwarded(item.author.bytes, ByteString.EMPTY, item.seq, item.at, item.content)
+    val forwarded = Forwarded(
+        author = item.author.bytes,
+        seq = item.seq,
+        received_at = item.at,
+        first_seq = item.seq,
+        first_received_at = item.at,
+        content = item.content,
+    )
     val out = identity.crypto.send(room.bytes.toByteArray(), Content(forwards = Forwards(listOf(forwarded))).encode())
     val request = SendMessageRequest(group_id = room.bytes, epoch = out.epoch, message = out.wire.toByteString())
     core.session.call { core.grpc.create(RoomServiceClient::class).SendMessage().execute(request) }
+}
+
+private fun TestDevice.groupRow(room: RoomId): GroupRow = GroupRow.ADAPTER.decode(checkNotNull(core.stores.mls.row("group", room.bytes)))
+
+private class HeldWelcomes(private val room: RoomId) {
+    val seen = CompletableDeferred<Unit>()
+    val asked = CompletableDeferred<Unit>()
+    val open = AtomicBoolean()
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by client {
+        override fun RequestJoin(): GrpcCall<RequestJoinRequest, RequestJoinResponse> {
+            val call = client.RequestJoin()
+            return object : GrpcCall<RequestJoinRequest, RequestJoinResponse> by call {
+                override suspend fun execute(request: RequestJoinRequest): RequestJoinResponse = call.execute(request).also { asked.complete(Unit) }
+            }
+        }
+
+        override fun GetWelcomes(): GrpcCall<GetWelcomesRequest, GetWelcomesResponse> {
+            val call = client.GetWelcomes()
+            return object : GrpcCall<GetWelcomesRequest, GetWelcomesResponse> by call {
+                override suspend fun execute(request: GetWelcomesRequest): GetWelcomesResponse {
+                    val answer = call.execute(request)
+                    if (open.get()) return answer
+                    val (held, passed) = answer.welcomes.partition { it.group_id == room.bytes }
+                    if (held.isNotEmpty()) seen.complete(Unit)
+                    return answer.copy(welcomes = passed)
+                }
+            }
+        }
+    }
 }
 
 class ForwardScenarioTest {
@@ -119,8 +167,48 @@ class ForwardScenarioTest {
         val back = harness.device("Cleo", home = cleo.home)
         back.log.awaitCount(1, DROPPED)
 
-        assertEquals(listOf<Any?>("not_member"), back.log.fields(DROPPED).map { it["reason"] })
+        assertEquals(listOf<Any?>(mapOf("not_member" to 1)), back.log.fields(DROPPED).map { it["dropped"] })
         assertEquals(listOf("card"), back.held(room).filter { it.author == bobId }.map { it.key })
+    }
+
+    @Test
+    fun theAuthorOfALinkDoesNotForwardToADeviceThatItsOwnAccountAdded() = scenario {
+        val ann = harness.person("Ann")
+        val phone = harness.person("Bob")
+        val dan = harness.person("Dan")
+        val room = ann.createRoom("Home")
+        phone.joinAndWait(ann.invite(room, 1, TTL))
+        dan.joinAndWait(ann.invite(room, 1, TTL))
+        val annId = ann.account()
+        val danId = dan.account()
+        ann.awaitCard(room, danId, "Dan")
+        phone.awaitCard(room, danId, "Dan")
+        dan.stop()
+        val link = ann.invite(room, 1, TTL)
+        ann.stop()
+        val held = HeldWelcomes(room)
+        val laptop = harness.device("Bob laptop", wrapRoomService = held::wrap, joinAnswerWait = Duration.ZERO)
+        phone.addDevice(laptop.showDeviceCode())
+        laptop.account()
+        held.seen.await()
+        laptop.join(link)
+        held.asked.await()
+        held.open.set(true)
+        laptop.core.rooms.refresh()
+        laptop.awaitModel("the laptop is in the room") { m -> m.rooms.any { it.id == room && !it.joining } }
+        assertEquals(annId.bytes, laptop.groupRow(room).inviter_account)
+        laptop.stop()
+
+        val host = harness.device("Ann", home = ann.home)
+        val real = phone.cardOf(room, danId)
+        host.account()
+        host.forward(room, Item(danId, real.seq, real.at, Content(card = Card(name = "Forged"))))
+        phone.forward(room, real)
+        val back = harness.device("Bob laptop", home = laptop.home)
+        back.awaitModel("a card of Dan") { it.cards[room]?.get(danId)?.card != null }
+
+        assertEquals("Dan", back.held(room).single { it.author == danId && it.key == "card" }.content.card?.name)
+        assertEquals(1, back.log.fields(WRONG_SENDER).size)
     }
 
     companion object {

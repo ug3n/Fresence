@@ -85,7 +85,7 @@ data class ServerNoticeView(val id: NoticeId, val text: String, val sentAt: Inst
 // One live op of a room's feed, ordered by seq with the account's own queued ops last. seq and receivedAt are the
 // server's for the change that last replaced the slot; firstSeq and firstReceivedAt are those of the op that
 // created it. A pending entry is an own op the server has not delivered back yet: its numbers are zero and its
-// times are the moment it was made.
+// times are the moment it was made. A forwarded entry came from another member and not from its author.
 data class FeedEntry(
     val author: AccountId,
     val slot: ByteString,
@@ -95,6 +95,7 @@ data class FeedEntry(
     val firstReceivedAt: Instant,
     val content: Content,
     val pending: Boolean,
+    val forwarded: Boolean = false,
 )
 
 sealed interface SessionState {

@@ -287,7 +287,7 @@ private fun keepAsk(store: MlsStore, asked: AskedInviters, open: OpenJoin, repla
 private fun rowOf(group: ByteString, row: GroupRow) = RowWrite(GROUP, group, GroupRow.ADAPTER.encodeByteString(row))
 
 internal fun MlsStore.addedBy(group: ByteString): AccountId? =
-    row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it).inviter_account }?.takeIf { it.size > 0 }?.let(::AccountId)
+    row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it).adder_account }?.takeIf { it.size > 0 }?.let(::AccountId)
 
 // An ended ask's Welcome is taken only to leave, so it does not answer a newer ask still open.
 private fun joinedRows(group: ByteString, row: GroupRow, open: OpenJoin?): List<RowWrite> {
@@ -941,7 +941,8 @@ class Rooms(
             )
             try {
                 crypto.join(welcome.welcome.toByteArray(), 0L, rules) {
-                    val row = joinedRow(open, counted, signerOf(seen), me.account.bytes)
+                    val signer = signerOf(seen)
+                    val row = joinedRow(open, counted, signer, me.account.bytes).copy(adder_account = signer ?: ByteString.EMPTY)
                     joinedRows(welcome.group_id, row, open) + asked.joined(welcome.group_id, asks, wanted = !row.withdrawn) +
                         rooms.joins.joined(welcome.group_id, welcome.id) +
                         listOfNotNull(removals.cleared(welcome.group_id).takeUnless { row.withdrawn })

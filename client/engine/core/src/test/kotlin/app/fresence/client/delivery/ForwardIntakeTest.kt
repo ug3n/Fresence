@@ -30,6 +30,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -54,8 +55,23 @@ private val MEMBERS = listOf(leaf(ME, id(12)), leaf(HOST, id(13)), leaf(FRIEND, 
 
 private fun card(name: String) = Content(card = Card(name = name))
 
-private fun friends(content: Content?, seq: Long = 10, author: ByteString = FRIEND, device: ByteString = FRIEND_PHONE, at: Instant? = NOW - 1.hours) =
-    Forwarded(author, device, seq, at?.toJavaInstant(), content)
+private fun friends(
+    content: Content?,
+    seq: Long = 10,
+    author: ByteString = FRIEND,
+    device: ByteString = FRIEND_PHONE,
+    at: Instant? = NOW - 1.hours,
+    firstSeq: Long = seq,
+    firstAt: Instant? = at,
+) = Forwarded(
+    author = author,
+    device = device,
+    seq = seq,
+    received_at = at?.toJavaInstant(),
+    first_seq = firstSeq,
+    first_received_at = firstAt?.toJavaInstant(),
+    content = content,
+)
 
 class ForwardIntakeTest {
     private val log = RecordingLogger()
@@ -93,7 +109,74 @@ class ForwardIntakeTest {
 
     private fun assertDropped(reason: String, times: Int = 1) {
         assertEquals(emptyList(), held().map { it.key })
-        assertEquals(List(times) { reason }, log.fields("warn:content_forward_dropped").map { it["reason"] })
+        assertEquals(listOf<Any?>(mapOf(reason to times)), log.fields("warn:content_forward_dropped").map { it["dropped"] })
+    }
+
+    @Test
+    fun `a message over the cap is refused before any of its items`() {
+        forward(*Array(MAX_FORWARDS + 1) { friends(card("Nora"), seq = 10) })
+        assertRefused("content_forward_over_cap")
+    }
+
+    @Test
+    fun `a message at the cap is taken`() {
+        forward(*Array(MAX_FORWARDS) { friends(card("Nora"), seq = 10) })
+        assertEquals("Nora", heldCard())
+    }
+
+    @Test
+    fun `a message is logged once with a count of each reason`() {
+        forward(friends(null), friends(null), friends(card("gone"), author = id(40)), friends(card("Nora")))
+
+        assertEquals("Nora", heldCard())
+        val reasons = log.fields("warn:content_forward_dropped").map { it["dropped"] }
+        assertEquals(listOf<Any?>(mapOf("kind" to 2, "not_member" to 1)), reasons)
+    }
+
+    @Test
+    fun `the first place and time of an object are the forwarded ones`() {
+        forward(friends(card("Nora"), seq = 50, at = NOW - 1.hours, firstSeq = 7, firstAt = NOW - 9.hours))
+
+        val written = held().single()
+        assertEquals(listOf(50L, 7L, 50L), listOf(written.seq, written.firstSeq, written.valueSeq))
+        assertEquals(listOf(NOW - 1.hours, NOW - 9.hours), listOf(written.receivedAt, written.firstReceivedAt))
+    }
+
+    @Test
+    fun `a first seq outside the bounds is dropped`() {
+        forward(friends(card("a"), seq = 10, firstSeq = 11), friends(card("b"), seq = 10, firstSeq = 0))
+        assertDropped("seq", times = 2)
+    }
+
+    @Test
+    fun `a first time absent or later than the write is dropped`() {
+        forward(friends(card("a"), firstAt = NOW), friends(card("b"), firstAt = null))
+        assertDropped("time", times = 2)
+    }
+
+    @Test
+    fun `an original time far in the past is stored and read`() {
+        val longAgo = NOW - 3650.days
+        forward(friends(card("Nora"), at = longAgo))
+
+        val written = ContentStore(mls, log).all(GROUP).single()
+        assertEquals(listOf(longAgo, longAgo), listOf(written.receivedAt, written.firstReceivedAt))
+    }
+
+    @Test
+    fun `an equal seq keeps the held forward`() {
+        forward(friends(card("held"), seq = 50))
+        forward(friends(card("again"), seq = 50), seq = 101)
+        assertEquals("held", heldCard())
+    }
+
+    @Test
+    fun `forwarded objects do not move the newest time of the room`() {
+        forward(friends(card("Nora")))
+        assertEquals(null, store.newestTime(GROUP))
+
+        receive(card("Host"), HOST, id(13), seq = 101)
+        assertEquals(NOW, store.newestTime(GROUP))
     }
 
     @Test
@@ -211,7 +294,7 @@ class ForwardIntakeTest {
     fun `an original seq that is not before the message is dropped`() {
         forward(friends(card("a"), seq = FORWARD_SEQ), friends(card("b"), seq = Long.MAX_VALUE), friends(card("c"), seq = 0))
         assertEquals(emptyList(), held().map { it.key })
-        assertDropped("time", times = 3)
+        assertDropped("seq", times = 3)
     }
 
     @Test

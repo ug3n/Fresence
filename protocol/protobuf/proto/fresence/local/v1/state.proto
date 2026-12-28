@@ -78,7 +78,7 @@ message StoredObject {
   google.protobuf.Timestamp first_received_at = 4;
   fresence.content.v1.Content content = 5; // without repeats_seq
   int64 repeats_seq = 6; // of the content as it was sent
-  bool forwarded = 7; // came from the member who added this device; any write of the author replaces it
+  bool forwarded = 7; // came from the account that added this device or from another own device; any write of the author replaces it
 }
 
 // One write of a content object into a group: the Content plaintext, on disk before it is sent and until the log shows it.
@@ -232,6 +232,7 @@ message GroupRow {
   string inviter_name = 8; // the name in that invite, shown until the card of the inviter opens
   bool withdrawn = 9; // joined after the person had left the wait: leaving from the first epoch and never shown
   int64 leave_sent = 10; // epoch of the newest own leave proposal the server answered, plus 1; 0 when none
+  bytes adder_account = 11; // who signed the Welcome this device joined by, the own account included; empty when not known
 }
 
 // Kept from the Welcome until the server has the ack of it: a write of this device to the group is refused before that.

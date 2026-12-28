@@ -35,17 +35,22 @@ message Content {
 }
 
 // What the member who added a device holds of the other members. It carries no signature of an author: the added device
-// believes the member who added it, and a write of the author itself replaces a forwarded object.
+// believes the member who added it, and a write of the author itself replaces a forwarded object. Another device of the
+// same account may forward too. A message of more than 1150 items is refused whole.
 message Forwards {
   repeated Forwarded items = 1;
 }
 
+// 1 <= first_seq <= seq < the seq of the message that carries it, and first_received_at <= received_at <= the time of that
+// message; an item outside these bounds is dropped.
 message Forwarded {
   bytes author = 1; // account id
   bytes device = 2; // the author's device that wrote it
-  int64 seq = 3; // the log seq of the author's write
+  int64 seq = 3; // the log seq of the write that first carried this value: a repeat of the value does not move it
   google.protobuf.Timestamp received_at = 4; // the server time of the author's write
-  Content content = 5; // a card, a section, an avatar, a note or a hide list
+  int64 first_seq = 5; // the log seq of the write that made the object
+  google.protobuf.Timestamp first_received_at = 6; // the server time of the write that made the object
+  Content content = 7; // a card, a section, an avatar, a note or a hide list
 }
 
 // The view half of a tile that friends act on, a room object of the tile's owner, tile-program/<tile>.

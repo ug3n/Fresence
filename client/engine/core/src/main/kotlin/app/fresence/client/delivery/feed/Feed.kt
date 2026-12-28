@@ -259,5 +259,6 @@ internal class RoomFeed(
         firstReceivedAt = w.firstReceivedAt,
         content = w.content,
         pending = false,
+        forwarded = w.forwarded,
     )
 }
