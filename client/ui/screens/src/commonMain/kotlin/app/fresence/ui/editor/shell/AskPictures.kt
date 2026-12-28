@@ -17,13 +17,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,13 +76,7 @@ private fun folded(count: Int) = if (count > 1) PictureSize + FanSpread else But
 
 /** The button that adds a picture to a request; with pictures a fan of them that hover or focus spreads into a row. */
 @Composable
-internal fun AskPictures(
-    pictures: List<RequestPicture>,
-    onAdd: () -> Unit,
-    onRemove: (RequestPicture) -> Unit,
-    onFocus: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun AskPictures(pictures: List<RequestPicture>, onAdd: () -> Unit, onRemove: (RequestPicture) -> Unit, modifier: Modifier = Modifier) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
@@ -95,13 +87,8 @@ internal fun AskPictures(
     val span = { lerp(folded(count), if (count == 0) ButtonBox else row, spread) }
     val crosses = remember { List(REQUEST_PICTURES_MAX) { FocusRequester() } }
     val addFocus = remember { FocusRequester() }
-    val focusGone by rememberUpdatedState(onFocus)
-    DisposableEffect(Unit) { onDispose { focusGone(false) } }
     Box(
-        modifier.sized({ span() + EndInset + CrossOut }, TopInset + PictureSize + CrossOut).hoverable(hover).onFocusChanged {
-            focused = it.hasFocus
-            onFocus(it.hasFocus)
-        },
+        modifier.sized({ span() + EndInset + CrossOut }, TopInset + PictureSize + CrossOut).hoverable(hover).onFocusChanged { focused = it.hasFocus },
     ) {
         if (count > 0) SpreadBacking(span) { spread }
         if (!full) {

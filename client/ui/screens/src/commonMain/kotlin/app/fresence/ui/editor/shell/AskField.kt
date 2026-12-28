@@ -139,14 +139,13 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
     val request = middle.atWork
     var focused by remember { mutableStateOf(false) }
-    var picturesFocused by remember { mutableStateOf(false) }
     val pictured = state.pictures(ask.card).isNotEmpty()
-    val written = request == null && (focused || picturesFocused || choosing.on || pictured || state.draft(ask.card).isNotEmpty())
+    val written = request == null && (focused || choosing.on || pictured || state.draft(ask.card).isNotEmpty())
     TellComplaint(state)
     val open by animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FieldFoot).testTag(ASK_FIELD_TAG),
+        modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FieldFoot).testTag(ASK_FIELD_TAG).onFocusChanged { focused = it.hasFocus },
         Alignment.BottomCenter,
     ) {
         KeyedContent(
@@ -162,7 +161,7 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
             if (asked != null) {
                 AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth())
             } else {
-                AskWrite(ask, work, AskWriting(middle, drawers, choosing, { open }, { focused = it }) { picturesFocused = it })
+                AskWrite(ask, work, AskWriting(middle, drawers, choosing) { open })
             }
         }
     }
@@ -200,14 +199,7 @@ private class TypedText(text: String) {
     private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 }
 
-private class AskWriting(
-    val middle: AskMiddle,
-    val drawers: Drawers,
-    val choosing: AskChoosing,
-    val open: () -> Float,
-    val onFocus: (Boolean) -> Unit,
-    val onPicturesFocus: (Boolean) -> Unit,
-)
+private class AskWriting(val middle: AskMiddle, val drawers: Drawers, val choosing: AskChoosing, val open: () -> Float)
 
 @Composable
 private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
@@ -225,7 +217,6 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val near = open.coerceIn(0f, 1f)
     val pictures = state.pictures(ask.card)
     val textEnd = if (state.takesPictures) askPicturesRoom(pictures.size) else 22.dp
-    DisposableEffect(Unit) { onDispose { writing.onFocus(false) } }
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val typed = remember { TypedText(text) }
@@ -247,15 +238,13 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
                     if (it.text != text) state.type(ask.card, it.text)
                 },
                 send,
-                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field).onFocusChanged { writing.onFocus(it.isFocused) }
+                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field)
                     .pastesPictures(state, ask.card, picker),
             )
         }
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
-        if (show > 0f &&
-            state.takesPictures
-        ) {
-            AskReferences(ask, work, writing.onPicturesFocus, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
+        if (show > 0f && state.takesPictures) {
+            AskReferences(ask, work, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
         }
         if (show > 0f && drawers.starter() != null) {
             AskChip(
@@ -265,7 +254,10 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
                 Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 66.dp, bottom = 10.dp).graphicsLayer { alpha = show },
             )
         }
-        AskMenu(choosing.on, drawers, width, state.agents::pick) { choosing.on = false }
+        AskMenu(choosing.on, drawers, width, state.agents::pick) {
+            choosing.on = false
+            field.requestFocus()
+        }
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
         AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
     }
@@ -290,11 +282,11 @@ private val KeyEvent.asksToPaste
     get() = type == KeyEventType.KeyDown && key == Key.V && (isCtrlPressed || isMetaPressed) && !isAltPressed
 
 @Composable
-private fun AskReferences(ask: EditorAsk, work: EditorWork, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier) {
     val state = ask.state
     val picker = work.env.platform.mediaPicker
     val add: () -> Unit = { picker?.let { state.choosePicture(ask.card, it) } }
-    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, onFocus, modifier)
+    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, modifier)
 }
 
 @Composable

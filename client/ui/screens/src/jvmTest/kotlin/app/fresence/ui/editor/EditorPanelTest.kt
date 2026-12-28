@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -36,6 +38,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -67,6 +70,7 @@ import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
+import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
@@ -110,6 +114,7 @@ private const val SHARE_LINK = "https://photos.app.goo.gl/UbRo2PEzKSsNgxVw5"
 private const val SHARED_PICTURE = "https://lh3.googleusercontent.com/pw/AP1Gcz=w1080"
 
 private const val SETTLE_MS = 2_000L
+private const val HELD_MS = 600L
 private const val MADE = "made"
 private const val MADE_NOTE = "Made by the agent"
 
@@ -514,6 +519,44 @@ class EditorPanelTest : MainClockTest() {
             waitForIdle()
 
             assertEquals(picker.claims, picker.releases)
+        }
+    }
+
+    @Test
+    fun aButtonHeldDownInTheAskFieldDoesNotCloseTheField() {
+        withAskField { _, _, field ->
+            val plate = onNodeWithTag(ASK_FIELD_TAG)
+            val chip = onNode(isSelectable() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
+            val open = plate.fetchSemanticsNode().boundsInRoot
+            fun hold(what: String, button: SemanticsNodeInteraction) {
+                button.performMouseInput {
+                    moveTo(center)
+                    press()
+                }
+                mainClock.advanceTimeBy(HELD_MS)
+                assertEquals(open, plate.fetchSemanticsNode().boundsInRoot, "the field while $what is held")
+                chip.assertExists()
+            }
+
+            for (name in listOf("Send", "Photo for the style")) {
+                field.performClick()
+                hold(name, onNode(hasContentDescription(name, substring = true) and hasClickAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))))
+                onRoot().performMouseInput {
+                    moveTo(Offset.Zero)
+                    release()
+                }
+            }
+            field.performClick()
+            hold("the chip", chip)
+            chip.performMouseInput { release() }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNodeWithTag(ASK_MENU_TAG).assertExists()
+
+            chip.performMouseInput { click() }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNodeWithTag(ASK_MENU_TAG).assertDoesNotExist()
+            assertEquals(open, plate.fetchSemanticsNode().boundsInRoot, "the field after its menu")
+            field.assertIsFocused()
         }
     }
 
