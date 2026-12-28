@@ -47,6 +47,7 @@ import app.fresence.model.tiles.tileBodyFits
 import app.fresence.protocol.decodeUntrusted
 import fresence.content.v1.Card
 import fresence.content.v1.Content
+import fresence.content.v1.Forwarded
 import fresence.content.v1.Note
 import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
@@ -110,6 +111,7 @@ class Written(
     val firstSeq: Long = seq,
     val firstReceivedAt: Instant = receivedAt,
     val valueSeq: Long = seq,
+    val forwarded: Boolean = false,
 )
 
 // The name of the object a message writes, within its author; null for a body this build does not know. A deletion marker
@@ -208,7 +210,7 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     // The row a write would leave, for the caller to put in the same file write as the log position it belongs to.
     fun stage(group: ByteString, author: AccountId, device: DeviceId, key: String, seq: Long, receivedAt: Instant, content: Content): RowWrite? {
         val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
-        val held = store.row(OBJECT, id)?.let { read(group, id, it) }
+        val held = store.row(OBJECT, id)?.let { read(group, id, it) }?.takeUnless { it.forwarded }
         val valueSeq = valueSeqOf(seq, content.repeats_seq)
         if (held != null && held.seq >= seq) return null
         val rank = rankOver(content, held)
@@ -220,6 +222,22 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
             first_received_at = (held?.firstReceivedAt ?: receivedAt).toJavaInstant(),
             content = content.copy(repeats_seq = 0),
             repeats_seq = content.repeats_seq,
+        )
+        return RowWrite(OBJECT, id, row.encodeByteString())
+    }
+
+    // seq and receivedAt are those of the author's write, as the forwarding member names them.
+    fun stageForwarded(group: ByteString, author: AccountId, device: DeviceId, key: String, seq: Long, receivedAt: Instant, content: Content): RowWrite? {
+        val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
+        val held = store.row(OBJECT, id)?.let { read(group, id, it) }
+        if (held != null && (!held.forwarded || held.seq >= seq)) return null
+        val row = StoredObject(
+            seq = seq,
+            received_at = receivedAt.toJavaInstant(),
+            first_seq = held?.firstSeq ?: seq,
+            first_received_at = (held?.firstReceivedAt ?: receivedAt).toJavaInstant(),
+            content = content.copy(repeats_seq = 0),
+            forwarded = true,
         )
         return RowWrite(OBJECT, id, row.encodeByteString())
     }
@@ -333,6 +351,7 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
             stored.first_seq,
             checkNotNull(stored.first_received_at).toKotlinInstant(),
             valueSeqOf(stored.seq, stored.repeats_seq),
+            stored.forwarded,
         )
     }
 }
@@ -348,6 +367,21 @@ private fun completeObject(row: ByteString): StoredObject {
     return stored
 }
 
+// What a forward is checked against: this account, the account that added this device to the group, and the leaves of the
+// group at the log entry that carries the forward.
+class ForwardFacts(val own: () -> AccountId?, val addedBy: (ByteArray) -> AccountId?, val leaves: (LogEvent) -> List<Leaf>) {
+    companion object {
+        val None = ForwardFacts({ null }, { null }, { emptyList() })
+    }
+}
+
+private class ForwardedWrite(val author: AccountId, val device: DeviceId, val key: String, val seq: Long, val at: Instant, val content: Content)
+
+private fun forwardedKey(content: Content): String? = when {
+    content.card != null || content.section != null || content.avatar != null || content.note != null || content.hidden != null -> objectKey(content)
+    else -> null
+}
+
 // Receives the application messages a log run produced, in log order, and keeps what a message of a valid sender writes.
 // A message of a revoked device, of a body the group may not carry, of an unknown body or of unreadable bytes is dropped
 // and logged; the run goes on.
@@ -361,13 +395,14 @@ class ContentIntake(
     private val dropEchoed: suspend (ByteArray) -> Unit = {},
     private val departing: suspend (suspend () -> Unit) -> Unit = { it() },
     private val unaddressed: suspend (ByteArray) -> Unit = {},
+    private val forwardFacts: ForwardFacts = ForwardFacts.None,
 ) : LogSink {
     override suspend fun left(group: ByteArray) = departing { unaddressed(group) }
 
     override fun rows(group: ByteArray, event: LogEvent): List<RowWrite> = when (val processed = event.processed) {
-        is Processed.Application -> listOfNotNull(accept(group, event, processed.sender, processed.plaintext))
+        is Processed.Application -> accept(group, event, processed.sender, processed.plaintext)
         is Processed.OwnMessage ->
-            processed.plaintext?.let { listOfNotNull(accept(group, event, processed.sender, it), echo(group, it)) }.orEmpty()
+            processed.plaintext?.let { accept(group, event, processed.sender, it) + listOfNotNull(echo(group, it)) }.orEmpty()
         else -> event.holders?.let { store.stageDropsOfLeft(group.toByteString(), it) }.orEmpty()
     }
 
@@ -396,13 +431,52 @@ class ContentIntake(
         store.notifyChanged(group.toByteString())
     }
 
-    private fun accept(group: ByteArray, event: LogEvent, sender: Leaf, plaintext: ByteArray): RowWrite? {
-        if (!valid(sender)) return log.warn("content_sender_dropped", "seq" to event.seq).let { null }
+    private fun accept(group: ByteArray, event: LogEvent, sender: Leaf, plaintext: ByteArray): List<RowWrite> {
+        if (!valid(sender)) return log.warn("content_sender_dropped", "seq" to event.seq).let { emptyList() }
         val content = try {
             Content.ADAPTER.decodeUntrusted(plaintext)
         } catch (e: IOException) {
-            return log.warn("content_unreadable", "seq" to event.seq, cause = e).let { null }
+            return log.warn("content_unreadable", "seq" to event.seq, cause = e).let { emptyList() }
         }
+        val forwards = content.forwards ?: return listOfNotNull(direct(group, event, sender, content))
+        return forwarded(group, event, sender, forwards.items)
+    }
+
+    private fun forwarded(group: ByteArray, event: LogEvent, sender: Leaf, items: List<Forwarded>): List<RowWrite> {
+        val own = forwardFacts.own()
+        val from = AccountId(sender.account.toByteString())
+        if (isAccountGroup(group)) return log.warn("content_wrong_group", "seq" to event.seq).let { emptyList() }
+        if (own == null || (from != own && from != forwardFacts.addedBy(group))) {
+            return log.warn("content_forward_sender", "seq" to event.seq).let { emptyList() }
+        }
+        val leaves = forwardFacts.leaves(event)
+        return items.mapNotNull { checked(it, event, own, leaves) }
+            .groupBy { Triple(it.author, it.key, it.device.takeIf { _ -> perDevice(it.key) }) }
+            .mapNotNull { (_, writes) ->
+                val newest = writes.maxBy { it.seq }
+                store.stageForwarded(group.toByteString(), newest.author, newest.device, newest.key, newest.seq, newest.at, newest.content)
+            }
+    }
+
+    private fun checked(item: Forwarded, event: LogEvent, own: AccountId, leaves: List<Leaf>): ForwardedWrite? {
+        val devices = leaves.filter { it.account.toByteString() == item.author }.map { it.key.toByteString() }
+        val content = item.content
+        val key = content?.let(::forwardedKey)
+        val at = item.received_at?.toKotlinInstant()
+        val refusal = when {
+            item.author == own.bytes -> "own"
+            devices.isEmpty() -> "not_member"
+            key == null -> "kind"
+            !tileBodyFits(content) -> "over_bound"
+            perDevice(key) && item.device !in devices -> "device"
+            at == null || at > event.at || item.seq !in 1..<event.seq -> "time"
+            else -> return ForwardedWrite(AccountId(item.author), DeviceId(item.device), key, item.seq, at, content)
+        }
+        log.warn("content_forward_dropped", "seq" to event.seq, "reason" to refusal)
+        return null
+    }
+
+    private fun direct(group: ByteArray, event: LogEvent, sender: Leaf, content: Content): RowWrite? {
         val key = objectKey(content) ?: return log.warn("content_unknown_body", "seq" to event.seq).let { null }
         if (!tileBodyFits(content)) return log.warn("content_over_bound", "key" to key, "seq" to event.seq).let { null }
         val allowed = if (isAccountGroup(group)) key.startsWith("account/") || key.startsWith("avatar/") else !key.startsWith("account/")

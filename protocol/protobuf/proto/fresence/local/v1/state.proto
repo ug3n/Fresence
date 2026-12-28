@@ -78,6 +78,7 @@ message StoredObject {
   google.protobuf.Timestamp first_received_at = 4;
   fresence.content.v1.Content content = 5; // without repeats_seq
   int64 repeats_seq = 6; // of the content as it was sent
+  bool forwarded = 7; // came from the member who added this device; any write of the author replaces it
 }
 
 // One write of a content object into a group: the Content plaintext, on disk before it is sent and until the log shows it.

@@ -29,8 +29,23 @@ message Content {
     TileView tile_view = 46;
     TileSnapshot tile_snapshot = 47;
     TileTouches tile_touches = 48;
+    Forwards forwards = 49; // objects of other members for a device that joined after they were written
     Tombstone tombstone = 50; // the write of an object that removes it
   }
+}
+
+// What the member who added a device holds of the other members. It carries no signature of an author: the added device
+// believes the member who added it, and a write of the author itself replaces a forwarded object.
+message Forwards {
+  repeated Forwarded items = 1;
+}
+
+message Forwarded {
+  bytes author = 1; // account id
+  bytes device = 2; // the author's device that wrote it
+  int64 seq = 3; // the log seq of the author's write
+  google.protobuf.Timestamp received_at = 4; // the server time of the author's write
+  Content content = 5; // a card, a section, an avatar, a note or a hide list
 }
 
 // The view half of a tile that friends act on, a room object of the tile's owner, tile-program/<tile>.
