@@ -333,6 +333,32 @@ class EditorCarryTest : MainClockTest() {
     }
 
     @Test
+    fun aLiftRightAfterCrossingIntoTheOtherGridLeavesNoSwapPreviewBehind() = (0..2).forEach(::liftsAfterCrossing)
+
+    private fun liftsAfterCrossing(frames: Int) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        val neighbor = Clock1.at(col = 1, row = 0, cols = 1, rows = 1)
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1, neighbor)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val grids = grids()
+            fun tiles() = onAllNodesWithTag(GRID_TILE_TAG).fetchSemanticsNodes().map { it.positionInRoot }
+            val home = tiles().maxBy { it.x }
+            onRoot().performTouchInput { down(grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(grids.row.cellCenter(col = 1, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { moveTo(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            repeat(frames) { mainClock.advanceTimeByFrame() }
+            onRoot().performTouchInput { up() }
+            mainClock.advanceTimeBy(SAVE_MS)
+            assertTrue(neighbor in agent.layout().withoutIds().row, "$frames frames: ${agent.layout().withoutIds()}")
+            assertTrue(tiles().any { (it - home).getDistance() < 1f }, "$frames frames: the neighbor kept its swap preview: ${tiles()}")
+        }
+    }
+
+    @Test
     fun aMoveInAGridThatTheSystemCancelsReturnsTheTile() = movedInsideTheGrid { cancelTouch(onRoot()) }
 
     @Test
