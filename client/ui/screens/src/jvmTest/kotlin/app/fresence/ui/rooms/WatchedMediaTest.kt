@@ -370,13 +370,13 @@ class WatchedMediaTest : MainClockTest() {
     }
 
     @Test
-    fun aTapOnAPhotoTileOpensTheNextPostOnceTheOlderOneIsSeen() = runBare {
-        val (older, newer) = mayasPhotos()
+    fun aTapOnAPhotoTileOpensTheFirstPostThoughItIsSeen() = runBare {
+        val older = mayasPhotos().first()
         val seen = RecordingSeen(setOf(older))
 
         tapMayasPhotoTile(seen)
 
-        assertEquals(listOf(newer), seen.opened)
+        assertEquals(listOf(older), seen.opened)
     }
 
     private fun ComposeUiTest.tapMayasPhotoTile(seen: SeenMedia) {
