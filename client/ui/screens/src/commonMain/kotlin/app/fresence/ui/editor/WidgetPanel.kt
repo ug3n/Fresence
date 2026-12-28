@@ -64,10 +64,12 @@ import app.fresence.card.tile.sourceName
 import app.fresence.card.tile.takesShape
 import app.fresence.card.tile.timeMode
 import app.fresence.card.tile.usedBackground
+import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
+import app.fresence.model.rowCount
 import app.fresence.protocol.CARD_URL_MAX_CHARS
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
@@ -303,10 +305,10 @@ private fun Modifier.trimTop(trim: Dp): Modifier = layout { measurable, constrai
 private fun BatteryChoice(battery: BatteryTile, content: PanelContent, onToggle: (ByteString) -> Unit) {
     val devices = content.batteryDevices
     val shown = devices.filter { it.device_id in battery.devices }.toSet()
-    val live = battery.devices.count { it !in content.batteryGone }
+    val live = battery.devices.count { it !in content.batteryGone } + battery.accessories.size
     fun enabled(device: Device): Boolean = device.device_id !in content.batteryUnavailable && when {
-        device !in shown -> battery.devices.size < 4
-        device.device_id in content.batteryGone -> battery.devices.size > 1
+        device !in shown -> battery.rowCount < BATTERY_ROWS_MAX
+        device.device_id in content.batteryGone -> battery.rowCount > 1
         else -> live > 1
     }
     val bare = devices.distinctBy { it.kind }.size == devices.size && content.batteryLastSeen.isEmpty()
@@ -336,7 +338,7 @@ private fun BatteryChoice(battery: BatteryTile, content: PanelContent, onToggle:
         val reasons = listOfNotNull(
             Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && it.device_id !in content.batteryUnavailable } },
             Res.string.editor_battery_no_room.takeIf {
-                battery.devices.size < 4 && devices.any { it !in shown && it.device_id in content.batteryUnavailable }
+                battery.rowCount < BATTERY_ROWS_MAX && devices.any { it !in shown && it.device_id in content.batteryUnavailable }
             },
         )
         reasons.forEach {

@@ -17,6 +17,7 @@ import fresence.content.v1.Color
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.TextTile
@@ -252,6 +253,34 @@ class WidgetPanelBatteryTest {
         onNodeWithText("Pixel 8").assertIsNotEnabled()
         onNodeWithText("Old tablet").performClick()
         assertEquals(listOf(devices[0].device_id), widget.value.battery?.devices)
+    }
+
+    @Test
+    fun theLastDeviceCanBeTurnedOffBesideListedHeadphones() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val phone = Device(device_id = "Pixel 8".encodeUtf8(), name = "Pixel 8")
+        val headphones = ElementRef(element = "accessory:a1:battery", device = phone.device_id)
+        val widget = androidx.compose.runtime.mutableStateOf(
+            Widget(
+                battery = BatteryTile(devices = listOf(phone.device_id), accessories = listOf(headphones)),
+                place = Place(cols = 2, rows = 1),
+            ),
+        )
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            widget.value,
+                            PanelContent(batteryDevices = listOf(phone, Device(device_id = "Laptop".encodeUtf8(), name = "Laptop"))),
+                            PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithText("Pixel 8").performClick()
+        assertEquals(BatteryTile(accessories = listOf(headphones)), widget.value.battery)
     }
 
     @Test
