@@ -30,6 +30,7 @@ import app.fresence.desktop.editorState
 import app.fresence.desktop.renderImageLoader
 import app.fresence.desktop.roomsHome
 import app.fresence.desktop.withPostsOnDisk
+import app.fresence.model.RoomId
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorEdit
 import app.fresence.ui.editor.EditorScope
@@ -61,6 +62,7 @@ import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Rule
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.test.Test
@@ -71,6 +73,7 @@ private const val COMPUTER_INDEX = 1
 private const val WEATHER_INDEX = 4
 private const val SEARCH_WAIT_MS = 10_000L
 private const val PHOTO_INDEX = 5
+private const val VPN_INDEX = 7
 private const val ROOM_CARD_WIDTH_DP = 381f
 private const val PHONE_HEIGHT = 760
 private const val PANEL_HEIGHT = 1000
@@ -366,6 +369,42 @@ class CardEditorSnapshotTest {
     @Test
     @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-a-phone")
     fun phoneTileRemoved() = panelAtMiddleStop("VPN") { onNodeWithContentDescription("Remove").performClick() }
+
+    @Test
+    @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-desktop")
+    fun desktopUndoLeavesTilesOutRu() = laptopRu(Sample.friends) { state ->
+        removeVpnTile(state)
+        val last = state.ui.layout.detail.fittedInto(GridKind.DETAIL).last()
+        val place = last.place!!
+        state.submit(EditorEdit.TileChange(GridKind.DETAIL, last.id, last.copy(place = place.copy(col = place.col - 1, cols = place.cols + 1))))
+        waitForIdle()
+        state.undo()
+    }
+
+    @Test
+    @Snapshot("client-card-editor#sets-replace-the-edited-card/set-picked")
+    fun desktopRoomTakesTheMainCardRu() = laptopRu(Sample.weekend) { state -> state.useMainCard() }
+
+    @Test
+    @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-desktop")
+    fun desktopTileRemovedRu() = laptopRu(Sample.friends) { removeVpnTile(it) }
+
+    private fun DesktopComposeUiTest.removeVpnTile(state: EditorState) {
+        state.select(EditorScope.Main)
+        waitForIdle()
+        onAllNodesWithTag(GRID_TILE_TAG)[VPN_INDEX].performClick()
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.Delete) }
+        waitForIdle()
+    }
+
+    private fun laptopRu(room: RoomId, act: DesktopComposeUiTest.(EditorState) -> Unit) {
+        Locale.setDefault(Locale.forLanguageTag("ru-RU"))
+        rule.screen(LAPTOP_WIDTH, LAPTOP_HEIGHT, dark = true, make = editorState(room, platform.builtinSources), act = { state ->
+            act(state)
+            waitForIdle()
+        }, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP) }
+    }
 
     private fun desktopEditor(width: Int, height: Int) =
         rule.screen(width, height, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
