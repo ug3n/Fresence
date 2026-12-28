@@ -421,6 +421,22 @@ class EditorSavingTest : MainClockTest() {
     }
 
     @Test
+    fun aTileIsNotLostAfterItsRefusedCommandIsCorrected() = runTestOnMain {
+        val rig = rig()
+        rig.agent.holdConfig()
+        rig.addCommandTile()
+        pause()
+        rig.agent.failConfig(ClientError.Failed("disk_full"))
+        runCurrent()
+        rig.editor.submit(EditorEdit.CommandChange(rig.editor.ui.commands.single().copy(command = "echo fixed")))
+        pause()
+        assertNull(rig.editor.ui.refusal)
+        rig.editor.leave()
+        runCurrent()
+        assertEquals(commandRef("say"), rig.saved().row.single().measure!!.ref!!.element)
+    }
+
+    @Test
     fun aTooLargeEditShowsTheReasonAndStaysHeld() = runTestOnMain {
         val rig = rig()
         val before = rig.saved()

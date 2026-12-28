@@ -346,6 +346,8 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
             }
             commands.filter { validCommand(it, draft.base) }.forEach { permittedCommands[it.id] = it }
             commandDraft = draft.typed(commands, commands.all { validCommand(it, draft.base) })
+            layouts.values.filter { it.draft.refusal != null && needsCommands(it.draft.permitted?.layout ?: Layout()) }
+                .forEach { it.draft = it.draft.copy(state = SlotState.Open) }
         }
         if (chessUser != this.chessUser) {
             val draft = chessSetting.draft ?: Draft(content?.settings?.chess_user.orEmpty())
