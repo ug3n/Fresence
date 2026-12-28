@@ -93,7 +93,7 @@ internal fun LazyListScope.editorSheetContent(
             tile = shownKind to widget.id,
             content = PanelContent(
                 shape = shape,
-                battery = widget.battery?.let { env.own().batteryChoices(it, shown, shownKind, shownIndex, now()) } ?: BatteryChoices(),
+                battery = widget.battery?.let { env.own().batteryChoices(it, shown, shownKind, shownIndex, now(), platform.accessories) } ?: BatteryChoices(),
                 computerUnavailable = widget.computer?.let {
                     computerElements.filterTo(mutableSetOf()) { part -> shown.togglingComputerPart(shownKind, shownIndex, part) == null }
                 }.orEmpty(),

@@ -72,6 +72,7 @@ import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
 import app.fresence.model.rowCount
 import app.fresence.protocol.CARD_URL_MAX_CHARS
+import app.fresence.ui.editor.battery.AddAccessory
 import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
@@ -339,6 +340,23 @@ private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions):
     )
 }
 
+private fun BatteryChoices.lacksRoom(options: List<BatteryOption>, full: Boolean): Boolean =
+    adder?.hasRoom == false || !full && options.any { !it.on && it.unavailable }
+
+@Composable
+private fun BatteryOptionLabel(option: BatteryOption, bare: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        option.glyph()
+        if (!bare) {
+            val seen = option.lastSeen?.let { at ->
+                shortSpanText(derivedAtMinute(at) { now -> now - at }).replace(" ", "")
+            }
+            Text(option.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            seen?.let { Text("· $it", maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
 @Composable
 private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: PanelActions) {
     val options = content.battery.options(battery, actions)
@@ -352,27 +370,20 @@ private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: 
     }
     val bare = options.distinctBy { it.kind }.size == options.size && options.none { it.lastSeen != null }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SegmentedChoice(
-            options,
-            options.first(),
-            { it.name },
-            multi = shown,
-            item = { option ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    option.glyph()
-                    if (!bare) {
-                        val seen = option.lastSeen?.let { at ->
-                            shortSpanText(derivedAtMinute(at) { now -> now - at }).replace(" ", "")
-                        }
-                        Text(listOfNotNull(option.name, seen).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            },
-            isEnabled = { enabled(it) },
-        ) { it.toggle() }
+        if (options.isNotEmpty()) {
+            SegmentedChoice(
+                options,
+                options.first(),
+                { it.name },
+                multi = shown,
+                item = { BatteryOptionLabel(it, bare) },
+                isEnabled = { enabled(it) },
+            ) { it.toggle() }
+        }
+        content.battery.adder?.let { AddAccessory(it, actions.onAccessoryToggle) }
         val reasons = listOfNotNull(
             Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && !it.unavailable } },
-            Res.string.editor_battery_no_room.takeIf { !full && options.any { !it.on && it.unavailable } },
+            Res.string.editor_battery_no_room.takeIf { content.battery.lacksRoom(options, full) },
         )
         reasons.forEach {
             Text(

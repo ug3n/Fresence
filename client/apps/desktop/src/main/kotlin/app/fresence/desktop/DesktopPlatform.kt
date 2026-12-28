@@ -34,6 +34,7 @@ import app.fresence.ui.feedback.LogFile
 import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.feedback.feedbackScreenshotScale
 import app.fresence.ui.feedback.sendFeedback
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
@@ -274,6 +275,7 @@ class DesktopPlatform(
     override val haptics: HapticEngine? = null
     override val energy: Energy? = null
     override val cityLocator: CityLocator? = null
+    override val accessories: Accessories? = null
     override val deviceAccess: DeviceAccess? = null
     override val homeWidgets: HomeWidgets? = null
     override val appIcons: AppIcons? = null

@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.AccessState
+import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.shell.ShellHost
 import app.fresence.ui.clip.ClipAnswer
@@ -20,6 +21,7 @@ import app.fresence.ui.report.SentReports
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.HapticEngine
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
@@ -302,6 +304,22 @@ interface CityLocator {
     suspend fun locate(): CityFix
 }
 
+class AccessoryOffer(val name: String, val add: suspend () -> ElementId)
+
+sealed interface AccessorySearch {
+    class Found(val offers: List<AccessoryOffer>) : AccessorySearch
+
+    data object Denied : AccessorySearch
+}
+
+interface Accessories {
+    /** What this device reads of the accessories its owner added, listed on a card or not. */
+    val known: Flow<Map<ElementId, Element>>
+
+    /** Asks for the permission it needs, so only a tap of the owner calls it. */
+    suspend fun find(): AccessorySearch
+}
+
 interface ScrollRestore {
     fun take(room: RoomId): Int?
 }
@@ -367,6 +385,7 @@ interface Platform {
     val seasonDate: LocalDate?
     val appOnly: Set<AppOnly>
     val cityLocator: CityLocator?
+    val accessories: Accessories?
 
     fun logError(event: String, vararg fields: Pair<String, Any?>, cause: Throwable? = null)
 

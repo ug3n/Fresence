@@ -26,6 +26,7 @@ import app.fresence.model.resolveCard
 import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.Packs
 import app.fresence.ui.editor.battery.keepingAccessoriesOf
+import app.fresence.ui.editor.battery.observedAt
 import app.fresence.ui.editor.battery.ownAccessories
 import app.fresence.ui.editor.battery.withAccessories
 import app.fresence.ui.editor.sets.CardUse
@@ -38,6 +39,7 @@ import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.onboarding.starterSets
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.rooms.MediaFiles
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,12 +121,12 @@ data class OwnReadings(
     fun resolve(layout: Layout, now: Instant): PersonCardView = resolveCard(Card(devices = listed, layout = layout), active, elements, now)
 }
 
-private fun ownReadings(scope: EditorScope, model: AppModel): OwnReadings {
+private fun ownReadings(scope: EditorScope, model: AppModel, added: Map<ElementId, Element> = emptyMap()): OwnReadings {
     val me = model.me ?: return OwnReadings()
     val batteries = (model.cards.values.mapNotNull { it[me.account]?.elements } + model.roomlessReadings)
         .flatMap { byDevice -> byDevice.filterValues { it[ElementId("battery")]?.battery != null }.keys }.toSet()
     return OwnReadings(me.content.devices, me.devices.mapTo(HashSet()) { it.id }, ownElements(model, (scope as? EditorScope.Room)?.room), me.device, batteries)
-        .withAccessories(ownAccessories(model))
+        .withAccessories(ownAccessories(model, added))
 }
 
 sealed interface EditorEvent {
@@ -192,6 +195,7 @@ class EditorState(
     private val clock: Clock = Clock.System,
     from: RoomId? = start,
     tile: String? = null,
+    accessories: Accessories? = null,
 ) : UiViewModel() {
     val saves: EditorSaves = shared ?: own(EditorSaves(agent))
     val avatar = own(AvatarEditState(agent))
@@ -235,7 +239,8 @@ class EditorState(
     init {
         saves.enter(ui.scope)
         work.launch {
-            combine(snapshotFlow { ui.scope }, agent.model, ::ownReadings).distinctUntilChanged().collect { own = it.keepingAccessoriesOf(own) }
+            val added = accessories?.known?.map { it.observedAt(clock.now()) } ?: flowOf(emptyMap())
+            combine(snapshotFlow { ui.scope }, agent.model, added, ::ownReadings).distinctUntilChanged().collect { own = it.keepingAccessoriesOf(own) }
         }
         work.launch { keptName = loadString(Res.string.card_kept_name) }
         work.launch {

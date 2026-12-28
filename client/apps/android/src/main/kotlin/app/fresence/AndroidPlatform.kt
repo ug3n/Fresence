@@ -26,6 +26,7 @@ import app.fresence.devreport.ReportState
 import app.fresence.model.RoomId
 import app.fresence.model.shell.ShellHost
 import app.fresence.platform.clip.GalleryClipMaker
+import app.fresence.platform.collect.AndroidAccessories
 import app.fresence.platform.collect.isGame
 import app.fresence.platform.copiedLinks
 import app.fresence.platform.fileProviderAuthority
@@ -48,6 +49,7 @@ import app.fresence.ui.builtinSources
 import app.fresence.ui.feedback.FEEDBACK_SCREENSHOT_QUALITY
 import app.fresence.ui.feedback.feedbackScreenshotScale
 import app.fresence.ui.feedback.sendFeedback
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.AppCategory
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
@@ -186,6 +188,8 @@ class AndroidPlatform(
     override val clipMaker: ClipMaker? = photos?.let { GalleryClipMaker(context, app.log) }
 
     override val cityLocator: CityLocator? = activity?.let { AndroidCityLocator(it, app.dispatchers.io) }
+
+    override val accessories: Accessories? = activity?.let { AndroidAccessories(it, app.collector.accessories, app.dispatchers.io) }
 
     override val screenshots: ScreenshotSource? = photos?.let { picker ->
         object : ScreenshotSource {

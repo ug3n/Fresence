@@ -5,6 +5,7 @@ import app.fresence.model.BatteryRow
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.isAccessoryBattery
+import app.fresence.model.toWire
 import app.fresence.ui.editor.OwnReadings
 import fresence.content.v1.Accessory
 import fresence.content.v1.BatteryTile
@@ -13,7 +14,10 @@ import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Widget
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
+
+private val EditorVisit = 1.days
 
 class AccessoryOption(
     val ref: ElementRef,
@@ -24,7 +28,7 @@ class AccessoryOption(
     val unavailable: Boolean = false,
 )
 
-internal fun ownAccessories(model: AppModel): Map<ElementRef, Element?> {
+internal fun ownAccessories(model: AppModel, added: Map<ElementId, Element> = emptyMap()): Map<ElementRef, Element?> {
     val me = model.me ?: return emptyMap()
     val listed = (listOfNotNull(me.content.main_card) + me.content.room_cards.values).flatMap(Card::accessories)
     val read = (model.cards.values.mapNotNull { it[me.account]?.elements } + model.roomlessReadings).flatMap { byDevice ->
@@ -32,8 +36,12 @@ internal fun ownAccessories(model: AppModel): Map<ElementRef, Element?> {
             elements.filterKeys { isAccessoryBattery(it.value) }.map { (id, element) -> ElementRef(element = id.value, device = device.bytes) to element }
         }
     }.toMap()
-    return listed.associateWith { null } + read
+    return listed.associateWith { null } + read + added.mapKeys { (id) -> ElementRef(element = id.value, device = me.device.bytes) }
 }
+
+/** A device dates its elements only when it publishes them, and an undated one resolves to nothing. */
+internal fun Map<ElementId, Element>.observedAt(now: Instant): Map<ElementId, Element> =
+    mapValues { (_, element) -> element.copy(observed_at = now.toWire(), valid_for = EditorVisit.toWire()) }
 
 private fun Card.accessories(): List<ElementRef> = layout?.let { it.row + it.detail }.orEmpty().flatMap { it.battery?.accessories.orEmpty() }
 

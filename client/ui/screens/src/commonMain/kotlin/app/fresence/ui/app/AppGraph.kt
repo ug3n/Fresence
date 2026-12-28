@@ -23,6 +23,7 @@ import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.NewScanState
 import app.fresence.ui.onboarding.NewShowState
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.report.SentReports
@@ -91,8 +92,8 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     val editorSaves = factory { EditorSaves(agent) }
     val ask = factory { AskState(agent, agent.customTiles, agent.customCards, clock) }
 
-    internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, logWarn: LogError) =
-        factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile) }
+    internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, accessories: Accessories?, logWarn: LogError) =
+        factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile, accessories) }
 
     fun factory(tile: String, size: TileSize, request: String, draft: FactoryDraft?, correction: String) =
         factory { FactoryState(agent.customTiles, tile, size, clock, request, draft, agent.customCards, correction) }

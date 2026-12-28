@@ -602,7 +602,7 @@ private fun HomeScreen(
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
     }
     val editor = viewModelOfOrNull<EditorState>(
-        graph.editor(navigator.editor ?: HomeRoute.Editor(), platform.builtinSources, editorSaves, rooms.media, platform::logWarn),
+        graph.editor(navigator.editor ?: HomeRoute.Editor(), platform.builtinSources, editorSaves, rooms.media, platform.accessories, platform::logWarn),
         navigator.editor,
     )
     RefusalNotices(agent, platform, navigator.roomsOnScreen, navigator::showRoom)

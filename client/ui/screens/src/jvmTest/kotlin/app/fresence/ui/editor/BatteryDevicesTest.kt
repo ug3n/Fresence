@@ -1,22 +1,39 @@
 package app.fresence.ui.editor
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.WidgetKind
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.toWire
 import app.fresence.ui.editor.battery.AccessoryOption
 import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.battery.accessoryOptions
+import app.fresence.ui.editor.battery.batteryChoices
 import app.fresence.ui.editor.battery.keepingAccessoriesOf
+import app.fresence.ui.editor.battery.observedAt
+import app.fresence.ui.editor.battery.ownAccessories
 import app.fresence.ui.editor.battery.withAccessories
+import app.fresence.ui.platform.Accessories
+import app.fresence.ui.platform.AccessoryOffer
+import app.fresence.ui.platform.AccessorySearch
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
@@ -29,12 +46,15 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.TextTile
 import fresence.content.v1.Widget
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -231,6 +251,30 @@ class BatteryDevicesTest {
         val before = phoneAlone.withAccessories(mapOf(buds to headphones(buds, "Buds")))
         val after = phoneAlone.withAccessories(mapOf(buds to null)).keepingAccessoriesOf(before)
         assertEquals("Buds", after.accessories[buds]?.accessory?.name)
+    }
+
+    @Test
+    fun headphonesAddedOnThisDeviceDrawTheirChargeBeforeAnyRoomPublishesThem() {
+        val undated = headphones(buds, "Buds").copy(observed_at = null, valid_for = null)
+        val agent = SampleAgent(DemoClock())
+        val model = agent.model.value
+        val me = assertNotNull(model.me).device
+        val ref = buds.copy(device = me.bytes)
+        val added = ownAccessories(model, mapOf(ElementId(ref.element) to undated).observedAt(now))
+        val own = OwnReadings(listed = listOf(Device(device_id = me.bytes)), active = setOf(me), currentDevice = me).withAccessories(added)
+        val row = own.resolve(Layout(detail = listOf(Widget(battery = BatteryTile(accessories = listOf(ref))))), now).detail.single().batteries.single()
+        assertEquals(0.4f, row.element?.element?.accessory?.battery?.level)
+        assertEquals(false, row.offline)
+    }
+}
+
+private class FakeAccessories(private val answer: AccessorySearch) : Accessories {
+    var asked = 0
+    override val known: Flow<Map<ElementId, Element>> = flowOf(emptyMap())
+
+    override suspend fun find(): AccessorySearch {
+        asked++
+        return answer
     }
 }
 
@@ -432,7 +476,8 @@ class WidgetPanelBatteryTest {
             }
         }
         onNodeWithText("Pixel 8").assertExists()
-        onNodeWithText("iPad · 3h").assertExists()
+        onNodeWithText("iPad").assertExists()
+        onNodeWithText("· 3h", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -454,5 +499,109 @@ class WidgetPanelBatteryTest {
         }
         val outline = androidx.compose.ui.test.SemanticsMatcher("tablet outline") { node -> node.config.any { it.key.name == "TabletOutline" } }
         onNode(outline, useUnmergedTree = true).assertExists()
+    }
+
+    private val phone = Device(device_id = "Pixel 8".encodeUtf8(), name = "Pixel 8", kind = DeviceKind.DEVICE_KIND_PHONE)
+    private val own = OwnReadings(listed = listOf(phone), active = setOf(DeviceId(phone.device_id)), currentDevice = DeviceId(phone.device_id))
+    private val now = kotlin.time.Instant.parse("2026-12-04T12:00:00Z")
+
+    private fun androidx.compose.ui.test.ComposeUiTest.panelOf(layout: MutableState<Layout>, accessories: Accessories?) = setContent {
+        val runner = rememberRunner(rememberCoroutineScope())
+        app.fresence.ui.app.TileTime(now) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalRunner provides runner) {
+                androidx.compose.material3.MaterialTheme {
+                    val shown = layout.value
+                    val tile = shown.detail.first()
+                    LazyColumn(Modifier.width(360.dp)) {
+                        widgetPanel(
+                            tile,
+                            PanelContent(battery = own.batteryChoices(tile.battery!!, shown, GridKind.DETAIL, 0, now, accessories)),
+                            PanelActions(
+                                onChange = {},
+                                onAccessoryToggle = { ref -> shown.togglingAccessory(GridKind.DETAIL, 0, ref)?.let { layout.value = it } },
+                            ),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun phoneTile() = mutableStateOf(
+        Layout(detail = listOf(Widget(battery = BatteryTile(devices = listOf(phone.device_id)), place = Place(cols = 2, rows = 1)))),
+    )
+
+    @Test
+    fun headphonesPickedFromTheOffersAreListedOnTheTileOnce() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val layout = phoneTile()
+        val offers = listOf("Buds", "Studio").map { name -> AccessoryOffer(name) { ElementId("accessory:$name:battery") } }
+        val accessories = FakeAccessories(AccessorySearch.Found(offers))
+        panelOf(layout, accessories)
+        waitForIdle()
+        assertEquals(0, accessories.asked)
+        onNodeWithText("Add headphones").performClick()
+        onNodeWithText("Buds").performClick()
+        waitForIdle()
+        assertEquals(listOf(ElementRef(element = "accessory:Buds:battery", device = phone.device_id)), layout.value.detail.single().battery?.accessories)
+        onNodeWithText("Studio").assertExists()
+        assertEquals(1, accessories.asked)
+    }
+
+    @Test
+    fun aRefusedPermissionSaysWhatIsMissingAndLeavesTheButton() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val layout = phoneTile()
+        val before = layout.value
+        panelOf(layout, FakeAccessories(AccessorySearch.Denied))
+        onNodeWithText("Add headphones").performClick()
+        onNodeWithText("Access to nearby devices is not allowed, headphones cannot be found without it").assertExists()
+        onNodeWithText("Add headphones").assertIsEnabled()
+        assertEquals(before, layout.value)
+    }
+
+    @Test
+    fun aPhoneWithNothingPairedSaysSo() = androidx.compose.ui.test.v2.runComposeUiTest {
+        panelOf(phoneTile(), FakeAccessories(AccessorySearch.Found(emptyList())))
+        onNodeWithText("Add headphones").performClick()
+        onNodeWithText("No headphones to add. Check that Bluetooth is on and they are paired with this phone").assertExists()
+    }
+
+    @Test
+    fun headphonesCannotBeAddedWhereTheTileHasNoRoom() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val refs = List(3) { ElementRef(element = "accessory:$it:battery", device = phone.device_id) }
+        val full = Widget(battery = BatteryTile(devices = listOf(phone.device_id), accessories = refs), place = Place(cols = 2, rows = 2))
+        panelOf(mutableStateOf(Layout(detail = listOf(full))), FakeAccessories(AccessorySearch.Denied))
+        onNodeWithText("Add headphones").assertIsNotEnabled()
+        onNodeWithText("No room for another device here").assertExists()
+    }
+
+    @Test
+    fun aDeviceThatReadsNoHeadphonesHasNoButton() = androidx.compose.ui.test.v2.runComposeUiTest {
+        panelOf(phoneTile(), null)
+        onNodeWithContentDescription("Pixel 8").assertExists()
+        onNodeWithText("Add headphones").assertDoesNotExist()
+    }
+
+    @Test
+    fun aLongAccessoryNameLeavesTheTimeSeenWhole() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val ref = ElementRef(element = "accessory:a1:battery", device = phone.device_id)
+        val long = AccessoryOption(ref, "Old studio headphones of the living room", "headphones", lastSeen = now - 3.hours)
+        setContent {
+            app.fresence.ui.app.TileTime(now) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn(Modifier.width(360.dp)) {
+                        widgetPanel(
+                            Widget(battery = BatteryTile(devices = listOf(phone.device_id), accessories = listOf(ref)), place = Place(cols = 2, rows = 1)),
+                            PanelContent(battery = BatteryChoices(listOf(phone, phone.copy(device_id = "b".encodeUtf8())), accessories = listOf(long))),
+                            PanelActions(onChange = {}),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        val seen = onNodeWithText("· 3h", useUnmergedTree = true).fetchSemanticsNode()
+        val row = onNodeWithContentDescription(long.name).fetchSemanticsNode().boundsInRoot
+        assertTrue(seen.size.width > 0 && seen.boundsInRoot.width >= seen.size.width && seen.boundsInRoot.right <= row.right, "$row ${seen.boundsInRoot}")
     }
 }

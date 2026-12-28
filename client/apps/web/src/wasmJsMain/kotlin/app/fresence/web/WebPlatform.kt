@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import app.fresence.model.shell.ShellHost
 import app.fresence.ui.builtinSources
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.AppOnly
 import app.fresence.ui.platform.BackgroundSharing
@@ -98,6 +99,7 @@ class WebPlatform : Platform {
     override val deviceAccess: DeviceAccess? = null
     override val energy: Energy? = null
     override val cityLocator: CityLocator? = null
+    override val accessories: Accessories? = null
     override val sentReports: SentReports? = null
     override val seenMedia: SeenMedia? = null
     override val homeWidgets: HomeWidgets? = null

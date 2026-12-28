@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.shownShape
@@ -89,8 +90,14 @@ internal fun MissingRow(onMissing: OnMissing, onChange: (OnMissing) -> Unit, mod
 }
 
 @Composable
-internal fun SettingTile(value: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.height(40.dp), shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+internal fun SettingTile(value: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: @Composable () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(40.dp).alpha(if (enabled) 1f else 0.38f),
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
         Row(
             Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
