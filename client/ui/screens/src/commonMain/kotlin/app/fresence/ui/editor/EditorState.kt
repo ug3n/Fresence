@@ -48,6 +48,7 @@ import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Value
 import fresence.content.v1.WeatherPlace
@@ -92,6 +93,7 @@ data class OwnReadings(
     val elements: Map<DeviceId, Map<ElementId, Element>> = emptyMap(),
     val currentDevice: DeviceId? = null,
     val batterySources: Set<DeviceId> = elements.filterValues { it[ElementId("battery")]?.battery != null }.keys,
+    val accessories: Map<ElementRef, Element?> = emptyMap(),
 ) {
     val batteryDevices: List<Device>
         get() = listed.filter { DeviceId(it.device_id) in active && (DeviceId(it.device_id) in batterySources || it.kind in BatteryKinds) }
@@ -118,6 +120,7 @@ private fun ownReadings(scope: EditorScope, model: AppModel): OwnReadings {
     val batteries = (model.cards.values.mapNotNull { it[me.account]?.elements } + model.roomlessReadings)
         .flatMap { byDevice -> byDevice.filterValues { it[ElementId("battery")]?.battery != null }.keys }.toSet()
     return OwnReadings(me.content.devices, me.devices.mapTo(HashSet()) { it.id }, ownElements(model, (scope as? EditorScope.Room)?.room), me.device, batteries)
+        .withAccessories(ownAccessories(model))
 }
 
 sealed interface EditorEvent {
@@ -229,7 +232,7 @@ class EditorState(
     init {
         saves.enter(ui.scope)
         work.launch {
-            combine(snapshotFlow { ui.scope }, agent.model, ::ownReadings).distinctUntilChanged().collect { own = it }
+            combine(snapshotFlow { ui.scope }, agent.model, ::ownReadings).distinctUntilChanged().collect { own = it.keepingAccessoriesOf(own) }
         }
         work.launch { keptName = loadString(Res.string.card_kept_name) }
         work.launch {

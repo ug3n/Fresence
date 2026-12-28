@@ -139,8 +139,17 @@ internal fun samplePictureUrl(kind: WidgetKind): String? = when (kind) {
 
 internal fun WireWidget.togglingBattery(device: ByteString): WireWidget {
     val battery = battery ?: return this
-    val devices = if (device in battery.devices) battery.devices - device else battery.devices + device
-    val next = battery.copy(devices = devices)
+    return withRowsOf(battery.copy(devices = battery.devices.toggling(device)))
+}
+
+internal fun WireWidget.togglingAccessory(accessory: ElementRef): WireWidget {
+    val battery = battery ?: return this
+    return withRowsOf(battery.copy(accessories = battery.accessories.toggling(accessory)))
+}
+
+private fun <T> List<T>.toggling(item: T): List<T> = if (item in this) this - item else this + item
+
+private fun WireWidget.withRowsOf(next: BatteryTile): WireWidget {
     if (next.rowCount !in 1..BATTERY_ROWS_MAX) return this
     val preferred = preferredSizes(WidgetKind.BATTERY, null, deviceCount = next.rowCount)
     val current = GridSize(place?.cols ?: 1, place?.rows ?: 1)
@@ -158,6 +167,9 @@ internal fun WireWidget.togglingComputerPart(part: String): WireWidget {
 internal fun WireWidget.withComputerParts(count: Int): WireWidget = computer?.let { copy(computer = it.copy(elements = computerElements.take(count))) } ?: this
 
 internal fun Layout.togglingBattery(kind: GridKind, index: Int, device: ByteString): Layout? = changingSize(kind, index) { it.togglingBattery(device) }
+
+internal fun Layout.togglingAccessory(kind: GridKind, index: Int, accessory: ElementRef): Layout? =
+    changingSize(kind, index) { it.togglingAccessory(accessory) }
 
 internal fun Layout.togglingComputerPart(kind: GridKind, index: Int, part: String): Layout? = changingSize(kind, index) { it.togglingComputerPart(part) }
 

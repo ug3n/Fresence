@@ -19,12 +19,14 @@ import app.fresence.model.ElementId
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
 import app.fresence.model.toWire
+import app.fresence.ui.editor.AccessoryOption
 import app.fresence.ui.editor.PanelActions
 import app.fresence.ui.editor.PanelContent
 import app.fresence.ui.editor.widgetPanel
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.uikit.assertTextsLaidOut
 import app.fresence.uikit.theme.fallbackColorScheme
+import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
@@ -262,6 +264,41 @@ class TileSnapshotTest {
             ).detail
         }
         grids(views, dark)
+    }
+
+    @Test
+    @Snapshot("client-card-editor#tile-panel/tile-panel")
+    fun batteryWithHeadphonesAndItsPanel() = rule.scene(360, 560, 3f) {
+        val phone = Device(device_id = "phone".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_PHONE, name = "Pixel 8")
+        val names = listOf("Buds", "Old studio headphones with a long name")
+        val refs = names.indices.map { ElementRef(element = "accessory:$it:battery", device = phone.device_id) }
+        val seen = rule.now - 3.hours
+        fun reading(id: String) = Element(id = id, observed_at = rule.now.toWire(), valid_for = 10.minutes.toWire())
+        val elements = names.mapIndexed { i, name ->
+            val away = seen.toWire().takeIf { i == 1 }
+            val accessory = Accessory(name = name, kind = "headphones", battery = Battery(level = listOf(0.8f, 0.35f)[i]), seen_at = away)
+            reading(refs[i].element).copy(accessory = accessory)
+        } + reading("battery").copy(battery = Battery(level = 0.62f))
+        val tiles = listOf(
+            Widget(battery = BatteryTile(devices = listOf(phone.device_id), accessories = refs), place = Place(cols = 2, rows = 2)),
+            Widget(battery = BatteryTile(accessories = refs), place = Place(col = 2, cols = 2, rows = 1)),
+        )
+        val card = Card(devices = listOf(phone), layout = Layout(detail = tiles))
+        val id = DeviceId(phone.device_id)
+        val views = resolveCard(card, setOf(id), mapOf(id to elements.associateBy { ElementId(it.id) }), rule.now).detail
+        val options = names.indices.map { AccessoryOption(refs[it], names[it], "headphones", seen.takeIf { _ -> it == 1 }) }
+        val content = PanelContent(batteryDevices = listOf(phone), accessories = options)
+        val scheme = fallbackColorScheme(dark = true)
+        setContent {
+            rule.Frame(scheme) {
+                Column(Modifier.fillMaxSize().background(scheme.surfaceContainerLow).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardGrid(views, GridKind.DETAIL, null, null)
+                    LazyColumn { widgetPanel(tiles[0], content, PanelActions(onChange = {}), tile = "tile") }
+                }
+            }
+        }
+        waitForIdle()
+        with(rule) { snapshot() }
     }
 
     @Test

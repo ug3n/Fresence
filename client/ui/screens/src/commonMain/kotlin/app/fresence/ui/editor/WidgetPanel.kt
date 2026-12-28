@@ -51,6 +51,7 @@ import app.fresence.card.tile.GAME_ELEMENT
 import app.fresence.card.tile.MEDIA_ELEMENT
 import app.fresence.card.tile.ValueShape
 import app.fresence.card.tile.WidgetKind
+import app.fresence.card.tile.accessoryIcon
 import app.fresence.card.tile.builtinSymbol
 import app.fresence.card.tile.deviceKindName
 import app.fresence.card.tile.kind
@@ -86,6 +87,7 @@ import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FieldShape
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.SegmentedChoice
+import app.fresence.uikit.Symbol
 import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.derivedAtMinute
 import app.fresence.uikit.leaveOnDone
@@ -93,6 +95,7 @@ import app.fresence.uikit.time.shortSpanText
 import fresence.content.v1.Background
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
 import fresence.content.v1.OnMissing
@@ -120,6 +123,7 @@ class PanelContent(
     val batteryUnavailable: Set<ByteString> = emptySet(),
     val batteryGone: Set<ByteString> = emptySet(),
     val batteryLastSeen: Map<ByteString, Instant> = emptyMap(),
+    val accessories: List<AccessoryOption> = emptyList(),
     val computerUnavailable: Set<String> = emptySet(),
     val command: Command? = null,
     val supportsCommands: Boolean = false,
@@ -144,6 +148,7 @@ class PanelContent(
 class PanelActions(
     val onChange: (Widget) -> Unit,
     val onBatteryToggle: (ByteString) -> Unit = {},
+    val onAccessoryToggle: (ElementRef) -> Unit = {},
     val onComputerToggle: (String) -> Unit = {},
     val onCommandChange: (Command) -> Unit = {},
     val onChessUserChange: ((String) -> Unit)? = null,
@@ -217,9 +222,9 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
                 Box(Modifier.padding(top = PanelGap)) { ShapeAndDateTiles(widget, shapes.takeIf { showsShape }, onShape, dated?.first, dated?.second) }
             }
             if (widget.kind == WidgetKind.SEASON && (faces == null || content.room != null)) NothingToSet(widget.kind, Modifier.padding(top = PanelGap))
-            val batteryRow = widget.battery?.takeIf { content.batteryDevices.isNotEmpty() }?.let { it to content }
+            val batteryRow = widget.battery?.takeIf { content.batteryDevices.isNotEmpty() || content.accessories.isNotEmpty() }?.let { it to content }
             Disclosed(batteryRow, gap = PanelGap) { (battery, itsContent) ->
-                BatteryChoice(battery, itsContent, actions.onBatteryToggle)
+                BatteryChoice(battery, itsContent, actions)
             }
             Disclosed(widget.computer, gap = PanelGap) { computer ->
                 val shown = computerElements.filter { it in computer.elements }.toSet()
@@ -301,45 +306,77 @@ private fun Modifier.trimTop(trim: Dp): Modifier = layout { measurable, constrai
     layout(placeable.width, height) { placeable.place(0, -cut) }
 }.clipToBounds()
 
+private class BatteryOption(
+    val name: String,
+    val kind: Any,
+    val on: Boolean,
+    val gone: Boolean,
+    val unavailable: Boolean,
+    val lastSeen: Instant?,
+    val glyph: @Composable () -> Unit,
+    val toggle: () -> Unit,
+)
+
 @Composable
-private fun BatteryChoice(battery: BatteryTile, content: PanelContent, onToggle: (ByteString) -> Unit) {
-    val devices = content.batteryDevices
-    val shown = devices.filter { it.device_id in battery.devices }.toSet()
-    val live = battery.devices.count { it !in content.batteryGone } + battery.accessories.size
-    fun enabled(device: Device): Boolean = device.device_id !in content.batteryUnavailable && when {
-        device !in shown -> battery.rowCount < BATTERY_ROWS_MAX
-        device.device_id in content.batteryGone -> battery.rowCount > 1
+private fun PanelContent.batteryOptions(battery: BatteryTile, actions: PanelActions): List<BatteryOption> = batteryDevices.map { device ->
+    val id = device.device_id
+    BatteryOption(
+        name = device.name.ifBlank { deviceKindName(device.kind) },
+        kind = device.kind,
+        on = id in battery.devices,
+        gone = id in batteryGone,
+        unavailable = id in batteryUnavailable,
+        lastSeen = batteryLastSeen[id],
+        glyph = { DeviceKindGlyph(device.kind) },
+        toggle = { actions.onBatteryToggle(id) },
+    )
+} + accessories.map { accessory ->
+    BatteryOption(
+        name = accessory.name.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) },
+        kind = accessory.kind,
+        on = accessory.ref in battery.accessories,
+        gone = accessory.gone,
+        unavailable = accessory.unavailable,
+        lastSeen = accessory.lastSeen,
+        glyph = { Symbol(accessoryIcon(accessory.kind)) },
+        toggle = { actions.onAccessoryToggle(accessory.ref) },
+    )
+}
+
+@Composable
+private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: PanelActions) {
+    val options = content.batteryOptions(battery, actions)
+    val shown = options.filter { it.on }.toSet()
+    val live = shown.count { !it.gone }
+    val full = battery.rowCount >= BATTERY_ROWS_MAX
+    fun enabled(option: BatteryOption): Boolean = !option.unavailable && when {
+        !option.on -> !full
+        option.gone -> battery.rowCount > 1
         else -> live > 1
     }
-    val bare = devices.distinctBy { it.kind }.size == devices.size && content.batteryLastSeen.isEmpty()
+    val bare = options.distinctBy { it.kind }.size == options.size && options.none { it.lastSeen != null }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SegmentedChoice(
-            devices,
-            devices.first(),
-            { it.name.ifBlank { deviceKindName(it.kind) } },
+            options,
+            options.first(),
+            { it.name },
             multi = shown,
-            item = { device ->
+            item = { option ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DeviceKindGlyph(device.kind)
+                    option.glyph()
                     if (!bare) {
-                        val seen = content.batteryLastSeen[device.device_id]?.let { at ->
+                        val seen = option.lastSeen?.let { at ->
                             shortSpanText(derivedAtMinute(at) { now -> now - at }).replace(" ", "")
                         }
-                        Text(
-                            listOfNotNull(device.name.ifBlank { deviceKindName(device.kind) }, seen).joinToString(" · "),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Text(listOfNotNull(option.name, seen).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             },
-            isEnabled = { enabled(it) },
-        ) { onToggle(it.device_id) }
+            isEnabled = ::enabled,
+        ) { it.toggle() }
         val reasons = listOfNotNull(
-            Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && it.device_id !in content.batteryUnavailable } },
-            Res.string.editor_battery_no_room.takeIf {
-                battery.rowCount < BATTERY_ROWS_MAX && devices.any { it !in shown && it.device_id in content.batteryUnavailable }
-            },
+            Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && !it.unavailable } },
+            Res.string.editor_battery_no_room.takeIf { !full && options.any { !it.on && it.unavailable } },
         )
         reasons.forEach {
             Text(

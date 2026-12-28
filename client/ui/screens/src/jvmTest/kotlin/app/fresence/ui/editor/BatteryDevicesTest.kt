@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.card.geometry.GridKind
@@ -11,6 +12,7 @@ import app.fresence.card.tile.WidgetKind
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.toWire
+import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Color
@@ -168,6 +170,63 @@ class BatteryDevicesTest {
         )
         assertEquals(listOf(devices[1], devices[2]), readings.batteryGone(BatteryTile(devices = devices.take(3))).map { it.device_id })
     }
+
+    private val now = kotlin.time.Instant.parse("2026-12-04T12:00:00Z")
+    private val buds = ElementRef(element = "accessory:a1:battery", device = devices[0])
+    private val old = ElementRef(element = "accessory:b2:battery", device = devices[1])
+
+    private fun headphones(ref: ElementRef, name: String, seenHoursAgo: Int? = null) = Element(
+        id = ref.element,
+        accessory = Accessory(
+            name = name,
+            kind = "headphones",
+            battery = Battery(level = 0.4f),
+            seen_at = seenHoursAgo?.let { (now - it.hours).toWire() },
+        ),
+        observed_at = now.toWire(),
+        valid_for = 10.minutes.toWire(),
+    )
+
+    private val phoneAlone = OwnReadings(listed = devices.take(2).map { Device(device_id = it) }, active = setOf(DeviceId(devices[0])))
+
+    @Test
+    fun headphonesTakeARowUpToFourAndSnapTheSizeLikeADevice() {
+        assertEquals(Place(cols = 2, rows = 2), tile(2).togglingAccessory(buds).place)
+        assertEquals(tile(4, 2, 2), tile(4, 2, 2).togglingAccessory(buds))
+        val alone = tile().togglingAccessory(buds).togglingBattery(devices[0])
+        assertEquals(BatteryTile(accessories = listOf(buds)), alone.battery)
+        assertEquals(alone, alone.togglingAccessory(buds))
+    }
+
+    @Test
+    fun headphonesOfAnotherRoomAreAChoiceWithTheirNameAndDrawInThePreview() {
+        val own = phoneAlone.withAccessories(mapOf(buds to headphones(buds, "Buds", seenHoursAgo = 3)))
+        val choice = own.accessoryOptions(BatteryTile(devices = devices.take(1)), now) { false }.single()
+        assertEquals(listOf("Buds", "headphones", now - 3.hours, false), listOf(choice.name, choice.kind, choice.lastSeen, choice.gone))
+        val row = own.resolve(Layout(detail = listOf(Widget(battery = BatteryTile(accessories = listOf(buds))))), now).detail.single().batteries.single()
+        assertEquals("Buds", row.device.name?.value)
+    }
+
+    @Test
+    fun headphonesOfARevokedPhoneAreAChoiceOnlyOnTheTileThatListsThem() {
+        val own = phoneAlone.withAccessories(mapOf(old to headphones(old, "Old buds")))
+        assertEquals(emptyList(), own.accessoryOptions(BatteryTile(devices = devices.take(1)), now) { false })
+        assertEquals(listOf(true), own.accessoryOptions(BatteryTile(accessories = listOf(old)), now) { false }.map { it.gone })
+    }
+
+    @Test
+    fun headphonesTurnedOffOnTheirLastTileCanBeTurnedBackOn() {
+        val before = phoneAlone.withAccessories(mapOf(buds to headphones(buds, "Buds")))
+        val after = phoneAlone.withAccessories(emptyMap()).keepingAccessoriesOf(before)
+        assertEquals(listOf("Buds"), after.accessoryOptions(BatteryTile(devices = devices.take(1)), now) { false }.map { it.name })
+    }
+
+    @Test
+    fun aListedAccessoryWithoutAReadingKeepsTheReadingSeenBefore() {
+        val before = phoneAlone.withAccessories(mapOf(buds to headphones(buds, "Buds")))
+        val after = phoneAlone.withAccessories(mapOf(buds to null)).keepingAccessoriesOf(before)
+        assertEquals("Buds", after.accessories[buds]?.accessory?.name)
+    }
 }
 
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
@@ -271,8 +330,15 @@ class WidgetPanelBatteryTest {
                     LazyColumn {
                         widgetPanel(
                             widget.value,
-                            PanelContent(batteryDevices = listOf(phone, Device(device_id = "Laptop".encodeUtf8(), name = "Laptop"))),
-                            PanelActions(onChange = { widget.value = it }, onBatteryToggle = { widget.value = widget.value.togglingBattery(it) }),
+                            PanelContent(
+                                batteryDevices = listOf(phone, Device(device_id = "Laptop".encodeUtf8(), name = "Laptop")),
+                                accessories = listOf(AccessoryOption(headphones, "Buds", "headphones")),
+                            ),
+                            PanelActions(
+                                onChange = { widget.value = it },
+                                onBatteryToggle = { widget.value = widget.value.togglingBattery(it) },
+                                onAccessoryToggle = { widget.value = widget.value.togglingAccessory(it) },
+                            ),
                             tile = "tile",
                         )
                     }
@@ -281,6 +347,30 @@ class WidgetPanelBatteryTest {
         }
         onNodeWithText("Pixel 8").performClick()
         assertEquals(BatteryTile(accessories = listOf(headphones)), widget.value.battery)
+        onNodeWithText("Buds").assertIsNotEnabled()
+        onNodeWithText("Laptop").performClick()
+        onNodeWithText("Buds").performClick()
+        assertEquals(BatteryTile(devices = listOf("Laptop".encodeUtf8())), widget.value.battery)
+    }
+
+    @Test
+    fun aTileOfHeadphonesOnlyShowsTheirToggleWithoutAnyDevice() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val headphones = ElementRef(element = "accessory:a1:battery", device = "Pixel 8".encodeUtf8())
+        setContent {
+            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+                androidx.compose.material3.MaterialTheme {
+                    LazyColumn {
+                        widgetPanel(
+                            Widget(battery = BatteryTile(accessories = listOf(headphones)), place = Place(cols = 2, rows = 1)),
+                            PanelContent(accessories = listOf(AccessoryOption(headphones, "Buds", "headphones"))),
+                            PanelActions(onChange = {}),
+                            tile = "tile",
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithContentDescription("Buds").assertIsNotEnabled()
     }
 
     @Test

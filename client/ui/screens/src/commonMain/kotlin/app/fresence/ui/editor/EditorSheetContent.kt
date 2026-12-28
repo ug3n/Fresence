@@ -98,6 +98,9 @@ internal fun LazyListScope.editorSheetContent(
                 batteryLastSeen = own.batteryLastSeen(now()),
                 batteryUnavailable = own.batteryDevices.filter { shown.togglingBattery(shownKind, shownIndex, it.device_id) == null }
                     .mapTo(mutableSetOf()) { it.device_id },
+                accessories = widget.battery?.let { battery ->
+                    own.accessoryOptions(battery, now()) { shown.togglingAccessory(shownKind, shownIndex, it) == null }
+                }.orEmpty(),
                 computerUnavailable = widget.computer?.let {
                     computerElements.filterTo(mutableSetOf()) { part -> shown.togglingComputerPart(shownKind, shownIndex, part) == null }
                 }.orEmpty(),
@@ -120,6 +123,9 @@ internal fun LazyListScope.editorSheetContent(
                 onChange = { w -> editing.onEdit(EditorEdit.TileChange(shownKind, widget.id, w)) },
                 onBatteryToggle = { device ->
                     shown.togglingBattery(shownKind, shownIndex, device)?.let { editing.edit(it) }
+                },
+                onAccessoryToggle = { accessory ->
+                    shown.togglingAccessory(shownKind, shownIndex, accessory)?.let { editing.edit(it) }
                 },
                 onComputerToggle = { part ->
                     shown.togglingComputerPart(shownKind, shownIndex, part)?.let { editing.edit(it) }
