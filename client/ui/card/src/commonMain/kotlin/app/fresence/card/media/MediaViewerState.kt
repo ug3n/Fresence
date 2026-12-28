@@ -43,6 +43,7 @@ import app.fresence.card.tile.on
 import app.fresence.card.tile.stillSide
 import app.fresence.media.MediaSlot
 import app.fresence.media.MediaZoom
+import app.fresence.media.MediaZoomPose
 import app.fresence.media.NeighbourClip
 import app.fresence.media.SlotShape
 import app.fresence.media.ViewerEvent
@@ -224,6 +225,18 @@ class MediaViewerState internal constructor(
 
     internal suspend fun turnBack() = pager.animateScrollToPage(showsAt, animationSpec = LandingSpring)
 
+    // The zoomed media moves on to the next item as the pager commits, so the still sliding off takes over its pose.
+    private var leftZoomed by mutableStateOf<Pair<String, MediaZoomPose>?>(null)
+
+    internal fun leftPose(id: String): MediaZoomPose? = leftZoomed?.takeIf { it.first == id && !flying }?.second
+
+    internal fun resetZoom(leaving: String?) {
+        val back = shown?.id?.let { leftPose(it) }
+        val left = leaving?.takeIf { paging && zoom.zoomed && it != shown?.id }?.let { it to zoom.pose }
+        leftZoomed = left ?: leftZoomed?.takeIf { paging && it.first != shown?.id }
+        zoom.reset(back ?: MediaZoomPose())
+    }
+
     internal val coming: SeriesItem? get() = if (paging) itemAt(heading) else null
 
     internal fun leaves(id: String): Boolean = paging && itemAt(heading)?.id != id || landed?.id != id
@@ -325,9 +338,8 @@ class MediaViewerState internal constructor(
     }
 
     internal fun pageMoved() {
-        val event = if (paging) ViewerEvent.PageMoving(heading) else ViewerEvent.PageSettled(at)
-        if (event is ViewerEvent.PageMoving) zoom.reset()
-        move(event)
+        if (!paging) leftZoomed = null
+        move(if (paging) ViewerEvent.PageMoving(heading) else ViewerEvent.PageSettled(at))
     }
 
     internal fun zoomOutFirst(): Boolean {
@@ -438,6 +450,7 @@ fun SeriesPager(
     neighbours: Boolean = true,
     gap: Dp = if (cropped) 0.dp else ViewerPageGap,
     eachStill: @Composable (item: SeriesItem) -> Modifier = { Modifier },
+    stillZoom: (item: SeriesItem) -> Float = { 1f },
 ) {
     val side = opening.stillSide()
     SeriesPages(opening, pager, gap, modifier) { item ->
@@ -446,7 +459,7 @@ fun SeriesPager(
             Modifier.fillMaxSize().graphicsLayer { alpha = if (item.id == shownId() || !neighbours) 0f else 1f },
             contentAlignment = Alignment.Center,
         ) {
-            SeriesStill(item, cropped, side, eachStill(item), shape, live = item.id != shownId() && neighbours)
+            SeriesStill(item, cropped, side, eachStill(item), shape.atZoom(stillZoom(item)), live = item.id != shownId() && neighbours)
         }
     }
 }

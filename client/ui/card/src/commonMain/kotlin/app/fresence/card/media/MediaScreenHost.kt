@@ -195,6 +195,7 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                                 shownId = { null },
                                 shape = SlotShape.rounded(LocalViewerCorner.current),
                                 eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, pull) },
+                                stillZoom = { viewer.leftPose(it.id)?.scale ?: 1f },
                             )
                             val placement = Modifier.onPlaced { placed ->
                                 laid = placed
@@ -331,7 +332,8 @@ private class TouchesPassNode(var holds: () -> Boolean) :
 
 internal suspend fun MediaViewerState.followPages(playsOnClosed: Boolean = true) = coroutineScope {
     launch { takeEndedStepsAtRest(whenClosed = playsOnClosed) }
-    launch { snapshotFlow { shown?.id }.collect { zoom.reset() } }
+    var before = shown?.id
+    launch { snapshotFlow { shown?.id }.collect { id -> resetZoom(leaving = before).also { before = id } } }
     launch { snapshotFlow { zoom.zoomed }.drop(1).collect { if (it == controls) toggleControls() } }
     snapshotFlow { paging to (if (paging) heading else at) }
         .distinctUntilChanged()

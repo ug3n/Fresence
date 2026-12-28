@@ -192,6 +192,17 @@ internal class StageActions(
         swipe = null
     }
 
+    fun zoomBy(event: PointerEvent, zoom: MediaZoom, effect: StageEffect.Transform, frameNow: () -> Rect?, zoomToLocal: (Offset) -> Offset): Float {
+        if (flyingOpen()) return 0f
+        val frame = frameNow() ?: return 0f
+        val centroid = event.calculateCentroid(useCurrent = false)
+        val focal = zoomToLocal(centroid)
+        val moved = zoomToLocal(centroid + event.calculatePan())
+        val factor = if (effect.withZoom) event.calculateZoom() else 1f
+        val pan = (moved - focal).let { if (effect.panX == null) it else it.copy(x = effect.panX) }
+        return zoom.transform(factor, pan, focal, frame) { effect.handsOver && canStep(if (it < 0f) 1 else -1) }
+    }
+
     // Android gives the Back key to the focused node first and, when it is not consumed, spends it on clearing focus.
     fun keyEvent(event: KeyEvent): Boolean = when {
         event.key == Key.Back -> true.also { if (event.type == KeyEventType.KeyUp && !closesPopup()) leave() }
@@ -246,14 +257,6 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
 ) = coroutineScope {
     val seekTapReach = SeekTapReach.toPx()
     val reach = DismissReach.toPx()
-    fun transform(event: PointerEvent, zoom: MediaZoom, factor: Float) {
-        if (actions.flyingOpen()) return
-        val frame = frameNow() ?: return
-        val centroid = event.calculateCentroid(useCurrent = false)
-        val focal = zoomToLocal(centroid)
-        val moved = zoomToLocal(centroid + event.calculatePan())
-        zoom.transform(factor, moved - focal, focal, frame)
-    }
     var memory = TapMemory()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -297,8 +300,9 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                     StageEffect.Sample -> event?.changes?.firstOrNull { it.id == down.id }?.let(velocity::addPointerInputChange)
                     is StageEffect.Transform -> if (zoom != null) {
                         event?.let {
-                            transform(it, zoom, if (effect.withZoom) it.calculateZoom() else 1f)
+                            val past = actions.zoomBy(it, zoom, effect, frameNow, zoomToLocal)
                             if (effect.withZoom) feed(StageInput.Scaled(zoom.pose.scale))
+                            if (past != 0f) feed(StageInput.PannedPastEdge(past))
                         }
                     }
                     is StageEffect.Pause -> playback.pauseTo(effect.paused)
@@ -313,6 +317,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                         armed.track(effect.pulled.getDistance(), reach)
                     }
                     StageEffect.ReleaseZoom -> frameNow()?.let { zoom?.release(it) }
+                    StageEffect.GrabZoom -> zoom?.grab(frameNow())
                     StageEffect.SettleHome -> if (dismiss != null && dismiss.value != Offset.Zero) dismiss.settle(Offset.Zero)
                     StageEffect.Close -> actions.close()
                     StageEffect.Tap -> actions.tap()

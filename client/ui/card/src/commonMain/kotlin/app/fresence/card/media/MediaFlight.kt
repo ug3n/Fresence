@@ -35,6 +35,7 @@ import androidx.compose.ui.util.lerp
 import app.fresence.card.tile.TileOpening
 import app.fresence.media.FlightClip
 import app.fresence.media.FlightCut
+import app.fresence.media.MediaZoomPose
 import app.fresence.uikit.theme.coverScale
 import app.fresence.uikit.theme.scaledAroundCentre
 
@@ -113,9 +114,12 @@ internal fun Modifier.pageStill(
             uncovered -> 0f
             else -> 1f - dismissFraction(viewer.flight.pulledAway)
         }
-        val scale = if (viewer.flying) 1f else viewer.pulledScale
+        val left = viewer.leftPose(itemId) ?: MediaZoomPose()
+        val scale = if (viewer.flying) 1f else viewer.pulledScale * left.scale
         scaleX = scale
         scaleY = scale
+        translationX = left.offset.x
+        translationY = left.offset.y
         compositingStrategy = FadesEachDraw
     }
     .drawWithContent {

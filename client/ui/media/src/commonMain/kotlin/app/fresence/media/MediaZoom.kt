@@ -30,10 +30,10 @@ class MediaZoom(scope: CoroutineScope) {
     private var fitted: Size? = null
     private var room: Rect? = null
 
-    fun reset() {
-        follow(MediaZoomPose())
-        rawScale = 1f
-        rawOffset = Offset.Zero
+    fun reset(pose: MediaZoomPose = MediaZoomPose()) {
+        follow(pose)
+        rawScale = pose.scale
+        rawOffset = pose.offset
     }
 
     suspend fun zoomOut() {
@@ -74,7 +74,8 @@ class MediaZoom(scope: CoroutineScope) {
         }
     }
 
-    fun transform(zoom: Float, pan: Offset, centroid: Offset, frame: Rect) {
+    // Returns the sideways pan past the media's edge that the caller took over, 0 while the media keeps it all.
+    fun transform(zoom: Float, pan: Offset, centroid: Offset, frame: Rect, takesPastEdge: (Float) -> Boolean = { false }): Float {
         val old = pose
         interrupted = null
         rawScale = (rawScale * zoom).coerceIn(0.01f, 100f)
@@ -85,7 +86,11 @@ class MediaZoom(scope: CoroutineScope) {
         }
         val focal = centroid - frame.center
         rawOffset = focal - (focal - rawOffset) * (scale / old.scale) + pan
+        val past = rawOffset.x - rawOffset.x.coerceIn(ranges(scale, frame.size).first)
+        val taken = if (past != 0f && takesPastEdge(past)) past else 0f
+        rawOffset = rawOffset.copy(x = rawOffset.x - taken)
         follow(MediaZoomPose(scale, bounded(rawOffset, scale, frame.size, resist = true)))
+        return taken
     }
 
     fun release(frame: Rect) {

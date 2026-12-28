@@ -237,6 +237,117 @@ class MediaZoomTest {
     }
 
     @Test
+    fun aSwipeOnASlightlyZoomedPhotoStillPages() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.15f)
+        onRoot().performTouchInput { swipe(Offset(frame().right - 20f, frame().center.y), Offset(20f, frame().center.y), 300) }
+        settle()
+        assertEquals(1, viewer.screenPager!!.settledPage)
+        assertEquals(1f, zoom.pose.scale, "the next photo opens at rest")
+    }
+
+    @Test
+    fun aDragPastTheEdgeOfAZoomedPhotoCarriesItAlongUnchanged() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.15f)
+        val finger = Offset(frame().right - 20f, frame().center.y)
+        onRoot().performTouchInput { down(finger) }
+        repeat(10) { i ->
+            onRoot().performTouchInput { moveTo(finger - Offset(20f * (i + 1), 0f), delayMillis = 50) }
+            mainClock.advanceTimeByFrame()
+        }
+        shot("zoomed-paging")
+        assertTrue(viewer.screenPager!!.currentPageOffsetFraction > 0f, "the page follows the finger past the photo's edge")
+        assertEquals(1.15f, zoom.pose.scale, 0.02f, "the photo loses its zoom under the finger")
+        onRoot().performTouchInput {
+            moveTo(finger - Offset(60f, 0f), delayMillis = 400)
+            up()
+        }
+        settle()
+        assertEquals(0, viewer.screenPager!!.settledPage)
+        assertEquals(1.15f, zoom.pose.scale, 0.02f, "a drag taken back keeps the zoom")
+    }
+
+    @Test
+    fun aZoomedPhotoKeepsItsSizeWhileItSlidesOffAfterTheRelease() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.6f)
+        fun photoHeight() = onRoot().captureToImage().toPixelMap().let { map -> (0 until map.height).count { map[2, it] != Color.Black } }
+        val zoomed = photoHeight()
+        onRoot().performTouchInput { swipe(Offset(frame().right - 20f, frame().center.y), Offset(20f, frame().center.y), 150) }
+        val pager = viewer.screenPager!!
+        val corner = with(density) { 14.dp.toPx() }
+        val cuts = mutableListOf<Int>()
+        val sliding = List(40) {
+            mainClock.advanceTimeByFrame()
+            if (pager.currentPage + pager.currentPageOffsetFraction >= 0.85f) return@List null
+            val map = onRoot().captureToImage().toPixelMap()
+            val top = (0 until map.height).first { map[2, it] != Color.Black }
+            val edge = (2 until map.width).takeWhile { map[it, map.height / 2] != Color.Black }.last()
+            cuts += edge - (2..edge).last { map[it, top] != Color.Black }
+            photoHeight()
+        }.filterNotNull()
+        assertTrue(sliding.isNotEmpty(), "the photo was never caught on its way off")
+        assertTrue(sliding.all { it >= zoomed - 2 }, "the leaving photo shrinks in mid-slide from $zoomed: $sliding")
+        assertTrue(cuts.all { it < corner }, "the leaving photo's corner grows with its zoom: $cuts")
+    }
+
+    @Test
+    fun aZoomedPhotoCaughtOnItsWayOffAndTakenBackKeepsItsZoom() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.6f)
+        val finger = Offset(frame().right - 20f, frame().center.y)
+        onRoot().performTouchInput { swipe(finger, Offset(20f, finger.y), 150) }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onRoot().performTouchInput { swipe(Offset(20f, finger.y), finger, 150) }
+        settle()
+        assertEquals(0, viewer.screenPager!!.settledPage)
+        assertEquals(1.6f, zoom.pose.scale, 0.02f, "the photo comes back unzoomed")
+    }
+
+    @Test
+    fun aDragBackFromTheNextPageReturnsToPanningThePhoto() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.6f)
+        val finger = Offset(frame().right - 20f, frame().center.y)
+        fun drag(by: Float) {
+            onRoot().performTouchInput { moveTo(finger + Offset(by, 0f), delayMillis = 50) }
+            mainClock.advanceTimeByFrame()
+        }
+        onRoot().performTouchInput { down(finger) }
+        drag(-25f)
+        drag(-50f)
+        val onTheWayOut = zoom.pose.offset.x
+        (3..10).forEach { drag(-25f * it) }
+        val atEdge = zoom.pose.offset.x
+        (9 downTo 2).forEach { drag(-25f * it) }
+        assertEquals(0f, viewer.screenPager!!.currentPageOffsetFraction, "the page is back in place")
+        assertTrue(zoom.pose.offset.x > atEdge + 20f, "the photo pans back under the finger: $atEdge then ${zoom.pose}")
+        assertEquals(onTheWayOut, zoom.pose.offset.x, 1f, "the same finger position shows another part of the photo")
+        onRoot().performTouchInput { up() }
+    }
+
+    @Test
+    fun aFingerLeftFromAPinchStillRubberBandsAtTheEdge() = runSkikoComposeUiTest(PhoneWindow) {
+        open()
+        pinch(1.6f)
+        val at = frame().center
+        onRoot().performTouchInput { down(0, at) }
+        onRoot().performTouchInput { moveTo(0, at - Offset(30f, 0f), delayMillis = 50) }
+        onRoot().performTouchInput { down(1, at + Offset(60f, 0f)) }
+        mainClock.advanceTimeByFrame()
+        onRoot().performTouchInput { up(1) }
+        repeat(10) { i ->
+            onRoot().performTouchInput { moveTo(0, at - Offset(30f + 25f * (i + 1), 0f), delayMillis = 50) }
+            mainClock.advanceTimeByFrame()
+        }
+        val edge = frame().width * (zoom.pose.scale - 1f) / 2f
+        assertTrue(zoom.pose.offset.x < -edge - 5f, "the photo stops dead at its edge: ${zoom.pose}, edge $edge")
+        assertEquals(0f, viewer.screenPager!!.currentPageOffsetFraction)
+        onRoot().performTouchInput { up(0) }
+    }
+
+    @Test
     fun aDoubleTapZoomsAPhotoAndASecondTapZoomsBack() = runSkikoComposeUiTest(PhoneWindow) {
         open()
         doubleTap(frame().center + Offset(30f, 0f))

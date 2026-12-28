@@ -56,6 +56,7 @@ internal sealed interface StageInput {
     class Move(val facts: StageFacts) : StageInput
     data object Held : StageInput
     class Scaled(val scale: Float) : StageInput
+    class PannedPastEdge(val dx: Float) : StageInput
     class End(val end: StageEnd) : StageInput
 }
 
@@ -64,7 +65,7 @@ internal sealed interface StageEffect {
     data object ConsumeFinger : StageEffect
     data object ConsumeAll : StageEffect
     data object Sample : StageEffect
-    class Transform(val withZoom: Boolean) : StageEffect
+    class Transform(val withZoom: Boolean, val handsOver: Boolean = false, val panX: Float? = null) : StageEffect
     class Pause(val paused: Boolean) : StageEffect
     class Release(val velocity: Float) : StageEffect
     data object ResetArmed : StageEffect
@@ -74,6 +75,7 @@ internal sealed interface StageEffect {
     class SwipeBy(val dx: Float) : StageEffect
     class Follow(val pulled: Offset) : StageEffect
     data object ReleaseZoom : StageEffect
+    data object GrabZoom : StageEffect
     data object SettleHome : StageEffect
     data object Close : StageEffect
     data object Tap : StageEffect
@@ -98,13 +100,22 @@ internal data class StageTouch(
     val startSpan: Float = 0f,
     val dismissFrom: Offset = Offset.Zero,
     val swipeFrom: Float = 0f,
+    val handsOver: Boolean = false,
+    val handedSide: Float = 0f,
     val over: Boolean = false,
 ) {
     fun on(input: StageInput): Reduced = when (input) {
         is StageInput.Move -> move(input.facts)
         StageInput.Held -> if (holding) Reduced(copy(held = true, holding = false), listOf(StageEffect.Pause(true))) else Reduced(this, emptyList())
         is StageInput.Scaled -> Reduced(if (input.scale > PINCH_OPENS) copy(pinchCloses = false) else this, emptyList())
+        is StageInput.PannedPastEdge -> handOver(input.dx)
         is StageInput.End -> end(input.end)
+    }
+
+    private fun handOver(dx: Float): Reduced {
+        if (gesture != StageGesture.PAN) return Reduced(this, emptyList())
+        val next = copy(gesture = StageGesture.SWIPE, swipeFrom = travel.x - dx, handedSide = sign(dx))
+        return Reduced(next, listOf(StageEffect.ReleaseZoom, StageEffect.Grab, StageEffect.SwipeBy(dx)))
     }
 
     private fun move(facts: StageFacts): Reduced {
@@ -123,13 +134,25 @@ internal data class StageTouch(
             crossed.following(effects)
             return Reduced(crossed, effects)
         }
+        if (next.draggedBackToThePhoto()) return next.panAgain(effects)
         next.following(effects)
         return Reduced(next, effects)
     }
 
+    private fun draggedBackToThePhoto() = gesture == StageGesture.SWIPE && handedSide != 0f && (travel.x - swipeFrom) * handedSide <= 0f
+
+    private fun panAgain(effects: MutableList<StageEffect>): Reduced {
+        effects += StageEffect.ConsumeFinger
+        effects += StageEffect.SwipeBy(0f)
+        effects += StageEffect.Release(0f)
+        effects += StageEffect.GrabZoom
+        effects += StageEffect.Transform(withZoom = false, handsOver = true, panX = travel.x - swipeFrom)
+        return Reduced(copy(gesture = StageGesture.PAN, handedSide = 0f), effects)
+    }
+
     private fun pinching(facts: StageFacts): Reduced {
         val effects = mutableListOf<StageEffect>(StageEffect.CancelHold)
-        var next = copy(holding = false)
+        var next = copy(holding = false, handsOver = false)
         if (gesture != StageGesture.PINCH) {
             next = next.copy(gesture = StageGesture.PINCH, startSpan = facts.span)
             effects += StageEffect.Release(0f)
@@ -144,10 +167,13 @@ internal data class StageTouch(
 
     private fun carrying(facts: StageFacts): Reduced {
         if (facts.pressed == 0) return Reduced(copy(over = true), emptyList())
+        val finger = facts.finger?.takeIf { it.pressed }
+        val next = if (finger == null) this else copy(travel = finger.position - started)
         val effects = mutableListOf<StageEffect>()
-        if (config.hasZoom) effects += StageEffect.Transform(withZoom = false)
+        if (handsOver) effects += StageEffect.Sample
+        if (config.hasZoom) effects += StageEffect.Transform(withZoom = false, handsOver = handsOver && facts.pressed == 1)
         effects += StageEffect.ConsumeAll
-        return Reduced(this, effects)
+        return Reduced(next, effects)
     }
 
     private fun crossed(facts: StageFacts, effects: MutableList<StageEffect>): StageTouch {
@@ -161,11 +187,12 @@ internal data class StageTouch(
             }
             StageGesture.DISMISS -> next.copy(dismissFrom = travel.slopShare(config.slop))
             StageGesture.PAN -> {
+                val handsOver = facts.paged && abs(travel.x) > abs(travel.y)
                 if (config.hasZoom) {
-                    effects += StageEffect.Transform(withZoom = false)
+                    effects += StageEffect.Transform(withZoom = false, handsOver = handsOver)
                     effects += StageEffect.ConsumeFinger
                 }
-                next
+                next.copy(handsOver = handsOver)
             }
             else -> next
         }
