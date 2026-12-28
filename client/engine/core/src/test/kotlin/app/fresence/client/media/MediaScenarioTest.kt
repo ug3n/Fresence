@@ -793,7 +793,7 @@ class MediaScenarioTest {
 
         val back = harness.device("Ann again", home = ann.home)
         val held = back.awaitModel { m -> m.media.uploads.singleOrNull()?.status is UploadStatus.Failed && m.items(room).size == 3 }
-        val row = assertIs<PendingState.Held>(held.pending.single { it.kind == PendingKind.Photo }.state)
+        val row = assertIs<PendingState.Held>(held.pending.single { it.target is PendingTarget.Upload }.state)
         assertEquals("media_quota", row.error.reason)
 
         pace.held {

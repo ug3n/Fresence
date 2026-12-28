@@ -31,4 +31,5 @@ internal class PlannedPass(
     val scenes: List<SceneWrite>,
     val sectionsServed: Map<RoomId, Long>,
     val scenesServed: Map<RoomId, Long>,
+    val firstTryOf: Set<String>,
 )

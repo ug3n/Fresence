@@ -44,6 +44,11 @@ internal fun Outbox.withAnswer(room: ByteString, section: SectionContent, refusa
     )
 }
 
+internal fun Outbox.withPostsRefused(room: ByteString, section: SectionContent, logged: SectionContent?, refusal: Refusal): Outbox {
+    val delivered = logged?.postIds().orEmpty()
+    return withAnswer(room, section.copy(elements = section.elements.filterNot { it.id in delivered }), refusal)
+}
+
 // A queued section is compared with the outbox right before it leaves, and another own device may have taken its post
 // back in any room of the post.
 internal fun Outbox.withRoomsOfQueuedPosts(groups: Collection<ByteString>): Collection<ByteString> {

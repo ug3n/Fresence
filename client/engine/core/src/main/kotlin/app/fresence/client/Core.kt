@@ -220,7 +220,8 @@ class Core(
         rememberedJoins = data.rememberedJoins.state, movePhase = move.phase, delivery = delivery.state, feed = feed.view,
         cards = shownCards, media = media.state, sendingOp = media.sendingOp, catalog = catalog.state,
         roomless = publisher.roomless, unpublished = publisher.unpublished, ownSections = { publisher.ownSections() },
-        network = network, pushed = pushed.values, accountLeaving = deletion.step, holdsFiles = holdsFiles,
+        postedSections = group.writer.postedSections, firstTries = publisher.firstTries, network = network, pushed = pushed.values,
+        accountLeaving = deletion.step, holdsFiles = holdsFiles, serverNow = serverClock::now,
     ).model
 
     override val updater: Updater? = platform.updater

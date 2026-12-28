@@ -21,6 +21,7 @@ import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.roomsHaving
 import app.fresence.client.delivery.sceneKey
 import app.fresence.client.delivery.tileStateKey
+import app.fresence.client.delivery.withPostsRefused
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.lists
 import app.fresence.client.pushed.PushedValues
@@ -42,6 +43,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.launchOwned
 import app.fresence.client.runtime.pause
 import app.fresence.client.store.Stores
+import app.fresence.client.store.refusalOf
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
@@ -104,6 +106,7 @@ private val NEEDS_SCREEN = setOf("app", "game")
 private val KEPT_WHILE_AWAY = setOf("time_zone")
 private val QUOTA_PAUSE = 1.minutes
 private const val MAX_SECTION_BYTES = 64 * 1024
+private val SECTION_TOO_LARGE = refusalOf(ClientError.Limit("message_too_large", null))
 
 // Publishes this device's elements as its section of each room and its tile scenes as objects of their own: stamps readings on server time, decides which rooms'
 // sections changed and writes each as one application message, at most one pass a second. What the log holds of this
@@ -151,6 +154,7 @@ class Publisher internal constructor(
     private val sceneBudget = SceneBudget()
     private val sceneHeldUntil = MutableStateFlow<Duration?>(null)
     private val leftOut = MutableStateFlow<Set<RoomId>>(emptySet())
+    private val tries: FirstTries = FirstTries { synced.value && queue.pausedKeys.value.isEmpty() }
     private val restoredRooms = mutableSetOf<RoomId>()
     private val restored = MutableStateFlow(false)
     private var earliest = Instant.DISTANT_PAST
@@ -163,7 +167,7 @@ class Publisher internal constructor(
         first = 1.seconds,
         cap = QUOTA_PAUSE,
         random = backoffRandom,
-        next = ::nextPass,
+        next = { tries.forgetIfFails(::nextPass) },
         send = ::sendPass,
         classify = ::failed,
     )
@@ -171,6 +175,8 @@ class Publisher internal constructor(
     val posted: StateFlow<Map<String, Pair<Element, Set<RoomId>>>> get() = media
 
     val unpublished: StateFlow<Set<RoomId>> get() = leftOut
+
+    internal val firstTries: StateFlow<Set<String>> get() = tries.posts
 
     override val held: StateFlow<Set<String>> = refreshed.map { it.keys }.stateIn(env.scope, SharingStarted.Eagerly, refreshed.value.keys)
 
@@ -200,6 +206,7 @@ class Publisher internal constructor(
 
     internal fun start() {
         launch { queue.run() }
+        launch { tries.forgetOnPause(queue.pausedKeys) }
         launch { watchTriggers() }
         launch { media.collect { queue.wake() } }
         launch { pushed.run(queue::wake) }
@@ -306,7 +313,7 @@ class Publisher internal constructor(
 
     // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.
     suspend fun submitMedia(element: Element, rooms: Set<RoomId>, upload: String?, update: ((WantedMedia) -> WantedMedia)?) =
-        putMedia(element.id, element, rooms, upload, update)
+        tries.begin(element.id) { putMedia(element.id, element, rooms, upload, update) }
 
     private suspend fun putMedia(key: String, element: Element, rooms: Set<RoomId>, upload: String? = null, update: ((WantedMedia) -> WantedMedia)? = null) {
         require(isMedia(element.id) && element.observed_at != null && element.valid_for != null) { "media element not stamped" }
@@ -666,19 +673,21 @@ class Publisher internal constructor(
         val gap = earliest - env.clock.now()
         if (gap > Duration.ZERO) delay(gap)
         val view = viewNow()
-        val epoch = epochOf(view) ?: return emptyList()
+        val epoch = epochOf(view) ?: return emptyList<PlannedPass>().also { tries.forgetAll() }
         retryWhenPrivacyMoves(view)
         val owed = sectionResends.snapshot()
         val redraw = sceneResends.snapshot()
         val waiting = waitingRooms()
         takeBackWithdrawn()
-        val planned = plan(serverClock.now(), currentEntries(view), ownSections(), owed.keys - waiting).filterKeys { it in epoch.rooms }
+        val firstTryOf = tries.carriedBy(outbox.state.value)
+        val logged = ownSections()
+        val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting).filterKeys { it in epoch.rooms }
         val changed = planned.filter { (room, content) -> !held(SceneWrite(room, Content(section = content))) }
         val sections = changed.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
-        val tooLarge = changed.keys - sections.keys
-        leaveOut(tooLarge)
+        val tooLarge = changed - sections.keys
+        leaveOut(tooLarge, logged)
         val scenes = scenePlan(view, epoch.rooms, redraw.keys - waiting).filterNot(::held)
-        val pass = PlannedPass(epoch, sections, scenes, owed - tooLarge - waiting, redraw - waiting)
+        val pass = PlannedPass(epoch, sections, scenes, owed - tooLarge.keys - waiting, redraw - waiting, firstTryOf)
         if (sections.isEmpty() && pass.scenes.isEmpty()) {
             settle(pass)
             return emptyList()
@@ -714,11 +723,16 @@ class Publisher internal constructor(
         sectionResends.settle(pass.sectionsServed - waiting - dropped)
         sceneResends.settle(pass.scenesServed - waiting)
         observed.value = emptySet()
+        tries.ended(pass.firstTryOf)
     }
 
-    private fun leaveOut(tooLarge: Set<RoomId>) {
-        (tooLarge - leftOut.value).forEach { env.log.error("publish_section_too_large", "room_id" to it.bytes.hex()) }
-        leftOut.value = tooLarge
+    private suspend fun leaveOut(tooLarge: Map<RoomId, SectionContent>, logged: Map<RoomId, SectionContent>) {
+        (tooLarge.keys - leftOut.value).forEach { env.log.error("publish_section_too_large", "room_id" to it.bytes.hex()) }
+        leftOut.value = tooLarge.keys
+        if (tooLarge.isEmpty()) return
+        outbox.edit { box ->
+            tooLarge.entries.fold(box) { marked, (room, section) -> marked.withPostsRefused(room.bytes, section, logged[room], SECTION_TOO_LARGE) }
+        }
     }
 
     private suspend fun sendPass(pass: PlannedPass) {

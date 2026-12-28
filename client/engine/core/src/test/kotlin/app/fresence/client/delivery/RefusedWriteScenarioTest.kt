@@ -6,6 +6,7 @@ import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
 import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
+import app.fresence.client.awaitPasses
 import app.fresence.client.contract.note
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.joinAndWait
@@ -66,6 +67,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private val quota = ClientError.Limit("room_log_quota", null)
@@ -94,6 +96,23 @@ private class RefusedSends(
                         throw GrpcException(status, "x", Status(code = status.code, details = listOf(info)).encode(), null)
                     }
                     return call.execute(request)
+                }
+            }
+        }
+    }
+}
+
+private class LostAnswers {
+    val on = AtomicBoolean(false)
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun SendMessage(): GrpcCall<SendMessageRequest, SendMessageResponse> {
+            val call = real.SendMessage()
+            return object : GrpcCall<SendMessageRequest, SendMessageResponse> by call {
+                override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
+                    val answer = call.execute(request)
+                    if (on.get()) throw GrpcException(GrpcStatus.UNAVAILABLE, "lost", null, null)
+                    return answer
                 }
             }
         }
@@ -152,6 +171,8 @@ private suspend fun TestDevice.photosHandedOver(into: MutableSet<ByteString>, on
 }
 
 private fun AppModel.notSent(kind: PendingKind): List<PendingWrite> = pending.filter { it.kind == kind && it.state is PendingState.Failed }
+
+private fun AppModel.photoRowStates(): List<PendingState> = pending.filter { it.kind == PendingKind.Photo }.map { it.state }
 
 private val PendingWrite.sticker: StickerId get() = checkNotNull((target as PendingTarget.Sticker).id)
 
@@ -401,6 +422,106 @@ class RefusedWriteScenarioTest {
     }
 
     @Test
+    fun aPhotoWhoseSectionCouldNotLeaveIsShownWaitingUntilItGoesOut() = scenario {
+        val unreachable = RefusedSends("unreachable", GrpcStatus.UNAVAILABLE)
+        val ann = harness.device("Ann", wrapRoomService = unreachable::wrap).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val home = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(home, maxUses = 1, ttl = 1.days))
+        ann.awaitModel(30.seconds) { m -> m.rooms.single { it.id == home }.members.size == 2 && m.pending.isEmpty() }
+
+        unreachable.on.set(true)
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.photoRowStates() == listOf(PendingState.Waiting) }
+
+        unreachable.on.set(false)
+        pace.advance(2.minutes)
+        bob.awaitModel(30.seconds) { it.media.items[home].orEmpty().size == 1 }
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+    }
+
+    @Test
+    fun aPhotoPostedWhileThePublisherIsPausedIsShownWaiting() = scenario {
+        val unreachable = RefusedSends("unreachable", GrpcStatus.UNAVAILABLE)
+        val ann = harness.device("Ann", wrapRoomService = unreachable::wrap).also { it.createAccount("Ann") }
+        val home = ann.createRoom("Home")
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        unreachable.on.set(true)
+        pace.held {
+            ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+            ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.photoRowStates() == listOf(PendingState.Waiting) }
+            ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+            ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.photoRowStates() == List(2) { PendingState.Waiting } }
+        }
+    }
+
+    @Test
+    fun aPhotoAfterOneWhoseAnswerWasLostFlashesNoRow() = scenario {
+        val lost = LostAnswers()
+        val ann = harness.device("Ann", wrapRoomService = lost::wrap).also { it.createAccount("Ann") }
+        val home = ann.createRoom("Home")
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        lost.on.set(true)
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.media.items[home].orEmpty().size == 1 && m.pending.isEmpty() }
+        ann.awaitPasses(pass = {}, probe = { ann.core.publisher.ownSections()[home]?.elements.orEmpty().count { it.photo != null } }, done = { it == 1 })
+        lost.on.set(false)
+        pace.advance(2.minutes)
+
+        val seen = CopyOnWriteArrayList<PendingWrite>()
+        val watch = launch(Dispatchers.Unconfined) { ann.model.collect { m -> seen += m.pending.filter { it.target is PendingTarget.Media } } }
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitPasses(pass = {}, probe = { ann.core.publisher.ownSections()[home]?.elements.orEmpty().count { it.photo != null } }, done = { it == 2 })
+        ann.awaitModel(30.seconds) { it.media.uploads.isEmpty() && it.pending.isEmpty() }
+        watch.cancel()
+        assertEquals(emptyList(), seen)
+    }
+
+    @Test
+    fun aPhotoTheServerRefusesForGoodIsShownAsNotSent() = scenario {
+        val tooLarge = ClientError.Limit("message_too_large", null)
+        val refusal = RefusedSends(tooLarge.reason)
+        val ann = harness.device("Ann", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
+        val home = ann.createRoom("Home")
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        refusal.on.set(true)
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.photoRowStates() == listOf(PendingState.Failed(tooLarge)) }
+    }
+
+    @Test
+    fun aPhotoSentToTwoRoomsOnAGoodConnectionFlashesNoRowBeforeItsEcho() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val rooms = setOf(ann.createRoom("Home"), ann.createRoom("Work"))
+        for (room in rooms) bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+        ann.awaitModel(30.seconds) { m -> m.rooms.count { it.members.size == 2 } == 2 && m.pending.isEmpty() }
+
+        val seen = CopyOnWriteArrayList<PendingWrite>()
+        val watch = launch(Dispatchers.Unconfined) { ann.model.collect { m -> seen += m.pending.filter { it.target is PendingTarget.Media } } }
+        ann.post(photo(), MediaKind.KIND_PHOTO, rooms, 1.hours, notify = true)
+        bob.awaitModel(30.seconds) { m -> rooms.all { m.media.items[it].orEmpty().size == 1 } }
+        ann.awaitModel(30.seconds) { it.media.uploads.isEmpty() && it.pending.isEmpty() }
+        watch.cancel()
+        assertEquals(emptyList(), seen)
+
+        harness.setOffline(true)
+        try {
+            ann.kill()
+            val reopened = harness.device("Ann", home = ann.home)
+            val watchAgain = launch(Dispatchers.Unconfined) { reopened.model.collect { m -> seen += m.pending } }
+            reopened.awaitModel(30.seconds) { m -> rooms.all { m.media.items[it].orEmpty().size == 1 } }
+            watchAgain.cancel()
+            assertEquals(emptyList(), seen)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
     fun aPhotoAFullRoomRefusesStaysHeldAndGoesOutByItself() = scenario {
         val refusal = RefusedSends()
         val ann = harness.device("Ann", wrapRoomService = refusal::wrap).also { it.createAccount("Ann") }
@@ -443,6 +564,30 @@ class RefusedWriteScenarioTest {
             val row = reopened.awaitModel(30.seconds) { m -> m.pending.any { it.kind == PendingKind.Photo } }
                 .pending.single { it.kind == PendingKind.Photo }
             assertEquals(PendingState.Held(ClientError.Limit(SERVER_FULL, null)), row.state)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aPhotoThatExpiredWhileTheAppWasClosedHasNoRowSentOrNot() = scenario {
+        val unreachable = RefusedSends("unreachable", GrpcStatus.UNAVAILABLE)
+        val ann = harness.device("Ann", wrapRoomService = unreachable::wrap).also { it.createAccount("Ann") }
+        val home = ann.createRoom("Home")
+        ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitPasses(pass = {}, probe = { ann.core.publisher.ownSections()[home]?.elements.orEmpty().count { it.photo != null } }, done = { it == 1 })
+
+        unreachable.on.set(true)
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false)
+        ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.photoRowStates() == listOf(PendingState.Waiting) }
+
+        harness.setOffline(true)
+        try {
+            ann.kill()
+            val reopened = harness.device("Ann", home = ann.home, clock = WallJumpClock().apply { by = 2.hours })
+            val model = reopened.awaitModel(30.seconds) { m -> m.rooms.any { it.id == home && it.members.isNotEmpty() } }
+            assertEquals(emptyList(), model.photoRowStates())
         } finally {
             harness.setOffline(false)
         }

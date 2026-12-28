@@ -33,6 +33,7 @@ import app.fresence.client.runtime.Reconnect
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.UNREACHABLE_CAP
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.runtime.derived
 import app.fresence.client.store.MlsStore
 import app.fresence.client.store.OutboxStore
 import app.fresence.client.store.RowWrite
@@ -43,6 +44,7 @@ import app.fresence.mls.Processed
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
+import app.fresence.model.RoomId
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.accountKey
 import app.fresence.model.tiles.compareRank
@@ -66,6 +68,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -588,7 +591,7 @@ internal class RoomCardCheck(val accountGroup: () -> ByteString?, val stillAsks:
 // refuses for good reaches the caller. If the person made the write, the row stays marked with the refusal until they
 // send it again, delete it or replace it; a card, a section or a restated object is dropped, its source makes it again.
 // A repeat has no source that would: refused until space is freed it stays a row and waits alone, a smaller one may fit.
-// A section refused until space is freed is dropped the same way and the refusal is kept on each post it carried: the
+// The refusal of a section is kept on each post it carried. One refused until space is freed is dropped the same way: the
 // publisher plans a new section when it is time to ask again. A section with a post its room should no longer get, or a
 // room card the account no longer asks for, is dropped instead of sent. A write this build cannot send (upgrade required, a crypto error that repeats) stays a row and
 // pauses its group. A write meeting `epoch_moved` is built again after the log was processed: the plaintext goes out in
@@ -643,6 +646,11 @@ internal class ContentWriter(
 
     val queued: Flow<List<ContentWrite>> = outbox.state.map { it.writes }.distinctUntilChanged()
 
+    // The rooms whose queued section the server accepted and whose log has not shown it yet.
+    val postedSections: StateFlow<Set<RoomId>> = env.derived(outbox.state, progress) {
+        outbox.state.value.writes.filter { sectionOf(it) != null && progressOf(it).posted }.mapTo(mutableSetOf()) { RoomId(it.group) }
+    }
+
     suspend fun run() {
         catchNonCancel({ e -> env.log.warn("content_attempts_unswept", cause = e) }) { dropOrphanAttempts() }
         coroutineScope {
@@ -671,7 +679,7 @@ internal class ContentWriter(
     private suspend fun hold(row: ContentWrite, e: Exception): Boolean {
         if (e !is ClientError) return false
         val waits = awaitsSpace(row, e)
-        if (waits) dropUntilFreed(row, e)
+        if (waits) dropRefusedSection(row, e)
         return when {
             e.serverFull() -> serverFullFor.refuse(row.group, Unit, e)
             waits && isRepeat(row) -> refusedRepeats.refuse(objectOf(row), Unit, e)
@@ -681,7 +689,7 @@ internal class ContentWriter(
 
     // The log is read first: an earlier attempt with a lost answer may have arrived. The posts are marked in the write
     // that drops the row, so a post shown as refused is in no row that may have reached the room.
-    private suspend fun dropUntilFreed(row: ContentWrite, e: ClientError) {
+    private suspend fun dropRefusedSection(row: ContentWrite, e: ClientError) {
         val section = sectionOf(row) ?: return
         readBack(row.group)
         outbox.edit { box ->
@@ -1258,6 +1266,7 @@ internal class ContentWriter(
     }
 
     private suspend fun refuse(row: ContentWrite, refusal: ClientError) {
+        if (sectionOf(row) != null) return dropRefusedSection(row, refusal)
         if (!madeByPerson(row)) return remove(row)
         outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) it.copy(refused = refusalOf(refusal)) else it }) }
         dropAttempts(listOf(row))
@@ -1266,7 +1275,7 @@ internal class ContentWriter(
     private fun madeByPerson(row: ContentWrite): Boolean {
         if (row.derived_by.size > 0) return false
         val content = Content.ADAPTER.decode(row.content)
-        return content.card == null && content.section == null && content.forwards == null
+        return content.card == null && content.forwards == null
     }
 
     private fun fateOfRow(row: ContentWrite, e: Exception): WriteFate {

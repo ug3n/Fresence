@@ -13,6 +13,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -55,6 +56,8 @@ class OutboxLoop<T : Any>(
     private val wakes = Channel<Unit>(Channel.CONFLATED)
     private val paused = MutableStateFlow<Map<Any, Pause>>(emptyMap())
     private val retries = MutableStateFlow(0)
+
+    val pausedKeys: StateFlow<Map<Any, Any>> get() = paused
 
     fun wake() {
         wakes.trySend(Unit)

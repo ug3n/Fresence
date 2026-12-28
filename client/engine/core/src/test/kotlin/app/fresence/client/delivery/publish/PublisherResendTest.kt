@@ -228,6 +228,8 @@ private class Rig(scope: TestScope) {
 
     suspend fun postPhoto() = publisher.submitMedia(post, setOf(room), null, null)
 
+    fun photoRefusals(): List<String> = stores.outbox.state.value.media.flatMap { it.refusals }.map { checkNotNull(it.refusal).reason }
+
     fun movePhotoOutOfTheRoomOnceItIsPlanned() {
         atPlanned = {
             atPlanned = {}
@@ -384,6 +386,22 @@ class PublisherResendTest {
 
         assertEquals(listOf("asked", "sent"), rig.log, "one write of the scene for the new device, then quiet")
         assertEquals(setOf(room), rig.publisher.unpublished.value)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aPhotoInASectionTooLargeToSendIsMarkedRefusedUntilTheSectionFits() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.grow()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf("message_too_large"), rig.photoRefusals())
+
+        rig.shrink()
+        advanceTimeBy(SETTLE)
+        assertEquals(emptyList(), rig.photoRefusals())
         rig.publisher.close()
     }
 

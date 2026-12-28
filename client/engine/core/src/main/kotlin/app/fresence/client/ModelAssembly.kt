@@ -69,10 +69,13 @@ internal class ModelAssembly(
     private val roomless: StateFlow<Map<ElementId, Element>>,
     private val unpublished: StateFlow<Set<RoomId>>,
     private val ownSections: () -> Map<RoomId, SectionContent>,
+    private val postedSections: StateFlow<Set<RoomId>>,
+    private val firstTries: StateFlow<Set<String>>,
     private val network: StateFlow<Network?>,
     private val pushed: StateFlow<Map<String, PushedValue>>,
     private val accountLeaving: StateFlow<AccountLeaving?>,
     private val holdsFiles: () -> Boolean,
+    private val serverNow: () -> Instant,
 ) {
     private var last: AppModel? = null
 
@@ -80,7 +83,7 @@ internal class ModelAssembly(
 
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
-        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving,
+        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, postedSections, firstTries,
     )
 
     val model: StateFlow<AppModel> = env.derived(*sources.toTypedArray(), compute = ::assemble)
@@ -171,7 +174,7 @@ internal class ModelAssembly(
         val members = rooms.value.rooms.filter { (_, entry) ->
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
         }.keys
-        val posts = unconfirmedPostsOf(box, ownSections, members)
+        val posts = unconfirmedPostsOf(box, ownSections, members, serverNow(), read(postedSections), read(firstTries), halted.value)
         return pendingOf(box, media.value.uploads, queued, rememberedJoins.value, posts, sendingOp.value, halted.value)
     }
 
