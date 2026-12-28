@@ -269,9 +269,6 @@ internal val NoPopOptOuts: Map<String, String> = mapOf(
     "app picker select all leaves" to
         "2026-12-16: the button fades over 7 frames, but the picker's content shifts 2 px in the frame the list empties " +
         "and that shift is most of the ink in the button's region",
-    "rooms home empty to filled" to
-        "2026-12-15: the first own room arrives through ownRoomArrives, a one-frame swap by design " +
-        "so the own card does not shrink",
 )
 
 private const val PHONE_WIDTH = 360f

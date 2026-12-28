@@ -33,5 +33,3 @@ TileKindsStressTest
 LandingContractTest
 # red on master since 0b13617e3ea0, the 2 h owner clock ran out with no single commit to revert
 MediaObjectContractTest
-# red on master since 20de5c8d2945, the 2 h owner clock ran out with no single commit to revert
-StateChangesTest
