@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -118,8 +119,8 @@ internal data class TileEvents(
     val onStretch: (List<Widget>?) -> Unit,
     val onPushing: (Pushing?) -> Unit,
     val onPushedOut: (TileEdge, List<Widget>) -> Unit,
-    val onMoving: (Boolean) -> Unit,
-    val onResizing: (TileEdge?) -> Unit,
+    val onMoving: (by: PointerId?) -> Unit,
+    val onResizing: (TileEdge?, by: PointerId?) -> Unit,
     val onRemove: () -> Unit,
     val releasedOverSheet: () -> Boolean = { false },
 )
@@ -169,7 +170,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
         if (held || tile.drag != Drag.Move) return@LaunchedEffect
         onStretch(null)
         tile.drop(null, landing = current[index].gridPlace, onChange = change)
-        moving(false)
+        moving(null)
     }
     val returnFrom = returning?.let { tile.topLeft(widgets[index].gridPlace.atWall(it.edge, kind)) }
     val starting = returning != null && tile.returned !== returning
@@ -226,7 +227,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                 handlers = GestureHandlers(
                     onDragStart = { touch ->
                         tile.startMove()
-                        moving(true)
+                        moving(touch.pointer)
                         tile.moveBy(touch.pastSlop(slop), onStretch)
                         follow.begin(touch, tile.offset)
                     },
@@ -248,7 +249,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                                 onStretch(null)
                                 tile.settle(landing = current[index].gridPlace)
                             }
-                            moving(false)
+                            moving(null)
                         }
                     },
                 ),
@@ -295,13 +296,13 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                 } else {
                     tile.drop(stretched, onChange = change)
                 }
-                resizing(null)
+                resizing(null, null)
             }
             val abandon = {
                 tile.stopPushing(onStretch, onPushing)
                 tile.cancelStretch(edge, stretching.widgets[index].gridPlace)
                 tile.end()
-                resizing(null)
+                resizing(null, null)
             }
             EdgeHandle(
                 edge,
@@ -325,7 +326,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                                 stretching.widgets = current
                                 stretching.finger = originPx + touch.down + touch.travel * (slop / touch.travel.getDistance())
                                 tile.startStretch(edge)
-                                resizing(edge)
+                                resizing(edge, touch.pointer)
                             },
                             onDrag = { touch ->
                                 val finger = originPx + touch.position

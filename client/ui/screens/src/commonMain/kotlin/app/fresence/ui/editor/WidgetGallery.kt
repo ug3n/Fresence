@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -185,7 +186,7 @@ private class Offer(
 }
 
 class TileLift(
-    val start: (widget: WireWidget, shape: ValueShape, from: FlightOrigin, at: Offset, commit: (TileDrop) -> Unit) -> Unit,
+    val start: (widget: WireWidget, shape: ValueShape, from: FlightOrigin, at: Offset, by: PointerId, commit: (TileDrop) -> Unit) -> Unit,
     val held: (slot: String) -> Boolean = { false },
     val onCard: (slot: String) -> Boolean? = { null },
 )
@@ -237,11 +238,11 @@ private fun Modifier.lifting(offer: Offer, slot: String, onDrop: () -> Unit, lif
     val slotNow by rememberUpdatedState(slot)
     val carried by remember(lift) { derivedStateOf { lift?.held(slotNow) == true } }
     if (lift == null || offer.connect != null || !offer.liftable) return this
-    fun start(at: Offset) {
+    fun start(at: Offset, by: PointerId) {
         val c = coords[0] ?: return
         lift.start(latest.widget.copy(id = slotNow), latest.shape, {
             c.takeIf { it.isAttached }?.laidInWindow()
-        }, c.localToWindow(at)) { drop ->
+        }, c.localToWindow(at), by) { drop ->
             latest.onPick(drop)
             dropped()
         }
@@ -250,7 +251,7 @@ private fun Modifier.lifting(offer: Offer, slot: String, onDrop: () -> Unit, lif
         key = lift to carried,
         mouseSlop = true,
         liftOnHold = { !desktop },
-        handlers = GestureHandlers(onDragStart = { start(it.position) }),
+        handlers = GestureHandlers(onDragStart = { start(it.position, it.pointer) }),
     )
 }
 

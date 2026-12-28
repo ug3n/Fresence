@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -176,8 +177,8 @@ internal data class GridEvents(
     val onChange: (List<Widget>) -> Unit,
     val onRemove: (Int) -> Unit,
     val onEmptyCell: (col: Int, row: Int) -> Unit,
-    val onMoving: (String, Boolean) -> Unit,
-    val onResizing: (String, TileEdge?) -> Unit,
+    val onMoving: (String, by: PointerId?) -> Unit,
+    val onResizing: (String, TileEdge?, by: PointerId?) -> Unit,
     val onCarryTarget: (Place?, DropPlan?, Layout) -> Unit,
     val onRestore: (List<Widget>) -> Unit = { onChange(it) },
     val onPushedOut: (PushedOut) -> Unit = {},
@@ -375,8 +376,8 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                                 onStretch = { stretching = it },
                                 onPushing = { pushing = it },
                                 onPushedOut = { edge, result -> keepPushed(index, edge, result) },
-                                onMoving = { on -> onMoving(widget.id, on) },
-                                onResizing = { edge -> onResizing(widget.id, edge) },
+                                onMoving = { by -> onMoving(widget.id, by) },
+                                onResizing = { edge, by -> onResizing(widget.id, edge, by) },
                                 onRemove = { onRemove(index) },
                                 releasedOverSheet = events.releasedOverSheet,
                             ),

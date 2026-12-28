@@ -273,6 +273,7 @@ internal fun ComposeUiTest.showEditor(
     onBrowsed: () -> Unit = {},
     pressFocus: Boolean = true,
     customTiles: CustomTiles? = null,
+    layoutClass: () -> app.fresence.ui.platform.LayoutClass = { app.fresence.ui.platform.LayoutClass.PHONE },
 ) {
     setContent {
         if (back != null) {
@@ -323,6 +324,7 @@ internal fun ComposeUiTest.showEditor(
                                 browsing = it
                             },
                             onEdit = state::submit,
+                            layoutClass = layoutClass(),
                         )
                     }
                 }

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerId
 import app.fresence.card.geometry.GRID_COLUMNS
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.GridSize
@@ -62,7 +63,7 @@ class CatalogDropTest {
     private fun planFor(place: Place) = if (refuse) null else DropPlan(GridKind.DETAIL, place, base, base, emptyList(), offered.id, null, emptyList())
 
     private fun lifted(at: Offset = Offset(50f, 500f), tile: WireWidget = offered) {
-        lift.start(tile, ValueShape.TEXT, { Rect(0f, 480f, 100f, 520f) }, at) { dropped = it }
+        lift.start(tile, ValueShape.TEXT, { Rect(0f, 480f, 100f, 520f) }, at, PointerId(0)) { dropped = it }
     }
 
     private fun holdOver(place: Place, at: Offset, plan: DropPlan? = planFor(place), made: WireLayout = base) {
@@ -145,7 +146,7 @@ class CatalogDropTest {
     fun aSystemCancelOrABackSendsTheLiftedTileBackAndTheReleaseAfterItDropsNothing() {
         lifted()
         holdOver(Place(col = 1, row = 2, cols = 2, rows = 1), Offset(150f, 250f))
-        drag.cancelLift()
+        drag.cancel(held, base, haptics)
         assertTrue(drag.flights.single().returning)
         assertNull(release())
         assertTrue(drag.flights.single().returning)
@@ -301,13 +302,21 @@ class CatalogDropTest {
     @Test
     fun aReturningTileFliesBackToWhereItsThumbnailIsNow() {
         var thumbnail = Rect(0f, 480f, 100f, 520f)
-        lift.start(offered, ValueShape.TEXT, { thumbnail }, Offset(25f, 500f)) { dropped = it }
+        lift.start(offered, ValueShape.TEXT, { thumbnail }, Offset(25f, 500f), PointerId(0)) { dropped = it }
         val fetch = assertNotNull(drag.fetch)
         assertEquals(Offset(0.25f, 0.5f), fetch.grab)
-        drag.cancelLift()
+        drag.cancel(held, base, haptics)
         thumbnail = Rect(0f, 300f, 100f, 340f)
         assertEquals(thumbnail, fetch.rect())
         assertTrue(fetch.returning)
+    }
+
+    @Test
+    fun aSecondThumbnailHeldDuringALiftDoesNotTakeTheCarryOver() {
+        lifted()
+        lifted(Offset(250f, 500f), clockTile(cols = 1, rows = 1).copy(id = "other"))
+        holdOver(Place(col = 1, row = 2, cols = 2, rows = 1), Offset(150f, 250f))
+        assertEquals(offered.id, assertNotNull(release()).id)
     }
 
     @Test

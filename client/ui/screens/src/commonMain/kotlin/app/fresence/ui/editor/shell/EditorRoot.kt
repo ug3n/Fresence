@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import app.fresence.ui.editor.TouchSite
 import app.fresence.ui.editor.fingers
 import app.fresence.ui.editor.scrollAtEdges
 import app.fresence.uikit.BackHandler
+import app.fresence.uikit.cancelledUp
 import app.fresence.uikit.onTap
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.steadyKeyboard
@@ -74,8 +76,7 @@ internal fun CarryBack(work: EditorWork) {
     val drag = work.drag
     val shown by rememberUpdatedState(work.shown)
     val haptics = rememberHaptics()
-    BackHandler(drag.lifting, onBack = drag::cancelLift)
-    BackHandler(drag.reordering, onBack = { drag.cancelReorder(shown, haptics) })
+    BackHandler(drag.lifting || drag.reordering, onBack = { drag.cancel(drag.pointer.value, shown, haptics) })
 }
 
 @Composable
@@ -101,20 +102,31 @@ private fun Modifier.followsPointer(work: EditorWork): Modifier {
     val onEdit by rememberUpdatedState(work.editing.onEdit)
     val place = work.place
     val haptics = rememberHaptics()
+    DisposableEffect(Unit) {
+        onDispose {
+            drag.pointer.value = null
+            drag.cancel(null, shown, haptics)
+        }
+    }
     return onPlaced { place.root = it }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val carrying = drag.lifting
-                val down = event.changes.firstOrNull { it.pressed }
+                val root = place.root
+                event.changes.forEach {
+                    if (it.pressed && root != null) drag.touches[it.id] = root.localToWindow(it.position) else drag.touches.remove(it.id)
+                }
+                val followed = drag.follows
                 val last = drag.pointer.value
-                drag.pointer.value = down?.let { place.root?.localToWindow(it.position) }
-                drag.pointer.value?.let { drag.lastPointer = it }
-                if (down == null) {
-                    if (event.changes.any { it.isConsumed }) drag.cancelLift()
-                    drag.release(last, shown, haptics, onEdit)
-                } else {
-                    drag.pointer.value?.let(drag::moveLift)
+                val at = followed?.let(drag.touches::get)
+                drag.pointer.value = at
+                if (at != null) {
+                    drag.lastPointer = at
+                    drag.moveLift(at)
+                } else if (followed != null) {
+                    val lifted = event.changes.any { it.id == followed && !it.cancelledUp }
+                    if (lifted) drag.release(last, shown, haptics, onEdit) else drag.cancel(last, shown, haptics)
                 }
                 if (carrying) event.changes.forEach { it.consume() }
             }

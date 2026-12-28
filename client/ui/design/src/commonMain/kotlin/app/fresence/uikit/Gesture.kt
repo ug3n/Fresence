@@ -142,7 +142,7 @@ class GestureState {
     }
 }
 
-class GestureTouch internal constructor(val down: Offset, private val tracker: VelocityTracker) {
+class GestureTouch internal constructor(val pointer: PointerId, val down: Offset, private val tracker: VelocityTracker) {
     var position = down
         internal set
     var uptimeMillis = 0L
@@ -212,7 +212,7 @@ fun Modifier.gestureOwner(
             if (state.phase == GesturePhase.Settling && !latestSettling()) state.apply(GestureEvent.Settled)
             val lifts = latestLift(first.type)
             val tracker = VelocityTracker().apply { addPosition(first.uptimeMillis, first.position) }
-            val touch = GestureTouch(first.position, tracker).apply { uptimeMillis = first.uptimeMillis }
+            val touch = GestureTouch(first.id, first.position, tracker).apply { uptimeMillis = first.uptimeMillis }
             val touching = Touching(state, touch, { latest }, axis, lifts, claims, mouseSlop)
             touching.send(GestureEvent.Down)
             try {

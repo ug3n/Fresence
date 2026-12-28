@@ -1,9 +1,14 @@
 package app.fresence.ui.editor
 
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -15,11 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
+import app.fresence.card.tile.gridPlace
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runDesktopOnMainClock
+import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.composedFrames
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
@@ -39,8 +47,9 @@ private const val CATALOG_HOLD_MS = 800L
 private const val CATALOG_THUMB_SHARE = 0.35f
 private const val CATALOG_MOVES = 24
 private const val CATALOG_MOVE_PX = 0.5f
+private const val RESTARTING_FONT_SCALE = 1.001f
 
-@OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class)
+@OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class, InternalComposeUiApi::class)
 class EditorCarryTest : MainClockTest() {
     @Test
     fun aCatalogCarryRecomposesTheGridOnlyWhenTheFingerEntersAnotherGrid() = runDesktopOnMainClock(SHEET_WINDOW_WIDTH, TALL_HEIGHT) {
@@ -258,6 +267,124 @@ class EditorCarryTest : MainClockTest() {
             onRoot().performTouchInput { up() }
             mainClock.advanceTimeBy(SAVE_MS)
             assertEquals(listOf(Clock1.at(col = 1, row = 3, cols = 1, rows = 1)), agent.layout().withoutIds().detail)
+        }
+    }
+
+    @Test
+    fun aCarryToTheOtherGridThatTheSystemCancelsReturnsTheTile() = carriedToTheOtherGrid {
+        (this as SkikoComposeUiTest).scene.cancelPointerInput()
+    }
+
+    @Test
+    fun aCarriedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
+        var layoutClass by mutableStateOf(LayoutClass.PHONE)
+        carriedToTheOtherGrid(layoutClass = { layoutClass }) { grids ->
+            layoutClass = LayoutClass.DESKTOP
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput {
+                up()
+                click(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1))
+            }
+        }
+    }
+
+    @Test
+    fun aSecondFingerDoesNotTakeOverACarriedTile() = dropsWhenItsOwnFingerLifts(RestingFinger.LANDS_AFTER_THE_LIFT)
+
+    @Test
+    fun aFingerRestingBeforeTheCarryDoesNotTakeItOver() = dropsWhenItsOwnFingerLifts(RestingFinger.LANDS_FIRST)
+
+    @Test
+    fun aSecondFingerLandingBeforeTheLongPressDoesNotTakeOverATileOnTheCard() = dropsWhenItsOwnFingerLifts(RestingFinger.LANDS_DURING_THE_PRESS)
+
+    @Test
+    fun aSecondFingerLandingBeforeTheLongPressDoesNotTakeOverACarryFromTheCatalog() = runDesktopOnMainClock(SHEET_WINDOW_WIDTH, TALL_HEIGHT) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.setLayout(row = emptyList(), detail = emptyList(), commands = emptyList()) }
+        mainClock.autoAdvance = false
+        showEditor(agent)
+        val thumb = dateThumbInTheGallery()
+        val carrying = 0
+        val resting = 1
+        onRoot().performTouchInput { down(carrying, thumb) }
+        mainClock.advanceTimeBy(DROP_FRAME_MS)
+        onRoot().performTouchInput { down(resting, grids().row.cellCenter(col = 3, row = 0, cols = 1, rows = 1)) }
+        mainClock.advanceTimeBy(CATALOG_HOLD_MS)
+        onRoot().performTouchInput { moveTo(carrying, grids().detail.cellCenter(col = 1, row = 1, cols = 2, rows = 1), delayMillis = DROP_FRAME_MS) }
+        mainClock.advanceTimeBy(HOVER_MS)
+        onRoot().performTouchInput { up(carrying) }
+        mainClock.advanceTimeBy(SAVE_MS)
+        assertEquals(listOf(1 to 1), agent.layout().detail.map { it.gridPlace.col to it.gridPlace.row })
+        onRoot().performTouchInput { up(resting) }
+    }
+
+    @Test
+    fun aRestartOfThePointerInputDuringACarryDoesNotCommitItWhileTheFingerIsDown() = carriedToTheOtherGrid { grids ->
+        val scene = (this as SkikoComposeUiTest).scene
+        scene.density = Density(scene.density.density, fontScale = RESTARTING_FONT_SCALE)
+        mainClock.advanceTimeBy(HOVER_MS)
+        onRoot().performTouchInput { moveTo(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1) + Offset(CATALOG_MOVE_PX, 0f)) }
+        mainClock.advanceTimeBy(SAVE_MS)
+    }
+
+    private enum class RestingFinger { LANDS_FIRST, LANDS_DURING_THE_PRESS, LANDS_AFTER_THE_LIFT }
+
+    private fun carriedToTheOtherGrid(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.(Grids) -> Unit) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent, layoutClass = layoutClass)
+            val grids = grids()
+            onRoot().performTouchInput { down(grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            end(grids)
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(listOf(Clock1) to emptyList(), saved.row to saved.detail)
+        }
+    }
+
+    private fun ComposeUiTest.dateThumbInTheGallery(): Offset {
+        onRoot().performTouchInput { click(grids().row.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
+        mainClock.advanceTimeBy(HOVER_MS)
+        mainClock.autoAdvance = true
+        onNodeWithText("Date").performScrollTo()
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(DROP_FRAME_MS)
+        val offer = onNodeWithText("Date").fetchSemanticsNode().boundsInRoot
+        return Offset(offer.center.x, offer.top + offer.height * CATALOG_THUMB_SHARE)
+    }
+
+    private fun dropsWhenItsOwnFingerLifts(second: RestingFinger) {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1)) } }
+        runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
+            mainClock.autoAdvance = false
+            showEditor(agent)
+            val grids = grids()
+            val carrying = 0
+            val resting = 1
+            val restAt = grids.row.cellCenter(col = 3, row = 0, cols = 1, rows = 1)
+            onRoot().performTouchInput {
+                if (second == RestingFinger.LANDS_FIRST) down(resting, restAt)
+                down(carrying, grids.row.cellCenter(col = 0, row = 0, cols = 1, rows = 1))
+            }
+            mainClock.advanceTimeBy(DROP_FRAME_MS)
+            if (second == RestingFinger.LANDS_DURING_THE_PRESS) onRoot().performTouchInput { down(resting, restAt) }
+            mainClock.advanceTimeBy(LONG_PRESS_MS)
+            onRoot().performTouchInput { moveTo(carrying, grids.detail.cellCenter(col = 2, row = 1, cols = 1, rows = 1)) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput {
+                if (second == RestingFinger.LANDS_AFTER_THE_LIFT) down(resting, restAt)
+                up(carrying)
+            }
+            mainClock.advanceTimeBy(SAVE_MS)
+            val saved = agent.layout().withoutIds()
+            assertEquals(emptyList<WireWidget>() to listOf(Clock1.at(col = 2, row = 1, cols = 1, rows = 1)), saved.row to saved.detail)
+            onRoot().performTouchInput { up(resting) }
         }
     }
 

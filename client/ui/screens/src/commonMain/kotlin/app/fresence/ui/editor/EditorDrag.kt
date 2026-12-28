@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInWindow
@@ -126,8 +127,22 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     fun holds(id: String) = (phase.source as? DragSource.Placed)?.id == id
 
-    fun press(source: DragSource, at: Offset, start: PhaseEvent) {
-        phase = phase.on(PhaseEvent.Down(source, at, host.resting())).on(start)
+    val touches = mutableMapOf<PointerId, Offset>()
+
+    private var grip: PointerId? = null
+
+    val follows: PointerId? get() = grip.takeIf { phase != EditorPhase.Idle }
+
+    fun press(source: DragSource, at: Offset, by: PointerId, start: PhaseEvent) =
+        take(by, PhaseEvent.Down(source, at, host.resting())).also { if (it) step(start) }
+
+    private fun take(by: PointerId, start: PhaseEvent): Boolean {
+        if (phase != EditorPhase.Idle) return false
+        grip = by
+        pointer.value = touches[by]
+        pointer.value?.let { lastPointer = it }
+        phase = phase.on(start)
+        return true
     }
 
     fun step(event: PhaseEvent) {
@@ -140,16 +155,20 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         if (phase == EditorPhase.Idle) host.holdEnded(hold, how)
     }
 
-    fun moved(id: String, from: GridKind, at: Offset?, on: Boolean) {
+    fun moved(id: String, from: GridKind, by: PointerId?) {
         when {
-            on -> press(DragSource.Placed(from, id), at ?: Offset.Zero, PhaseEvent.DragStart)
+            by != null -> press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart)
             holds(id) && across == null -> end(PhaseEvent.Up, HoldEnd.Kept)
         }
     }
 
-    fun resized(edge: TileEdge?, id: String) {
-        resizing = edge
-        if (edge != null) phase = phase.on(PhaseEvent.ResizeStart(id, host.resting())) else end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
+    fun resized(edge: TileEdge?, id: String, by: PointerId?) {
+        if (edge != null) {
+            if (by != null && take(by, PhaseEvent.ResizeStart(id, host.resting()))) resizing = edge
+        } else if ((phase as? EditorPhase.Resizing)?.id == id) {
+            resizing = null
+            end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
+        }
     }
 
     fun over(grid: GridKind, place: Place?, plan: DropPlan?, made: Layout) {
@@ -227,12 +246,12 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
     }
 
     fun lift(haptics: Haptics) = TileLift(
-        start = { widget, shape, from, at, commit ->
+        start = { widget, shape, from, at, by, commit ->
             val addition = Addition(widget.kind, widget.source, widget.label, open = false, shape = shape)
             val variant = TileVariant(widget.forms.firstOrNull(), widget.gridPlace.size, widget.source)
-            press(DragSource.Catalog(addition, variant, widget.id), at, PhaseEvent.LongPress)
+            val taken = press(DragSource.Catalog(addition, variant, widget.id), at, by, PhaseEvent.LongPress)
             val thumbnail = from.rect()
-            if (lifting && thumbnail != null) {
+            if (taken && thumbnail != null) {
                 commitLift = commit
                 val grab = Offset((at.x - thumbnail.left) / thumbnail.width, (at.y - thumbnail.top) / thumbnail.height)
                 fetch = sized(CarryFlight(widget, shape, grab, from, at, scope))
@@ -252,9 +271,15 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         else -> null
     }
 
-    fun cancelLift() {
+    fun cancel(at: Offset?, base: Layout, haptics: Haptics) {
+        when {
+            lifting -> cancelLift()
+            reordering -> cancelReorder(at, base, haptics)
+        }
+    }
+
+    private fun cancelLift() {
         commitLift = null
-        if (!lifting) return
         fetch?.sentBack()
         end(PhaseEvent.Cancel, HoldEnd.Restored)
     }
@@ -330,10 +355,10 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         }
     }
 
-    fun cancelReorder(base: Layout, haptics: Haptics) {
+    private fun cancelReorder(at: Offset?, base: Layout, haptics: Haptics) {
         val crossed = across
         end(PhaseEvent.Cancel, HoldEnd.Restored)
-        if (crossed != null) refuse(crossed, pointer.value, base, haptics)
+        if (crossed != null) refuse(crossed, at, base, haptics)
     }
 }
 
