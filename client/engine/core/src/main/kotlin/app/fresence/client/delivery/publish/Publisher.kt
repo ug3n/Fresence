@@ -178,6 +178,8 @@ class Publisher internal constructor(
 
     internal val firstTries: StateFlow<Set<String>> get() = tries.posts
 
+    internal val pausedKeys: StateFlow<Map<Any, Any>> get() = queue.pausedKeys
+
     override val held: StateFlow<Set<String>> = refreshed.map { it.keys }.stateIn(env.scope, SharingStarted.Eagerly, refreshed.value.keys)
 
     val own: StateFlow<Map<RoomId, Map<ElementId, Element>>> = merge(

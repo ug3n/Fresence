@@ -46,6 +46,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.consume
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -497,7 +498,9 @@ class RefusedWriteScenarioTest {
         ann.awaitModel(30.seconds) { m -> m.media.uploads.isEmpty() && m.media.items[home].orEmpty().size == 1 && m.pending.isEmpty() }
         ann.awaitPasses(pass = {}, probe = { ann.core.publisher.ownSections()[home]?.elements.orEmpty().count { it.photo != null } }, done = { it == 1 })
         lost.on.set(false)
+        ann.core.publisher.firstTries.first { it.isEmpty() }
         pace.advance(2.minutes)
+        ann.core.publisher.pausedKeys.first { it.isEmpty() }
 
         val seen = CopyOnWriteArrayList<PendingWrite>()
         val watch = launch(Dispatchers.Unconfined) { ann.model.collect { m -> seen += m.pending.filter { it.target is PendingTarget.Media } } }
