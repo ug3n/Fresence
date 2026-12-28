@@ -94,7 +94,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
@@ -155,10 +157,17 @@ class ViewerRoomsTest : MainClockTest() {
     }
 
     @Test
-    fun theRoomsPillDoesNotBlinkWhenTheNextPhotoHasAnotherTimeLeft() = tileViewer(posts = 2, hours = { 3 * (it + 1) }) {
+    fun theViewersRoomsPillNamesOnlyTheRooms() = tileViewer(posts = 1) {
+        val inPill = hasAnyAncestor(hasTestTag(VIEWER_ROOMS))
+        onAllNodes(inPill and hasText("Weekend", substring = true), useUnmergedTree = true).assertCountEquals(1)
+        onAllNodes(inPill and hasText("left", substring = true), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theRoomsPillDoesNotBlinkWhenPagingToTheNextPhoto() = tileViewer(posts = 2, apart = 20.minutes) {
         val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        fun left() = onNode(hasText("h left", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
-        val before = left()
+        fun age() = onNode(hasText("ago", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        val before = age()
         val still = contrastIn(row)
 
         onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
@@ -167,7 +176,7 @@ class ViewerRoomsTest : MainClockTest() {
             contrastIn(row)
         }
 
-        assertNotEquals(before, left(), "the swipe did not turn the page")
+        assertNotEquals(before, age(), "the swipe did not turn the page")
         assertTrue(drawn.min() > still / 2, "the pill blinks between two photos of one room: $drawn")
     }
 
@@ -329,13 +338,13 @@ class ViewerRoomsTest : MainClockTest() {
         return copy(card = card.copy(row = listOf(shown(tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 4, rows = 1)), held))))
     }
 
-    private fun tileViewer(posts: Int, window: DpSize = PHONE, hours: (Int) -> Int = { 1 }, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
+    private fun tileViewer(posts: Int, window: DpSize = PHONE, apart: Duration = 1.seconds, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
         runBlocking {
             listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) }
             agent.deleteOwnPosts()
             repeat(posts) {
-                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), hours(it).hours, notify = false)
-                clock.advance(1.seconds)
+                agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+                clock.advance(apart)
             }
         }
         val posting = object : MediaPosting by agent {

@@ -1148,7 +1148,6 @@
     </plurals>
     <string name="posts_row_left">%1$s, %2$s left</string>
     <string name="posts_row_waiting_space">%1$s, waits for space on the server</string>
-    <string name="posts_left_after_rooms">, %1$s left</string>
     <string name="posts_seen_in">Seen in</string>
     <string name="account_rename">Rename</string>
     <plurals name="account_hidden_count">

@@ -1181,7 +1181,6 @@
     </plurals>
     <string name="posts_row_left">%1$s, осталось %2$s</string>
     <string name="posts_row_waiting_space">%1$s, ждет места на сервере</string>
-    <string name="posts_left_after_rooms">, осталось %1$s</string>
     <string name="posts_seen_in">Видно в</string>
     <string name="account_rename">Переименовать</string>
     <plurals name="account_hidden_count">

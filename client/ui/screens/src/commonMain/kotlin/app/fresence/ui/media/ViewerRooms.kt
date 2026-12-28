@@ -42,7 +42,6 @@ import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalStageReach
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.posts_left_after_rooms
 import app.fresence.ui.resources.posts_seen_in
 import app.fresence.ui.room.RoomToggles
 import app.fresence.ui.viewmodel.roomErrorText
@@ -182,23 +181,14 @@ private fun RoomsPill(row: PostRow, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Pill("group", colors.surfaceContainerHigh, colors.onSurface, onClick, onClickLabel = stringResource(Res.string.posts_seen_in)) {
         AnimatedContent(
-            row,
+            row.rooms,
             transitionSpec = { swapInPlace(clip = false) },
             contentAlignment = Alignment.CenterStart,
-            contentKey = { it.rooms },
             label = "viewer_rooms_pill",
-        ) { PillText(it) }
-    }
-}
-
-@Composable
-private fun PillText(row: PostRow) {
-    val now by LocalNow.current
-    val rooms = row.rooms.map { roomLabel(it.name) }.joinToString()
-    val left = stringResource(Res.string.posts_left_after_rooms, shortSpanText(row.expiresAt - now))
-    Row {
-        Text(rooms, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-        Text(left, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        ) { rooms ->
+            val names = rooms.map { roomLabel(it.name) }.joinToString()
+            Text(names, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
