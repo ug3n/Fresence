@@ -321,6 +321,7 @@ class RoomPageTest : MainClockTest() {
             "Tooltip" to 2,
             // Two icons, each through the overload that takes a colour.
             "Symbol" to 4,
+            "rememberSymbolGlyphs" to 2,
             "IconButton" to 2,
             "orRemember" to 2,
             "forHover" to 2,

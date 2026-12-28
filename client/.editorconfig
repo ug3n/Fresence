@@ -17,7 +17,7 @@ ktlint_standard_no-trailing-spaces = enabled
 ktlint_standard_final-newline = enabled
 ktlint_standard_max-line-length = enabled
 max_line_length = 160
-compose_allowed_composition_locals = LocalNow,LocalMinute,LocalZone,LocalAnimationLimit,LocalPalette,LocalTileShape,LocalViewfinderShape,LocalTileFill,LocalSymbolFamily,LocalTicketColor,LocalActionHeight,LocalPlacesGrow,LocalRoutePush,LocalPageBack,LocalMenuShared,LocalTileHover,LocalSeason,LocalSwapSeek,LocalArrivals,LocalEntering,LocalKeyboardInsets,LocalWeatherAwaited
+compose_allowed_composition_locals = LocalNow,LocalMinute,LocalZone,LocalAnimationLimit,LocalPalette,LocalTileShape,LocalViewfinderShape,LocalTileFill,LocalSymbolFamily,LocalSymbolGlyphs,LocalTicketColor,LocalActionHeight,LocalPlacesGrow,LocalRoutePush,LocalPageBack,LocalMenuShared,LocalTileHover,LocalSeason,LocalSwapSeek,LocalArrivals,LocalEntering,LocalKeyboardInsets,LocalWeatherAwaited
 
 # DBus method names are the wire names; Settle() is a factory of a typealias
 [apps/desktop/src/main/kotlin/app/fresence/desktop/{Notifier,linux/LinuxAway}.kt]

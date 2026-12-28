@@ -778,7 +778,7 @@ class UiRatchetsTest {
             "Theme.kt" to Part("press sink, edge travel", 3),
         )
         val AMBIENT_LOCALS = setOf(
-            "LocalNow", "LocalMinute", "LocalFrozenAt", "LocalZone", "LocalSymbolFamily", "LocalDarkColorScheme",
+            "LocalNow", "LocalMinute", "LocalFrozenAt", "LocalZone", "LocalSymbolFamily", "LocalSymbolGlyphs", "LocalDarkColorScheme",
             "LocalTileShape", "LocalDrawnAlpha", "LocalTileMotion", "LocalTilesShown", "LocalLivePaused", "LocalArrivals", "LocalEntering",
             "LocalTilesClosing", "LocalAnimationLimit", "LocalRoomStill",
             "LocalChessUserMissing", "LocalWeatherAwaited", "LocalAccess", "LocalTileTextMeasurer", "LocalRuleSlots",

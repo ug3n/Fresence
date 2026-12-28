@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.LocalSymbolFamily
+import app.fresence.uikit.LocalSymbolGlyphs
+import app.fresence.uikit.rememberSymbolGlyphs
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.google_sans
 import app.fresence.uikit.resources.google_sans_code
@@ -194,11 +196,13 @@ val ColorScheme.fresh: Color get() = primaryFixedDim
 @Composable
 fun FresenceTheme(dynamicColors: DynamicColors?, content: @Composable () -> Unit) {
     val symbols = LocalSymbolFamily.current ?: Font(Res.font.material_symbols_rounded).let { font -> remember(font) { FontFamily(font) } }
+    val glyphs = LocalSymbolGlyphs.current ?: rememberSymbolGlyphs()
     MaterialTheme(colorScheme = fresenceColorScheme(dynamicColors), motionScheme = MotionScheme.expressive(), typography = fresenceTypography()) {
         CompositionLocalProvider(
             LocalIndication provides StateLayerIndication,
             LocalRippleConfiguration provides null,
             LocalSymbolFamily provides symbols,
+            LocalSymbolGlyphs provides glyphs,
             LocalDarkColorScheme provides (dynamicColors?.scheme(true) ?: DarkColors),
             content = content,
         )
