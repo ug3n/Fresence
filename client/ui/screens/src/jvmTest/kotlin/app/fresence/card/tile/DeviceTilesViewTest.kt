@@ -12,6 +12,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
 import app.fresence.uikit.runComposeUiTest
@@ -22,11 +23,14 @@ import fresence.content.v1.ComputerTile
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Fallback
 import fresence.content.v1.Form
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
+import fresence.content.v1.OnMissing
 import fresence.content.v1.Place
+import fresence.content.v1.SceneTile
 import fresence.content.v1.Storage
 import fresence.content.v1.TextTile
 import fresence.content.v1.Widget
@@ -148,5 +152,21 @@ class DeviceTilesViewTest {
         }
         onNodeWithText("23%").performClick()
         assertEquals(shown, tapped)
+    }
+
+    @Test
+    fun aCustomTileWhoseReadingNeverCameShowsItsNameAndNotAHole() {
+        val tile = Widget(
+            place = Place(cols = 2, rows = 1),
+            on_missing = OnMissing.ON_MISSING_DIM,
+            scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + "weather")),
+        )
+        val ofFriend = view(tile)
+        val own = ofFriend.copy(widget = ofFriend.widget.copy(fallback = null))
+
+        listOf(own, ofFriend).forEach { undrawn ->
+            show(undrawn, 152, 72, listOf("Custom tile"))
+            show(undrawn.copy(widget = undrawn.widget.copy(label = "Weather")), 152, 72, listOf("Weather"), listOf("Custom tile"))
+        }
     }
 }

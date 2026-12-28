@@ -5,9 +5,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,7 +202,7 @@ fun WidgetTile(
     val widget = drawn.widget
     val kind = drawn.shownKind
     val scene = if (kind == WidgetKind.SCENE) rememberScene((drawn.state as? WidgetState.Shown)?.let { widget.sceneDrawing(it.elements.values) }) else null
-    val drawsFallback = state is WidgetState.Unknown || kind !in DrawnKinds || kind == WidgetKind.SCENE && scene == null
+    val drawsFallback = state is WidgetState.Unknown || kind !in DrawnKinds
     if (drawsFallback && widget.fallback == null) return
     if (kind == WidgetKind.COMPUTER && !drawsFallback) {
         return CompositionLocalProvider(LocalDensity provides LocalDensity.current.cappedForTile()) { ComputerTile(drawn, dimmed, modifier, computers) }
@@ -312,7 +314,7 @@ fun WidgetTile(
                         WidgetKind.AIR -> AirTile(shownView, fill)
                         WidgetKind.FLIGHT -> if (flight != null) FlightTile(shownView, flight, fill)
                         WidgetKind.SEASON -> SeasonTile(shownView)
-                        WidgetKind.SCENE -> if (scene != null) SceneWidget(widget, scene)
+                        WidgetKind.SCENE -> if (scene != null) SceneWidget(widget, scene) else SceneAwaited(widget)
                         else -> Unit
                     }
                 }
@@ -386,6 +388,15 @@ internal fun EmptyName(name: String, modifier: Modifier = Modifier, textAlign: T
     textAlign = textAlign,
     dropWhenNoneFits = true,
 )
+
+@Composable
+private fun BoxWithConstraintsScope.SceneAwaited(widget: FreshWidget) {
+    val type = stringResource(WidgetKind.SCENE.label)
+    val icon = widget.icon.ifEmpty { WidgetKind.SCENE.symbol }
+    Box(Modifier.fillMaxSize().padding(inset()), Alignment.BottomStart) {
+        TileLabel(icon, widget.label.ifBlank { type }, shorter = type, iconWhenCut = icon)
+    }
+}
 
 @Composable
 fun TileLabel(
