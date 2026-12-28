@@ -89,7 +89,7 @@ class MediaMenuBackMockups {
                         Surface(Modifier.fillMaxSize(), color = scheme.surface) {
                             Box(Modifier.fillMaxSize()) {
                                 Text("Friends", Modifier.align(Alignment.Center))
-                                MediaMenuShell(run.open.value, fabTop = FAB_TOP_DP.dp, onDismiss = { run.open.value = false }, backDepth = depth) {
+                                MediaMenuShell(run.open.value, fabTop = { FAB_TOP_DP.dp }, onDismiss = { run.open.value = false }, backDepth = depth) {
                                     PostMenuContent(run.holders.post, run.holders.outbox)
                                 }
                             }

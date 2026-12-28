@@ -407,7 +407,7 @@ class PostMotionTest : MainClockTest() {
         val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO), emptyList(), false, UploadId("none"))
         setContent {
             Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                PostArrival(sent, fab, stage, menuOpen, { stage = it }) { finished++ }
+                PostArrival(sent, { fab }, stage, menuOpen, { stage = it }) { finished++ }
             }
         }
     }

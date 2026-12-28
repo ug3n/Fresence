@@ -503,7 +503,8 @@ private fun Modifier.landingFace(carry: CarryFlight, face: () -> GraphicsLayer?)
 
 @Composable
 internal fun CarryOverlay(drag: EditorDrag, offers: SampleElements, layout: Layout, modifier: Modifier = Modifier) {
-    val gridWidth = drag.gridFrames.values.firstOrNull()?.laid?.width ?: return
+    val laidWidth by remember(drag) { derivedStateOf { drag.gridFrames.values.firstOrNull()?.laid?.width } }
+    val gridWidth = laidWidth ?: return
     val density = LocalDensity.current
     val cell = with(density) { cellSize(gridWidth.toDp()).toPx() }
     val gap = with(density) { TileGap.toPx() }

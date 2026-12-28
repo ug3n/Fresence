@@ -684,7 +684,7 @@ class NoticeTest {
     @Test
     fun noticeClearsTheMediaMenuOverTheActionButton() = clearOfControls {
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) { NoticeAnchor { Button(onClick = {}) { Text("Photo") } } }
-        MediaMenuShell(open = true, fabTop = 96.dp, onDismiss = {}) {
+        MediaMenuShell(open = true, fabTop = { 96.dp }, onDismiss = {}) {
             Row(Modifier.padding(12.dp)) {
                 listOf("Camera", "Gallery").forEach { Button(onClick = {}, Modifier.weight(1f)) { Text(it) } }
             }

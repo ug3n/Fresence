@@ -29,6 +29,8 @@ class Recompositions {
 
     val scopeRuns: Int get() = perScope.values.sum()
 
+    val functionRuns: Int get() = perFunction.values.sum()
+
     val busiest: List<Pair<String, Int>> get() = perScope.entries.sortedByDescending { it.value }.map { it.key to it.value }
 
     private val perWrite = HashMap<String, Int>()

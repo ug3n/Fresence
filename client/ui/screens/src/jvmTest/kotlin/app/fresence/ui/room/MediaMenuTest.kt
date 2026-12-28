@@ -35,7 +35,7 @@ class MediaMenuTest {
             MaterialTheme {
                 WithRunner {
                     Box(Modifier.fillMaxSize()) {
-                        MediaMenuShell(open, fabTop = 96.dp, onDismiss = {
+                        MediaMenuShell(open, fabTop = { 96.dp }, onDismiss = {
                             dismissals++
                             open = false
                         }) { Text("Gallery") }

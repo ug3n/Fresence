@@ -28,6 +28,9 @@ import app.fresence.ui.connection.CONNECTION_ICON_TAG
 import app.fresence.ui.connection.Stage
 import app.fresence.ui.connection.TroubleGrace
 import app.fresence.ui.editor.GRID_TILE_TAG
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.Platform
 import app.fresence.uikit.Recompositions
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -63,7 +66,18 @@ private const val EDITOR_IDLE = 0
 private const val EDITOR_FINGER = 5
 private const val EDITOR_MOVES = 12
 private const val MOVE_FRAMES = 40
+private const val MOUNT_FRAMES = 12
+private const val EDITOR_MOUNT_FRAMES = 8
+private const val UNDER_WAY_FRAMES = 6
 private const val CARRIED_NODES = 40
+
+private object PostingPlatform : BarePlatform() {
+    override val photoSources = object : PhotoSources {
+        override val sources = listOf(PhotoSource.FILE)
+
+        override suspend fun pick(source: PhotoSource): String? = null
+    }
+}
 
 @OptIn(ExperimentalTestApi::class)
 class RecompositionBudgetTest : MainClockTest() {
@@ -74,7 +88,7 @@ class RecompositionBudgetTest : MainClockTest() {
 
     private fun runBare(block: ComposeUiTest.() -> Unit) = runSkikoOnMainClock { block() }
 
-    private fun ComposeUiTest.shell(agent: Agent) {
+    private fun ComposeUiTest.shell(agent: Agent, platform: Platform = BarePlatform()) {
         val clock = DemoClock()
         mainClock.autoAdvance = false
         setContent {
@@ -82,7 +96,7 @@ class RecompositionBudgetTest : MainClockTest() {
             val state = remember { AppState(agent, "test", actions) {} }
             counts.Observe()
             CompositionLocalProvider(LocalCloudSprites provides sprites) {
-                TestShell(state, BarePlatform(), actions, computer = false, clock = clock, roomOpens = roomOpens, editCards = editRequests.receiveAsFlow())
+                TestShell(state, platform, actions, computer = false, clock = clock, roomOpens = roomOpens, editCards = editRequests.receiveAsFlow())
             }
         }
         mainClock.advanceTimeBy(SETTLE_MS)
@@ -337,6 +351,32 @@ class RecompositionBudgetTest : MainClockTest() {
         assertMovesByPlacement("settings open")
         onNodeWithText("Devices").performClick()
         assertMovesByPlacement("settings pane open")
+    }
+
+    private fun ComposeUiTest.assertMovesWithoutRecomposing(what: String) {
+        mainClock.advanceTimeBy(FRAME_MS * MOUNT_FRAMES)
+        counts.start()
+        mainClock.advanceTimeBy(FRAME_MS * UNDER_WAY_FRAMES)
+        counts.stop()
+        assertEquals(0, counts.functionRuns, counts.line("$what under way"))
+        mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    @Test
+    fun aPageMovesWithoutRecomposing() = runBare {
+        shell(SampleAgent(DemoClock()), PostingPlatform)
+        onNodeWithContentDescription("Settings").performClick()
+        assertMovesWithoutRecomposing("settings open")
+        onNodeWithContentDescription("Back").performClick()
+        assertMovesWithoutRecomposing("settings close")
+    }
+
+    @Test
+    fun theEditorOpensWithoutRecomposingOnceItIsMounted() = runBare {
+        shell(SampleAgent(DemoClock()))
+        editRequests.trySend(Unit)
+        mainClock.advanceTimeBy(FRAME_MS * EDITOR_MOUNT_FRAMES)
+        assertMovesWithoutRecomposing("card editor open")
     }
 
     @Test

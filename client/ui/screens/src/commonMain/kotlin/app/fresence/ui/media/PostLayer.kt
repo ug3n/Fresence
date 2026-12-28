@@ -187,10 +187,10 @@ fun BoxScope.PostLayer(
             }
         }
     }
-    val dipped = with(LocalDensity.current) { (dip?.value ?: 0f).toDp() }
+    val density = LocalDensity.current
     MediaMenuShell(
         phase.menuOpen,
-        fabTop = bottom + FabMargin + lift + ClipFabSize - dipped,
+        fabTop = { bottom + FabMargin + lift + ClipFabSize - with(density) { (dip?.value ?: 0f).toDp() } },
         onDismiss = { toggleMenu() },
     ) {
         PostMenuContent(
@@ -212,7 +212,7 @@ fun BoxScope.PostLayer(
     LastRoomConfirm(post)
     viewing?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
-    SendLayer(post, ui, desktop, fabBounds, controlsBottom = bottom + FabMargin + lift)
+    SendLayer(post, ui, desktop, { fabBounds }, controlsBottom = bottom + FabMargin + lift)
     if (cutting != null && maker != null) {
         ClipFromVideoScreen(
             post = { post.sendCut(cutting, it) },
@@ -226,7 +226,7 @@ fun BoxScope.PostLayer(
     }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->
         key(flying.sent) {
-            PostArrival(flying.sent, fabBounds, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
+            PostArrival(flying.sent, { fabBounds }, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
         }
     }
 }
@@ -265,7 +265,7 @@ private fun sendOutcome(post: PostState, ui: PostUiState): Haptic? {
 
 // One call site for the open and the closing sheet: a second one would enter anew before it hides.
 @Composable
-private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolean, fabBounds: Rect?, controlsBottom: Dp) {
+private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolean, fabBounds: () -> Rect?, controlsBottom: Dp) {
     HapticOnChange(sendOutcome(post, ui))
     val shown = ui.send.shownIn(ui) ?: return
     if (desktop) {
@@ -275,7 +275,7 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
             SendStep(
                 post,
                 shown,
-                fabBounds,
+                fabBounds(),
                 controlsBottom = controlsBottom,
                 onDismiss = { shown.pending?.let(post::dismissSend) },
                 onClose = post::closeSend,

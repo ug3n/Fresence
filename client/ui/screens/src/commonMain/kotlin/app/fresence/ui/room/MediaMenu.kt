@@ -94,7 +94,7 @@ private fun Modifier.keepsTaps(): Modifier = pointerInput(Unit) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun BoxScope.MediaMenuShell(open: Boolean, fabTop: Dp, onDismiss: () -> Unit, backDepth: Float = MEDIA_MENU_BACK_DEPTH, content: @Composable () -> Unit) {
+fun BoxScope.MediaMenuShell(open: Boolean, fabTop: () -> Dp, onDismiss: () -> Unit, backDepth: Float = MEDIA_MENU_BACK_DEPTH, content: @Composable () -> Unit) {
     val grow = rememberSettle(0f, Motion.panel(Motion.RestFraction))
     LaunchedEffect(open) { grow.settle(if (open) 1f else 0f) }
     MarkFrames(FrameAction.MEDIA_MENU, remember(grow) { grow.motionProgress() }) { grow.running }
@@ -121,7 +121,7 @@ fun BoxScope.MediaMenuShell(open: Boolean, fabTop: Dp, onDismiss: () -> Unit, ba
     ScrimOverlay(mounted, { SCRIM_ALPHA * shown() }, onDismiss.takeIf { open }, Modifier.matchParentSize()) {
         Box(Modifier.fillMaxSize()) {
             NoticeAnchor(
-                Modifier.align(Alignment.BottomCenter).padding(start = MediaMenuMargin, end = MediaMenuMargin, bottom = fabTop + MediaMenuGap)
+                Modifier.align(Alignment.BottomCenter).padding(start = MediaMenuMargin, end = MediaMenuMargin, bottom = fabTop() + MediaMenuGap)
                     .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Top)).padding(top = MediaMenuGap)
                     .widthIn(max = MediaMenuMaxWidth).fillMaxWidth(),
             ) {

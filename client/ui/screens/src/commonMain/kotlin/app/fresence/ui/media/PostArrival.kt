@@ -153,7 +153,7 @@ fun ArrivalFab(
 @Composable
 internal fun BoxScope.PostArrival(
     sent: MediaEvent.Sent,
-    fab: Rect?,
+    fab: () -> Rect?,
     stage: ArrivalStage,
     menuOpen: Boolean,
     onStage: (ArrivalStage) -> Unit,
@@ -185,7 +185,7 @@ internal fun BoxScope.PostArrival(
     val gone by remember { derivedStateOf { leave >= 1f || covered >= 1f } }
     if (gone) return
     val origin = root ?: return
-    val ring = fab ?: return
+    val ring = fab() ?: return
     val colors = MaterialTheme.colorScheme
     val pillTop = ring.top - origin.top - with(density) { PillAbove.toPx() }
     Box(Modifier.fillMaxWidth().offset { IntOffset(0, pillTop.roundToInt()) }, contentAlignment = Alignment.Center) {
