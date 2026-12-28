@@ -13,8 +13,11 @@ import app.fresence.model.tileVersions
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileProgram
 import fresence.local.v1.Config
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -32,6 +36,8 @@ import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -392,6 +398,36 @@ internal class TileAgentServerTest : ServedAgent() {
         assertEquals(202, open("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}""").answer().status)
         awaitListening(false)
         waiting.close()
+    }
+
+    @Test
+    fun aRevokeRightAsTheWaitStartsEndsIt() {
+        val asked = AtomicBoolean()
+        val stopped = CompletableDeferred<Unit>()
+        lateinit var early: TileAgentServer
+        val inline = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                block.run()
+                if (!asked.get() || stopped.isCompleted) return
+                val listens = runBlocking { withTimeoutOrNull(1.seconds) { bench.status.first { it.name == "LISTENING" } } } != null
+                if (listens && stopped.complete(Unit)) runBlocking { early.revoke() }
+            }
+        }
+        val own = CoroutineScope(SupervisorJob() + inline)
+        early = TileAgentServer(own, log, bench, { config.value }, { config.update(it) }, "1.0", runs, heartbeat = 50.milliseconds)
+        try {
+            runBlocking { early.connect() }
+            val at = assertIs<TileAgentState.Serving>(early.state.value)
+            val body = request("tools/call", """{"name":"tile_wishes","arguments":{"wait":true}}""")
+            asked.set(true)
+            open(body, port = at.port, token = at.token).use {
+                runBlocking { withTimeout(10.seconds) { stopped.await() } }
+                awaitListening(false)
+            }
+        } finally {
+            early.close()
+            own.cancel()
+        }
     }
 
     @Test

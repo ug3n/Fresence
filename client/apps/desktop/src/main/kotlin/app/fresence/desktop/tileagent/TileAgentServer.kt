@@ -13,6 +13,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -372,9 +373,10 @@ internal class TileAgentServer(
     }
 
     private fun <T> Running.cancellable(call: Pair<String?, JsonElement>, work: CoroutineScope = this.work, block: suspend () -> T): Deferred<T> {
-        val started = work.async { block() }
+        val started = work.async(start = CoroutineStart.LAZY) { block() }
         cancellable[call] = started
         started.invokeOnCompletion { cancellable.remove(call, started) }
+        started.start()
         return started
     }
 
