@@ -30,7 +30,9 @@ import kotlin.time.Duration.Companion.days
 
 private val Header = hasTestTag(VIEWER_HEADER)
 private val Close = hasContentDescription("Close")
-private val Pill = SemanticsMatcher("fresh pill") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show" }
+private val Pill = SemanticsMatcher("fresh pill") {
+    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show" && SemanticsProperties.Text in it.config
+}
 
 class NextFriendJourneyTest {
     @Test

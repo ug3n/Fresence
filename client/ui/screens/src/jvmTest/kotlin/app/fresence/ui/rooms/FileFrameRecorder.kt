@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -85,7 +84,7 @@ internal class FileFrameRecorder {
 
     fun ComposeUiTest.scriptedTrace(): Trace = recorded ?: record(Random(0)) { run ->
         repeat(WARM_FRAMES) { run.step() }
-        run.pillTap()
+        run.clipThumbTap()
         repeat(OPEN_FRAMES) { run.step() }
         run.markClipPage()
         run.swipe(toLeft = false)
@@ -99,7 +98,7 @@ internal class FileFrameRecorder {
         repeat(WARM_FRAMES) { run.step() }
         repeat(TWITCH_FRAMES) {
             when (random.nextInt(TWITCH_ODDS)) {
-                0 -> if (run.last.up) back.back() else run.pillTap()
+                0 -> if (run.last.up) back.back() else run.clipThumbTap()
                 1 -> run.swipeStart(toLeft = random.nextBoolean())
                 2 -> if (run.last.flying) back.back()
             }
@@ -128,8 +127,14 @@ internal class FileFrameRecorder {
         playedFile = null
         cards(this, seenMaya(), ambient)
         val areas = thumbAreas()
+        var clipThumb = -1
+        waitUntil("a pill thumbnail shows the clip", FETCH_TIMEOUT_MS) {
+            val rest = onRoot().captureToImage().toPixelMap()
+            clipThumb = areas.indexOfFirst { rest.counterIn(it) != null }
+            clipThumb >= 0
+        }
         mainClock.autoAdvance = false
-        val run = Run(this, areas, random)
+        val run = Run(this, areas, clipThumb, random)
         try {
             script(run)
         } finally {
@@ -138,7 +143,7 @@ internal class FileFrameRecorder {
         return run.trace
     }
 
-    private inner class Run(val test: ComposeUiTest, val areas: List<IntRect>, val random: Random) {
+    private inner class Run(val test: ComposeUiTest, val areas: List<IntRect>, val clipThumb: Int, val random: Random) {
         val trace = Trace()
         val last get() = trace.frames.lastOrNull() ?: Shot(null, null, flying = false, up = false)
 
@@ -150,7 +155,7 @@ internal class FileFrameRecorder {
                 val screen = screen
                 val flying = screen?.flying == true
                 val up = screen?.let { it.flying || it.opened.any { viewer -> viewer.phase.fullScreen } } == true
-                val underThumb = areas.firstNotNullOfOrNull { counterAt(image[it.left + GLYPH_CLEARANCE, it.top + GLYPH_CLEARANCE]) }
+                val underThumb = areas.firstNotNullOfOrNull { image.counterIn(it) }
                 trace.frames += Shot(
                     pill = underThumb.takeUnless { up },
                     big = image.bigCounter(areas) ?: underThumb.takeIf { flying },
@@ -162,8 +167,8 @@ internal class FileFrameRecorder {
             }
         }
 
-        fun pillTap() {
-            with(test) { onNodeWithText("Photo and clip").performSemanticsAction(SemanticsActions.OnClick) }
+        fun clipThumbTap() {
+            with(test) { onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)[clipThumb].performSemanticsAction(SemanticsActions.OnClick) }
         }
 
         fun swipeStart(toLeft: Boolean) {
@@ -263,7 +268,6 @@ internal class FileFrameRecorder {
         const val THUMB_INSET = 4f
         const val SETTLE_MS = 1_000L
         const val SWIPE_SHARE = 8f
-        const val GLYPH_CLEARANCE = 3
         const val TWITCH_ODDS = 12
         var recorded: Trace? = null
 
@@ -283,6 +287,10 @@ internal class FileFrameRecorder {
             val high = (green + HIGH_STEP / 2).floorDiv(HIGH_STEP)
             if (high < 0 || abs(green - high * HIGH_STEP) > SLACK) return null
             return high * 256 + (c.red * 255).roundToInt()
+        }
+
+        fun PixelMap.counterIn(area: IntRect): Int? = (area.top until area.bottom).firstNotNullOfOrNull { y ->
+            (area.left until area.right).firstNotNullOfOrNull { x -> counterAt(this[x, y]) }
         }
 
         fun PixelMap.bigCounter(except: List<IntRect>): Int? {
