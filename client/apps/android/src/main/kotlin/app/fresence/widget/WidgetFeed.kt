@@ -21,8 +21,10 @@ import app.fresence.app
 import app.fresence.card.scene.SceneBitmaps
 import app.fresence.model.AppModel
 import app.fresence.model.CatalogState
+import app.fresence.model.MediaId
 import app.fresence.model.MediaRef
 import app.fresence.model.SessionState
+import app.fresence.ui.onboarding.sample.sampleMediaFile
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.room.TroubleGrace
 import app.fresence.uikit.attempt
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -232,6 +235,7 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
     private val minute = MutableStateFlow(Clock.System.now())
     private val refreshing = Mutex()
     private var shown = emptyMap<GlanceId, Any?>()
+    private val demoFiles = ConcurrentHashMap<MediaId, String>()
     private val screen = MutableStateFlow(isInteractive())
     val content: StateFlow<AppModel> = state.asStateFlow()
     val now: StateFlow<Instant> = minute.asStateFlow()
@@ -270,7 +274,13 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
         refreshWidgets(onlyChanged = true)
     }
 
-    fun cachedFile(ref: MediaRef): String? = source.value.media.files[ref.id]
+    fun cachedFile(ref: MediaRef): String? = source.value.media.files[ref.id] ?: demoFiles[ref.id]
+
+    internal suspend fun loadDemoFiles(model: AppModel) {
+        for ((id, kind) in model.media.items.values.flatten().map { it.ref.id to it.ref.kind }) {
+            if (!demoFiles.containsKey(id)) sampleMediaFile(id, kind)?.let { demoFiles[id] = it }
+        }
+    }
 
     private suspend fun refreshWidgets(onlyChanged: Boolean) = refreshing.withLock {
         shown = updateWidgets(context, content.value, shown, onlyChanged)

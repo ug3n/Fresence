@@ -10,6 +10,7 @@ import app.fresence.model.AppModel
 import app.fresence.ui.platform.HomeWidget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Duration.Companion.seconds
@@ -29,7 +30,7 @@ internal fun accountOf(choice: String?): String? = if (widgetDemo(choice) == nul
 
 internal fun WidgetFeed.source(choice: String?): Flow<AppModel> {
     val demo = widgetDemo(choice) ?: return content
-    return now.map { demo.model(it) }
+    return now.map { demo.model(it) }.onEach(::loadDemoFiles)
 }
 
 internal fun WidgetFeed.initial(choice: String?): AppModel = if (widgetDemo(choice) == null) content.value else AppModel.initial(content.value.config)
