@@ -59,24 +59,30 @@ private val PictureSize = 40.dp
 private val PictureGap = 10.dp
 private val PictureStep = PictureSize + PictureGap
 private val FanSpread = 26.dp
-private val EndInset = 12.dp
-private val TopInset = 12.dp
-private val ButtonTop = 10.dp
+internal val PicturesEndInset = 12.dp
+internal val PicturesTopInset = 12.dp
+internal val PicturesButtonTop = 10.dp
 private val CrossSize = 22.dp
-private val CrossOut = 6.dp
+internal val PicturesCrossOut = 6.dp
 private val TextGap = 8.dp
 private const val FIRST_LEAN = -9f
 private const val LAST_LEAN = 7f
 private const val GROWS_FROM = 0.6f
 
 /** What the text of the field leaves free at its end for the button or the folded pictures. */
-internal fun askPicturesRoom(count: Int): Dp = folded(count) + EndInset + TextGap
+internal fun askPicturesRoom(count: Int): Dp = foldedPictures(count) + PicturesEndInset + TextGap
 
-private fun folded(count: Int) = if (count > 1) PictureSize + FanSpread else ButtonBox
+internal fun foldedPictures(count: Int) = if (count > 1) PictureSize + FanSpread else ButtonBox
 
 /** The button that adds a picture to a request; with pictures a fan of them that hover or focus spreads into a row. */
 @Composable
-internal fun AskPictures(pictures: List<RequestPicture>, onAdd: () -> Unit, onRemove: (RequestPicture) -> Unit, modifier: Modifier = Modifier) {
+internal fun AskPictures(
+    pictures: List<RequestPicture>,
+    onAdd: () -> Unit,
+    onRemove: (RequestPicture) -> Unit,
+    modifier: Modifier = Modifier,
+    buttonTop: Dp = PicturesButtonTop,
+) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
@@ -84,18 +90,21 @@ internal fun AskPictures(pictures: List<RequestPicture>, onAdd: () -> Unit, onRe
     val spread by animateFloatAsState(if (count > 0 && (hovered || focused)) 1f else 0f, Motion.settle, label = "ask-fan")
     val full = count >= REQUEST_PICTURES_MAX
     val row = PictureSize * count + PictureGap * (count - 1).coerceAtLeast(0) + if (full) 0.dp else PictureStep
-    val span = { lerp(folded(count), if (count == 0) ButtonBox else row, spread) }
+    val span = { lerp(foldedPictures(count), if (count == 0) ButtonBox else row, spread) }
     val crosses = remember { List(REQUEST_PICTURES_MAX) { FocusRequester() } }
     val addFocus = remember { FocusRequester() }
     Box(
-        modifier.sized({ span() + EndInset + CrossOut }, TopInset + PictureSize + CrossOut).hoverable(hover).onFocusChanged { focused = it.hasFocus },
+        modifier.sized({ span() + PicturesEndInset + PicturesCrossOut }, PicturesTopInset + PictureSize + PicturesCrossOut).hoverable(hover).onFocusChanged {
+            focused =
+                it.hasFocus
+        },
     ) {
         if (count > 0) SpreadBacking(span) { spread }
         if (!full) {
             AddPicture(
                 onAdd,
                 Modifier.focusRequester(addFocus).align(Alignment.TopEnd)
-                    .offset { IntOffset(-(EndInset + PictureStep * count * spread).roundToPx(), ButtonTop.roundToPx()) }
+                    .offset { IntOffset(-(PicturesEndInset + PictureStep * count * spread).roundToPx(), buttonTop.roundToPx()) }
                     .graphicsLayer { alpha = if (count == 0) 1f else spread.coerceIn(0f, 1f) },
             )
         }
@@ -114,7 +123,9 @@ internal fun AskPictures(pictures: List<RequestPicture>, onAdd: () -> Unit, onRe
                         onRemove(picture)
                     },
                     crosses[index],
-                    Modifier.align(Alignment.TopEnd).offset { IntOffset(-(EndInset + lerp(inFan, inRow, spread)).roundToPx(), TopInset.roundToPx()) },
+                    Modifier.align(Alignment.TopEnd).offset {
+                        IntOffset(-(PicturesEndInset + lerp(inFan, inRow, spread)).roundToPx(), PicturesTopInset.roundToPx())
+                    },
                 )
             }
         }
@@ -125,9 +136,9 @@ internal fun AskPictures(pictures: List<RequestPicture>, onAdd: () -> Unit, onRe
 private fun BoxScope.SpreadBacking(span: () -> Dp, shown: () -> Float) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
-        Modifier.align(Alignment.TopEnd).offset(x = -CrossOut, y = CrossOut)
+        Modifier.align(Alignment.TopEnd).offset(x = -PicturesCrossOut, y = PicturesCrossOut)
             .graphicsLayer { alpha = shown().coerceIn(0f, 1f) }
-            .sized({ span() + EndInset + CrossOut }, PictureSize + CrossOut)
+            .sized({ span() + PicturesEndInset + PicturesCrossOut }, PictureSize + PicturesCrossOut)
             .background(color, RoundedCornerShape(20.dp)),
     )
 }
@@ -181,7 +192,7 @@ private fun FanPicture(
             AsyncImage(picture.bytes, null, Modifier.size(PictureSize), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
         }
         Box(
-            Modifier.align(Alignment.TopEnd).offset(x = CrossOut, y = -CrossOut).size(CrossSize)
+            Modifier.align(Alignment.TopEnd).offset(x = PicturesCrossOut, y = -PicturesCrossOut).size(CrossSize)
                 .graphicsLayer { alpha = crossed() }
                 .background(colors.surfaceContainerHighest, CircleShape).padding(2.dp)
                 .background(colors.secondaryContainer, CircleShape).clip(CircleShape)

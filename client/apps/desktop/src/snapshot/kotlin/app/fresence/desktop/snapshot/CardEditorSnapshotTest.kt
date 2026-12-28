@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -61,12 +62,14 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
+import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.uikit.SHEET_HANDLE_TAG
+import app.fresence.uikit.assertTextsLaidOut
 import coil3.EventListener
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -545,7 +548,7 @@ class CardEditorSnapshotTest {
 
     @Test
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
-    fun narrowWindowAgentMenuRu() = narrowRu {
+    fun narrowWindowAgentMenuRu() = narrowRu(check = { assertTextsLaidOut(scope = hasTestTag(ASK_MENU_TAG)) }) {
         onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио")
         waitForIdle()
         onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)).performClick()
@@ -573,6 +576,37 @@ class CardEditorSnapshotTest {
         onNode(hasSetTextAction()).performTextInput("Сделай карточку в духе ночного Токио")
     }
 
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowAskFieldRu() = narrowPicturesRu(emptyList(), dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowOnePictureLightRu() = narrowPicturesRu(ONE_PICTURE, dark = false)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowPicturesRu() = narrowPicturesRu(THREE_PICTURES, dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun narrowWindowPicturesSpreadRu() = narrowPicturesRu(THREE_PICTURES, dark = true) { pointAtAskPictures() }
+
+    private fun narrowPicturesRu(pictures: List<SamplePicture>, dark: Boolean, then: DesktopComposeUiTest.() -> Unit = {}) = narrowRu(
+        agent = { sample ->
+            object : Agent by sample {
+                override val customTiles: CustomTiles = Pictured(sample.customTiles)
+            }
+        },
+        dark = dark,
+        pictures = pictures,
+    ) {
+        onNode(hasSetTextAction()).performClick()
+        onNode(hasSetTextAction()).performTextInput("Вся карточка в стиле манги")
+        waitForIdle()
+        then()
+    }
+
     private fun DesktopComposeUiTest.scrollToTheEnd() {
         onRoot().performTouchInput { swipeUp(startY = centerY, endY = top) }
     }
@@ -584,6 +618,7 @@ class CardEditorSnapshotTest {
         room: RoomId? = null,
         check: DesktopComposeUiTest.() -> Unit = TextsLaidOut,
         dark: Boolean = true,
+        pictures: List<SamplePicture> = emptyList(),
         act: DesktopComposeUiTest.() -> Unit = {},
     ) {
         Locale.setDefault(Locale.forLanguageTag("ru-RU"))
@@ -591,10 +626,12 @@ class CardEditorSnapshotTest {
             AskedEditor(agent(SampleAgent(DemoClock()).withPostsOnDisk()), platform, room ?: Sample.friends)
         }, act = { editor ->
             if (room == null) editor.state.select(EditorScope.Main)
+            editor.ask.addPictures("", pictures.map { picture -> suspend { picture.encoded() } })
+            waitUntil { editor.ask.pictures("").size == pictures.size }
             waitForIdle()
             act()
             waitForIdle()
-        }, check = check) { editor ->
+        }, pointerHeld = pictures.isNotEmpty(), check = check) { editor ->
             CardEditor(editor.state, platform, onBack = {}, onFactory = {}, ask = editor.ask)
         }
     }

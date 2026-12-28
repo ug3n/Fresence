@@ -261,14 +261,14 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
 }
 
 @Composable
-private fun TakeWindowMedia(state: AskState, card: String, picker: MediaPicker) {
+internal fun TakeWindowMedia(state: AskState, card: String, picker: MediaPicker) {
     DisposableEffect(state, card, picker) {
         val release = picker.claim { state.takeMedia(card, it, picker) }
         onDispose { release() }
     }
 }
 
-private fun Modifier.pastesPictures(state: AskState, card: String, picker: MediaPicker?) = if (picker == null) {
+internal fun Modifier.pastesPictures(state: AskState, card: String, picker: MediaPicker?) = if (picker == null) {
     this
 } else {
     onPreviewKeyEvent { it.asksToPaste && state.pasteMedia(card, picker) }
@@ -279,11 +279,11 @@ private val KeyEvent.asksToPaste
     get() = type == KeyEventType.KeyDown && key == Key.V && (isCtrlPressed || isMetaPressed) && !isAltPressed
 
 @Composable
-private fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier) {
+internal fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier, buttonTop: Dp = PicturesButtonTop) {
     val state = ask.state
     val picker = work.env.platform.mediaPicker
     val add: () -> Unit = { picker?.let { state.choosePicture(ask.card, it) } }
-    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, modifier)
+    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, modifier, buttonTop)
 }
 
 @Composable

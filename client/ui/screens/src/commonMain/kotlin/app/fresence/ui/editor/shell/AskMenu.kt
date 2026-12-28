@@ -113,7 +113,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal const val ASK_MENU_TAG = "ask-menu"
+const val ASK_MENU_TAG = "ask-menu"
 
 private val MenuGap = 8.dp
 private val MenuCorner = RoundedCornerShape(28.dp)

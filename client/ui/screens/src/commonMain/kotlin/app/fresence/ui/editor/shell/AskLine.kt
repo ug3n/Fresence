@@ -12,17 +12,21 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,12 +47,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +82,7 @@ import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.packs_open
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.onTap
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
@@ -84,6 +92,8 @@ private val LineHeight = 56.dp
 private val LineCorner = RoundedCornerShape(28.dp)
 private val LineButton = 44.dp
 private val LineInset = 6.dp
+private val LineGap = 8.dp
+private val LinePictureInset = 8.dp
 private val TextInset = 16.dp
 private val AboveLineGap = 8.dp
 
@@ -127,46 +137,50 @@ internal fun rememberAskSubject(ask: EditorAsk, work: EditorWork, middle: AskMid
 }
 
 @Composable
-private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, modifier: Modifier = Modifier, aside: @Composable () -> Unit = {}) {
+private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing) {
     val state = ask.state
     val middle by state.middle.collectAsStateWithLifecycle()
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.agents.load() }
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
-    AnimatedContent(
+    KeyedContent(
         targetState = middle.atWork,
-        modifier = modifier.fillMaxWidth().testTag(ASK_FIELD_TAG).onTap(Unit) {}
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, LineCorner),
-        transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
-        contentAlignment = Alignment.BottomCenter,
         contentKey = { it != null },
+        transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
         label = "ask-line",
+        modifier = Modifier.fillMaxWidth().testTag(ASK_FIELD_TAG).onTap(Unit) {}
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, LineCorner),
+        contentAlignment = Alignment.BottomCenter,
     ) { asked ->
         if (asked != null) {
             AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth(), LineHeight)
         } else {
-            LineWrite(ask, work, middle, drawers, choosing, aside)
+            LineWrite(ask, work, middle, drawers, choosing)
         }
     }
 }
 
 @Composable
-private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawers: Drawers, choosing: AskChoosing, aside: @Composable () -> Unit) {
+private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawers: Drawers, choosing: AskChoosing) {
     val state = ask.state
     val keepAs = stringResource(Res.string.card_kept_name)
     val subject = rememberAskSubject(ask, work, middle)
     val text = state.draft(ask.card)
     var focused by remember { mutableStateOf(false) }
-    val written = focused || choosing.on || text.isNotEmpty()
+    var inSets by remember { mutableStateOf(false) }
+    val pictures = state.pictures(ask.card)
+    val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
+    if (picker != null) TakeWindowMedia(state, ask.card, picker)
+    val written = focused && !inSets || choosing.on || text.isNotEmpty() || pictures.isNotEmpty()
     val open = animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
     val field = remember { FocusRequester() }
     val typed = remember { TypedText(text) }
     AnswerCall(state, ask.card, typed, field)
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
         val menuWidth = minOf(maxWidth, FieldWidth)
-        Row(Modifier.fillMaxWidth().heightIn(min = LineHeight).padding(horizontal = LineInset), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            LineLead(work, drawers, written && drawers.starter() != null, choosing)
+        Row(Modifier.fillMaxWidth().heightIn(min = LineHeight).padding(horizontal = LineInset), Arrangement.spacedBy(LineGap), Alignment.Bottom) {
+            LineLead(work, drawers, written && drawers.starter() != null, choosing) { inSets = it }
             if (subject != null) Box(Modifier.height(LineHeight), Alignment.Center) { AskSubject(state, subject) }
             AskText(
                 typed.showing(text),
@@ -176,14 +190,36 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
                     if (it.text != text) state.type(ask.card, it.text)
                 },
                 send,
-                Modifier.weight(1f).padding(vertical = TextInset).focusRequester(field).onFocusChanged { focused = it.isFocused },
+                Modifier.weight(1f).padding(vertical = TextInset).focusRequester(field).pastesPictures(state, ask.card, picker),
             )
-            aside()
+            if (state.takesPictures) Spacer(Modifier.grownBy(open::value, foldedPictures(pictures.size)))
             val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
             LineSend(open::value, text.isNotBlank(), press)
         }
-        AskMenu(choosing.on, drawers, menuWidth, state.agents::pick) { choosing.on = false }
+        if (state.takesPictures && written) LinePictures(ask, work, open::value)
+        AskMenu(choosing.on, drawers, menuWidth, state.agents::pick) {
+            choosing.on = false
+            field.requestFocus()
+        }
     }
+}
+
+@Composable
+private fun BoxScope.LinePictures(ask: EditorAsk, work: EditorWork, open: () -> Float) {
+    AskReferences(
+        ask,
+        work,
+        Modifier.matchParentSize().padding(end = LineInset + LineButton + LineGap - PicturesEndInset)
+            .wrapContentSize(Alignment.BottomEnd, unbounded = true)
+            .offset(y = PicturesCrossOut - LinePictureInset)
+            .graphicsLayer { alpha = open().coerceIn(0f, 1f) },
+        buttonTop = PicturesTopInset,
+    )
+}
+
+private fun Modifier.grownBy(open: () -> Float, width: Dp) = layout { measurable, _ ->
+    val placeable = measurable.measure(Constraints.fixed((width * open().coerceIn(0f, 1f)).roundToPx(), 0))
+    layout(placeable.width, 0) { placeable.place(0, 0) }
 }
 
 @Composable
@@ -192,7 +228,7 @@ private fun LineSend(open: () -> Float, ready: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LineLead(work: EditorWork, drawers: Drawers, writing: Boolean, choosing: AskChoosing) {
+private fun LineLead(work: EditorWork, drawers: Drawers, writing: Boolean, choosing: AskChoosing, onSetsFocus: (Boolean) -> Unit) {
     AnimatedContent(
         targetState = writing,
         modifier = Modifier.padding(vertical = LineInset).size(LineButton),
@@ -200,7 +236,7 @@ private fun LineLead(work: EditorWork, drawers: Drawers, writing: Boolean, choos
         contentAlignment = Alignment.Center,
         label = "ask-lead",
     ) { agent ->
-        if (agent) AgentPick(drawers, choosing) else SetsPick(work)
+        if (agent) AgentPick(drawers, choosing) else SetsPick(work, Modifier.onFocusChanged { onSetsFocus(it.hasFocus) })
     }
 }
 
@@ -220,7 +256,7 @@ private fun AgentPick(drawers: Drawers, choosing: AskChoosing) {
 }
 
 @Composable
-private fun SetsPick(work: EditorWork) {
+private fun SetsPick(work: EditorWork, modifier: Modifier = Modifier) {
     val open = work.frame.onPacks ?: return
     val usable = rememberUpdatedState(!standsIn(work.frame.ask))
     val dim = inertDim(usable.value)
@@ -230,7 +266,7 @@ private fun SetsPick(work: EditorWork) {
     QuickPackHold(
         work.frame.quick?.invoke()?.picking { selection.select(null) },
         { fill },
-        Modifier.inertUnless(usable).graphicsLayer { alpha = dim.value },
+        modifier.inertUnless(usable).graphicsLayer { alpha = dim.value },
         growsUp = true,
     ) { rest ->
         Tooltip(named) {

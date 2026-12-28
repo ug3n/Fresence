@@ -267,10 +267,11 @@ private class SizedWindow(width: Int, private val height: Int) : WindowInfo {
 }
 
 @OptIn(ExperimentalTestApi::class)
-private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int, height: Int = PANE_HEIGHT): SizedWindow {
+private fun ComposeUiTest.showEditorOfTheShell(agent: Agent, width: Int, height: Int = PANE_HEIGHT, picker: MediaPicker? = null): SizedWindow {
     val window = SizedWindow(width, height)
     val computer = object : BarePlatform() {
         override val hasHover = true
+        override val mediaPicker = picker
     }
     val editCards = flowOf(Unit)
     setContent {
@@ -321,11 +322,12 @@ private fun ComposeUiTest.write(words: String) {
 }
 
 @OptIn(ExperimentalTestApi::class)
-private fun inNarrowWindow(agent: Agent, height: Int = PANE_HEIGHT, test: ComposeUiTest.() -> Unit) = runDesktopOnMainClock(NARROW_WIDTH, height) {
-    showEditorOfTheShell(agent, NARROW_WIDTH, height)
-    settle()
-    test()
-}
+private fun inNarrowWindow(agent: Agent, height: Int = PANE_HEIGHT, picker: MediaPicker? = null, test: ComposeUiTest.() -> Unit) =
+    runDesktopOnMainClock(NARROW_WIDTH, height) {
+        showEditorOfTheShell(agent, NARROW_WIDTH, height, picker)
+        settle()
+        test()
+    }
 
 @OptIn(ExperimentalTestApi::class)
 class EditorPanelTest : MainClockTest() {
@@ -359,6 +361,46 @@ class EditorPanelTest : MainClockTest() {
             onNodeWithContentDescription("Made").performClick()
             settle()
             onNodeWithText("Tile Factory").assertExists()
+        }
+    }
+
+    @Test
+    fun theLineOfANarrowWindowTakesPicturesAndStaysOpenWhileItsButtonsAreHeld() {
+        val sample = SampleAgent(DemoClock())
+        val picker = PastingPicker()
+        val agent = object : Agent by sample {
+            override val customTiles = Pictured(sample.customTiles, KeptPictures())
+        }
+        inNarrowWindow(agent, picker = picker) {
+            val inLine = hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))
+            val photo = hasContentDescription("Photo for the style", substring = true) and hasClickAction() and inLine
+            val removes = hasContentDescription("Remove", substring = true) and hasClickAction() and inLine
+            val sets = hasContentDescription("Choose a pack") and inLine
+            fun middle(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center.y
+            onNode(photo).assertDoesNotExist()
+            onNode(sets).assertExists()
+
+            onNode(askField).performClick()
+            settle()
+            val plate = onNodeWithTag(ASK_FIELD_TAG).fetchSemanticsNode().boundsInRoot
+            assertEquals(middle(onNode(hasContentDescription("Send") and inLine)), middle(onNode(photo)), 1f)
+            onNode(photo).performMouseInput {
+                moveTo(center)
+                press()
+            }
+            mainClock.advanceTimeBy(HELD_MS)
+            onNode(photo).assertExists()
+            onNode(sets).assertDoesNotExist()
+            onNode(photo).performMouseInput { release() }
+
+            onNode(askField).performClick()
+            for (picture in listOf("cat", "sky")) {
+                picker.holds = TakenMedia.Photo(picture)
+                pressCtrlV(onNode(askField))
+                settle()
+            }
+            onAllNodes(removes).assertCountEquals(2)
+            assertEquals(plate, onNodeWithTag(ASK_FIELD_TAG).fetchSemanticsNode().boundsInRoot, "pictures change the size of the line")
         }
     }
 
@@ -1387,13 +1429,13 @@ class EditorPanelTest : MainClockTest() {
             field.performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             check(ask, picker, field)
-            fun useTheMainCardIsNotOfferedWhileTheCardOfTheAgentStandsInANarrowWindow() {
-                val useMain = runBlocking { getString(Res.string.card_editor_use_main) }
-                lateinit var editor: EditorState
-            }
         }
+    }
 
-        @Test
+    @Test
+    fun useTheMainCardIsNotOfferedWhileTheCardOfTheAgentStandsInANarrowWindow() {
+        val useMain = runBlocking { getString(Res.string.card_editor_use_main) }
+        lateinit var editor: EditorState
         withMadeCard(width = NARROW_WIDTH, layoutClass = LayoutClass.PHONE, onState = { editor = it }) { _, _ ->
             editor.select(EditorScope.Room(Sample.friends))
             waitForIdle()
