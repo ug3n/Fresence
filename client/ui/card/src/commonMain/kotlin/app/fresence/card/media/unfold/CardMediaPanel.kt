@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -62,6 +61,7 @@ import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.stillSide
+import app.fresence.uikit.blockTouches
 import app.fresence.uikit.position
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
@@ -132,7 +132,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
                 shown.bottom(viewer.pager.position)
             }
             // Takes every press on the card under the post, where the closed card's faded tiles still stand.
-            Box(Modifier.reaching(reach).onPlaced { place.panel = it }.pointerInput(Unit) {}.then(flips)) {
+            Box(Modifier.reaching(reach).onPlaced { place.panel = it }.blockTouches().then(flips)) {
                 if (strip != null) {
                     ThumbStrip(strip, viewer, opening.items, place, Modifier.standingAt { unfold().row ?: Rect.Zero })
                 }

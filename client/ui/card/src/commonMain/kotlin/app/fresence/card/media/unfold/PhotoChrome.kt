@@ -64,6 +64,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal val PhotoCorner = RoundedTileRadius
 private val PhotoShape = RoundedCornerShape(PhotoCorner)
+private val OnPhoto = Color.White
 private val ActionsInset = 8.dp
 private val ActionsGap = 4.dp
 private val OwnRowInset = 4.dp
@@ -118,7 +119,7 @@ private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: S
             .padding(horizontal = ChipTextInset),
         MaterialTheme.typography.labelMedium,
         ButtonGround.PHOTO,
-        Color.White,
+        OnPhoto,
     )
 }
 
@@ -165,8 +166,8 @@ private fun BoxScope.SeekLine(playback: SeriesPlayback) {
             .drawBehind {
                 val line = SeekLineHeight.toPx()
                 val from = Offset(0f, size.height - line)
-                drawRect(Color.White.copy(alpha = SEEK_TRACK_ALPHA), from, Size(size.width, line))
-                drawRect(Color.White, from, Size(size.width * playback.progress, line))
+                drawRect(OnPhoto.copy(alpha = SEEK_TRACK_ALPHA), from, Size(size.width, line))
+                drawRect(OnPhoto, from, Size(size.width * playback.progress, line))
             },
     )
 }
