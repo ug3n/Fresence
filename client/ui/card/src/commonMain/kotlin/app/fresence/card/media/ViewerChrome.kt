@@ -127,12 +127,16 @@ private val MeterMinWidth = 360.dp
 private val RoomsMaxWidth = 480.dp
 private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
-private val PhotoGlyphSize = 18.dp
+internal val PhotoGlyphSize = 18.dp
 internal val PhotoHalo = Shadow(Color.Black.copy(alpha = 0.95f), Offset.Zero, blurRadius = 7f)
 private val ButtonGlyphSize = 24.dp
 private val CardGlyphSize = 20.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
-private val PhotoInk = Color.White.copy(alpha = 0.7f)
+private const val PHOTO_ALPHA = 0.55f
+internal val PhotoInk = Color.White.copy(alpha = 0.4f)
+internal val PhotoTouchSize = 48.dp
+private val PhotoHoverRadius = 16.dp
+private val PhotoAnswerHeight = 28.dp
 
 internal enum class ButtonGround { PAGE, PHOTO, CARD }
 
@@ -346,7 +350,7 @@ internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: D
         } else {
             ViewerAnswer(
                 stringResource(if (face == ShareReply.COPIED) Res.string.media_share_copied else Res.string.media_share_saved),
-                size,
+                if (ground == ButtonGround.PHOTO) PhotoAnswerHeight else size,
             ) { item?.let(share) }
         }
     }
@@ -427,7 +431,7 @@ private fun Modifier.restingFill(ground: ButtonGround): Modifier {
         if (hovered) PHOTO_HOVER_ALPHA else 0f,
         if (hovered) Motion.stateLayerIn else Motion.stateLayerOut,
     )
-    return hoverable(pointed).drawBehind { drawCircle(colors.scrim, alpha = alpha.value) }
+    return hoverable(pointed).drawBehind { drawCircle(colors.scrim, PhotoHoverRadius.toPx(), alpha = alpha.value) }
 }
 
 @Composable
@@ -473,7 +477,7 @@ private fun PlayTime(at: Duration, color: Color) {
 }
 
 @Composable
-internal fun SoundToggle(playback: SeriesPlayback, color: Color = Color.White) {
+internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = ButtonGround.PAGE) {
     val haptics = rememberHaptics()
     val host = cardAmbient().media
     val muted = host.muted
@@ -485,14 +489,19 @@ internal fun SoundToggle(playback: SeriesPlayback, color: Color = Color.White) {
                 haptics.play(if (muted) Haptic.SWITCH_ON else Haptic.SWITCH_OFF)
                 host.muted = !muted
             },
-            Modifier.size(SoundToggleSize).focusProperties { canFocus = false }.semantics {
-                role = Role.Switch
-                toggleableState = ToggleableState(!muted)
-            },
+            Modifier.size(SoundToggleSize)
+                .then(if (ground == ButtonGround.PHOTO) Modifier.restingFill(ground) else Modifier)
+                .focusProperties { canFocus = false }
+                .semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(!muted)
+                },
             enabled = LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else color),
+            colors = IconButtonDefaults.iconButtonColors(
+                contentColor = if (muted && ground == ButtonGround.PAGE) MaterialTheme.colorScheme.onSurfaceVariant else ground.ink(),
+            ),
         ) {
-            Symbol(if (muted) "volume_off" else "volume_up", contentDescription = label)
+            Symbol(if (muted) "volume_off" else "volume_up", size = ground.glyphSize, contentDescription = label, shadow = ground.halo)
         }
     }
 }

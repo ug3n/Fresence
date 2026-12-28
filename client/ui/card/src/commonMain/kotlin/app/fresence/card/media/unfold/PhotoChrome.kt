@@ -1,6 +1,5 @@
 package app.fresence.card.media.unfold
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -8,10 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +38,9 @@ import app.fresence.card.media.NotDownloadedSlot
 import app.fresence.card.media.OwnBell
 import app.fresence.card.media.OwnDelete
 import app.fresence.card.media.PhotoButtonSize
+import app.fresence.card.media.PhotoGlyphSize
+import app.fresence.card.media.PhotoHalo
+import app.fresence.card.media.PhotoTouchSize
 import app.fresence.card.media.PlaybackFailedPill
 import app.fresence.card.media.SoundToggle
 import app.fresence.card.media.VIEWER_CLOSE
@@ -65,18 +66,16 @@ import org.jetbrains.compose.resources.stringResource
 internal val PhotoCorner = RoundedTileRadius
 private val PhotoShape = RoundedCornerShape(PhotoCorner)
 private val OnPhoto = Color.White
-private val ActionsInset = 8.dp
+private val GlyphEdge = 6.dp
+private val TouchOut = (PhotoTouchSize - PhotoGlyphSize) / 2 - GlyphEdge
+private val PhotoActionsOverlap = (-8).dp
+private val OwnRowSides = 8.dp
 private val ActionsGap = 4.dp
 private val OwnRowInset = 4.dp
-private val AgeInset = 8.dp
 private val ReplayDisc = 48.dp
-private val ReplayGlyph = 24.dp
-private val ChipTextInset = 12.dp
-private val BottomInset = 12.dp
-private val SoundTouch = 48.dp
+private val ReplayGlyph = 28.dp
 private val SeekTouch = 24.dp
 private val SeekLineHeight = 4.dp
-private const val CHIP_ALPHA = 0.6f
 private const val SEEK_TRACK_ALPHA = 0.28f
 
 @Composable
@@ -86,7 +85,7 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
     val onPage = Modifier.align(Alignment.Center).onPage(viewer.pager, opening, playback.id).then(arrives)
     val clip = playback.takeIf { it.playsAClipOf(opening) }
     ClipChrome(clip, { it?.id }, Modifier.matchParentSize()) { of ->
-        ToggleGlyph(of, Modifier.align(Alignment.Center).onPage(viewer.pager, opening, of.id).then(arrives), ReplayDisc, ReplayGlyph)
+        ToggleGlyph(of, Modifier.align(Alignment.Center).onPage(viewer.pager, opening, of.id).then(arrives), ReplayDisc, ReplayGlyph, bare = true)
     }
     PlaybackFailedPill(playback.failed, onPage)
     CompositionLocalProvider(LocalStageReach provides viewer.showing, LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
@@ -101,9 +100,6 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
     }
 }
 
-@Composable
-private fun Modifier.chip(): Modifier = background(MaterialTheme.colorScheme.scrim.copy(alpha = CHIP_ALPHA), CircleShape)
-
 private fun MediaViewerState.shownIn(opening: TileOpening, playback: SeriesPlayback): SeriesItem? = shown ?: opening.items.firstOrNull { it.id == playback.id }
 
 private fun SeriesPlayback.playsAClipOf(opening: TileOpening): Boolean = opening.items.any { it.id == id && it is SeriesItem.Reel && it.file != null }
@@ -114,28 +110,24 @@ private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: S
         opening,
         item,
         viewer.screenPager,
-        Alignment.Center,
-        Modifier.align(Alignment.BottomStart).padding(start = ActionsInset, bottom = BottomInset).height(PhotoButtonSize).chip()
-            .padding(horizontal = ChipTextInset),
-        MaterialTheme.typography.labelMedium,
+        Alignment.CenterStart,
+        Modifier.align(Alignment.BottomStart).padding(start = GlyphEdge, bottom = GlyphEdge),
+        MaterialTheme.typography.labelMedium.copy(shadow = PhotoHalo),
         ButtonGround.PHOTO,
-        OnPhoto,
     )
 }
 
 @Composable
 private fun BoxScope.Actions(opening: TileOpening, item: SeriesItem?, playback: SeriesPlayback) {
     Row(
-        Modifier.align(Alignment.TopEnd).padding(ActionsInset),
-        horizontalArrangement = Arrangement.spacedBy(ActionsGap),
+        Modifier.align(Alignment.TopEnd).offset(TouchOut, -TouchOut),
+        horizontalArrangement = Arrangement.spacedBy(PhotoActionsOverlap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val share = opening.share.takeIf { opening.ownActions == null }
-        share?.let { Box(Modifier.chip()) { ViewerShare(it, item, PhotoButtonSize, ButtonGround.PHOTO) } }
-        Box(Modifier.chip()) {
-            ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoButtonSize, ground = ButtonGround.PHOTO) {
-                playback.fullscreen = false
-            }
+        share?.let { ViewerShare(it, item, PhotoTouchSize, ButtonGround.PHOTO) }
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, PhotoTouchSize, ground = ButtonGround.PHOTO) {
+            playback.fullscreen = false
         }
     }
 }
@@ -145,15 +137,7 @@ private fun BoxScope.ClipControls(playback: SeriesPlayback) {
     var sounds by remember { mutableStateOf(false) }
     SideEffect { if (playback.soundKnown) sounds = playback.hasSound }
     if (sounds) {
-        // The toggle is wider than the chips, so it sits closer to the corner to line up with them.
-        val beyondChip = (SoundTouch - PhotoButtonSize) / 2
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = ActionsInset - beyondChip, bottom = BottomInset - beyondChip).size(SoundTouch),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(PhotoButtonSize).chip())
-            SoundToggle(playback)
-        }
+        Box(Modifier.align(Alignment.TopStart).offset(-TouchOut, -TouchOut)) { SoundToggle(playback, ButtonGround.PHOTO) }
     }
     SeekLine(playback)
 }
@@ -185,7 +169,7 @@ internal fun OwnRow(viewer: MediaViewerState, opening: TileOpening, playback: Se
     }
     CompositionLocalProvider(LocalStageReach provides viewer.showing, LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         Box(
-            modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }.padding(horizontal = ActionsInset, vertical = OwnRowInset)
+            modifier.graphicsLayer { alpha = chromeWindow(viewer.flight.p) }.padding(horizontal = OwnRowSides, vertical = OwnRowInset)
                 .wrapContentHeight(Alignment.Bottom, unbounded = true),
             contentAlignment = Alignment.CenterEnd,
         ) {

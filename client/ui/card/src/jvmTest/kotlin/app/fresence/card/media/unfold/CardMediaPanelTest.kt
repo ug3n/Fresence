@@ -31,11 +31,14 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.navigationevent.NavigationEventInput
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.media.CLIP_GLYPH_TAG
@@ -355,6 +359,41 @@ class CardMediaPanelTest {
     }
 
     @Test
+    fun theButtonsTheAgeAndThePauseGlyphOfAClipStandStill() = runComposeUiTest {
+        val older = SeriesItem.Reel(ClipPost("older", Clip(posted_at = java.time.Instant.EPOCH.minusSeconds(7200))), "older.mp4")
+        place.lift = ListLift(lift = 0f, photoLimit = 500f)
+        open(squareHashedClip(), older, decoder = TallStill(audible = true))
+        fun placed(node: SemanticsNode) = Rect(node.positionInRoot, node.size.toSize())
+        fun at(node: SemanticsNodeInteraction) = placed(node.fetchSemanticsNode())
+        fun buttons() = listOf(onNodeWithTag(VIEWER_CLOSE), onNodeWithTag(VIEWER_SHARE), onNode(isToggleable()), onNodeWithTag(VIEWER_METER)).map(::at)
+        fun assertAgeInTheCorner() = assertEquals(photo().left + 6f, at(onNodeWithTag(POST_RING_AGE)).left, 1f)
+        val rest = buttons()
+        var glyphs = 0
+        assertAgeInTheCorner()
+        mainClock.autoAdvance = false
+        fun watch() = repeat(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            assertEquals(rest, buttons())
+            onAllNodesWithTag(CLIP_GLYPH_TAG).fetchSemanticsNodes().forEach {
+                glyphs++
+                assertTrue((placed(it).center - photo().center).getDistance() <= 1f, "the glyph at ${placed(it)} left the centre of ${photo()}")
+            }
+        }
+
+        onNodeWithTag(CARD_MEDIA_PHOTO).performClick()
+        watch()
+        onNodeWithTag(VIEWER_CLOSE).performMouseInput { moveTo(center) }
+        watch()
+        onNodeWithTag(CARD_MEDIA_PHOTO).performClick()
+        watch()
+        checkNotNull(place.viewer).flipTo(1)
+        watch()
+
+        assertTrue(glyphs > 0, "the pause glyph was never seen")
+        assertAgeInTheCorner()
+    }
+
+    @Test
     fun aPanelLeavingTheCardClosesTheViewer() = runComposeUiTest {
         open(wide)
 
@@ -366,8 +405,10 @@ class CardMediaPanelTest {
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
-    private class TallStill : ClipDecoder {
+    private class TallStill(private val audible: Boolean = false) : ClipDecoder {
         override fun firstFrame(file: String): ImageBitmap = tallFrame()
+
+        override fun hasSound(file: String): Boolean = audible
 
         override suspend fun play(
             file: String,
@@ -705,9 +746,8 @@ class CardMediaPanelTest {
     @Test
     fun theCrossStandsInTheCornerOfAnOwnPhotoAndClosesIt() = runComposeUiTest {
         open(wide, own = OwnPostActions({ false }, {}, {}))
-        fun button(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-        val cross = button(VIEWER_CLOSE)
-        assertEquals(photo().topRight + Offset(-8f, 8f), cross.topRight)
+        val cross = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode()
+        assertEquals(photo().topRight + Offset(-15f, 15f), Rect(cross.positionInRoot, cross.size.toSize()).center)
 
         clickByMouse(VIEWER_CLOSE)
 
@@ -735,11 +775,12 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun theCrossShareAndOwnButtonsOnTheCardPhotoAreNotTouchSizedDiscs() = runComposeUiTest {
+    fun theCrossTakesATouchSizedClickAndTheOwnButtonsUnderThePhotoDoNot() = runComposeUiTest {
         open(wide, own = OwnPostActions({ false }, {}, {}))
         mouseTo(photo().center)
 
-        listOf(VIEWER_CLOSE, VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach {
+        assertEquals(IntSize(48, 48), onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().size)
+        listOf(VIEWER_SHARE, VIEWER_NOTIFY, VIEWER_DELETE).forEach {
             val size = onNodeWithTag(it).fetchSemanticsNode().size
             assertEquals(IntSize(40, 40), size, it)
         }

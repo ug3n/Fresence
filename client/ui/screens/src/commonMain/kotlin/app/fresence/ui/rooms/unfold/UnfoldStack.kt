@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.unfold.CardMediaPanel
 import app.fresence.card.media.unfold.CardMediaPlace
+import app.fresence.card.media.unfold.closesCardMediaOnTap
 import app.fresence.card.media.unfold.holdsCardMedia
 import app.fresence.ui.platform.ListGap
 import app.fresence.uikit.theme.cardSurface
@@ -129,7 +130,7 @@ internal inline fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Un
             card()
             unfolding.offered?.let { CardMediaPanel(it) }
         },
-        Modifier.onPlaced(unfolding::stackPlaced),
+        Modifier.onPlaced(unfolding::stackPlaced).then(if (unfolding.open) Modifier.closesCardMediaOnTap(unfolding.place) else Modifier),
     ) { measurables, constraints ->
         val closed = measurables.first().measure(constraints)
         val foot = unfolding.footIn(closed.height, unfolding.footPadding.roundToPx())

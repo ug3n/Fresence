@@ -1,5 +1,6 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -10,9 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.aspect
+import app.fresence.uikit.closesOnTapOutside
 import app.fresence.uikit.scroll.WheelLatch
 
 @Stable
@@ -53,6 +56,12 @@ class CardMediaPlace {
 }
 
 fun Modifier.holdsCardMedia(place: CardMediaPlace): Modifier = onPlaced { place.card = it }
+
+@Composable
+fun Modifier.closesCardMediaOnTap(place: CardMediaPlace): Modifier {
+    val screen = LocalMediaScreen.current ?: return this
+    return closesOnTapOutside(place, inside = { false }) { if (!screen.popup.dismiss()) place.viewer?.showFullScreen(false) }
+}
 
 fun Modifier.cardMediaFace(viewing: MediaViewing?, itemId: String): Modifier {
     val place = viewing?.viewer?.place ?: return this

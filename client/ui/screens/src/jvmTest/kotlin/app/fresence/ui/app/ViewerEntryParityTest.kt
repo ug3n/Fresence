@@ -566,6 +566,14 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
+    fun aTapOnTheCardAroundTheOpenedPostClosesIt() = ownPill(posts = 3, layout = LayoutClass.DESKTOP, ownCard = { withDetailUnderTheRow() }) { _, _ ->
+        val row = onAllNodesWithTag(CARD_ROW_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.minBy { it.top }
+        onRoot().performTouchInput { click(row.topCenter - Offset(0f, row.height / 4)) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun theAgeAndTheRoomsLineDoNotBlinkBetweenPostsThatSayTheSame() {
         val same = solidPictures(3).last()
         ownPill(posts = 3, layout = LayoutClass.DESKTOP, pictures = List(3) { same }) { agent, _ ->
