@@ -2,7 +2,6 @@
 
 package app.fresence.ui.settings
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -139,6 +138,7 @@ import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.PressSurface
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.rememberDisclosure
 import app.fresence.uikit.resources.action_copied
@@ -796,7 +796,7 @@ private fun ProfileRows(view: SettingsView, ui: SettingsUiState, events: Setting
             AppOnlyItem(GroupPosition.SINGLE, "delete", stringResource(Res.string.account_delete))
             return@SettingsGroup
         }
-        AnimatedContent(
+        KeyedContent(
             view.leaving,
             transitionSpec = { swapInPlace() },
             contentAlignment = Alignment.TopCenter,

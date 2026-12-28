@@ -95,6 +95,7 @@ import app.fresence.ui.resources.update_started
 import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -268,7 +269,7 @@ fun AboutHeader(
                 },
             )
             val control: Any? = if (installing != null) Installing else ready ?: download ?: checking.takeIf { canCheck }
-            AnimatedContent(
+            KeyedContent(
                 control,
                 transitionSpec = { swapInPlace(clip = false) },
                 contentAlignment = Alignment.TopCenter,

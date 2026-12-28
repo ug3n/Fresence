@@ -128,6 +128,29 @@ class PerformanceRulesTest {
     )
 
     @Test
+    fun aKeyedSwapGoesThroughKeyedContent() {
+        val direct = mainSourceFiles().filterNot { it.name == "KeyedContent.kt" }.flatMap { file ->
+            SourceScan.callsWithArgument(file.readText(), "AnimatedContent", "contentKey").map { "${file.name}:$it" }
+        }
+        assertEquals(emptyList(), direct, "with contentKey it recomposes without end on a stopped screen: call app.fresence.uikit.motion.KeyedContent")
+    }
+
+    @Test
+    fun findsACallWithTheArgumentOnly() {
+        val source = """
+            fun swaps() {
+                AnimatedContent(line, transitionSpec = { cut() }) { Text(it, contentKey = 1) }
+                transition.AnimatedContent(
+                    transitionSpec = { cut() },
+                    contentKey = { it.source },
+                ) { Text(it) }
+                KeyedContent(line, contentKey = { it.source }) { Text(it) }
+            }
+        """.trimIndent()
+        assertEquals(listOf(3), SourceScan.callsWithArgument(source, "AnimatedContent", "contentKey"))
+    }
+
+    @Test
     fun theAndroidCompileProfileCoversEveryOwnPackage() {
         val profile = File(moduleDir("androidApp"), "src/main/baselineProfiles/app.txt").readLines()
         val roots = mainSourceFiles().mapNotNull { file -> file.useLines { lines -> lines.firstOrNull { it.startsWith("package ") } } }

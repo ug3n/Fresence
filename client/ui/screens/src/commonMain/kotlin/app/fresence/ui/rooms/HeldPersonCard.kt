@@ -1,6 +1,5 @@
 package app.fresence.ui.rooms
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import app.fresence.ui.room.holdAnchor
 import app.fresence.ui.room.holdAnchorWhile
 import app.fresence.uikit.InspectedTile
 import app.fresence.uikit.LocalTileInspector
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.TextFocusBleed
 import org.jetbrains.compose.resources.stringResource
@@ -94,7 +94,7 @@ private fun RowScope.HeaderText(card: PersonUi, held: HeldCard, computer: Widget
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        AnimatedContent(line to lineSource, transitionSpec = { LineSwap }, contentKey = { it.second }, label = "header_line") { (text, _) ->
+        KeyedContent(line to lineSource, transitionSpec = { LineSwap }, contentKey = { it.second }, label = "header_line") { (text, _) ->
             if (text != null) {
                 val arrived = transition.targetState == EnterExitState.Visible
                 val room = exampleTap.padding(end = if (notable) PencilRoom else 0.dp)

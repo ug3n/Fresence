@@ -1,7 +1,8 @@
 package app.fresence.ui.editor.shell
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.scene.SceneTile
@@ -52,6 +54,7 @@ import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_keep_mine
 import app.fresence.ui.resources.factory_card_use
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
@@ -83,7 +86,7 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
     val mine = remember { movableContentOf { latest() } }
     if (ask == null) return mine()
     val middle by ask.state.middle.collectAsStateWithLifecycle()
-    AnimatedContent(
+    KeyedContent(
         targetState = middle.made(),
         modifier = Modifier.fillMaxWidth(),
         transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using SizeTransform(clip = false) },
@@ -91,7 +94,8 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
         contentKey = { it?.id },
         label = "asked-middle",
     ) { made ->
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        val resized = if (made == null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
+        Column(Modifier.fillMaxWidth().then(resized), horizontalAlignment = Alignment.CenterHorizontally) {
             if (made == null) mine() else Made(ask, made)
         }
     }

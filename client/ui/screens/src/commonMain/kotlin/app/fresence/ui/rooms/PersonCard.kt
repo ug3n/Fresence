@@ -1,6 +1,5 @@
 package app.fresence.ui.rooms
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -126,6 +125,7 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.fixedHeight
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberFedState
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.rememberSettle
@@ -413,9 +413,9 @@ fun PersonCard(
                                     if (pager != null) {
                                         TryOnDots(pager, tryOn.arrows, Modifier.clearOfNotes { notesFootprint })
                                     } else {
-                                        AnimatedContent(
+                                        KeyedContent(
                                             stack,
-                                            unfolding.givesWay,
+                                            modifier = unfolding.givesWay,
                                             transitionSpec = { LineSwap },
                                             contentKey = { it.items.isNotEmpty() },
                                             label = "detail_toggle",

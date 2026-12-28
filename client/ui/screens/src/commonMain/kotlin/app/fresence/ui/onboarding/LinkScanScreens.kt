@@ -60,6 +60,7 @@ import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.safeDrawingAboveKeyboard
@@ -147,9 +148,9 @@ fun AccountScanScreen(
     val ui by state.ui.collectAsStateWithLifecycle()
     val dialog = rememberLayoutClass(platform.hasHover) == LayoutClass.DESKTOP
     HapticOnChange(ui.outcome())
-    AnimatedContent(
+    KeyedContent(
         ui,
-        modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         transitionSpec = { swapInPlace() },
         contentKey = { it == AccountScanUi.Done },
         label = "account_scan_step",

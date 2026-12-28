@@ -1,6 +1,5 @@
 package app.fresence.ui.onboarding
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +66,7 @@ import app.fresence.uikit.Button
 import app.fresence.uikit.CancelButton
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -240,9 +240,9 @@ internal fun <S> LeaveOver(
     modifier: Modifier = Modifier,
     content: @Composable (S) -> Unit,
 ) {
-    AnimatedContent(
+    KeyedContent(
         leaving to ui,
-        modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         transitionSpec = { swapInPlace() },
         contentKey = { (leave, shown) -> if (leave == null) stepUnlessBusy(shown) else null },
         label = "link_step",
@@ -271,9 +271,9 @@ private fun LeaveSteps(
     Box(modifier.fillMaxWidth()) {
         Box(Modifier.onlyTakesRoom()) { roomFor() }
         Box(Modifier.onlyTakesRoom()) { LeaveStep(AccountLeaving.WAITING, onCancel) { Spacer(Modifier.size(LoadingIndicatorDefaults.ContainerHeight)) } }
-        AnimatedContent(
+        KeyedContent(
             leaving,
-            Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize(),
             transitionSpec = { swapInPlace() },
             label = "leave_step",
             contentKey = { step -> step?.let { it == AccountLeaving.WAITING } },

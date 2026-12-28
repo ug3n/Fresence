@@ -1,6 +1,5 @@
 package app.fresence.ui.settings
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -36,6 +35,7 @@ import app.fresence.uikit.ConfirmDialog
 import app.fresence.uikit.DestructiveButton
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FresenceTopBar
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
 import org.jetbrains.compose.resources.stringResource
 
@@ -96,7 +96,7 @@ private fun ProviderBlock(row: ProviderRow, ui: IntegrationsUiState, events: Int
     val tail = row.tail
     val failure = ui.failed[row.provider]
     SettingsGroup {
-        AnimatedContent(
+        KeyedContent(
             tail,
             transitionSpec = { swapInPlace() },
             contentAlignment = Alignment.TopCenter,

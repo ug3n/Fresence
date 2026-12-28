@@ -1,6 +1,7 @@
 package app.fresence.ui.factory
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.model.scene.CustomCard
 import app.fresence.ui.resources.Res
@@ -71,6 +73,7 @@ import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_switch_card
 import app.fresence.ui.resources.factory_switch_tile
 import app.fresence.uikit.ConfirmDialog
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.sheetSurface
@@ -309,13 +312,13 @@ private fun Named(card: CustomCard) {
 /** How the asked correction goes, with what the user can still do about it. */
 @Composable
 private fun Correction(page: FactoryPage.CardDone, events: FactoryEvents) {
-    AnimatedContent(
+    KeyedContent(
         page.wish,
         transitionSpec = { fadeIn(Motion.disclose()) togetherWith fadeOut(Motion.disclose()) },
         contentKey = { it != null },
         label = "correction",
     ) { wish ->
-        if (wish != null) WishWords(wish, page.drawers, events)
+        if (wish != null) WishWords(wish, page.drawers, events, Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)))
     }
 }
 

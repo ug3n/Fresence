@@ -1,7 +1,8 @@
 package app.fresence.ui.onboarding
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,11 +81,13 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.resources.action_copied
 import app.fresence.uikit.safeDrawingWithoutKeyboard
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.QrPlate
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -150,9 +154,9 @@ fun NewShowContent(
     onServer: (() -> Unit)? = null,
 ) {
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    AnimatedContent(
+    KeyedContent(
         ui,
-        modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
         contentKey = { shown -> shown.takeIf { it.joined } },
         label = "link_show_new",
@@ -160,11 +164,11 @@ fun NewShowContent(
         val code = when (shown) {
             NewShowUi.Arriving -> {
                 LinkArriving(onBack)
-                return@AnimatedContent
+                return@KeyedContent
             }
             NewShowUi.Done -> {
                 done()
-                return@AnimatedContent
+                return@KeyedContent
             }
             NewShowUi.Making -> ShownCode.Making
             is NewShowUi.Showing -> ShownCode.Code(shown.code)
@@ -287,9 +291,9 @@ fun AccountShowContent(
     onLinkComputer: (() -> Unit)? = null,
 ) {
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    AnimatedContent(
+    KeyedContent(
         ui,
-        modifier,
+        modifier = modifier,
         transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
         contentAlignment = Alignment.TopCenter,
         contentKey = {
@@ -301,7 +305,7 @@ fun AccountShowContent(
         },
         label = "link_show_account",
     ) { shown ->
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold)), horizontalAlignment = Alignment.CenterHorizontally) {
             val code = when (shown) {
                 is AccountShowUi.Confirm -> {
                     confirm(shown)

@@ -2,7 +2,6 @@
 
 package app.fresence.desktop.flyout
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -81,6 +80,7 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.failureOf
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.clockText
 import app.fresence.uikit.time.localTimeText
@@ -201,9 +201,9 @@ internal fun FlyoutActions(
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-    AnimatedContent(
+    KeyedContent(
         state.panel,
-        Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         transitionSpec = { (fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut)).using(null) },
         contentKey = { it::class },
         label = "flyout_panel",

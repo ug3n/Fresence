@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.platform.WideMinWidth
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberCopy
 import app.fresence.uikit.safeDrawingAboveKeyboard
 import app.fresence.uikit.theme.Motion
@@ -105,10 +106,10 @@ fun FactoryPages(
     BoxWithConstraints(modifier) {
         val wide = maxWidth >= WideMinWidth
         val landing = remember { Landing() }
-        AnimatedContent(
+        KeyedContent(
             page,
-            Modifier.fillMaxSize(),
-            transitionSpec = { crossing(initialState, targetState) },
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { crossing(initialState.value, targetState.value) },
             contentKey = ::contentOf,
             label = "page",
         ) { shown ->

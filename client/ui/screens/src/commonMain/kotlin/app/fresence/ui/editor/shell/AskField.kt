@@ -1,6 +1,5 @@
 package app.fresence.ui.editor.shell
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,6 +87,7 @@ import app.fresence.ui.resources.factory_waiting
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.pressable
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.Motion
@@ -127,7 +127,7 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
         modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = FieldFoot).testTag(ASK_FIELD_TAG),
         Alignment.BottomCenter,
     ) {
-        AnimatedContent(
+        KeyedContent(
             targetState = request,
             modifier = Modifier.fillMaxWidth().drawBehind {
                 drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(lerp(32.dp, 28.dp, open).toPx()))

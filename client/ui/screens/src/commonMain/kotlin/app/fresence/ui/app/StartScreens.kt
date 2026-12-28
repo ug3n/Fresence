@@ -1,7 +1,9 @@
 package app.fresence.ui.app
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.fresence.model.GoneReason
 import app.fresence.ui.GroupPosition
@@ -93,6 +96,7 @@ import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.safeDrawingWithoutKeyboard
@@ -338,7 +342,7 @@ fun UpdateRequiredScreen(stage: AppStage.UpdateRequired, onUpdate: () -> Unit, d
         stringResource(Res.string.shell_update_body),
         detail = stringResource(Res.string.shell_update_versions, stage.current, stage.needed),
     ) {
-        AnimatedContent(
+        KeyedContent(
             downloaded ?: stage.update,
             modifier = Modifier.fillMaxWidth(),
             transitionSpec = { swapInPlace() },
@@ -346,7 +350,7 @@ fun UpdateRequiredScreen(stage: AppStage.UpdateRequired, onUpdate: () -> Unit, d
             label = "update_action",
             contentKey = { it::class },
         ) { shown ->
-            Column {
+            Column(Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))) {
                 when (shown) {
                     is ReadyUpdate -> RestartAction(shown)
                     is UpdateAction -> DownloadAction(shown, onUpdate)

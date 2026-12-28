@@ -175,6 +175,7 @@ import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.StatePart
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.plainText
 import app.fresence.uikit.rememberFed
 import app.fresence.uikit.rememberHaptics
@@ -367,11 +368,11 @@ fun RoomsContent(
         val phone = minOf(maxWidth, dockCap) < CompactWidth
         val snowing = LocalSeason.current?.particles == SeasonParticles.SNOW && current != null
         AnimatedVisibility(snowing, enter = fadeIn(effects), exit = fadeOut(effects), label = "season_snow") { SeasonSnow() }
-        AnimatedContent(
+        KeyedContent(
             HomeRooms(ui.rooms, current, ui.reading),
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal)),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard.only(WindowInsetsSides.Horizontal)),
             transitionSpec = {
-                if (!initialState.reading && ownRoomArrives(initialState.current, targetState.current)) {
+                if (!initialState.value.reading && ownRoomArrives(initialState.value.current, targetState.value.current)) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
                     // Two different layouts: one leaves before the other comes, or they show through each other.
@@ -1102,7 +1103,7 @@ private fun MainButton(main: MainAction, ready: Boolean, onClick: () -> Unit) {
                 .padding(ButtonDefaults.ContentPadding),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
+            KeyedContent(
                 MainFace(main, ready),
                 transitionSpec = { (fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut)).using(null) },
                 contentAlignment = Alignment.Center,

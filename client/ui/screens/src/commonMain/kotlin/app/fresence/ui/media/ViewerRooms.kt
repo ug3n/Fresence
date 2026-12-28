@@ -51,6 +51,7 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.shortSpanText
@@ -130,10 +131,11 @@ internal fun ViewerRooms(post: PostState, id: String, buttons: (@Composable () -
     val face = if (covered || row == null) RoomsFace.AWAY else stay.face
     ClosesAboveViewer(open = reached && face == RoomsFace.TOGGLES, stay::close)
     Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = Alignment.BottomCenter) {
-        AnimatedContent(
+        KeyedContent(
             RoomsShown(id, face),
             transitionSpec = {
-                if (initialState.face == RoomsFace.AWAY) fadeIn(Motion.swapInOverlap) togetherWith ExitTransition.None else swapInPlace(clip = false)
+                val arrives = initialState.value.face == RoomsFace.AWAY
+                if (arrives) fadeIn(Motion.swapInOverlap) togetherWith ExitTransition.None else swapInPlace(clip = false)
             },
             contentAlignment = Alignment.BottomCenter,
             contentKey = { it.face },

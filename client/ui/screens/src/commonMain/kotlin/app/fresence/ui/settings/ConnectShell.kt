@@ -1,6 +1,7 @@
 package app.fresence.ui.settings
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.TileAgentProgram
@@ -89,7 +91,9 @@ import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.swapInPlace
+import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 private val PictureHeight = 300.dp
@@ -112,7 +116,13 @@ fun ConnectShellPage(host: ShellHost, onBack: (() -> Unit)?) {
     }
     Scaffold(topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.connect_shell_section)) } }) { padding ->
         val agents = found ?: return@Scaffold
-        AnimatedContent(link, Modifier.padding(padding), { swapInPlace(clip = false) }, contentKey = { it.page }, label = "connect_shell_page") { shown ->
+        KeyedContent(
+            link,
+            contentKey = { it.page },
+            transitionSpec = { swapInPlace(clip = false) },
+            label = "connect_shell_page",
+            modifier = Modifier.padding(padding),
+        ) { shown ->
             when (shown) {
                 ShellLink.Looking -> Box(Modifier.fillMaxSize())
                 is ShellLink.Connected -> SettingsColumn(Modifier) { ConnectedShell(host, shown) }
@@ -219,7 +229,7 @@ private fun Panel(
     onReadWords: () -> Unit,
 ) {
     Box(Modifier.fillMaxWidth().clip(ShellCorner).background(MaterialTheme.colorScheme.surfaceContainer)) {
-        AnimatedContent(face, transitionSpec = { swapInPlace(clip = false) }, contentKey = { it::class }, label = "connect_shell_panel") { shown ->
+        KeyedContent(face, transitionSpec = { swapInPlace(clip = false) }, contentKey = { it::class }, label = "connect_shell_panel") { shown ->
             when (shown) {
                 is PanelFace.Working -> PanelRow(
                     { WorkingMark() },
@@ -289,7 +299,8 @@ internal fun TallButton(label: String, onClick: () -> Unit, modifier: Modifier =
 @Suppress("ktlint:compose:content-slot-reused")
 @Composable
 private fun PanelRow(mark: @Composable () -> Unit, title: String, hint: String, onReadWords: (() -> Unit)? = null, button: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+    val resized = Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
+    BoxWithConstraints(resized.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
         if (maxWidth < StackedUnder) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PanelWords(mark, title, hint, onReadWords)

@@ -1,6 +1,7 @@
 package app.fresence.ui.settings
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.onboarding.AccountScanState
@@ -30,7 +32,9 @@ import app.fresence.ui.resources.link_scan_new_title_account
 import app.fresence.uikit.FresenceDialog
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.HapticOnChange
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberFocusOnShow
+import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -62,9 +66,9 @@ internal fun PasteComputerCode(state: AccountScanState, events: DevicesEvents) {
         confirmButton = {},
         text = {
             val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            AnimatedContent(
+            KeyedContent(
                 ui,
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
                 contentKey = { it::class },
                 label = "link_paste_computer",
@@ -95,5 +99,6 @@ internal fun PasteComputerCode(state: AccountScanState, events: DevicesEvents) {
 
 @Composable
 private fun LinkStep(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally, content)
+    val resized = Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
+    Column(resized, Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally, content)
 }

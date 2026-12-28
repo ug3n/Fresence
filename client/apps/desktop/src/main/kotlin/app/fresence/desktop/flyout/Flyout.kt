@@ -95,6 +95,7 @@ import app.fresence.ui.resources.update_required_title
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.rememberTicker
@@ -393,9 +394,9 @@ private fun FlyoutBody(mode: FlyoutMode, friends: List<FlyoutPerson>, onOpen: ()
         friends.isEmpty() -> Res.string.room_only_you
         else -> null
     }
-    AnimatedContent(
+    KeyedContent(
         FlyoutBodyState(empty, friends),
-        modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)),
+        modifier = modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)),
         transitionSpec = { swapTransition() },
         contentKey = { it.message },
         label = "flyout_body",

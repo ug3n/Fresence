@@ -273,6 +273,25 @@ internal object SourceScan {
         return usesOutside(source, SCHEME_COPY, REMEMBER) { COMPOSABLE_HEAD.containsMatchIn(text.substring(0, it.span.first)) }
     }
 
+    /** The lines where [function] is called with the named [argument]. */
+    fun callsWithArgument(source: String, function: String, argument: String): List<Int> {
+        if (argument !in source) return emptyList()
+        val text = blank(source)
+        val named = Regex("""\b$argument\s*=""")
+        return Regex("""\b$function\(""").findAll(text).filter { call ->
+            var depth = 1
+            val inside = text.substring(call.range.last + 1).takeWhile { char ->
+                if (char == '(') {
+                    depth++
+                } else if (char == ')') {
+                    depth--
+                }
+                depth > 0
+            }
+            named.containsMatchIn(inside)
+        }.map { lineOf(text, it.range.first) }.toList()
+    }
+
     private fun usesOutside(source: String, use: Regex, wrapper: Regex, within: (Declared) -> Boolean): List<Use> {
         val text = IMPORT.replace(blank(source)) { match -> " ".repeat(match.value.length) }
         val found = use.findAll(text).toList().ifEmpty { return emptyList() }
