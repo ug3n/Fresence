@@ -1633,6 +1633,11 @@
     <string name="ask_hint">Ask for a tile or a whole card</string>
     <string name="ask_fix_card">What to change in the card?</string>
     <string name="ask_fix_tile">What to change in the tile?</string>
+    <string name="ask_photo_add">Photo for the style. Only your agent and the service it runs on will see it</string>
+    <string name="ask_photo_remove">Remove picture</string>
+    <string name="ask_photo_too_many">A request takes %1$d pictures at most</string>
+    <string name="ask_photo_too_large">This picture is too large</string>
+    <string name="ask_photo_not_a_picture">Only pictures can go with a request</string>
     <string name="ask_keep_mine">Keep mine</string>
     <string name="ask_drawing_card">%1$s is drawing a card, %2$d min</string>
     <string name="ask_drawing_tile">%1$s is drawing, %2$d min</string>

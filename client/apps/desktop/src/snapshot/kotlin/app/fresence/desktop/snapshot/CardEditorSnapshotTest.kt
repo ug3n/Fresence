@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -31,12 +33,18 @@ import app.fresence.desktop.renderImageLoader
 import app.fresence.desktop.roomsHome
 import app.fresence.desktop.withPostsOnDisk
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.PictureRead
+import app.fresence.model.scene.RequestPicture
+import app.fresence.model.scene.RequestPictures
+import app.fresence.model.scene.TileAgentHost
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorEdit
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
@@ -60,6 +68,9 @@ import fresence.content.v1.SeasonKind
 import fresence.content.v1.SeasonTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Surface
 import org.junit.Rule
 import java.io.IOException
 import java.util.Locale
@@ -389,6 +400,40 @@ class CardEditorSnapshotTest {
     @Snapshot("client-card-editor#removing-a-tile/tile-removed-on-desktop")
     fun desktopTileRemovedRu() = laptopRu(Sample.friends) { removeVpnTile(it) }
 
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskFieldRu() = askField(pictures = 0)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskOnePictureRu() = askField(pictures = 1)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesRu() = askField(pictures = 3)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskPicturesSpreadRu() = askField(pictures = 3) {
+        onAllNodesWithContentDescription("Убрать фото").onLast().performMouseInput { moveTo(center) }
+    }
+
+    private fun askField(pictures: Int, then: DesktopComposeUiTest.() -> Unit = {}) {
+        Locale.setDefault(Locale.forLanguageTag("ru-RU"))
+        val clock = DemoClock()
+        val agent = SampleAgent(clock)
+        val ask = AskState(agent, Pictured(agent.customTiles), agent.customCards, clock)
+        ask.type("", "Вся карточка в стиле манги")
+        ask.addPictures("", List(pictures) { index -> suspend { samplePicture(PICTURE_HUES[index]) } })
+        rule.screen(DESKTOP_WIDTH, DESKTOP_HEIGHT, dark = true, make = editorState(Sample.friends, platform.builtinSources), act = { state ->
+            state.select(EditorScope.Main)
+            waitUntil { ask.pictures("").size == pictures }
+            waitForIdle()
+            then()
+            waitForIdle()
+        }, pointerHeld = true, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP, ask = ask) }
+    }
+
     private fun DesktopComposeUiTest.removeVpnTile(state: EditorState) {
         state.select(EditorScope.Main)
         waitForIdle()
@@ -523,6 +568,29 @@ private class PendingPictures : EventListener() {
 
     override fun onCancel(request: ImageRequest) {
         finished.incrementAndGet()
+    }
+}
+
+private val PICTURE_HUES = listOf(0xFFE8A0A8.toInt(), 0xFF7BB6A4.toInt(), 0xFFE7C26B.toInt())
+private const val SAMPLE_SIDE = 160
+
+private fun samplePicture(color: Int): ByteArray = Surface.makeRasterN32Premul(SAMPLE_SIDE, SAMPLE_SIDE).use { surface ->
+    surface.canvas.clear(color)
+    surface.canvas.drawCircle(SAMPLE_SIDE * 0.4f, SAMPLE_SIDE * 0.45f, SAMPLE_SIDE * 0.25f, Paint().apply { this.color = 0xFF2B2830.toInt() })
+    surface.makeImageSnapshot().use { checkNotNull(it.encodeToData(EncodedImageFormat.PNG)).bytes }
+}
+
+private class Pictured(of: CustomTiles) : CustomTiles by of {
+    override val tileAgentHost: TileAgentHost = object : TileAgentHost by checkNotNull(of.tileAgentHost) {
+        override val pictures = object : RequestPictures {
+            override suspend fun read(bytes: ByteArray, held: Int) = PictureRead.Taken(RequestPicture(bytes))
+
+            override suspend fun keep(request: String, pictures: List<RequestPicture>) = true
+
+            override suspend fun forget(request: String) = Unit
+
+            override suspend fun of(request: String) = emptyList<RequestPicture>()
+        }
     }
 }
 

@@ -1676,6 +1676,11 @@
     <string name="ask_hint">Попросить тайл или всю карточку</string>
     <string name="ask_fix_card">Что поправить в карточке?</string>
     <string name="ask_fix_tile">Что поправить в тайле?</string>
+    <string name="ask_photo_add">Фото для стиля. Их увидит только твой агент и сервис, на котором он работает</string>
+    <string name="ask_photo_remove">Убрать фото</string>
+    <string name="ask_photo_too_many">К запросу можно приложить не больше %1$d фото</string>
+    <string name="ask_photo_too_large">Фото слишком большое</string>
+    <string name="ask_photo_not_a_picture">К запросу можно приложить только фото</string>
     <string name="ask_keep_mine">Вернуть мою</string>
     <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
     <string name="ask_drawing_tile">%1$s рисует тайл, %2$d мин</string>

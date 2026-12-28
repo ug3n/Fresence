@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.lerp
 import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.REQUEST_PICTURES_MAX
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.factory.AskKind
 import app.fresence.ui.factory.AskMiddle
@@ -65,6 +66,7 @@ import app.fresence.ui.factory.AskRequest
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.PictureFault
 import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.ownTile
@@ -75,6 +77,9 @@ import app.fresence.ui.resources.ask_drawing_tile
 import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
 import app.fresence.ui.resources.ask_hint
+import app.fresence.ui.resources.ask_photo_not_a_picture
+import app.fresence.ui.resources.ask_photo_too_large
+import app.fresence.ui.resources.ask_photo_too_many
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
@@ -85,13 +90,17 @@ import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.pressable
+import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
+import app.fresence.uikit.resources.Res as KitRes
 
 internal const val ASK_FIELD_TAG = "ask-field"
 
@@ -120,7 +129,10 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
     val request = middle.atWork
     var focused by remember { mutableStateOf(false) }
-    val written = request == null && (focused || choosing.on || state.draft(ask.card).isNotEmpty())
+    var picturesFocused by remember { mutableStateOf(false) }
+    val pictured = state.pictures(ask.card).isNotEmpty()
+    val written = request == null && (focused || picturesFocused || choosing.on || pictured || state.draft(ask.card).isNotEmpty())
+    TellComplaint(state)
     val open by animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
     val colors = MaterialTheme.colorScheme
     Box(
@@ -140,9 +152,25 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
             if (asked != null) {
                 AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth())
             } else {
-                AskWrite(ask, work, AskWriting(middle, drawers, choosing, { open }, { focused = it }))
+                AskWrite(ask, work, AskWriting(middle, drawers, choosing, { open }, { focused = it }) { picturesFocused = it })
             }
         }
+    }
+}
+
+@Composable
+private fun TellComplaint(state: AskState) {
+    val complaint = state.complaint ?: return
+    val text = when (complaint.fault) {
+        PictureFault.TOO_MANY -> stringResource(Res.string.ask_photo_too_many, REQUEST_PICTURES_MAX)
+        PictureFault.TOO_LARGE -> stringResource(Res.string.ask_photo_too_large)
+        PictureFault.NOT_A_PICTURE -> stringResource(Res.string.ask_photo_not_a_picture)
+        PictureFault.NOT_KEPT -> stringResource(KitRes.string.error_failed)
+    }
+    val runner = LocalRunner.current
+    LaunchedEffect(complaint) {
+        runner.tell(text, NoticeKind.ERROR)
+        state.heard(complaint)
     }
 }
 
@@ -162,7 +190,14 @@ private class TypedText(text: String) {
     private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 }
 
-private class AskWriting(val middle: AskMiddle, val drawers: Drawers, val choosing: AskChoosing, val open: () -> Float, val onFocus: (Boolean) -> Unit)
+private class AskWriting(
+    val middle: AskMiddle,
+    val drawers: Drawers,
+    val choosing: AskChoosing,
+    val open: () -> Float,
+    val onFocus: (Boolean) -> Unit,
+    val onPicturesFocus: (Boolean) -> Unit,
+)
 
 @Composable
 private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
@@ -178,6 +213,8 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
     val open = writing.open()
     val near = open.coerceIn(0f, 1f)
+    val pictures = state.pictures(ask.card)
+    val textEnd = if (state.takesPictures) askPicturesRoom(pictures.size) else 22.dp
     DisposableEffect(Unit) { onDispose { writing.onFocus(false) } }
     val typed = remember { TypedText(text) }
     AnswerCall(state, ask.card, typed, field)
@@ -185,7 +222,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         val width = maxWidth
         Row(
             Modifier.fillMaxWidth().heightIn(min = lerp(RestHeight, OpenHeight, open))
-                .padding(start = if (subject == null) 22.dp else 10.dp, end = lerp(66.dp, 22.dp, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
+                .padding(start = if (subject == null) 22.dp else 10.dp, end = lerp(66.dp, textEnd, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
@@ -202,6 +239,11 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             )
         }
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
+        if (show > 0f &&
+            state.takesPictures
+        ) {
+            AskReferences(state, ask.card, writing.onPicturesFocus, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
+        }
         if (show > 0f && drawers.starter() != null) {
             AskChip(
                 drawers,
@@ -214,6 +256,11 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
         AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
     }
+}
+
+@Composable
+private fun AskReferences(state: AskState, card: String, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    AskPictures(state.pictures(card), onAdd = {}, onRemove = { state.removePicture(card, it) }, onFocus, modifier)
 }
 
 @Composable
