@@ -79,6 +79,7 @@ private const val SHOT_SCALE = 2f
 private const val ASKED = "asked"
 private const val REQUEST = "Карточка про ночной Токио"
 private val CLICK = Offset(470f, 265f)
+private val REPLACED = Offset(410f, 410f)
 private val SMALL = TileSize(2, 2)
 private val WIDE = TileSize(4, 2)
 
@@ -101,6 +102,21 @@ class ZonesBuildShots {
             shoot("work", theme, field = "", asking = Asking.IN_WORK)
             shoot("done", theme, field = "", asking = Asking.MADE)
             shoot("sets", theme, field = "") { click(centreOf("Наборы")) }
+            shoot("settings", theme, field = "") { place() }
+            shoot("versions", theme, field = "") {
+                place()
+                click(centreOf("Версии"))
+            }
+            shoot("set-open", theme, field = "") {
+                click(centreOf("Наборы"))
+                run(60, 400)
+                click(centreOf("Мой стол") - Offset(0f, 60f) * SHOT_SCALE)
+            }
+            shoot("remake", theme, field = "и покрупнее") {
+                click(CLICK * SHOT_SCALE)
+                run(60, 400)
+                click(centreOf("Свой"))
+            }
         }
     }
 
@@ -152,9 +168,18 @@ class ZonesBuildShots {
             shot.run(90, 600)
         }
         val image = onUiThread { shot.frame() }
-        saveMockup("editor-two-zones/final/$name-desktop-$theme", image)
+        saveMockup("editor-two-zones/portion2/$name-desktop-$theme", image)
         onUiThread { scene.close() }
     }
+}
+
+private fun Shot.place() {
+    click(centreOf("Coffee") + Offset(40f, -90f) * SHOT_SCALE)
+    run(90, 600)
+    click(REPLACED * SHOT_SCALE)
+    run(90, 600)
+    if (!shows("Версии")) click(REPLACED * SHOT_SCALE)
+    run(90, 600)
 }
 
 private class Shot(private val scene: ImageComposeScene) {
@@ -166,6 +191,10 @@ private class Shot(private val scene: ImageComposeScene) {
         repeat(count) { onUiThread { frame().close() } }
         Thread.sleep(waitMs)
         repeat(SETTLING) { onUiThread { frame().close() } }
+    }
+
+    fun shows(text: String) = onUiThread {
+        scene.boundsOf { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true } != null
     }
 
     fun centreOf(text: String): Offset = onUiThread {
