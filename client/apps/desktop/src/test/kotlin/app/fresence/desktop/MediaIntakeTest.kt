@@ -73,6 +73,7 @@ import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.CountDownLatch
@@ -377,6 +378,19 @@ class MediaIntakeTest {
         val both = Copied(DataFlavor.stringFlavor to "cat", DataFlavor.imageFlavor to picture())
         assertEquals(null, fieldPaste(both))
         assertEquals(emptyList<DataFlavor>(), both.fetched, "a text paste must not wait for the picture")
+    }
+
+    @Test
+    fun aPasteTheFieldTookComesBackEvenWhenReadingTheClipboardThrows() {
+        val gone = object : Transferable {
+            override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+
+            override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+
+            override fun getTransferData(flavor: DataFlavor): Any = throw IOException("owner_gone")
+        }
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), fieldPaste(gone))
     }
 
     @Test

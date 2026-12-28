@@ -131,6 +131,15 @@ private class Chosen(private val media: TakenMedia?) : MediaPicker {
     override suspend fun readPicture(path: String, atMost: Int) = path.encodeToByteArray().takeIf { path != "huge" }
 }
 
+private class SlowClipboard : MediaPicker by Chosen(null) {
+    lateinit var bring: (TakenMedia) -> Unit
+
+    override fun paste(into: (TakenMedia) -> Unit): Boolean {
+        bring = into
+        return true
+    }
+}
+
 private fun files(vararg names: String): List<suspend () -> ByteArray?> = names.map { name -> suspend { name.encodeToByteArray() } }
 
 private fun AskState.held(card: String = "") = pictures(card).map { it.bytes.decodeToString() }
@@ -292,6 +301,70 @@ class AskStateTest : MainClockTest() {
         assertEquals(listOf("a clock"), tiles.asked)
         assertEquals(listOf(listOf("cat")), store.kept.values.toList())
         assertEquals("", state.draft(""))
+    }
+
+    @Test
+    fun aRequestSentRightAfterAPasteWaitsForTheClipboardAndTakesThePictureAlong() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        val clipboard = SlowClipboard()
+        state.type("", "a clock")
+
+        state.pasteMedia("", clipboard)
+        state.send("", null, "Mine", CardMakeup.MIX)
+        runCurrent()
+        assertEquals(emptyList(), tiles.asked)
+
+        clipboard.bring(TakenMedia.Photo("cat"))
+        runCurrent()
+
+        assertEquals(listOf("a clock"), tiles.asked)
+        assertEquals(listOf(listOf("cat")), store.kept.values.toList())
+        assertEquals("", state.draft(""))
+    }
+
+    @Test
+    fun aRefusedPasteHoldsBackTheRequestThatWaitedForIt() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val tiles = Refusing(Pictured(agent.customTiles, KeptPictures()))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        val clipboard = SlowClipboard()
+        state.type("", "a clock")
+
+        state.pasteMedia("", clipboard)
+        state.send("", null, "Mine", CardMakeup.MIX)
+        clipboard.bring(TakenMedia.Video("film"))
+        runCurrent()
+
+        assertEquals(emptyList(), tiles.asked)
+        assertEquals("a clock", state.draft(""))
+        assertEquals(PictureFault.NOT_A_PICTURE, state.complaint?.fault)
+
+        state.send("", null, "Mine", CardMakeup.MIX)
+        runCurrent()
+        assertEquals(listOf("a clock"), tiles.asked)
+    }
+
+    @Test
+    fun aPictureRefusedWhileReadHoldsBackTheRequestThatWaitedForIt() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures().also { it.reading = CompletableDeferred() }
+        val tiles = Refusing(Pictured(agent.customTiles, store))
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "a clock")
+        state.addPictures("", files("cat", PictureRefusal.TOO_MANY.name))
+        runCurrent()
+
+        state.send("", null, "Mine", CardMakeup.MIX)
+        store.reading?.complete(Unit)
+        runCurrent()
+
+        assertEquals(emptyList(), tiles.asked)
+        assertEquals("a clock", state.draft(""))
+        assertEquals(listOf("cat"), state.held())
+        assertEquals(PictureFault.TOO_MANY, state.complaint?.fault)
     }
 
     @Test

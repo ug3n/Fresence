@@ -21,6 +21,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -231,7 +232,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         private set
 
     private val reading = mutableMapOf<String, Job>()
-    private val waitingToSend = mutableSetOf<String>()
+    private val waitingToSend = mutableMapOf<String, Job>()
 
     private val asked = MutableStateFlow(emptyMap<String, Remade>())
 
@@ -312,23 +313,44 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
                 }
                 fault = fault ?: refused
             }
-            fault?.let(::complain)
+            fault?.let { refuse(card, it) }
         }
     }
 
     /** The picker stays open after the editor closes, and what it brings still belongs to the draft of `card`. */
     fun choosePicture(card: String, picker: MediaPicker) {
         work.launch {
-            attempt { picker.pick()?.let { takeMedia(card, it, picker) } }.onFailure { complain(PictureFault.NOT_A_PICTURE) }
+            attempt { picker.pick()?.let { takeMedia(card, it, picker) } }.onFailure { refuse(card, PictureFault.NOT_A_PICTURE) }
         }
     }
 
     fun takeMedia(card: String, media: TakenMedia, picker: MediaPicker) {
-        if (media !is TakenMedia.Photo) return complain(PictureFault.NOT_A_PICTURE)
+        if (media !is TakenMedia.Photo) return refuse(card, PictureFault.NOT_A_PICTURE)
         addPictures(card, listOf(suspend { picker.readPicture(media.path, REQUEST_PICTURE_MAX_BYTES) ?: throw PictureOversize() }))
     }
 
+    fun pasteMedia(card: String, picker: MediaPicker): Boolean {
+        val brought = CompletableDeferred<Unit>()
+        val takes = picker.paste { media ->
+            takeMedia(card, media, picker)
+            brought.complete(Unit)
+        }
+        if (takes) {
+            val before = reading[card]
+            reading[card] = work.launch {
+                before?.join()
+                brought.await()
+            }
+        }
+        return takes
+    }
+
     fun removePicture(card: String, picture: RequestPicture) = words.remove(card, picture)
+
+    private fun refuse(card: String, fault: PictureFault) {
+        waitingToSend.remove(card)?.cancel()
+        complain(fault)
+    }
 
     fun complain(fault: PictureFault) {
         complaint = PictureComplaint(fault)
@@ -350,8 +372,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     private fun onceRead(card: String, then: () -> Unit) {
         if (reading[card]?.isActive != true) return then()
-        waitingToSend += card
-        work.launch {
+        waitingToSend[card] = work.launch {
             while (reading[card]?.isActive == true) reading[card]?.join()
             waitingToSend -= card
             then()

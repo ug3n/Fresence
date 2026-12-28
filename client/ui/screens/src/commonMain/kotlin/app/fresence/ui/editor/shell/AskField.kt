@@ -282,7 +282,7 @@ private fun TakeWindowMedia(state: AskState, card: String, picker: MediaPicker) 
 private fun Modifier.pastesPictures(state: AskState, card: String, picker: MediaPicker?) = if (picker == null) {
     this
 } else {
-    onPreviewKeyEvent { it.asksToPaste && picker.paste { media -> state.takeMedia(card, media, picker) } }
+    onPreviewKeyEvent { it.asksToPaste && state.pasteMedia(card, picker) }
 }
 
 // AltGr arrives as Ctrl with Alt, and AltGr+V types a character on some layouts.
