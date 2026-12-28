@@ -42,6 +42,7 @@ class DesktopPointerRulesTest : MainClockTest() {
     private val wheelAllowlist = mapOf(
         "app/fresence/card/media/MediaViewerState.kt" to "the series pager takes the wheel through stepPerWheelGesture on the stage, its user scroll is off",
         "room/RoomPager.kt" to "the room pager only holds the neighbour rooms, RoomSwipe takes the wheel and the pager has no user scroll",
+        "editor/shell/ZonesPanel.kt" to "the wheel over the section chips chooses the next section through stepPerWheelNotch",
     )
 
     @Test

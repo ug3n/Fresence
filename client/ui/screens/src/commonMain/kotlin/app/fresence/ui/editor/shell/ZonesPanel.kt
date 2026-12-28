@@ -1,5 +1,6 @@
 package app.fresence.ui.editor.shell
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +37,8 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_tab_tiles
 import app.fresence.ui.resources.packs_title
 import app.fresence.uikit.Symbol
-import app.fresence.uikit.scroll.horizontalScrollWithWheel
+import app.fresence.uikit.scroll.WheelLatch
+import app.fresence.uikit.scroll.stepPerWheelNotch
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class PanelTab { TILES, SETS }
@@ -102,21 +106,26 @@ private val ChipPadding = PaddingValues(horizontal = 12.dp)
 private val ChipIcon = 18.dp
 
 @Composable
-internal fun SectionSwitch(sections: List<GallerySection>, chosen: GallerySection?, onChoose: (GallerySection) -> Unit) = Row(
-    Modifier.fillMaxWidth().horizontalScrollWithWheel(rememberScrollState()).padding(horizontal = PaneGroupInset).padding(bottom = ChipsBelow),
-    horizontalArrangement = Arrangement.spacedBy(ChipGap),
-) {
-    sections.forEach { section ->
-        val checked = section == chosen
-        val name = stringResource(section.label)
-        ToggleButton(
-            checked,
-            onCheckedChange = { onChoose(section) },
-            modifier = Modifier.widthIn(min = ChipMinWidth).height(ChipHeight).semantics { contentDescription = name },
-            colors = ToggleButtonDefaults.tonalToggleButtonColors(),
-            contentPadding = ChipPadding,
-        ) {
-            Symbol(section.icon, size = ChipIcon)
+internal fun SectionSwitch(sections: List<GallerySection>, chosen: GallerySection?, onChoose: (GallerySection) -> Unit) {
+    val step by rememberUpdatedState { by: Int -> sections.getOrNull(sections.indexOf(chosen) + by)?.let(onChoose) }
+    val wheel = remember { WheelLatch { step(it) } }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).stepPerWheelNotch(wheel)
+            .padding(horizontal = PaneGroupInset).padding(bottom = ChipsBelow),
+        horizontalArrangement = Arrangement.spacedBy(ChipGap),
+    ) {
+        sections.forEach { section ->
+            val checked = section == chosen
+            val name = stringResource(section.label)
+            ToggleButton(
+                checked,
+                onCheckedChange = { onChoose(section) },
+                modifier = Modifier.widthIn(min = ChipMinWidth).height(ChipHeight).semantics { contentDescription = name },
+                colors = ToggleButtonDefaults.tonalToggleButtonColors(),
+                contentPadding = ChipPadding,
+            ) {
+                Symbol(section.icon, size = ChipIcon)
+            }
         }
     }
 }

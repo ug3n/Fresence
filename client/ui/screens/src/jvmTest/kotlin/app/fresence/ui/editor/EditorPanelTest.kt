@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -240,6 +243,23 @@ class EditorPanelTest : MainClockTest() {
             mainClock.advanceTimeBy(HOVER_MS)
         }
         onNodeWithContentDescription("Link").assertExists()
+    }
+
+    @Test
+    fun theWheelOverTheSectionChipsDoesNotStayOnOneSection() = runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+        showCardEditor(SampleAgent(app.fresence.demo.DemoClock()), layoutClass = LayoutClass.DESKTOP)
+        val first = runBlocking { getString(GallerySection.ACTIVITY.label) }
+        val second = runBlocking { getString(GallerySection.TIME.label) }
+        onNodeWithContentDescription(first).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+
+        onNodeWithContentDescription(first).performMouseInput { scroll(1f) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithContentDescription(second).assertIsOn()
+
+        onNodeWithContentDescription(second).performMouseInput { scroll(-1f) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithContentDescription(first).assertIsOn()
     }
 
     @Test
