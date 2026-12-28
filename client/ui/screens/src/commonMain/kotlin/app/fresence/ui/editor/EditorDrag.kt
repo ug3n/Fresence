@@ -2,6 +2,7 @@ package app.fresence.ui.editor
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -87,19 +88,31 @@ internal interface DragHost {
     fun replan(source: DragSource, target: Target, lifted: CarryFlight?): DropPlan?
 }
 
+private class Lifted(val flight: CarryFlight, val commit: (TileDrop) -> Unit)
+
+private class Grip(val by: PointerId, at: Offset?) {
+    var at by mutableStateOf(at)
+    var last = at
+    var lift by mutableStateOf<Lifted?>(null)
+}
+
+private class Held(val phase: EditorPhase, val grip: Grip)
+
 @Stable
 internal class EditorDrag(private val selection: EditorSelection, private val scope: CoroutineScope, private val host: DragHost) {
-    var resizing by mutableStateOf<TileEdge?>(null)
-    val pointer = mutableStateOf<Offset?>(null)
+    private var held by mutableStateOf<Held?>(null)
+    val pointer: State<Offset?> = derivedStateOf { held?.grip?.at }
     val gridFrames get() = host.gridFrames
     val flights = mutableStateListOf<CarryFlight>()
     val faces: TileFaces = mutableStateMapOf()
 
-    var fetch by mutableStateOf<CarryFlight?>(null)
-        private set
+    private val fetched = derivedStateOf { held?.grip?.lift?.flight }
 
-    var phase by mutableStateOf<EditorPhase>(EditorPhase.Idle)
-        private set
+    val fetch: CarryFlight? get() = fetched.value
+
+    val phase: EditorPhase get() = held?.phase ?: EditorPhase.Idle
+
+    private val phaseResizing = derivedStateOf { phase is EditorPhase.Resizing }
 
     private val phaseSource = derivedStateOf { phase.source }
 
@@ -115,7 +128,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     val reordering: Boolean get() = phaseSource.value is DragSource.Placed
 
-    val dragging: Boolean get() = reordering || resizing != null
+    val dragging: Boolean get() = reordering || phaseResizing.value
 
     private val acrossSource = derivedStateOf { (phase as? EditorPhase.Carrying)?.takeIf { it.across }?.source as? DragSource.Placed }
 
@@ -129,30 +142,36 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     val touches = mutableMapOf<PointerId, Offset>()
 
-    private var grip: PointerId? = null
-
-    val follows: PointerId? get() = grip.takeIf { phase != EditorPhase.Idle }
+    val follows: PointerId? get() = held?.grip?.by
 
     fun press(source: DragSource, at: Offset, by: PointerId, start: PhaseEvent) =
         take(by, PhaseEvent.Down(source, at, host.resting())).also { if (it) step(start) }
 
     private fun take(by: PointerId, start: PhaseEvent): Boolean {
-        if (phase != EditorPhase.Idle) return false
-        grip = by
-        pointer.value = touches[by]
-        pointer.value?.let { lastPointer = it }
-        phase = phase.on(start)
+        if (held != null) return false
+        held = Held(EditorPhase.Idle.on(start), Grip(by, touches[by]))
         return true
     }
 
     fun step(event: PhaseEvent) {
-        phase = phase.on(event)
+        val now = held ?: return
+        val next = now.phase.on(event)
+        if (next === now.phase) return
+        held = if (next == EditorPhase.Idle) null else Held(next, now.grip)
+    }
+
+    fun follow(at: Offset?) {
+        val grip = held?.grip ?: return
+        grip.at = at
+        if (at == null) return
+        grip.last = at
+        moveLift(at)
     }
 
     private fun end(event: PhaseEvent, how: HoldEnd) {
         val hold = phase.hold ?: return
-        phase = phase.on(event)
-        if (phase == EditorPhase.Idle) host.holdEnded(hold, how)
+        step(event)
+        if (held == null) host.holdEnded(hold, how)
     }
 
     fun moved(id: String, from: GridKind, by: PointerId?) {
@@ -164,9 +183,8 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     fun resized(edge: TileEdge?, id: String, by: PointerId?) {
         if (edge != null) {
-            if (by != null && take(by, PhaseEvent.ResizeStart(id, host.resting()))) resizing = edge
+            if (by != null) take(by, PhaseEvent.ResizeStart(id, host.resting()))
         } else if ((phase as? EditorPhase.Resizing)?.id == id) {
-            resizing = null
             end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
         }
     }
@@ -183,17 +201,13 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     fun overSheet(at: Offset) = host.sheetTop()?.let { at.y >= it } == true
 
-    var lastPointer: Offset? = null
-
-    fun releasedOverSheet() = lastPointer?.let(::overSheet) == true
+    fun releasedOverSheet() = held?.grip?.last?.let(::overSheet) == true
 
     private fun gridAt(at: Offset): GridKind? = if (overSheet(at)) null else gridFrames.entries.firstOrNull { at in it.value.visible }?.key
 
     private val overGrid = derivedStateOf { pointer.value?.takeIf { lifting }?.let(::gridAt) }
 
     val fetchOver: GridKind? get() = overGrid.value
-
-    private var commitLift: ((TileDrop) -> Unit)? = null
 
     var cellPx = 0f
     var gapPx = 0f
@@ -230,12 +244,10 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     private fun CarryFlight.sentBack() {
         sendBack()
-        if (fetch === this) fetch = null
         flights += this
     }
 
     fun flown(carry: CarryFlight) {
-        if (fetch === carry) fetch = null
         flights.remove(carry)
     }
 
@@ -252,9 +264,8 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
             val taken = press(DragSource.Catalog(addition, variant, widget.id), at, by, PhaseEvent.LongPress)
             val thumbnail = from.rect()
             if (taken && thumbnail != null) {
-                commitLift = commit
                 val grab = Offset((at.x - thumbnail.left) / thumbnail.width, (at.y - thumbnail.top) / thumbnail.height)
-                fetch = sized(CarryFlight(widget, shape, grab, from, at, scope))
+                held?.grip?.lift = Lifted(sized(CarryFlight(widget, shape, grab, from, at, scope)), commit)
                 haptics.play(Haptic.TILE_LIFTED)
             }
         },
@@ -279,7 +290,6 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
     }
 
     private fun cancelLift() {
-        commitLift = null
         fetch?.sentBack()
         end(PhaseEvent.Cancel, HoldEnd.Restored)
     }
@@ -292,8 +302,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         val now = phase as? EditorPhase.Carrying
         val source = now?.source as? DragSource.Catalog
         val lifted = fetch
-        val commit = commitLift
-        commitLift = null
+        val commit = held?.grip?.lift?.commit
         if (now == null || source == null || lifted == null) return end(PhaseEvent.Cancel, HoldEnd.Restored)
         val over = at?.let(::gridAt)
         val target = now.target?.takeIf { it.grid == over }
@@ -304,7 +313,6 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
             return end(PhaseEvent.Up, HoldEnd.Restored)
         }
         commit?.invoke(TileDrop(target.grid, target.cell.first, target.cell.second, lifted.widget.id))
-        fetch = null
         plan.layout.widgets(plan.grid).firstOrNull { it.id == plan.id }?.let {
             lifted.landOn(plan.grid to plan.id, cellOf(plan.grid, it.gridPlace))
             flights += lifted

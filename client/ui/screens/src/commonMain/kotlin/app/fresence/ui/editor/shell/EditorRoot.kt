@@ -104,7 +104,7 @@ private fun Modifier.followsPointer(work: EditorWork): Modifier {
     val haptics = rememberHaptics()
     DisposableEffect(Unit) {
         onDispose {
-            drag.pointer.value = null
+            drag.follow(null)
             drag.cancel(null, shown, haptics)
         }
     }
@@ -120,11 +120,8 @@ private fun Modifier.followsPointer(work: EditorWork): Modifier {
                 val followed = drag.follows
                 val last = drag.pointer.value
                 val at = followed?.let(drag.touches::get)
-                drag.pointer.value = at
-                if (at != null) {
-                    drag.lastPointer = at
-                    drag.moveLift(at)
-                } else if (followed != null) {
+                drag.follow(at)
+                if (at == null && followed != null) {
                     val lifted = event.changes.any { it.id == followed && !it.cancelledUp }
                     if (lifted) drag.release(last, shown, haptics, onEdit) else drag.cancel(last, shown, haptics)
                 }
