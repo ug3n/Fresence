@@ -201,10 +201,13 @@ private class AskWords(kept: Map<String, String>) {
     fun taken(card: String) = keep(typed, sent - card)
 
     fun refused(card: String) {
-        val pictures = sent[card]?.pictures.orEmpty()
-        if (pictures.isNotEmpty() && card !in held) held = held + (card to pictures)
+        restore(card, sent[card]?.pictures.orEmpty())
         val back = sent[card]?.draft?.takeIf { card !in typed }
         keep(if (back == null) typed else typed + (card to back), sent - card)
+    }
+
+    fun restore(card: String, pictures: List<RequestPicture>) {
+        if (pictures.isNotEmpty() && card !in held) held = held + (card to pictures)
     }
 
     private fun keep(typed: Map<String, Draft>, sent: Map<String, Outgoing>) {
@@ -443,6 +446,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         val link = words.linkOnTheWay(request.id) ?: accepted
         asked.update { it - request.id }
         work.launch {
+            val returns = request.wish !is TileWishView.Improving
+            val pictures = if (returns) attempt { host?.pictures?.of(request.id) }.getOrNull().orEmpty() else emptyList()
             val stopped = attempt { tiles.stopAsking(request.id) }.isSuccess
             if (stopped) {
                 asked.update { it - request.id }
@@ -450,7 +455,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             } else if (accepted != null) {
                 asked.update { mapOf(request.id to accepted) + it }
             }
-            if (stopped && request.wish !is TileWishView.Improving && draft(card).isBlank()) {
+            if (stopped && returns) words.restore(card, pictures)
+            if (stopped && returns && draft(card).isBlank()) {
                 words.put(card, request.wish.text, (link as? Remade.Widget)?.takeIf { it.card == card }?.widget)
             }
         }

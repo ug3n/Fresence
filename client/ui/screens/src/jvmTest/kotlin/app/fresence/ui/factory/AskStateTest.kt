@@ -432,6 +432,32 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aRequestTakenBackReturnsItsPicturesWithTheWords() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val store = KeptPictures()
+        val asked = tile("t", 70).copy(setup = TileSetup())
+        val drawn = Drawn(Pictured(agent.customTiles, store), asked)
+        val tiles = object : CustomTiles by drawn {
+            override suspend fun stopAsking(tile: String) {
+                store.kept -= tile
+            }
+        }
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.addPictures("", files("cat", "sea"))
+        runCurrent()
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+        assertEquals(emptyList(), state.held())
+
+        state.stop("", AskRequest("t", AskKind.TILE, TileWishView.Waiting("greener", at(80))))
+        runCurrent()
+
+        assertEquals("greener", state.draft(""))
+        assertEquals(listOf("cat", "sea"), state.held())
+    }
+
+    @Test
     fun wordsGivenBackByARefusalAndErasedDoNotComeBack() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val tiles = Refusing(agent.customTiles).also { it.refusal = ClientError.Offline }
