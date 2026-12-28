@@ -3,6 +3,7 @@ package app.fresence.ui.editor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,14 +42,19 @@ internal class TileDragState(
     private val widgetsNow: () -> List<Widget>,
     private val stepPxNow: () -> Float,
     private val hapticsNow: () -> Haptics,
+    owned: () -> Drag?,
 ) {
-    var drag by mutableStateOf<Drag?>(null)
-        private set
+    val drag: Drag? by derivedStateOf(owned)
     val resizedEdge: TileEdge? get() = (drag as? Drag.Resize)?.edge
-    var offset by mutableStateOf(Offset.Zero)
-        private set
-    var moveTarget by mutableStateOf<Place?>(null)
-        private set
+    private var shifted by mutableStateOf(Offset.Zero)
+    private var aimed by mutableStateOf<Place?>(null)
+    var offset: Offset
+        get() = shifted
+        private set(value) {
+            shifted = value
+            aimed = current.getOrNull(index)?.let { targetPlace(it.gridPlace, value, stepPx) }
+        }
+    val moveTarget: Place? get() = aimed.takeIf { drag == Drag.Move }
     private var fingerOffset by mutableStateOf(Offset.Zero)
     private var pushedTo: Int? = null
     var strain by mutableFloatStateOf(0f)
@@ -71,27 +77,19 @@ internal class TileDragState(
 
     fun topLeft(place: Place) = Offset(place.col * stepPx, place.row * stepPx)
 
-    private fun retarget() {
-        moveTarget = if (drag == Drag.Move) targetPlace(current[index].gridPlace, offset, stepPx) else null
-    }
+    fun startMove() = start()
 
-    fun startMove() = start(Drag.Move)
-
-    private fun start(next: Drag) {
+    private fun start() {
         release.stop()
-        drag = next
-        lift.settle(if (next == Drag.Move) 1f else 0f)
+        lift.settle(if (drag == Drag.Move) 1f else 0f)
         offset = Offset.Zero
         fingerOffset = Offset.Zero
-        retarget()
         haptics.play(Haptic.TILE_LIFTED)
     }
 
     fun end() {
-        drag = null
         lift.settle(0f)
         offset = Offset.Zero
-        retarget()
     }
 
     fun moveBy(amount: Offset, onStretch: (List<Widget>?) -> Unit) {
@@ -99,7 +97,6 @@ internal class TileDragState(
         val before = targetPlace(from, offset, stepPx)
         fingerOffset += amount
         offset = fingerOffset.keptInGrid(from, kind, stepPx)
-        retarget()
         val after = targetPlace(from, offset, stepPx)
         if (after != before) {
             haptics.play(if (current.moveOrSwap(index, after.col, after.row, kind) != null) Haptic.CELL_FREE else Haptic.CELL_TAKEN)
@@ -128,7 +125,7 @@ internal class TileDragState(
         val own = stretch.getValue(edge)
         own.stop()
         val carried = edge.onAxis(own.value * edge.outward)
-        start(Drag.Resize(edge))
+        start()
         fingerOffset = carried
         offset = carried.keptOnAxis(edge, current[index].gridPlace, kind, stepPx)
     }

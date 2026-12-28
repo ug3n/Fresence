@@ -94,12 +94,20 @@ private class Grip(val by: PointerId, at: Offset?) {
     var at by mutableStateOf(at)
     var last = at
     var lift by mutableStateOf<Lifted?>(null)
+    var letGo: () -> Unit = {}
 }
 
 private class Held(val phase: EditorPhase, val grip: Grip)
 
 @Stable
-internal class EditorDrag(private val selection: EditorSelection, private val scope: CoroutineScope, private val host: DragHost) {
+internal interface DragOwner {
+    val heldId: String?
+
+    fun dragOf(id: String): Drag?
+}
+
+@Stable
+internal class EditorDrag(private val selection: EditorSelection, private val scope: CoroutineScope, private val host: DragHost) : DragOwner {
     private var held by mutableStateOf<Held?>(null)
     val pointer: State<Offset?> = derivedStateOf { held?.grip?.at }
     val gridFrames get() = host.gridFrames
@@ -136,9 +144,15 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     val across: DragSource.Placed? get() = acrossSource.value
 
-    val heldId: String? get() = heldTile.value
+    override val heldId: String? get() = heldTile.value
 
     fun holds(id: String) = (phase.source as? DragSource.Placed)?.id == id
+
+    override fun dragOf(id: String): Drag? = when (val now = phase) {
+        is EditorPhase.Resizing -> Drag.Resize(now.edge).takeIf { now.id == id }
+        is EditorPhase.Carrying -> Drag.Move.takeIf { !now.across && holds(id) }
+        EditorPhase.Idle, is EditorPhase.Pressing -> null
+    }
 
     val touches = mutableMapOf<PointerId, Offset>()
 
@@ -174,14 +188,18 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         if (held == null) host.holdEnded(hold, how)
     }
 
-    fun moved(id: String, from: GridKind, by: PointerId?): Boolean {
-        if (by != null) return press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart)
+    fun moved(id: String, from: GridKind, by: PointerId?, letGo: () -> Unit = {}): Boolean {
+        if (by !=
+            null
+        ) {
+            return press(DragSource.Placed(from, id), touches[by] ?: Offset.Zero, by, PhaseEvent.DragStart).also { if (it) held?.grip?.letGo = letGo }
+        }
         if (holds(id) && across == null) end(PhaseEvent.Up, HoldEnd.Kept)
         return false
     }
 
     fun resized(edge: TileEdge?, id: String, by: PointerId?): Boolean {
-        if (edge != null) return by != null && take(by, PhaseEvent.ResizeStart(id, host.resting()))
+        if (edge != null) return by != null && take(by, PhaseEvent.ResizeStart(id, edge, host.resting()))
         if ((phase as? EditorPhase.Resizing)?.id == id) end(PhaseEvent.ResizeEnd, HoldEnd.Kept)
         return false
     }
@@ -291,6 +309,11 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         end(PhaseEvent.Cancel, HoldEnd.Restored)
     }
 
+    fun back(base: Layout, haptics: Haptics) {
+        if (reordering && across == null) haptics.play(Haptic.DROP_REFUSED)
+        cancel(pointer.value, base, haptics)
+    }
+
     fun release(at: Offset?, base: Layout, haptics: Haptics, onEdit: (EditorEdit) -> Unit) {
         if (lifting) releaseLift(at, base, haptics) else releaseCarry(at, base, haptics, onEdit)
     }
@@ -361,6 +384,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
 
     private fun cancelReorder(at: Offset?, base: Layout, haptics: Haptics) {
         val crossed = across
+        held?.grip?.letGo?.invoke()
         end(PhaseEvent.Cancel, HoldEnd.Restored)
         if (crossed != null) refuse(crossed, at, base, haptics)
     }
@@ -390,7 +414,7 @@ internal sealed interface EditorPhase {
 
     class Carrying(val source: DragSource, val pointer: Offset, val target: Target?, val held: SheetHold, val across: Boolean = false) : EditorPhase
 
-    class Resizing(val id: String, val held: SheetHold) : EditorPhase
+    class Resizing(val id: String, val edge: TileEdge, val held: SheetHold) : EditorPhase
 }
 
 internal val EditorPhase.hold: SheetHold?
@@ -427,7 +451,7 @@ internal sealed interface PhaseEvent {
 
     data object Cancel : PhaseEvent
 
-    class ResizeStart(val id: String, val held: SheetHold) : PhaseEvent
+    class ResizeStart(val id: String, val edge: TileEdge, val held: SheetHold) : PhaseEvent
 
     data object ResizeEnd : PhaseEvent
 }
@@ -447,7 +471,13 @@ internal fun EditorPhase.on(event: PhaseEvent): EditorPhase = when (event) {
 
 private fun EditorPhase.pressed(event: PhaseEvent.Down) = if (this == EditorPhase.Idle) EditorPhase.Pressing(event.source, event.at, event.held) else this
 
-private fun EditorPhase.resizeStarted(event: PhaseEvent.ResizeStart) = if (this == EditorPhase.Idle) EditorPhase.Resizing(event.id, event.held) else this
+private fun EditorPhase.resizeStarted(event: PhaseEvent.ResizeStart) = if (this ==
+    EditorPhase.Idle
+) {
+    EditorPhase.Resizing(event.id, event.edge, event.held)
+} else {
+    this
+}
 
 private fun EditorPhase.resizeEnded() = if (this is EditorPhase.Resizing) EditorPhase.Idle else this
 
@@ -469,7 +499,7 @@ private fun EditorPhase.crossed() =
 
 private fun EditorPhase.nearSheet(event: PhaseEvent.NearSheet) = when (this) {
     is EditorPhase.Carrying -> EditorPhase.Carrying(source, pointer, target, held.lowered(event.carryHeight), across)
-    is EditorPhase.Resizing -> EditorPhase.Resizing(id, held.lowered(event.carryHeight))
+    is EditorPhase.Resizing -> EditorPhase.Resizing(id, edge, held.lowered(event.carryHeight))
     is EditorPhase.Pressing, EditorPhase.Idle -> this
 }
 

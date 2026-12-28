@@ -107,7 +107,7 @@ internal data class TileFlow(
     val push: TilePush?,
     val sliding: Boolean,
     val returning: Restored?,
-    val held: Boolean,
+    val drag: () -> Drag?,
     val hidden: Boolean,
     val contentScroll: () -> Int,
 )
@@ -120,7 +120,7 @@ internal data class TileEvents(
     val onStretch: (List<Widget>?) -> Unit,
     val onPushing: (Pushing?) -> Unit,
     val onPushedOut: (TileEdge, List<Widget>) -> Unit,
-    val onMoving: (by: PointerId?) -> Boolean,
+    val onMoving: (by: PointerId?, letGo: () -> Unit) -> Boolean,
     val onResizing: (TileEdge?, by: PointerId?) -> Boolean,
     val onRemove: () -> Unit,
     val releasedOverSheet: () -> Boolean = { false },
@@ -132,7 +132,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
     val (widgets, id, shown, kind, step, cell) = slot
     val index = widgets.indexOfFirst { it.id == id }
     val (selected, outlined, isError, movable, hovered, dimmed) = marks
-    val (push, sliding, returning, held, hidden, contentScroll) = flow
+    val (push, sliding, returning, owned, hidden, contentScroll) = flow
     val (onSelect, onTapBeside, onChange, onStretch, onPushing, onPushedOut, onMoving, onResizing, onRemove) = events
     val density = LocalDensity.current
     val stepPx = with(density) { step.toPx() }
@@ -149,8 +149,14 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
     val haptics by rememberUpdatedState(rememberHaptics())
     val removePushed by rememberUpdatedState(onPushedOut)
     val latestStepPx by rememberUpdatedState(stepPx)
+    val drag by rememberUpdatedState(owned)
+    val preview by rememberUpdatedState(onStretch)
     val scope = rememberCoroutineScope()
-    val tile = remember { TileDragState(id, kind, scope, { current }, { latestStepPx }, { haptics }) }
+    val tile = remember { TileDragState(id, kind, scope, { current }, { latestStepPx }, { haptics }) { drag() } }
+    val letGo = {
+        preview(null)
+        tile.settle(landing = current.first { it.id == id }.gridPlace)
+    }
     val shaking = tile.strain > 0f
     LaunchedEffect(shaking) {
         while (shaking) {
@@ -166,12 +172,6 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
             tile.moveBy(Offset(0f, (it - last).toFloat()), onStretch)
             last = it
         }
-    }
-    LaunchedEffect(held) {
-        if (held || tile.drag != Drag.Move) return@LaunchedEffect
-        onStretch(null)
-        tile.drop(null, landing = current[index].gridPlace, onChange = change)
-        moving(null)
     }
     val returnFrom = returning?.let { tile.topLeft(widgets[index].gridPlace.atWall(it.edge, kind)) }
     val starting = returning != null && tile.returned !== returning
@@ -227,7 +227,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                 liftOnHold = { !(isSelected || it == PointerType.Mouse) },
                 handlers = GestureHandlers(
                     onDragStart = { touch ->
-                        if (moving(touch.pointer)) {
+                        if (moving(touch.pointer, letGo)) {
                             tile.startMove()
                             tile.moveBy(touch.pastSlop(slop), onStretch)
                             follow.begin(touch, tile.offset)
@@ -248,10 +248,9 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                                 onStretch(null)
                                 tile.drop(result, landing = if (result == null) from else t, velocity = follow.velocity(), onChange = change)
                             } else {
-                                onStretch(null)
-                                tile.settle(landing = current[index].gridPlace)
+                                letGo()
                             }
-                            moving(null)
+                            moving(null, letGo)
                         }
                     },
                 ),

@@ -686,7 +686,7 @@ class UiRatchetsTest {
                 ClipEditor.kt PointerInputScope.trimGestures 73/0/3
                 ClipEditor.kt TrimStrip 61/0/2
                 ClipFab.kt ClipFab 114/4/5
-                EditableTile.kt EditableTile 226/4/5
+                EditableTile.kt EditableTile 225/3/5
                 EditorDrag.kt EditorDrag.land -
                 EditorSaves.kt EditorSaves.flush 32/0/1
                 EditorSaves.kt EditorSaves.leave 66/0/2

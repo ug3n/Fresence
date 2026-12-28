@@ -87,7 +87,7 @@ private fun EditorGrid(work: EditorWork, k: GridKind, modifier: Modifier = Modif
         carry = GridCarry(
             carried = work.carriedOver(k),
             flying = Flying(drag.flights.mapNotNull { it.landing?.slot }.filter { (grid) -> grid == k }.map { (_, id) -> id }.toSet(), drag.faces),
-            held = drag.heldId,
+            owner = drag,
         ),
         events = GridEvents(
             onReplace = { i -> selection.pending?.let { editing.add(it.addition, editing.variantIn(it, k), i, k) } },
@@ -106,7 +106,7 @@ private fun EditorGrid(work: EditorWork, k: GridKind, modifier: Modifier = Modif
                 selection.aim(k, next)
                 if (waiting != null) editing.offer(waiting.addition, editing.variantIn(waiting, k), k) else onBrowsing(next != null)
             },
-            onMoving = { id, by -> drag.moved(id, k, by).also { if (it) selection.activate(k) } },
+            onMoving = { id, by, letGo -> drag.moved(id, k, by, letGo).also { if (it) selection.activate(k) } },
             onResizing = { id, edge, by -> drag.resized(edge, id, by) },
             releasedOverSheet = drag::releasedOverSheet,
             onCarryTarget = { at, plan, made -> drag.over(k, at, plan, made) },

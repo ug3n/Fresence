@@ -76,7 +76,7 @@ internal fun CarryBack(work: EditorWork) {
     val drag = work.drag
     val shown by rememberUpdatedState(work.shown)
     val haptics = rememberHaptics()
-    BackHandler(drag.lifting || drag.reordering, onBack = { drag.cancel(drag.pointer.value, shown, haptics) })
+    BackHandler(drag.lifting || drag.reordering, onBack = { drag.back(shown, haptics) })
 }
 
 @Composable

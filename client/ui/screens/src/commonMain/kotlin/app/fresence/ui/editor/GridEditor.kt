@@ -168,7 +168,7 @@ internal data class GridLook(val samples: DrawnSamples, val spread: GridSpread =
 internal data class Flying(val ids: Set<String>, val faces: TileFaces)
 
 @Stable
-internal data class GridCarry(val carried: Carried?, val flying: Flying, val held: String? = null)
+internal data class GridCarry(val carried: Carried?, val flying: Flying, val owner: DragOwner? = null)
 
 @Stable
 internal data class GridEvents(
@@ -177,7 +177,7 @@ internal data class GridEvents(
     val onChange: (List<Widget>) -> Unit,
     val onRemove: (Int) -> Unit,
     val onEmptyCell: (col: Int, row: Int) -> Unit,
-    val onMoving: (String, by: PointerId?) -> Boolean,
+    val onMoving: (String, by: PointerId?, letGo: () -> Unit) -> Boolean,
     val onResizing: (String, TileEdge?, by: PointerId?) -> Boolean,
     val onCarryTarget: (Place?, DropPlan?, Layout) -> Unit,
     val onPushOut: (List<Widget>, TileOffer) -> Unit = { kept, _ -> onChange(kept) },
@@ -189,7 +189,7 @@ internal data class GridEvents(
 internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, events: GridEvents, modifier: Modifier = Modifier) {
     val (widgets, kind, selected, target, replaceable, errors) = tiles
     val (samples, spread, contentScroll) = look
-    val (carried, flying, held) = carry
+    val (carried, flying, owner) = carry
     val (onReplace, onSelect, onChange, onRemove, onEmptyCell, onMoving, onResizing, onCarryTarget, onPushOut) = events
     val minute = minute()
     BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = HandleOverhang)) {
@@ -255,7 +255,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
             val drawn by remember(spread, index) { derivedStateOf { index == null || spread.tiles(index) } }
             val arrives = remember { !drawn || !Snapshot.withoutReadObservation { spread.arrivesWhole } }
             if (drawn) {
-                val limit = LocalAnimationLimit.current.takeUnless { widget.id == held || widget === carriedWidget }
+                val limit = LocalAnimationLimit.current.takeUnless { widget.id == owner?.heldId || widget === carriedWidget }
                 CompositionLocalProvider(LocalAnimationLimit provides limit) {
                     OnCardTile(placed, samples, { minute.value }, selected, Modifier.fillMaxSize().fadesIn(arrives))
                 }
@@ -363,7 +363,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                                 push = push,
                                 sliding = stretching != null || carryLayout != null,
                                 returning = restored?.takeIf { it.widgets == widgets && index in it.indices },
-                                held = held == widget.id,
+                                drag = { owner?.dragOf(widget.id) },
                                 hidden = widget.id in flying.ids,
                                 contentScroll = contentScroll,
                             ),
@@ -374,7 +374,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
                                 onStretch = { stretching = it },
                                 onPushing = { pushing = it },
                                 onPushedOut = { edge, result -> keepPushed(index, edge, result) },
-                                onMoving = { by -> onMoving(widget.id, by) },
+                                onMoving = { by, letGo -> onMoving(widget.id, by, letGo) },
                                 onResizing = { edge, by -> onResizing(widget.id, edge, by) },
                                 onRemove = { onRemove(index) },
                                 releasedOverSheet = events.releasedOverSheet,

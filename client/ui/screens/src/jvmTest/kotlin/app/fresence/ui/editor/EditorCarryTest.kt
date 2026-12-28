@@ -26,16 +26,19 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.SampleAgent
+import app.fresence.ui.app.FeltHaptics
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.composedFrames
+import app.fresence.uikit.Haptic
 import app.fresence.uikit.cancelTouch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val DROP_SLOP_SHARE = 0.45f
@@ -308,12 +311,26 @@ class EditorCarryTest : MainClockTest() {
     @Test
     fun aMovedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
         var layoutClass by mutableStateOf(LayoutClass.PHONE)
-        movedInsideTheGrid(layoutClass = { layoutClass }) {
+        val felt = FeltHaptics()
+        movedInsideTheGrid(layoutClass = { layoutClass }, felt = felt) {
             layoutClass = LayoutClass.DESKTOP
             mainClock.advanceTimeBy(HOVER_MS)
             onRoot().performTouchInput { up() }
             layoutClass = LayoutClass.PHONE
             mainClock.advanceTimeBy(HOVER_MS)
+            assertFalse(Haptic.DROP_REFUSED in felt.played, "the swap refused a drop: ${felt.played}")
+        }
+    }
+
+    @Test
+    fun aBackDuringAMoveInAGridReturnsTheTileWithOneRefusal() {
+        val back = TestBack()
+        val felt = FeltHaptics()
+        movedInsideTheGrid(back = back, felt = felt) {
+            back.back()
+            mainClock.advanceTimeBy(HOVER_MS)
+            assertEquals(1, felt.played.count { it == Haptic.DROP_REFUSED }, "${felt.played}")
+            onRoot().performTouchInput { up() }
         }
     }
 
@@ -397,12 +414,17 @@ class EditorCarryTest : MainClockTest() {
         }
     }
 
-    private fun movedInsideTheGrid(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.() -> Unit) {
+    private fun movedInsideTheGrid(
+        layoutClass: () -> LayoutClass = { LayoutClass.PHONE },
+        back: TestBack? = null,
+        felt: FeltHaptics = FeltHaptics(),
+        end: ComposeUiTest.() -> Unit,
+    ) {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         runBlocking { agent.updateLayout { WireLayout(detail = listOf(Clock1)) } }
         runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
             mainClock.autoAdvance = false
-            showEditor(agent, layoutClass = layoutClass)
+            showEditor(agent, back = back, layoutClass = layoutClass, haptics = felt.haptics)
             val grids = grids()
             fun tile() = onNodeWithTag(GRID_TILE_TAG).fetchSemanticsNode().positionInRoot
             val home = tile()

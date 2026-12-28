@@ -291,6 +291,7 @@ internal fun ComposeUiTest.showEditor(
     pressFocus: Boolean = true,
     customTiles: CustomTiles? = null,
     layoutClass: () -> app.fresence.ui.platform.LayoutClass = { app.fresence.ui.platform.LayoutClass.PHONE },
+    haptics: app.fresence.uikit.Haptics? = null,
 ) {
     setContent {
         if (back != null) {
@@ -312,6 +313,7 @@ internal fun ComposeUiTest.showEditor(
             LocalRunner provides runner,
             LocalFrameMarks provides marks,
             LocalShakes provides Shakes(emptyFlow(), byTouch = true),
+            app.fresence.uikit.LocalHaptics provides haptics,
         ) {
             var open by remember { mutableStateOf(true) }
             MaterialTheme {

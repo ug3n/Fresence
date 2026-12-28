@@ -36,7 +36,7 @@ class EditorPhaseTest {
         assertTrue(pressing().on(PhaseEvent.LongPress) is EditorPhase.Carrying)
         assertTrue(pressing().on(PhaseEvent.DragStart) is EditorPhase.Carrying)
         assertEquals(EditorPhase.Idle, EditorPhase.Idle.on(PhaseEvent.LongPress))
-        val resizing = EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", hold))
+        val resizing = EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", TileEdge.RIGHT, hold))
         assertSame(resizing, resizing.on(PhaseEvent.DragStart))
     }
 
@@ -86,14 +86,14 @@ class EditorPhaseTest {
     fun upEndsAPressAndACarryAndLeavesAResizeToItsEnd() {
         assertEquals(EditorPhase.Idle, pressing().on(PhaseEvent.Up))
         assertEquals(EditorPhase.Idle, carrying().on(PhaseEvent.Up))
-        val resizing = EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", hold))
+        val resizing = EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", TileEdge.RIGHT, hold))
         assertSame(resizing, resizing.on(PhaseEvent.Up))
         assertEquals(EditorPhase.Idle, resizing.on(PhaseEvent.ResizeEnd))
     }
 
     @Test
     fun cancelEndsEveryPhase() {
-        listOf(EditorPhase.Idle, pressing(), carrying(), EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", hold))).forEach {
+        listOf(EditorPhase.Idle, pressing(), carrying(), EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", TileEdge.RIGHT, hold))).forEach {
             assertEquals(EditorPhase.Idle, it.on(PhaseEvent.Cancel))
         }
     }
@@ -103,7 +103,7 @@ class EditorPhaseTest {
         assertEquals(null, EditorPhase.Idle.hold)
         assertSame(hold, pressing().hold)
         assertSame(hold, carryingAt().hold)
-        assertSame(hold, EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", hold)).hold)
+        assertSame(hold, EditorPhase.Idle.on(PhaseEvent.ResizeStart("a", TileEdge.RIGHT, hold)).hold)
     }
 
     @Test
@@ -122,7 +122,7 @@ class EditorPhaseTest {
                     4 -> PhaseEvent.Over(target)
                     5 -> PhaseEvent.NearSheet(random.nextFloat() * 500f)
                     6 -> PhaseEvent.Up
-                    7 -> PhaseEvent.ResizeStart("a", hold)
+                    7 -> PhaseEvent.ResizeStart("a", TileEdge.RIGHT, hold)
                     8 -> PhaseEvent.ResizeEnd
                     else -> PhaseEvent.Crossed
                 }
