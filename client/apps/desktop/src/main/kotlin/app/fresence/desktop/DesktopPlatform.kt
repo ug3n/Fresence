@@ -261,7 +261,14 @@ class DesktopPlatform(
                 ProcessLog.info("field_paste_unreadable", cause = e)
                 null
             } ?: return false
-            ui.launch { withContext(Dispatchers.IO) { fieldMedia(contents) }.forEach(into) }
+            ui.launch {
+                var media: List<TakenMedia> = listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
+                try {
+                    media = withContext(Dispatchers.IO) { fieldMedia(contents) }
+                } finally {
+                    media.forEach(into)
+                }
+            }
             return true
         }
 

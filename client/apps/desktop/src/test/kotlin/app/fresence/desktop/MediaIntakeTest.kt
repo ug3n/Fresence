@@ -57,10 +57,14 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runDesktopComposeUiTest
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -391,6 +395,25 @@ class MediaIntakeTest {
         }
 
         assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), fieldPaste(gone))
+    }
+
+    @Test
+    fun aPasteTheFieldTookComesBackEvenWhenReadingItRunsOutOfMemory() {
+        val huge = object : Transferable {
+            override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+
+            override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+
+            override fun getTransferData(flavor: DataFlavor): Any = throw OutOfMemoryError("picture")
+        }
+        val job = SupervisorJob()
+        val ui = CoroutineScope(job + Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> })
+        val brought = mutableListOf<TakenMedia>()
+
+        assertTrue(DesktopPlatform(clipboard = { huge }, ui = ui).mediaPicker.paste { brought += it })
+        runBlocking { job.children.toList().joinAll() }
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), brought)
     }
 
     @Test
