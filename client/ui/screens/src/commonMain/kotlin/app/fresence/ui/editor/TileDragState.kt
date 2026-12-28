@@ -172,13 +172,16 @@ internal class TileDragState(
         stretch.getValue(edge).settle(0f, 0f)
     }
 
-    fun cancelStretch(edge: TileEdge, previewed: Place) {
+    fun cancelStretch(edge: TileEdge, stretched: List<Widget>, onStretch: (List<Widget>?) -> Unit, onPushing: (Pushing?) -> Unit) {
+        stopPushing(onStretch, onPushing)
         strainedBy = Offset.Zero
+        val previewed = stretched.first { it.id == id }.gridPlace
         val apart = (edge.cell(previewed) - edge.cell(current[index].gridPlace)) * stepPx * edge.outward
         stretch.getValue(edge).run {
             follow(value + apart)
             settle(0f, 0f)
         }
+        end()
     }
 
     private fun pressedOut(edge: TileEdge, reached: List<Widget>, onPushing: (Pushing?) -> Unit): List<Widget>? {

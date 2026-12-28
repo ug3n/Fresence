@@ -371,6 +371,19 @@ class EditorCarryTest : MainClockTest() {
     fun aStretchThatTheSystemCancelsKeepsTheSize() = stretched { cancelTouch(onRoot()) }
 
     @Test
+    fun aBackDuringAResizeReturnsTheSize() {
+        val back = TestBack()
+        stretched(back = back) {
+            val further = Offset(grids().row.step, 0f)
+            back.back()
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { moveBy(further) }
+            mainClock.advanceTimeBy(HOVER_MS)
+            onRoot().performTouchInput { up() }
+        }
+    }
+
+    @Test
     fun aStretchedTileIsNotLeftAliveWhenTheWindowSwapsItsShell() {
         var layoutClass by mutableStateOf(LayoutClass.PHONE)
         stretched(layoutClass = { layoutClass }) {
@@ -503,12 +516,12 @@ class EditorCarryTest : MainClockTest() {
         }
     }
 
-    private fun stretched(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, end: ComposeUiTest.() -> Unit) {
+    private fun stretched(layoutClass: () -> LayoutClass = { LayoutClass.PHONE }, back: TestBack? = null, end: ComposeUiTest.() -> Unit) {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         runBlocking { agent.updateLayout { WireLayout(row = listOf(Clock1)) } }
         runDesktopOnMainClock(SHEET_WINDOW_WIDTH, SHEET_WINDOW_HEIGHT) {
             mainClock.autoAdvance = false
-            showEditor(agent, layoutClass = layoutClass)
+            showEditor(agent, back = back, layoutClass = layoutClass)
             val grids = grids()
             val grid = grids.row
             val center = grid.cellCenter(col = 0, row = 0, cols = 1, rows = 1)
@@ -525,6 +538,7 @@ class EditorCarryTest : MainClockTest() {
             assertTrue(width() - rest > grid.step / 2, "the handle did not stretch the tile from $rest: ${width()}")
             end()
             mainClock.advanceTimeBy(SAVE_MS)
+            assertEquals(rest, width(), 1f, "the tile kept the stretched size")
             val saved = agent.layout().withoutIds()
             assertEquals(listOf(Clock1) to emptyList(), saved.row to saved.detail)
             assertTheNextCarryLands(agent, GridKind.ROW)

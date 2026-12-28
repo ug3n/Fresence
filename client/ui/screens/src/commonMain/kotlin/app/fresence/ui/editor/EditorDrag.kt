@@ -107,7 +107,7 @@ internal interface DragOwner {
 
     fun move(id: String, from: GridKind, by: PointerId, letGo: () -> Unit): Boolean
 
-    fun resize(id: String, edge: TileEdge, by: PointerId): Boolean
+    fun resize(id: String, edge: TileEdge, by: PointerId, letGo: () -> Unit): Boolean
 
     fun end(id: String, released: Boolean): Boolean
 }
@@ -202,7 +202,8 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
             }
         }
 
-    override fun resize(id: String, edge: TileEdge, by: PointerId) = take(by, PhaseEvent.ResizeStart(id, edge, host.resting()))
+    override fun resize(id: String, edge: TileEdge, by: PointerId, letGo: () -> Unit) =
+        take(by, PhaseEvent.ResizeStart(id, edge, host.resting())).also { if (it) held?.grip?.letGo = letGo }
 
     override fun end(id: String, released: Boolean): Boolean {
         val resizing = (phase as? EditorPhase.Resizing)?.id == id
@@ -308,7 +309,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
     fun cancel(at: Offset?, base: Layout, haptics: Haptics) {
         when {
             lifting -> cancelLift()
-            reordering -> cancelReorder(at, base, haptics)
+            dragging -> cancelDrag(at, base, haptics)
         }
     }
 
@@ -318,7 +319,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
     }
 
     fun back(base: Layout, haptics: Haptics) {
-        if (reordering && across == null) haptics.play(Haptic.DROP_REFUSED)
+        if (dragging && across == null) haptics.play(Haptic.DROP_REFUSED)
         cancel(pointer.value, base, haptics)
     }
 
@@ -390,7 +391,7 @@ internal class EditorDrag(private val selection: EditorSelection, private val sc
         }
     }
 
-    private fun cancelReorder(at: Offset?, base: Layout, haptics: Haptics) {
+    private fun cancelDrag(at: Offset?, base: Layout, haptics: Haptics) {
         val crossed = across
         held?.grip?.letGo?.invoke()
         end(PhaseEvent.Cancel, HoldEnd.Restored)

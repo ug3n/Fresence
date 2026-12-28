@@ -145,6 +145,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
     val latestStepPx by rememberUpdatedState(stepPx)
     val drag by rememberUpdatedState(owner)
     val preview by rememberUpdatedState(onStretch)
+    val pushed by rememberUpdatedState(onPushing)
     val scope = rememberCoroutineScope()
     val tile = remember { TileDragState(id, kind, scope, { current }, { latestStepPx }, { haptics }) { drag.dragOf(id) } }
     val letGo = {
@@ -294,10 +295,9 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                 }
                 drag.end(id, released = true)
             }
+            val restore = { tile.cancelStretch(edge, stretching.widgets, preview, pushed) }
             val abandon = {
-                tile.stopPushing(onStretch, onPushing)
-                tile.cancelStretch(edge, stretching.widgets[index].gridPlace)
-                tile.end()
+                restore()
                 drag.end(id, released = false)
             }
             EdgeHandle(
@@ -319,7 +319,7 @@ internal fun EditableTile(slot: TileSlot, marks: TileMarks, flow: TileFlow, even
                         requireUnconsumed = false,
                         handlers = GestureHandlers(
                             onDragStart = { touch ->
-                                if (drag.resize(id, edge, touch.pointer)) {
+                                if (drag.resize(id, edge, touch.pointer, restore)) {
                                     stretching.widgets = current
                                     stretching.finger = originPx + touch.down + touch.travel * (slop / touch.travel.getDistance())
                                     tile.startStretch(edge)
