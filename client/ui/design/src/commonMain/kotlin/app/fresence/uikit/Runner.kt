@@ -34,6 +34,7 @@ import kotlin.time.Duration
 class Runner internal constructor(val actions: CoroutineScope, clipboard: Clipboard) : RetainObserver {
     var clipboard: Clipboard = clipboard
         internal set
+    internal var send: ((String) -> Unit)? = null
     val notices = Notices()
     private val running = mutableStateMapOf<String, Int>()
     private val shows = CoroutineScope(actions.coroutineContext + SupervisorJob(actions.coroutineContext[Job]))
@@ -101,6 +102,8 @@ class Runner internal constructor(val actions: CoroutineScope, clipboard: Clipbo
         }
     }
 
+    fun share(text: String) = send?.invoke(text) ?: copy(text)
+
     private fun offerRetry(text: String, retry: () -> Unit) {
         shows.launch { offer(text, loadString(Res.string.action_retry), NoticeKind.ERROR, onAction = retry) }
     }
@@ -149,9 +152,12 @@ suspend fun <T> attempt(action: suspend () -> T): Result<T> = try {
 val LocalRunner = staticCompositionLocalOf<Runner> { error("no Runner") }
 
 @Composable
-fun rememberRunner(actions: CoroutineScope): Runner {
+fun rememberRunner(actions: CoroutineScope, send: ((String) -> Unit)? = null): Runner {
     val clipboard = LocalClipboard.current
     val runner = retain(actions) { Runner(actions, clipboard) }
-    SideEffect { runner.clipboard = clipboard }
+    SideEffect {
+        runner.clipboard = clipboard
+        runner.send = send
+    }
     return runner
 }

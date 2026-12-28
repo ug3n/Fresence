@@ -405,6 +405,8 @@ interface Platform {
     fun DeviceSettings(title: String)
 }
 
+val Platform.shareText: ((String) -> Unit)? get() = sharing?.let { it::share }
+
 val Platform.supportsCommands: Boolean get() = commandShell != null
 
 val Platform.hasLocalApi: Boolean get() = commandShell == CommandShell.SH

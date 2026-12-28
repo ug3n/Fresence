@@ -41,7 +41,7 @@ private val Codex = TileAgentProgram("codex", "Codex", starts = true, picked = t
 private val Claude = TileAgentProgram("claude", "Claude Code", starts = false, picked = false)
 
 @OptIn(ExperimentalComposeUiApi::class)
-private class RecordingClipboard : Clipboard {
+internal class RecordingClipboard : Clipboard {
     var entry: ClipEntry? = null
         private set
 

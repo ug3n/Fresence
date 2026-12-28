@@ -91,6 +91,7 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.platform.rememberLayoutClass
+import app.fresence.ui.platform.shareText
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.home_default_room
@@ -229,7 +230,7 @@ fun Shell(
     LaunchedEffect(state, mediaWatches) { mediaWatches.collect(state::watch) }
     LaunchedEffect(state, links) { links.collect(state::open) }
     FresenceTheme(platform.dynamicColors) {
-        val runner = rememberRunner(actions)
+        val runner = rememberRunner(actions, platform.shareText)
         SideEffect { runner.notices.logError = platform::logError }
         LaunchedEffect(state, postRequests, platform) { state.collectPosts(postRequests, platform.mediaPicker, runner) }
         val ticker = rememberTicker(clock)

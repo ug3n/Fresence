@@ -1,11 +1,20 @@
 package app.fresence.ui.room
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.asAwtTransferable
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.demo.DemoClock
 import app.fresence.demo.OnboardingAgent
@@ -21,11 +30,16 @@ import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.showsText
+import app.fresence.ui.model.SealedUi
+import app.fresence.ui.model.SealedWhy
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.rooms.RoomCards
 import app.fresence.ui.rooms.RoomState
 import app.fresence.ui.rooms.roomUi
+import app.fresence.ui.settings.RecordingClipboard
+import app.fresence.uikit.rememberRunner
 import kotlinx.coroutines.runBlocking
+import java.awt.datatransfer.DataFlavor
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,7 +47,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class JoiningTest : MainClockTest() {
     @Test
     fun joiningShowsMyCardAndTheInvitersRowUntilTheirCardOpens() = runOnMainClock {
@@ -96,6 +110,55 @@ class JoiningTest : MainClockTest() {
         assertTrue(abs(tops.last() - row) <= MAX_STEP_PX * 2, "the card opened away from its row: $row to ${tops.last()}")
         onNodeWithText(WAITING_LINE).assertDoesNotExist()
         onAllNodesWithText("Nora").assertCountEquals(1)
+    }
+
+    @Test
+    fun aPersonWaitingToBeLetInCanRemindTheInviterOrLeave() = runOnMainClock {
+        val clock = DemoClock()
+        val waiting = SealedUi(Sample.nora, "Nora", SealedWhy.KeyMissing(online = false, joining = true))
+        val sample = roomUi(SampleAgent(clock).model.value, Sample.friends, clock.now())!!
+        val room = sample.copy(joining = true, cards = sample.cards.take(1) + waiting)
+        val sent = mutableListOf<String>()
+        var left = false
+        setContent {
+            WithRunner(rememberRunner(rememberCoroutineScope(), send = { sent += it })) {
+                TileTime(clock.now()) { RoomCards(room, onUpdate = {}, onLeave = { left = true }) }
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("Remind").performScrollTo().performClick()
+        assertEquals(1, sent.size)
+        assertTrue("let" in sent.single() && "Fresence" in sent.single(), sent.single())
+
+        onNodeWithText("Leave").performScrollTo().performClick()
+        waitForIdle()
+        assertFalse(left, "the waiting room was left before the confirm")
+        onNodeWithText("Leave Friends?").assertExists()
+        onNode(hasText("Leave") and hasAnyAncestor(isDialog())).performClick()
+        assertTrue(left)
+    }
+
+    @Test
+    fun withNoWayToShareTheReminderIsCopied() = runOnMainClock {
+        val clock = DemoClock()
+        val waiting = SealedUi(Sample.nora, "Nora", SealedWhy.KeyMissing(online = false, joining = true))
+        val sample = roomUi(SampleAgent(clock).model.value, Sample.friends, clock.now())!!
+        val clipboard = RecordingClipboard()
+        setContent {
+            CompositionLocalProvider(LocalClipboard provides clipboard) {
+                WithRunner {
+                    TileTime(clock.now()) { RoomCards(sample.copy(joining = true, cards = listOf(waiting)), onUpdate = {}, onLeave = {}) }
+                }
+            }
+        }
+        waitForIdle()
+
+        onNodeWithText("Remind").performScrollTo().performClick()
+        waitForIdle()
+
+        val copied = clipboard.entry?.asAwtTransferable?.getTransferData(DataFlavor.stringFlavor) as String?
+        assertTrue(copied.orEmpty().startsWith("I am waiting to get into your room"), "copied: $copied")
     }
 
     @Test

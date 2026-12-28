@@ -44,13 +44,10 @@ import app.fresence.ui.platform.ListGap
 import app.fresence.ui.platform.maxLanesOf
 import app.fresence.ui.platform.minLaneWidthOf
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.leave_confirm
 import app.fresence.ui.resources.room_broken_hint
 import app.fresence.ui.resources.roomcards_leave
 import app.fresence.ui.resources.roomcards_refused_note
 import app.fresence.ui.resources.roomcards_update_banner
-import app.fresence.ui.resources.roompage_leave_summary
-import app.fresence.ui.resources.roompage_leave_title
 import app.fresence.ui.resources.update_now
 import app.fresence.ui.room.CardLanes
 import app.fresence.ui.room.HoldMenu
@@ -63,7 +60,6 @@ import app.fresence.ui.rooms.unfold.liftedBy
 import app.fresence.ui.rooms.unfold.raisedBy
 import app.fresence.ui.rooms.unfold.rememberUnfolding
 import app.fresence.uikit.Button
-import app.fresence.uikit.ConfirmDialog
 import app.fresence.uikit.DestructiveButton
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.Symbol
@@ -124,8 +120,7 @@ fun RoomCards(
     val rings = rememberRoomRings(ui, handoff.takeIf { samples?.onArrive != null }) { samples?.onArrive?.invoke() }
     val outside = handoff.takeIf { samples?.onArrive == null }?.bytes?.hex()
     val handedOver = rememberHandedOver(outside)
-    val bottomClearance = contentPadding.calculateBottomPadding()
-    val follow = rememberExpandFollow(ui.cards, scroll, bottomClearance, fabDip) { viewport.value }
+    val follow = rememberExpandFollow(ui.cards, scroll, contentPadding.calculateBottomPadding(), fabDip) { viewport.value }
     Column(
         modifier.fillMaxWidth().placedAs(viewport)
             .then(rings.around).ignoreSecondFinger { scroll.isScrollInProgress }.verticalScroll(scroll).landsBelowBar(contentPadding),
@@ -149,6 +144,7 @@ fun RoomCards(
                     fun LaneCard(unfolding: Unfolding = rememberCardUnfolding(layout, follow)) = CardItem(
                         lane, follow, hold, reveal, onReveal, media, incomingSticker, onOpenSticker, viewingStickers, stickerOrder,
                         lane.launchEntry(own).then(rings.on(lane.account)), own = ownHere, ownOpens = ownOpens, layout = layout, unfolding = unfolding,
+                        waiting = { WaitingActions(ui.name, onLeave) },
                     )
                     if (beside != null && lane.example) {
                         beside.sample(lane, follow)
@@ -208,15 +204,7 @@ private fun LeaveRefused(room: String, onLeave: () -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             fill = MaterialTheme.colorScheme.floatingSurface,
         )
-        if (confirming) {
-            ConfirmDialog(
-                title = stringResource(Res.string.roompage_leave_title, room),
-                body = stringResource(Res.string.roompage_leave_summary),
-                confirm = stringResource(Res.string.leave_confirm),
-                onConfirm = onLeave,
-                onDismiss = { confirming = false },
-            )
-        }
+        if (confirming) ConfirmLeave(room, onLeave, onDismiss = { confirming = false })
     }
 }
 
@@ -235,6 +223,7 @@ internal fun CardItem(
     modifier: Modifier = Modifier,
     own: OwnCard? = null,
     ownOpens: Boolean = false,
+    waiting: @Composable () -> Unit = {},
     onExampleTap: (() -> Unit)? = null,
     layout: LayoutClass = LayoutClass.PHONE,
     unfolding: Unfolding = rememberCardUnfolding(layout, follow),
@@ -257,7 +246,7 @@ internal fun CardItem(
                 openAtStart = card.me && ownOpens,
                 unfolding = unfolding,
             )
-            is SealedUi -> SealedRow(card)
+            is SealedUi -> SealedRow(card, below = waiting)
         }
     }
 }
