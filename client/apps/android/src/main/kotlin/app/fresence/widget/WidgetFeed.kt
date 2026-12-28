@@ -23,8 +23,10 @@ import app.fresence.model.MediaRef
 import app.fresence.model.SessionState
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.room.TroubleGrace
+import app.fresence.uikit.attempt
 import app.fresence.uikit.minuteOf
 import fresence.local.v1.Config
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -154,8 +156,12 @@ suspend fun updateWidgets(context: Context, model: AppModel, shown: Map<GlanceId
     val now = minuteOf(Clock.System.now())
     val views = placed.mapValues { (_, it) -> it.spec.signature(model, it.choice, now) }
     val stale = if (onlyChanged) changedViews(shown, views) else views.keys
-    stale.forEach { placed.getValue(it).widget.update(context, it) }
-    return views
+    val failed = stale.filter { id ->
+        attempt { placed.getValue(id).widget.update(context, id) }
+            .onFailure { context.app.log.warn("widget_update_failed", cause = it) }
+            .isFailure
+    }
+    return views - failed.toSet()
 }
 
 internal fun untilNextMinute(now: Instant): Duration = WIDGET_TICK - (now.toEpochMilliseconds() % WIDGET_TICK.inWholeMilliseconds).milliseconds
@@ -207,7 +213,9 @@ internal suspend fun throttleWidgetContent(
 }
 
 class WidgetFeed(private val context: Context, private val source: StateFlow<AppModel>) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> context.app.log.error("widget_feed_failed", cause = e) },
+    )
     private val state = MutableStateFlow(source.value.withoutOffline())
     private val minute = MutableStateFlow(Clock.System.now())
     private val refreshing = Mutex()
