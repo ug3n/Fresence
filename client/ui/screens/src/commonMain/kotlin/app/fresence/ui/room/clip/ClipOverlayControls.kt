@@ -3,6 +3,7 @@ package app.fresence.ui.room.clip
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +22,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.photo_send
 import app.fresence.ui.room.ClipSender
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import org.jetbrains.compose.resources.stringResource
 
 private val ClipPauseGap = 16.dp
@@ -33,7 +35,7 @@ internal fun BoxScope.ClipGestureControls(
     levels: ClipLevels,
     anchor: Offset,
     shown: ClipStage,
-    quickSend: @Composable (Modifier) -> Unit,
+    quickSend: @Composable (offered: Boolean, Modifier) -> Unit,
 ) {
     val gesture = control.steady
     val morphing = motion.morphing(shown)
@@ -52,24 +54,35 @@ internal fun BoxScope.ClipGestureControls(
     }
     if (rowShown) {
         Box(Modifier.centeredAt { anchor }) {
-            val offered = quickSend.takeIf { shown == ClipStage.LOCKED && !morphing }
-            HandsFreeControls(control, { motion.handsFreeGrowth.value }, Modifier, disc = !morphing, docked = rowDocked, quickSend = offered)
+            HandsFreeControls(
+                control,
+                { motion.handsFreeGrowth.value },
+                Modifier,
+                disc = !morphing,
+                docked = rowDocked,
+                quickSend = quickSend,
+                quickSendOffered = shown == ClipStage.LOCKED && !morphing,
+            )
         }
     }
 }
 
 // The quick send button is where the send flies from, as the Send pill is on the send step.
 @Composable
-internal fun QuickSendButton(screen: ClipOverlayScreen, flying: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = modifier
-            .onGloballyPositioned { screen.send = it }
-            .graphicsLayer { alpha = if (flying()) 0f else 1f }
-            .testTag(CLIP_QUICK_SEND_TAG),
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        Symbol("send", contentDescription = stringResource(Res.string.photo_send))
+internal fun QuickSendButton(screen: ClipOverlayScreen, offered: Boolean, flying: () -> Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(Res.string.photo_send)
+    Tooltip(label, modifier) {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(ClipControlHeight)
+                .onGloballyPositioned { if (offered) screen.send = it }
+                .graphicsLayer { alpha = if (flying()) 0f else 1f }
+                .testTag(CLIP_QUICK_SEND_TAG),
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Symbol("send", contentDescription = label)
+        }
     }
 }
 

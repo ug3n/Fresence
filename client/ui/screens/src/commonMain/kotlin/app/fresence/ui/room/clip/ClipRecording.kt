@@ -185,8 +185,8 @@ private fun ClipOverlayContent(
                 .background(overlayFill),
         ) {
             if (anchor != null) {
-                ClipGestureControls(control, motion, levels, anchor, shown) { placed ->
-                    QuickSendButton(screen, { flow.phase.send.flying }, { flow.sendNow(session, post, screen) }, placed)
+                ClipGestureControls(control, motion, levels, anchor, shown) { offered, placed ->
+                    QuickSendButton(screen, offered, { flow.phase.send.flying }, { flow.sendNow(session, post, screen) }, placed)
                 }
                 ClipReviewControls(session, control, post, screen, motion, anchor, shown)
                 ClipTrimSlot(session, control, screen, anchor) { edit }

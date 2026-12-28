@@ -3,6 +3,7 @@
 package app.fresence.ui.room.clip
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -121,7 +122,9 @@ private val ClipChevronReach = 64.dp
 private val ClipStopSide = 24.dp
 internal val ClipThumbStep = 104.dp
 private val ClipThumbHintRise = 57.dp
-private val ClipQuickSendRise = 104.dp
+private val ClipQuickSendRise = 72.dp
+private val ClipQuickSendGap = 2.dp
+private val ClipHoldHintWidth = (ClipThumbStep - ClipControlHeight / 2 - ClipQuickSendGap) * 2
 private val ClipStopTap = 250.milliseconds
 private val ClipLabelGap = 6.dp
 
@@ -361,7 +364,8 @@ internal fun HandsFreeControls(
     modifier: Modifier,
     disc: Boolean = true,
     docked: Boolean = false,
-    quickSend: (@Composable (Modifier) -> Unit)? = null,
+    quickSend: (@Composable (offered: Boolean, Modifier) -> Unit)? = null,
+    quickSendOffered: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -407,14 +411,26 @@ internal fun HandsFreeControls(
             Box(Modifier.graphicsLayer { thumb(-step, growth()) }) { RoundAction("delete", Res.string.clip_delete, control::cancel) }
         }
         if (!morphing) Box(Modifier.graphicsLayer { thumb(step, growth()) }) { RoundAction("cameraswitch", Res.string.clip_camera, control::flip) }
-        quickSend?.invoke(Modifier.offset(x = ClipThumbStep, y = -ClipQuickSendRise).graphicsLayer { alpha = growth() }.size(ClipControlHeight))
+        if (quickSend != null) QuickSendSlot(growth, quickSendOffered, quickSend)
         Text(
             stringResource(Res.string.clip_hold_hint),
-            Modifier.offset(y = -ClipThumbHintRise).graphicsLayer { alpha = growth() },
+            Modifier.offset(y = -ClipThumbHintRise).widthIn(max = ClipHoldHintWidth).graphicsLayer { alpha = growth() },
             style = MaterialTheme.typography.labelMedium,
             color = colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+private fun QuickSendSlot(growth: () -> Float, offered: Boolean, button: @Composable (offered: Boolean, Modifier) -> Unit) {
+    AnimatedVisibility(
+        visible = offered,
+        modifier = Modifier.offset(x = ClipThumbStep, y = -ClipQuickSendRise),
+        enter = fadeIn(Motion.swapIn),
+        exit = fadeOut(Motion.swapOut),
+    ) {
+        button(offered, Modifier.graphicsLayer { alpha = growth() })
     }
 }
 
