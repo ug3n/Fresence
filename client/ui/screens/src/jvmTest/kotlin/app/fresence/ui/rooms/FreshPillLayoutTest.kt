@@ -32,7 +32,7 @@ class FreshPillLayoutTest : MainClockTest() {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 MaterialTheme {
-                    Box(Modifier.width(PHONE_WIDTH.dp)) { FreshPill(items, fresh = fresh, expands = true, onOpen = {}, onOpenPost = {}) }
+                    Box(Modifier.width(PHONE_WIDTH.dp)) { FreshPill(items, fresh = fresh, expands = true, onOpen = {}) }
                 }
             }
         }

@@ -449,8 +449,7 @@ fun PersonCard(
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
                                                     viewing = mediaViewing,
-                                                    onOpen = { send(CardEvent.PillPicked((if (card.me) live.last() else allPosts.first()).id)) },
-                                                    onOpenPost = { send(CardEvent.PillPicked(it.id)) },
+                                                    onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) live.last() else allPosts.first()).id)) },
                                                 )
                                             } else {
                                                 Box(Modifier.clearOfNotes { notesFootprint }.fillMaxWidth(), contentAlignment = Alignment.Center) {

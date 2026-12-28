@@ -73,6 +73,7 @@ import app.fresence.ui.resources.posts_photo
 import app.fresence.ui.resources.posts_photo_and_clip
 import app.fresence.ui.resources.posts_photos
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.fresh
@@ -86,8 +87,7 @@ internal fun FreshPill(
     items: List<SeriesItem>,
     fresh: Boolean,
     expands: Boolean,
-    onOpen: () -> Unit,
-    onOpenPost: (SeriesItem) -> Unit,
+    onOpen: (post: SeriesItem?) -> Unit,
     modifier: Modifier = Modifier,
     viewing: MediaViewing? = null,
 ) {
@@ -106,7 +106,7 @@ internal fun FreshPill(
     val press = remember { MutableInteractionSource() }
     val openLabel = stringResource(Res.string.fresh_open)
     Box(
-        modifier.clickable(interactionSource = press, indication = null, onClickLabel = openLabel, onClick = onOpen),
+        modifier.clickable(interactionSource = press, indication = null, onClickLabel = openLabel) { onOpen(null) },
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -124,7 +124,7 @@ internal fun FreshPill(
             PillThumbs(items, ring, viewing) { item, leaving ->
                 Modifier
                     .focusProperties { canFocus = false }
-                    .clickable(press, indication = null, enabled = !leaving, onClickLabel = openLabel) { onOpenPost(item) }
+                    .pressable(enabled = !leaving, onClickLabel = openLabel, interactionSource = press, indication = null) { onOpen(item) }
             }
             AnimatedContent(label, transitionSpec = { LabelRoll }, contentAlignment = Alignment.Center, label = "pill_label") {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = content, maxLines = 1)
@@ -135,7 +135,7 @@ internal fun FreshPill(
 }
 
 @Composable
-private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewing: MediaViewing?, tap: (SeriesItem, leaving: Boolean) -> Modifier) {
+private fun PillThumbs(items: List<SeriesItem>, ring: Color, viewing: MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
     val (thumbs, drawn) = rememberThumbs(items)
     ThumbTouchTargets {
         Row(Modifier.padding(end = ThumbOverlap)) {
