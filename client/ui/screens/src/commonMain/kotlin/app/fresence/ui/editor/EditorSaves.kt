@@ -75,7 +75,10 @@ private data class Draft<T>(val base: T, val permitted: T = base, val latest: T 
 
     fun writing() = copy(state = SlotState.Writing)
 
-    fun refused(error: ClientError, sent: T) = copy(state = if (permitted == sent) SlotState.Refused(error) else SlotState.Open)
+    fun refused(error: ClientError, sent: T): Draft<T> {
+        val unreachable = error == ClientError.Offline || error == ClientError.NotSent
+        return copy(state = if (unreachable || permitted == sent) SlotState.Refused(error) else SlotState.Open)
+    }
 
     fun written(sent: T): Draft<T>? = if (latest == sent) null else copy(base = sent, state = SlotState.Open)
 }
