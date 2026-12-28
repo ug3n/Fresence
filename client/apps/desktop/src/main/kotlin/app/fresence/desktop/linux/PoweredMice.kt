@@ -1,5 +1,6 @@
 package app.fresence.desktop.linux
 
+import java.io.IOException
 import java.nio.file.Path
 
 private const val DEVICE_SCOPE = "Device"
@@ -36,4 +37,8 @@ private fun Path.movesPointer(): Boolean {
 
 private fun Path.children(): List<Path> = toFile().listFiles().orEmpty().sortedBy { it.name }.map { it.toPath() }
 
-private fun Path.text(name: String): String = runCatching { resolve(name).toFile().readText().trim() }.getOrDefault("")
+private fun Path.text(name: String): String = try {
+    resolve(name).toFile().readText().trim()
+} catch (_: IOException) {
+    ""
+}
