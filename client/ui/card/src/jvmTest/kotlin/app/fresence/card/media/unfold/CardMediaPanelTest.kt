@@ -299,21 +299,21 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun aPictureKeepsItsSizeWhileAPhotoFlipsToAClip() = runComposeUiTest {
-        open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill())
+    fun theClipPictureFollowsTheFrameWhileAPhotoFlipsToIt() = runComposeUiTest {
+        open(tall, squareHashedClip(), decoder = TallStill(), stills = decodedTallStill(), thumbs = listOf("tall", "clip"))
         fun picture() = onNodeWithTag(MEDIA_ZOOM_TAG).fetchSemanticsNode().size
-        val from = picture()
         mainClock.autoAdvance = false
 
         checkNotNull(place.viewer).flipTo(1)
-        val sizes = List(SLIDE_FRAMES) {
+        repeat(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
-            picture()
+            assertEquals("clip", place.viewer?.media?.itemId)
+            assertEquals(photo().height, picture().height.toFloat(), 2f)
         }
         mainClock.autoAdvance = true
         waitForIdle()
 
-        assertEquals(setOf(from, picture()), sizes.toSet() + from)
+        assertEquals(IntSize(MEDIA, MEDIA * 16 / 9), picture())
     }
 
     @Test
@@ -378,6 +378,7 @@ class CardMediaPanelTest {
         share: (SeriesItem) -> Unit = {},
         decoder: ClipDecoder? = null,
         stills: ClipStills = ClipStills(),
+        thumbs: List<String> = listOf(posts.first().id),
     ) {
         setContent {
             val series = remember(gone) { TileSeries(posts.filter { it.id != gone }, emptySet(), onShare = share, ownActions = own, place = place) }
@@ -396,7 +397,7 @@ class CardMediaPanelTest {
                         val list = rememberScrollableState { it.also { by -> listScrolled += by } }
                         Box(Modifier.fillMaxSize().scrollable(list, Orientation.Vertical)) {
                             Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).width(WIDTH.dp).holdsCardMedia(place)) {
-                                Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { viewing?.ThumbPicture(posts.first().id) }
+                                Box(Modifier.size(PILL.dp).cardMediaFace(viewing, posts.first().id)) { thumbs.forEach { viewing?.ThumbPicture(it) } }
                                 if (panelComposed) CardMediaPanel(place)
                             }
                             Box(Modifier.offset(x = NEIGHBOUR_LEFT.dp).size(PILL.dp).testTag(NEIGHBOUR).clickable { neighbourClicks++ })
