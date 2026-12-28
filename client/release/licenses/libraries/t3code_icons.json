@@ -1,0 +1,11 @@
+{
+  "uniqueId": "com.github.pingdotgg:t3code",
+  "name": "T3 Code agent icons",
+  "description": "Agent icons of the card request field, Copyright (c) 2026 T3 Tools Inc.",
+  "website": "https://github.com/pingdotgg/t3code",
+  "developers": [{ "name": "T3 Tools Inc." }],
+  "licenses": ["MIT"],
+  "files": [
+    "client/ui/screens/src/commonMain/composeResources/drawable/ic_agent_*.xml"
+  ]
+}
