@@ -1,5 +1,3 @@
 # Snapshot classes moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
-# failed with no input moved at 0e4f0db71b25 and passed again: master set red at 0e4f0db71, the rerun at 0e4f0db71 passed with no input moved
-SceneScriptTwinTest
 # failed with no input moved at b14f4e36ee11 and passed again: master set red at b14f4e36e, the rerun at b14f4e36e passed with no input moved
 HiddenWindowTest
