@@ -387,16 +387,19 @@ internal fun FactoryLine.said(): String = when (this) {
     FactoryLine.Waiting, is FactoryLine.Note -> stringResource(Res.string.factory_waiting)
 }
 
+@Composable
+internal fun gaveUpReason(agent: String, signedOut: Boolean, outOfTime: Boolean): String? = when {
+    signedOut -> stringResource(Res.string.factory_signed_out, agent)
+    outOfTime -> stringResource(Res.string.factory_out_of_time)
+    else -> null
+}
+
 /** What stands under the state of a request in place of its own words; null leaves them there. */
 @Composable
 internal fun FactoryLine.why(): String? = when (this) {
     FactoryLine.Away -> stringResource(Res.string.factory_on_your_computer_note)
 
-    is FactoryLine.GaveUp -> when {
-        signedOut -> stringResource(Res.string.factory_signed_out, agent)
-        outOfTime -> stringResource(Res.string.factory_out_of_time)
-        else -> stringResource(Res.string.factory_agent_failed_note)
-    }
+    is FactoryLine.GaveUp -> gaveUpReason(agent, signedOut, outOfTime) ?: stringResource(Res.string.factory_agent_failed_note)
 
     is FactoryLine.Busy -> when {
         tile.isEmpty() -> stringResource(Res.string.factory_busy, agent)

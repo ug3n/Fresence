@@ -78,6 +78,7 @@ import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.PictureFault
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.gaveUpReason
 import app.fresence.ui.factory.starter
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
@@ -92,9 +93,7 @@ import app.fresence.ui.resources.ask_photo_too_many
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
-import app.fresence.ui.resources.factory_out_of_time
 import app.fresence.ui.resources.factory_send
-import app.fresence.ui.resources.factory_signed_out
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
@@ -364,11 +363,8 @@ private fun AskRequest.line(): String {
             stringResource(if (kind == AskKind.CARD) Res.string.ask_drawing_card else Res.string.ask_drawing_tile, drawing.agent, minutes)
         }
 
-        gaveUp?.signedOut == true -> stringResource(Res.string.factory_signed_out, gaveUp.agent)
-
-        gaveUp?.outOfTime == true -> stringResource(Res.string.factory_out_of_time)
-
-        gaveUp != null -> stringResource(Res.string.factory_agent_failed, gaveUp.agent)
+        gaveUp != null -> gaveUpReason(gaveUp.agent, gaveUp.signedOut, gaveUp.outOfTime)
+            ?: stringResource(Res.string.factory_agent_failed, gaveUp.agent)
 
         else -> stringResource(Res.string.factory_waiting)
     }

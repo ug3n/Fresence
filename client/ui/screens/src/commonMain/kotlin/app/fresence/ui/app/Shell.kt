@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -208,8 +207,6 @@ import kotlin.time.Duration.Companion.seconds
 val LocalRoutePush = compositionLocalOf<FiniteAnimationSpec<Float>> { Motion.route(PAGE_POSITION_THRESHOLD) }
 
 internal const val MEDIA_WATCH_NOT_OPENED = "media_watch_not_opened"
-private val BlockWidth = 480.dp
-private val ButtonHeight = 48.dp
 private const val START_STEADY_FRAMES = 4
 private val StartSteadyFrame = 25.milliseconds
 private val StartSteadyWait = 1200.milliseconds
