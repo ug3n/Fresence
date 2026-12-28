@@ -106,7 +106,7 @@ data class OwnReadings(
 
     val newBatteryDevice: ByteString?
         get() = batteryDevices.map { it.device_id }.let { ids -> ids.firstOrNull { it == currentDevice?.bytes } ?: ids.firstOrNull() }
-            ?: currentDevice?.bytes
+            ?: currentDevice?.bytes?.takeUnless { current -> listed.any { it.device_id == current && it.kind == DeviceKind.DEVICE_KIND_DESKTOP } }
 
     fun batteryGone(battery: BatteryTile): List<Device> = battery.devices.distinct()
         .filter { id -> batteryDevices.none { it.device_id == id } }

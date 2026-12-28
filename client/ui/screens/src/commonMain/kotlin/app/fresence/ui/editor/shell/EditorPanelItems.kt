@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import app.fresence.card.geometry.cellSize
+import app.fresence.card.tile.BATTERY_SOURCE
 import app.fresence.card.tile.kind
 import app.fresence.card.tile.source
 import app.fresence.card.tile.sourceName
@@ -85,7 +86,9 @@ internal fun rememberPanelItems(
 private fun offered(work: EditorWork, content: SheetContent, ownValues: Boolean): Gallery {
     val (platform, keys) = work.env
     val card = work.card
-    val builtin = platform.builtinSources
+    val builtin = platform.builtinSources.let { sources ->
+        if (platform.accessories != null && BATTERY_SOURCE !in sources) sources + BATTERY_SOURCE else sources
+    }
     val moment = work.moment
     return remember(card.commands, card.pushed, card.device, builtin, content.kind, ownValues, keys != null) {
         gallery(

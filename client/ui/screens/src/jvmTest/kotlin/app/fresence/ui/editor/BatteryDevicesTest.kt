@@ -22,6 +22,8 @@ import app.fresence.model.ACCESSORY_HEADPHONES
 import app.fresence.model.ACCESSORY_MOUSE
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.WidgetState
+import app.fresence.model.boundCard
 import app.fresence.model.toWire
 import app.fresence.ui.editor.battery.AccessoryOption
 import app.fresence.ui.editor.battery.BatteryChoices
@@ -39,6 +41,7 @@ import app.fresence.uikit.rememberRunner
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Card
 import fresence.content.v1.Color
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -185,6 +188,19 @@ class BatteryDevicesTest {
         )
         assertEquals(devices[1], readings.newBatteryDevice)
         assertEquals(devices[0], OwnReadings(currentDevice = ids[0]).newBatteryDevice)
+    }
+
+    @Test
+    fun aNewBatteryOnAComputerWithoutOneStartsEmptyAndIsValidDrawnAndSaved() {
+        val computer = Device(device_id = devices[0], kind = DeviceKind.DEVICE_KIND_DESKTOP)
+        val own = OwnReadings(listed = listOf(computer), active = setOf(DeviceId(devices[0])), currentDevice = DeviceId(devices[0]))
+        val tile = assertNotNull(newTile(WidgetKind.BATTERY, "battery", device = own.newBatteryDevice))
+        val layout = Layout(detail = listOf(tile))
+
+        assertEquals(emptyList(), tile.battery?.devices)
+        assertEquals(emptyList(), layout.problems(emptyList(), ""))
+        assertEquals(WidgetState.Absent, previewCard(layout, own, SampleElements(emptyMap()), now).card.detail.single().state)
+        assertEquals(layout, boundCard(Card(layout = layout)).layout)
     }
 
     @Test
