@@ -661,31 +661,41 @@ class Rooms(
     }
 
     // False when the log moved, or took this device's leaf, before the leave was done. A guarded leave can still be called
-    // off, so it is stored only once the server may have it.
+    // off, so it is stored only once the server may have it. Any other is stored before the first commit: a device that
+    // stopped after its siblings were out would stay in and add them back.
     private suspend fun leaveByLeaf(id: ByteString, me: AccountId, guard: LeaveGuard?): Boolean {
-        val group = id.toByteArray()
-        if (crypto.broken(group) != null) {
+        if (crypto.broken(id.toByteArray()) != null) {
             session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
             return true
         }
         return unlessLeafGone({ readLog(id).let { groupRow(id) == null } }) {
-            val mayCommit = removeSiblings(id, me, guard)
-            val row = groupRow(id) ?: return false
-            val alone = crypto.members(group).all { it.account.toByteString() == me.bytes }
-            if (alone || !mayCommit) return@unlessLeafGone session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = true) }
-            suspend fun storeLeave() {
-                sink.left(group)
-                store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
-                publish()
-            }
-            if (guard == null) {
-                storeLeave()
-                if (held(id)) session.sendLeave(rooms, crypto, store, id)
-            } else {
-                guard.pass()
-                if (!held(id) || !session.sendLeave(rooms, crypto, store, id, guard, ::storeLeave)) return false
-            }
+            if (guard == null && crypto.members(id.toByteArray()).size > 1) storeLeave(id)
+            if (!leaveWithSiblings(id, me, guard, ended = true)) return false
         }
+    }
+
+    private suspend fun storeLeave(id: ByteString) {
+        val row = groupRow(id) ?: return
+        sink.left(id.toByteArray())
+        store.writeRows(listOf(rowOf(id, row.copy(leaving = true)), asked.ended(id)))
+        publish()
+    }
+
+    // `ended` closes the asks too; a leave resumed later leaves them alone, one may be newer than the leave.
+    private suspend fun leaveWithSiblings(id: ByteString, me: AccountId, guard: LeaveGuard?, ended: Boolean): Boolean {
+        val mayCommit = removeSiblings(id, me, guard)
+        if (groupRow(id) == null) return false
+        val alone = crypto.members(id.toByteArray()).all { it.account.toByteString() == me.bytes }
+        if (alone || !mayCommit) {
+            session.leaveOnServer(rooms, id, env.log, guard) { forget(id, ended = ended) }
+            return true
+        }
+        if (guard == null) {
+            if (held(id)) session.sendLeave(rooms, crypto, store, id)
+            return true
+        }
+        guard.pass()
+        return held(id) && session.sendLeave(rooms, crypto, store, id, guard) { storeLeave(id) }
     }
 
     // A late admission replaces this device's leaf: the person is still in, by a Welcome that waits. False when it is taken
@@ -701,6 +711,16 @@ class Rooms(
         }
     }
 
+    // Until the own leave is sent the siblings may still be in. Once out, no other account admits one while this leaf is there
+    // (RoomRules.mayRemoveOther, replacedByAdmitting). A join taken back is the wait of this device alone.
+    private suspend fun goOnLeaving(id: ByteString, row: GroupRow) {
+        if (row.leave_sent == 0L && !row.withdrawn) {
+            leaveWithSiblings(id, identity.state.value.requireReady().account, guard = null, ended = false)
+        } else {
+            session.sendLeave(rooms, crypto, store, id)
+        }
+    }
+
     private suspend fun tend(id: ByteString) {
         val row = groupRow(id) ?: return
         val group = id.toByteArray()
@@ -711,7 +731,7 @@ class Rooms(
                 session.leaveOnServer(rooms, id, env.log) { forget(id) }
                 return
             }
-            row.leaving -> session.sendLeave(rooms, crypto, store, id)
+            row.leaving -> goOnLeaving(id, row)
             proposed.isNotEmpty() -> commit(id) { _, _ -> Plan() }
         }
         removeGone(id)

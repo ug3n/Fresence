@@ -106,6 +106,32 @@ private class SentCommits {
         .filter { (added, _) -> added.isNotEmpty() }
 }
 
+// The line of one device: it goes down right after the server took a commit, before the answer is read.
+private class LineAfterCommit {
+    val cutAfterCommit = java.util.concurrent.atomic.AtomicBoolean(false)
+    val cut = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun <Q : Any, A : Any> down(call: GrpcCall<Q, A>, after: () -> Unit = {}): GrpcCall<Q, A> = object : GrpcCall<Q, A> by call {
+        override suspend fun execute(request: Q): A {
+            if (cut.get()) throw IOException("line down")
+            return call.execute(request).also { after() }
+        }
+    }
+
+    fun wrap(real: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by real {
+        override fun SendCommit() = down(real.SendCommit()) {
+            if (cutAfterCommit.compareAndSet(true, false)) {
+                cut.set(true)
+                throw IOException("line down")
+            }
+        }
+
+        override fun SendMessage() = down(real.SendMessage())
+
+        override fun GetLog() = down(real.GetLog())
+    }
+}
+
 private suspend fun TestDevice.deviceId() = checkNotNull(awaitModel { it.me != null }.me).device
 
 private fun roomScenario(block: suspend CoroutineScope.() -> Unit) = scenario {
@@ -324,6 +350,34 @@ class RoomsScenarioTest {
         }
         val phoneKey = phone.deviceId().bytes
         assertTrue(bob.identity.crypto.members(room.bytes.toByteArray()).none { it.key.contentEquals(phoneKey.toByteArray()) })
+    }
+
+    @Test
+    fun aLeaveCutOffAfterTheOtherDeviceIsOutDoesNotBringTheRoomBackThere() = roomScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val line = LineAfterCommit()
+        val laptop = harness.device("Bob laptop", wrapRoomService = line::wrap).also { it.createAccount("Bob") }
+        laptop.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        laptop.settled(room) { !it.joining }
+        val phone = harness.device("Bob phone")
+        phone.joinAccountOf(laptop)
+        phone.settled(room) { !it.joining }
+        ann.settled(room) { v -> v.members.size == 2 }
+
+        line.cutAfterCommit.set(true)
+        assertFailsWith<ClientError> { laptop.leave(room) }
+        phone.noRoom(room)
+        line.cut.set(false)
+
+        repeat(3) {
+            laptop.core.rooms.refresh()
+            phone.core.rooms.refresh()
+            ann.core.rooms.refresh()
+        }
+        laptop.noRoom(room)
+        phone.noRoom(room)
+        ann.settled(room) { v -> v.members.size == 1 }
     }
 
     @Test
