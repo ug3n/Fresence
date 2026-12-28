@@ -95,13 +95,13 @@ fun rememberMadeTiles(tiles: CustomTiles): List<MadeTile> {
 /** A request that has no version yet, for a tile or, with `card`, for a whole card. */
 class AskedTile(val tile: String, val wish: TileWishView, val card: Boolean = false)
 
-/** The requests for cards come first. */
+/** The requests for cards come first. A tile on the card is a tile, with a version of its own or without one. */
 @Composable
 fun rememberAskedTiles(tiles: CustomTiles, cards: CustomCards): List<AskedTile> {
     val view by tiles.view.collectAsStateWithLifecycle()
     val wholes by cards.cards.collectAsStateWithLifecycle()
     val asked = wholes.filter { it.layout == null }.mapNotNull { card -> card.wish?.let { AskedTile(card.id, it, card = true) } }
-    return asked + view.tiles.filter { it.versions.isEmpty() }.mapNotNull { tile -> tile.wish?.let { AskedTile(tile.id, it) } }
+    return asked + view.tiles.filter { it.versions.isEmpty() && it.setup == null }.mapNotNull { tile -> tile.wish?.let { AskedTile(tile.id, it) } }
 }
 
 @Composable

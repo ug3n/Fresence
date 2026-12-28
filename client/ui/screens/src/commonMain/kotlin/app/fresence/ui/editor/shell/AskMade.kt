@@ -9,10 +9,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -35,32 +35,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.fresence.card.scene.SceneTile
-import app.fresence.card.scene.sceneOf
 import app.fresence.model.scene.CustomCard
 import app.fresence.ui.editor.CardPreview
 import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorFrame
 import app.fresence.ui.editor.EditorPadding
+import app.fresence.ui.editor.TileThumbnail
 import app.fresence.ui.factory.AskKind
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
-import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.Plate
 import app.fresence.ui.factory.PlateTiles
-import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_keep_mine
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.Motion
+import fresence.content.v1.Widget
 import org.jetbrains.compose.resources.stringResource
 
 internal const val ASK_MADE_TAG = "ask-made"
+internal const val ASK_SUBJECT_TAG = "ask-subject"
 
 private val PictureSide = 44.dp
 private val PictureWidth = 382.dp
@@ -137,17 +138,21 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
 
 /** The picture of what a correction is about: the tile chosen on the card or the card on show. */
 @Composable
-internal fun AskSubject(state: AskState, subject: AskResult) {
+internal fun AskSubject(state: AskState, subject: AskResult, work: EditorWork) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
+    Box(Modifier.testTag(ASK_SUBJECT_TAG).size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
         when (subject) {
             is AskResult.Card -> CardPicture(state, subject.card)
-            is AskResult.Tile -> {
-                val scene = rememberMadeTiles(state.tiles).firstOrNull { it.look.tile == subject.id }?.drawings?.get(MadeTileSize)
-                val shown = remember(scene) { scene?.let(::sceneOf) }
-                if (shown != null) SceneTile(shown, Modifier.fillMaxSize(), turnable = false)
-            }
+            is AskResult.Tile -> work.index?.let { TilePicture(work, work.widgets[it]) }
         }
+    }
+}
+
+@Composable
+private fun BoxScope.TilePicture(work: EditorWork, widget: Widget) {
+    val view = work.samples.drawn.view(widget, work.env.kept(), work.moment.clock.value)
+    Box(Modifier.align(Alignment.Center).clearAndSetSemantics { }) {
+        TileThumbnail(view, DpSize(PictureSide, PictureSide), RoundedCornerShape(14.dp))
     }
 }
 

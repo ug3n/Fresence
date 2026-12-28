@@ -181,7 +181,7 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
         val menuWidth = minOf(maxWidth, FieldWidth)
         Row(Modifier.fillMaxWidth().heightIn(min = LineHeight).padding(horizontal = LineInset), Arrangement.spacedBy(LineGap), Alignment.Bottom) {
             LineLead(work, drawers, written && drawers.starter() != null, choosing) { inSets = it }
-            if (subject != null) Box(Modifier.height(LineHeight), Alignment.Center) { AskSubject(state, subject) }
+            if (subject != null) Box(Modifier.height(LineHeight), Alignment.Center) { AskSubject(state, subject, work) }
             AskText(
                 typed.showing(text),
                 subject,

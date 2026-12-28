@@ -226,7 +226,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
         ) {
-            if (subject != null) AskSubject(state, subject)
+            if (subject != null) AskSubject(state, subject, work)
             AskText(
                 typed.showing(text),
                 subject,

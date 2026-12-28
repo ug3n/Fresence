@@ -93,6 +93,7 @@ import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileWishView
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
@@ -105,6 +106,7 @@ import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
 import app.fresence.ui.editor.shell.ASK_MENU_TAG
+import app.fresence.ui.editor.shell.ASK_SUBJECT_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
@@ -986,6 +988,49 @@ class EditorPanelTest : MainClockTest() {
         mainClock.advanceTimeBy(SETTLE_MS)
         onNodeWithContentDescription(yours).assertExists()
         first.assertIsOn()
+    }
+
+    @Test
+    fun aTileOfAWholeCardIsPicturedInTheField() {
+        val agent = withATileOfAWholeCard()
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            val picture = onNodeWithTag(ASK_SUBJECT_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
+            val middle = picture.width / 4..picture.width * 3 / 4
+            assertTrue(middle.flatMap { x -> middle.map { y -> picture[x, y] } }.distinct().size > 1, "the picture of the chosen tile is one flat color")
+        }
+    }
+
+    @Test
+    fun aTileOfAWholeCardIsNotOfferedAsARequestThatRemovingWouldTakeOffTheCard() {
+        val agent = withATileOfAWholeCard()
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNodeWithContentDescription(runBlocking { getString(GallerySection.ACTIVITY.label) }).assertExists()
+            onNodeWithContentDescription(runBlocking { getString(GallerySection.YOURS.label) }).assertDoesNotExist()
+        }
+    }
+
+    private fun withATileOfAWholeCard(): Agent {
+        val agent = SampleAgent(app.fresence.demo.DemoClock())
+        runBlocking {
+            val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+            val cup = WireWidget(id = "cup", scene = fresence.content.v1.SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
+            agent.setLayout(row = emptyList(), detail = listOf(cup))
+        }
+        val held = agent.customTiles.view.value
+        val cup = held.tiles.first { it.id == "coffee" }.copy(versions = emptyList(), wish = TileWishView.Improving("A calmer cup"))
+        val tiles = object : CustomTiles by Pictured(agent.customTiles, KeptPictures()) {
+            override val view = MutableStateFlow(held.copy(tiles = listOf(cup)))
+        }
+        return object : Agent by agent {
+            override val customTiles = tiles
+        }
     }
 
     @Test
