@@ -98,7 +98,8 @@ allprojects {
                 source.environment.each { key, value ->
                     if (copy.environment[key] == null || copy.environment[key] == inherited[key]) copy.environment(key, value)
                 }
-                copy.dependsOn(source.dependsOn)
+                // dependsOn alone misses the tasks that only an input of the source names.
+                copy.dependsOn({ source.taskDependencies.getDependencies(source) })
                 copy.maxHeapSize = source.maxHeapSize
                 copy.javaLauncher.set(source.javaLauncher)
                 copy.binaryResultsDirectory.set(layout.buildDirectory.dir("repeat/${name}${i}/binary"))
