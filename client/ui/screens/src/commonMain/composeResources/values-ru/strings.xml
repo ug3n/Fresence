@@ -1270,6 +1270,7 @@
     <string name="card_editor_use_main">Как основная</string>
     <string name="card_editor_set_applied_room">%1$s теперь с набором %2$s</string>
     <string name="card_editor_set_applied_main">Основная карточка теперь с набором %1$s</string>
+    <string name="card_editor_main_back">%1$s теперь с основной карточкой</string>
     <string name="hold_hide">Скрыться</string>
     <string name="hold_hides_all">Скроет вас во всех комнатах</string>
     <string name="hold_sticker">Наклеить стикер</string>

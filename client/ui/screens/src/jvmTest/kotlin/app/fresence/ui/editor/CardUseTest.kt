@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -101,6 +102,8 @@ class CardUseTest : MainClockTest() {
 
     private fun AccountContent.corrected() =
         showing(shows("tower"), mapOf("tower" to tower), mapOf("tokyo" to tokyo.copy(tiles = mapOf("tower" to pinkTower), used = tokyo.layout)))
+
+    private fun AccountContent.changingMain(change: (Layout) -> Layout) = copy(main_card = main_card!!.copy(layout = change(main_card!!.layout!!)))
 
     private fun TestScope.saved() {
         advanceTimeBy(EDITOR_SAVE_DELAY_MS)
@@ -412,6 +415,44 @@ class CardUseTest : MainClockTest() {
         saved()
         assertEquals(emptyMap(), rig.content.tiles)
         assertEquals(emptyList(), rig.shown.elements())
+    }
+
+    @Test
+    fun undoOfASetKeepsTheTileAnotherDeviceAddedSince() = runTestOnMain {
+        val rig = rig({ byHand() })
+        rig.use("tokyo")
+        saved()
+        val added = WireWidget(id = "wphone", text = TextTile(text = "phone")).at(0, 3, 2, 1)
+        rig.agent.editAccount(null) { it.changingMain { layout -> layout.copy(detail = layout.detail + added) } }
+        saved()
+        rig.editor.undo()
+        saved()
+        assertEquals(setOf("wcups", "wphone"), rig.shown.detail.map { it.id }.toSet())
+    }
+
+    @Test
+    fun undoOfASetKeepsTheProgramTunedSince() = runTestOnMain {
+        val rig = rig({ corrected() })
+        rig.use("tokyo")
+        saved()
+        val tuned = pinkTower.copy(tone = "red")
+        rig.agent.editAccount(null) { it.copy(tiles = it.tiles + ("tower" to tuned)) }
+        saved()
+        rig.editor.undo()
+        saved()
+        assertEquals(tuned, rig.content.tiles["tower"])
+    }
+
+    @Test
+    fun undoOfASetIsNotOfferedOnceTheOldCardIsBack() = runTestOnMain {
+        val rig = rig({ byHand() })
+        val before = rig.content
+        rig.use("tokyo")
+        saved()
+        assertNotNull(rig.editor.ui.undo)
+        rig.agent.editAccount(null) { it.copy(main_card = before.main_card, tiles = before.tiles) }
+        saved()
+        assertNull(rig.editor.ui.undo)
     }
 
     @Test

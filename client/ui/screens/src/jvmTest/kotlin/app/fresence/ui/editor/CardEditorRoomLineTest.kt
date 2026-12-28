@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.AccountContent
 import app.fresence.model.Agent
 import app.fresence.model.RoomName
 import app.fresence.ui.app.MainClockTest
@@ -78,6 +79,8 @@ private const val MAX_SWITCH_STEP_PX = 16f
 private const val LONG_NAME = 30
 
 class CardEditorRoomLineTest : MainClockTest() {
+    private fun unnamedRooms(sample: SampleAgent) = sample.model.value.let { m -> m.copy(rooms = m.rooms.map { it.copy(name = RoomName("")) }) }
+
     private fun inRoom(
         unnamed: Boolean = false,
         width: Int = PHONE_WIDTH,
@@ -90,7 +93,12 @@ class CardEditorRoomLineTest : MainClockTest() {
             sample
         } else {
             object : Agent by sample {
-                override val model = MutableStateFlow(sample.model.value.let { m -> m.copy(rooms = m.rooms.map { it.copy(name = RoomName("")) }) })
+                override val model = MutableStateFlow(unnamedRooms(sample))
+
+                override suspend fun editAccount(basedOn: AccountContent?, edit: (AccountContent) -> AccountContent) {
+                    sample.editAccount(basedOn, edit)
+                    model.value = unnamedRooms(sample)
+                }
             }
         }
         runDesktopOnMainClock(width, PHONE_HEIGHT) {

@@ -430,6 +430,22 @@ class EditorStateTest : MainClockTest() {
     }
 
     @Test
+    fun useMainCardCanBeUndone() = runTestOnMain {
+        val editor = state(Sample.weekend)
+        val before = content.room_cards.getValue(Sample.weekend.bytes.hex())
+
+        editor.useMainCard()
+        runCurrent()
+        assertNotNull(editor.ui.undo)
+        assertNull(editor.ui.undo?.set)
+        editor.undo()
+        runCurrent()
+
+        assertEquals(before, content.room_cards[Sample.weekend.bytes.hex()])
+        assertEquals(ScopeLine.RoomOwn, editor.ui.line)
+    }
+
+    @Test
     fun theStarterPacksArrivingLeaveTheEditorUiAsItWasSoTheMountedEditorDoesNotRecompose() = runTestOnMain {
         val editor = state(null)
         val before = editor.ui

@@ -27,6 +27,7 @@ import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.editor.sets.AccountChange
 import app.fresence.ui.editor.sets.AccountChanges
 import app.fresence.ui.editor.sets.CardUse
+import app.fresence.ui.editor.sets.EarlierCard
 import app.fresence.ui.editor.sets.SetToShow
 import app.fresence.ui.editor.sets.SetUse
 import app.fresence.ui.editor.sets.ShownCard
@@ -391,11 +392,35 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         return SetUse.Changed(use)
     }
 
-    internal fun undo(scope: EditorScope, slot: Card?, use: CardUse) {
-        val back = use.takenBack { content ->
+    internal fun permittedLayout(scope: EditorScope): Layout {
+        val held = layouts[scope]
+        val own = if (held == null) content?.layoutOf(scope) else held.draft.permitted?.layout ?: held.inherited.layout
+        return identified(scope, own ?: Layout())
+    }
+
+    private fun ownCard(scope: EditorScope): Card? = layouts[scope]?.let { it.draft.latest } ?: content?.slot(scope)
+
+    /** The card `scope` gets when `layout` goes back on it; `earlier` is the card it had before, null when it had none. */
+    internal fun cardBack(scope: EditorScope, earlier: Card?, before: Layout, layout: Layout): Card? {
+        val account = content ?: return earlier
+        fun Layout.hasTilesOf(other: Layout) = fitted().let { mine -> other.fitted().let { mine.row == it.row && mine.detail == it.detail } }
+        val inherited = identified(scope, account.inherited(scope).layout ?: Layout())
+        if (earlier == null && (layout.hasTilesOf(before) || layout.hasTilesOf(inherited))) return null
+        return (ownCard(scope) ?: earlier ?: account.inherited(scope)).copy(layout = layout)
+    }
+
+    internal fun changes(scope: EditorScope, card: Card?, use: CardUse?): Boolean {
+        val account = content ?: return false
+        if ((card == null) != (ownCard(scope) == null)) return true
+        if (card != null && card.layout?.fitted() != layout(scope).fitted()) return true
+        return use?.takesBackTiles(account, card) == true
+    }
+
+    internal fun undo(scope: EditorScope, card: Card?, use: CardUse?) {
+        val back = use?.takenBack { content ->
             content.copy(tiles = content.tiles.filterKeys { TILE_PREFIX + it !in removedElements })
-        }
-        replace(scope, slot, back) { it - use + back }
+        } ?: EarlierCard
+        replace(scope, card, back) { changes -> (if (use == null) changes else changes - use) + back }
     }
 
     fun replace(scope: EditorScope, slot: Card?) = replace(scope, slot, null) { it }

@@ -14,6 +14,7 @@ import app.fresence.model.takingBack
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.elements
 import app.fresence.ui.editor.slot
+import app.fresence.ui.editor.withSlot
 import fresence.content.v1.Card
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Layout
@@ -31,8 +32,13 @@ internal interface AccountChange {
     fun written(first: Changed) = Unit
 }
 
-/** `slot` is the card to write; `back` undoes the change. */
-internal class Changed(val content: AccountContent, val slot: Card?, val back: (AccountContent) -> AccountContent = { it })
+/** `slot` is the card to write; `back` undoes the change in the account, given the cards as the undo leaves them. */
+internal class Changed(
+    val content: AccountContent,
+    val slot: Card?,
+    val back: (content: AccountContent, left: AccountContent) -> AccountContent = { content, _ -> content },
+    val names: Map<String, String> = emptyMap(),
+)
 
 internal class AccountChanges(private val changes: List<AccountChange>) {
     // The account runs one edit again over older content, whose tiles are not the ones to take back.
@@ -68,9 +74,14 @@ internal class CardUse(
 ) : AccountChange {
     var planned = Layout()
         private set
-    private var back by mutableStateOf<((AccountContent) -> AccountContent)?>(null)
+    private var written by mutableStateOf<Changed?>(null)
 
-    val inAccount: Boolean get() = back != null
+    val inAccount: Boolean get() = written != null
+
+    fun asWritten(layout: Layout): Layout = layout.renamed(written?.names.orEmpty())
+
+    fun takesBackTiles(content: AccountContent, card: Card?): Boolean =
+        written?.let { it.back(content, content.withSlot(scope, card)).tiles != content.tiles } ?: true
 
     fun plan(content: AccountContent): BroughtCard = bring(content).also { planned = it.layout }
 
@@ -87,28 +98,47 @@ internal class CardUse(
         val card = (set as? SetToShow.Saved)?.card
         val saved = card?.let { content.saved_cards[it] ?: return Changed(content, slot) }
         val brought = bring(content)
-        return Changed(brought.content, slot?.renamedAs(brought.layout)) {
-            val back = it.takingBack(brought.replaced)
-            if (card == null) back else back.withUsed(card, saved?.used)
-        }
+        val room = (scope as? EditorScope.Room)?.room
+        val names = names(brought.layout)
+        val used = brought.content.saved_cards[card]?.used
+        return Changed(
+            brought.content,
+            slot?.copy(layout = slot.layout?.renamed(names)),
+            { current, left ->
+                val back = current.takingBack(brought.replaced, room, left)
+                if (card == null || back.saved_cards[card]?.used != used) back else back.withUsed(card, saved?.used)
+            },
+            names,
+        )
     }
 
     override fun written(first: Changed) {
-        back = first.back
+        written = first
     }
 
     /** A tile may come in under another id than planned, when a card of another device has shown it since. */
-    private fun Card.renamedAs(brought: Layout): Card {
-        val ids = planned.elements().zip(brought.elements()).filter { (from, to) -> from != to }.toMap()
-        fun Widget.renamed() = scene?.ref?.let { ref -> ids[ref.element]?.let { copy(scene = scene?.copy(ref = ref.copy(element = it))) } } ?: this
-        return if (ids.isEmpty()) this else copy(layout = layout?.let { Layout(row = it.row.map(Widget::renamed), detail = it.detail.map(Widget::renamed)) })
-    }
+    private fun names(brought: Layout): Map<String, String> = planned.elements().zip(brought.elements()).filter { (from, to) -> from != to }.toMap()
 
     fun takenBack(withoutRemoved: (AccountContent) -> AccountContent) = object : AccountChange {
         override val takesBack = true
 
-        override fun on(content: AccountContent, slot: Card?) = Changed(back?.invoke(content)?.let(withoutRemoved) ?: content, slot)
+        override fun on(content: AccountContent, slot: Card?): Changed {
+            val back = written?.back?.invoke(content, content.withSlot(scope, slot))
+            return Changed(back?.let(withoutRemoved) ?: content, slot)
+        }
     }
+}
+
+/** An earlier card put back with nothing else to undo. */
+internal object EarlierCard : AccountChange {
+    override val takesBack = true
+
+    override fun on(content: AccountContent, slot: Card?) = Changed(content, slot)
+}
+
+private fun Layout.renamed(names: Map<String, String>): Layout {
+    fun Widget.renamed() = scene?.ref?.let { ref -> names[ref.element]?.let { copy(scene = scene?.copy(ref = ref.copy(element = it))) } } ?: this
+    return if (names.isEmpty()) this else copy(row = row.map(Widget::renamed), detail = detail.map(Widget::renamed))
 }
 
 internal sealed interface SetUse {

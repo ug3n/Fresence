@@ -77,6 +77,7 @@ import app.fresence.ui.rememberSpreadState
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.avatar_title
+import app.fresence.ui.resources.card_editor_main_back
 import app.fresence.ui.resources.card_editor_open_sets
 import app.fresence.ui.resources.card_editor_scope_own_state
 import app.fresence.ui.resources.card_editor_set_applied_main
@@ -368,12 +369,16 @@ private fun editorLine(ui: EditorUi, explained: Boolean): EditorLine? {
         refusal != null -> EditorLine.Refused(saveRefusalText(refusal), refusal.cardsFull)
         ui.tilesLeftOut -> EditorLine.TilesLeftOut(stringResource(Res.string.card_editor_tiles_left_out))
         explained && ui.unpublished != null -> EditorLine.Unpublished(stringResource(Res.string.card_editor_unpublished))
-        undo != null -> EditorLine.SetApplied(
-            undo.roomName?.let { stringResource(Res.string.card_editor_set_applied_room, roomLabel(it), undo.set.title()) }
-                ?: stringResource(Res.string.card_editor_set_applied_main, undo.set.title()),
-        )
+        undo != null -> EditorLine.SetApplied(setUndoText(undo))
         else -> null
     }
+}
+
+@Composable
+private fun setUndoText(undo: SetUndo): String {
+    val set = undo.set ?: return stringResource(Res.string.card_editor_main_back, roomLabel(undo.roomName.orEmpty()))
+    return undo.roomName?.let { stringResource(Res.string.card_editor_set_applied_room, roomLabel(it), set.title()) }
+        ?: stringResource(Res.string.card_editor_set_applied_main, set.title())
 }
 
 @Composable

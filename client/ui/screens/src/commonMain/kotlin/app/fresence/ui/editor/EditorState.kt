@@ -86,8 +86,8 @@ data class EditorRoom(val id: RoomId, val name: String)
 
 data class EditorSet(val id: String, val name: String?, val label: StringResource?, val layout: Layout)
 
-// slot: what the edited card held before the set, null when the room had no card of its own.
-data class SetUndo(val scope: EditorScope, val slot: Card?, val set: EditorSet, val roomName: String?)
+// set: null when the room went back to the main card.
+data class SetUndo(val scope: EditorScope, val set: EditorSet?, val roomName: String?)
 
 internal class TileOffer(val pill: PushedOut, val undone: (Layout) -> Unit = {})
 
@@ -96,18 +96,22 @@ internal data class UndoOffer(val pill: PushedOut? = null, val timed: Any? = nul
 internal sealed interface UndoEntry {
     val scope: EditorScope
 
-    class Tiles(override val scope: EditorScope, val before: Layout, val after: Layout, val offer: TileOffer) : UndoEntry {
-        fun over(current: Layout): Layout = takenBack(before, after, current)
+    sealed class Layouts(override val scope: EditorScope, val before: Layout) : UndoEntry {
+        abstract val after: Layout
+
+        fun over(current: Layout): Layout = takenBack(before.fitted(), after.fitted(), current.fitted())
 
         fun leftOut(current: Layout, back: Layout): Boolean {
             val kept = after.tileIds()
             val found = current.tileIds() + back.tileIds()
             return before.tileIds().any { it !in kept && it !in found }
         }
+    }
 
+    class Tiles(scope: EditorScope, before: Layout, override val after: Layout, val offer: TileOffer) : Layouts(scope, before) {
         fun matters(current: Layout): Boolean {
             val back = over(current)
-            return back != current || leftOut(current, back)
+            return back != current.fitted() || leftOut(current, back)
         }
     }
 
@@ -115,8 +119,8 @@ internal sealed interface UndoEntry {
         val pill = PushedOut(0, PlacedChange.REMADE)
     }
 
-    class SetUsed(val use: CardUse, val undo: SetUndo) : UndoEntry {
-        override val scope: EditorScope get() = undo.scope
+    class SetUsed(val earlier: Card?, before: Layout, private val shown: Layout, val use: CardUse?, val undo: SetUndo) : Layouts(undo.scope, before) {
+        override val after: Layout get() = use?.asWritten(shown) ?: shown
     }
 
     class Unfit(override val scope: EditorScope) : UndoEntry
@@ -397,8 +401,11 @@ class EditorState(
 
     fun useMainCard() {
         val target = ui.scope as? EditorScope.Room ?: return
+        val earlier = saves.permittedSlot(target)
+        val before = saves.permittedLayout(target)
+        val roomName = ui.roomName
         saves.replace(target, null)
-        entry = null
+        entry = earlier?.let { UndoEntry.SetUsed(it, before, saves.layout(target), null, SetUndo(target, null, roomName)) }
     }
 
     fun applySet(id: String) {
@@ -417,18 +424,20 @@ class EditorState(
 
     private fun show(set: SetToShow, keepAs: String, shownAs: (planned: Layout) -> EditorSet): Boolean {
         val target = ui.scope
-        val snapshot = saves.permittedSlot(target)
+        val earlier = saves.permittedSlot(target)
+        val before = saves.permittedLayout(target)
         val roomName = ui.roomName
         val outcome = saves.use(target, set, sets.map { it.layout }, keepAs, clock.now()) ?: return false
         answered = emptySet()
         when (outcome) {
             is SetUse.Changed -> {
                 lastUse = outcome
-                entry = UndoEntry.SetUsed(outcome.use, SetUndo(target, snapshot, shownAs(outcome.use.planned), roomName))
+                val undo = SetUndo(target, shownAs(outcome.use.planned), roomName)
+                entry = UndoEntry.SetUsed(earlier, before, saves.layout(target), outcome.use, undo)
             }
             is SetUse.AlreadyShown -> {
                 if (lastUse?.pending != true) lastUse = outcome
-                if ((entry as? UndoEntry.SetUsed)?.use?.planned?.showsSameTiles(outcome.layout) == false) entry = null
+                if ((entry as? UndoEntry.SetUsed)?.after?.showsSameTiles(outcome.layout) == false) entry = null
             }
         }
         return true
@@ -452,9 +461,12 @@ class EditorState(
                 held.revert()
             }
             is UndoEntry.SetUsed -> {
-                saves.undo(held.scope, held.undo.slot, held.use)
-                lastUse = null
-                entry = null
+                val current = ui.layout
+                val back = held.over(current)
+                val card = saves.cardBack(held.scope, held.earlier, held.before, back)
+                entry = UndoEntry.Unfit(held.scope).takeIf { held.leftOut(current, back) }
+                if (held.use != null) lastUse = null
+                saves.undo(held.scope, card, held.use)
             }
             is UndoEntry.Unfit -> Unit
         }
@@ -464,12 +476,17 @@ class EditorState(
         val current = ui.layout
         val back = held.over(current)
         entry = UndoEntry.Unfit(held.scope).takeIf { held.leftOut(current, back) }
-        if (back != current) saves.edit(held.scope, back)
+        if (back != current.fitted()) saves.edit(held.scope, back)
         held.offer.undone(ui.layout.fitted())
     }
 
     internal fun lapse(timed: Any) {
         if (entry === timed) entry = null
+    }
+
+    private fun changes(used: UndoEntry.SetUsed): Boolean {
+        val back = used.over(saves.layout(used.scope))
+        return saves.changes(used.scope, saves.cardBack(used.scope, used.earlier, used.before, back), used.use)
     }
 
     private fun project(model: AppModel): EditorUi {
@@ -505,7 +522,7 @@ class EditorState(
             unpublished = rooms.firstOrNull { it.id in model.unpublished && me.content.showsCardOf(scope, it.id) },
             accountSets = account,
             keys = keys,
-            undo = (entry as? UndoEntry.SetUsed)?.undo,
+            undo = (entry as? UndoEntry.SetUsed)?.takeIf { it.scope == scope && changes(it) }?.undo,
             tilesLeftOut = entry is UndoEntry.Unfit,
         )
     }

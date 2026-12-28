@@ -1231,6 +1231,7 @@
     <string name="card_editor_use_main">Use main card</string>
     <string name="card_editor_set_applied_room">%1$s now uses %2$s</string>
     <string name="card_editor_set_applied_main">Your main card now uses %1$s</string>
+    <string name="card_editor_main_back">%1$s now uses your main card</string>
     <string name="hold_hide">Hide</string>
     <string name="hold_hides_all">Hides you in all rooms</string>
     <string name="hold_sticker">Sticker</string>

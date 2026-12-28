@@ -87,7 +87,11 @@ fun AccountContent.keepingHandMade(card: String, kept: String, now: Instant): Ac
 }
 
 /** The tiles a saved card brought or dropped, as they were, for [takingBack]. */
-class ReplacedTiles internal constructor(internal val touched: Set<String>, internal val before: Map<String, TileProgram>)
+class ReplacedTiles internal constructor(
+    internal val touched: Set<String>,
+    internal val before: Map<String, TileProgram>,
+    internal val after: Map<String, TileProgram>,
+)
 
 /** `content` holds everything but the card on show: the caller writes `layout` to the scope in the same edit. */
 class BroughtCard(val content: AccountContent, val layout: Layout, val replaced: ReplacedTiles)
@@ -106,7 +110,7 @@ fun AccountContent.bringing(
     readySets: List<Layout> = emptyList(),
     bind: (element: String) -> ByteString = { ByteString.EMPTY },
 ): BroughtCard {
-    if (card !in saved_cards) return BroughtCard(this, shown ?: main_card?.layout ?: Layout(), ReplacedTiles(emptySet(), emptyMap()))
+    if (card !in saved_cards) return BroughtCard(this, shown ?: main_card?.layout ?: Layout(), ReplacedTiles(emptySet(), emptyMap(), emptyMap()))
     val keeping = keepingShown(shown, kept, now, readySets)
     val saved = keeping.saved_cards.getValue(card)
     val brought = keeping.putOnShow(saved, room, bind)
@@ -147,7 +151,7 @@ private fun AccountContent.putOnShow(set: SavedCard, room: RoomId?, bind: (eleme
     val touched = (tiles.keys + after.keys).filter { tiles[it] != after[it] }.toSet()
     val remembered = renamed.mapNotNull { (tile, id) -> tile_states[tile]?.takeIf { id !in tile_states }?.let { id to it } }
     val content = copy(tiles = after, tile_states = tile_states + remembered)
-    return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }))
+    return BroughtCard(content, layout, ReplacedTiles(touched, tiles.filterKeys { it in touched }, after.filterKeys { it in touched }))
 }
 
 /** By tile of `card`: the id it comes on show under, and the program there. */
@@ -208,7 +212,23 @@ private fun AccountContent.shownBeside(room: RoomId?): Set<String> {
     return cards.mapNotNull(Card::layout).flatMap { it.customTiles }.toSet()
 }
 
-fun AccountContent.takingBack(replaced: ReplacedTiles): AccountContent = copy(tiles = tiles - replaced.touched + replaced.before)
+/**
+ * A program changed since it was written stays, and so does one that a card or a saved card without its own has come to draw.
+ * [left] holds the cards as the taking back leaves them; [room] is the one whose card was put on show, null for the main one.
+ */
+fun AccountContent.takingBack(replaced: ReplacedTiles, room: RoomId? = null, left: AccountContent = this): AccountContent {
+    val beside = left.shownBeside(room)
+    val anywhere = left.shownBeside(null) + left.main_card?.layout?.customTiles.orEmpty()
+    val borrowed = left.saved_cards.values.flatMapTo(HashSet()) { card -> card.layout?.customTiles.orEmpty().filterNot(card.tiles::containsKey) }
+    val back = replaced.touched.filterTo(HashSet()) { tile ->
+        tiles[tile] == replaced.after[tile] && when (tile) {
+            !in replaced.before -> tile !in anywhere && tile !in borrowed
+            in replaced.after -> tile !in beside && tile !in borrowed
+            else -> true
+        }
+    }
+    return copy(tiles = tiles - back + replaced.before.filterKeys { it in back })
+}
 
 fun AccountContent.withCardRenamed(card: String, name: String): AccountContent {
     val saved = saved_cards[card] ?: return this
