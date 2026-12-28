@@ -150,8 +150,9 @@ sealed interface TileTouched {
 sealed interface TileAgentState {
     data object Off : TileAgentState
 
-    data class Serving(val url: String, val token: String) : TileAgentState {
-        override fun toString() = "Serving(url=$url)"
+    /** `client` is the user's own program that connected with the token, never the one the app runs itself. */
+    data class Serving(val url: String, val token: String, val client: String? = null) : TileAgentState {
+        override fun toString() = "Serving(url=$url, client=$client)"
     }
 
     data class PortTaken(val port: Int) : TileAgentState

@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -141,7 +142,7 @@ internal class TileAgentServer(
     suspend fun start() {
         mutex.withLock {
             val held = config()
-            if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token)
+            if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token, held.tile_agent_client)
         }
         runs.recover()
     }
@@ -156,7 +157,12 @@ internal class TileAgentServer(
             held = if (before.tile_agent_token.isEmpty()) before.copy(tile_agent_token = token, tile_agent_port = port) else before
             held
         }
-        serve(held.tile_agent_port, held.tile_agent_token)
+        serve(held.tile_agent_port, held.tile_agent_token, held.tile_agent_client)
+    }
+
+    private suspend fun connected(client: String) {
+        editConfig { if (it.tile_agent_token.isEmpty()) it else it.copy(tile_agent_client = client) }
+        mutableState.update { if (it is TileAgentState.Serving) it.copy(client = client) else it }
     }
 
     override suspend fun agents(): List<TileAgentProgram> = runs.agents()
@@ -177,7 +183,7 @@ internal class TileAgentServer(
 
     override suspend fun disconnect() = mutex.withLock {
         runs.stop()
-        editConfig { it.copy(tile_agent_token = "", tile_agent_port = 0) }
+        editConfig { it.copy(tile_agent_token = "", tile_agent_port = 0, tile_agent_client = "") }
         end()?.let { server ->
             withTimeoutOrNull(1.seconds) { server.requests.coroutineContext.job.children.toList().joinAll() }
             shut(server)
@@ -191,7 +197,7 @@ internal class TileAgentServer(
         end()?.let(::shut)
     }
 
-    private fun serve(port: Int, token: String) {
+    private fun serve(port: Int, token: String, client: String) {
         if (running != null) return
         val http = try {
             HttpServer.create(InetSocketAddress(LOOPBACK, port), 0)
@@ -206,7 +212,7 @@ internal class TileAgentServer(
         http.createContext("/") { exchange -> server.requests.launch { handle(server, exchange) } }
         http.start()
         running = server
-        mutableState.value = TileAgentState.Serving("http://127.0.0.1:$port$PATH", token)
+        mutableState.value = TileAgentState.Serving("http://127.0.0.1:$port$PATH", token, client.ifEmpty { null })
         log.info("tile_agent_started")
         if (closed) end()?.let(::shut)
     }
@@ -296,17 +302,22 @@ internal class TileAgentServer(
             return exchange.answer(ACCEPTED)
         }
         when (method) {
-            "initialize" -> {
-                val session = newSecret(SESSION_BYTES)
-                clientName(params)?.let { server.clients[session] = it }
-                exchange.responseHeaders[SESSION_HEADER] = session
-                exchange.answer(OK, result(id, initialize(params, ofRun = run != null)))
-            }
+            "initialize" -> greet(server, exchange, id, params, ofRun = run != null)
             "ping" -> exchange.answer(OK, result(id, JsonObject(emptyMap())))
             "tools/list" -> exchange.answer(OK, result(id, buildJsonObject { put("tools", if (run == null) toolList else runToolList) }))
             "tools/call" -> call(server, exchange, id, params, run)
             else -> exchange.answer(OK, failure(id, METHOD_NOT_FOUND, "unknown method"))
         }
+    }
+
+    private suspend fun greet(server: Running, exchange: HttpExchange, id: JsonElement, params: JsonObject, ofRun: Boolean) {
+        val session = newSecret(SESSION_BYTES)
+        clientName(params)?.let {
+            server.clients[session] = it
+            if (!ofRun) connected(it)
+        }
+        exchange.responseHeaders[SESSION_HEADER] = session
+        exchange.answer(OK, result(id, initialize(params, ofRun)))
     }
 
     private fun clientName(params: JsonObject): String? =

@@ -181,6 +181,19 @@ class TileRunsTest {
         ask("tools/call", """{"name":"$tool","arguments":$arguments}""", token).body()
 
     @Test
+    fun theAgentTheAppRunsIsNotTakenForTheUsersOwn() {
+        helperThatWaits()
+        wishAndStart()
+
+        ask("initialize", """{"clientInfo":{"name":"claude-code"}}""")
+
+        assertNull(serving.client)
+        assertEquals("", config.value.tile_agent_client)
+        go()
+        ended()
+    }
+
+    @Test
     fun aRunReadsItsWishPutsItsTileAndEnds() {
         helperThatWaits()
         wishAndStart()

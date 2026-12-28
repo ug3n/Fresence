@@ -418,6 +418,20 @@ internal class TileAgentServerTest : ServedAgent() {
     }
 
     @Test
+    fun theUsersOwnProgramIsNamedUntilItIsDisconnected() {
+        connect()
+        assertNull(serving.client)
+
+        open(request("initialize", """{"clientInfo":{"name":"cursor"}}""")).answer()
+
+        assertEquals("cursor", serving.client)
+        assertEquals("cursor", config.value.tile_agent_client)
+        runBlocking { server.disconnect() }
+        connect()
+        assertNull(serving.client)
+    }
+
+    @Test
     fun disconnectEndsAWaitAndForgetsTheToken() {
         connect()
         val (port, token) = serving.port to serving.token
