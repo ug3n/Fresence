@@ -527,7 +527,6 @@ private val testClocksToday = mapOf(
     "desktopApp" to """
         AnimatedImageTest.kt: System.currentTimeMillis=2
         ClipSeekReportTest.kt: System.nanoTime=2
-        HiddenWindowTest.kt: System.currentTimeMillis=1
         MediaIntakeTest.kt: Clock.System=3
         MprisSourceTest.kt: SystemClock=1
         RunCommandTest.kt: TimeSource.Monotonic=2
@@ -554,7 +553,6 @@ private val testWaitsToday = mapOf(
         DesktopReadingsTest.kt: delay=1
         DesktopUpdateTest.kt: delay=1
         HelperTest.kt: delay=5 Thread.sleep=1
-        HiddenWindowTest.kt: Thread.sleep=1
         MediaSnapshotTest.kt: Thread.sleep=1
         MprisSourceTest.kt: delay=5
         NetworkSourceTest.kt: delay=2

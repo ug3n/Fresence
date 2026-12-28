@@ -22,7 +22,11 @@ import app.fresence.desktop.start.readOnly
 import app.fresence.ui.app.AppState
 import app.fresence.ui.onboarding.sample.DemoScenario
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import java.awt.Dimension
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
@@ -43,15 +47,12 @@ private const val REPORT_MS = 1_000L
 // One wake-up before the pages take the window thread and one after they leave it.
 private const val WARMUP_WINDOW_FRAMES = 2
 
-// A stalled process delays the motion's next frame as much as the poll, so one poll cannot fill the quiet window alone.
-private const val COUNTED_POLL_MS = 100L
-
 // The main window stays mapped on a hidden workspace, where each frame holds the AWT thread for up to a second.
 // The quiet window covers two clock ticks and two reports of friends, so either left running fails it.
 class HiddenWindowTest {
     @Test
     fun aWindowSentToAHiddenWorkspaceDrawsNothingUntilItIsBack() = withHome {
-        assertFalse(settlesQuiet(within = SHOWN_MS), "the shown home never moved, so the hidden case proves nothing")
+        assertFalse(settlesQuiet(within = QUIET_MS + SHOWN_MS), "the shown home never moved, so the hidden case proves nothing")
         shown = false
         assertTrue(settlesQuiet(within = SETTLE_MS), "the home keeps rendering frames while its window is out of sight")
         shown = true
@@ -62,6 +63,7 @@ class HiddenWindowTest {
     fun aWaitingIndicatorDoesNotKeepAHiddenWindowDrawing() = withHome {
         waiting = true
         shown = false
+        assertTrue(framesDrawn(during = SHOWN_MS) > SHOWN_MS / FRAME_MS / 2, "the waiting indicator never animated, so the hidden case proves nothing")
         assertTrue(settlesQuiet(within = SETTLE_MS), "the waiting indicator keeps rendering frames while its window is out of sight")
     }
 
@@ -93,16 +95,18 @@ class HiddenWindowTest {
         }
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalCoroutinesApi::class)
     private class Home {
         var shown by mutableStateOf(true)
         var waiting by mutableStateOf(false)
-        val actions = CheckedScope()
+        private val time = TestCoroutineScheduler()
+        private val dispatcher = StandardTestDispatcher(time)
+        val actions = CheckedScope(dispatcher)
         private val clock = DemoClock()
         val agent = SampleAgent(clock, DemoScenario.REGULAR.model(clock.now()))
         private val state = AppState(agent, "dev", actions) {}
         private val window = TestWindow()
-        private val scene = ImageComposeScene(WIDTH, HEIGHT, coroutineContext = Dispatchers.Main) {
+        private val scene = ImageComposeScene(WIDTH, HEIGHT, coroutineContext = dispatcher) {
             CompositionLocalProvider(LocalLifecycleOwner provides window, LocalViewModelStoreOwner provides window) {
                 WhileSeen(shown) {
                     MainContent(state, DesktopPlatform(), actions, shown, clock = clock)
@@ -110,47 +114,47 @@ class HiddenWindowTest {
                 }
             }
         }
-        private var frameNanos = 0L
-        private var reportedAt = nowMs()
+        private var reportedAt = 0L
 
         fun settlesQuiet(within: Long): Boolean {
             var quietMs = 0L
-            var quietPolledAt: Long? = null
-            val deadline = nowMs() + within
-            while (nowMs() < deadline) {
-                val rendered = onWindowThread(::frame)
-                val now = nowMs()
-                if (rendered) {
-                    quietMs = 0
-                    quietPolledAt = null
-                } else {
-                    quietPolledAt?.let { quietMs += minOf(now - it, COUNTED_POLL_MS) }
-                    quietPolledAt = now
-                    if (quietMs >= QUIET_MS) return true
-                }
-                if (now - reportedAt >= REPORT_MS) {
-                    agent.advance((now - reportedAt).milliseconds)
-                    reportedAt = now
-                }
-                Thread.sleep(FRAME_MS)
+            val deadline = time.currentTime + within
+            while (time.currentTime < deadline) {
+                quietMs = if (drawsNextFrame()) 0 else quietMs + FRAME_MS
+                if (quietMs >= QUIET_MS) return true
             }
             return false
         }
 
+        fun framesDrawn(during: Long): Int {
+            val until = time.currentTime + during
+            var drawn = 0
+            while (time.currentTime < until) if (drawsNextFrame()) drawn++
+            return drawn
+        }
+
+        private fun drawsNextFrame(): Boolean = onWindowThread(::frame).also {
+            if (time.currentTime - reportedAt >= REPORT_MS) {
+                agent.advance((time.currentTime - reportedAt).milliseconds)
+                reportedAt = time.currentTime
+            }
+        }
+
         fun frame(): Boolean {
+            time.advanceTimeBy(FRAME_MS)
+            time.runCurrent()
             Snapshot.sendApplyNotifications()
-            frameNanos += FRAME_MS * 1_000_000
-            return scene.hasInvalidations().also { if (it) scene.render(frameNanos).close() }
+            return scene.hasInvalidations().also { if (it) scene.render(time.currentTime * 1_000_000).close() }
         }
 
         fun close() {
             scene.close()
             window.viewModelStore.clear()
+            actions.cancel()
+            time.runCurrent()
         }
     }
 }
-
-private fun nowMs(): Long = System.currentTimeMillis()
 
 private fun <T> onWindowThread(block: () -> T): T = runBlocking(Dispatchers.Main) { block() }
 
