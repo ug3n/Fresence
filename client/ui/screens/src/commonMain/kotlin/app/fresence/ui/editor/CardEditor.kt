@@ -61,6 +61,7 @@ import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.layer.drawnWhile
 import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.layer.lastWhile
+import app.fresence.ui.layer.rememberPageRecording
 import app.fresence.ui.model.Presence
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.platform.LayoutClass
@@ -121,7 +122,7 @@ fun CardEditor(
     AskForOwnPosts(state)
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
-            val covered = Modifier.inertUnless(shown).drawnWhile(shown)
+            val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
             EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory), layoutClass, covered)
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})

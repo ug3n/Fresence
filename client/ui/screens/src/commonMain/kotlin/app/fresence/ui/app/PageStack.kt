@@ -63,6 +63,8 @@ import app.fresence.ui.PageContext
 import app.fresence.ui.PageLoad
 import app.fresence.ui.layer.drawnWhile
 import app.fresence.ui.layer.inertUnless
+import app.fresence.ui.layer.rememberCoveredRest
+import app.fresence.ui.layer.rememberPageRecording
 import app.fresence.uikit.FrameAction
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalPageBack
@@ -594,7 +596,7 @@ private fun PageLayer(
             .then(stillness.watcher)
             .testTag(tag)
             .inertUnless(top)
-            .drawnWhile(gate.drawn)
+            .drawnWhile(rememberPageRecording(gate.drawn::value, rememberCoveredRest(gate.drawn::value, paused)))
             .drawWithContent { with(place()) { drawPage(surface, scheme.cover()) } }
             .pointerInput(Unit) {},
     ) {

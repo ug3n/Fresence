@@ -57,6 +57,7 @@ import app.fresence.card.tile.cardList
 import app.fresence.protocol.Key
 import app.fresence.ui.layer.clearSemanticsWhile
 import app.fresence.ui.layer.drawnWhile
+import app.fresence.ui.layer.rememberPageRecording
 import app.fresence.ui.room.clip.fill
 import app.fresence.uikit.LocalFrameMarks
 import app.fresence.uikit.LocalMinute
@@ -91,15 +92,6 @@ internal class PagerSlot(private val shownState: State<Boolean>, mounted: Int) {
         private set
     private var cards by mutableIntStateOf(UNKNOWN_CARDS)
     private var scroll: ScrollState? = null
-
-    private val attachedState = mutableStateOf(false)
-    val attached: State<Boolean> get() = attachedState
-
-    suspend fun attachUntilRest(drawn: State<Boolean>, resting: () -> Boolean) {
-        snapshotFlow { drawn.value to resting() }.collect { (drawn, resting) ->
-            attachedState.value = drawn || attachedState.value && !resting
-        }
-    }
 
     private suspend fun knownCards() = snapshotFlow { cards }.first { it != UNKNOWN_CARDS }
 
@@ -383,7 +375,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
                 if (shown) page.show(building, tiles) { swipe?.settled != false } else page.hide(building, tiles, { warm }) { fills(room) }
             }
         }
-        LaunchedEffect(page) { page.attachUntilRest(drawn) { warm } }
+        val recording = rememberPageRecording(drawn::value) { snapshotFlow { warm }.first { it } }
         val tileMounts = remember(tiles) { TileMountPage(tiles, { shownState.value }) { fills(room) } }
         val ticker = LocalNow.current
         val clock = remember(ticker) { HeldClock(ticker, shownState) }
@@ -393,7 +385,7 @@ internal class RoomPages(private val swipe: RoomSwipe?) {
         val overscroll = if (swipe != null && swipe.order.size > 1) null else LocalOverscrollFactory.current
         val pageModifier = modifier
             .clearSemanticsWhile { !shownState.value }
-            .drawnWhile(drawn, page.attached)
+            .drawnWhile(recording)
             .pageEdge(shift, bar, softEdgeLayers)
             .testTag("room_page")
         Box(pageModifier, propagateMinConstraints = true) {
