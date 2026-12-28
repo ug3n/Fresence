@@ -341,6 +341,27 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
+    fun aWideWindowWithAPointerAndNoAgentOfItsOwnStillShowsTheAskField() {
+        val agent = SampleAgent(DemoClock(), servesAgent = false)
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            showEditorOfTheShell(agent, PANE_WIDTH)
+            settle()
+            onNodeWithTag(ASK_FIELD_TAG).assertExists()
+        }
+    }
+
+    @Test
+    fun aSetFromThePacksPageOfANarrowWindowWithNoAgentOfItsOwnOpensInTheFactory() {
+        inNarrowWindow(accountWithMadeCard(others = 0, sample = SampleAgent(DemoClock(), servesAgent = false))) {
+            onNodeWithText("Choose a pack").performClick()
+            settle()
+            onNodeWithContentDescription("Made").performClick()
+            settle()
+            onNodeWithText("Tile Factory").assertExists()
+        }
+    }
+
+    @Test
     fun typedWordsInTheAskFieldSurviveTheSheetOpeningOnATileAndClosing() {
         inNarrowWindow(sampleWithNote(SampleAgent(DemoClock()))) {
             write(WISH)
@@ -995,8 +1016,7 @@ class EditorPanelTest : MainClockTest() {
         override val customCards: CustomCards = cards
     }
 
-    private fun accountWithMadeCard(others: Int): AccountWithMadeCard {
-        val sample = SampleAgent(app.fresence.demo.DemoClock())
+    private fun accountWithMadeCard(others: Int, sample: SampleAgent = SampleAgent(app.fresence.demo.DemoClock())): AccountWithMadeCard {
         val layout = Layout(detail = listOf(WireWidget(id = "made-note", text = TextTile(text = MADE_NOTE)).at(col = 0, row = 0)))
         val saved = List(others) { "other$it" to SavedCard(name = "Other $it") } + (MADE to SavedCard(name = "Made", layout = layout))
         runBlocking { sample.editAccount(null) { it.copy(saved_cards = saved.toMap()) } }

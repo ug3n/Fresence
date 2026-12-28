@@ -176,12 +176,14 @@ private class EditorLinks(
     val ask: AskState?,
     val sets: PanelSets?,
 ) {
-    fun tiles(card: CardTiles): EditorTiles? = onFactory?.let { visit ->
-        ask?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
+    fun tiles(card: CardTiles, pane: Dp?): EditorTiles? = onFactory?.let { visit ->
+        ask.askedIn(pane)?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
     }
 
-    fun setsInField(): PanelSets? = sets?.inField(ask)
+    fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(ask.askedIn(pane))
 }
+
+internal fun AskState?.askedIn(pane: Dp?): AskState? = this?.takeIf { pane != null || it.hostsAgent }
 
 @Composable
 private fun EditorPage(
@@ -270,7 +272,7 @@ private fun EditorPage(
                             lookups = state.lookups,
                             kept = { kept.value },
                             own = { state.own },
-                            tiles = links.tiles(state.cardTiles),
+                            tiles = links.tiles(state.cardTiles, pane),
                             media = state.media,
                         ),
                         frame = EditorFrame(
@@ -282,12 +284,12 @@ private fun EditorPage(
                             undo = state.undoOffer,
                             top = topBar,
                             header = { EditorNotice(editorLine(ui, explained), state, openSets, if (pane != null) PaneHeaderGap else HeaderGap) },
-                            ask = links.ask?.let { ask ->
+                            ask = links.ask.askedIn(pane)?.let { ask ->
                                 EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
                             },
-                            sets = links.setsInField(),
+                            sets = links.setsBeside(pane),
                             places = places,
                         ),
                         browsing = browsing,

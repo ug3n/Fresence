@@ -54,9 +54,11 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
+import app.fresence.ui.editor.askedIn
 import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.editor.sets.SetsState
+import app.fresence.ui.editor.widePane
 import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryScreen
@@ -599,7 +601,7 @@ private fun HomeScreen(
         latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
-    val ask = if (agent.customTiles.tileAgentHost != null) viewModelOf<AskState>(graph.ask) else null
+    val ask = if (platform.hasHover) viewModelOf<AskState>(graph.ask) else null
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
@@ -662,7 +664,7 @@ private fun HomeScreen(
         }
         page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
         page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
-        page<HomeRoute.Packs> { editor?.let { SetsPage(it, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(ask)) } }
+        page<HomeRoute.Packs> { editor?.let { PacksHost(it, ask, navigator, agent, platform, layoutClass) } }
         connectionPages(graph, platform, pages) { wide() }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
@@ -851,8 +853,15 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
             navigator.openFactory(opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value) ?: own.tiles.newCustomTile(), visit)
         },
         ask = ask,
-        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator.openSetCard(ask)),
+        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator.openSetCard(field = null)),
     )
+}
+
+@Composable
+private fun PacksHost(editor: EditorState, ask: AskState?, navigator: HomeNavigator, agent: Agent, platform: Platform, layoutClass: LayoutClass) {
+    val pages = navigator.pages
+    val field = ask.askedIn(widePane(layoutClass))
+    SetsPage(editor, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(field))
 }
 
 @Composable
