@@ -26,7 +26,15 @@ class TileGoldenTest {
         flex = FlexAxes(80f, 800f, 100f),
     )
 
-    private fun tile(name: String, text: String = "Playing", width: Float = 120f, numeral: Boolean = false, shift: Float = 0f, top: Float = 0f) = TileFact(
+    private fun tile(
+        name: String,
+        text: String = "Playing",
+        width: Float = 120f,
+        numeral: Boolean = false,
+        shift: Float = 0f,
+        top: Float = 0f,
+        sp: Float = 14.5f,
+    ) = TileFact(
         name = name,
         bounds = Rect(0f, top, width, 60f + top),
         box = Rect(0f, top, width, 60f + top),
@@ -37,7 +45,7 @@ class TileGoldenTest {
                 text = text,
                 bounds = Rect(4f + shift, 4f + top, 100f + shift, 20f + top),
                 box = Rect(4f, 4f + top, 110f, 24f + shift + top),
-                sp = 14.5f,
+                sp = sp,
                 cutTag = false,
                 numeral = numeral,
                 measure = measure(),
@@ -142,6 +150,13 @@ class TileGoldenTest {
     fun aMissingGoldenIsRejectedUnlessRecording() {
         assertTrue("no golden for Rig" in reject(TileGolden.verdict("Rig", null, tiles(2), record = false)))
         assertEquals(GoldenVerdict.Record, TileGolden.verdict("Rig", null, tiles(2), record = true))
+    }
+
+    @Test
+    fun aSizeChosenWithAHostFontIsNoSlotDifferenceOnAnotherHost() {
+        fun dial(text: String, sp: Float) = listOf(tile("dial", text, numeral = true, sp = sp))
+        assertEquals(emptyList(), slotDifferences(dial("0 из 256 ГБ", 8.5f), dial("0 из 256 ГБ", 8.8f)))
+        assertEquals(1, slotDifferences(dial("0 of 256 GB", 8.5f), dial("0 of 256 GB", 8.8f)).size)
     }
 
     @Test

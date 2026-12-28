@@ -220,7 +220,7 @@ internal object TileGolden {
         return old.texts.indices.firstOrNull { !sameText(old, new, it) }?.plus(1)
     }
 
-    private fun inHostFont(tile: TileFact) = tile.texts.any { !coveredByBundledFont(it.text, it.numeral) }
+    fun inHostFont(tile: TileFact) = tile.texts.any { !coveredByBundledFont(it.text, it.numeral) }
 
     private fun sameText(oldTile: TileFact, newTile: TileFact, index: Int): Boolean {
         val old = oldTile.texts[index]

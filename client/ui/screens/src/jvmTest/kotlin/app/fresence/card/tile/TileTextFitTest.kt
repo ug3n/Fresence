@@ -2637,6 +2637,7 @@ internal fun slotDifferences(stored: List<TileFact>, fresh: List<TileFact>, byTe
     val before = stored.associateBy { it.name }
     return fresh.mapNotNull { tile ->
         val old = before[tile.name] ?: return@mapNotNull "${tile.name}: no golden"
+        if (TileGolden.inHostFont(old) || TileGolden.inHostFont(tile)) return@mapNotNull null
         val reason = when {
             byText -> tile.texts.firstNotNullOfOrNull { b ->
                 old.texts.firstOrNull { it.text == b.text && it.slot == b.slot }?.let { a -> textDifference(a, b) }
