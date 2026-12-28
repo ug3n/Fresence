@@ -15,10 +15,10 @@ import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.client.RecordingLog
+import app.fresence.client.memoryDir
 import app.fresence.desktop.CheckedScope
 import app.fresence.desktop.DesktopCore
 import app.fresence.desktop.awaitClient
-import app.fresence.desktop.tempDir
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
@@ -113,7 +113,7 @@ private data class Viewed(val friend: String, val post: Int, val of: Int)
 private fun Device.withFriendsWhoPosted(posts: List<Int>, scenario: () -> Unit) {
     val scope = CheckedScope()
     val names = posts.indices.map { "Friend ${it + 1}" }
-    val cores = names.map { testDesktopCore(tempDir("fresence-friend"), scope, RecordingLog(it), origin = origin) }
+    val cores = names.map { testDesktopCore(memoryDir("fresence-friend").toPath(), scope, RecordingLog(it), origin = origin) }
     try {
         step("has ${posts.size} friends with their photos in its room") {
             cores.forEach(DesktopCore::start)

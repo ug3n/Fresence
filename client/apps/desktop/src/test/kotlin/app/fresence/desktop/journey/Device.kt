@@ -51,6 +51,7 @@ import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.client.RecordingLog
+import app.fresence.client.memoryDir
 import app.fresence.demo.DemoClock
 import app.fresence.desktop.CheckedScope
 import app.fresence.desktop.DesktopCore
@@ -61,7 +62,6 @@ import app.fresence.desktop.MediaSource
 import app.fresence.desktop.WindowMediaIntake
 import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
-import app.fresence.desktop.tempDir
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -103,7 +103,7 @@ private const val SETTLED_FRAMES = 20
 internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, val origin: String) {
     val log = RecordingLog(spec.name)
     private val network = DeviceNetwork()
-    private val storage = tempDir("fresence-journey")
+    private val storage = memoryDir("fresence-journey").toPath()
     private var scope = CheckedScope()
     private var core = newCore()
     private var running by mutableStateOf<DesktopCore?>(null)

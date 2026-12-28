@@ -59,7 +59,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -94,7 +93,7 @@ class NextHarness(
     private val publishGap: Duration = DEFAULT_PUBLISH_GAP,
 ) : ExternalResource(),
     AutoCloseable {
-    private val dir: File = Files.createTempDirectory("fresence-next").toFile()
+    private val dir: File = memoryDir("fresence-next")
     private val log = File(dir, "fresence-next.log")
     private val natsLog = File(dir, "nats.log")
     private var env: Map<String, String> = emptyMap()

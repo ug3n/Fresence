@@ -12,12 +12,15 @@ import fresence.identity.v1.GetChainRequest
 import fresence.identity.v1.Link
 import fresence.identity.v1.SignedLink
 import okio.ByteString.Companion.toByteString
+import org.junit.Assume.assumeTrue
 import org.junit.ClassRule
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -27,6 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.io.path.name
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -34,6 +38,20 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class NextHarnessTest {
+    @Test
+    fun aBusyDiskDoesNotSlowTheStoresOfTestDevices() {
+        assumeTrue("no memory file system here", Files.isWritable(Path.of("/dev/shm")))
+
+        assertEquals("tmpfs", Files.getFileStore(TestHome().dir.toPath()).type())
+    }
+
+    @Test
+    fun filesOfTestsLieInAFolderRemovedWithTheBuild() {
+        val folders = listOf(Files.createTempFile("left", null).parent.name, TestHome().dir.parentFile.name)
+
+        assertTrue(folders.all { it.startsWith("ft-") }, "$folders")
+    }
+
     @Test
     fun serverReportsServing() {
         assertEquals(CheckResponse.Status.STATUS_SERVING, harness.health.Check().executeBlocking(CheckRequest()).status)

@@ -23,6 +23,7 @@ class TestPlugin : Plugin<Project> {
         // A hung case is stopped by the :watchdog agent; this only bounds a whole task, which runs past 20 min under a neighbour build.
         val testTaskTimeout = java.time.Duration.ofMinutes(40)
 
+        val testScratch = gradle.sharedServices.registerIfAbsent("testScratch", TestScratch::class.java) {}
         val testWatchdog = configurations.create("testWatchdog") {
             isCanBeConsumed = false
             isTransitive = false
@@ -216,6 +217,8 @@ class TestPlugin : Plugin<Project> {
                 }
                 timeout.set(testTaskTimeout)
                 inputs.files(testWatchdogJar).withPropertyName("testWatchdog").withNormalizer(org.gradle.api.tasks.ClasspathNormalizer::class.java)
+                usesService(testScratch)
+                jvmArgumentProviders.add(CommandLineArgumentProvider { testScratch.get().jvmArgs() })
                 jvmArgumentProviders.add(CommandLineArgumentProvider { testWatchdogJar.files.map { "-javaagent:${it.absolutePath}" } })
                 systemProperty("user.timezone", sameZoneOnEveryMachine)
                 systemProperty("fresence.test.timeout.seconds", testCaseTimeoutSeconds.get())

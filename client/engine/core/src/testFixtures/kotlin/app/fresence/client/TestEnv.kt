@@ -50,6 +50,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.toByteString
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import kotlin.time.Duration
@@ -177,7 +179,12 @@ fun TestScope.testEnv(log: Logger = RecordingLogger()): CoreEnv {
     )
 }
 
-fun tempDir(): File = kotlin.io.path.createTempDirectory("fresence-client").toFile()
+fun memoryDir(prefix: String): File {
+    val root = System.getProperty("fresence.test.memory-dir") ?: System.getProperty("java.io.tmpdir")
+    return Files.createTempDirectory(Path.of(root), prefix).toFile()
+}
+
+fun tempDir(): File = memoryDir("fresence-client")
 
 fun aesKey(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
