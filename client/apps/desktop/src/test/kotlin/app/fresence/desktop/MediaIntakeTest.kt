@@ -87,6 +87,7 @@ class MediaIntakeTest {
 
     private val dir = tempDir("fresence-intake").toFile()
     private val intake = MediaIntake(LogReports { Clock.System.now() }, "test", OkHttpClient())
+    private val fieldReports = LogReports { Instant.parse("2026-10-12T12:00:00Z") }
 
     @Test
     fun aCopiedVideoFileIsTakenAsAVideo() {
@@ -188,7 +189,7 @@ class MediaIntakeTest {
     @Test
     fun aDropGoesToTheOpenAskFieldAndToAPostOnceTheFieldIsGone() = runBlocking {
         val platform = DesktopPlatform()
-        val window = WindowMediaIntake(platform, LogReports { Clock.System.now() }, this)
+        val window = WindowMediaIntake(platform, fieldReports, this)
         val first = File(dir, "first.jpg").apply { writeBytes(JPEG) }
         val second = File(dir, "second.jpg").apply { writeBytes(JPEG) }
         val field = mutableListOf<TakenMedia>()
@@ -213,7 +214,7 @@ class MediaIntakeTest {
         platform.mediaPicker.claim { field += it }
 
         val pasted = KeyEvent(Key.V, KeyEventType.KeyDown, isCtrlPressed = true)
-        assertTrue(WindowMediaIntake(platform, LogReports { Clock.System.now() }, this).paste(pasted))
+        assertTrue(WindowMediaIntake(platform, fieldReports, this).paste(pasted))
 
         assertEquals(listOf<TakenMedia>(TakenMedia.Photo(photo.absolutePath)), field)
     }
