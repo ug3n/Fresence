@@ -45,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.LineUnavailableException
+import javax.sound.sampled.Mixer
 import javax.sound.sampled.SourceDataLine
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -261,11 +262,16 @@ internal object FfmpegClipAudio {
 
 private fun openLine(grabber: FFmpegFrameGrabber): SourceDataLine {
     val format = AudioFormat(grabber.sampleRate.toFloat(), SAMPLE_BITS, grabber.audioChannels, true, false)
-    return AudioSystem.getSourceDataLine(format).apply {
+    val output = systemOutput(AudioSystem.getMixerInfo())
+    val line = output?.let { AudioSystem.getSourceDataLine(format, it) } ?: AudioSystem.getSourceDataLine(format)
+    return line.apply {
         open(format)
         start()
     }
 }
+
+// Java's own pick on Linux can be a hardware card that bypasses the sound server; it marks ALSA's default device by this suffix.
+internal fun systemOutput(mixers: Array<Mixer.Info>): Mixer.Info? = mixers.firstOrNull { it.name.endsWith("[default]") }
 
 // A muted clip still writes silence: the audio line paces the playback.
 private fun SourceDataLine.write(planes: Array<java.nio.Buffer>, silent: Boolean) {

@@ -6,11 +6,13 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
 import javax.sound.sampled.LineUnavailableException
+import javax.sound.sampled.Mixer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -32,6 +34,8 @@ private val UPRIGHT_PROBES = listOf(
     Probe("sideways270.mp4", 30, 100, listOf(176, 0, 252)),
     Probe("sideways270.mp4", 10, 120, listOf(2, 255, 255)),
 )
+
+private class Card(name: String) : Mixer.Info(name, "", "", "")
 
 class FfmpegClipDecoderTest {
     @Test
@@ -62,6 +66,14 @@ class FfmpegClipDecoderTest {
         }
 
         assertTrue(shown.size >= 8, "shown ${shown.size} frames")
+    }
+
+    @Test
+    fun aClipIsNotSilentOnAMachineWhoseFirstSoundCardIsNotTheOutput() {
+        val mixers = arrayOf<Mixer.Info>(Card("Loopback [plughw:0,0]"), Card("alsa_playback.java [default]"))
+
+        assertEquals("alsa_playback.java [default]", systemOutput(mixers)?.name)
+        assertNull(systemOutput(arrayOf(Card("Primary Sound Driver"))))
     }
 
     @Test
