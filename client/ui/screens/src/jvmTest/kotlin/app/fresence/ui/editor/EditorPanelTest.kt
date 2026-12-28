@@ -21,14 +21,15 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -49,6 +51,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -61,6 +64,13 @@ import app.fresence.model.Agent
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.TileAgentModel
+import app.fresence.model.scene.TileAgentModels
+import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileRun
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
@@ -82,6 +92,8 @@ import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.SHEET_HANDLE_TAG
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.clipEntryOf
+import app.fresence.uikit.popProblem
+import app.fresence.uikit.retreatProblem
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
@@ -92,10 +104,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -115,8 +129,45 @@ private const val SHARED_PICTURE = "https://lh3.googleusercontent.com/pw/AP1Gcz=
 
 private const val SETTLE_MS = 2_000L
 private const val HELD_MS = 600L
+private const val MENU_FRAME_MS = 16L
+private const val MENU_FRAMES = 45
+private const val MENU_STEP_SHARE = 0.2f
+private const val HALF_WAY_MS = 96L
+private const val CLOSING_FRAMES = 3
 private const val MADE = "made"
 private const val MADE_NOTE = "Made by the agent"
+
+private class MenuAgents : TileAgentHost {
+    private var picked = "codex"
+    override val state = MutableStateFlow<TileAgentState>(TileAgentState.Off)
+    override val run = MutableStateFlow<TileRun?>(null)
+
+    override suspend fun connect() = Unit
+
+    override suspend fun disconnect() = Unit
+
+    override suspend fun agents() = listOf("opencode" to "OpenCode", "codex" to "Codex", "claude" to "Claude Code")
+        .map { (id, name) -> TileAgentProgram(id, name, starts = true, picked = id == picked) }
+
+    override suspend fun models(agent: String): TileAgentModels {
+        val names = when (agent) {
+            "codex" -> listOf("GPT-6.3-Astra", "GPT-6.2-Sol", "GPT-6.1 Terra", "GPT-6-Luna", "GPT-5.9", "GPT-5.8", "GPT-5.7")
+            "claude" -> listOf("Opus", "Sonnet", "Haiku")
+            else -> return TileAgentModels()
+        }
+        return TileAgentModels(names.map { TileAgentModel(it, it, listOf("low", "high"), more = "GPT-5" in it) }, names[1], "high")
+    }
+
+    override suspend fun pick(agent: String, model: String?, effort: String?) {
+        picked = agent
+    }
+
+    override suspend fun start(tile: String, agent: String) = false
+
+    override suspend fun stop() = Unit
+
+    override fun said() = ""
+}
 
 private class MadeCards(made: CustomCard, others: List<CustomCard>, private val account: Agent) : CustomCards by CustomCards.None {
     override val cards = MutableStateFlow(others + made)
@@ -557,6 +608,90 @@ class EditorPanelTest : MainClockTest() {
             onNodeWithTag(ASK_MENU_TAG).assertDoesNotExist()
             assertEquals(open, plate.fetchSemanticsNode().boundsInRoot, "the field after its menu")
             field.assertIsFocused()
+        }
+    }
+
+    @Test
+    fun theMenuOfAgentsMovesOnlyItsTopEdgeWhenItsModelsChange() = withMenuOfAgents { menu, inMenu ->
+        val agent = onNode(hasContentDescription("Codex") and inMenu)
+        fun onlyTheTopMoves(what: String, press: SemanticsMatcher) {
+            val foot = agent.fetchSemanticsNode().boundsInRoot
+            val first = menu.fetchSemanticsNode().boundsInRoot
+            mainClock.autoAdvance = false
+            onNode(press and hasClickAction() and inMenu).performSemanticsAction(SemanticsActions.OnClick)
+            val tops = listOf(first.top) + List(MENU_FRAMES) {
+                mainClock.advanceTimeBy(MENU_FRAME_MS)
+                val frame = menu.fetchSemanticsNode().boundsInRoot
+                assertEquals(foot, agent.fetchSemanticsNode().boundsInRoot, "$what: the agents in frame $it")
+                assertEquals(first.bottom, frame.bottom, "$what: the foot of the menu in frame $it")
+                frame.top
+            }
+            mainClock.autoAdvance = true
+            val moved = abs(tops.last() - tops.first())
+            assertTrue(moved > MENU_FRAMES, "$what: the top edge moved by $moved")
+            assertNull(popProblem(what, tops, popShare = MENU_STEP_SHARE), what)
+            assertNull(retreatProblem(what, tops), what)
+        }
+
+        onNode(hasText("GPT-5.9") and inMenu).assertDoesNotExist()
+        onlyTheTopMoves("more models", hasContentDescription("More models"))
+        onNode(hasText("GPT-5.9") and inMenu).assertExists()
+        onlyTheTopMoves("many to few", hasContentDescription("Claude Code"))
+        onlyTheTopMoves("few to none", hasContentDescription("OpenCode"))
+        onNode(hasText("OpenCode picks the model itself") and inMenu).assertExists()
+        onlyTheTopMoves("none to many", hasContentDescription("Codex"))
+        onNode(hasText("GPT-5.9") and inMenu).assertDoesNotExist()
+    }
+
+    @Test
+    fun theMenuOfAgentsGoesOnFromWhereItIsWhenPressedAgain() = withMenuOfAgents { menu, inMenu ->
+        fun top() = menu.fetchSemanticsNode().boundsInRoot.top
+        val more = onNode(hasContentDescription("More models") and hasClickAction() and inMenu)
+        val rest = top()
+        mainClock.autoAdvance = false
+        more.performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.advanceTimeBy(HALF_WAY_MS)
+        val half = top()
+        assertTrue(half < rest, "the menu grows")
+        more.performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.advanceTimeBy(MENU_FRAME_MS)
+        assertEquals(half, top(), MENU_FRAME_MS * 2f, "the menu turns where it is")
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(rest, top())
+        onNode(hasText("GPT-5.9") and inMenu).assertDoesNotExist()
+
+        val chip = onNode(isSelectable() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
+        val stands = menu.fetchSemanticsNode().boundsInRoot
+        menu.performKeyInput { pressKey(Key.Escape) }
+        repeat(CLOSING_FRAMES) {
+            mainClock.advanceTimeBy(MENU_FRAME_MS)
+            assertEquals(stands, menu.fetchSemanticsNode().boundsInRoot, "the closing menu in frame $it")
+        }
+        chip.performMouseInput { click() }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(stands, menu.fetchSemanticsNode().boundsInRoot, "the menu opened again")
+
+        onNode(isPopup()).performMouseInput { click(Offset(centerX, 20f)) }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        menu.assertDoesNotExist()
+    }
+
+    private fun withMenuOfAgents(check: ComposeUiTest.(SemanticsNodeInteraction, SemanticsMatcher) -> Unit) {
+        val sample = SampleAgent(app.fresence.demo.DemoClock())
+        val tiles = object : CustomTiles by sample.customTiles {
+            override val tileAgentHost: TileAgentHost = MenuAgents()
+        }
+        val computer = object : BarePlatform() {
+            override val hasHover = true
+        }
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            val ask = closing(AskState(sample, tiles, sample.customCards, app.fresence.demo.DemoClock()))
+            showCardEditor(sample, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            onNode(isSelectable() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))).performMouseInput { click() }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            check(onNodeWithTag(ASK_MENU_TAG), hasAnyAncestor(hasTestTag(ASK_MENU_TAG)))
         }
     }
 

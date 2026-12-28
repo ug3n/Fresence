@@ -120,7 +120,9 @@ internal fun Device.opensTheChoiceOfAgents() = step("opens the choice of agents"
     await("the choice of agents") { shows(AskMenu) }
 }
 
-internal fun Device.pressesTheAgentInTheChoice() = step("presses the agent") { press(hasText("Helper") and hasClickAction() and hasAnyAncestor(AskMenu)) }
+internal fun Device.pressesTheAgentInTheChoice() = step("presses the agent") {
+    press(hasContentDescription("Helper") and hasClickAction() and hasAnyAncestor(AskMenu))
+}
 
 internal fun Device.closesTheChoiceOfAgents() = step("closes the choice of agents") {
     pressesEscapeIn(isPopup())
