@@ -796,6 +796,16 @@ class AgentSearchTest {
     }
 
     @Test
+    fun opencodeLoadsNothingFromTheFoldersAboveItsRun() {
+        val launch = checkNotNull(agentPrograms.single { it.id == "opencode" }.launch)
+
+        val given = launch.environment("http://127.0.0.1:1/mcp", home)
+
+        assertEquals("1", given["OPENCODE_DISABLE_PROJECT_CONFIG"])
+        assertEquals("1", given["OPENCODE_DISABLE_CLAUDE_CODE"])
+    }
+
+    @Test
     fun noLaunchCarriesTheSecretItself() {
         agentPrograms.mapNotNull { it.launch }.forEach { launch ->
             val given = launch.arguments("http://127.0.0.1:1/mcp", null, null) + launch.environment("http://127.0.0.1:1/mcp", home).values

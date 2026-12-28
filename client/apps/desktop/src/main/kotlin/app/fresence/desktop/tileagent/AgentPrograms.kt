@@ -104,7 +104,12 @@ internal val agentPrograms = listOf(
             provenOn = setOf(HostOs.LINUX),
             arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
             environment = { url, settings ->
-                mapOf("OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url), "XDG_CONFIG_HOME" to settings.toString())
+                mapOf(
+                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url),
+                    "XDG_CONFIG_HOME" to settings.toString(),
+                    "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
+                    "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
+                )
             },
         ),
     ),
