@@ -42,7 +42,7 @@ class FlyoutState(private val agent: Agent, clock: Clock, zone: TimeZone) : UiVi
 
     suspend fun postPhoto(path: String) {
         val model = agent.model.value
-        agent.post(LocalFile(path), MediaKind.KIND_PHOTO, readyRooms(model), photoLifetime(model).duration, notify = false)
+        agent.post(LocalFile(path), MediaKind.KIND_PHOTO, readyRooms(model), photoLifetime(model).duration, notify = true)
     }
 }
 

@@ -23,11 +23,10 @@ class DevClipReceiver : BroadcastReceiver() {
             setResult(Activity.RESULT_CANCELED, if (path == null) "no_path" else "no_room", null)
             return
         }
-        val notify = intent.getBooleanExtra("notify", true)
         val ttl = intent.getIntExtra("ttl_s", 0).takeIf { it > 0 }?.seconds ?: DEV_CLIP_TTL
         val pending = goAsync()
         app.actions.launch {
-            attempt { core.post(LocalFile(path), MediaKind.KIND_CLIP, rooms, ttl, notify) }
+            attempt { core.post(LocalFile(path), MediaKind.KIND_CLIP, rooms, ttl, notify = true) }
                 .onSuccess { pending.setResult(Activity.RESULT_OK, "posted", null) }
                 .onFailure {
                     app.log.warn("dev_clip_post_failed", cause = it)

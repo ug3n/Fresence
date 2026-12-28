@@ -404,7 +404,7 @@ class PostMotionTest : MainClockTest() {
     private var finished = 0
 
     private fun ComposeUiTest.arrival() {
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO), emptyList(), false, UploadId("none"))
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("none"))
         setContent {
             Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                 PostArrival(sent, { fab }, stage, menuOpen, { stage = it }) { finished++ }
@@ -416,7 +416,7 @@ class PostMotionTest : MainClockTest() {
     fun theArrivalRingSweepsFromWhereTheUploadWasToFullInsteadOfSnapping() = runEagerOnMainClock {
         mainClock.autoAdvance = false
         var primary = Color.Unspecified
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/ring.jpg"), Kind.KIND_PHOTO), emptyList(), false, UploadId("none"))
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/ring.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("none"))
         setContent {
             primary = MaterialTheme.colorScheme.primary
             Box(Modifier.size(80.dp).testTag(RING_TAG)) {
@@ -447,7 +447,7 @@ class PostMotionTest : MainClockTest() {
     fun theSentPictureFadesIntoTheButtonOverSeveralFramesInsteadOfShrinkingToADot() = runEagerOnMainClock {
         mainClock.autoAdvance = false
         var leaving by mutableStateOf(false)
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/leave.jpg"), Kind.KIND_PHOTO), emptyList(), false, UploadId("none"))
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/leave.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("none"))
         setContent {
             Box(Modifier.size(80.dp).testTag(RING_TAG)) {
                 ArrivalFab(sent, landed = true, leaving = leaving, Modifier.matchParentSize(), flown = true)

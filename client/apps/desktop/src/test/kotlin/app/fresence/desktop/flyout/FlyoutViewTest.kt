@@ -77,6 +77,9 @@ class FlyoutViewTest {
             model.cards.getValue(room).getValue(me.account).elements[me.device].orEmpty().size
         flyout.postPhoto("photo.jpg")
         rooms.forEach { room -> assertEquals(count(before, room) + 1, count(agent.model.value, room), "room $room") }
+        val known = before.media.items.values.flatten().map { it.ref.id }.toSet()
+        val added = agent.model.value.media.items.values.flatten().filter { it.ref.id !in known }
+        assertTrue(added.isNotEmpty() && added.all { it.notifyAt != null }, "the flyout photo went out quietly")
         assertFalse(Sample.friends !in rooms)
     }
 }

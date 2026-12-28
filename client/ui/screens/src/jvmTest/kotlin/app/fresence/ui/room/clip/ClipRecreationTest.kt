@@ -44,8 +44,6 @@ private object ReviewSender : ClipSender {
 
     override fun toggle(target: RoomId) = Unit
 
-    override fun toggleNotify() = Unit
-
     override fun resetChoice() = Unit
 
     override suspend fun deliver(file: LocalFile, kind: Kind, cover: ImageBitmap?): Boolean = false

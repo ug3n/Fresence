@@ -619,10 +619,8 @@ class ClipSendStepTest : MainClockTest() {
         overlay()
         recordMoreWhileTheSendStepFades()
         val rooms = post.ui.chosen
-        val notify = post.ui.notify
         onAllNodes(isToggleable()).fetchSemanticsNodes().indices.forEach { onAllNodes(isToggleable())[it].performSemanticsAction(SemanticsActions.OnClick) }
         assertEquals(rooms, post.ui.chosen, "the fading room toggles took a tap while recording")
-        assertEquals(notify, post.ui.notify, "the fading bell took a tap while recording")
     }
 
     private fun ComposeUiTest.undoNode() = onNode(hasContentDescription(UNDO))

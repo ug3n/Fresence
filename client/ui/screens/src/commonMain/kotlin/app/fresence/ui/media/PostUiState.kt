@@ -25,8 +25,7 @@ sealed interface MediaEvent {
 
     class DeleteFailed(val media: MediaId, val error: ClientError) : MediaEvent
 
-    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val notify: Boolean, val upload: UploadId, val cover: ImageBitmap? = null) :
-        MediaEvent
+    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val upload: UploadId, val cover: ImageBitmap? = null) : MediaEvent
 }
 
 // A post by this account, one row for the media however many rooms show it.
@@ -60,7 +59,6 @@ data class PostUiState(
     val screen: PostScreen = PostScreen(),
     val events: List<MediaEvent> = emptyList(),
     val session: Int = 0,
-    override val notify: Boolean = false,
     val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),

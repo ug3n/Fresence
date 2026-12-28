@@ -185,7 +185,6 @@ fun BoxScope.SendStep(
                 ui,
                 enabled = !closing && !dismissed,
                 sendModifier = sendModifier,
-                restModifier = rising,
                 held = closing,
                 contentFade = { 1f - (flight() / SEND_LABEL_GONE_AT).coerceIn(0f, 1f) },
             )
@@ -305,20 +304,16 @@ private fun SendRow(
     ui: PostUiState,
     modifier: Modifier = Modifier,
     sendModifier: Modifier = Modifier,
-    restModifier: Modifier = Modifier,
     enabled: Boolean = true,
     held: Boolean = false,
     contentFade: () -> Float = { 1f },
 ) {
     SendBar(
-        notify = ui.notify,
         canSend = ui.canPost,
         onSend = post::send,
-        onNotify = post::toggleNotify,
         modifier = modifier,
         enabled = enabled,
         sendModifier = sendModifier,
-        restModifier = restModifier,
         held = held,
         contentFade = contentFade,
         failure = post.sendFailure,

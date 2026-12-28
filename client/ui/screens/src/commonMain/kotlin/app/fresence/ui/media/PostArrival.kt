@@ -207,7 +207,7 @@ internal fun BoxScope.PostArrival(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Symbol(if (sent.notify) "notifications_active" else "check", size = 18.dp)
+                Symbol("notifications_active", size = 18.dp)
                 Text(sent.rooms.map { roomLabel(it.name) }.joinToString(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }

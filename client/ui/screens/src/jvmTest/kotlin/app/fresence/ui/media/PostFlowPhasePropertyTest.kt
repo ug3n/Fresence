@@ -41,7 +41,7 @@ class PostFlowPhasePropertyTest {
     private val medias = listOf(PendingMedia(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO), PendingMedia(LocalFile("/tmp/b.mp4"), Kind.KIND_CLIP))
     private val videos = listOf(VideoFile("/tmp/v1.mp4", 30.seconds, 1280, 720), VideoFile("/tmp/v2.mp4", 40.seconds, 720, 1280))
     private val shown = listOf(PostUiState(), PostUiState(count = 1))
-    private val sents = medias.mapIndexed { i, media -> MediaEvent.Sent(media, emptyList(), i == 0, UploadId("up$i")) }
+    private val sents = medias.mapIndexed { i, media -> MediaEvent.Sent(media, emptyList(), UploadId("up$i")) }
 
     private fun event(kind: KClass<out FlowEvent>, random: Random): FlowEvent = when (kind) {
         PostEvent.MenuToggled::class -> PostEvent.MenuToggled

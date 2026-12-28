@@ -66,7 +66,7 @@ class UploadRingTest {
     fun theArrivalRingStartsWhereTheUploadLineWasDrawnNotWhereTheServerWas() = runEagerOnMainClock {
         mainClock.autoAdvance = false
         val upload = UploadId("clip")
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/ring.jpg"), Kind.KIND_PHOTO), emptyList(), false, upload)
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/ring.jpg"), Kind.KIND_PHOTO), emptyList(), upload)
         val ring = UploadRing()
         var sending by mutableStateOf(true)
         var landed by mutableStateOf(false)

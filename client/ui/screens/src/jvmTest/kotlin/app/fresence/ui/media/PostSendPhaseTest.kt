@@ -48,7 +48,6 @@ class PostSendPhaseTest : MainClockTest() {
     fun aSentPhotoLeavesTheSheetClosingWithTheChoicesItWasSentWith() = runTestOnMain {
         val state = post()
         state.prepare(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO)
-        state.toggleNotify()
         state.send()
         runCurrent()
 
@@ -57,7 +56,6 @@ class PostSendPhaseTest : MainClockTest() {
         val shown = closing.over(state.ui)
         assertEquals(LocalFile("/tmp/a.jpg"), closing.media.file)
         assertEquals(setOf(Sample.friends), shown.chosen)
-        assertTrue(shown.notify)
         assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival)
 
         state.closeSend()

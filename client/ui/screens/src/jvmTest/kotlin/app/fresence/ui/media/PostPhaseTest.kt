@@ -14,8 +14,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class PostPhaseTest {
-    private val first = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/first.jpg"), Kind.KIND_PHOTO), emptyList(), false, UploadId("first"))
-    private val second = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/second.jpg"), Kind.KIND_PHOTO), emptyList(), true, UploadId("second"))
+    private val first = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/first.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("first"))
+    private val second = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/second.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("second"))
     private val video = VideoFile("/tmp/long.mp4", 30.seconds, 1280, 720)
 
     private fun PostPhase.after(vararg events: PostEvent): PostPhase = events.fold(this) { phase, event -> phase.on(event) }
@@ -212,7 +212,7 @@ class SendPhaseTest {
 }
 
 class PostFlowTest {
-    private val sent = MediaEvent.Sent(SendTable.photo, emptyList(), false, UploadId("up"))
+    private val sent = MediaEvent.Sent(SendTable.photo, emptyList(), UploadId("up"))
     private val posts: List<PostPhase> = listOf(PostPhase.Closed(), PostPhase.MenuOpen()) +
         ArrivalStage.entries.map { PostPhase.Closed(arrival = ArrivalPhase.Flying(sent, it, 0.6f)) } +
         PostPhase.MenuOpen(arrival = ArrivalPhase.Flying(sent))

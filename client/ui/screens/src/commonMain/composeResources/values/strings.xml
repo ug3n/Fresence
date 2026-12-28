@@ -352,15 +352,10 @@
 
     <string name="media_until">visible until %1$s</string>
     <string name="media_sent_until">Visible until %1$s</string>
-    <string name="media_notify">Notify</string>
     <string name="media_deleted_photo">Photo deleted</string>
     <string name="media_deleted_clip">Clip deleted</string>
     <string name="series_own_title">Your series</string>
     <string name="series_full_hint">A new one replaces the oldest</string>
-    <plurals name="series_notify_new">
-        <item quantity="one">Notify about %1$d new</item>
-        <item quantity="other">Notify about %1$d new</item>
-    </plurals>
     <string name="series_evicted">Oldest in your series removed</string>
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>

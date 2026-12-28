@@ -100,7 +100,6 @@ class SendGestureTest : MainClockTest() {
         val frames = mutableListOf<Float>()
         val pending = rig.post.ui.pending
         val chosen = rig.post.ui.chosen
-        val notify = rig.post.ui.notify
         fun sample() {
             mainClock.advanceTimeByFrame()
             translation()?.let {
@@ -123,7 +122,6 @@ class SendGestureTest : MainClockTest() {
                 } else {
                     assertTrue(rig.post.ui.pending === pending)
                     assertEquals(chosen, rig.post.ui.chosen)
-                    assertEquals(notify, rig.post.ui.notify)
                 }
             }
             sample()
@@ -177,7 +175,6 @@ class SendGestureTest : MainClockTest() {
                         open(rig)
                         runOnIdle {
                             rig.post.ui.targets.first { it.id !in rig.post.ui.chosen }.let { rig.post.toggle(it.id) }
-                            rig.post.toggleNotify()
                         }
                         val before = rig.post.ui
                         val frames = play(rig, BackFixture.load("$phone/handler-$kind"))
@@ -186,7 +183,6 @@ class SendGestureTest : MainClockTest() {
                         assertEquals(0f, translation())
                         assertTrue(rig.post.ui.pending === before.pending)
                         assertEquals(before.chosen, rig.post.ui.chosen)
-                        assertEquals(before.notify, rig.post.ui.notify)
                         assertTrue(rig.released.isEmpty())
                     }
                 }

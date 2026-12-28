@@ -106,7 +106,6 @@ class PostState(
     var moved: ((event: FlowEvent, old: PostFlow, new: PostFlow) -> Unit)? = null
     private var arrival: Job? = null
     private var session = 0
-    private var notify by published(false)
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
     val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
     private var failures by published(emptyMap<MediaId, PostFailure>())
@@ -151,7 +150,6 @@ class PostState(
         screen = screen.shownOver(projected.posts),
         events = events,
         session = session,
-        notify = notify,
         changingRooms = roomChanges.mapValues { it.value.rooms },
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
@@ -368,13 +366,8 @@ class PostState(
         }
     }
 
-    override fun toggleNotify() {
-        if (!ui.submitting) notify = !notify
-    }
-
     override fun resetChoice() {
         chosen = setOf(room)
-        notify = false
         sendFailure.clear()
     }
 
@@ -396,11 +389,11 @@ class PostState(
     private suspend fun transmit(media: PendingMedia, cover: ImageBitmap? = null): Boolean {
         val rooms = ui.chosen
         val names = ui.targets.filter { it.id in rooms }
-        val announce = notify
+        val ttl = lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration
         try {
-            val sent = attempt { agent.post(media.file, media.kind, rooms, lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration, announce) }
+            val sent = attempt { agent.post(media.file, media.kind, rooms, ttl, notify = true) }
             sent.onSuccess { upload ->
-                val event = MediaEvent.Sent(media, names, announce, upload, cover)
+                val event = MediaEvent.Sent(media, names, upload, cover)
                 move(SendEvent.Sent(ui))
                 move(PostEvent.Arrived(event))
                 watchArrival(event)

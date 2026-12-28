@@ -34,29 +34,25 @@ class PostingSnapshotTest {
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoToOneRoom() = sendPhoto(several = false, notify = false)
+    fun sendPhotoToOneRoom() = sendPhoto(several = false)
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoToSeveralRooms() = sendPhoto(several = true, notify = false)
+    fun sendPhotoToSeveralRooms() = sendPhoto(several = true)
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoWithNotify() = sendPhoto(several = true, notify = true)
+    fun sendPhotoLight() = sendPhoto(several = true, dark = false)
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoLight() = sendPhoto(several = true, notify = true, dark = false)
+    fun sendPhotoOnDesktop() = sendPhoto(several = true, desktop = true)
 
     @Test
     @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoOnDesktop() = sendPhoto(several = true, notify = true, desktop = true)
+    fun sendPhotoOnSmallDesktop() = sendPhoto(several = true, desktop = true, small = true)
 
-    @Test
-    @Snapshot("client-media#media-sheet-shows-own-posts-and-the-audience/posts-present")
-    fun sendPhotoOnSmallDesktop() = sendPhoto(several = true, notify = true, desktop = true, small = true)
-
-    private fun sendPhoto(several: Boolean, notify: Boolean, dark: Boolean = true, desktop: Boolean = false, small: Boolean = false) = rule.screen(
+    private fun sendPhoto(several: Boolean, dark: Boolean = true, desktop: Boolean = false, small: Boolean = false) = rule.screen(
         if (!desktop) {
             360
         } else if (small) {
@@ -81,7 +77,6 @@ class PostingSnapshotTest {
             PostState(agent, Sample.friends, clock, rule.platform.photoSources).also { post ->
                 post.prepare(LocalFile(SampleImages.ferrisWheel.uri), Kind.KIND_PHOTO)
                 if (several) post.toggle(Sample.weekend)
-                if (notify) post.toggleNotify()
             }
         },
         check = TextsLaidOut,

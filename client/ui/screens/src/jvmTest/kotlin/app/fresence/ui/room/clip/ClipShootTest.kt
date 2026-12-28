@@ -45,7 +45,6 @@ private val Frame = 16.milliseconds
 private object NoRooms : SendChoice {
     override val targets = emptyList<RoomChoice>()
     override val chosen = emptySet<RoomId>()
-    override val notify = false
     override val canPost = true
 }
 
@@ -57,8 +56,6 @@ private class Outbox : ClipSender {
     override val sendFailure = Answer<ClientError> { Duration.ZERO }
 
     override fun toggle(target: RoomId) {}
-
-    override fun toggleNotify() {}
 
     override fun resetChoice() {
         resets++

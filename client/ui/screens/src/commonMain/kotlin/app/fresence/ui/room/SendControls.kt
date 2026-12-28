@@ -1,7 +1,6 @@
 package app.fresence.ui.room
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +39,6 @@ import app.fresence.model.RoomId
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.media_notify
 import app.fresence.ui.resources.photo_send
 import app.fresence.ui.resources.send_failed
 import app.fresence.ui.resources.send_offline
@@ -62,7 +60,6 @@ import app.fresence.uikit.resources.Res as KitRes
 private val ToggleGap = 8.dp
 private val ToggleHeight = 40.dp
 private val TogglePadding = 8.dp
-private val BellSize = 56.dp
 private val CheckGap = 6.dp
 private val CheckSize = 18.dp
 private val CheckSlide = Motion.panel(Motion.RestFraction)
@@ -70,7 +67,6 @@ private val CheckSlide = Motion.panel(Motion.RestFraction)
 interface SendChoice {
     val targets: List<RoomChoice>
     val chosen: Set<RoomId>
-    val notify: Boolean
     val canPost: Boolean
 }
 
@@ -78,7 +74,6 @@ interface ClipSender {
     val uiState: StateFlow<SendChoice>
     val sendFailure: Answer<ClientError>
     fun toggle(target: RoomId)
-    fun toggleNotify()
     fun resetChoice()
     suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap? = null): Boolean
 }
@@ -187,13 +182,10 @@ private fun rowsOf(widths: List<Int>, max: Int, gap: Int): List<List<Pair<Int, I
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check", "ktlint:compose:lambda-param-event-trailing")
 internal fun SendBar(
-    notify: Boolean,
     canSend: Boolean,
     onSend: () -> Unit,
-    onNotify: () -> Unit,
     modifier: Modifier = Modifier,
     sendModifier: Modifier = Modifier,
-    restModifier: Modifier = Modifier,
     enabled: Boolean = true,
     held: Boolean = false,
     contentFade: () -> Float = { 1f },
@@ -202,37 +194,21 @@ internal fun SendBar(
     failure?.Expires()
     val failed = failure?.value
     val scheme = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Button(
-            onClick = { if (enabled) onSend() },
-            enabled = enabled && canSend || held,
-            modifier = Modifier.weight(1f).then(sendModifier).height(56.dp),
-            shapes = ButtonDefaults.shapes(),
-            colors = if (failed != null) {
-                ButtonDefaults.buttonColors(containerColor = scheme.errorContainer, contentColor = scheme.onErrorContainer)
-            } else {
-                ButtonDefaults.buttonColors()
-            },
-        ) {
-            if (failed != null) {
-                SendFailedLabel(failed, Modifier.graphicsLayer { alpha = contentFade() })
-            } else {
-                SendLabel(Modifier.graphicsLayer { alpha = contentFade() })
-            }
-        }
-        ToggleButton(
-            checked = notify,
-            onCheckedChange = {
-                haptics.play(if (it) Haptic.SWITCH_ON else Haptic.SWITCH_OFF)
-                onNotify()
-            },
-            enabled = enabled,
-            colors = ToggleButtonDefaults.tonalToggleButtonColors(),
-            contentPadding = PaddingValues(0.dp),
-            modifier = restModifier.size(BellSize),
-        ) {
-            Symbol(if (notify) "notifications_active" else "notifications", contentDescription = stringResource(Res.string.media_notify))
+    Button(
+        onClick = { if (enabled) onSend() },
+        enabled = enabled && canSend || held,
+        modifier = modifier.fillMaxWidth().then(sendModifier).height(56.dp),
+        shapes = ButtonDefaults.shapes(),
+        colors = if (failed != null) {
+            ButtonDefaults.buttonColors(containerColor = scheme.errorContainer, contentColor = scheme.onErrorContainer)
+        } else {
+            ButtonDefaults.buttonColors()
+        },
+    ) {
+        if (failed != null) {
+            SendFailedLabel(failed, Modifier.graphicsLayer { alpha = contentFade() })
+        } else {
+            SendLabel(Modifier.graphicsLayer { alpha = contentFade() })
         }
     }
 }

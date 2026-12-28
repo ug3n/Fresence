@@ -717,7 +717,7 @@ class UiRatchetsTest {
                 RoomsHome.kt RoomsContent 195/1/20
                 RoomsHome.kt ZeroRooms 82/0/12
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
-                SendSheet.kt BoxScope.SendStep 110/2/7
+                SendSheet.kt BoxScope.SendStep 109/2/7
                 SendSheet.kt SendSheet 62/0/5
                 SettingsPage.kt AccountGroup 77/0/4
                 SettingsPage.kt DeviceGroup 66/0/7

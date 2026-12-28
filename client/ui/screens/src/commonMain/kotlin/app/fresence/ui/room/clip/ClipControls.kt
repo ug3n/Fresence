@@ -130,8 +130,6 @@ private val ClipSendGap = 12.dp
 internal val ClipSendLift = ClipControlHeight / 2 + ClipSendGap
 private val ClipSendInset = 24.dp
 private const val PILL_ARRIVES_AT = 0.7f
-private const val BELL_FROM = 0.5f
-private const val BELL_TUCK = 0.6f
 private const val LABEL_FROM = 0.55f
 private const val ACTIONS_FROM = 0.45f
 private const val DISC_FADE_IN = 2f
@@ -596,18 +594,10 @@ internal fun ClipSendControls(
         enabled = !editing,
     )
     SendBar(
-        notify = ui.notify,
         canSend = ui.canPost,
         onSend = { if (live) onSend() },
-        onNotify = { if (live) post.toggleNotify() },
         modifier = Modifier.centeredAt(center).padding(horizontal = ClipSendInset),
         sendModifier = Modifier.graphicsLayer { alpha = window(growth(), PILL_ARRIVES_AT, 1f) }.then(sendModifier),
-        restModifier = Modifier.graphicsLayer {
-            val arrived = window(growth(), BELL_FROM, 1f)
-            alpha = arrived
-            scaleX = BELL_TUCK + (1f - BELL_TUCK) * arrived
-            scaleY = scaleX
-        },
         enabled = !sending,
         held = sending,
         contentFade = { window(growth(), LABEL_FROM, 1f) },

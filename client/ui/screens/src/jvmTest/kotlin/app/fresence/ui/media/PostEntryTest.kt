@@ -932,7 +932,7 @@ class PostEntryTest : MainClockTest() {
     }
 
     @Test
-    fun notifyIsChosenBeforeSendAndThereIsNoSnackbarOffer() = runBare {
+    fun aSendNotifiesFriendsWithNothingToSwitch() = runBare {
         home(Posting(Camera()))
         val before = posts()
         onNodeWithContentDescription("Photos and clips").performClick()
@@ -940,7 +940,7 @@ class PostEntryTest : MainClockTest() {
         onNodeWithText("Gallery").performClick()
         waitForIdle()
         assertEquals(before, posts())
-        onNodeWithContentDescription("Notify").performClick()
+        onNodeWithContentDescription("Notify").assertDoesNotExist()
         onNodeWithText("Send").performClick()
         waitForIdle()
 

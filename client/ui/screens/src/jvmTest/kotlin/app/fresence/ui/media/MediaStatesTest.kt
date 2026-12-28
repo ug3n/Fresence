@@ -1138,20 +1138,18 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun aRecordedClipWaitsForSendAndUsesTheChosenRoomsAndNotify() = runTestOnMain {
+    fun aRecordedClipWaitsForSendAndUsesTheChosenRoomsAndNotifies() = runTestOnMain {
         val state = post()
         val before = state.ui.posts
         state.prepare(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP)
         assertEquals(before, state.ui.posts)
         assertEquals(Kind.KIND_CLIP, state.ui.pending?.kind)
         state.toggle(Sample.weekend)
-        state.toggleNotify()
         state.send()
         runCurrent()
 
         val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
         assertEquals(setOf(Sample.friends, Sample.weekend), event.rooms.map { it.id }.toSet())
-        assertTrue(event.notify)
         val added = state.ui.posts.single { it.media !in before.map { post -> post.media } }
         assertEquals(clock.now() + 1.days, added.expiresAt)
         assertTrue(added.notified)
@@ -1259,16 +1257,14 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun eachNewPreviewStartsWithTheCurrentRoomAndNotifyOff() = runTestOnMain {
+    fun eachNewPreviewStartsWithTheCurrentRoom() = runTestOnMain {
         val state = post()
         state.prepare(LocalFile("first.jpg"), Kind.KIND_PHOTO)
         state.toggle(Sample.office)
-        state.toggleNotify()
         state.dismissPending()
         state.prepare(LocalFile("second.jpg"), Kind.KIND_PHOTO)
 
         assertEquals(setOf(Sample.friends), state.ui.chosen)
-        assertFalse(state.ui.notify)
         assertEquals("second.jpg", state.ui.pending?.file?.path)
     }
 
@@ -1277,14 +1273,12 @@ class MediaStatesTest : MainClockTest() {
         val state = post()
         state.prepare(LocalFile(""), Kind.KIND_CLIP)
         state.toggle(Sample.office)
-        state.toggleNotify()
         state.send()
         runCurrent()
 
         assertNotNull(state.sendFailure.value)
         assertNotNull(state.ui.pending)
         assertEquals(setOf(Sample.friends, Sample.office), state.ui.chosen)
-        assertTrue(state.ui.notify)
         assertFalse(state.ui.submitting)
     }
 
