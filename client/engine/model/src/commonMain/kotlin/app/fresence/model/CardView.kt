@@ -28,6 +28,8 @@ private val CARRIED = listOf(DeviceKind.DEVICE_KIND_TABLET, DeviceKind.DEVICE_KI
 const val PHOTO_PREFIX = "photo:"
 const val CLIP_PREFIX = "clip:"
 const val ACCESSORY_PREFIX = "accessory:"
+const val ACCESSORY_HEADPHONES = "headphones"
+const val ACCESSORY_MOUSE = "mouse"
 const val BATTERY_READING = ":battery"
 const val BATTERY_ROWS_MAX = 4
 

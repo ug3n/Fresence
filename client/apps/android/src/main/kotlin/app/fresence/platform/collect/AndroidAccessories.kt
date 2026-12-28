@@ -3,6 +3,7 @@ package app.fresence.platform.collect
 import android.Manifest.permission.BLUETOOTH_CONNECT
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import app.fresence.client.collect.AccessoryTracker
 import app.fresence.model.ElementId
 import app.fresence.platform.photo.ResultLauncher
 import app.fresence.platform.settings.granted

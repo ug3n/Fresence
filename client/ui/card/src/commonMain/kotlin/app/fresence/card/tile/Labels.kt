@@ -34,6 +34,8 @@ import app.fresence.card.resources.type_text
 import app.fresence.card.resources.type_value
 import app.fresence.card.resources.type_weather
 import app.fresence.card.sky.at
+import app.fresence.model.ACCESSORY_HEADPHONES
+import app.fresence.model.ACCESSORY_MOUSE
 import app.fresence.model.BatteryRow
 import app.fresence.model.PUSHED_PREFIX
 import app.fresence.model.scene.TILE_PREFIX
@@ -120,7 +122,7 @@ fun sourceSymbol(id: String, shape: ValueShape): String = builtinSymbol(id) ?: s
 @Composable
 fun sourceName(id: String): String = (SourceNames[id] ?: sourceKind(id)?.label)?.let { stringResource(it) } ?: id.removePrefix(PUSHED_PREFIX)
 
-private val AccessoryIcons = mapOf("headphones" to "headphones", "mouse" to "mouse")
+private val AccessoryIcons = mapOf(ACCESSORY_HEADPHONES to "headphones", ACCESSORY_MOUSE to "mouse")
 
 fun accessoryIcon(kind: String): String = AccessoryIcons[kind] ?: "devices_other"
 

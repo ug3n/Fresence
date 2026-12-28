@@ -1,6 +1,7 @@
 package app.fresence.platform.collect
 
 import android.content.Context
+import app.fresence.client.collect.AccessoryTracker
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings

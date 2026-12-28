@@ -1,11 +1,13 @@
-package app.fresence.platform.collect
+package app.fresence.client.collect
 
+import app.fresence.model.ACCESSORY_HEADPHONES
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.toWire
 import fresence.content.v1.Element
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -15,18 +17,30 @@ import kotlin.time.Instant
 
 private const val ADDRESS = "AA:BB:CC:DD:EE:FF"
 
+private class MapStore : AccessoryStore {
+    val texts = mutableMapOf<String, String>()
+
+    override fun load() = texts.toMap()
+
+    override fun put(id: String, text: String) {
+        texts[id] = text
+    }
+
+    override fun clear() = texts.clear()
+}
+
 class AccessoryTrackerTest {
-    private val disk = mutableMapOf<String, String>()
+    private val disk = MapStore()
     private val start = Instant.parse("2026-12-28T12:00:00Z")
     private var now = start
     private var paired = listOf(headphones(70))
     private val tracker = started()
 
-    private fun headphones(percent: Int?, name: String = "Studio") = PairedAudio(ADDRESS, name, percent)
+    private fun headphones(percent: Int?, name: String = "Studio") = NearbyAccessory(ADDRESS, name, percent)
 
     private fun started() = AccessoryTracker(
-        disk.toMap(),
-        { id, text -> disk[id] = text },
+        ACCESSORY_HEADPHONES,
+        disk,
         object : Clock {
             override fun now() = this@AccessoryTrackerTest.now
         },
@@ -92,6 +106,16 @@ class AccessoryTrackerTest {
     @Test
     fun `an id of another phone reads nothing`() {
         assertEquals(emptyList(), tracker.read(setOf("accessory:other:battery")))
+    }
+
+    @Test
+    fun `forgotten headphones come back under another id`() {
+        val id = tracker.add(tracker.offers().single())
+
+        tracker.forget()
+
+        assertEquals(emptyList(), started().read(setOf(id)))
+        assertNotEquals(id, tracker.add(tracker.offers().single()))
     }
 
     @Test
