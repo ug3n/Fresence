@@ -120,9 +120,43 @@ class FriendPagingTest {
     fun aFriendOpensOnTheirFirstPostAndOneWithNothingNewIsNotSkipped() = phone(from = bob) {
         swipes(-1)
         assertEquals("Cid_0", shownPost(), "the posts go in order, seen or not")
-        repeat(4) { swipes(-1) }
+        repeat(3) { swipes(-1) }
         assertEquals("Dan_0", shownPost(), "Dan has only seen posts")
-        onAllNodesWithTag(VIEWER_NEXT_FRIEND).fetchSemanticsNodes().let { assertTrue(it.isEmpty(), "an avatar of nobody after the last friend") }
+    }
+
+    @Test
+    fun theRoomGoesRoundFromItsLastPostToItsFirstAndBack() = phone(from = dan) {
+        swipes(-1)
+        assertEquals("Ann_0", shownPost())
+        assertEquals("Ann", headerName())
+        swipes(1)
+        assertEquals("Dan_0", shownPost())
+        onNodeWithTag(VIEWER_NEXT_FRIEND).performClick()
+        frames(FRAMES)
+        assertEquals("Ann_0", shownPost())
+        onNodeWithTag(VIEWER_PREVIOUS_FRIEND).performClick()
+        frames(FRAMES)
+        assertEquals("Dan_0", shownPost())
+    }
+
+    @Test
+    fun aRoomOfTwoShowsTheOtherFriendOnBothSides() = phone(room = listOf(ann, bob)) {
+        onNodeWithTag(VIEWER_PREVIOUS_FRIEND).performClick()
+        frames(FRAMES)
+        assertEquals("Bob_0", shownPost())
+        onNodeWithTag(VIEWER_NEXT_FRIEND).performClick()
+        frames(FRAMES)
+        assertEquals("Ann_0", shownPost())
+    }
+
+    @Test
+    fun aPostThatExpiresAcrossTheSeamLeavesTheShownOneInPlace() = phone(from = dan) {
+        swipes(-1)
+        ann.posts.removeAt(1)
+        frames(FRAMES)
+        assertEquals("Ann_0", shownPost())
+        swipes(1)
+        assertEquals("Dan_0", shownPost())
     }
 
     @Test
@@ -384,7 +418,7 @@ class FriendPagingTest {
         swipes(1)
         assertEquals("Ann_0", shownPost())
         swipes(1)
-        assertEquals("Ann_0", shownPost(), "there is nobody before the first friend of the room")
+        assertEquals("Dan_0", shownPost(), "before the first friend of the room stands the last one")
     }
 
     @Test
@@ -638,7 +672,7 @@ class FriendPagingTest {
     private fun shownPost(): String? = shownFriend()?.let { screen.shown?.shown?.id }
 
     private fun ComposeUiTest.headerName(): String? =
-        onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString("")
+        onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")
 
     private companion object {
         const val ROOM_OF_MANY = 12

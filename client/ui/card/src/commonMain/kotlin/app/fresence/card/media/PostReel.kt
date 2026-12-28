@@ -104,13 +104,13 @@ internal class PostReel(private val viewer: MediaViewerState, private val friend
     private var held = emptyList<SeriesItem>()
     private var leaving by mutableStateOf<SeriesItem?>(null)
 
-    private val first get() = viewer.firstPageOf(friend)
-
     private val last get() = viewer.postsOf(friend).lastIndex.coerceAtLeast(0).toFloat()
 
-    private val paged get() = (viewer.position - first).coerceIn(0f, last)
+    private val paged get() = viewer.within(friend, viewer.position).coerceIn(0f, last)
 
-    val heading: Int get() = (viewer.heading - first).coerceIn(0, last.toInt())
+    val heading: Int get() = viewer.within(friend, viewer.heading.toFloat()).roundToInt().coerceIn(0, last.toInt())
+
+    private fun pageOfPost(at: Int): Int = viewer.heading + at - viewer.within(friend, viewer.heading.toFloat()).roundToInt()
 
     val position: Float get() = (if (leads) hand.value else paged + lead.value).coerceIn(0f, last)
 
@@ -175,7 +175,7 @@ internal class PostReel(private val viewer: MediaViewerState, private val friend
             turnsPages = false
             coast(at, 0f, Motion.panel(STRIP_REST))
         }
-        viewer.pick(first + at)
+        viewer.pick(pageOfPost(at))
     }
 
     // The strip gives way to the pager once it has come to rest, or as soon as the pager leaves the page the strip brought it to.
@@ -184,7 +184,7 @@ internal class PostReel(private val viewer: MediaViewerState, private val friend
         hand.settle(to.toFloat(), speed, spec = spec)
         coasting = scope.launch {
             var arrived = false
-            snapshotFlow { hand.running to (viewer.position - first == to.toFloat()) }.first { (running, there) ->
+            snapshotFlow { hand.running to (viewer.within(friend, viewer.position) == to.toFloat()) }.first { (running, there) ->
                 val pagedAway = arrived && !there
                 arrived = arrived || there
                 pagedAway || !running
@@ -198,6 +198,6 @@ internal class PostReel(private val viewer: MediaViewerState, private val friend
     suspend fun turnPages() = snapshotFlow { if (leads && turnsPages) position.roundToInt() else null }.filterNotNull().collect { page ->
         if (page == heading) return@collect
         haptics.play(Haptic.SCRUB_STEP)
-        viewer.goTo(first + page)
+        viewer.goTo(pageOfPost(page))
     }
 }

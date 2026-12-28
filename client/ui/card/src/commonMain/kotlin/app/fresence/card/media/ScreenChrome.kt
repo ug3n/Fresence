@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -85,7 +84,7 @@ private val PanelEdge = 16.dp
 private val ScreenInset = 8.dp
 private val HeaderHeight = 48.dp
 private val HeaderAvatar = 36.dp
-private val NameEnd = 18.dp
+private val PillEnd = 18.dp
 private val PanelMaxWidth = 358.dp
 private val PanelButton = 48.dp
 private val PanelMeterRow = 48.dp
@@ -102,12 +101,15 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     val viewer by derivedStateOf(viewer)
     val still by derivedStateOf { at % 1f == 0f }
 
-    private val at: Float get() = viewer?.friendAt ?: 0f
+    val at: Float get() = viewer?.friendAt ?: 0f
 
-    val near: List<TileSite> by derivedStateOf {
-        val seen = (floor(at).toInt() - 1)..(ceil(at).toInt() + 1)
-        this.viewer?.friends.orEmpty().filterIndexed { index, _ -> index in seen }
+    // The places of the header: a place is a friend on one lap, so a room of two shows the other one on both sides.
+    val slots: List<Int> by derivedStateOf {
+        val friends = this.viewer?.friends.orEmpty()
+        if (friends.size < 2) friends.indices.toList() else ((floor(at).toInt() - 1)..(ceil(at).toInt() + 1)).toList()
     }
+
+    val near: List<TileSite> by derivedStateOf { slots.mapNotNull { this.viewer?.friendIn(it) }.distinct() }
 
     val onScreen: List<TileSite> by derivedStateOf { near.filter { it === this.viewer?.tile || abs(away(it)) < 1f } }
 
@@ -116,10 +118,7 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
         (floor(place).toInt()..ceil(place).toInt()).toList()
     }
 
-    fun away(friend: TileSite): Float {
-        val index = viewer?.friends?.indexOf(friend) ?: -1
-        return if (index < 0) OUT_OF_SIGHT else index - at
-    }
+    fun away(friend: TileSite): Float = viewer?.away(friend) ?: OUT_OF_SIGHT
 }
 
 @Composable
@@ -129,12 +128,12 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val pages = position.onScreen.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)) {
         position.pages.forEach { page ->
-            val item = viewer.items().getOrNull(page) ?: return@forEach
+            val item = viewer.itemAt(page) ?: return@forEach
             key(viewer.keyAt(page)) {
                 NotDownloadedSlot(
                     item.file == null,
                     item.unavailable,
-                    Modifier.align(Alignment.Center).offset { IntOffset(((viewer.pageOf(item.id) - viewer.position) * screen.pageWidth).roundToInt(), 0) },
+                    Modifier.align(Alignment.Center).offset { IntOffset(((page - viewer.position) * screen.pageWidth).roundToInt(), 0) },
                 )
             }
         }
@@ -187,16 +186,15 @@ private fun BoxScope.ScreenHeader(position: FriendPosition, viewer: MediaViewerS
         BoxWithConstraints(Modifier.weight(1f)) {
             val widest = maxWidth - (PanelButton + FriendGap) * 2
             Row(Modifier.holdsTouches().testTag(VIEWER_HEADER), verticalAlignment = Alignment.CenterVertically) {
-                val near = position.near
-                val middle = near.indexOf(viewer.tile)
-                near.forEachIndexed { index, friend ->
-                    key(friend) {
+                position.slots.forEach { slot ->
+                    key(slot) {
+                        val friend = viewer.friendIn(slot)
                         FriendSlot(
                             viewer,
                             friend.owner,
-                            step = if (position.still) index - middle else 0,
+                            step = if (position.still) slot - position.at.toInt() else 0,
                             widest,
-                            away = { position.away(friend) },
+                            away = { slot - position.at },
                         ) {
                             pages.firstOrNull { it.friend === friend }?.let { HeaderAge(it.opening, it.shown, it.reel) }
                         }
@@ -208,7 +206,7 @@ private fun BoxScope.ScreenHeader(position: FriendPosition, viewer: MediaViewerS
     }
 }
 
-// A friend in the header: a pill with the name while on screen, the avatar alone beside it.
+// A friend in the header: a pill with the age of the post while on screen, the avatar alone beside it.
 @Composable
 private fun FriendSlot(viewer: MediaViewerState, friend: PostRingEntry?, step: Int, widest: Dp, away: () -> Float, age: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -245,24 +243,15 @@ private fun FriendSlot(viewer: MediaViewerState, friend: PostRingEntry?, step: I
             .dissolvesIntoEnd()
             .narrowed(widest, wide, shown),
     ) {
+        val name = friend?.name()
         Row(
-            (if (named) Modifier else Modifier.clearAndSetSemantics {}).padding(start = if (friend == null) NameEnd else 6.dp, end = NameEnd)
+            (if (named && name != null) Modifier.testTag(POST_RING_NAME).semantics { contentDescription = name } else Modifier.clearAndSetSemantics {})
+                .padding(start = if (friend == null) PillEnd else 6.dp, end = PillEnd)
                 .height(HeaderHeight),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (friend != null) {
-                Box(Modifier.graphicsLayer { alpha = lerp(BESIDE_FADE, 1f, wide()) }) { friend.avatar(HeaderAvatar) }
-                Text(
-                    friend.name(),
-                    Modifier.weight(1f, fill = false).graphicsLayer { alpha = wide() }
-                        .then(if (named) Modifier.testTag(POST_RING_NAME) else Modifier),
-                    color = colors.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            if (friend != null) Box(Modifier.graphicsLayer { alpha = lerp(BESIDE_FADE, 1f, wide()) }) { friend.avatar(HeaderAvatar) }
             Box(Modifier.graphicsLayer { alpha = wide() }, contentAlignment = Alignment.CenterStart) { age() }
         }
     }
@@ -329,7 +318,7 @@ private fun OwnFloor(opening: TileOpening, item: SeriesItem) {
 private fun Modifier.dissolvesIntoEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
-        val band = (size.width - (HeaderAvatar + 6.dp).toPx()).coerceIn(0f, NameEnd.toPx())
+        val band = (size.width - (HeaderAvatar + 6.dp).toPx()).coerceIn(0f, PillEnd.toPx())
         if (band > 0f) {
             drawRect(
                 Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - band, endX = size.width),

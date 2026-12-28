@@ -17,6 +17,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_NEXT_FRIEND
+import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
 import app.fresence.model.PendingKind
@@ -63,20 +64,22 @@ internal fun Device.opensTheTopNewPhoto() = step("opens the top new photo") {
     pressTheFirstOf(NewPhoto)
 }
 
-internal fun Device.swipesToTheNextFriend() = step("swipes to the next friend") {
+private fun pillOf(friend: String) = hasTestTag(POST_RING_NAME) and hasContentDescription(friend)
+
+internal fun Device.swipesToTheNextFriend(friend: String) = step("swipes to the next friend, $friend") {
     await("the next friend in the panel") { !hides(NextFriend) }
     touches(isRoot()) { swipe(onThePicture, onThePicture - Offset(width * 0.4f, 0f), durationMillis = 120) }
-    await("the last friend") { !shows(NextFriend) }
+    await("the pill of $friend") { shows(pillOf(friend)) }
 }
 
-internal fun Device.swipesBackToTheFriendBefore() = step("swipes back to the friend before") {
+internal fun Device.swipesBackToTheFriendBefore(friend: String) = step("swipes back to the friend before, $friend") {
     touches(isRoot()) { swipe(onThePicture, onThePicture + Offset(width * 0.4f, 0f), durationMillis = 120) }
-    await("the next friend in the panel") { !hides(NextFriend) }
+    await("the pill of $friend") { shows(pillOf(friend)) }
 }
 
-internal fun Device.goesToTheNextFriendByTheirAvatar() = step("goes to the next friend by their avatar") {
+internal fun Device.goesToTheNextFriendByTheirAvatar(friend: String) = step("goes to the next friend, $friend, by their avatar") {
     press(NextFriend)
-    await("the last friend") { !shows(NextFriend) }
+    await("the pill of $friend") { shows(pillOf(friend)) }
 }
 
 internal fun Device.hasNoNewPhotos() = step("has no new photos") { await("no new photos") { !shows(NewPhoto) } }

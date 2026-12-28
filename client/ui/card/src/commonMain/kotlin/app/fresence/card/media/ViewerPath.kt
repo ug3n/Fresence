@@ -47,15 +47,18 @@ internal class ViewerPath(private val room: PostRound, from: FriendPosts, opened
 
     fun firstPageOf(site: TileSite): Int = pages.indexOfFirst { it.site === site }.coerceAtLeast(0)
 
+    // Counted across laps, so a move from the last friend to the first goes one friend on.
     fun friendAt(position: Float): Float {
+        if (friends.size < 2) return 0f
         val page = floor(position).toInt()
         val from = friendOn(page)
         return from + (friendOn(page + 1) - from) * (position - page)
     }
 
     private fun friendOn(page: Int): Float {
-        val site = pages.getOrNull(page.coerceIn(0, pages.lastIndex.coerceAtLeast(0)))?.site ?: return 0f
-        return friends.indexOf(site).toFloat()
+        val loop = PageLoop(pages.size)
+        val site = pages.getOrNull(loop.index(page))?.site ?: return 0f
+        return (loop.lap(page) * friends.size + friends.indexOf(site)).toFloat()
     }
 
     suspend fun follows(viewer: MediaViewerState): Unit = coroutineScope {
@@ -84,13 +87,12 @@ internal class ViewerPath(private val room: PostRound, from: FriendPosts, opened
             return
         }
         val shown = viewer.shownPage ?: return
+        val stood = viewer.lapAndIndex()
         val ownLeft = live.none { it.key == shown.key } && shown.site.viewed?.series?.ownActions != null
-        if (ownLeft && live.any { it.site === shown.site }) {
-            pages = live
-            return
-        }
-        pages = live.keeping(shown, postsOf(shown.site))
-        if (ownLeft) viewer.showFullScreen(false)
+        val another = ownLeft && live.any { it.site === shown.site }
+        pages = if (another) live else live.keeping(shown, postsOf(shown.site))
+        viewer.standsOn(shown.key, stood)
+        if (ownLeft && !another) viewer.showFullScreen(false)
     }
 
     private fun List<ViewerPage>.keeping(shown: ViewerPage, beside: List<SeriesItem>): List<ViewerPage> {

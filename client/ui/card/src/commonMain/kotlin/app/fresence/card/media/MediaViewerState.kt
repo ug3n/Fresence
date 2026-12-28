@@ -95,12 +95,13 @@ class MediaViewerState internal constructor(
 
     // Coordinates before the zoom layer keep input and the transform in the same local space.
     internal var zoomCoordinates by mutableStateOf<LayoutCoordinates?>(null)
-    internal val count: Int get() = items().size
+    private val loop: PageLoop get() = PageLoop(items().size, circular = path != null)
+    internal val count: Int get() = loop.pages
 
     // A pager measured inside a LookaheadScope (the post detail's shared transition) marks its state for good, and a
     // marked state takes layoutInfo only from lookahead passes, which the full-screen pager never runs. So each open
     // hands the page to a fresh state, one the tile's lookahead never measured.
-    var pager by mutableStateOf(PagerState(page) { count })
+    var pager by mutableStateOf(PagerState(loop.home(page)) { count })
         private set
     private var zoomingOut: Job? = null
 
@@ -131,17 +132,44 @@ class MediaViewerState internal constructor(
 
     // The pager finds a page by key only when it is measured, so right after an item before it expires the page
     // number still points one item further; the measured key does not.
-    private fun pageAt(key: Any?, page: Int): Int = (0 until count).firstOrNull { keyAt(it) == key } ?: page.coerceAtMost(count - 1)
+    private fun pageAt(key: Any?, page: Int): Int = (0..items().size).asSequence().flatMap { sequenceOf(page - it, page + it) }
+        .firstOrNull { it in 0 until count && keyAt(it) == key } ?: page.coerceAtMost(count - 1)
 
-    internal fun keyAt(page: Int): Any = if (path != null) path.pages.getOrNull(page)?.key ?: page else items().getOrNull(page)?.id ?: page
+    internal fun keyAt(page: Int): Any {
+        val path = path ?: return items().getOrNull(page)?.id ?: page
+        val loop = loop
+        return path.pages.getOrNull(loop.index(page))?.let { "${loop.lap(page)}/${it.key}" } ?: page
+    }
 
-    val shown: SeriesItem? get() = items().getOrNull(pageAt(shownKey, heading))
+    internal fun itemAt(page: Int): SeriesItem? = items().getOrNull(loop.index(page))
 
-    internal val shownPage: ViewerPage? get() = path?.pages?.getOrNull(pageAt(shownKey, heading))
+    private fun siteAt(page: Int): TileSite? = path?.pages?.getOrNull(loop.index(page))?.site
 
-    internal val landed: SeriesItem? get() = items().getOrNull(pageAt(landedKey, landedPage))
+    val shown: SeriesItem? get() = itemAt(pageAt(shownKey, heading))
 
-    internal fun pageOf(id: String): Int = items().indexOfFirst { it.id == id }
+    internal val shownPage: ViewerPage? get() = path?.pages?.getOrNull(loop.index(pageAt(shownKey, heading)))
+
+    internal val landed: SeriesItem? get() = itemAt(pageAt(landedKey, landedPage))
+
+    private fun indexOf(id: String): Int = items().indexOfFirst { it.id == id }
+
+    /** The page with [id] closest to where the pager stands. */
+    internal fun pageOf(id: String): Int = indexOf(id).let { index ->
+        if (index < 0) index else loop.nearest(index, pager.currentPage + pager.currentPageOffsetFraction)
+    }
+
+    /** How many posts of [site] lie before [page]. */
+    internal fun within(site: TileSite, page: Float): Float = loop.wrapped(page - firstPageOf(site), middle = postsOf(site).lastIndex / 2f)
+
+    internal fun lapAndIndex(): Pair<Int, Int> = loop.lap(heading) to loop.index(heading)
+
+    // A post that comes or goes moves every lap, so the pager is put back on the page it stood on.
+    internal fun standsOn(key: String, was: Pair<Int, Int>) {
+        val pages = path?.pages ?: return
+        val index = pages.indexOfFirst { it.key == key }.takeIf { it >= 0 } ?: was.second.coerceAtMost(pages.lastIndex)
+        val page = loop.page(was.first, index)
+        if (page != pager.currentPage) pager.requestScrollToPage(page)
+    }
 
     internal val position: Float get() = pageAt(keyOf(pager.currentPage), pager.currentPage) + pager.currentPageOffsetFraction
 
@@ -150,6 +178,11 @@ class MediaViewerState internal constructor(
     internal val friends: List<TileSite> get() = path?.friends ?: listOf(onlySite)
 
     internal val friendAt: Float get() = path?.friendAt(position) ?: 0f
+
+    internal fun friendIn(slot: Int): TileSite = friends[slot.mod(friends.size)]
+
+    /** How far [site] stands from the shown friend, the shortest way round; of two equal ways, ahead. */
+    internal fun away(site: TileSite): Float? = friends.indexOf(site).takeIf { it >= 0 }?.let { -PageLoop(friends.size).wrapped(friendAt - it) }
 
     internal fun siteOf(friend: FriendPosts?): TileSite = path?.siteOf(friend) ?: tile
 
@@ -161,32 +194,32 @@ class MediaViewerState internal constructor(
 
     internal fun firstPageOf(site: TileSite): Int = path?.firstPageOf(site) ?: 0
 
-    internal fun placeBeside(id: String): Int = pageOf(id).let { if (it < 0) it else it - firstPageOf(siteWith(id)) }
+    internal fun placeBeside(id: String): Int = indexOf(id).let { if (it < 0) it else it - firstPageOf(siteWith(id)) }
 
     internal fun shownIn(site: TileSite): SeriesItem? = when {
         site === tile -> shown
-        friends.indexOf(site) > friends.indexOf(tile) -> postsOf(site).firstOrNull()
+        (away(site) ?: 0f) > 0f -> postsOf(site).firstOrNull()
         else -> postsOf(site).lastOrNull()
     }
 
     internal fun hasLeft(site: TileSite): Boolean = path != null && (site !== tile || site.viewed?.series?.items?.none { it.id == shown?.id } == true)
 
     internal fun flipToFriend(by: Int) {
-        val site = friends.getOrNull(friends.indexOf(tile) + by) ?: return
-        val page = firstPageOf(site) + if (by > 0) 0 else postsOf(site).lastIndex
+        val from = tile
+        val page = generateSequence(heading + by) { it + by }.take(items().size).firstOrNull { siteAt(it) !== from } ?: return
         zoom.reset()
         scope.launch { pager.animateScrollToPage(page, animationSpec = LandingSpring) }
     }
 
     internal fun leadsToGone(): Boolean = path != null && position.let { listOf(floor(it), ceil(it)) }.any { page ->
-        page.toInt() != heading && path.pages.getOrNull(page.toInt())?.gone == true
+        page.toInt() != heading && path.pages.getOrNull(loop.index(page.toInt()))?.gone == true
     }
 
     internal suspend fun turnBack() = pager.animateScrollToPage(pageAt(shownKey, heading), animationSpec = LandingSpring)
 
-    internal val coming: SeriesItem? get() = if (paging) items().getOrNull(heading) else null
+    internal val coming: SeriesItem? get() = if (paging) itemAt(heading) else null
 
-    internal fun leaves(id: String): Boolean = paging && heading != pageOf(id) || landed?.id != id
+    internal fun leaves(id: String): Boolean = paging && itemAt(heading)?.id != id || landed?.id != id
 
     private var asked by mutableStateOf(initial)
 
@@ -424,13 +457,17 @@ internal fun SeriesPages(opening: TileOpening, pager: PagerState, gap: Dp, modif
                 beyondViewportPageCount = 1,
                 userScrollEnabled = false,
                 key = { opening.viewer?.keyAt(it) ?: opening.items.getOrNull(it)?.id ?: it },
-            ) { at -> opening.pages.getOrNull(at)?.let { page(it) } }
+            ) { at -> opening.pageAt(at)?.let { page(it) } }
         }
     }
 }
 
-private fun PagerState.pagesAway(opening: TileOpening, id: String): Float? =
-    opening.pages.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { it - position }
+private fun TileOpening.pageAt(page: Int): SeriesItem? = viewer?.let { it.itemAt(page) } ?: pages.getOrNull(page)
+
+private fun PagerState.pagesAway(opening: TileOpening, id: String): Float? {
+    val page = opening.viewer?.pageOf(id) ?: opening.pages.indexOfFirst { it.id == id }
+    return page.takeIf { it >= 0 }?.let { it - position }
+}
 
 private val TileOpening.stack: PictureStack? get() = viewer?.takeIf { it.stacked }?.stack
 

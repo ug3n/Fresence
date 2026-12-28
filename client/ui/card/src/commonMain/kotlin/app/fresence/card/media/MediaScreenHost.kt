@@ -343,7 +343,7 @@ internal suspend fun MediaViewerState.restartsOnReturn(playback: SeriesPlayback,
 private enum class PagePresence { Current, FadingOut, Gone }
 
 private fun MediaViewerState.presenceOf(id: String): PagePresence = when {
-    pager.currentPage == pageOf(id) -> PagePresence.Current
+    itemAt(pager.currentPage)?.id == id -> PagePresence.Current
     stacked && id in stack.drawn -> PagePresence.FadingOut
     else -> PagePresence.Gone
 }

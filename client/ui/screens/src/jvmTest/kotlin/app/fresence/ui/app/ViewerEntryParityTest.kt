@@ -32,9 +32,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -292,7 +292,7 @@ class ViewerEntryParityTest : MainClockTest() {
         }
 
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
-        onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).assertTextEquals(own.card.name.value)
+        onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).assertContentDescriptionEquals(own.card.name.value)
         val pixels = onRoot().captureToImage().toPixelMap()
         val around = -CENTRE_PX until CENTRE_PX
         val centre = around.flatMap { y -> around.map { x -> pixels[pixels.width / 2 + x, pixels.height / 2 + y] } }.toSet()

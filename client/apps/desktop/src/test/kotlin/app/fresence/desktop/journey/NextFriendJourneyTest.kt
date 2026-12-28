@@ -9,11 +9,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.swipe
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_HEADER
+import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.client.RecordingLog
 import app.fresence.desktop.CheckedScope
 import app.fresence.desktop.DesktopCore
@@ -48,9 +48,10 @@ class NextFriendJourneyTest {
             }
             ann.opensTheTopNewPhoto()
             ann.seesThePicture()
-            ann.swipesToTheNextFriend()
-            ann.swipesBackToTheFriendBefore()
-            ann.goesToTheNextFriendByTheirAvatar()
+            ann.swipesToTheNextFriend("Cid")
+            ann.swipesBackToTheFriendBefore("Bob")
+            ann.goesToTheNextFriendByTheirAvatar("Cid")
+            ann.swipesToTheNextFriend("Bob")
             ann.seesThePicture()
             ann.closesThePicture()
             ann.hasNoNewPhotos()
@@ -67,9 +68,9 @@ class NextFriendJourneyTest {
         ann.hasPhotosOf(bob, 1)
         ann.opensItsPhotoOnTheCard()
         ann.seesThePicture()
-        ann.swipesToTheNextFriend()
-        ann.swipesBackToTheFriendBefore()
-        ann.goesToTheNextFriendByTheirAvatar()
+        ann.swipesToTheNextFriend("Bob")
+        ann.swipesBackToTheFriendBefore("Ann")
+        ann.goesToTheNextFriendByTheirAvatar("Bob")
         ann.closesThePicture()
         ann.hasNoNewPhotos()
     }
@@ -86,7 +87,8 @@ class NextFriendJourneyTest {
             ann.opensTheTopPill(stops.first())
             stops.drop(1).forEach(ann::swipesOnTo)
             ann.seesThePicture()
-            ann.swipesAtTheEnd(stops.last())
+            ann.swipesOnTo(stops.first())
+            ann.swipesBackTo(stops.last())
             ann.hasTheListWhereItWas(pills)
             stops.asReversed().drop(1).forEach(ann::swipesBackTo)
             ann.hasTheListWhereItWas(pills)
@@ -160,7 +162,7 @@ private fun Device.hasTheListWhereItWas(before: List<Float>) = step("has the lis
 
 private fun Device.shows(stop: Viewed) {
     await("photo ${stop.post} of ${stop.of} of ${stop.friend}") {
-        shows(hasText(stop.friend) and hasAnyAncestor(Header)) &&
+        shows(hasTestTag(POST_RING_NAME) and hasContentDescription(stop.friend) and hasAnyAncestor(Header)) &&
             (stop.of == 1 || shows(hasTestTag(VIEWER_DOTS) and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "${stop.post} / ${stop.of}")))
     }
 }
@@ -186,11 +188,6 @@ private fun Device.swipesOnTo(stop: Viewed) = step("swipes on to ${stop.friend} 
 private fun Device.swipesBackTo(stop: Viewed) = step("swipes back to ${stop.friend} ${stop.post}") {
     swipesBy(0.4f)
     shows(stop)
-}
-
-private fun Device.swipesAtTheEnd(last: Viewed) = step("swipes past the last photo") {
-    swipesBy(-0.4f)
-    shows(last)
 }
 
 private fun Device.hasNoViewer() {
