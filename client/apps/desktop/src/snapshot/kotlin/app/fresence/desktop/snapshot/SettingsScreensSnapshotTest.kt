@@ -1,18 +1,15 @@
 package app.fresence.desktop.snapshot
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -123,10 +120,12 @@ private object SnapshotWidgets : HomeWidgets {
     override fun description(widget: HomeWidget) = "Home screen widget"
 
     @Composable
-    override fun Preview(widget: HomeWidget, modifier: Modifier) {
-        Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Text(widget.name)
-        }
+    override fun Preview(widget: HomeWidget, modifier: Modifier) =
+        Image(pictures.getValue(widget), contentDescription = null, modifier, contentScale = ContentScale.Fit)
+
+    private val pictures = HomeWidget.entries.associateWith { widget ->
+        val name = "/widget_preview_${widget.name.lowercase()}.webp"
+        checkNotNull(javaClass.getResourceAsStream(name)) { "no $name" }.use { it.readAllBytes().decodeToImageBitmap() }
     }
 
     override suspend fun pin(widget: HomeWidget, target: String?) = Pinning.REQUESTED

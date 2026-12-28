@@ -5,12 +5,12 @@ import androidx.compose.ui.Modifier
 
 enum class WidgetTarget { ROOM, FRIEND, TILE, NONE }
 
-enum class HomeWidget(val target: WidgetTarget) {
-    FRIENDS(WidgetTarget.ROOM),
-    FRIEND(WidgetTarget.FRIEND),
-    PHOTOS(WidgetTarget.ROOM),
-    ME(WidgetTarget.NONE),
-    TILE(WidgetTarget.TILE),
+enum class HomeWidget(val target: WidgetTarget, val previewAspect: Float) {
+    FRIENDS(WidgetTarget.ROOM, 1.9f),
+    FRIEND(WidgetTarget.FRIEND, 1.89f),
+    PHOTOS(WidgetTarget.ROOM, 0.91f),
+    ME(WidgetTarget.NONE, 3.47f),
+    TILE(WidgetTarget.TILE, 1f),
 }
 
 enum class Pinning { REQUESTED, UNSUPPORTED }

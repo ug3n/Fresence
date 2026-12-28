@@ -140,6 +140,10 @@ tasks.named<Test>("test") {
     systemProperty("fresence.recordShell", recordShell)
 }
 
+tasks.named<ProcessResources>("processSnapshotResources") {
+    from(rootProject.layout.projectDirectory.dir("apps/android/src/main/res/drawable-nodpi"))
+}
+
 dependencies {
     "snapshotImplementation"(compose.desktop.currentOs)
     "snapshotImplementation"(project(":demo"))

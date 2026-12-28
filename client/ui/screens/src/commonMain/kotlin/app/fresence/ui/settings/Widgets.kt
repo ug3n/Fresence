@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,6 +77,17 @@ private val ManualSteps = listOf(Res.string.widgets_manual_hold, Res.string.widg
 
 private val PreviewShape = RoundedCornerShape(20.dp)
 
+private val CardShape = RoundedCornerShape(28.dp)
+
+private val CardGap = 12.dp
+
+private val PageRows = listOf(
+    listOf(HomeWidget.FRIENDS),
+    listOf(HomeWidget.PHOTOS, HomeWidget.TILE),
+    listOf(HomeWidget.FRIEND),
+    listOf(HomeWidget.ME),
+)
+
 @Composable
 fun WidgetsPage(widgets: HomeWidgets, state: WidgetsState, onBack: () -> Unit) {
     val ui by state.uiState.collectAsStateWithLifecycle()
@@ -89,10 +100,11 @@ fun WidgetsContent(widgets: HomeWidgets, targets: WidgetTargets, onBack: () -> U
     var manual by rememberSaveable { mutableStateOf(false) }
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_widgets)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
-            for (pair in HomeWidget.entries.chunked(2)) {
-                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    for (widget in pair) WidgetChoice(widgets, widget, Modifier.weight(1f)) { opened = widget }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+                for (row in PageRows) {
+                    Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(CardGap)) {
+                        for (widget in row) WidgetCard(widgets, widget, Modifier.weight(widget.previewAspect).fillMaxHeight()) { opened = widget }
+                    }
                 }
             }
         }
@@ -108,11 +120,14 @@ fun WidgetsContent(widgets: HomeWidgets, targets: WidgetTargets, onBack: () -> U
 
 @Composable
 @Suppress("ktlint:compose:lambda-param-event-trailing", "ktlint:compose:modifier-without-default-check")
-private fun WidgetChoice(widgets: HomeWidgets, widget: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.fillMaxHeight().clip(PreviewShape).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PreviewBox(widgets, widget, Modifier.height(120.dp))
-        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) {
-            Text(widgets.title(widget), style = MaterialTheme.typography.titleSmall)
+private fun WidgetCard(widgets: HomeWidgets, widget: HomeWidget, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(CardShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onClick).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        widgets.Preview(widget, Modifier.fillMaxWidth().aspectRatio(widget.previewAspect).clip(RoundedCornerShape(16.dp)))
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp)) {
+            Text(widgets.title(widget), style = MaterialTheme.typography.titleMedium)
             Text(widgets.description(widget), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
