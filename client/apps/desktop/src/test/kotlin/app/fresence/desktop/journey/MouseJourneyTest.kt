@@ -77,6 +77,10 @@ private fun Device.seesTheChargeOfTheMouse(owner: Device) = step("sees the charg
     }
 }
 
+private fun Device.readsItsSensorsEverySecond() = step("reads its sensors every second") {
+    engine { editConfig { it.copy(collect_interval_s = 1) } }
+}
+
 class MouseJourneyTest {
     @Test
     fun aMouseAddedOnAComputersBatteryTileReachesAFriendAndStaysAfterARestart() {
@@ -104,6 +108,7 @@ class MouseJourneyTest {
             ann.step("still has the mouse on the tile") { ann.await("toggle") { ann.shows(MouseOnTheTile) } }
             bob.seesTheChargeOfTheMouse(ann)
 
+            ann.readsItsSensorsEverySecond()
             powerSupply.fallsAsleep()
             bob.step("sees since when the mouse is away") {
                 bob.await("time it was last seen") { bob.miceOf(ann).singleOrNull()?.accessory?.seen_at != null }
