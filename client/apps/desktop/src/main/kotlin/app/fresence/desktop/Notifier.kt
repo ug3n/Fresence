@@ -80,7 +80,7 @@ internal class NoticeLook(val icon: String, val hints: Map<String, Variant<*>>)
 
 internal fun noticeLook(launcher: String?): NoticeLook {
     val packaged = launcher?.let { Path.of(it).parent?.resolveSibling(PACKAGED_ICON) }?.takeIf(Files::isRegularFile)
-    return NoticeLook(packaged?.toUri()?.toString() ?: THEME_ICON, mapOf("desktop-entry" to Variant(DESKTOP_ENTRY)))
+    return NoticeLook(packaged?.toString() ?: THEME_ICON, mapOf("desktop-entry" to Variant(DESKTOP_ENTRY)))
 }
 
 private fun sendNotification(summary: String, body: String, replaces: UInt32, picture: ImageBitmap? = null): UInt32 =

@@ -126,13 +126,13 @@ class StickerNotificationsTest {
     }
 
     @Test
-    fun aNotificationShowsThePackagedPictureInsteadOfAnEmptyCircle() {
+    fun aNotificationShowsThePackagedPictureInsteadOfAMissingIconSquare() {
         val app = Files.createTempDirectory("app image")
         val picture = app.resolve("lib").createDirectories().resolve("Fresence.png").createFile()
 
         val look = noticeLook(app.resolve("bin/Fresence").toString())
 
-        assertEquals(picture.toUri().toString(), look.icon)
+        assertEquals(picture.toString(), look.icon)
         app.toFile().deleteRecursively()
     }
 
