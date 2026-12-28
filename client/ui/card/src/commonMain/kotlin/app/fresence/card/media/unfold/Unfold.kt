@@ -3,7 +3,9 @@ package app.fresence.card.media.unfold
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * All in pixels. [cell] is a thumbnail in a scrolling row, [gap] parts the row from the photo, [inset] is what the photo and
@@ -43,6 +45,21 @@ internal data class UnfoldRoom(val row: Float, val post: Float)
 
 /** [left] is how much of the heights drawn before a post came or went, [from], still shows. */
 internal class UnfoldSettling(val from: UnfoldRoom, val left: Float)
+
+/**
+ * Flips crossfade in place. [away] and [headingAway] are how many pages a picture's page and the heading one stand from the
+ * pager position. The picture nearer to the heading fades over the other, which stays opaque so no card shows through. The
+ * heading picture is drawn twice, its still under its media, so each takes the root for the two to add up to the fade.
+ */
+internal fun fadeAlpha(away: Float, headingAway: Float): Float {
+    val distance = abs(away)
+    return when {
+        distance >= 1f -> 0f
+        away * headingAway < 0f -> 1f
+        away == headingAway -> 1f - sqrt(distance)
+        else -> 1f - distance
+    }
+}
 
 /**
  * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height

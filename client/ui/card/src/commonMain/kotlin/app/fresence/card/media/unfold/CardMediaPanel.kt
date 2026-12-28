@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,10 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
 import app.fresence.card.media.FlightOutline
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalViewerDecodeSize
@@ -216,22 +216,39 @@ private fun BoxScope.FlyingPhoto(screen: MediaScreen, viewer: MediaViewerState, 
                 cropped = false,
                 gap = 0.dp,
                 shownId = { null },
-                // A grown picture stays in its own page; a flight draws past the page.
-                onEachPage = { item -> Modifier.graphicsLayer { this.clip = !viewer.flying }.standingAt { picture(item.id) } },
+                onEachPage = { item ->
+                    Modifier.zIndex(-abs(viewer.pageDrawing(item.id) - viewer.heading).toFloat())
+                        .graphicsLayer {
+                            // A grown picture stays in its own page; a flight draws past the page.
+                            this.clip = !viewer.flying
+                            val away = viewer.awayAtRest(opening, item.id) ?: return@graphicsLayer
+                            translationX = -away * viewer.pager.pitch
+                            alpha = viewer.fadeAt(away)
+                        }
+                        .standingAt { picture(item.id) }
+                },
                 eachStill = { item -> Modifier.pageStill(screen, viewer, stills, item.id, clip, neverPulled) },
             )
-            Box(Modifier.matchParentSize().clippedToItsPage(viewer, opening).standingAt { picture(viewer.media?.itemId) }, Alignment.Center) {
+            Box(
+                // The alpha layer keeps the frame's bounds: an offscreen buffer would cut off content laid a page away.
+                Modifier.matchParentSize()
+                    .graphicsLayer { viewer.awayAtRest(opening, viewer.media?.itemId)?.let { alpha = viewer.fadeAt(it) } }
+                    .graphicsLayer { viewer.awayAtRest(opening, viewer.media?.itemId)?.let { translationX = -it * viewer.pager.pitch } }
+                    .standingAt { picture(viewer.media?.itemId) },
+                Alignment.Center,
+            ) {
                 ViewerShownMedia(screen, viewer, rest, stills, clip, neverPulled, Modifier.onPlaced { laid = it }) { laid }
             }
         }
     }
 }
 
-private fun Modifier.clippedToItsPage(viewer: MediaViewerState, opening: TileOpening) = drawWithContent {
-    val away = viewer.media?.takeUnless { viewer.flying }?.let { viewer.pager.pagesAway(opening, it.itemId) }
-    if (away == null) return@drawWithContent drawContent()
-    clipRect(left = away * size.width, right = (away + 1) * size.width) { this@drawWithContent.drawContent() }
-}
+/** Pages of [id] from the pager position; null in a flight, which draws the pages in a row. */
+private fun MediaViewerState.awayAtRest(opening: TileOpening, id: String?): Float? = id?.takeUnless { flying }?.let { pager.pagesAway(opening, it) }
+
+private fun MediaViewerState.fadeAt(away: Float): Float = fadeAlpha(away, heading - pager.currentPage - pager.currentPageOffsetFraction)
+
+private val PagerState.pitch get() = layoutInfo.pageSize + layoutInfo.pageSpacing
 
 @Composable
 private fun BoxScope.PhotoTouches(opening: TileOpening, playback: SeriesPlayback) {
