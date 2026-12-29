@@ -208,11 +208,14 @@ private suspend fun Session.sendLeave(
     fun row() = store.row(GROUP, id)?.let { GroupRow.ADAPTER.decode(it) }
     if (row()?.sentLeaveIn(crypto.epoch(group)) != false) return true
     val out = crypto.proposeLeave(group)
+    var inDoubt = false
     try {
-        underGuard(guard) { rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString())) }
+        underGuard(guard, { inDoubt = true }) {
+            rooms.SendMessage().execute(SendMessageRequest(group_id = id, epoch = out.epoch, message = out.wire.toByteString()))
+        }
     } catch (e: ClientError) {
+        if (inDoubt || !e.provesNotStored()) mayBeStored()
         if (e is ClientError.Failed && e.reason == REASON_EPOCH_MOVED) return false
-        if (!e.provesNotStored()) mayBeStored()
         throw e
     }
     mayBeStored()
@@ -220,8 +223,16 @@ private suspend fun Session.sendLeave(
     return true
 }
 
-private suspend fun Session.underGuard(guard: LeaveGuard?, send: suspend () -> Unit) =
-    if (guard == null) call(send) else guard.leavingRoom { callOrNotSent(send) }
+private suspend fun Session.underGuard(guard: LeaveGuard?, doubted: () -> Unit, send: suspend () -> Unit) = if (guard == null) {
+    call(send)
+} else {
+    guard.leavingRoom { inDoubt ->
+        callOrNotSent({
+            inDoubt()
+            doubted()
+        }, send)
+    }
+}
 
 // A server that lacks the call or refuses it keeps the account's routes: the room still goes from this device.
 private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteString, log: Logger, guard: LeaveGuard? = null, forget: suspend () -> Unit) {
@@ -229,8 +240,8 @@ private suspend fun Session.leaveOnServer(rooms: RoomServiceClient, id: ByteStri
         val served = unlessMissing { rooms.LeaveGroup().execute(LeaveGroupRequest(id)) }
         if (!served) log.info("rooms_leave_unsupported")
     }
-    suspend fun leave() = try {
-        if (guard == null) call(::send) else callOrNotSent(::send)
+    suspend fun leave(inDoubt: () -> Unit = {}) = try {
+        if (guard == null) call(::send) else callOrNotSent(inDoubt, ::send)
     } catch (e: ClientError) {
         if (!e.commitRefused()) throw e
         log.info("rooms_leave_refused", cause = e)

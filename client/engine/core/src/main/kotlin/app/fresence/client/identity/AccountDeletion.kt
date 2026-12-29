@@ -56,7 +56,8 @@ interface LeaveGuard {
     // Before every write that takes a room or the account away. Does not return once the deletion was ended.
     suspend fun pass()
 
-    suspend fun leavingRoom(send: suspend () -> Unit)
+    // `send` calls inDoubt once the server may have taken the room away, whatever it fails with later.
+    suspend fun leavingRoom(send: suspend (inDoubt: () -> Unit) -> Unit)
 
     // Asked after the server failed to take the room away: true to go on without it, as after a refusal.
     suspend fun leavesBehind(room: ByteString): Boolean
@@ -205,9 +206,9 @@ internal class AccountDeletion(
             if (!step(work) { AccountLeaving.SENT }) awaitCancellation()
         }
 
-        override suspend fun leavingRoom(send: suspend () -> Unit) {
+        override suspend fun leavingRoom(send: suspend (inDoubt: () -> Unit) -> Unit) {
             try {
-                send()
+                send { roomLeft = true }
                 roomLeft = true
             } catch (e: ClientError) {
                 if (!e.provesNotStored()) roomLeft = true

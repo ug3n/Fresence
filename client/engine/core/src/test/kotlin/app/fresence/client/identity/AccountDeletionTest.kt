@@ -416,6 +416,28 @@ class AccountDeletionTest {
     }
 
     @Test
+    fun aRoomLeaveInDoubtThatIsRefusedLaterGoesOnPastTheDeadline() = stage(TestPace().apply { hold() }) {
+        val tries = AtomicInteger()
+        val deletion = deletion { guard ->
+            guard.pass()
+            if (tries.incrementAndGet() > 1) return@deletion
+            passDeadline()
+            try {
+                guard.leavingRoom { inDoubt ->
+                    inDoubt()
+                    throw ClientError.Limit("rate", 1.seconds)
+                }
+            } catch (_: ClientError.Limit) {
+                throw ClientError.Offline
+            }
+        }
+
+        deletion.run(code())
+
+        assertEquals(1, closes.get())
+    }
+
+    @Test
     fun aRoomLeaveThatMayHaveArrivedGoesOnPastTheDeadlineAndTheCancel() = stage { test ->
         val lost = CompletableDeferred<Unit>()
         val tries = AtomicInteger()

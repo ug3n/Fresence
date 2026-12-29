@@ -240,7 +240,24 @@ class SessionTest {
         val f = Fixture(this)
         testScheduler.runCurrent()
 
-        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), f.lostAfterUnauthenticated { f.session.callOrNotSent(it) })
+        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), f.lostAfterUnauthenticated { f.session.callOrNotSent({}, it) })
+    }
+
+    @Test
+    fun `a call is told of the doubt when a refusal follows an unauthenticated answer and not when it comes first`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+        val refusal = GrpcException(GrpcStatus.RESOURCE_EXHAUSTED, "refused", null, null)
+        var doubts = 0
+
+        assertFailsWith<ClientError.Limit> { f.session.callOrNotSent<Unit>({ doubts++ }) { throw refusal } }
+        assertEquals(0, doubts)
+        var attempts = 0
+        assertFailsWith<ClientError.Limit> {
+            f.session.callOrNotSent<Unit>({ doubts++ }) { throw if (++attempts == 1) unauthenticated() else refusal }
+        }
+
+        assertEquals(1, doubts)
     }
 
     private suspend fun Fixture.lostAfterUnauthenticated(send: suspend (suspend () -> Unit) -> Unit): List<ClientError> {

@@ -75,6 +75,9 @@ private class Line {
     var refuseLeave: () -> Unit = {}
 
     @Volatile
+    var onLeaveStored: () -> Unit = {}
+
+    @Volatile
     var failTheCodeCheck = false
 
     @Volatile
@@ -130,6 +133,7 @@ private class Line {
             if (request is SendCommitRequest) takenOut += request.meta?.removed.orEmpty().map { it.device_id }
             return call.execute(request).also {
                 if (cutOnceARoomIsLeft && name == Request.RoomLeave) down = Request.entries.toSet()
+                if (name == Request.RoomLeave) onLeaveStored()
                 if (loseTheAnswerOfTheClose && name == Request.Close) {
                     down = Request.entries.toSet()
                     closeStored.complete(Unit)
@@ -277,6 +281,26 @@ class WaitingDeletionScenarioTest {
 
         assertEquals(emptyList(), line.leavingSent())
         assertEquals(2, at.membersAt(at.bob))
+    }
+
+    @Test
+    fun aRoomWhoseLeaveWasStoredBeforeARefusalIsMarkedAsLeaving() = scenario {
+        val line = Line()
+        val at = harness.annInBobsRoom(line)
+        line.onLeaveStored = {
+            line.down = setOf(Request.Close, Request.RoomLog)
+            line.refuseLeave = { throw refusedWith(GrpcStatus.RESOURCE_EXHAUSTED, "") }
+            throw refusedWith(GrpcStatus.UNAUTHENTICATED, "")
+        }
+
+        val deleting = async { runCatching { at.ann.deleteAccountOnceOnline() } }
+        at.ann.awaitDeletionPutOff()
+
+        assertEquals(true, at.ann.core.rooms.state.value.rooms[at.room]?.leaving)
+        line.onLeaveStored = {}
+        line.refuseLeave = {}
+        line.down = emptySet()
+        assertEquals(null, deleting.await().exceptionOrNull())
     }
 
     @Test
