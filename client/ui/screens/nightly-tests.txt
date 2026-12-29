@@ -20,3 +20,5 @@ GlobeTouchChaosTest.aSystemCancelMidDragOnTheGlobeNeverTogglesTheCardAndLeavesTh
 MemberUpdateTest
 # red on master since 2a5fa7b5db28, the 2 h owner clock ran out with no single commit to revert
 MediaObjectContractTest
+# red on master since e999f7d1929d, the 2 h owner clock ran out with no single commit to revert
+NoticeTest
