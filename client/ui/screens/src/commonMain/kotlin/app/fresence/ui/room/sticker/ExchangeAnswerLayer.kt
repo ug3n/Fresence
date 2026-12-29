@@ -30,6 +30,7 @@ private const val JUST_ABOVE = 0.5f
 class PhotoAnswer internal constructor(
     internal val camera: StillCamera,
     internal val files: ShotFiles,
+    internal val noCamera: () -> Unit = {},
     internal val send: suspend (note: StickerId, file: String) -> Boolean,
 )
 
@@ -66,6 +67,7 @@ internal fun BoxScope.ExchangeAnswerLayer(answer: OpenAnswer, means: PhotoAnswer
             pose = { pile.pose(note) },
             means.camera,
             means.files,
+            noCamera = means.noCamera,
             send = { file -> means.send(StickerId(id), file) },
             onClose = answer::close,
             Modifier.zIndex(pile.layerOver(note)),

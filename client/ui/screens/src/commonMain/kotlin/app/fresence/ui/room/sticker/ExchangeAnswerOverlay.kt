@@ -100,6 +100,7 @@ internal fun BoxScope.ExchangeAnswerOverlay(
     pose: () -> Pose,
     camera: StillCamera,
     files: ShotFiles,
+    noCamera: () -> Unit,
     send: suspend (file: String) -> Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -107,7 +108,8 @@ internal fun BoxScope.ExchangeAnswerOverlay(
     val session = camera.rememberSession()
     val sending by rememberUpdatedState(send)
     val close by rememberUpdatedState(onClose)
-    val answer = remember(session) { ExchangeAnswer(StickerId(asked.sticker.id), camera, session, files) { sending(it) } }
+    val refused by rememberUpdatedState(noCamera)
+    val answer = remember(session) { ExchangeAnswer(StickerId(asked.sticker.id), camera, session, files, { refused() }) { sending(it) } }
     val stage = answer.stage
     val shot = rememberShot(stage)
     val out = rememberSettle(0f, Motion.flight(Motion.RestFraction))

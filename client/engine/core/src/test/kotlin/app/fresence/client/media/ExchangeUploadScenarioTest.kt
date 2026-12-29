@@ -7,6 +7,7 @@ import app.fresence.client.awaitModel
 import app.fresence.client.scenario
 import app.fresence.client.store.UPLOAD_DIR
 import app.fresence.model.MediaId
+import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
 import app.fresence.model.StickerId
 import app.fresence.model.toInstant
 import app.fresence.model.toWire

@@ -246,7 +246,10 @@ private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteStrin
     mine = author == me,
     author = author,
     owner = owner,
-    exchange = exchange?.let { ExchangeFace(mine = author == me, asked = owner == null, answered = it.answer != null) },
+    exchange = exchange?.let {
+        val waiting = owner == null && it.answer?.pending == true
+        ExchangeFace(mine = author == me, asked = owner == null, answered = it.answer != null, waiting = waiting)
+    },
 )
 
 private fun otherCardUi(

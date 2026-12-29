@@ -65,6 +65,7 @@ import app.fresence.model.MediaItem
 import app.fresence.model.MediaKind
 import app.fresence.model.MediaRef
 import app.fresence.model.MediaState
+import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus

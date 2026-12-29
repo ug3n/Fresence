@@ -1311,6 +1311,10 @@
     <string name="exchange_your_photo_opens">Твой кадр откроет оба</string>
     <string name="exchange_shoot">Снять кадр</string>
     <string name="exchange_retake">Переснять</string>
+    <string name="exchange_no_camera">Камера недоступна</string>
+    <string name="exchange_waiting_network">Ждет сети</string>
+    <string name="exchange_gone">Стикера больше нет</string>
+    <string name="exchange_server_old">Сервер слишком старый для этого</string>
     <string name="sticker_arrived">Новый стикер от %1$s</string>
     <string name="sticker_arrived_room">На вашей карточке в комнате %1$s</string>
     <string name="sticker_arrived_card">На вашей карточке</string>

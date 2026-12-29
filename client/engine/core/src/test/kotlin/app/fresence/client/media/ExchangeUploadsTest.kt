@@ -6,6 +6,7 @@ import app.fresence.client.delivery.publish.without
 import app.fresence.client.pendingOf
 import app.fresence.model.ClientError
 import app.fresence.model.PendingState
+import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
 import com.squareup.wire.ProtoReader
 import fresence.content.v1.Answer
 import fresence.content.v1.Content

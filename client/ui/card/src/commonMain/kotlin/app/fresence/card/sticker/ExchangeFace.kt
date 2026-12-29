@@ -43,6 +43,7 @@ data class ExchangeFace(
     val mine: Boolean = false,
     val asked: Boolean = false,
     val answered: Boolean = false,
+    val waiting: Boolean = false,
 )
 
 // The question is laid out once on a die cut this wide and scaled with the sticker, so it never rewraps as it grows.

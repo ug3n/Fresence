@@ -54,6 +54,8 @@ import app.fresence.model.StickerId
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.clip_delete
+import app.fresence.ui.resources.exchange_waiting_network
+import app.fresence.ui.resources.sticker_answer_from_phone
 import app.fresence.ui.resources.sticker_not_sent
 import app.fresence.ui.resources.sticker_send_again
 import app.fresence.ui.room.clip.flying
@@ -364,8 +366,10 @@ private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offse
         Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             if (note?.refused != null) {
                 actions.refused(note.refused)
+            } else if (note?.exchange?.waiting == true) {
+                FrontLine(Res.string.exchange_waiting_network)
             } else if (note != null && actions.answersFromPhone(note)) {
-                AnswerFromPhoneLine()
+                FrontLine(Res.string.sticker_answer_from_phone)
             } else if (note != null && actions.answersHere(note)) {
                 YourPhotoOpensBothLine()
             } else if (note != null) {

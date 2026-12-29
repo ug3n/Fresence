@@ -50,6 +50,7 @@ internal class ExchangeAnswer(
     private val camera: StillCamera,
     private val session: StillSession,
     private val files: ShotFiles,
+    private val noCamera: () -> Unit = {},
     private val send: suspend (file: String) -> Boolean,
 ) {
     var stage by mutableStateOf<AnswerStage>(AnswerStage.Opening)
@@ -122,8 +123,10 @@ internal class ExchangeAnswer(
     }
 
     private suspend fun answer(): Boolean {
-        if (!camera.permitted && !camera.requestPermission()) return false
-        if (!session.use(camera.camera)) return false
+        if (!opened()) {
+            noCamera()
+            return false
+        }
         while (true) {
             val picture = framed()
             stage = AnswerStage.Held(picture)
@@ -135,6 +138,8 @@ internal class ExchangeAnswer(
             return sent()
         }
     }
+
+    private suspend fun opened(): Boolean = (camera.permitted || camera.requestPermission()) && session.use(camera.camera)
 
     private suspend fun framed(): ImageBitmap {
         while (true) {

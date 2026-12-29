@@ -23,6 +23,7 @@ import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
+import app.fresence.model.REASON_EXCHANGE_GONE
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.RoomView
@@ -466,6 +467,29 @@ class RoomsStateTest : MainClockTest() {
         assertEquals(1, state.ui.events.size)
         assertFalse(state.answerExchange(SamplesRoom, Sample.theo, asked, "sample.jpg"))
         assertEquals(1, state.ui.events.size)
+    }
+
+    @Test
+    fun aRefusedExchangeIsToldOnceAndLeavesTheQueue() = runTestOnMain {
+        val source = SampleAgent(clock)
+        val gone = ClientError.Failed(REASON_EXCHANGE_GONE)
+        val upload = PendingTarget.Upload(UploadId("answer"), setOf(Sample.friends))
+        val refused = PendingWrite(PendingKind.Sticker, upload, PendingState.Failed(gone))
+        val model = MutableStateFlow(source.model.value.copy(pending = listOf(refused)))
+        val cancelled = mutableListOf<PendingWrite>()
+        val queueing = object : Agent by source {
+            override val model = model
+
+            override suspend fun cancelPending(write: PendingWrite) {
+                cancelled += write
+            }
+        }
+        val state = closing(RoomsState(queueing, clock, awaitedJoin = AwaitedJoin()))
+        runCurrent()
+        model.value = model.value.copy(pending = listOf(refused.copy(state = PendingState.Waiting), refused))
+        runCurrent()
+        assertEquals(listOf(refused), cancelled)
+        assertEquals(listOf(gone), state.ui.events.map { (it as RoomsEvent.Failed).error })
     }
 
     @Test

@@ -8,6 +8,7 @@ import app.fresence.client.store.refusalOf
 import app.fresence.model.ClientError
 import app.fresence.model.MediaRef
 import app.fresence.model.REASON_EXCHANGE_GONE
+import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
 import app.fresence.model.wire
 import fresence.content.v1.Content
 import fresence.content.v1.Exchange
@@ -31,7 +32,6 @@ internal const val UPLOAD_ID_BYTES = 8
 // Until its upload ends, a photo is named by the id of the upload; the server's ids are 16 bytes.
 internal val MediaRef.waitsForUpload: Boolean get() = id.bytes.size == UPLOAD_ID_BYTES
 
-internal const val REASON_EXCHANGE_UNSUPPORTED = "exchange_unsupported"
 internal const val REASON_EXCHANGE_QUEUED = "exchange_queued"
 
 internal val PendingExchange.gone: Boolean get() = refused?.reason == REASON_EXCHANGE_GONE

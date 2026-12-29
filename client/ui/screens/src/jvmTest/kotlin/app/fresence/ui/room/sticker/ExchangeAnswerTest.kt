@@ -87,7 +87,8 @@ private class Answering(private val test: TestScope, permitted: Boolean = true, 
     val sent = mutableListOf<String>()
     var deletedWhenSent: List<String>? = null
     var reply: suspend () -> Boolean = { true }
-    val answer = ExchangeAnswer(StickerId(NOTE), camera, session, files) { file ->
+    var withoutCamera = 0
+    val answer = ExchangeAnswer(StickerId(NOTE), camera, session, files, { withoutCamera++ }) { file ->
         sent += file
         reply().also { deletedWhenSent = files.deleted.toList() }
     }
@@ -129,6 +130,7 @@ class ExchangeAnswerTest {
         assertEquals(1, camera.asked)
         assertEquals(AnswerStage.Closed, answer.stage)
         assertEquals(emptyList(), session.used)
+        assertEquals(1, withoutCamera)
     }
 
     @Test

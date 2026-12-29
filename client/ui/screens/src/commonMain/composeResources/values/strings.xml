@@ -1274,6 +1274,10 @@
     <string name="exchange_your_photo_opens">Your photo opens both</string>
     <string name="exchange_shoot">Take the photo</string>
     <string name="exchange_retake">Retake</string>
+    <string name="exchange_no_camera">The camera is not available</string>
+    <string name="exchange_waiting_network">Waiting for the network</string>
+    <string name="exchange_gone">The sticker is gone</string>
+    <string name="exchange_server_old">The server is too old for this</string>
     <string name="sticker_arrived">New sticker from %1$s</string>
     <string name="sticker_arrived_room">On your card in %1$s</string>
     <string name="sticker_arrived_card">On your card</string>

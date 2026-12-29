@@ -25,6 +25,7 @@ const val REASON_PROVISION_WITHDRAWN = "provision_withdrawn"
 const val REASON_PROVISION_EXPIRED = "provision_expired"
 const val REASON_PROVISION_USED = "provision_used"
 const val REASON_EXCHANGE_GONE = "exchange_gone"
+const val REASON_EXCHANGE_UNSUPPORTED = "exchange_unsupported"
 
 // The UI branches on these cases only. ABORTED never reaches it: owners retry, and what survives
 // five tries is Failed("conflict"). NotSent is an Offline write whose request never reached the server; the UI

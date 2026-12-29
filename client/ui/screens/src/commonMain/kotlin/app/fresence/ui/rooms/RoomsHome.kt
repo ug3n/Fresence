@@ -550,7 +550,9 @@ private fun BoxScope.StickerLayer(
                     stickBack,
                     viewfinder = camera != null,
                     onExchange = { stickers.exchangeInFront(open.room, open.owner, it, viewfinder = camera != null) },
-                    answer = camera?.let { PhotoAnswer(it, deviceShots) { id, file -> stickers.answerExchange(open.room, open.owner, id, file) } },
+                    answer = camera?.let {
+                        PhotoAnswer(it, deviceShots, stickers::exchangeWithoutCamera) { id, file -> stickers.answerExchange(open.room, open.owner, id, file) }
+                    },
                 ) {
                     RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) })
                 },
