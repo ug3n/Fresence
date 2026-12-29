@@ -287,6 +287,23 @@ class CaptureShotsTest : MainClockTest() {
     }
 
     @Test
+    fun aShotThatPostsWhileOpenOnTheShotPageKeepsItsPlace() = runTestOnMain {
+        val shots = shots()
+        sample.uploadsHeld = true
+        val key = shots.take(finished())
+        runCurrent()
+        shots.endVisit()
+        sample.uploadsHeld = false
+        runCurrent()
+        assertIs<StripItem.Post>(shots.ui.items.first())
+        assertEquals(key, shots.ui.items.first().id)
+
+        shots.undo(shots.take(Clip()))
+        runCurrent()
+        assertEquals(key, shots.ui.items.first().id)
+    }
+
+    @Test
     fun aShotTakenBeforeLeavingIsStillSent() = runTestOnMain {
         val shots = shots()
         val before = myPosts

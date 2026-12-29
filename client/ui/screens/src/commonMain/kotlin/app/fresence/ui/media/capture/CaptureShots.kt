@@ -119,8 +119,8 @@ sealed interface StripItem {
         override val rooms get() = shot.rooms
     }
 
-    data class Post(val ref: MediaRef, override val rooms: Set<RoomId>, override val at: Instant) : StripItem {
-        override val id get() = ref.id
+    data class Post(val ref: MediaRef, override val rooms: Set<RoomId>, override val at: Instant, val shot: ShotKey? = null) : StripItem {
+        override val id: Any get() = shot ?: ref.id
     }
 }
 
@@ -131,7 +131,11 @@ data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: I
     val undoable: CaptureShot? get() = (items.firstOrNull() as? StripItem.Shot)?.shot?.takeIf { it.ofThisVisit }
 }
 
-private data class Taken(val shots: List<CaptureShot> = emptyList(), val takenBack: Set<UploadId> = emptySet())
+private data class Taken(
+    val shots: List<CaptureShot> = emptyList(),
+    val takenBack: Set<UploadId> = emptySet(),
+    val forgottenPosts: Map<MediaId, ShotKey> = emptyMap(),
+)
 
 private class Delivery(val source: ShotSource) {
     var file: String? = null
@@ -173,7 +177,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     fun undo(key: ShotKey) {
         val undone = shot(key) ?: return
         val delivery = deliveries.getValue(key)
-        taken.update { now -> Taken(now.shots.filter { it.key != key }, now.takenBack + setOfNotNull(undone.upload)) }
+        taken.update { now -> now.copy(shots = now.shots.filter { it.key != key }, takenBack = now.takenBack + setOfNotNull(undone.upload)) }
         settle {
             delivery.job?.cancelAndJoin()
             val upload = delivery.upload
@@ -283,12 +287,18 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
 
     private fun forget(key: ShotKey) {
         val delivery = deliveries.remove(key)
-        taken.update { now -> now.copy(shots = now.shots.filter { it.key != key }) }
+        val media = (shot(key)?.phase as? ShotPhase.Posted)?.media
+        taken.update { now ->
+            now.copy(
+                shots = now.shots.filter { it.key != key },
+                forgottenPosts = if (media == null) now.forgottenPosts else now.forgottenPosts + (media to key),
+            )
+        }
         delivery?.job?.cancel()
     }
 
     private fun bringBack(shot: CaptureShot, upload: UploadId) {
-        taken.update { now -> Taken((now.shots + shot).sortedBy { it.key.value }, now.takenBack - upload) }
+        taken.update { now -> now.copy(shots = (now.shots + shot).sortedBy { it.key.value }, takenBack = now.takenBack - upload) }
         deliveries.getValue(shot.key).job = work.launch { follow(shot.key, upload) }
     }
 
@@ -320,7 +330,7 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
     val leaving = taken.takenBack.mapNotNull(model.media.postIds::get)
     val posts = (live - shown.toSet() - leaving.toSet()).values.map { entries ->
         val item = entries.first().second
-        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt)
+        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt, taken.forgottenPosts[item.ref.id])
     }
     val shots = taken.shots.asReversed().filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }.map(StripItem::Shot)
     val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed && model.media.postIds[it.id] !in live }
