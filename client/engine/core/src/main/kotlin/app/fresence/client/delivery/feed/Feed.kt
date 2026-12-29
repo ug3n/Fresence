@@ -219,6 +219,10 @@ internal class RoomFeed(
         send(room, Content(fallback = named.fallback, tombstone = Tombstone(removed = named)), flightOf(room, named, key, removal = true), restating)
     }
 
+    fun stored(room: RoomId): List<Written> = store.all(room.bytes)
+
+    fun queuedContent(room: RoomId): List<Content> = writer.queued(room.bytes.toByteArray())
+
     fun own(room: RoomId, key: String): Content? {
         val me = (identity.state.value as? IdentityState.Ready)?.account ?: return null
         return newestOwn(writer.queued(room.bytes.toByteArray()), store.all(room.bytes), me, key)

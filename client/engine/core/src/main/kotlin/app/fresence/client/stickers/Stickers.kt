@@ -95,7 +95,7 @@ internal class Stickers(
         env.log.info("sticker_peeled", "room_id" to room.bytes.hex())
     }
 
-    suspend fun tear(room: RoomId, owner: AccountId, id: StickerId) {
+    suspend fun tear(room: RoomId, owner: AccountId, id: StickerId, takeBack: suspend (StuckSticker) -> Unit = {}) {
         val me = ready().account
         if (owner == me) {
             if (stacks(room)[me]?.shown?.lastOrNull()?.sticker?.id != id.bytes) throw ClientError.NotAllowed("sticker_not_top")
@@ -105,6 +105,7 @@ internal class Stickers(
         val mine = (stack.shown + stack.waiting).firstOrNull { it.sticker.id == id.bytes } ?: throw ClientError.NotFound("sticker")
         if (mine.author != me) throw ClientError.NotAllowed("sticker_not_author")
         if (mine in stack.shown && stack.shown.last() != mine) throw ClientError.NotAllowed("sticker_not_top")
+        takeBack(mine)
         feed.delete(room, Content(note = Note(sticker = Sticker(id = id.bytes))))
         env.log.info("sticker_tear_sent", "room_id" to room.bytes.hex())
     }
@@ -167,7 +168,8 @@ internal class Stickers(
     // target's device prune the id.
     private suspend fun tearHidden(room: Room, me: AccountId) {
         val hidden = room.entries.filter { it.author == me && !it.pending }.mapNotNull { entry ->
-            val target = AccountId(entry.content.note?.target ?: return@mapNotNull null)
+            val note = entry.content.note?.takeIf { it.exchange == null } ?: return@mapNotNull null
+            val target = AccountId(note.target)
             entry.slot.takeIf { (room.id to it) !in refusedTears && hiddenIds(room.entries, target)[me]?.contains(it) == true }
         }
         for (slot in hidden) {

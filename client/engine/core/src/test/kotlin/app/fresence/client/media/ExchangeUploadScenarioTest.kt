@@ -12,6 +12,7 @@ import app.fresence.model.FeedEntry
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
+import app.fresence.model.StickerId
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import com.squareup.wire.GrpcCall
@@ -24,6 +25,8 @@ import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
 import fresence.local.v1.Outbox
+import fresence.media.v1.DeleteMediaRequest
+import fresence.media.v1.DeleteMediaResponse
 import fresence.media.v1.GetMediaRequest
 import fresence.media.v1.GetMediaResponse
 import fresence.media.v1.MediaServiceClient
@@ -168,6 +171,80 @@ class ExchangeUploadScenarioTest {
         for (device in listOf(ann, cold)) {
             device.awaitModel(30.seconds) { it.media.files.isEmpty() }
             assertEquals(emptyList(), device.home.mediaDir.list().orEmpty().toList())
+        }
+    }
+
+    @Test
+    fun aPeeledExchangeLeavesTheServerFromBothSides() = scenario {
+        val (annDeleted, bobDeleted) = List(2) { MutableStateFlow(emptyList<ByteString>()) }
+        val ann = harness.device("Ann", wrapMediaService = { it.recordingDeletes(annDeleted) }).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob", wrapMediaService = { it.recordingDeletes(bobDeleted) }).also { it.createAccount("Bob") }
+        val room = ann.shared(bob)
+        ann.core.media.askForPhoto(photo(), room, ann.noteFor(bob, room))
+        val note = bob.awaitEntry(room) { it.content.note != null }
+        val asked = checkNotNull(note.content.note)
+        val senders = checkNotNull(asked.exchange?.photo).media_id
+        val answer = Answer(author = note.author.bytes, sticker = note.slot)
+        bob.core.media.answerWithPhoto(photo(), room, answer, MediaId(senders), checkNotNull(asked.ends_at).toInstant())
+        val friends = checkNotNull(ann.awaitEntry(room) { it.content.answer != null }.content.answer?.photo?.photo).media_id
+
+        bob.core.peel(room, StickerId(note.slot))
+
+        for (device in listOf(ann, bob)) {
+            device.awaitModel(30.seconds) { m -> m.feed[room].orEmpty().none { it.content.note != null || it.content.answer != null } }
+            device.awaitOutbox("the removals sent") { it.media_ops.isEmpty() && it.writes.isEmpty() }
+        }
+        assertEquals(listOf(senders) to listOf(friends), annDeleted.value to bobDeleted.value)
+    }
+
+    @Test
+    fun aNoteTornBeforeItsPhotoLeftIsNeverPublished() = scenario {
+        val deleted = MutableStateFlow(emptyList<ByteString>())
+        val ann = harness.device("Ann", wrapMediaService = { it.recordingDeletes(deleted) }).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val room = ann.shared(bob)
+        harness.setOffline(true)
+        ann.core.media.askForPhoto(photo(), room, ann.noteFor(bob, room))
+        ann.awaitModel { m -> m.feed[room].orEmpty().any { it.pending && it.content.note != null } }
+
+        ann.core.tear(room, checkNotNull(bob.model.value.me).account, StickerId(STICKER_ID))
+
+        assertEquals(emptyList(), ann.core.stores.outbox.state.value.exchanges)
+        assertEquals(emptyList(), ann.core.stores.outbox.state.value.media_ops)
+        harness.setOffline(false)
+        ann.core.media.askForPhoto(photo(), room, ann.noteFor(bob, room, OTHER_STICKER_ID))
+        bob.awaitEntry(room) { it.slot == OTHER_STICKER_ID }
+        assertEquals(listOf(OTHER_STICKER_ID), bob.model.value.feed[room].orEmpty().filter { it.content.note != null }.map { it.slot })
+        assertEquals(emptyList(), deleted.value)
+    }
+
+    @Test
+    fun theSenderDropsThePhotoOfAFriendWhoLeft() = scenario {
+        val deleted = MutableStateFlow(emptyList<ByteString>())
+        val ann = harness.device("Ann", wrapMediaService = { it.recordingDeletes(deleted) }).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val room = ann.shared(bob)
+        ann.core.media.askForPhoto(photo(), room, ann.noteFor(bob, room))
+        val senders = checkNotNull(bob.awaitEntry(room) { it.content.note != null }.content.note?.exchange?.photo).media_id
+
+        bob.leave(room)
+
+        ann.awaitOutbox("the removal sent") { deleted.value.isNotEmpty() && it.media_ops.isEmpty() && it.writes.isEmpty() }
+        assertEquals(listOf(senders), deleted.value)
+    }
+
+    private fun MediaServiceClient.recordingDeletes(deleted: MutableStateFlow<List<ByteString>>): MediaServiceClient {
+        val real = this
+        return object : MediaServiceClient by real {
+            override fun DeleteMedia(): GrpcCall<DeleteMediaRequest, DeleteMediaResponse> {
+                val call = real.DeleteMedia()
+                return object : GrpcCall<DeleteMediaRequest, DeleteMediaResponse> by call {
+                    override suspend fun execute(request: DeleteMediaRequest): DeleteMediaResponse {
+                        deleted.update { it + request.media_id }
+                        return call.execute(request)
+                    }
+                }
+            }
         }
     }
 

@@ -406,6 +406,16 @@ class Media internal constructor(
         if (!queued) postIds.value[id]?.let { notify(it) }
     }
 
+    // A photo of an exchange is no post, so it leaves the server by its id alone; one still named by its upload is not there.
+    internal suspend fun release(media: ByteString) {
+        if (media.size == 0 || media.size == UPLOAD_ID_BYTES) return
+        outbox.edit { box ->
+            if (box.media_ops.any { it.delete && it.media_id == media }) return@edit box
+            box.copy(media_ops = box.media_ops + MediaOp(media_id = media, delete = true, queued_at = wireOf(serverClock.now())))
+        }
+        mediaOps.retryNow()
+    }
+
     suspend fun delete(media: MediaId) {
         val (element, audience) = requireOwnPost(media)
         val now = serverClock.now()
