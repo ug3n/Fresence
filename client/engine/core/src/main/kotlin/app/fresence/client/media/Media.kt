@@ -276,12 +276,6 @@ class Media internal constructor(
         val id = UploadId(random.bytes(UPLOAD_ID_BYTES).toByteString().hex())
         val sealed = sealPhoto(random, plain)
         val name = "$UPLOAD_DIR/${id.value}"
-        try {
-            withContext(env.dispatchers.io) { AtomicFile(File(dir, name)).write(sealed.blob) }
-        } catch (e: IOException) {
-            env.log.warn("media_file_write_failed", cause = e)
-            throw ClientError.Failed("media_unreadable")
-        }
         val now = serverClock.now()
         val body = template.withKey(sealed.key)
         val upload = PendingUpload(
@@ -296,14 +290,19 @@ class Media internal constructor(
             size = sealed.blob.size.toLong(),
         )
         try {
+            try {
+                withContext(env.dispatchers.io) { AtomicFile(File(dir, name)).write(sealed.blob) }
+            } catch (e: IOException) {
+                env.log.warn("media_file_write_failed", cause = e)
+                throw ClientError.Failed("media_unreadable")
+            }
             outbox.edit { box ->
                 val open = this.rooms.state.value.rooms.filterValues { !it.leaving && !it.refused }.keys
                 val kept = upload.rooms.filter { RoomId(it) in open && outbox.departures[it] == departedBefore[it] }
                 box.copy(uploads = box.uploads + upload.copy(rooms = kept))
             }
-        } catch (e: ClientError) {
-            finish(upload)
-            throw e
+        } finally {
+            if (pending(id) == null) finish(upload)
         }
         uploads.wake()
         return id

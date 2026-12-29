@@ -7,8 +7,10 @@ import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.scenario
+import app.fresence.client.store.UPLOAD_DIR
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import org.junit.ClassRule
@@ -17,6 +19,7 @@ import java.io.IOException
 import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
@@ -84,6 +87,18 @@ class LateUploadScenarioTest {
 
         ann.awaitModel { m -> m.media.items[room].orEmpty().size == 1 && m.media.uploads.isEmpty() }
         assertEquals(emptyList(), ann.log.fields("warn:media_upload_failed"))
+    }
+
+    @Test
+    fun aPhotoPostedWhileTheCoreClosesLeavesNoFile() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+        ann.core.stores.outbox.close()
+
+        val refused = runCatching { ann.post(LocalFile(photo().path), MediaKind.KIND_PHOTO, setOf(room), 1.days, notify = false) }
+
+        assertIs<CancellationException>(refused.exceptionOrNull())
+        assertEquals(emptyList(), File(ann.home.dir, UPLOAD_DIR).list().orEmpty().toList())
     }
 
     private fun photo(): File {

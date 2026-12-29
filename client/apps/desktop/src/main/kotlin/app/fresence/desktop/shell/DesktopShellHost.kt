@@ -275,9 +275,12 @@ internal class DesktopShellHost(
                 clear(kept.link)
                 placed.deleteIfExists()
             }
-            endApi()
-            env.log.info("shell_removed", "left" to left.size)
-            show()
+            try {
+                endApi()
+            } finally {
+                env.log.info("shell_removed", "left" to left.size)
+                show()
+            }
             ShellRemoval.Done
         }
     }
@@ -286,7 +289,8 @@ internal class DesktopShellHost(
 
     /** The API was off before the shell needed it. */
     private suspend fun endApi() {
-        if (onDisk { readKept<Note>(kept.note) }?.turnedOnApi == true) editConfig { it.copy(local_api = false) }
+        val turnedOn = onDisk { readKept<Note>(kept.note) }?.turnedOnApi == true
+        if (turnedOn && onDisk { editConfig { it.copy(local_api = false) } } == null) return
         onDisk { kept.note.deleteIfExists() }
     }
 
@@ -296,7 +300,7 @@ internal class DesktopShellHost(
         return withContext(env.dispatchers.io) { runCommand(*command.toTypedArray(), timeout = OPENS_WITHIN)?.succeeded == true }
     }
 
-    private suspend fun <T> onDisk(work: () -> T): T? = withContext(env.dispatchers.io) {
+    private suspend fun <T> onDisk(work: suspend () -> T): T? = withContext(env.dispatchers.io) {
         try {
             work()
         } catch (e: IOException) {

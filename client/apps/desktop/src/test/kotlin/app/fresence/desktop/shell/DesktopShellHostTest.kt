@@ -152,6 +152,28 @@ internal class DesktopShellHostTest : ShellStand() {
     }
 
     @Test
+    fun aRemovalOnAFullDiskIsDone() {
+        helper(wires)
+        connect()
+        assertIs<ShellLink.Connected>(ended())
+        diskFull = true
+        assertEquals(ShellRemoval.Done, runBlocking { host.remove() })
+        assertIs<ShellLink.Ready>(host.link.value)
+        assertUntouched()
+    }
+
+    @Test
+    fun aRemovalWhileTheAccountStartsOverShowsTheShellFree() {
+        helper(wires)
+        connect()
+        assertIs<ShellLink.Connected>(ended())
+        coreClosed = true
+        runCatching { runBlocking { host.remove() } }
+        assertIs<ShellLink.Ready>(host.link.value)
+        assertUntouched()
+    }
+
+    @Test
     fun anApiThatWasOnStaysOnAfterRemoval() {
         config.value = Config(local_api = true)
         helper(wires)

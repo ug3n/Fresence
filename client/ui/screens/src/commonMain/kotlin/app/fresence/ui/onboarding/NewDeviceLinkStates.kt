@@ -146,12 +146,12 @@ class LinkCarry {
         untold = null
         leaves.value = leave
         code = leave.code
-        var end = Result.success(Unit)
+        var end = Result.failure<Unit>(ClientError.NotAllowed(REASON_DELETION_CANCELLED))
         try {
-            val tried = withContext(NonCancellable) { attempt { agent.leaveForLinking(leave.code, logWarn) } }
-            tried.onFailure { if (it !is ClientError) logWarn("link_leave_failed", emptyArray(), it) }
-            if (!agent.model.value.gone) end = tried
+            end = withContext(NonCancellable) { attempt { agent.leaveForLinking(leave.code, logWarn) } }
+            end.onFailure { if (it !is ClientError) logWarn("link_leave_failed", emptyArray(), it) }
         } finally {
+            if (agent.model.value.gone) end = Result.success(Unit)
             end.onSuccess { left(agent.model.value.gone) }.onFailure(::stayed)
             leaves.value = null
             end.fold(leave.end::complete, leave.end::completeExceptionally)

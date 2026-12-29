@@ -18,8 +18,11 @@ import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.isDeletionCancelled
 import fresence.local.v1.Config
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -462,5 +465,23 @@ class LeaveToLinkStateTest : MainClockTest() {
         carry.leaving(failing, LinkLeave()) { event, _, cause -> logged += event to cause }
 
         assertEquals(listOf<Pair<String, Throwable?>>("link_leave_failed" to broken), logged)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aLeaveCutByAClosedCoreIsNotTakenForALeft() = endingLeaves {
+        val closed = object : Agent by leaving {
+            override suspend fun deleteAccountOnceOnline(code: String?) = throw CancellationException("the store is closed")
+        }
+        val leave = LinkLeave()
+
+        val cut = launch { carry.leaving(closed, leave, noLog) }
+        cut.join()
+
+        assertTrue(cut.isCancelled)
+        assertNull(carry.leave)
+        assertFalse(carry.open)
+        assertNull(carry.untoldWhileClosed)
+        assertTrue(leave.end.getCompletionExceptionOrNull()?.isDeletionCancelled() == true)
     }
 }

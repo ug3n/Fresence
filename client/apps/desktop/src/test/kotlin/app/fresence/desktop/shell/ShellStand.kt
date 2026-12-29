@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assume.assumeTrue
+import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -54,6 +55,7 @@ internal open class ShellStand {
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     val config = MutableStateFlow(Config())
     var coreClosed = false
+    var diskFull = false
     val turn = AgentTurn()
     private val codexAccount = dir.resolve("codex-account")
     val signIn = codexAccount.resolve("auth.json")
@@ -105,6 +107,7 @@ internal open class ShellStand {
 
     private fun editConfig(change: (Config) -> Config) {
         if (coreClosed) throw CancellationException("ConfigStore is closed")
+        if (diskFull) throw IOException("No space left on device")
         config.update(change)
     }
 
