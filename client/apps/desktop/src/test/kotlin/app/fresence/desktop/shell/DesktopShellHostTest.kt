@@ -223,6 +223,28 @@ internal class DesktopShellHostTest : ShellStand() {
     }
 
     @Test
+    fun aRunThatEndsWhileTheAccountStartsOverLeavesTheAgentsFree() {
+        helperThatWaits()
+        connect()
+        up()
+        coreClosed = true
+        runBlocking { host.stop() }
+        assertIs<ShellLink.Ready>(host.link.value)
+        assertUntouched()
+        assertTrue(turn.take())
+    }
+
+    @Test
+    fun aConnectWhileTheAccountStartsOverGivesTheFilesBackAndLeavesTheAgentsFree() {
+        helper(wires)
+        coreClosed = true
+        runCatching { connect() }
+        assertIs<ShellLink.Ready>(ended())
+        assertUntouched()
+        assertTrue(turn.take())
+    }
+
+    @Test
     fun aRunOutOfTimeGivesTheFilesBack() {
         helperThatWaits()
         connect()

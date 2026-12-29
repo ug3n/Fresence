@@ -15,12 +15,14 @@ import app.fresence.model.DeviceName
 import app.fresence.model.SessionState
 import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okio.ByteString
 import org.junit.ClassRule
 import org.junit.runner.RunWith
 import java.awt.image.BufferedImage
@@ -54,6 +56,20 @@ class CoreTest {
             for (x in 0 until image.width) image.setRGB(x, y, ((x % 256) shl 16) or ((y % 256) shl 8) or 120)
         }
         check(ImageIO.write(image, "jpeg", file))
+    }
+
+    @Test
+    fun aSettingWrittenLateByAClosedCoreDoesNotReachTheConfigOfTheNextOne() = runTest {
+        val dir = tempDir()
+        val (_, _, core) = build(dir)
+        core.editConfig { it.copy(first_room = "old") }
+        core.close()
+        val next = Stores.open(testEnv(), dir) { key }
+        next.config.edit { it.copy(first_room = "new") }
+
+        assertFailsWith<CancellationException> { core.editConfig { it.copy(detect_dnd = true) } }
+
+        assertEquals(next.config.state.value, Stores.open(testEnv(), dir) { key }.config.state.value)
     }
 
     @Test
@@ -197,7 +213,7 @@ class CoreTest {
 
     @Test
     fun `close called from inside the core scope does not wait for itself`() = runTest {
-        val (env, _, core) = build(tempDir())
+        val (env, stores, core) = build(tempDir())
         runCurrent()
 
         val closing = env.scope.launch { core.close() }
@@ -205,6 +221,7 @@ class CoreTest {
 
         assertTrue(closing.isCompleted, "close() from a core coroutine hangs on its own join")
         assertFalse(env.scope.isActive)
+        assertFailsWith<IllegalStateException>("the mls store stays open") { stores.mls.putRow("cursor", ByteString.EMPTY, ByteString.EMPTY) }
     }
 
     @Test

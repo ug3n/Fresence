@@ -12,6 +12,7 @@ import app.fresence.desktop.tileagent.FolderLaunch
 import app.fresence.desktop.tileagent.Lines
 import app.fresence.desktop.tileagent.codexHome
 import fresence.local.v1.Config
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +53,7 @@ internal open class ShellStand {
     val log = Lines()
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
     val config = MutableStateFlow(Config())
+    var coreClosed = false
     val turn = AgentTurn()
     private val codexAccount = dir.resolve("codex-account")
     val signIn = codexAccount.resolve("auth.json")
@@ -67,7 +69,7 @@ internal open class ShellStand {
     val host = newHost()
 
     fun newHost() = DesktopShellHost(
-        env, module, configHome, state.resolve("shell"), dir.resolve("run"), placed, { config.value }, { config.update(it) }, turn,
+        env, module, configHome, state.resolve("shell"), dir.resolve("run"), placed, { config.value }, ::editConfig, turn,
         AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString())),
     )
 
@@ -100,6 +102,11 @@ internal open class ShellStand {
     }
 
     val wires = "mkdir tiles; echo 'import \"file://$module\"' > tiles/tile.qml; echo 'join' >> list.qml"
+
+    private fun editConfig(change: (Config) -> Config) {
+        if (coreClosed) throw CancellationException("ConfigStore is closed")
+        config.update(change)
+    }
 
     fun helperThatWaits(first: String = wires) {
         check(ProcessBuilder("mkfifo", dir.resolve("ready").toString()).start().waitFor() == 0)

@@ -154,7 +154,6 @@ internal class DesktopShellHost(
         if (!turn.take()) return false
         withContext(NonCancellable) {
             val taken = onDisk { take(program, folder) } ?: return@withContext false.also { turn.give() }
-            editConfig { it.copy(tile_agent_program = agent, local_api = true) }
             // Undispatched, so a scope that is already cancelled still gets to the block that gives the files back.
             job = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(program, taken, match) }
             true
@@ -184,6 +183,7 @@ internal class DesktopShellHost(
         mutableLink.value = ShellLink.Connecting(taken.found.ready?.shown, program.program.name, startedAt)
         env.log.info("shell_run_started", "agent" to program.program.id, "known" to (taken.found.ready != null))
         try {
+            editConfig { it.copy(tile_agent_program = program.program.id, local_api = true) }
             withContext(env.dispatchers.io + NonCancellable) { open(program, taken, match) }
             end = watch(until = startedAt + RUNS_FOR)
         } catch (e: IOException) {
@@ -222,18 +222,27 @@ internal class DesktopShellHost(
         val connected = succeeded && onDisk { keepLink(taken) } == true
         val restored = connected || onDisk { restore(taken.copy) } == true
         onDisk { runFiles.clear() }
-        if (!connected) endApi()
-        turn.give()
-        env.log.info("shell_run_ended", "agent" to program.program.id, "reason" to (end?.name ?: "STOPPED"), "connected" to connected, "restored" to restored)
-        show(
-            when {
-                connected -> null
-                !restored -> ShellFailure.NOT_RESTORED
-                end == End.OUT_OF_TIME -> ShellFailure.OUT_OF_TIME
-                end == End.EXITED -> ShellFailure.AGENT_LEFT
-                else -> null
-            },
-        )
+        try {
+            if (!connected) endApi()
+        } finally {
+            turn.give()
+            env.log.info(
+                "shell_run_ended",
+                "agent" to program.program.id,
+                "reason" to (end?.name ?: "STOPPED"),
+                "connected" to connected,
+                "restored" to restored,
+            )
+            show(
+                when {
+                    connected -> null
+                    !restored -> ShellFailure.NOT_RESTORED
+                    end == End.OUT_OF_TIME -> ShellFailure.OUT_OF_TIME
+                    end == End.EXITED -> ShellFailure.AGENT_LEFT
+                    else -> null
+                },
+            )
+        }
     }
 
     /** False when the run did not wire the module or changed what cannot be taken back. */
