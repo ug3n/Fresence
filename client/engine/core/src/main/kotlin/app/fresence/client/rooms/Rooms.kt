@@ -332,6 +332,16 @@ private suspend fun LogSink.endJoin(store: MlsStore, group: ByteString, ended: O
     store.writeRows(listOf(RowWrite(JOIN, group, OpenJoin.ADAPTER.encodeByteString(ended))) + rows)
 }
 
+// What the server answered to a leave it did not take, null after one it took. A lost connection is thrown on.
+private suspend fun refusalOf(leave: suspend () -> Unit): ClientError? = tellingLost({ failure, lost ->
+    if (failure == ClientError.NotSent) throw ClientError.Offline
+    if (lost || failure !is ClientError) throw failure
+    failure
+}) {
+    leave()
+    null
+}
+
 // Rooms are MLS groups. Everything MLS knows of a group (epoch, members, extensions, cursor, broken reason, pending proposals
 // and the tag of a pending commit) is read from MlsCrypto. The rows of MlsStore only mark the groups this device holds and
 // keep what MLS cannot: leaving, invites and open join requests. Every use case first brings the group to the head of its
@@ -507,19 +517,17 @@ class Rooms(
     // The last account in the group tells the server and deletes its state.
     suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
 
+    // Taking back a request to join is only local, so a guarded leave, which can be called off, keeps the requests.
     suspend fun leaveAll(guard: LeaveGuard?) = section(ALL_GROUPS) {
         val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
-        for (id in groupRows().keys + store.waitingJoins() - accountGroup) {
-            try {
-                leaveLocked(id, guard)
-            } catch (e: ClientError.Offline) {
-                throw e
-            } catch (_: ClientError.NotSent) {
-                throw ClientError.Offline
-            } catch (e: ClientError) {
-                env.log.info("rooms_leave_failed", cause = e)
-            }
+        val requested = if (guard == null) store.waitingJoins() else emptySet()
+        var failing = false
+        for (id in groupRows().keys + requested - accountGroup) {
+            val refusal = refusalOf { leaveLocked(id, guard) } ?: continue
+            if (refusal == ClientError.Offline && guard == null) throw refusal
+            if (refusal == ClientError.Offline && guard?.leavesBehind(id) == false) failing = true else env.log.info("rooms_leave_failed", cause = refusal)
         }
+        if (failing) throw ClientError.Offline
     }
 
     suspend fun kick(room: RoomId, account: AccountId) = admin(room) { _, members ->
@@ -650,10 +658,7 @@ class Rooms(
     private suspend fun leaveLocked(id: ByteString, guard: LeaveGuard? = null) {
         val me = identity.state.value.requireReady().account
         val open = openJoin(id)?.takeIf { !it.withdrawn }
-        if (open != null) {
-            guard?.pass()
-            sink.markWithdrawn(store, id, open)
-        }
+        if (open != null && guard == null) sink.markWithdrawn(store, id, open)
         if (groupRow(id) == null) {
             if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
             return

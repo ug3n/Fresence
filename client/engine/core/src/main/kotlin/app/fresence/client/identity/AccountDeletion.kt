@@ -1,5 +1,6 @@
 package app.fresence.client.identity
 
+import app.fresence.client.rpc.ServerAnswers
 import app.fresence.client.rpc.provesNotStored
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreClock
@@ -30,12 +31,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import okio.ByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private val FIRST_WAIT = 1.seconds
 private val LONGEST_WAIT = 1.minutes
+
+// One to two minutes of the backoff unless a reconnect cuts it, longer than a restart of the server.
+private const val ROOM_TRIES = 8
 
 private val SILENT_CHECK = 1.seconds
 
@@ -52,6 +57,9 @@ interface LeaveGuard {
     suspend fun pass()
 
     suspend fun leavingRoom(send: suspend () -> Unit)
+
+    // Asked after the server failed to take the room away: true to go on without it, as after a refusal.
+    suspend fun leavesBehind(room: ByteString): Boolean
 }
 
 // `running` and server time stand still while the device sleeps, `wall` can be moved: the earliest counts.
@@ -184,6 +192,7 @@ internal class AccountDeletion(
     private inner class Guard(private val work: Job, private val scanned: ScannedCode?) : LeaveGuard {
         var roomLeft = false
             private set
+        private val failures = HashMap<ByteString, Int>()
 
         // Every write before this one was refused or never left, so a cancel and the deadline count again meanwhile.
         override suspend fun pass() {
@@ -206,11 +215,22 @@ internal class AccountDeletion(
             }
         }
 
+        override suspend fun leavesBehind(room: ByteString): Boolean {
+            if (!serverAnswers()) return false
+            val failed = failures.getOrDefault(room, 0) + 1
+            failures[room] = failed
+            return failed >= ROOM_TRIES
+        }
+
         private suspend fun refuseSpentOrEnd(code: ProvisionCode) {
             try {
                 refuseSpent(code)
             } catch (e: ClientError) {
-                if (e == ClientError.Offline || e == ClientError.NotSent) throw ClientError.Offline
+                if (e == ClientError.Offline || e == ClientError.NotSent) {
+                    // The check of the code failed, not the room it was made for.
+                    currentCoroutineContext()[ServerAnswers]?.note(false)
+                    throw ClientError.Offline
+                }
                 end(e) { it.work === work }
                 awaitCancellation()
             }

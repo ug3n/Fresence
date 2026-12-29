@@ -36,6 +36,7 @@ import fresence.rooms.v1.SendMessageRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import okio.ByteString
 import org.junit.ClassRule
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -73,6 +74,12 @@ private class Line {
     var refuseLeave: () -> Unit = {}
 
     @Volatile
+    var failTheCodeCheck = false
+
+    @Volatile
+    var failLeaveOf: (ByteString) -> Boolean = { false }
+
+    @Volatile
     var timeOfTheRelay: (WireInstant?) -> WireInstant? = { it }
     val sent = CopyOnWriteArrayList<Request>()
     val closeStored = CompletableDeferred<Unit>()
@@ -85,8 +92,10 @@ private class Line {
         override fun ReceiveProvision(): GrpcCall<ReceiveProvisionRequest, ReceiveProvisionResponse> {
             val call = real.ReceiveProvision()
             return object : GrpcCall<ReceiveProvisionRequest, ReceiveProvisionResponse> by call {
-                override suspend fun execute(request: ReceiveProvisionRequest) =
-                    call.execute(request).let { it.copy(server_time = timeOfTheRelay(it.server_time)) }
+                override suspend fun execute(request: ReceiveProvisionRequest): ReceiveProvisionResponse {
+                    if (failTheCodeCheck) throw refusedWith(GrpcStatus.UNAVAILABLE, "")
+                    return call.execute(request).let { it.copy(server_time = timeOfTheRelay(it.server_time)) }
+                }
             }
         }
     }
@@ -112,6 +121,9 @@ private class Line {
             val name = nameOf(request)
             if (name in down) throw IOException("unreachable").apply { addSuppressed(RequestNotSent()) }
             if (name == Request.RoomLeave) refuseLeave()
+            if (name == Request.RoomLeave && request is SendMessageRequest && failLeaveOf(request.group_id)) {
+                throw refusedWith(GrpcStatus.UNAVAILABLE, "")
+            }
             sent += name
             return call.execute(request).also {
                 if (cutOnceARoomIsLeft && name == Request.RoomLeave) down = Request.entries.toSet()
@@ -338,7 +350,59 @@ class WaitingDeletionScenarioTest {
     }
 
     @Test
-    fun aDeletionThatOnlyTookBackAWaitingJoinCanStillBeCancelled() = scenario {
+    fun aRoomTheServerKeepsFailingDoesNotHoldTheDeletion() = scenario {
+        val line = Line()
+        val ann = harness.ann(line).also { it.createAccount("Ann") }
+        val bob = harness.device("bob").also { it.createAccount("Bob") }
+        val rooms = listOf("Home", "Work").map { bob.createRoom(it) }
+        for (room in rooms) ann.joinAndWait(bob.invite(room, 1, 1.days))
+        var failing: ByteString? = null
+        line.failLeaveOf = { group -> group == (failing ?: group.also { failing = it }) }
+
+        ann.deleteAccountOnceOnline()
+
+        ann.awaitDeleted()
+        bob.awaitModel { m -> m.rooms.associate { it.id.bytes to it.members.size } == rooms.associate { it.bytes to if (it.bytes == failing) 2 else 1 } }
+    }
+
+    @Test
+    fun twoRoomsTheServerFailsForAWhileAreBothLeft() = scenario {
+        val line = Line()
+        val ann = harness.ann(line).also { it.createAccount("Ann") }
+        val bob = harness.device("bob").also { it.createAccount("Bob") }
+        val rooms = listOf("Home", "Work").map { bob.createRoom(it) }
+        for (room in rooms) ann.joinAndWait(bob.invite(room, 1, 1.days))
+        line.failLeaveOf = { ann.log.events.count { it == "info:account_deletion_waits" } < 5 }
+
+        ann.deleteAccountOnceOnline()
+
+        ann.awaitDeleted()
+        assertTrue("info:rooms_leave_failed" !in ann.log.events, "a room was left behind over the failures of the other")
+        bob.awaitModel { m -> m.rooms.all { it.members.size == 1 } }
+    }
+
+    @Test
+    fun aCodeTheServerCannotCheckLeavesNoRoomBehindAndClosesNothing() = scenario {
+        val line = Line()
+        val at = harness.annInBobsRoom(line)
+        val other = harness.device("other").also { it.createAccount("Other") }
+        at.ann.awaitServerTime()
+        other.awaitServerTime()
+        val code = other.identity.showAccountCode().code
+        line.failTheCodeCheck = true
+        val deleting = async { runCatching { at.ann.deleteAccountOnceOnline(code.toText()) } }
+
+        at.ann.log.awaitCount(12, "info:account_deletion_waits")
+
+        assertTrue("info:rooms_leave_failed" !in at.ann.log.events, "a room was left behind over the check of the code")
+        assertEquals(emptyList(), line.leavingSent())
+        at.ann.awaitLeaving(AccountLeaving.WAITING)
+        at.ann.cancelAccountDeletion()
+        assertEquals(CANCELLED, deleting.await().exceptionOrNull())
+    }
+
+    @Test
+    fun aDeletionCancelledBeforeTheCloseKeepsTheRequestToJoinARoom() = scenario {
         val line = Line()
         val ann = harness.ann(line).also { it.createAccount("Ann") }
         val bob = harness.device("bob").also { it.createAccount("Bob") }
@@ -351,7 +415,6 @@ class WaitingDeletionScenarioTest {
 
         pace.held {
             ann.awaitDeletionPutOff()
-            ann.awaitModel { it.rooms.isEmpty() }
             ann.awaitLeaving(AccountLeaving.WAITING)
             ann.cancelAccountDeletion()
             assertEquals(CANCELLED, deleting.await().exceptionOrNull())
@@ -359,6 +422,7 @@ class WaitingDeletionScenarioTest {
 
         line.down = emptySet()
         assertEquals(emptyList(), line.leavingSent())
+        assertTrue(ann.awaitModel { it.accountLeaving == null }.rooms.single().joining, "the request to join went with the cancelled deletion")
     }
 
     @Test
