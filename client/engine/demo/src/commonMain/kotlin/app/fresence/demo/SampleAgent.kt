@@ -547,6 +547,12 @@ class SampleAgent(
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) = Unit
 
+    override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId {
+        signedIn()
+        room(room)
+        throw ClientError.NotFound("sticker")
+    }
+
     override suspend fun peel(room: RoomId, id: StickerId) {
         val me = signedIn().account
         val stack = state.value.stickerStacks(room)[me]

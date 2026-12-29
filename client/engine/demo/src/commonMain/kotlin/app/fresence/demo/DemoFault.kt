@@ -247,6 +247,9 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) = sample.exchangeInFront(room, owner, id, viewfinder)
 
+    override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId =
+        write { sample.answerExchange(room, owner, id, file) }
+
     override suspend fun peel(room: RoomId, id: StickerId) = write { sample.peel(room, id) }
 
     override suspend fun tear(room: RoomId, owner: AccountId, id: StickerId) = write { sample.tear(room, owner, id) }

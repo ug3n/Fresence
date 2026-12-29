@@ -117,6 +117,9 @@ interface StickerBoard : ModelSource {
     // The exchange lies on top of an open pile: it starts the time after which this device ends it. Nothing is sent.
     fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean)
 
+    // Queues the photo as the answer to the exchange on the own card; both photos open once it is uploaded.
+    suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId
+
     suspend fun peel(room: RoomId, id: StickerId)
     suspend fun tear(room: RoomId, owner: AccountId, id: StickerId)
 }

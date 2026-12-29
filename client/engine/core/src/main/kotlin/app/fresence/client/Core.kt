@@ -23,6 +23,7 @@ import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.media.ClipThumbnails
 import app.fresence.client.media.Media
 import app.fresence.client.media.PostArrival
+import app.fresence.client.media.REASON_EXCHANGE_QUEUED
 import app.fresence.client.refresh.RefreshHost
 import app.fresence.client.refresh.minutely
 import app.fresence.client.rooms.Role
@@ -69,10 +70,13 @@ import app.fresence.model.StickerId
 import app.fresence.model.Updater
 import app.fresence.model.UploadId
 import app.fresence.model.avatarOf
+import app.fresence.model.noteEndsAt
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.stickerStacks
 import app.fresence.model.withAvatar
+import fresence.content.v1.Answer
 import fresence.content.v1.Card
 import fresence.content.v1.Layout
 import fresence.content.v1.Pack
@@ -568,6 +572,14 @@ class Core(
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = stickers.stick(room, owner, sticker)
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) =
         publish.exchangeTimer.shownInFront(room, owner, id, viewfinder)
+    override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId {
+        val now = model.value
+        val asked = now.stickerStacks(room)[owner.takeIf { it == now.me?.account }]?.let { it.shown + it.waiting }?.find { it.sticker.id == id.bytes }
+        val exchange = asked?.exchange ?: throw ClientError.NotFound("sticker")
+        if (exchange.answer != null) throw ClientError.Failed(REASON_EXCHANGE_QUEUED)
+        val endsAt = now.feed[room]?.find { it.author == asked.author && it.slot == id.bytes }?.noteEndsAt() ?: throw ClientError.NotFound("sticker")
+        return media.answerWithPhoto(file, room, Answer(asked.author.bytes, id.bytes), MediaId(exchange.senderPhoto.media_id), endsAt)
+    }
     override suspend fun peel(room: RoomId, id: StickerId) = stickers.peel(room, id)
     override suspend fun tear(room: RoomId, owner: AccountId, id: StickerId) = stickers.tear(room, owner, id) {
         publish.exchangeEnds.takeBack(room, it)

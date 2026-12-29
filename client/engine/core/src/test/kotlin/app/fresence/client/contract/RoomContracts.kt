@@ -6,6 +6,7 @@ import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.InviteSeq
 import app.fresence.model.JoinResult
+import app.fresence.model.LocalFile
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
@@ -369,6 +370,15 @@ abstract class StickerBoardContract : ContractBase() {
         me.exchangeInFront(stuckRoom, mine, id, viewfinder = true)
 
         assertTrue(id.bytes in me.stackOf(stuckRoom, mine).ids())
+    }
+
+    @Test
+    @Covers("answerExchange")
+    fun aPlainStickerTakesNoPhotoForAnAnswer() = sceneCase {
+        val (stuckRoom, id) = friendSticksOnMe()
+        val mine = checkNotNull(me.model.value.me).account
+
+        assertFailsWith<ClientError.NotFound> { me.answerExchange(stuckRoom, mine, id, LocalFile("/tmp/answer.jpg")) }
     }
 
     @Test
