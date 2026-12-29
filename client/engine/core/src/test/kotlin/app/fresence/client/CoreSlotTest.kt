@@ -2,6 +2,8 @@ package app.fresence.client
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -21,7 +23,7 @@ class CoreSlotTest {
         var closed = false
     }
 
-    private class Slots {
+    private class Slots(first: ((Int) -> Fake)? = ::Fake) {
         val built = mutableListOf<Fake>()
         var erased = 0
         var gate: CompletableDeferred<Unit>? = null
@@ -32,7 +34,7 @@ class CoreSlotTest {
                 it.closed = true
             },
             erase = { erased++ },
-            first = { Fake(it).also(built::add) },
+            first = first?.let { make -> { generation -> make(generation).also(built::add) } },
         )
 
         fun build(generation: Int): Fake = Fake(generation).also(built::add)
@@ -154,6 +156,38 @@ class CoreSlotTest {
         } finally {
             builder.shutdown()
         }
+    }
+
+    @Test
+    fun `a start over the first core asks for while it is still built is not lost`() = runTest {
+        val slots = Slots(first = null)
+        val asked = mutableListOf<Deferred<Boolean>>()
+
+        slots.slot.open { generation ->
+            slots.build(generation).also {
+                asked += async(start = CoroutineStart.UNDISPATCHED) { slots.slot.startOver(generation, slots::build) }
+            }
+        }
+
+        assertTrue(asked.single().await(), "the account the device left stays, and nothing asks to drop it again")
+        assertEquals(1, slots.erased)
+        assertEquals(2, slots.slot.current?.generation)
+    }
+
+    @Test
+    fun `a start over the next core asks for while it is still built is not lost`() = runTest {
+        val slots = Slots()
+        val asked = mutableListOf<Deferred<Boolean>>()
+
+        slots.slot.startOver(1) { generation ->
+            slots.build(generation).also {
+                asked += async(start = CoroutineStart.UNDISPATCHED) { slots.slot.startOver(generation, slots::build) }
+            }
+        }
+
+        assertTrue(asked.single().await())
+        assertEquals(3, slots.slot.current?.generation)
+        assertEquals(listOf(slots.slot.current), slots.running())
     }
 
     @Test

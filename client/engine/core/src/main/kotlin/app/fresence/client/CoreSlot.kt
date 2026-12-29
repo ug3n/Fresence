@@ -40,7 +40,9 @@ class CoreSlot<T : Any>(
         return finish(before.copy(phase = Phase.Restarting), build)
     }
 
+    // A core that starts with an account already left asks for this from inside its own build.
     suspend fun startOver(generation: Int, build: (generation: Int) -> T): Boolean {
+        held.first { it.generation >= generation || it.phase == Phase.Stopped }
         val before = held.getAndUpdate { if (it.claimedBy(generation)) it.copy(phase = Phase.Restarting) else it }
         val old = before.value
         if (!before.claimedBy(generation) || old == null) return false

@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -246,7 +247,7 @@ internal class DesktopCore(
             updates?.start(scope, away)
             stateKey = key
             slot.open { build(key, it) }
-            published.value = slot.current
+            publishCurrent()
         }.also { starting = it }
     }
 
@@ -296,8 +297,10 @@ internal class DesktopCore(
     internal suspend fun startOver(id: Int) {
         val key = stateKey ?: return
         withContext(dispatchers.io) { slot.startOver(id) { build(key, it) } }
-        published.value = slot.current
+        publishCurrent()
     }
+
+    private fun publishCurrent() = published.update { slot.current }
 
     // Starting over is asked of the keyring once more first: a key that came back opens the state instead.
     private suspend fun readStateKey(): ByteArray =
