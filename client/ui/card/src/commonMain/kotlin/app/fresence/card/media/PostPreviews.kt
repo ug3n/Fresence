@@ -2,7 +2,6 @@ package app.fresence.card.media
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -39,6 +38,7 @@ import app.fresence.card.media.unfold.standingAt
 import app.fresence.card.tile.SeriesItem
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.OnMedia
 import kotlin.math.roundToInt
@@ -110,7 +110,7 @@ private fun Preview(item: SeriesItem, room: Float, onClick: () -> Unit, cell: ()
             .clip(PreviewShape)
             .background(colors.surfaceContainerHighest)
             .clearAndSetSemantics {}
-            .clickable(interactionSource = null, indication = null, enabled = LocalStageReach.current, onClick = onClick),
+            .pressable(enabled = LocalStageReach.current, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
