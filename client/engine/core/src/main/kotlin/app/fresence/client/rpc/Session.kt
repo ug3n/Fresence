@@ -75,14 +75,14 @@ class Session(
     // A write that may have reached the server fails with Offline; one whose request never left, NotSent.
     suspend fun <T> write(block: suspend () -> T): T = signedIn(ClientError.NotSent, { it.toWriteError(env.log) }, block = block)
 
-    // As call, but a request that never left fails with NotSent. Past an unauthenticated answer `inDoubt` is called, and no
-    // later failure proves that the server did not take the request.
+    // As call, but a request that never left fails with NotSent. `inDoubt` is called when the server may have taken an earlier
+    // copy of the request, past an unauthenticated answer or when OkHttp sent it again: no later failure proves then that it
+    // did not.
     suspend fun <T> callOrNotSent(inDoubt: () -> Unit, block: suspend () -> T): T = signedIn(
         ClientError.NotSent,
         { e -> e.toWriteError(env.log).takeIf { it == ClientError.NotSent } ?: e.toClientError() },
         inDoubt,
-        block,
-    )
+    ) { tellingResent(inDoubt, block) }
 
     // An unauthenticated answer may be for a copy OkHttp sent again after the server took the first one, so past it
     // nothing proves NotSent.

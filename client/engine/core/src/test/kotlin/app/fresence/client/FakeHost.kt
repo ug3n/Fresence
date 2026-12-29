@@ -23,6 +23,7 @@ open class FakeHost : AutoCloseable {
     val clientHeaders = ConcurrentHashMap<String, String>()
     val traceparents: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val grpcStatuses = ConcurrentHashMap<String, Int>()
+    val unanswered: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange ->
             val path = exchange.requestURI.path
@@ -37,6 +38,7 @@ open class FakeHost : AutoCloseable {
             val body = files[path]
             val status = statuses[path]
             when {
+                unanswered.remove(path) -> Unit
                 grpcStatus != null -> {
                     exchange.responseHeaders.add("Content-Type", "application/grpc")
                     exchange.responseHeaders.add("grpc-status", grpcStatus.toString())

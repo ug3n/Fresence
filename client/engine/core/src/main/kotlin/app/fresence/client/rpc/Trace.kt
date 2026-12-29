@@ -1,8 +1,10 @@
 package app.fresence.client.rpc
 
 import app.fresence.client.runtime.Logger
+import app.fresence.client.runtime.catchNonCancel
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.EventListener
@@ -37,13 +39,27 @@ class TracedLogger(private val sink: Logger) : Logger {
     }
 }
 
+private val currentResent = ThreadLocal<MutableStateFlow<Boolean>?>()
+
+// OkHttp sends a request again over a new connection when the old one is lost, so the server may have taken the first copy
+// and answer the second one with a refusal. `resent` is called before such a failure is thrown.
+internal suspend fun <T> tellingResent(resent: () -> Unit, block: suspend () -> T): T {
+    val again = MutableStateFlow(false)
+    return withContext(currentResent.asContextElement(again)) {
+        catchNonCancel({ e ->
+            if (again.value) resent()
+            throw e
+        }) { block() }
+    }
+}
+
 internal fun newTraceId(): String = Random.nextBytes(16).toHexString()
 
 internal fun traceparent(traceId: String): String = "00-$traceId-${Random.nextBytes(8).toHexString()}-01"
 
 // Wire creates the OkHttp call on the caller's thread before it suspends, the interceptor runs on another one.
 internal class TracingCallFactory(http: OkHttpClient) : Call.Factory {
-    private val http = http.newBuilder().eventListenerFactory { SendTracker() }.build()
+    private val http = http.newBuilder().eventListenerFactory { SendTracker(currentResent.get()) }.build()
 
     override fun newCall(request: Request): Call =
         this.http.newCall(currentTrace.get()?.let { request.newBuilder().tag(TraceId::class.java, it).build() } ?: request)
@@ -52,11 +68,11 @@ internal class TracingCallFactory(http: OkHttpClient) : Call.Factory {
 // OkHttp retries a call over other routes and connections, so a call never reached the server only when none of its
 // attempts began writing a request. The exception itself cannot tell: a connect timeout is the same
 // SocketTimeoutException as a read timeout after the request left.
-private class SendTracker : EventListener() {
+private class SendTracker(private val resent: MutableStateFlow<Boolean>?) : EventListener() {
     private val started = MutableStateFlow(false)
 
     override fun requestHeadersStart(call: Call) {
-        started.value = true
+        if (started.getAndUpdate { true }) resent?.value = true
     }
 
     override fun callFailed(call: Call, ioe: IOException) {

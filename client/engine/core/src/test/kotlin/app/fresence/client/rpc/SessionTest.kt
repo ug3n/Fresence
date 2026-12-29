@@ -1,5 +1,6 @@
 package app.fresence.client.rpc
 
+import app.fresence.client.FakeHost
 import app.fresence.client.SeededRunner
 import app.fresence.client.TestClock
 import app.fresence.client.TestEpoch
@@ -19,6 +20,7 @@ import com.squareup.wire.GrpcStatus
 import fresence.identity.v1.AuthProof
 import fresence.identity.v1.ChallengeRequest
 import fresence.identity.v1.ChallengeResponse
+import fresence.identity.v1.GrpcSessionServiceClient
 import fresence.identity.v1.SessionServiceClient
 import fresence.identity.v1.SignInRequest
 import fresence.identity.v1.SignInResponse
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import okhttp3.Protocol
 import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
@@ -98,6 +101,8 @@ private class Fixture(scope: TestScope, lifetime: kotlin.time.Duration = 60.minu
         scope.launch { keys.edit { Keys(account_id = ACCOUNT_ID) } }
     }
 }
+
+private const val CHALLENGE = "/fresence.identity.v1.SessionService/Challenge"
 
 private val sharedKey = aesKey()
 
@@ -258,6 +263,32 @@ class SessionTest {
         }
 
         assertEquals(1, doubts)
+    }
+
+    @Test
+    fun `a call is told of the doubt when a refusal answers a request sent again over a new connection`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+        FakeHost().use { host ->
+            host.grpcStatuses[CHALLENGE] = GrpcStatus.RESOURCE_EXHAUSTED.code
+            val http = buildHttp(host.url, "android/0.1.0", f.tokens).newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build()
+            val server = GrpcSessionServiceClient(buildGrpc(http, host.url))
+            var doubts = 0
+            suspend fun refused() = assertFailsWith<ClientError.Limit> {
+                f.session.callOrNotSent({ doubts++ }) { server.Challenge().execute(ChallengeRequest()) }
+            }
+
+            refused()
+            assertEquals(0, doubts)
+
+            host.unanswered += CHALLENGE
+            refused()
+            assertEquals(3, host.requests[CHALLENGE])
+            assertEquals(1, doubts)
+
+            refused()
+            assertEquals(1, doubts)
+        }
     }
 
     private suspend fun Fixture.lostAfterUnauthenticated(send: suspend (suspend () -> Unit) -> Unit): List<ClientError> {
