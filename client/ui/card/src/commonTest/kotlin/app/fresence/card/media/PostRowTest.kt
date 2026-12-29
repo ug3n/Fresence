@@ -114,11 +114,4 @@ class PostRowTest {
         assertEquals(4, scrubbedPost(4.4f, count = 10))
         assertEquals(5, scrubbedPost(4.6f, count = 10))
     }
-
-    @Test
-    fun aTapPicksThePreviewUnderItAndAGapTheNearestOne() {
-        val cells = cells(5f)
-        cells.forEach { assertEquals(it.at, cells.postAt(it.centre)) }
-        assertEquals(5, cells.postAt(cells.single { it.at == 5 }.right + 1f))
-    }
 }

@@ -39,5 +39,3 @@ internal fun scrubbedTo(from: Float, dragged: Float, count: Int, sizes: PreviewS
     (from - dragged / sizes.fingerWayPerPost).coerceIn(0f, (count - 1).coerceAtLeast(0).toFloat())
 
 internal fun scrubbedPost(position: Float, count: Int): Int = position.roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0))
-
-internal fun List<PreviewCell>.postAt(x: Float): Int? = minByOrNull { maxOf(it.left - x, x - it.right, 0f) }?.at

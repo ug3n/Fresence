@@ -2,8 +2,8 @@ package app.fresence.card.media
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
@@ -25,10 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -62,10 +62,10 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, modifier: 
         val room = constraints.maxWidth.toFloat()
         val cells = remember(viewer, friend, room, sizes) { derivedStateOf { previewCells(viewer.row.shares(friend), room, sizes) } }
         val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
-        Box(Modifier.fillMaxSize().scrubs(viewer.row, friend, sizes) { cells.value }) {
+        Box(Modifier.fillMaxSize().scrubs(viewer.row, friend, sizes)) {
             onScreen.forEach { at ->
                 val item = posts.getOrNull(at) ?: return@forEach
-                key(item.id) { Preview(item, room) { cells.value.firstOrNull { it.at == at } } }
+                key(item.id) { Preview(item, room, onClick = { viewer.row.pick(friend, at) }) { cells.value.firstOrNull { it.at == at } } }
             }
         }
     }
@@ -82,7 +82,7 @@ private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int) = te
 }
 
 @Composable
-private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes, cells: () -> List<PreviewCell>): Modifier {
+private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes): Modifier {
     val haptics = rememberHaptics()
     val reachable = LocalStageReach.current
     val dragged = rememberDraggableState { by ->
@@ -90,12 +90,7 @@ private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewS
         row.drag(by, sizes)
         if (row.near(friend) != was) haptics.play(Haptic.SCRUB_STEP)
     }
-    val taps = if (!reachable) {
-        Modifier
-    } else {
-        Modifier.pointerInput(row, friend, cells) { detectTapGestures { at -> cells().postAt(at.x)?.let { row.pick(friend, it) } } }
-    }
-    return then(taps).draggable(
+    return draggable(
         dragged,
         Orientation.Horizontal,
         enabled = reachable,
@@ -105,7 +100,7 @@ private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewS
 }
 
 @Composable
-private fun Preview(item: SeriesItem, room: Float, cell: () -> PreviewCell?) {
+private fun Preview(item: SeriesItem, room: Float, onClick: () -> Unit, cell: () -> PreviewCell?) {
     val side = with(LocalDensity.current) { WidePreview.roundToPx() }
     val height = with(LocalDensity.current) { ScreenRowHeight.toPx() }
     val colors = MaterialTheme.colorScheme
@@ -113,7 +108,9 @@ private fun Preview(item: SeriesItem, room: Float, cell: () -> PreviewCell?) {
         Modifier.standingAt { cell()?.squeezed(room)?.let { Rect(it.left, 0f, it.right, height) } ?: Rect.Zero }
             .graphicsLayer { alpha = (size.width / FadesBelow.toPx()).coerceAtMost(1f) }
             .clip(PreviewShape)
-            .background(colors.surfaceContainerHighest),
+            .background(colors.surfaceContainerHighest)
+            .clearAndSetSemantics {}
+            .clickable(interactionSource = null, indication = null, enabled = LocalStageReach.current, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
