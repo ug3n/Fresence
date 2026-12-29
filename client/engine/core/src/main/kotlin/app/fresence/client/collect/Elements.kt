@@ -6,6 +6,7 @@ import app.fresence.model.elementRefs
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programRef
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.local.v1.Config
@@ -39,7 +40,7 @@ object Elements {
     fun sceneSizes(card: Card, device: DeviceId): Map<String, Set<TileSize>> {
         val layout = card.layout ?: return emptyMap()
         return (layout.row + layout.detail).mapNotNull { widget ->
-            val ref = widget.scene?.ref?.takeIf { it.device.size == 0 || it.device == device.bytes } ?: return@mapNotNull null
+            val ref = widget.programRef?.takeIf { it.device.size == 0 || it.device == device.bytes } ?: return@mapNotNull null
             ref.element to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }

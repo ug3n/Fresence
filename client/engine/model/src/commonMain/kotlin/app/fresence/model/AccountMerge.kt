@@ -1,5 +1,7 @@
 package app.fresence.model
 
+import app.fresence.model.scene.programRef
+import app.fresence.model.scene.withProgramRef
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
 import app.fresence.protocol.CARD_GRID_COLS
 import app.fresence.protocol.CARD_ROW_GRID_ROWS
@@ -121,6 +123,11 @@ private fun mergedTile(base: Tile?, mine: Tile?, theirs: Tile?): Tile? {
 }
 
 private fun mergedLook(base: Widget?, mine: Widget, theirs: Widget): Widget {
+    val kind = mergedKind(base?.copy(drawn = null), mine.copy(drawn = null), theirs.copy(drawn = null))
+    return if (kind.scene != null) kind else kind.copy(drawn = pick(base?.drawn, mine.drawn, theirs.drawn))
+}
+
+private fun mergedKind(base: Widget?, mine: Widget, theirs: Widget): Widget {
     val refs = listOfNotNull(base, mine, theirs).mapNotNull { it.scene?.ref }
     if (refs.size < 3 || refs.distinctBy { it.element }.size > 1) return pick(base, mine, theirs)
     val (before, edited, latest) = refs
@@ -128,11 +135,11 @@ private fun mergedLook(base: Widget?, mine: Widget, theirs: Widget): Widget {
     return pick(base?.onDevice(device), mine.onDevice(device), theirs.onDevice(device))
 }
 
-private fun Widget.onDevice(device: ByteString): Widget = copy(scene = scene?.let { it.copy(ref = it.ref?.copy(device = device)) })
+private fun Widget.onDevice(device: ByteString): Widget = withProgramRef { it.copy(device = device) }
 
-private val Widget.sceneElement get() = scene?.ref?.element
+private val Widget.programElement get() = programRef?.element
 
-private val Widget.sceneDevice get() = scene?.ref?.device
+private val Widget.programDevice get() = programRef?.device
 
 private fun Widget.sameButDevice(other: Widget) = onDevice(ByteString.EMPTY) == other.onDevice(ByteString.EMPTY)
 
@@ -144,13 +151,13 @@ private fun takenBack(was: Tile?, wrote: Tile?, now: Tile?): Tile? = when {
 }
 
 private fun restored(was: Tile, wrote: Tile, now: Tile): Tile {
-    val rebinds = was.look.sceneDevice == wrote.look.sceneDevice
+    val rebinds = was.look.programDevice == wrote.look.programDevice
     val written = if (rebinds) now.look.sameButDevice(wrote.look) else now.look == wrote.look
     val moved = was.slot != wrote.slot
     val redrawn = was.look != wrote.look
     if (moved && now.slot != wrote.slot || redrawn && !written) return now
     val (detail, place) = if (moved) was.slot else now.slot
-    val device = now.look.sceneDevice?.takeIf { rebinds && was.look.sceneElement == wrote.look.sceneElement }
+    val device = now.look.programDevice?.takeIf { rebinds && was.look.programElement == wrote.look.programElement }
     val look = when {
         !redrawn -> now.look
         device != null -> was.look.onDevice(device)

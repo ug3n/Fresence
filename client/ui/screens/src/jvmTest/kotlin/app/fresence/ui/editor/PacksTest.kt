@@ -49,7 +49,7 @@ private fun forEveryTile(check: Case.(GridKind, Widget) -> Unit) = Cases.forEach
 
 private val Widget.sourceId: String? get() = source ?: battery?.let { "battery" }
 
-private val Widget.drawn: Widget get() = text?.let { copy(text = null, measure = MeasureTile(ref = ElementRef(element = "text"))) } ?: this
+private val Widget.asReading: Widget get() = text?.let { copy(text = null, measure = MeasureTile(ref = ElementRef(element = "text"))) } ?: this
 
 class PacksTest {
     @Test
@@ -90,20 +90,20 @@ class PacksTest {
 
     @Test
     fun everySizeIsOneThatTheTileOffers() = forEveryTile { kind, tile ->
-        val w = tile.drawn
+        val w = tile.asReading
         val offered = preferredSizes(w.kind, w.shownForm, w.sourceId).filter { offers(w.kind, w.shownForm, w.sourceId, it) }
         assertTrue(w.gridPlace.size in offered, "$this $kind ${w.kind} ${w.shownForm} ${w.sourceId}: ${w.gridPlace.size} is not in $offered")
     }
 
     @Test
     fun everyFormIsOneThatTheTileShows() = forEveryTile { kind, tile ->
-        val w = tile.drawn
+        val w = tile.asReading
         w.forms.forEach { assertTrue(it in formsFor(w.kind), "$this $kind ${w.kind}: $it") }
     }
 
     @Test
     fun backgroundsAreOnlyOnTilesThatDrawThem() = forEveryTile { kind, tile ->
-        val w = tile.drawn
+        val w = tile.asReading
         if (w.background != null) assertTrue(w.takesBackground, "$this $kind ${w.kind} ${w.sourceId} cannot take a background")
     }
 
@@ -116,7 +116,7 @@ class PacksTest {
 
     @Test
     fun everyShapeIsOneThatTheTileOffers() = forEveryTile { kind, tile ->
-        val w = tile.drawn
+        val w = tile.asReading
         if (w.shape != fresence.content.v1.TileShape.TILE_SHAPE_UNSPECIFIED && w.shape != fresence.content.v1.TileShape.TILE_SHAPE_ROUNDED) {
             assertTrue(w.offers(w.shape), "$this $kind ${w.kind} ${w.shownForm} ${w.sourceId}: ${w.shape} on ${w.gridPlace.size}")
         }

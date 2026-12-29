@@ -86,6 +86,7 @@ private fun withBoundedRefs(widget: Widget): Widget = widget.copy(
     clock = widget.clock?.let { it.copy(ref = it.ref?.bounded()) },
     air = widget.air?.let { it.copy(ref = it.ref?.bounded()) },
     scene = widget.scene?.let { it.copy(ref = it.ref?.bounded()) },
+    drawn = widget.drawn?.let { it.copy(ref = it.ref?.bounded()) },
 )
 
 private fun bounded(widget: Widget): Widget {

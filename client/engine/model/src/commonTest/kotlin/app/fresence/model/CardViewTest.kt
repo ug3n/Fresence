@@ -34,6 +34,7 @@ import fresence.content.v1.Photo
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.RecentTrack
+import fresence.content.v1.SceneTile
 import fresence.content.v1.TimeMode
 import fresence.content.v1.TimeZone
 import fresence.content.v1.Weather
@@ -453,6 +454,20 @@ class CardViewTest {
         assertEquals(listOf(pc, phone), rows.map { it.device.device })
         assertEquals(listOf(0.45f, 0.72f), rows.map { it.element?.element?.battery?.level })
         assertEquals(listOf("Work PC", "Pixel"), rows.map { it.device.name?.value })
+    }
+
+    @Test
+    fun aLookOfARevokedDeviceDoesNotHideItsTile() {
+        val battery = Widget(battery = BatteryTile(devices = listOf(pc.bytes)))
+        val elements = mapOf(pc to mapOf(ElementId("battery") to element("battery", 2.minutes) { copy(battery = Battery(level = 0.45f)) }))
+        val look = SceneTile(ref = ElementRef(element = "tile_rows", device = phone.bytes))
+
+        val plain = resolve(card(battery), elements, active = setOf(pc)).row.single()
+        val looked = resolve(card(battery.copy(drawn = look)), elements, active = setOf(pc)).row.single()
+
+        assertIs<WidgetState.Shown>(looked.state)
+        assertEquals(plain.state, looked.state)
+        assertEquals(plain.batteries, looked.batteries)
     }
 
     @Test

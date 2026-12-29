@@ -2,7 +2,12 @@ package app.fresence.desktop.tileagent
 
 import app.fresence.model.customTiles
 import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import fresence.content.v1.ElementRef
+import fresence.content.v1.SavedCard
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileProgram
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -66,6 +71,17 @@ class CardLayoutTest {
         assertTrue("there is no kind `horoscope`" in said, said)
         assertTrue("weather has no form `hologram`" in said, said)
         assertTrue("air is not made in 4x4, only in" in said, said)
+    }
+
+    @Test
+    fun aCardPutAgainKeepsTheLookOfABuiltInTileWhileItsProgramIsInTheCard() {
+        val put = read(listOf(clock), listOf(own("main", 0, 0, 4, 2))).layout
+        val look = SceneTile(ref = ElementRef(element = TILE_PREFIX + "dial"))
+        val saved = SavedCard(layout = put.copy(row = put.row.map { it.copy(drawn = look) }), tiles = mapOf("dial" to TileProgram(code = "dial")))
+
+        assertEquals(saved.layout, put.keepingLooks(saved))
+        assertEquals(put, put.keepingLooks(saved.copy(tiles = emptyMap())))
+        assertEquals(put, put.keepingLooks(null))
     }
 
     @Test

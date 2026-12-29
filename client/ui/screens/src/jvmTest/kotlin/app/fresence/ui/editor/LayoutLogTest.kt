@@ -15,6 +15,7 @@ import app.fresence.ui.factory.TileDrop
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneTile
+import okio.ByteString.Companion.decodeHex
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -166,6 +167,24 @@ class LayoutLogTest {
 
         assertEquals(renamed, card.layout.sorted())
         assertEquals(setOf(dropped.plan.id), card.log.dead)
+    }
+
+    @Test
+    fun aLookAndAFieldOfANewerAppOutliveAMoveAndARestyle() {
+        val dial = SceneTile(ref = ElementRef(element = TILE_PREFIX + "dial"))
+        val looked = clock("c", 0, cols = 1).copy(drawn = dial)
+        val newer = looked.copy(unknownFields = "980607".decodeHex())
+        fun restyled(tile: WireWidget): List<WireWidget> {
+            val addition = Addition(WidgetKind.CLOCK, null, null, open = false)
+            val at = TileDrop(GridKind.DETAIL, 0, 0, newTileId())
+            return putAt(PutContext(Layout(detail = listOf(tile)), emptyList(), null), addition, TileVariant(null, GridSize(2, 1), null), at)!!.layout.detail
+        }
+
+        val moved = dropPlan(Layout(detail = listOf(newer)), DragSource.Placed(GridKind.DETAIL, "c"), GridKind.DETAIL, 2 to 1)!!.layout.detail.single()
+
+        assertEquals(newer.at(2, 1), moved)
+        assertEquals(2 to dial, restyled(looked).single().let { it.gridPlace.cols to it.drawn })
+        assertEquals(newer.unknownFields to dial, restyled(newer).single { it.id == "c" }.let { it.unknownFields to it.drawn })
     }
 
     private val twin = Layout(detail = listOf(own("t").at(0, 0)))

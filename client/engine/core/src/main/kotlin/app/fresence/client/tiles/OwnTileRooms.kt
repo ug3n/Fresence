@@ -14,7 +14,7 @@ import app.fresence.client.rooms.RoomsState
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
-import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.programTile
 import app.fresence.model.tiles.LogHead
 import fresence.content.v1.Content
 import fresence.content.v1.TileTouches
@@ -54,7 +54,7 @@ internal class OwnTileRooms(
             if (room in hidden) return@associateWith emptySet()
             val layout = cardFor(me.content, room).layout
             (layout?.row.orEmpty() + layout?.detail.orEmpty())
-                .mapNotNull { it.scene?.ref?.element?.takeIf { id -> id.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) }
+                .mapNotNull { it.programTile }
                 .filterTo(HashSet()) { it in me.content.tiles }
         }
     }

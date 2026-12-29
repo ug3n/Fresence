@@ -5,6 +5,7 @@ import app.fresence.client.tiles.TileBench
 import app.fresence.model.AppModel
 import app.fresence.model.incognitoInEffect
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.programTile
 import app.fresence.ui.model.cardOnShow
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CancellationException
@@ -36,7 +37,7 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
         val strips = listOf("row" to layout?.row.orEmpty(), "detail" to layout?.detail.orEmpty())
         val widgets = strips.flatMap { it.second }
         if (widgets.isEmpty()) return ToolResult("The user's card is empty, it has no tiles.")
-        val perRoom = widgets.mapNotNull { it.ownTile() }.distinct().filter { bench.drawsPerRoom(it) }.toSet()
+        val perRoom = widgets.mapNotNull { it.programTile }.distinct().filter { bench.drawsPerRoom(it) }.toSet()
         val now = bench.cards.now()
         val incognito = incognitoInEffect(content, now) != null
         val text = text(strips, perRoom, incognito)
@@ -51,8 +52,6 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
         return ToolResult(text, image = picture)
     }
 
-    private fun Widget.ownTile(): String? = scene?.ref?.element?.removePrefix(TILE_PREFIX)
-
     private fun text(strips: List<Pair<String, List<Widget>>>, perRoom: Set<String>, incognito: Boolean): String {
         val placeholders = mutableListOf<String>()
         val grids = buildJsonObject {
@@ -61,7 +60,7 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
                     val tile = cardGrid("", listOf(widget)).firstOrNull()?.jsonObject
                     val name = when {
                         widget.photos != null -> "photos"
-                        widget.ownTile() in perRoom -> "own tile ${widget.ownTile()}, drawn with friends' names"
+                        widget.programTile in perRoom -> "own tile ${widget.programTile}, drawn with friends' names"
                         tile == null -> "a tile $CARD_PUT_TOOL does not make"
                         else -> null
                     }
@@ -73,7 +72,7 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
         }
         val hidden = if (incognito) "\nIncognito is on: the card hides everything, the picture has no values." else ""
         val held = if (placeholders.isEmpty()) "" else "\n\nPlaceholders, not shown to you:${placeholders.joinToString("") { "\n- $it" }}"
-        val own = if (strips.any { strip -> strip.second.any { it.ownTile() != null } }) "\n\n$OWN_ELSEWHERE" else ""
+        val own = if (strips.any { strip -> strip.second.any { it.scene != null } }) "\n\n$OWN_ELSEWHERE" else ""
         return "The user's card as it is on show now.$hidden\n\nLayout, as $CARD_PUT_TOOL takes it:\n$grids$held$own"
     }
 

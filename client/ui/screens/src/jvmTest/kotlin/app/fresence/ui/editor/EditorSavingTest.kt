@@ -69,6 +69,11 @@ import kotlin.time.Instant
 internal val SavedImage = WireWidget(image = ImageTile(url = "https://example.com/image.png"), id = "savedimage").at(0, 0)
 internal val SavedText = WireWidget(text = TextTile(text = "Before"), id = "savedtext").at(1, 0)
 private val Water = WireWidget(id = "water", scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + "water"))).at(0, 1, 2, 1)
+private val LookedSteps = WireWidget(
+    id = "steps",
+    measure = MeasureTile(ref = ElementRef(element = "steps")),
+    drawn = SceneTile(ref = ElementRef(element = TILE_PREFIX + "water")),
+).at(2, 2)
 private val Phone = "phone".encodeUtf8()
 private val Computer = "computer".encodeUtf8()
 
@@ -141,6 +146,16 @@ class EditorSavingTest : MainClockTest() {
         rig.saves.leave(EditorScope.Main, inEditor = false)
         runCurrent()
         assertEquals(listOf(SavedImage.id, SavedText.id), rig.saved().detail.map { it.id })
+    }
+
+    @Test
+    fun removingTheProgramOfALookLeavesTheTilePlain() = runTestOnMain {
+        val rig = rig(Layout(detail = listOf(SavedText, LookedSteps)))
+
+        assertFalse(rig.saves.dropTile("water", EditorScope.Main))
+        pause()
+
+        assertEquals(LookedSteps.copy(drawn = null), rig.saved().detail.single { it.id == LookedSteps.id })
     }
 
     @Test

@@ -124,6 +124,7 @@ message Widget {
     SeasonTile season = 24;
     SceneTile scene = 26;
   }
+  SceneTile drawn = 27; // the look of the owner's program over a built-in kind, which stays what the tile shows
 }
 
 // Grid cell: col and row 0-3, cols and rows 1-4.

@@ -10,8 +10,8 @@ import app.fresence.client.tiles.TileGuide
 import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileRequest
 import app.fresence.client.tiles.TileWishHeld
-import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programTile
 import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import fresence.content.v1.SavedCard
@@ -76,9 +76,9 @@ private fun cardTakenBack(card: String, run: RunPass?) = failed(
 private fun SavedCard?.sizes(): Map<String, TileSize> {
     val layout = this?.layout ?: return emptyMap()
     return (layout.row + layout.detail).mapNotNull { widget ->
-        val element = widget.scene?.ref?.element ?: return@mapNotNull null
+        val tile = widget.programTile ?: return@mapNotNull null
         val place = widget.place ?: return@mapNotNull null
-        element.removePrefix(TILE_PREFIX) to TileSize(place.cols, place.rows)
+        tile to TileSize(place.cols, place.rows)
     }.toMap()
 }
 
@@ -246,26 +246,27 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val name = arguments.string("name").orEmpty()
         val plan = arguments.string("plan")?.takeIf { it.isNotEmpty() } ?: request.saved?.plan.orEmpty()
         val layout = cardLayout(arguments, id, request.makeup, request.saved?.plan.orEmpty())
+        val shown = layout.layout.keepingLooks(request.saved)
         val sizes = request.saved.sizes() + cards.tiles(id, session).mapValues { it.value.size }
         val resized = layout.custom.mapNotNull { (tile, size) ->
             sizes[tile]?.takeIf { it != size }?.let { "$tile stands ${size.word()}, it is made for ${it.word()}" }
         }
         val unnamed = listOfNotNull("a new card needs a `name`".takeIf { request.saved == null && name.isEmpty() })
-        val programs = cards.programs(id, layout.layout, session)
+        val programs = cards.programs(id, shown, session)
         val unput = programs.filterValues { it == null }.keys.map { "$it is on the card and was not put" }
         val found = programs.mapNotNull { (tile, program) -> program?.let { tile to it } }.toMap()
         val faults = layout.faults + unnamed + resized + unput + tooLong(request.saved == null, name, plan) + listOfNotNull(tooHeavy(found))
         if (faults.isNotEmpty()) return refused(id, faults, session)
         val now = cards.now()
-        val drawings = cards.drawings(layout.layout, found, now)
+        val drawings = cards.drawings(shown, found, now)
         val undrawn = layout.custom.filterKeys { it !in drawings }.map { (tile, size) -> "$tile does not draw in ${size.word()}" }
         if (undrawn.isNotEmpty()) return refused(id, undrawn, session)
         val asked = bench.requestFor(id)
-        return when (val stored = cards.store(id, name, plan, layout.layout, session, run?.taken)) {
+        return when (val stored = cards.store(id, name, plan, shown, session, run?.taken)) {
             is CardStored.Stored -> {
                 run?.made = true
                 run?.cardMade = true
-                val notes = layout.notes + looks(found, layout.custom)
+                val notes = layout.notes + looks(found.filterKeys(layout.custom::containsKey), layout.custom)
                 val png = picture(stored.saved, drawings.values.toList(), now)
                 ToolResult(stored(id, stored, notes, last = run != null, bothers(asked, png, look)), image = png)
             }

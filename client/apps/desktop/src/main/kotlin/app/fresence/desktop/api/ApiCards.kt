@@ -25,7 +25,8 @@ import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.scene.CustomTile
-import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.programRef
+import app.fresence.model.scene.programTile
 import app.fresence.model.startsAt
 import app.fresence.model.toInstant
 import app.fresence.protocol.ApiItem
@@ -79,12 +80,9 @@ internal fun apiRooms(
 
 private fun ApiPerson.withNames(card: RoomCardUi, names: Map<String, String>): ApiPerson {
     if (card !is PersonUi || !card.me) return this
-    val shown = (card.card.row + card.card.detail).associate { it.widget.id to it.widget.customTile }
+    val shown = (card.card.row + card.card.detail).associate { it.widget.id to it.widget.programTile }
     return copy(tiles = tiles.map { tile -> names[shown[tile.id]]?.let { tile.copy(name = it) } ?: tile })
 }
-
-private val Widget.customTile: String?
-    get() = scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
 
 private fun person(model: AppModel, room: RoomId, card: RoomCardUi, now: Instant, scenes: ApiScenes?, pictures: PictureStore.Pass?): ApiPerson = when (card) {
     is PersonUi -> ApiPerson(
@@ -129,8 +127,8 @@ internal fun ownTile(model: AppModel, now: Instant, room: String, id: String, sc
     val found = model.rooms.firstOrNull { it.id.bytes.hex() == room } ?: return null
     val person = roomUi(model, found.id, now)?.cards?.filterIsInstance<PersonUi>()?.firstOrNull { it.me } ?: return null
     val widget = (person.card.row + person.card.detail).firstOrNull { it.widget.id == id }?.widget ?: return null
-    val tile = widget.customTile ?: return null
-    val device = widget.scene?.ref?.device ?: return null
+    val tile = widget.programTile ?: return null
+    val device = widget.programRef?.device ?: return null
     val shown = (visible(person, person.card.row, GridKind.ROW) + visible(person, person.card.detail, GridKind.DETAIL))
         .firstOrNull { it.view.widget.id == id }
     return OwnTile(

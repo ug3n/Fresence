@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import app.fresence.model.scene.programRef
 import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.local.v1.Config
@@ -16,7 +17,7 @@ fun elementRefs(card: Card): List<ElementRef> {
             widget.clock?.ref?.let(::add)
             widget.air?.ref?.let(::add)
             widget.flight?.ref?.let(::add)
-            widget.scene?.ref?.let(::add)
+            widget.programRef?.let(::add)
             widget.background?.element?.let(::add)
             widget.battery?.devices?.forEach { add(ElementRef(element = "battery", device = it)) }
             widget.battery?.accessories?.let(::addAll)

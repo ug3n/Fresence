@@ -13,6 +13,7 @@ import app.fresence.card.tile.source
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programTile
 import app.fresence.ui.editor.builtinShape
 import app.fresence.ui.editor.formsOffered
 import app.fresence.ui.editor.offers
@@ -32,6 +33,7 @@ import fresence.content.v1.MeasureTile
 import fresence.content.v1.MediaTile
 import fresence.content.v1.OnMissing
 import fresence.content.v1.Place
+import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
 import fresence.content.v1.WeatherTile
@@ -115,6 +117,19 @@ internal fun cardGrid(card: String, widgets: List<Widget>): JsonArray = buildJso
             tile.text?.let { put("text", it.text) }
         }
     }
+}
+
+/** An agent's layout does not name the look of a built-in tile, so the tile takes it from the same one in the saved card. */
+internal fun Layout.keepingLooks(saved: SavedCard?): Layout {
+    val before = saved?.layout ?: return this
+    val left = (before.row + before.detail).filterTo(mutableListOf()) { it.scene == null && it.programTile in saved.tiles }
+    fun Widget.withLook(): Widget {
+        val same = left.filter { it.kind == kind && it.source == source }
+        val from = same.firstOrNull { it.place == place } ?: same.firstOrNull() ?: return this
+        left -= from
+        return copy(drawn = from.drawn)
+    }
+    return copy(row = row.map(Widget::withLook), detail = detail.map(Widget::withLook))
 }
 
 private fun Builtin.forms(): List<Form?> = formsOffered(Widget().widget().kind, source, builtinShape(source)).ifEmpty { listOf(null) }

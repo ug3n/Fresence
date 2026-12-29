@@ -1,6 +1,7 @@
 package app.fresence.model
 
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.programTile
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.SAVED_CARD_MAX_BYTES
 import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
@@ -18,7 +19,7 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Instant
 
 val Layout.customTiles: Set<String>
-    get() = (row + detail).mapNotNull { it.scene?.ref?.element }.filter { it.startsWith(TILE_PREFIX) }.map { it.removePrefix(TILE_PREFIX) }.toSet()
+    get() = (row + detail).mapNotNull { it.programTile }.toSet()
 
 private const val COPY_MARK = '~'
 private const val COPY_HASH_CHARS = 8
@@ -46,6 +47,7 @@ private fun Widget.withRefs(change: (ElementRef) -> ElementRef): Widget = copy(
     air = air?.let { it.copy(ref = it.ref?.let(change)) },
     flight = flight?.let { it.copy(ref = it.ref?.let(change)) },
     scene = scene?.let { it.copy(ref = it.ref?.let(change)) },
+    drawn = drawn?.let { it.copy(ref = it.ref?.let(change)) },
 )
 
 private fun Layout.withTiles(change: (Widget) -> Widget) = Layout(row = row.map(change), detail = detail.map(change))

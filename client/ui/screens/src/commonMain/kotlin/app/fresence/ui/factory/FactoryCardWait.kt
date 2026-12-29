@@ -51,9 +51,9 @@ import app.fresence.card.scene.SceneTile
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.tile.RoundedTile
 import app.fresence.model.scene.CustomCard
-import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.WorkTile
+import app.fresence.model.scene.programTile
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_card_draws
 import app.fresence.ui.resources.factory_card_leave
@@ -333,7 +333,7 @@ private fun FlyingTile(tile: WorkTile, cell: Dp, stood: Boolean, modifier: Modif
 private fun Layout.spots(): Map<String, Spot> {
     val rowTall = row.maxOfOrNull { (it.place?.row ?: 0) + (it.place?.rows ?: 1) } ?: 0
     fun List<Widget>.at(under: Int?) = mapNotNull { widget ->
-        val tile = widget.scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) ?: return@mapNotNull null
+        val tile = widget.programTile ?: return@mapNotNull null
         tile to Spot(widget.place?.col ?: 0, widget.place?.row ?: 0, under)
     }
     return (row.at(under = null) + detail.at(under = rowTall)).toMap()

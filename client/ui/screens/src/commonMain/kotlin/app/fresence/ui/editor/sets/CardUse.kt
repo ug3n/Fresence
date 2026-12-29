@@ -10,6 +10,7 @@ import app.fresence.model.bringing
 import app.fresence.model.customTiles
 import app.fresence.model.looksLike
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.withProgramRef
 import app.fresence.model.takingBack
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.elements
@@ -137,7 +138,7 @@ internal object EarlierCard : AccountChange {
 }
 
 private fun Layout.renamed(names: Map<String, String>): Layout {
-    fun Widget.renamed() = scene?.ref?.let { ref -> names[ref.element]?.let { copy(scene = scene?.copy(ref = ref.copy(element = it))) } } ?: this
+    fun Widget.renamed() = withProgramRef { ref -> names[ref.element]?.let { ref.copy(element = it) } ?: ref }
     return if (names.isEmpty()) this else copy(row = row.map(Widget::renamed), detail = detail.map(Widget::renamed))
 }
 

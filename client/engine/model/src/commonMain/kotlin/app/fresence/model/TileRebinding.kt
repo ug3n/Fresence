@@ -1,6 +1,8 @@
 package app.fresence.model
 
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.programRef
+import app.fresence.model.scene.withProgramRef
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Layout
@@ -74,8 +76,8 @@ class TileRebinding(
 
     private fun moved(layout: Layout, id: String, account: AccountContent): Layout {
         fun Widget.moved(): Widget {
-            val ref = scene?.ref?.takeIf { it.element == TILE_PREFIX + id } ?: return this
-            return copy(scene = scene.copy(ref = ref.copy(device = device(ref.device, account))))
+            if (programRef?.element != TILE_PREFIX + id) return this
+            return withProgramRef { it.copy(device = device(it.device, account)) }
         }
         return layout.copy(row = layout.row.map { it.moved() }, detail = layout.detail.map { it.moved() })
     }

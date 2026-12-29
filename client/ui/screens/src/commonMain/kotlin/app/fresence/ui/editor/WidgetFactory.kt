@@ -52,7 +52,7 @@ fun WireWidget.withKind(kind: WidgetKind, source: String? = null, device: ByteSt
     if (unknownFields.size > 0 || kind == WidgetKind.MEASURE && source == "battery") return null
     val bare = copy(
         measure = null, battery = null, computer = null, media = null, game = null, weather = null, chess = null,
-        clock = null, photos = null, image = null, text = null, air = null, flight = null, season = null, scene = null,
+        clock = null, photos = null, image = null, text = null, air = null, flight = null, season = null, scene = null, drawn = null,
     )
     fun ref(element: String) = ElementRef(element = element, device = device?.takeIf { element.startsWith(PUSHED_PREFIX) } ?: ByteString.EMPTY)
     return when (kind) {

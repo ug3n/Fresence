@@ -3,14 +3,27 @@ package app.fresence.model.scene
 import com.squareup.wire.Instant
 import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneSizes
+import fresence.content.v1.Widget
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.days
 
 const val TILE_PREFIX = "tile_"
 const val TILE_TEXT_MARGIN = 4f
+
+/** The element of the program that draws the widget: an own tile's, or that of the look over a built-in one. */
+val Widget.programRef: ElementRef? get() = scene?.ref ?: drawn?.ref
+
+val Widget.programTile: String? get() = programRef?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
+
+fun Widget.withProgramRef(change: (ElementRef) -> ElementRef): Widget = when {
+    scene?.ref != null -> copy(scene = scene.copy(ref = change(scene.ref)))
+    drawn?.ref != null -> copy(drawn = drawn.copy(ref = change(drawn.ref)))
+    else -> this
+}
 
 // A scene stands until it is withdrawn, so its element does not expire in practice.
 private val SCENE_STANDS = 3650.days

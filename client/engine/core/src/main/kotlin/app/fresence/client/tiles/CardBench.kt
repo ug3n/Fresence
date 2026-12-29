@@ -8,8 +8,8 @@ import app.fresence.model.ClientError
 import app.fresence.model.customTiles
 import app.fresence.model.keepingHandMade
 import app.fresence.model.scene.CardMakeup
-import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programTile
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.Layout
@@ -109,7 +109,7 @@ class CardBench internal constructor(
     /** By id, the custom tiles of `layout` drawn in their places with sample readings; one that does not draw is left out. */
     suspend fun drawings(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<String, SceneDrawing> =
         (layout.row + layout.detail).mapNotNull { widget ->
-            val tile = widget.scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX) ?: return@mapNotNull null
+            val tile = widget.programTile ?: return@mapNotNull null
             val program = programs[tile] ?: return@mapNotNull null
             val size = TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
             val input = TileInput(
