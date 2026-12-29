@@ -1600,8 +1600,6 @@
     <string name="factory_remove_unnamed">Remove this tile?</string>
     <string name="factory_remove_note">It leaves the card too, with all its versions. This cannot be undone.</string>
     <string name="factory_open">Open in the Factory</string>
-    <string name="factory_remake">Remake with an agent</string>
-    <string name="factory_remake_look">Custom</string>
     <string name="factory_remake_request">%1$s, my way:</string>
     <string name="factory_trouble_approval">Not running: allow %1$s in the card editor on your computer</string>
     <string name="factory_trouble_data">No data: %1$s</string>
@@ -1638,6 +1636,7 @@
     <string name="ask_hint">Ask for a tile or a whole card</string>
     <string name="ask_fix_card">What to change in the card?</string>
     <string name="ask_fix_tile">What to change in the tile?</string>
+    <string name="ask_subject_remove">Don't change this tile</string>
     <string name="ask_photo_add">Photo for the style. Only your agent and the service it runs on will see it</string>
     <string name="ask_photo_remove">Remove picture</string>
     <string name="ask_photo_too_many">A request takes %1$d pictures at most</string>

@@ -18,13 +18,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -666,15 +664,12 @@ class TileFactorySnapshotTest {
     ) { CardEditor(it, rule.platform, onBack = {}, onFactory = {}) }
 
     @Test
-    fun remakeCellAfterTheLooks() = remake(412, WidgetKind.WEATHER)
+    fun panelOfABuiltInTile() = builtInPanel(412, WidgetKind.WEATHER)
 
     @Test
-    fun remakeCellOfATileWithOneLook() = remake(412, WidgetKind.TEXT)
+    fun panelOfABuiltInTileWithOneLook() = builtInPanel(412, WidgetKind.TEXT)
 
-    @Test
-    fun remakeCellInTheWindow() = remake(1440, WidgetKind.WEATHER)
-
-    private fun remake(width: Int, kind: WidgetKind) = rule.screen(
+    private fun builtInPanel(width: Int, kind: WidgetKind) = rule.screen(
         width,
         892,
         true,
@@ -685,8 +680,6 @@ class TileFactorySnapshotTest {
             val row = state.ui.layout.row.fittedInto(GridKind.ROW)
             val shown = row + state.ui.layout.detail.fittedInto(GridKind.DETAIL)
             onAllNodesWithTag(GRID_TILE_TAG)[shown.indexOfFirst { it.kind == kind }].performClick()
-            waitForIdle()
-            onNodeWithContentDescription("Remake with an agent").performScrollTo()
             waitForIdle()
         },
     ) { CardEditor(it, rule.platform, onBack = {}, onFactory = {}) }

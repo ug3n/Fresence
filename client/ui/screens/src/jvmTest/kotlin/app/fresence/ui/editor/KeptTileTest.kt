@@ -26,7 +26,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
-import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.gridPlace
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -72,7 +71,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val PANEL_FRAMES = 60
@@ -454,29 +452,6 @@ class KeptTileTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-
-    @Test
-    fun aBuiltInTileOpensTheFactoryWithItsNameInTheRequest() {
-        val clock = DemoClock()
-        val initial = sampleModel(clock.now())
-        val me = checkNotNull(initial.me)
-        val card = checkNotNull(me.content.main_card)
-        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(0, 0, 2, 2).copy(id = "sky")
-        val content = me.content.copy(main_card = card.copy(layout = WireLayout(detail = listOf(weather))))
-        val visits = mutableListOf<FactoryVisit>()
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(SampleAgent(clock, initial.copy(me = me.copy(content = content))), onFactory = { visits += it })
-            onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
-            mainClock.advanceTimeBy(1000)
-            onNodeWithContentDescription("Remake with an agent").performScrollTo().performClick()
-        }
-
-        val visit = visits.single()
-        assertNull(visit.tile)
-        assertEquals(TileSize(2, 2), visit.size)
-        assertEquals(weather.id, visit.from)
-        assertEquals("Weather, my way: ", visit.request)
-    }
 
     @Test
     fun theMenuOfAnOwnTileInTheGalleryOpensItInTheFactoryAndPutsNothingOnTheCard() {

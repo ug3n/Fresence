@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.DeviceKindGlyph
 import app.fresence.card.tile.GAME_ELEMENT
@@ -136,7 +135,6 @@ class PanelContent(
     val room: Dp? = null,
     val cardCell: Dp? = null,
     val own: EditorTiles? = null,
-    val remake: (@Composable (DpSize) -> Unit)? = null,
     private val city: CityChoice? = null,
 ) {
     fun flightFields(widget: Widget) = widget.flight?.let { flight -> flights?.let { flight to it } }
@@ -194,13 +192,13 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
     val showsMissing = widget.kind != WidgetKind.SEASON && !widget.ownsDate
     val opened = remember(tile) { widget }
     val valueShape = content.shape ?: builtinShape(widget.source)
-    val faces = widget.faces(opened, valueShape, typedBackgroundUrl).takeIf { it.size > 1 || content.remake != null }
+    val faces = widget.faces(opened, valueShape, typedBackgroundUrl).takeIf { it.size > 1 }
     val strip: (@Composable (Modifier) -> Unit)? = faces?.let {
         { place ->
             if (content.room == null) {
-                WrappedTileStrip(it, content.cardCell, content.preview, onChange, content.remake, place)
+                WrappedTileStrip(it, content.cardCell, content.preview, onChange, place)
             } else {
-                TileStrip(it, it.minOf { face -> face.widget.faces(opened, valueShape, null).size }, content.preview, onChange, content.remake, place)
+                TileStrip(it, it.minOf { face -> face.widget.faces(opened, valueShape, null).size }, content.preview, onChange, place)
             }
         }
     }

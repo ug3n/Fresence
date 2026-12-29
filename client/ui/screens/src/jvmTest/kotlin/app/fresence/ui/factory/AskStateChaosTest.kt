@@ -29,6 +29,7 @@ import kotlin.time.Instant
 private val MADE = Instant.fromEpochSeconds(70)
 private val OWN = CustomTile("own", "own", TileSetup(), listOf(TileVersion(1, "", MADE)), null, null, false, onCard = 1)
 private val TYPED = listOf("", " ", "greener", "a clock ", "x".repeat(WISH_CHARS))
+private val BUILTIN = AskResult.Builtin("widget", "like this one:")
 
 private class AskedAccount(private val drawn: Drawn, private val refusing: Refusing, host: TileAgentHost) : CustomTiles by drawn {
     val answers = mutableMapOf<String, CompletableDeferred<ClientError?>>()
@@ -78,7 +79,7 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
     }
 }
 
-private class AskedFlight(val id: String, val text: String, val from: String?, var link: Remade?)
+private class AskedFlight(val id: String, val text: String, var link: Remade?)
 
 private class AskWalk(private val scope: TestScope, seed: Int) {
     private val random = Random(seed)
@@ -90,7 +91,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private val sent = mutableMapOf<String, AskedFlight>()
     private val standing = mutableMapOf<String, Remade>()
     private var card = ""
-    private val begun = mutableMapOf<String, String>()
+    private var builtin: AskResult.Builtin? = null
 
     private fun over(tile: CustomTile) = tile.wish == null || tile.wish is TileWishView.Improving && account.drawing?.tile != tile.id
 
@@ -101,20 +102,10 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private fun type(text: String) {
         state.type(card, text)
         fields[card] = text.take(WISH_CHARS)
-        if (text.isEmpty()) begun -= card
-    }
-
-    private fun remake() {
-        val words = "like ${steps.size} "
-        state.remake(card, "widget", words)
-        val held = fields.getValue(card)
-        if (!held.startsWith(words)) fields[card] = (words + held).take(WISH_CHARS)
-        begun[card] = "widget"
-        state.called(checkNotNull(state.call))
     }
 
     private fun send(chosen: CustomTile?) {
-        val subject = askSubject(state.middle.value, chosen).takeUnless { state.remaking(card) != null && it is AskResult.Tile }
+        val subject = askSubject(state.middle.value, chosen, builtin.takeIf { chosen == null })
         val about = (subject as? AskResult.Tile)?.tile
         if (about != null && about.id in account.answers) return
         val text = fields.getValue(card)
@@ -124,10 +115,9 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
         scope.runCurrent()
         if (!asks) return
         val id = (account.answers.keys - before).single()
-        val from = begun.remove(card)
-        val link = from?.let { Remade.Widget(card, id, it) }
+        val link = (subject as? AskResult.Builtin)?.let { Remade.Widget(card, id, it.id, it.lead) }
             ?: about?.takeIf { it.setup != null }?.let { Remade.Version(card, id, it.versions.lastOrNull()?.number ?: 0) }
-        sent[card] = AskedFlight(id, text, from, link)
+        sent[card] = AskedFlight(id, text, link)
         fields[card] = ""
     }
 
@@ -142,10 +132,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private fun refuses() {
         val (from, flight) = sent.entries.randomOrNull(random) ?: return
         sent -= from
-        if (fields.getValue(from).isBlank()) {
-            fields[from] = flight.text
-            if (flight.from == null) begun -= from else begun[from] = flight.from
-        }
+        if (fields.getValue(from).isBlank()) fields[from] = flight.text
         account.answers.getValue(flight.id).complete(ClientError.Offline)
     }
 
@@ -156,9 +143,8 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
             standing -= request.id
             sent.values.filter { it.id == request.id }.forEach { it.link = null }
             if (request.wish !is TileWishView.Improving && fields.getValue(card).isBlank()) {
-                fields[card] = request.wish.text
-                val widget = (link as? Remade.Widget)?.takeIf { it.card == card }?.widget
-                if (widget == null) begun -= card else begun[card] = widget
+                val lead = (link as? Remade.Widget)?.lead
+                fields[card] = lead?.let { request.wish.text.removePrefix("$it ") } ?: request.wish.text
             }
         }
         account.stops = !refused
@@ -203,7 +189,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
             0, 1, 2 -> "type".also { type(TYPED.random(random).let { if (it.isBlank()) it else "${steps.size} $it".take(WISH_CHARS) }) }
             3 -> "ask new".also { if (asking) send(null) }
             4, 5 -> "ask change of ${tile?.id}".also { if (asking) send(tile) }
-            6 -> "remake".also { if (asking) remake() }
+            6 -> "choose a built-in tile".also { builtin = if (builtin == null) BUILTIN else null }
             7 -> "switch".also { card = if (card == "") "0a" else "" }
             8 -> "stop".also { stop(refused = false) }
             9 -> "stop refused".also { stop(refused = true) }
@@ -227,7 +213,6 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
     private suspend fun check() {
         scope.runCurrent()
         fields.forEach { (card, text) -> assertEquals(text, state.draft(card), told()) }
-        fields.keys.forEach { assertEquals(begun[it], state.remaking(it), told()) }
         assertEquals(offered(), state.remade.first().toSet(), told())
         val kept = sent.mapValues { it.value.text } + fields.filterValues { it.isNotEmpty() }
         assertEquals(kept, agent.model.value.config.ask_drafts, told())

@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private fun at(second: Long) = Instant.fromEpochSeconds(second)
@@ -164,7 +166,6 @@ class AskStateTest : MainClockTest() {
         runCurrent()
 
         state.type("", "")
-        state.remake("", "clock", "Again: ")
 
         assertEquals(listOf("cat", "sea"), state.held())
         assertEquals(emptyList(), state.held("0a"))
@@ -642,7 +643,6 @@ class AskStateTest : MainClockTest() {
         val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
         val tiles = Drawn(agent.customTiles, asked)
         val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
-        state.remake("", "widget", "like ")
         state.type("0a", "greener")
         state.send("0a", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
         runCurrent()
@@ -653,19 +653,54 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
-    fun aRemakePressedDuringARequestKeepsItsWordsOnItsCard() = runTestOnMain {
+    fun aRequestAboutABuiltInTileNamesItAndItsNewTileTakesThatPlace() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val drawn = Drawn(agent.customTiles, tile("t", 70))
+        val asked = mutableListOf<String>()
+        val tiles = object : CustomTiles by drawn {
+            override fun newCustomTile() = "made"
+            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
+                asked += text
+            }
+        }
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener ")
+
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Builtin("sky", "Weather, my way:"))
+        runCurrent()
+        drawn.becomes(tile("made", 90))
+
+        assertEquals(listOf("Weather, my way: greener"), asked)
+        assertEquals(listOf<Remade>(Remade.Widget("", "made", "sky", "Weather, my way:")), state.remade.first())
+    }
+
+    @Test
+    fun stoppingARequestAboutABuiltInTileGivesBackOnlyTheTypedWords() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val state = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
         state.type("", "greener")
-
-        state.remake("", "widget", "like ")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Builtin("sky", "Weather, my way:"))
         runCurrent()
 
-        assertEquals("like greener", state.draft(""))
-        assertEquals("widget", state.remaking(""))
-        assertEquals("", state.draft("0a"))
-        assertEquals(null, state.remaking("0a"))
-        assertEquals("like greener", agent.model.value.config.ask_drafts[""])
+        state.stop("", checkNotNull(state.middle.value.atWork))
+        runCurrent()
+
+        assertEquals("greener", state.draft(""))
+    }
+
+    @Test
+    fun aTileTakenOffTheFieldComesBackWhenItIsChosenAgain() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val state = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
+        state.chose("sky")
+
+        state.detach("sky")
+        state.chose("sky")
+        assertTrue(state.isDetached("sky"))
+
+        state.chose(null)
+        state.chose("sky")
+        assertFalse(state.isDetached("sky"))
     }
 
     @Test
@@ -747,6 +782,9 @@ class AskStateTest : MainClockTest() {
         assertEquals(null, askSubject(AskMiddle.Own, tile("undrawn", null))?.id)
         val ofAUsedCard = tile("used", null).copy(setup = TileSetup())
         assertEquals("used", askSubject(AskMiddle.Own, ofAUsedCard)?.id)
+        val builtin = AskResult.Builtin("sky", "Weather, my way:")
+        assertEquals("sky", askSubject(AskMiddle.Own, null, builtin)?.id)
+        assertEquals("c", askSubject(madeCard, null, builtin)?.id)
     }
 
     @Test

@@ -195,16 +195,27 @@ private fun FanPicture(
         ) {
             AsyncImage(picture.bytes, null, Modifier.size(PictureSize), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
         }
-        Box(
-            Modifier.align(Alignment.TopEnd).offset(x = PicturesCrossOut, y = -PicturesCrossOut).size(CrossSize)
+        RemoveCross(
+            remove,
+            onRemove,
+            Modifier.align(Alignment.TopEnd).offset(x = PicturesCrossOut, y = -PicturesCrossOut)
                 .graphicsLayer { alpha = crossed() }
-                .background(colors.surfaceContainerHighest, CircleShape).padding(2.dp)
-                .background(colors.secondaryContainer, CircleShape).clip(CircleShape)
-                .focusRequester(focus)
-                .pressable(onClick = onRemove).semantics { contentDescription = remove },
-            Alignment.Center,
-        ) {
-            Symbol("close", size = 13.dp, tint = colors.onSecondaryContainer)
-        }
+                .focusRequester(focus),
+        )
+    }
+}
+
+/** The cross on the corner of a picture in the field. */
+@Composable
+internal fun RemoveCross(named: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.size(CrossSize)
+            .background(colors.surfaceContainerHighest, CircleShape).padding(2.dp)
+            .background(colors.secondaryContainer, CircleShape).clip(CircleShape)
+            .pressable(onClick = onClick).semantics { contentDescription = named },
+        Alignment.Center,
+    ) {
+        Symbol("close", size = 13.dp, tint = colors.onSecondaryContainer)
     }
 }

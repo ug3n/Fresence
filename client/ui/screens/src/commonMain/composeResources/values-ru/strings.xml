@@ -1641,8 +1641,6 @@
     <string name="factory_remove_unnamed">Удалить этот тайл?</string>
     <string name="factory_remove_note">Он пропадет и с карточки, вместе со всеми версиями. Вернуть будет нельзя.</string>
     <string name="factory_open">Открыть в фабрике</string>
-    <string name="factory_remake">Переделать с агентом</string>
-    <string name="factory_remake_look">Свой</string>
     <string name="factory_remake_request">%1$s по-своему:</string>
     <string name="factory_trouble_approval">Не работает: разреши команду %1$s в редакторе карточки на компьютере</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
@@ -1681,6 +1679,7 @@
     <string name="ask_hint">Попросить тайл или всю карточку</string>
     <string name="ask_fix_card">Что поправить в карточке?</string>
     <string name="ask_fix_tile">Что поправить в тайле?</string>
+    <string name="ask_subject_remove">Не менять этот тайл</string>
     <string name="ask_photo_add">Фото для стиля. Их увидит только твой агент и сервис, на котором он работает</string>
     <string name="ask_photo_remove">Убрать фото</string>
     <string name="ask_photo_too_many">К запросу можно приложить не больше %1$d фото</string>

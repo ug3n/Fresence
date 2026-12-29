@@ -32,6 +32,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeUp
 import app.fresence.card.geometry.GridKind
+import app.fresence.card.tile.WidgetKind
+import app.fresence.card.tile.kind
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -468,6 +470,19 @@ class CardEditorSnapshotTest {
     @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
     fun desktopAskPicturesSpreadLightRu() = askField(THREE_PICTURES, dark = false) { pointAtAskPictures() }
 
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskAboutATileRu() = askAboutATile(dark = true)
+
+    @Test
+    @Snapshot("client-card-editor#desktop-editor-layout/editor-on-a-laptop")
+    fun desktopAskAboutATileLightRu() = askAboutATile(dark = false)
+
+    private fun askAboutATile(dark: Boolean) = askField(emptyList(), dark, words = "") { state ->
+        val shown = state.ui.layout.row.fittedInto(GridKind.ROW) + state.ui.layout.detail.fittedInto(GridKind.DETAIL)
+        onAllNodesWithTag(GRID_TILE_TAG)[shown.indexOfFirst { it.kind == WidgetKind.WEATHER }].performClick()
+    }
+
     private fun emptyAskField(dark: Boolean) = askField(emptyList(), dark, words = "") {
         onNode(hasSetTextAction()).performClick()
     }
@@ -478,7 +493,7 @@ class CardEditorSnapshotTest {
         pictures: List<SamplePicture>,
         dark: Boolean,
         words: String = "Вся карточка в стиле манги",
-        then: DesktopComposeUiTest.() -> Unit = {},
+        then: DesktopComposeUiTest.(EditorState) -> Unit = {},
     ) {
         Locale.setDefault(Locale.forLanguageTag("ru-RU"))
         val clock = DemoClock()
@@ -490,7 +505,7 @@ class CardEditorSnapshotTest {
             state.select(EditorScope.Main)
             waitUntil { ask.pictures("").size == pictures.size }
             waitForIdle()
-            then()
+            then(state)
             waitForIdle()
         }, pointerHeld = true, check = TextsLaidOut) { state -> CardEditor(state, platform, onBack = {}, layoutClass = LayoutClass.DESKTOP, ask = ask) }
     }

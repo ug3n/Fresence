@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -63,6 +64,7 @@ import app.fresence.ui.factory.PlateTiles
 import app.fresence.ui.factory.waitingPlate
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_keep_mine
+import app.fresence.ui.resources.ask_subject_remove
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.Motion
@@ -176,10 +178,20 @@ private fun Modifier.givesWayTo(arrived: () -> Float) = layout { measurable, con
 @Composable
 internal fun AskSubject(state: AskState, subject: AskResult, work: EditorWork) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.testTag(ASK_SUBJECT_TAG).size(PictureSide).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
-        when (subject) {
-            is AskResult.Card -> CardPicture(state, subject.card)
-            is AskResult.Tile -> work.index?.let { TilePicture(work, work.widgets[it]) }
+    val widget = work.index?.let { work.widgets[it] }
+    Box(Modifier.testTag(ASK_SUBJECT_TAG).size(PictureSide)) {
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerLow)) {
+            when (subject) {
+                is AskResult.Card -> CardPicture(state, subject.card)
+                is AskResult.Tile, is AskResult.Builtin -> widget?.let { TilePicture(work, it) }
+            }
+        }
+        if (subject !is AskResult.Card && widget != null) {
+            RemoveCross(
+                stringResource(Res.string.ask_subject_remove),
+                { state.detach(widget.id) },
+                Modifier.align(Alignment.TopEnd).offset(x = PicturesCrossOut, y = -PicturesCrossOut),
+            )
         }
     }
 }

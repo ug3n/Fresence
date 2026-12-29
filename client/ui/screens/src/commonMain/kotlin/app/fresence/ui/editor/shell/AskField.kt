@@ -348,7 +348,7 @@ internal fun AskText(value: TextFieldValue, subject: AskResult?, onType: (TextFi
     val hint = when (subject) {
         null -> Res.string.ask_hint
         is AskResult.Card -> Res.string.ask_fix_card
-        is AskResult.Tile -> Res.string.ask_fix_tile
+        is AskResult.Tile, is AskResult.Builtin -> Res.string.ask_fix_tile
     }
     BasicTextField(
         value = value,

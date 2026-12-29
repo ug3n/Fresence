@@ -21,7 +21,8 @@ private val NotNow = hasText("Cancel") and hasClickAction()
 private val UndoOfTheTile = hasContentDescription("Undo") and hasClickAction()
 private val SetsTab = hasText("Sets") and hasClickAction()
 private val MadeSet = hasContentDescription("Tea") and hasClickAction()
-private val OwnLook = hasContentDescription("Remake with an agent") and hasClickAction()
+private val TileInTheField = hasTestTag("ask-subject")
+private val TakeTileOffTheField = hasContentDescription("Don't change this tile") and hasClickAction()
 
 private fun version(number: Int) = hasTestTag("tile-version-$number")
 
@@ -50,13 +51,25 @@ class TileSettingsJourneyTest {
     }
 
     @Test
-    fun theOwnLookOfABuiltInTileKeepsWhatIsTyped() = journey("an own look with text in the field", computer("ann")) { (ann) ->
-        ann.usesACardMadeFor(UsersAgent(ann))
+    fun aBuiltInTileChosenOnTheCardIsRemadeFromTheField() = journey("a built-in tile remade from the field", computer("ann")) { (ann) ->
+        val agent = UsersAgent(ann)
+        ann.usesACardMadeFor(agent)
         val typed = "with a red hand"
         ann.typesInTheAskField(typed)
         ann.choosesTheFirstTileOfTheCard()
-        ann.asksForAnOwnLook()
-        ann.seesInTheAskField("my way: $typed")
+        ann.seesTheTileInTheField()
+        ann.takesTheTileOffTheField()
+        ann.choosesTheFirstTileOfTheCard()
+        ann.choosesTheFirstTileOfTheCard()
+        ann.seesTheTileInTheField()
+        ann.seesInTheAskField(typed)
+        val run = agent.runs(ann.asksTheAgentItStarts(typed))
+        val (tile, wish) = ann.wishes().entries.single { "my way:" in it.value.text }
+        check(wish.text.endsWith("my way: $typed")) { wish.text }
+        run.namesATile(tile)
+        run.draws(null, tile, DRAWS)
+        ann.seesTheAgentLeave()
+        ann.seesTheNewTileInPlaceOfTheFirst(tile)
     }
 
     @Test
@@ -146,7 +159,18 @@ private fun Device.removesTheTile(tile: String) = step("removes the tile") {
     }
 }
 
-private fun Device.asksForAnOwnLook() = step("asks for an own look") { scrollsToAndPresses(OwnLook) }
+private fun Device.seesTheTileInTheField() = step("sees the chosen tile in the field") {
+    await("the tile in the field") { shows(TileInTheField) }
+}
+
+private fun Device.takesTheTileOffTheField() = step("takes the tile off the field") {
+    press(TakeTileOffTheField)
+    await("a field about the card") { !shows(TileInTheField) }
+}
+
+private fun Device.seesTheNewTileInPlaceOfTheFirst(tile: String) = step("sees the new tile where the first one was") {
+    await("the new tile first in the row") { mainLayout()?.row?.firstOrNull()?.scene?.ref?.element?.endsWith(tile) == true }
+}
 
 private fun Device.keepsItsOwnCard() = step("keeps its own card") {
     press(KeepMine)

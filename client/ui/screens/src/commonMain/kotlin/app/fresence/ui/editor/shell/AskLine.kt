@@ -78,10 +78,13 @@ import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.modelsOfChosen
 import app.fresence.ui.factory.ownTile
+import app.fresence.ui.factory.remakable
+import app.fresence.ui.factory.shownName
 import app.fresence.ui.factory.starter
 import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.card_kept_name
+import app.fresence.ui.resources.factory_remake_request
 import app.fresence.ui.resources.packs_open
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
@@ -136,8 +139,12 @@ private fun AboveLine(work: EditorWork) {
 @Composable
 internal fun rememberAskSubject(ask: EditorAsk, work: EditorWork, middle: AskMiddle): AskResult? {
     val tiles by ask.state.tiles.view.collectAsStateWithLifecycle()
-    val chosen = work.index?.let { work.widgets[it].ownTile }?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
-    return askSubject(middle, chosen).takeUnless { ask.state.remaking(ask.card) != null && it is AskResult.Tile }
+    val widget = work.index?.let { work.widgets[it] }
+    LaunchedEffect(widget?.id) { ask.state.chose(widget?.id) }
+    val about = widget?.takeUnless { ask.state.isDetached(it.id) }
+    val chosen = about?.ownTile?.let { id -> tiles.tiles.firstOrNull { it.id == id } }
+    val builtin = about?.takeIf { it.remakable }?.let { AskResult.Builtin(it.id, stringResource(Res.string.factory_remake_request, it.shownName())) }
+    return askSubject(middle, chosen, builtin)
 }
 
 @Composable

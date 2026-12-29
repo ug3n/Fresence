@@ -144,19 +144,11 @@ private val EdgePad = 16.dp - Ring - RingGap
 
 /**
  * [fewestFaces] is the shortest strip any of its looks leads to: laid out for it and filled by columns, the strip keeps every copy in place on a choice.
- * [last] is a cell after the copies.
  */
 @Composable
-internal fun TileStrip(
-    faces: List<TileFace>,
-    fewestFaces: Int,
-    preview: (Widget) -> WidgetView,
-    onChange: (Widget) -> Unit,
-    last: (@Composable (DpSize) -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
+internal fun TileStrip(faces: List<TileFace>, fewestFaces: Int, preview: (Widget) -> WidgetView, onChange: (Widget) -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val fewest = fewestFaces + listOfNotNull(last).size
+        val fewest = fewestFaces
         val twoRowFace = faces.first().widget.faceWidth(minOf((maxHeight - StripGap) / 2, SideInTwoRows))
         val fillsTwoRows = (twoRowFace + ColumnGap) * ((fewest + 1) / 2) >= maxWidth - EdgePad * 2
         val lines = if (maxHeight >= TwoRowsFrom && fillsTwoRows) 2 else 1
@@ -179,11 +171,11 @@ internal fun TileStrip(
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(ColumnGap),
         ) {
-            (faces + listOfNotNull(last)).indices.chunked(lines).forEach { column ->
+            faces.indices.chunked(lines).forEach { column ->
                 Column(verticalArrangement = Arrangement.spacedBy(StripGap)) {
                     column.forEach { index ->
-                        val face = faces.getOrNull(index)
-                        if (face != null) FaceCopy(face, side, preview) { onChange(face.widget) } else last?.invoke(DpSize(minOf(faceWidth, side), side))
+                        val face = faces[index]
+                        FaceCopy(face, side, preview) { onChange(face.widget) }
                     }
                 }
             }
@@ -198,7 +190,6 @@ internal fun WrappedTileStrip(
     cardCell: Dp?,
     preview: (Widget) -> WidgetView,
     onChange: (Widget) -> Unit,
-    last: (@Composable (DpSize) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold)).padding(horizontal = EdgePad)) {
@@ -213,7 +204,6 @@ internal fun WrappedTileStrip(
             maxItemsInEachRow = columns,
         ) {
             faces.forEach { FaceCopy(it, side, preview) { onChange(it.widget) } }
-            last?.invoke(DpSize(first.faceWidth(side), side))
         }
     }
 }

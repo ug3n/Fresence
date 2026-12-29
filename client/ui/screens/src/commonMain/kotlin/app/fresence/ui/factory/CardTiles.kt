@@ -238,21 +238,14 @@ sealed interface EditorTiles {
     /** Goes on with a tile that was asked for and is not drawn yet. */
     fun open(tile: String)
 
-    /** Asks for a tile of the user's to take the place of `widget`, the request begun. */
-    fun remake(widget: String, size: TileSize, request: String)
-
     class InField(override val card: CardTiles, val field: AskState) : EditorTiles {
         override fun open(tile: String) {
             val agent = field.agents.drawers.value.starter()?.id ?: return
             field.goOn(tile, agent)
         }
-
-        override fun remake(widget: String, size: TileSize, request: String) = field.remake(card.open(), widget, request)
     }
 
     class OnPage(override val card: CardTiles, val visit: (FactoryVisit) -> Unit) : EditorTiles {
         override fun open(tile: String) = visit(FactoryVisit(tile, MadeTileSize))
-
-        override fun remake(widget: String, size: TileSize, request: String) = visit(FactoryVisit(null, size, widget, request))
     }
 }
