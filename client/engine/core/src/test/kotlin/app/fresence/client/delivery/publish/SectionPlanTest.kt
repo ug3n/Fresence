@@ -71,6 +71,18 @@ class SectionPlanTest {
     }
 
     @Test
+    fun aPostWhoseRoomsWereChosenAgainIsWrittenOnceIntoAllOfThemWithItsNewStamp() {
+        val photo = { at: Instant -> entry(element("photo:m", at, 1.hours) { it }, 1, 2, observed = false) }
+        plan(t0, listOf(photo(t0)))
+        val now = t0 + 2.minutes
+
+        val sent = plan(now, listOf(photo(now)))
+        assertEquals(setOf(room(1), room(2)), sent.keys)
+        assertTrue(sent.values.all { it.elements.single().observed_at == wireOf(now) })
+        assertTrue(plan(now, listOf(photo(now))).isEmpty(), "written once")
+    }
+
+    @Test
     fun aDirtyElementResendsTheRoomSectionWithTheOthersAsPublished() {
         val entries = { at: Instant, level: Float -> listOf(entry(battery(at, level), 1), entry(cpu(t0, 0.2f), 1, observed = false)) }
         plan(t0, entries(t0, 0.8f))

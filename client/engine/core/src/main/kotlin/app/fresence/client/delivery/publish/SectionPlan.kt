@@ -1,6 +1,7 @@
 package app.fresence.client.delivery.publish
 
 import app.fresence.client.collect.PUSHED_PREFIX
+import app.fresence.client.collect.isMedia
 import app.fresence.client.crypto.durationOf
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireDuration
@@ -62,8 +63,9 @@ internal fun Content.unstamped(): Content {
 
 // The section this device writes into each room: the live elements whose audience holds the room. A room is written when
 // its element set changed against the section the log holds. An unchanged element keeps the observed_at it was written
-// with, so a rewrite never claims a reading that was not made. A forced room is written again as it is. A section whose elements all expired is left as it is,
-// unless it holds a pushed value: that one is withdrawn.
+// with, so a rewrite never claims a reading that was not made. A post is no reading: its stamp says when the person last
+// chose its rooms and has to outrank a withdrawal of another own device, read or not. A forced room is written again as
+// it is. A section whose elements all expired is left as it is, unless it holds a pushed value: that one is withdrawn.
 internal fun plan(now: Instant, entries: List<Entry>, published: Map<RoomId, SectionContent>, forced: Set<RoomId> = emptySet()): Map<RoomId, SectionContent> {
     val live = entries.filter { it.element.liveAt(now) }
     val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys
@@ -75,9 +77,12 @@ internal fun plan(now: Instant, entries: List<Entry>, published: Map<RoomId, Sec
     }.toMap()
 }
 
+private fun Element.isChosenAfter(written: Element): Boolean =
+    isMedia(id) && instantOf(checkNotNull(observed_at)) > instantOf(checkNotNull(written.observed_at))
+
 private fun stampFor(now: Instant, entry: Entry, previous: Element?): Element {
     val element = entry.element
-    if (previous == null || previous.bodyOnly() != element.bodyOnly()) return element
+    if (previous == null || previous.bodyOnly() != element.bodyOnly() || element.isChosenAfter(previous)) return element
     entry.until?.let { return pushedStamp(now, it, element, previous) }
     val due = entry.observed && now - checkNotNull(previous.observed_at).let(::instantOf) >= element.validity / 2
     return if (due) element.copy(observed_at = wireOf(now)) else previous

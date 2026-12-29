@@ -151,6 +151,45 @@ class OtherDeviceUnreadRemovalScenarioTest {
         cast.bob.awaitPhoto(home, post, there = true)
     }
 
+    @Test
+    fun aRoomKeptInAMoveGetsThePhotoBackWhenAnotherOwnDeviceHadTakenItOutUnread() = scenario {
+        val cast = cast()
+        val (den, home, work) = cast.rooms
+        cast.ann.post(photo(), MediaKind.KIND_PHOTO, setOf(den, home), 1.hours, notify = false)
+        val post = cast.bob.onlyPhoto(home)
+        listOf(den, home).forEach { cast.laptop.awaitPhoto(it, post, there = true) }
+        cast.ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        wire.deaf.set(true)
+        harness.cutConnections()
+        cast.laptop.setMediaRooms(post, setOf(den))
+        cast.bob.awaitPhoto(home, post, there = false)
+        cast.ann.setMediaRooms(post, setOf(den, home, work))
+        cast.bob.awaitPhoto(work, post, there = true)
+        wire.deaf.set(false)
+
+        cast.bob.awaitPhoto(home, post, there = true)
+        cast.ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+    }
+
+    @Test
+    fun aRoomLeftAloneByAMoveGetsThePhotoBackThoughTheWithdrawalIsReadLate() = scenario {
+        val cast = cast()
+        val (den, home) = cast.rooms
+        cast.ann.post(photo(), MediaKind.KIND_PHOTO, setOf(den, home), 1.hours, notify = false)
+        val post = cast.bob.onlyPhoto(home)
+        listOf(den, home).forEach { cast.laptop.awaitPhoto(it, post, there = true) }
+        cast.ann.awaitModel(30.seconds) { it.pending.isEmpty() }
+
+        wire.deaf.set(true)
+        harness.cutConnections()
+        cast.laptop.setMediaRooms(post, setOf(den))
+        cast.bob.awaitPhoto(home, post, there = false)
+        cast.ann.setMediaRooms(post, setOf(home))
+
+        cast.bob.awaitPhoto(home, post, there = true)
+    }
+
     companion object {
         @get:ClassRule
         @JvmStatic
