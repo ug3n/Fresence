@@ -500,7 +500,7 @@ class Core(
     override suspend fun reconnectDevice(device: DeviceId) = rooms.readdToAccountGroup(device)
 
     override suspend fun deleteAccount() = env.confirmed {
-        rooms.leaveAll(guard = null)
+        rooms.leaveAll(guard = null, leaving = data.rememberedJoins::left)
         identity.closeAccount()
     }
 

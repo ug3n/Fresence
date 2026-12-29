@@ -17,6 +17,9 @@ import app.fresence.model.SessionState
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.AppendLinkRequest
+import fresence.identity.v1.AppendLinkResponse
 import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.GetWelcomesResponse
 import fresence.rooms.v1.RequestJoinRequest
@@ -26,6 +29,7 @@ import fresence.rooms.v1.RevokeInviteResponse
 import fresence.rooms.v1.RoomServiceClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -36,6 +40,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
 import org.junit.ClassRule
 import java.io.IOException
@@ -46,6 +51,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -155,6 +161,10 @@ private suspend fun CoroutineScope.cancelWaitingForTheRooms(): CancelWaiting {
     val cancel = bob.scope.launch { bob.cancelJoin(link) }
     bob.awaitModel("the join cancelled") { it.queuedJoins() == 0 }
     return CancelWaiting(bob, room, den, link, welcomes, cancel)
+}
+
+private fun refusingLinks(client: AccountServiceClient): AccountServiceClient = object : AccountServiceClient by client {
+    override fun AppendLink() = GrpcCall<AppendLinkRequest, AppendLinkResponse> { throw GrpcException(GrpcStatus.INVALID_ARGUMENT, "refused") }
 }
 
 private class Retirement {
@@ -372,6 +382,51 @@ class JoinUnansweredScenarioTest {
 
         bob.leave(room)
 
+        bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
+        assertFalse(room in bob.core.rooms.state.value.rooms)
+    }
+
+    @Test
+    fun anAccountDeletionThatFailsAsksBackIntoNoRoom() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.kill()
+        val lost = LostAnswer { IOException("link lost") }
+        val bob = harness.device("Bob", wrapRoomService = lost::wrap, wrapAccountService = ::refusingLinks, joinAnswerWait = LET_GO_AFTER)
+            .also { it.createAccount("Bob") }
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        bob.awaitModel("the join waits") { it.queuedJoins() == 1 }
+        withTimeout(60.seconds) { bob.core.rooms.state.first { room in it.rooms } }
+
+        assertFailsWith<ClientError> { bob.deleteAccount() }
+
+        bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
+        assertFalse(room in bob.core.rooms.state.value.rooms)
+    }
+
+    @Test
+    fun anAccountDeletionDuringTheFirstSendOfAJoinAsksBackIntoNoRoom() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.kill()
+        val silent = SilentLink(delivers = true)
+        val lost = LostAnswer { IOException("link lost") }
+        val bob = harness.device(
+            "Bob",
+            wrapRoomService = { lost.wrap(silent.wrap(it)) },
+            wrapAccountService = ::refusingLinks,
+            joinAnswerWait = LET_GO_AFTER,
+        ).also { it.createAccount("Bob") }
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        silent.reached.await()
+
+        val deletion = async(Dispatchers.Default) { runCatching { bob.deleteAccount() } }
+        withTimeoutOrNull(LET_GO_AFTER) { deletion.join() }
+        silent.back.complete(Unit)
+
+        assertIs<ClientError>(deletion.await().exceptionOrNull())
         bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
         assertFalse(room in bob.core.rooms.state.value.rooms)
     }

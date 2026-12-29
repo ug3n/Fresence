@@ -533,11 +533,12 @@ class Rooms(
     suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
 
     // Taking back a request to join is only local, so a guarded leave, which can be called off, keeps the requests.
-    suspend fun leaveAll(guard: LeaveGuard?) = section(ALL_GROUPS) {
+    suspend fun leaveAll(guard: LeaveGuard?, leaving: suspend (RoomId) -> Unit = {}) = section(ALL_GROUPS) {
         val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
         val requested = if (guard == null) store.waitingJoins() else emptySet()
         var failing = false
         for (id in groupRows().keys + requested - accountGroup) {
+            leaving(RoomId(id))
             val refusal = refusalOf { leaveLocked(id, guard) } ?: continue
             if (refusal == ClientError.Offline && guard == null) throw refusal
             if (refusal == ClientError.Offline && guard?.leavesBehind(id) == false) failing = true else env.log.info("rooms_leave_failed", cause = refusal)
