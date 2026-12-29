@@ -25,6 +25,8 @@ internal data class ScreenMediaRest(private val room: Int, private val safeTop: 
     fun across(width: Int, height: Int): Int = if (height == 0) width else (width * (band(height).height.toFloat() / height)).roundToInt()
 
     fun belowMedia(height: Int): Int = band(height).let { floor - it.top - it.height }
+
+    fun liesUnderHeader(width: Float, aspect: Float): Boolean = band((width / aspect).roundToInt()).top < safeTop + header
 }
 
 internal data class MediaBand(val top: Int, val height: Int)

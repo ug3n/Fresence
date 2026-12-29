@@ -47,6 +47,7 @@ import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMedia
+import app.fresence.uikit.theme.OnMediaBright
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -172,6 +173,7 @@ private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition,
                     val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
                     CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
                         FriendHeader(
+                            screen,
                             position,
                             viewer,
                             friend,
@@ -193,6 +195,7 @@ private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition,
 
 @Composable
 private fun FriendHeader(
+    screen: MediaScreen,
     position: FriendPosition,
     viewer: MediaViewerState,
     friend: TileSite,
@@ -231,15 +234,17 @@ private fun FriendHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (page != null) UnderName(viewer, page)
+            if (page != null) UnderName(screen, viewer, page)
         }
     }
 }
 
 @Composable
-private fun UnderName(viewer: MediaViewerState, page: ChromePage) {
+private fun UnderName(screen: MediaScreen, viewer: MediaViewerState, page: ChromePage) {
     val rooms = page.opening.ownActions?.rooms
     if (rooms == null) {
+        val rest = rememberScreenMediaRest(screen.window.height.roundToInt())
+        val overMedia = page.shown?.aspect()?.let { rest.liesUnderHeader(screen.window.width, it) } == true
         Box(Modifier.holdsTouches().padding(start = NameStart)) {
             ViewerAge(
                 page.opening,
@@ -247,7 +252,7 @@ private fun UnderName(viewer: MediaViewerState, page: ChromePage) {
                 page.opening.viewer?.screenPager,
                 Alignment.CenterStart,
                 style = MaterialTheme.typography.bodyMedium,
-                color = OnMedia,
+                color = if (overMedia) OnMediaBright else OnMedia,
             )
         }
     } else if (viewer.chrome.has(ChromePart.FLOOR)) {

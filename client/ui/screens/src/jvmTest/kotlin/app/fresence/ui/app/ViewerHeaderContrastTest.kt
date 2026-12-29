@@ -80,7 +80,7 @@ private class Floors(val age: Float, val rooms: Float)
 private val TextFloors = Floors(age = TEXT_MIN, rooms = TEXT_MIN)
 
 // Over white the picked shade leaves the second line short of TEXT_MIN, and a denser one is the author's call.
-private val BrightTallFloors = Floors(age = 2.7f, rooms = 4.2f)
+private val BrightTallFloors = Floors(age = 4.1f, rooms = 4.2f)
 
 private const val MID_FLIGHT_MS = 100L
 private const val LIGHTENED = "lightened"

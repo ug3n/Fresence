@@ -18,6 +18,7 @@ object VideoPalette {
     val PosterScrim = Brush.verticalGradient(listOf(Color(0x66000000), Color(0x99000000), Color(0xE6000000)))
 }
 
+val OnMediaBright = Color.White
 val OnMedia = Color.White.copy(alpha = 0.65f)
 val OnMediaMuted = Color.White.copy(alpha = 0.45f)
 val OnMediaTrack = Color.White.copy(alpha = 0.25f)
