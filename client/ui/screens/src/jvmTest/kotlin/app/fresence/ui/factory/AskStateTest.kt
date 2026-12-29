@@ -703,6 +703,14 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aTileOfAUsedCardIsNotNewWhileItsFirstChangeIsDrawn() {
+        val run = TileRun.Drawing("t", "agent", at(60))
+        listOf(null, 70L).forEach { made ->
+            assertEquals(false, tile("t", made).copy(setup = TileSetup()).firstDrawnBy(run), "changed at $made")
+        }
+    }
+
+    @Test
     fun middleOfTheEditor() {
         val drawing = TileRun.Drawing("t", "agent", at(60))
         listOf(

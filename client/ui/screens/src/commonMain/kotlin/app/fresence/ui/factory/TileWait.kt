@@ -51,8 +51,8 @@ internal val TileWait.newTile: String?
         is TileWait.Made -> tile.takeIf { fresh }
     }
 
-/** No version of the tile is older than the run that draws it now, so it is still being made. */
-internal fun CustomTile.firstDrawnBy(run: TileRun?) = run is TileRun.Drawing && run.tile == id && versions.all { it.putAt >= run.startedAt }
+/** The run draws a tile that has no older version and is on no card, where a tile of a whole card stands without versions. */
+internal fun CustomTile.firstDrawnBy(run: TileRun?) = run is TileRun.Drawing && run.tile == id && setup == null && versions.all { it.putAt >= run.startedAt }
 
 private fun TileWait.ran(event: TileWaitEvent.Ran): TileWait = when (val run = event.run.takeUnless { event.card }) {
     is TileRun.Drawing -> TileWait.Drawing(run.tile, event.fresh)
