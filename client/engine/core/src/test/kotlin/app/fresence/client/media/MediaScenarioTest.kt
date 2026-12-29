@@ -870,7 +870,7 @@ class MediaScenarioTest {
         ann.notifyUpload(id)
         bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
 
-        ann.cancelUpload(id)
+        ann.takeBackUpload(id)
         bob.waitItems(room, 0)
     }
 

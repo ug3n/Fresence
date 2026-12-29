@@ -38,7 +38,7 @@ class PostQuickSends internal constructor(
     fun undo(undone: QuickSend) {
         if (held !== undone) return
         held = null
-        settle { attempt { agent.cancelUpload(undone.upload) }.onFailure { failed(it.asClientError()) } }
+        settle { attempt { agent.takeBackUpload(undone.upload) }.onFailure { failed(it.asClientError()) } }
     }
 
     fun finish(ended: QuickSend? = held) {

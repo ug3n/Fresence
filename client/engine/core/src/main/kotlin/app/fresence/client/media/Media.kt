@@ -306,8 +306,8 @@ class Media internal constructor(
         uploads.wake()
     }
 
-    suspend fun cancel(id: UploadId) {
-        var upload = pending(id) ?: return deletePublished(id)
+    suspend fun cancel(id: UploadId, orDelete: Boolean) {
+        var upload = pending(id) ?: return if (orDelete) deletePublished(id) else Unit
         outbox.edit { box ->
             upload = box.uploads.firstOrNull { it.id == id.value } ?: upload
             val ids = elementIds(MediaId(upload.media_id))

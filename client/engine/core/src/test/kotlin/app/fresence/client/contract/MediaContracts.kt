@@ -223,6 +223,34 @@ abstract class MediaPostingContract : ContractBase() {
     }
 
     @Test
+    @Covers("post", "takeBackUpload")
+    fun takingBackACompletedUploadRemovesThePostOnce() = contract {
+        signUp()
+        val room = roomNamed("Home")
+        val id = post(jpegFile(), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        awaitModel(SLOW) { m -> m.ownPosts(room).size == 1 && m.media.uploads.none { it.id == id } }
+
+        takeBackUpload(id)
+        awaitModel(SLOW) { m -> m.ownPosts(room).isEmpty() }
+        takeBackUpload(id)
+
+        assertEquals(emptyList(), model.value.ownPosts(room))
+    }
+
+    @Test
+    @Covers("post", "notifyUpload")
+    fun notifyingByAnUploadMarksItsPostAsNotified() = contract {
+        signUp()
+        val room = roomNamed("Home")
+        val id = post(jpegFile(), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        awaitModel(SLOW) { m -> m.ownPosts(room).size == 1 && m.media.uploads.none { it.id == id } }
+
+        notifyUpload(id)
+
+        awaitModel(SLOW) { m -> m.ownPosts(room).single().notifyAt != null }
+    }
+
+    @Test
     @Covers("retryUpload")
     fun retryingAnUploadThatIsNotThereChangesNothing() = contract {
         signUp()

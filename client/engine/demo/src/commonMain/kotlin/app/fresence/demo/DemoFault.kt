@@ -239,6 +239,8 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
 
     override suspend fun cancelUpload(id: UploadId) = write { sample.cancelUpload(id) }
 
+    override suspend fun takeBackUpload(id: UploadId) = write { sample.takeBackUpload(id) }
+
     override suspend fun markNoticeRead(id: NoticeId) = write { sample.markNoticeRead(id) }
 
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = write { sample.stick(room, owner, sticker) }

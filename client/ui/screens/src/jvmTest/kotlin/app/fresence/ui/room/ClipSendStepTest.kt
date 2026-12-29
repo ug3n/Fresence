@@ -162,9 +162,9 @@ class ClipSendStepTest : MainClockTest() {
             sample.notifyUpload(id)
         }
 
-        override suspend fun cancelUpload(id: UploadId) {
+        override suspend fun takeBackUpload(id: UploadId) {
             cancelled += id
-            sample.cancelUpload(id)
+            sample.takeBackUpload(id)
         }
     }
 

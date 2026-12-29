@@ -652,11 +652,17 @@ class SampleAgent(
         if (upload.status is UploadStatus.Failed) changeUploads { list -> list.map { if (it.id == id) it.copy(status = UploadStatus.Queued) else it } }
     }
 
-    override suspend fun cancelUpload(id: UploadId) {
-        if (state.value.media.uploads.none { it.id == id }) {
+    override suspend fun takeBackUpload(id: UploadId) {
+        if (state.value.media.uploads.any { it.id == id }) return cancelUpload(id)
+        try {
             state.value.media.postIds[id]?.let { deleteMedia(it) }
+        } catch (_: ClientError.NotFound) {
             return
         }
+    }
+
+    override suspend fun cancelUpload(id: UploadId) {
+        if (state.value.media.uploads.none { it.id == id }) return
         heldUploads.remove(id)
         changeUploads { list -> list.filterNot { it.id == id } }
         change { m -> m.copy(pending = m.pending.filterNot { (it.target as? PendingTarget.Upload)?.id == id }) }
@@ -690,11 +696,6 @@ class SampleAgent(
         val at = wire(clock.now())
         editMedia(media) { it.notifying(at) }
     }
-
-    private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
-        photo = photo?.copy(notify_at = photo?.notify_at ?: at),
-        clip = clip?.copy(notify_at = clip?.notify_at ?: at),
-    )
 
     override suspend fun openMedia(item: MediaRef): MediaBytes {
         if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")
@@ -823,9 +824,6 @@ class SampleAgent(
         return (mine.getValue(Sample.phone) + playing).associateBy { ElementId(it.id) }
     }
 
-    private fun ownElements(m: AppModel, me: Me) = (m.cards.values.firstNotNullOfOrNull { it[me.account] }?.elements ?: m.roomlessReadings)
-        .mapValues { (_, byId) -> byId.filterKeys { !it.value.startsWith("photo:") && !it.value.startsWith("clip:") } }
-
     private fun applyContent(me: Me, content: AccountContent) {
         val now = clock.now()
         val seq = me.contentSeq + 1
@@ -882,6 +880,14 @@ class SampleAgent(
         if (!found) throw ClientError.NotFound("media")
     }
 }
+
+private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
+    photo = photo?.copy(notify_at = photo?.notify_at ?: at),
+    clip = clip?.copy(notify_at = clip?.notify_at ?: at),
+)
+
+private fun ownElements(m: AppModel, me: Me) = (m.cards.values.firstNotNullOfOrNull { it[me.account] }?.elements ?: m.roomlessReadings)
+    .mapValues { (_, byId) -> byId.filterKeys { !it.value.startsWith("photo:") && !it.value.startsWith("clip:") } }
 
 private const val THIS_DEVICE = "This device"
 private const val NEW_DEVICE = "New device"

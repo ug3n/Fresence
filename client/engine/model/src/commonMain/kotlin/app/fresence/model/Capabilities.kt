@@ -127,6 +127,8 @@ interface MediaPosting : ModelSource {
     suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId
     suspend fun retryUpload(id: UploadId)
     suspend fun cancelUpload(id: UploadId)
+
+    suspend fun takeBackUpload(id: UploadId)
     suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>)
     suspend fun deleteMedia(media: MediaId)
     suspend fun notifyMedia(media: MediaId)

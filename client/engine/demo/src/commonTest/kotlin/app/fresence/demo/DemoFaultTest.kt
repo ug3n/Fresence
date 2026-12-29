@@ -80,6 +80,7 @@ class DemoFaultTest {
         assertFailsWith<ClientError.Offline> { agent.addIntegrationKey("steam", "key") }
         assertFailsWith<ClientError.Offline> { agent.removeIntegrationKey("steam") }
         assertFailsWith<ClientError.Offline> { agent.cancelUpload(UploadId("upload")) }
+        assertFailsWith<ClientError.Offline> { agent.takeBackUpload(UploadId("upload")) }
     }
 
     @Test

@@ -517,7 +517,7 @@ class Core(
         when (val target = write.target) {
             PendingTarget.Account, is PendingTarget.Sticker -> group.writer.discard { isShownAs(it, write) }
             is PendingTarget.Avatar -> Unit
-            is PendingTarget.Upload -> media.cancel(target.id)
+            is PendingTarget.Upload -> media.cancel(target.id, orDelete = false)
             is PendingTarget.Join -> data.rememberedJoins.cancel(target.link)
             is PendingTarget.Media -> throw ClientError.NotAllowed("pending_not_cancellable")
         }
@@ -560,7 +560,9 @@ class Core(
     override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
         media.post(file, kind, rooms, ttl, notify)
     override suspend fun retryUpload(id: UploadId) = media.retry(id)
-    override suspend fun cancelUpload(id: UploadId) = media.cancel(id)
+    override suspend fun cancelUpload(id: UploadId) = media.cancel(id, orDelete = false)
+
+    override suspend fun takeBackUpload(id: UploadId) = media.cancel(id, orDelete = true)
     override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = this.media.setRooms(media, rooms)
     override suspend fun deleteMedia(media: MediaId) = this.media.delete(media)
     override suspend fun notifyMedia(media: MediaId) = this.media.notify(media)
