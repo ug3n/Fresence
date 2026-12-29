@@ -2,6 +2,7 @@ package app.fresence.desktop.journey
 
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -11,6 +12,7 @@ private const val CLIP_OVER_HALF_THE_QUOTA = 250 * 1024
 private val ROOM_FOR_ONE_CLIP = mapOf("FRESENCE_MEDIA_ACCOUNT_QUOTA" to "${400 * 1024}")
 
 private val SendingButton = hasContentDescription("Connection and sending") and hasClickAction()
+private val RetryButton = hasText("Retry") and hasClickAction()
 
 class CaptureClosedCameraJourneyTest {
     @Test
@@ -46,6 +48,12 @@ class CaptureClosedCameraJourneyTest {
             ann.closesTheCamera()
             ann.step("opens what is being sent") { ann.press(SendingButton) }
             ann.sees("Your storage is full")
+            ann.step("retries while still over the quota") { ann.press(RetryButton) }
+            ann.stopsSeeing("Your storage is full")
+            ann.step("opens what is being sent again") { ann.press(SendingButton) }
+            ann.sees("Your storage is full")
+            ann.sees("Retry")
+            bob.hasPhotosOf(ann, 1)
 
             val first = ann.model.media.items.values.flatten().first().ref.id
             ann.step("deletes the first clip") { ann.engine { deleteMedia(first) } }
