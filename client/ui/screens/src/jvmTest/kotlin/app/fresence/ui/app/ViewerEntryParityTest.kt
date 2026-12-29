@@ -138,6 +138,7 @@ import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.loadString
+import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.traceFrames
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -322,11 +323,14 @@ class ViewerEntryParityTest : MainClockTest() {
         }
     }
 
-    private fun Color.isShaded(from: Color): Boolean {
-        val shade = (from.red - red) / (from.red - ScreenBackdrop.red)
-        val shaded = ScreenBackdrop.copy(alpha = shade.coerceIn(0f, 1f)).compositeOver(from)
+    private fun Color.isShaded(from: Color): Boolean =
+        isUnder(ScreenBackdrop, from, deepest = 0.4f) || isUnder(MediaDim.copy(alpha = 1f), from, deepest = MediaDim.alpha + 0.01f)
+
+    private fun Color.isUnder(shade: Color, from: Color, deepest: Float): Boolean {
+        val alpha = (from.red - red) / (from.red - shade.red)
+        val shaded = shade.copy(alpha = alpha.coerceIn(0f, 1f)).compositeOver(from)
         val off = maxOf(abs(red - shaded.red), abs(green - shaded.green), abs(blue - shaded.blue))
-        return shade < 0.4f && off < 0.02f
+        return alpha < deepest && off < 0.02f
     }
 
     private fun ComposeUiTest.drawnBounds(colour: Color): IntRect? {
