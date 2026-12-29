@@ -443,7 +443,7 @@ abstract class MediaFlickerRig {
         }
     }
 
-    internal fun ComposeUiTest.mediaCorner(): MediaCorner? = onRoot().captureToImage().toPixelMap().mediaCorner(with(density) { CORNER_BOX.roundToPx() })
+    internal fun ComposeUiTest.mediaCorner(): MediaCorner? = capturedWithoutStrip().mediaCorner(with(density) { CORNER_BOX.roundToPx() })
 
     internal fun PixelMap.backdropStrip(bounds: IntRect, box: Int): List<Color> {
         val above = bounds.top - 1
@@ -1317,7 +1317,7 @@ class MediaFlickerTest : MediaFlickerRig() {
         settle()
         val opening = framesShowing(PhotoColors[0]) { openViewer() }
         assertEquals(emptyList(), opening, "the reopened tile showed its first photo on these frames instead of the one it showed")
-        assertTrue(onRoot().captureToImage().toPixelMap().count(PhotoColors[1]) > MIN_SEEN_PIXELS, "the viewer did not open on the photo the tile showed")
+        assertTrue(capturedWithoutStrip().count(PhotoColors[1]) > MIN_SEEN_PIXELS, "the viewer did not open on the photo the tile showed")
     }
 
     @Test
@@ -1940,7 +1940,7 @@ class MediaFlickerTest : MediaFlickerRig() {
     @Test
     fun aRevealOnTheOpenTileShowsTheRevealedItem() = runPhoneUiTest {
         val reveal = openSeries(photos(), WidgetKind.PHOTOS)
-        val before = onRoot().captureToImage().toPixelMap()
+        val before = capturedWithoutStrip()
         assertTrue(before.count(PhotoColors[0]) > MIN_SEEN_PIXELS, "the open tile does not show the first photo")
         reveal.value = Revealing(WidgetKind.PHOTOS, opens = true, onDone = { reveal.value = null }, serial = 1, item = "photo_2")
         settle()
@@ -2401,7 +2401,7 @@ class MediaFlickerFullScreenTest : MediaFlickerRig() {
             repeat(6) { moveBy(Offset(-width * 0.05f, 0f)) }
         }
         settle()
-        val held = onRoot().captureToImage().toPixelMap()
+        val held = capturedWithoutStrip()
         val open = held.meanX(PhotoColors[0])
         val next = held.meanX(PhotoColors[1])
         assertTrue(open != null && next != null && next > open, "the next photo comes in on the right of the open one: open at $open, next at $next")
@@ -2419,7 +2419,7 @@ class MediaFlickerFullScreenTest : MediaFlickerRig() {
         }
         val recorded = List(RECORDED_FRAMES) {
             frame()
-            onRoot().captureToImage().toPixelMap()
+            capturedWithoutStrip()
         }
         val pastTheNext = recorded.indices.filter { recorded[it].count(PhotoColors[2]) > 0 }
         assertEquals(emptyList(), pastTheNext, "the photo after the next one showed on these frames")
@@ -2797,13 +2797,13 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
         openSeries(photos(), WidgetKind.PHOTOS)
         goFullScreen()
         stepForward()
-        val full = onRoot().captureToImage().toPixelMap()
+        val full = capturedWithoutStrip()
         assertTrue(full.count(PhotoColors[1]) >= MIN_SEEN_PIXELS && full.count(PhotoColors[0]) < MIN_SEEN_PIXELS, "full screen shows the stepped photo")
         swipeDown()
         val flight = buildList {
             repeat(RECORDED_FRAMES) {
                 frame()
-                if (viewerUp()) add(onRoot().captureToImage().toPixelMap())
+                if (viewerUp()) add(capturedWithoutStrip())
             }
         }
         assertTrue(flight.size >= 3)
@@ -3001,7 +3001,7 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
         rotate(rotation)
         settle()
         assertTrue(showsDescription(CLOSE), "the restored tile is not open")
-        val image = onRoot().captureToImage().toPixelMap()
+        val image = capturedWithoutStrip()
         assertTrue(image.count(PhotoColors[1]) > MIN_SEEN_PIXELS, "the paged photo is not on screen")
         assertEquals(0, image.count(PhotoColors[0]), "the first photo is back on screen")
         assertEquals("photo_1", viewed.last())
