@@ -123,13 +123,17 @@ internal fun Device.showsTheOpenedShotAlsoIn(room: String) = step("shows the ope
     await("the shot in $room") { ownPostsIn(room) == 1 }
 }
 
-private fun Device.ownPostsIn(room: String): Int {
+internal fun Device.ownPostsIn(room: String): Int {
     val id = model.rooms.first { it.name.value == room }.id
     return model.media.items[id].orEmpty().count { it.owner == model.me?.account }
 }
 
-internal fun Device.clipsOf(friend: Device): List<ByteString> {
-    val author = friend.model.me?.account
-    val refs = model.media.items.values.flatten().filter { it.owner == author && it.ref.kind == Kind.KIND_CLIP }.map { it.ref }.distinctBy { it.id }
-    return refs.map { ref -> engine { openMedia(ref).source.buffer().use { it.readByteString() } } }
-}
+private fun Device.refsOf(friend: Device, kind: Kind) = model.media.items.values.flatten()
+    .filter { it.owner == friend.model.me?.account && it.ref.kind == kind }
+    .map { it.ref }
+    .distinctBy { it.id }
+
+internal fun Device.photosCountOf(friend: Device): Int = refsOf(friend, Kind.KIND_PHOTO).size
+
+internal fun Device.clipsOf(friend: Device): List<ByteString> =
+    refsOf(friend, Kind.KIND_CLIP).map { ref -> engine { openMedia(ref).source.buffer().use { it.readByteString() } } }
