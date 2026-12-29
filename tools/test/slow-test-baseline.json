@@ -247,6 +247,7 @@
   "core:PushedValuesTest": 1.7,
   "core:RefreshScenarioTest": 4.5,
   "core:RepeatedStickerScenarioTest": 24.8,
+  "core:RestartedReadingsScenarioTest": 11.5,
   "core:RoomForwardsScenarioTest": 44.0,
   "core:RoomLogTest": 18.6,
   "core:RoomsEdgeScenarioTest": 54.0,

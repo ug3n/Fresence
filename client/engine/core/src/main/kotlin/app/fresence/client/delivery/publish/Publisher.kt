@@ -153,6 +153,7 @@ class Publisher internal constructor(
     private val tileReads = signals.tileReads
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val latest = MutableStateFlow(Collected.None)
+    private val firstCollect = FirstCollect(env.log, expected = collector != null)
     private val publics = MutableStateFlow<Map<String, Element>>(emptyMap())
     private val observed = MutableStateFlow<Set<String>>(emptySet())
     private val sectionResends = Republish()
@@ -277,7 +278,8 @@ class Publisher internal constructor(
 
     private fun keptWhileAway(fresh: Map<String, Element>): Map<String, Element> {
         val now = serverClock.now()
-        return latest.value.elements.filter { (id, element) -> id in KEPT_WHILE_AWAY && id !in fresh && element.liveAt(now) }
+        val published = takenSections().newestLive(now, KEPT_WHILE_AWAY::contains)
+        return published + latest.value.elements.filter { (id, element) -> id in KEPT_WHILE_AWAY && element.liveAt(now) } - fresh.keys
     }
 
     // The scenes a program drew for its tile, one per size, replacing all of them; none withdraws the tile. The rooms get
@@ -518,14 +520,6 @@ class Publisher internal constructor(
         }
     }
 
-    private fun recoverPublics(sections: Map<RoomId, SectionContent>): Map<String, Element> {
-        val now = serverClock.now()
-        return sections.values.flatMap { it.elements }
-            .filter { isPublic(it.id) && it.liveAt(now) }
-            .groupBy { it.id }
-            .mapValues { (_, copies) -> copies.maxBy { checkNotNull(it.expiry) } }
-    }
-
     private suspend fun watchTriggers() {
         val content = identity.map { id -> (id as? IdentityState.Ready)?.let { it.content to it.chains[it.account]?.activeDevices()?.map { d -> d.sign_key } } }
             .distinctUntilChanged()
@@ -544,7 +538,7 @@ class Publisher internal constructor(
         val sections = ownSections(fresh)
         restoredRooms += fresh
         scenes.update { recoverScenes(fresh) + it }
-        publics.update { recoverPublics(sections) + it }
+        publics.update { sections.newestLive(serverClock.now(), ::isPublic) + it }
         refreshed.update { recoverRefreshed(sections) + it }
     }
 
@@ -668,6 +662,7 @@ class Publisher internal constructor(
                         seams.reached(PublishSeam.Collected)
                         submit(readings, shareable, request.hide, here)
                     }
+                    if (view.ready != null && syncedBefore && view.shownHide == shownHide()) firstCollect.over()
                 }
                 withTimeoutOrNull(collectInterval(cfg, here)) { merge(collector.changes, flow { awaitCancellation() }).first() }
             }
@@ -680,8 +675,14 @@ class Publisher internal constructor(
         queue.wake()
     }
 
+    private fun withdrawsNow(): Boolean {
+        val view = viewNow()
+        return view.incognito || takenSections().filterKeys { it in view.hidden }.newestLive(serverClock.now()) { !isMedia(it) }.isNotEmpty()
+    }
+
     private suspend fun nextPass(): List<PlannedPass> {
         synced.first { it }
+        firstCollect.await(merge(privacy, rooms), ::withdrawsNow)
         val gap = earliest - env.clock.now()
         if (gap > Duration.ZERO) delay(gap)
         val view = viewNow()
@@ -832,6 +833,11 @@ class Publisher internal constructor(
 }
 
 private val AccountView.privacyInForce: Any get() = Triple(shownHide, incognito, hidden)
+
+private fun Map<RoomId, SectionContent>.newestLive(now: Instant, of: (String) -> Boolean): Map<String, Element> = values.flatMap { it.elements }
+    .filter { of(it.id) && it.liveAt(now) }
+    .groupBy { it.id }
+    .mapValues { (_, copies) -> copies.maxBy { checkNotNull(it.expiry) } }
 
 private fun Logger.collectFailed(e: Exception) = if (e.isIoOutcome()) warn("collect_failed", cause = e) else error("collect_failed", cause = e)
 
