@@ -105,6 +105,20 @@ class ClipCodecDeviceTest {
     }
 
     @Test
+    fun aJoinOfPartsWithAmrSoundEnds() = runBlocking {
+        val part = File(work, "amr-part.3gp")
+        instrumentation.context.assets.open(part.name).use { input -> part.outputStream().use(input::copyTo) }
+        val target = File(work, "joined-amr.mp4")
+
+        for (count in 2..6) {
+            val parts = List(count) { part }
+            joinClips(context, parts, target, CLIP_VIDEO_BITRATE, clipVideoMime(LogcatLog))
+
+            assertEquals("$count parts", parts.sumOf { it.durationUs() } / 1000.0, target.durationUs() / 1000.0, JOIN_TOLERANCE_MS)
+        }
+    }
+
+    @Test
     fun theLastRecordedClipIsAnHdSquareInThePhonesClipCodec() {
         val clip = File(context.cacheDir, "outgoing").listFiles { file -> file.name.startsWith("clip") }.orEmpty().maxByOrNull { it.lastModified() }
         assumeTrue("no recorded clip in the app cache", clip != null)

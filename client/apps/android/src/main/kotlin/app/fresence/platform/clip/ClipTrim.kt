@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -79,6 +80,9 @@ private suspend fun CoroutineScope.export(
     val done = CompletableDeferred<Unit>()
     val transformer = Transformer.Builder(context)
         .setVideoMimeType(videoMime)
+        // Media3 1.11.1 loads the next part only after this part's video ends and holds video over 500 ms ahead of the sound.
+        // AMR comes out in 512 ms blocks, so a join of three parts deadlocks.
+        .setAudioMimeType(MimeTypes.AUDIO_AAC)
         .setEncoderFactory(encoders)
         .addListener(object : Transformer.Listener {
             override fun onCompleted(composition: Composition, exportResult: ExportResult) {
