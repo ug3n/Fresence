@@ -18,13 +18,13 @@ import fresence.local.v1.ViewfinderShape
 @Composable
 fun Modifier.captureTouch(control: CaptureControl): Modifier {
     val density = LocalDensity.current
-    val pulled = { touch: GestureTouch -> with(density) { control.drag(DpOffset(touch.travel.x.toDp(), touch.travel.y.toDp())) } }
+    val pulled = { touch: GestureTouch -> with(density) { control.drag(DpOffset(touch.travel.x.toDp(), touch.travel.y.toDp()), touch.pointer) } }
     return gestureOwner(
         control,
         GestureHandlers(
-            onPress = { control.press() },
+            onPress = { control.press(it.pointer) },
             onDrag = pulled,
-            onEnd = { effect, _ -> if (effect == GestureEffect.Cancelled) control.interrupt() else control.release() },
+            onEnd = { effect, touch -> if (effect == GestureEffect.Cancelled) control.interrupt(touch.pointer) else control.release(touch.pointer) },
         ),
     )
 }

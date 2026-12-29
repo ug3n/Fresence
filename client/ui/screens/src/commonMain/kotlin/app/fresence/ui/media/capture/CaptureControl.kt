@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,9 @@ class CaptureControl(
     private var denied = false
     private var now = Duration.ZERO
 
+    // The room button and the shutter both hold the one recording; only the finger that began it may pull or end it.
+    private var holder: PointerId? = null
+
     // The session may still tell of the take before while the next one waits for its turn.
     private var lastTake = 0
     private var runningTake = 0
@@ -88,19 +92,29 @@ class CaptureControl(
     fun attach(session: ClipSession, zoomDoubling: Dp) {
         doubling = zoomDoubling
         if (session === sessions.value) return
-        if (state.recording) go(state.background(), quiet = true)
+        val replaced = sessions.value != null
+        if (replaced && state.recording) go(state.background(), quiet = true)
         sessions.value = session
         opened = null
         foreground()
     }
 
-    fun press() = go(CaptureStep(state.press(now)))
+    fun press(finger: PointerId? = null) {
+        val pressed = state.press(now)
+        if (pressed != state) holder = finger
+        go(CaptureStep(pressed))
+    }
 
-    fun drag(pull: DpOffset) = go(CaptureStep(state.drag(pull)))
+    fun drag(pull: DpOffset, finger: PointerId? = null) {
+        if (finger == holder) go(CaptureStep(state.drag(pull)))
+    }
 
-    fun release() = go(state.release())
+    fun release(finger: PointerId? = null) {
+        if (finger == holder) go(state.release())
+    }
 
-    fun interrupt() {
+    fun interrupt(finger: PointerId? = null) {
+        if (finger != holder) return
         val held = state.stage is CaptureStage.Holding
         go(CaptureStep(state.interrupt()))
         if (held) haptics.play(Haptic.CLIP_RELEASED)
