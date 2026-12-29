@@ -111,6 +111,7 @@ import app.fresence.ui.platform.CardsPadding
 import app.fresence.ui.platform.HomeColumnWidth
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.homeLaneWidth
 import app.fresence.ui.platform.homeLanes
 import app.fresence.ui.platform.maxLanesOf
@@ -151,12 +152,14 @@ import app.fresence.ui.room.fadesUnderBar
 import app.fresence.ui.room.rememberHoldMenu
 import app.fresence.ui.room.rememberRoomSwipe
 import app.fresence.ui.room.sticker.FrontActions
+import app.fresence.ui.room.sticker.PhotoAnswer
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
+import app.fresence.ui.room.sticker.deviceShots
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.SeasonParticles
 import app.fresence.ui.season.SeasonSnow
@@ -498,7 +501,7 @@ fun RoomsContent(
                 }
             },
         )
-        StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover, viewfinder = platform.stillCamera != null)
+        StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover, camera = platform.stillCamera)
         draft?.let { open ->
             StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) })
         }
@@ -521,7 +524,7 @@ private fun BoxScope.StickerLayer(
     pages: @Composable (RoomId) -> State<RoomUiState?>?,
     hold: HoldMenu,
     underThumb: Boolean,
-    viewfinder: Boolean,
+    camera: StillCamera?,
 ) {
     overlay().stickers?.let { open ->
         val roomUi = if (open.room == SamplesRoom) null else pages(open.room)?.value
@@ -543,7 +546,12 @@ private fun BoxScope.StickerLayer(
                 savedOrder = SavedOrder(stickers.stickerOrder(open.room, open.owner)) { stickers.orderStickers(open.room, open.owner, it) },
                 onNotesMount = stickers::stickerNotesDrawn,
                 underThumb = underThumb,
-                actions = FrontActions(stickBack, viewfinder, { stickers.exchangeInFront(open.room, open.owner, it, viewfinder) }) {
+                actions = FrontActions(
+                    stickBack,
+                    viewfinder = camera != null,
+                    onExchange = { stickers.exchangeInFront(open.room, open.owner, it, viewfinder = camera != null) },
+                    answer = camera?.let { PhotoAnswer(it, deviceShots) { id, file -> stickers.answerExchange(open.room, open.owner, id, file) } },
+                ) {
                     RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) })
                 },
             )

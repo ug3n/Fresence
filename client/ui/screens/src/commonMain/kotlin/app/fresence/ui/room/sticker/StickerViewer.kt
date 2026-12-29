@@ -106,6 +106,13 @@ private fun StickerPile.scrimHandlers(replay: StickerReplay): GestureHandlers {
 private fun fadeRoom(note: PileNote, side: Int) = if (note.free) side / 2 else 0
 const val BACK_REACH = 0.4f
 
+private fun Modifier.sized(pile: StickerPile, note: PileNote) = layout { measurable, _ ->
+    val side = pile.pose(note).size.roundToInt().coerceAtLeast(1)
+    val room = fadeRoom(note, side)
+    val placeable = measurable.measure(Constraints.fixed(side, side))
+    layout(side + 2 * room, side + 2 * room) { placeable.place(room, room) }
+}
+
 @Composable
 private fun rememberStickerPile(
     stickers: List<StickerUi>,
@@ -113,6 +120,7 @@ private fun rememberStickerPile(
     canTear: (StickerId) -> Boolean,
     onTear: suspend (StickerId) -> Boolean,
     actions: FrontActions,
+    answer: OpenAnswer,
     limit: () -> Float,
     onMove: ((event: PileEvent, old: PileState, new: PileState) -> Unit)?,
 ): StickerPile {
@@ -138,6 +146,7 @@ private fun rememberStickerPile(
             haptics = { haptics },
             limit = { limited() },
             acted = { id -> listed.any { it.sticker.id == id && acting.on(it) } },
+            onTap = { id -> listed.find { it.sticker.id == id }?.let { answer.open(it, acting) } },
             onMove = { event, old, new -> moving?.invoke(event, old, new) },
             initialOrder = initialOrder(),
         )
@@ -164,7 +173,9 @@ fun BoxScope.StickerViewer(
     onMove: ((event: PileEvent, old: PileState, new: PileState) -> Unit)? = null,
     actions: FrontActions = FrontActions(),
 ) {
-    val ids = stickers.map { it.sticker.id }
+    val answer = remember { OpenAnswer() }
+    val listed = answer.beneath(stickers)
+    val ids = listed.map { it.sticker.id }
     val entry = remember { reconcileOrder(savedOrder.ids, ids) }
     val saveOrder by rememberUpdatedState(savedOrder.save)
     val scope = rememberCoroutineScope()
@@ -175,23 +186,24 @@ fun BoxScope.StickerViewer(
         LayerBack.scrub(value = { progress.value }, velocity = { progress.velocity }, take = { progress.stop() }, pose = { 1f - backReach * it })
     }
     val pile = rememberStickerPile(
-        stickers,
+        listed,
         initialOrder = { entry.filter { it != ids.getOrNull(start) } + listOfNotNull(ids.getOrNull(start)) },
         canTear,
         onTear,
         actions,
+        answer,
         limit = { if (back.active) back.value else 1f },
         onMove,
     )
     val everSeen = remember { HashMap<ByteString, IndexedValue<StickerUi>>() }
-    val seen = remember(stickers) { everSeen.apply { stickers.withIndex().forEach { put(it.value.sticker.id, it) } } }
+    val seen = remember(listed) { everSeen.apply { listed.withIndex().forEach { put(it.value.sticker.id, it) } } }
     val shown = pile.shown
     val open = pile.state.interactive
     val pose = { if (back.active) back.value else progress.value }
     MarkFrames(FrameAction.STICKER_PILE, remember(progress) { progress.motionProgress() }) { progress.running || pile.isBusy() }
-    PileToys(pile, leaving = back.active, covered = actions.stickBack?.taken == true)
+    PileToys(pile, leaving = back.active, covered = actions.stickBack?.taken == true || answer.asked != null)
     val front = shown.lastOrNull()?.let { seen.getValue(it).value }
-    val replay = rememberStickerReplay(stickers.getOrNull(start), front, arrived = { progress.value >= WRITING_FROM })
+    val replay = rememberStickerReplay(listed.getOrNull(start), front, arrived = { progress.value >= WRITING_FROM })
     val close by rememberUpdatedState(onClose)
     val closing = pile.state as? PileState.Closing
     LaunchedEffect(closing != null) { if (closing != null) pile.close() }
@@ -295,14 +307,9 @@ fun BoxScope.StickerViewer(
                                 }
                                 squash(note)
                             }
-                            .layout { measurable, _ ->
-                                val side = pile.pose(note).size.roundToInt().coerceAtLeast(1)
-                                val room = fadeRoom(note, side)
-                                val placeable = measurable.measure(Constraints.fixed(side, side))
-                                layout(side + 2 * room, side + 2 * room) { placeable.place(room, room) }
-                            }
+                            .sized(pile, note)
                             .testTag(if (top) "pile-top" else "pile-note-$original")
-                            .semantics { if (!top) onClick { true.also { pile.toFront(note) } } },
+                            .noteTap(pile, note, sticker, answer, actions),
                     ) {
                         StickerNote(
                             sticker,
@@ -318,6 +325,7 @@ fun BoxScope.StickerViewer(
                 }
             }
             FrontWords(pile, front, { origin }, pose, actions, Modifier.zIndex(shown.size + 1f))
+            ExchangeAnswerLayer(answer, actions.answer, pile, stickers)
         }
     }
 }
@@ -358,6 +366,8 @@ private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offse
                 actions.refused(note.refused)
             } else if (note != null && actions.answersFromPhone(note)) {
                 AnswerFromPhoneLine()
+            } else if (note != null && actions.answersHere(note)) {
+                YourPhotoOpensBothLine()
             } else if (note != null) {
                 DrawOnButton {
                     val shown = pile.target(note.sticker.id).first

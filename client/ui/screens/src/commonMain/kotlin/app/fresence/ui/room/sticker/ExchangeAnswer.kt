@@ -57,6 +57,7 @@ internal class ExchangeAnswer(
     var ring by mutableFloatStateOf(0f)
         private set
     val covered: Boolean get() = !session.ready
+    val handedOver: Boolean get() = landed && inPane
     val canShoot: Boolean get() = stage == AnswerStage.Framing && session.ready
 
     // Without a buffer a press is taken only while the flow waits for one, so the second tap of a pair is lost.
@@ -112,7 +113,7 @@ internal class ExchangeAnswer(
     }
 
     private fun closeOnceShown() {
-        if (stage is AnswerStage.Sent && landed && inPane) stage = AnswerStage.Closed
+        if (stage is AnswerStage.Sent && handedOver) stage = AnswerStage.Closed
     }
 
     private fun leave() {

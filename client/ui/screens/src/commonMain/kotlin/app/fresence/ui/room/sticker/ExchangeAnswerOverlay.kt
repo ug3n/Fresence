@@ -111,7 +111,7 @@ internal fun BoxScope.ExchangeAnswerOverlay(
     val stage = answer.stage
     val shot = rememberShot(stage)
     val out = rememberSettle(0f, Motion.flight(Motion.RestFraction))
-    val look = paneLook(stage, answer.covered, shown)
+    val look = if (answer.handedOver) PaneLook.OPEN else paneLook(stage, answer.covered, shown)
     val cover = animateFloatAsState(if (look == PaneLook.COVERED) 1f else 0f, Motion.pageFade)
     val returning = stage is AnswerStage.Sent || stage == AnswerStage.Closed
     LaunchedEffect(answer) { answer.start(this) }

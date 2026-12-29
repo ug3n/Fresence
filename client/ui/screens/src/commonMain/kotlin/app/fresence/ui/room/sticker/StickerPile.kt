@@ -153,6 +153,7 @@ internal class StickerPile(
     private val haptics: () -> Haptics? = { null },
     private val limit: () -> Float = { 1f },
     private val acted: (ByteString) -> Boolean = { false },
+    private val onTap: (ByteString) -> Unit = {},
     private val onMove: (event: PileEvent, old: PileState, new: PileState) -> Unit = { _, _, _ -> },
     initialOrder: List<ByteString> = emptyList(),
 ) {
@@ -389,6 +390,8 @@ internal class StickerPile(
             send(PileEvent.Dismissed)
         } else if (!isFront(note.id)) {
             toFront(note)
+        } else {
+            onTap(note.id)
         }
     }
 

@@ -1271,6 +1271,7 @@
     <string name="sticker_shape_bauble">Bauble shape</string>
     <string name="sticker_peel">Tear off the sticker</string>
     <string name="exchange_photo_ready">%1$s's photo is ready</string>
+    <string name="exchange_your_photo_opens">Your photo opens both</string>
     <string name="exchange_shoot">Take the photo</string>
     <string name="exchange_retake">Retake</string>
     <string name="sticker_arrived">New sticker from %1$s</string>

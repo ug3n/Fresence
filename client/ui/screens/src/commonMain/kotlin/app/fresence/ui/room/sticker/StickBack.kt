@@ -36,14 +36,19 @@ class FrontActions(
     val stickBack: StickBack? = null,
     private val viewfinder: Boolean = true,
     val onExchange: (StickerId) -> Unit = {},
+    internal val answer: PhotoAnswer? = null,
     val refused: @Composable (PendingWrite) -> Unit = {},
 ) {
     internal fun on(note: StickerUi): Boolean = note.refused != null ||
         answersFromPhone(note) ||
+        answersHere(note) ||
         (note.mechanic == null && stickBack?.offered(note) == true)
 
-    internal fun answersFromPhone(note: StickerUi): Boolean = !viewfinder &&
-        note.owner == null &&
+    internal fun answersFromPhone(note: StickerUi): Boolean = !viewfinder && asksMe(note)
+
+    internal fun answersHere(note: StickerUi): Boolean = answer != null && note.refused == null && asksMe(note)
+
+    private fun asksMe(note: StickerUi): Boolean = note.owner == null &&
         note.exchange != null &&
         !note.exchange.answered &&
         note.exchange.friend == null

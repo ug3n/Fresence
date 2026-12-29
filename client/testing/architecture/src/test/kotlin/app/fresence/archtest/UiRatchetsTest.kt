@@ -728,7 +728,7 @@ class UiRatchetsTest {
                 StickerPile.kt StickerPile.drag 15/0/2
                 StickerPlace.kt BoxScope.StickerPlaceEditor 86/2/3
                 StickerStack.kt StickerNote 64/0/9
-                StickerViewer.kt BoxScope.StickerViewer 172/9/13
+                StickerViewer.kt BoxScope.StickerViewer 171/9/13
                 TileDragState.kt TileDragState.pressedOut 25/0/3
                 Variants.kt formSizes 21/0/2
                 WidgetFactory.kt WireWidget.withKind 26/0/3

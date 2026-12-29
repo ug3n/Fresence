@@ -1308,6 +1308,7 @@
     <string name="sticker_shape_bauble">Форма шара</string>
     <string name="sticker_peel">Сорвать стикер</string>
     <string name="exchange_photo_ready">Кадр от %1$s уже готов</string>
+    <string name="exchange_your_photo_opens">Твой кадр откроет оба</string>
     <string name="exchange_shoot">Снять кадр</string>
     <string name="exchange_retake">Переснять</string>
     <string name="sticker_arrived">Новый стикер от %1$s</string>
