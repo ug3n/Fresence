@@ -7,6 +7,8 @@ import app.fresence.client.delivery.publish.without
 import app.fresence.client.identity.AccountObjects
 import app.fresence.client.identity.AccountWrite
 import app.fresence.client.identity.LoggedObject
+import app.fresence.client.identity.OwnWrite
+import app.fresence.client.identity.QueueMoved
 import app.fresence.client.identity.newestByKey
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
@@ -123,6 +125,7 @@ class Written(
     val firstReceivedAt: Instant = receivedAt,
     val valueSeq: Long = seq,
     val forwarded: Boolean = false,
+    val own: OwnWrite? = null,
 )
 
 // The name of the object a message writes, within its author; null for a body this build does not know. A deletion marker
@@ -260,15 +263,28 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     val changed: SharedFlow<ByteString> = mutableChanged.asSharedFlow()
 
     // The row a write would leave, for the caller to put in the same file write as the log position it belongs to.
-    fun stage(group: ByteString, author: AccountId, device: DeviceId, key: String, seq: Long, receivedAt: Instant, content: Content): RowWrite? {
+    fun stage(
+        group: ByteString,
+        author: AccountId,
+        device: DeviceId,
+        key: String,
+        seq: Long,
+        receivedAt: Instant,
+        content: Content,
+        sentHere: Boolean = false,
+    ): RowWrite? {
         val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
         val held = store.row(OBJECT, id)?.let { read(group, id, it) }?.takeUnless { it.forwarded }
         val valueSeq = valueSeqOf(seq, content.repeats_seq)
         if (held != null && held.seq >= seq) return null
         val rank = rankOver(content, held)
         if (held != null && (rank < 0 || (rank == 0 && held.valueSeq > valueSeq))) return null
+        val editedHere = sentHere && content.repeats_seq == 0L
+        val earlier = held?.own.takeUnless { editedHere }
         val row = StoredObject(
             seq = seq,
+            own_seq = if (editedHere && content.account != null) seq else earlier?.seq ?: 0,
+            own = earlier?.content,
             received_at = receivedAt.toJavaInstant(),
             first_seq = held?.firstSeq ?: valueSeq,
             first_received_at = (held?.firstReceivedAt ?: receivedAt).toJavaInstant(),
@@ -412,6 +428,7 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
             checkNotNull(stored.first_received_at).toKotlinInstant(),
             valueSeqOf(stored.seq, stored.repeats_seq),
             stored.forwarded,
+            stored.takeIf { it.own_seq > 0 }?.let { OwnWrite(it.own_seq, it.own ?: checkNotNull(it.content)) },
         )
     }
 }
@@ -570,7 +587,8 @@ class ContentIntake(
         val allowed = if (isAccountGroup(group)) key.startsWith("account/") || key.startsWith("avatar/") else !key.startsWith("account/")
         if (!allowed) return log.warn("content_wrong_group", "key" to key).let { null }
         val author = AccountId(sender.account.toByteString())
-        return store.stage(group.toByteString(), author, DeviceId(sender.key.toByteString()), key, event.seq, event.at, content)
+        val sentHere = event.processed is Processed.OwnMessage
+        return store.stage(group.toByteString(), author, DeviceId(sender.key.toByteString()), key, event.seq, event.at, content, sentHere)
     }
 }
 
@@ -607,7 +625,7 @@ internal class DeliveredAccountObjects(private val store: ContentStore, private 
     override val changedGroups: Flow<ByteString> = store.changed
     override val unsentChanged: Flow<Any> = writer.queued
 
-    override fun logged(group: ByteString) = store.all(group).map { LoggedObject(it.key, it.seq, it.content) }
+    override fun logged(group: ByteString) = store.all(group).map(Written::logged)
 
     override fun unsent(group: ByteString) =
         writer.queuedWrites(group.toByteArray()).mapNotNull { write -> objectKey(write.content)?.let { it to write } }.toMap()
@@ -626,17 +644,20 @@ private fun isCardEdit(row: ContentWrite): Boolean = row.base_card != null || ro
 // edit was made over. MLS drops the kept plaintexts with the epoch.
 private fun buildsOn(row: ContentWrite, earlier: ContentWrite): Boolean = isCardEdit(row) && objectOf(row) == objectOf(earlier)
 
-private fun ContentStore.queuedEdit(row: ContentWrite): AccountWrite {
-    val write = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card, row.base_saved)
-    val echoed = if (write.merges) echoed(row.group, attemptKey(row.content)) else null
-    return echoed?.let { write.after(Content.ADAPTER.decode(it)) } ?: write
+private fun queuedEdit(row: ContentWrite) = AccountWrite(Content.ADAPTER.decode(row.content), row.base, row.base_card, row.base_saved)
+
+private fun AccountWrite.stillOver(queue: List<ContentWrite>, group: ByteString): Boolean {
+    val seen = madeOver?.encodeByteString() ?: return true
+    return queue.any { it.group == group && it.refused == null && Content.ADAPTER.decode(it.content).encodeByteString() == seen }
 }
 
-// The same instance when the log changes nothing in the edit, null when it holds a removal the edit never saw.
-private fun ContentStore.overLog(row: ContentWrite, write: AccountWrite): AccountWrite? {
-    val newest = all(row.group).map { LoggedObject(it.key, it.seq, it.content) }.newestByKey()
-    return write.over(newest[objectKey(write.content)])
-}
+// A row left in the queue by a lost state goes once the device is loaded again (dropEchoed).
+private suspend inline fun unlessLost(isRead: () -> Boolean): Boolean = catchNonCancel({ e -> if (e is MlsStateLost) false else throw e }, isRead)
+
+private fun Written.logged() = LoggedObject(key, seq, content, own)
+
+private fun ContentStore.overLog(row: ContentWrite, write: AccountWrite): AccountWrite? =
+    write.over(all(row.group).map(Written::logged).newestByKey()[objectKey(write.content)])
 
 private fun ContentStore.changedByLog(row: ContentWrite): Boolean = queuedEdit(row).let { overLog(row, it) !== it }
 
@@ -860,7 +881,7 @@ internal class ContentWriter(
 
     fun queuedWrites(group: ByteArray): List<AccountWrite> = outbox.state.value.writes
         .filter { it.group == group.toByteString() && it.refused == null }
-        .map(content::queuedEdit)
+        .map(::queuedEdit)
         .filterNot { it.content.restates() }
 
     fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
@@ -886,7 +907,7 @@ internal class ContentWriter(
         val fresh = writes.map {
             ContentWrite(group.toByteString(), it.content.encodeByteString(), base = it.base, base_card = it.baseCard, base_saved = it.baseSaved)
         }
-        sending(fresh) { rows, claim ->
+        sending(fresh, { held -> writes.all { it.stillOver(held, group.toByteString()) } }) { rows, claim ->
             queued()
             for (row in rows) {
                 try {
@@ -948,11 +969,15 @@ internal class ContentWriter(
     }
 
     // The resend loop leaves the rows alone until the caller is done with them, and the ones `claim` adds.
-    private suspend fun <T> sending(fresh: List<ContentWrite>, block: suspend (List<ContentWrite>, claim: (ContentWrite) -> Unit) -> T): T {
+    private suspend fun <T> sending(
+        fresh: List<ContentWrite>,
+        stands: (List<ContentWrite>) -> Boolean = { true },
+        block: suspend (List<ContentWrite>, claim: (ContentWrite) -> Unit) -> T,
+    ): T {
         var claimed = fresh
         calling.update { it + fresh }
         try {
-            val queued = enqueue(fresh) ?: throw notHeld(fresh.first().group)
+            val queued = enqueue(fresh, stands = stands) ?: throw notHeld(fresh.first().group)
             return block(queued) { row ->
                 claimed = claimed + row
                 calling.update { it + row }
@@ -967,7 +992,7 @@ internal class ContentWriter(
     private suspend fun send(row: ContentWrite, claim: (ContentWrite) -> Unit): Result<Boolean> {
         var leaving = row
         val sent = try {
-            if (content.queuedEdit(row).merges || checkedCard(row) != null) readLogs(row)
+            if (queuedEdit(row).merges || checkedCard(row) != null) readLogs(row)
             Result.success(mergeAndDeliver(row, claim) { leaving = it })
         } catch (e: CancellationException) {
             throw e
@@ -1006,9 +1031,8 @@ internal class ContentWriter(
     private suspend fun rebase(row: ContentWrite, claim: (ContentWrite) -> Unit): ContentWrite? {
         if (progressOf(row).posted) return row
         forwardsOf(row)?.let { return trimmed(row, it) }
-        if (!content.queuedEdit(row).merges) return row
-        val echoed = content.echoed(row.group, attemptKey(row.content))
-        val write = content.queuedEdit(row)
+        val write = queuedEdit(row)
+        if (!write.merges) return row
         val over = content.overLog(row, write)
         if (over == null) {
             env.log.debug("content_write_stale", "group" to row.group.hex())
@@ -1016,15 +1040,14 @@ internal class ContentWriter(
             return null
         }
         if (over === write) return row
-        val merged = row.copy(content = over.content.encodeByteString(), base_card = over.baseCard, base_saved = over.baseSaved)
+        val merged = row.copy(content = over.content.encodeByteString(), base = over.base, base_card = over.baseCard, base_saved = over.baseSaved)
         claim(merged)
-        val box = outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) merged else it }) }
-        if (echoed != null && box.writes.any { it === merged }) content.clearEcho(row.group, attemptKey(row.content), holding = echoed)
+        outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) merged else it }) }
         return merged
     }
 
     private suspend fun outdated(row: ContentWrite): Boolean {
-        val queued = forwardsOf(row) ?: return content.queuedEdit(row).merges && content.changedByLog(row)
+        val queued = forwardsOf(row) ?: return queuedEdit(row).merges && content.changedByLog(row)
         return stillLive(row.group, queued) != queued
     }
 
@@ -1046,12 +1069,13 @@ internal class ContentWriter(
     private fun calledNow(row: ContentWrite): Boolean = calling.value.any { it.group == row.group && it.content == row.content }
 
     // The rows now in the queue, added in one write. A yielding row is left out when a write of its object is there.
-    private suspend fun enqueue(fresh: List<ContentWrite>, yields: Boolean = false): List<ContentWrite>? {
+    private suspend fun enqueue(fresh: List<ContentWrite>, yields: Boolean = false, stands: (List<ContentWrite>) -> Boolean = { true }): List<ContentWrite>? {
         val queued = mutableListOf<ContentWrite>()
         val replaced = mutableListOf<ContentWrite>()
         membership.withLock {
             if (fresh.any { left(it.group) }) return null
             outbox.edit { box ->
+                if (!stands(box.writes)) throw QueueMoved()
                 val waiting = box.writes.filter { it.refused == null }.mapTo(mutableSetOf()) { it.group }
                 fresh.filter { it.group !in waiting }.forEach { serverFullFor.accepted(it.group) }
                 fresh.fold(box) { held, row ->
@@ -1125,7 +1149,7 @@ internal class ContentWriter(
 
     // Chosen again inside the edit: a write made meanwhile clears the echo and keeps an equal row.
     private suspend fun removeRead(chosen: (ContentWrite) -> Boolean) {
-        val read = outbox.state.value.writes.filter { chosen(it) && isRead(it) }
+        val read = outbox.state.value.writes.filter { chosen(it) && unlessLost { isRead(it) } }
         if (read.isNotEmpty()) removeRows { row -> read.any { it === row } && chosen(row) }
     }
 
@@ -1178,7 +1202,7 @@ internal class ContentWriter(
 
     private fun needsRead(row: ContentWrite): Boolean {
         val queuedThen = queuedAtRead[row.group] ?: return true
-        if (content.queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null || postsOf(row).isNotEmpty()) return true
+        if (queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null || postsOf(row).isNotEmpty()) return true
         return (row.derived_by.size > 0 || forwardsOf(row) != null) && !(isRepeat(row) && queuedThen.any { it === row })
     }
 
@@ -1233,7 +1257,7 @@ internal class ContentWriter(
                 unreadPosts += it.group
             } else {
                 readBack(it.group)
-                if (echoed(it) && isRead(it)) remove(it)
+                if (echoed(it) && unlessLost { isRead(it) }) remove(it)
             }
         }
         return posting
@@ -1261,7 +1285,7 @@ internal class ContentWriter(
             settle(row.group)
             if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return Posting.Stale
             // The cursor is taken before the log is compared, so an entry read in between is refused and not overwritten.
-            val merges = content.queuedEdit(row).merges
+            val merges = queuedEdit(row).merges
             val readSeq = row.takeIf { merges }?.let { crypto().cursor(row.group.toByteArray()) }
             if (outdated(row)) return Posting.LogMoved
             val out = sealed(row)

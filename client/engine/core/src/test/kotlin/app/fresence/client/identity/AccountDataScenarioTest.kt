@@ -12,12 +12,14 @@ import fresence.content.v1.AccountContent
 import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
 import fresence.content.v1.Content
+import fresence.content.v1.Incognito
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -34,7 +36,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 private val card = LoggedObject(
-    "account/main_card/",
+    "account/main_card",
     seq = 7,
     Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = Card(name = "Ann")))),
 )
@@ -84,7 +86,46 @@ private class CardArrivesDuringARead(private val account: ByteString) : AccountO
     }
 }
 
+private fun mainCard(card: Card) = Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = card)))
+
+// The queued rename is merged over the card of another own device while the next edit is on its way to the queue.
+private class QueueMovesUnderAnEdit : AccountObjects {
+    val written = mutableListOf<Content>()
+    private var queued = mainCard(Card(name = "Anna"))
+
+    override val unsentChanged: Flow<Any> = emptyFlow()
+
+    override val changedGroups: Flow<ByteString> = emptyFlow()
+
+    override fun logged(group: ByteString) = listOf(card)
+
+    override fun unsent(group: ByteString) = mapOf(card.key to AccountWrite(queued, card.seq, Card(name = "Ann")))
+
+    override suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit) {
+        if (writes.single().madeOver != this.queued || this.queued == mainCard(Card(name = "Anna"))) {
+            this.queued = mainCard(Card(name = "Anna", incognito = Incognito(note = "away")))
+            throw QueueMoved()
+        }
+        written += writes.single().content
+        queued()
+    }
+}
+
 class AccountDataScenarioTest {
+    @Test
+    fun anEditIsMadeAgainWhenTheQueuedOneUnderItTookAnotherDevicesChange() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        phone.awaitModel { it.me != null }
+        val objects = QueueMovesUnderAnEdit()
+        val scope = CoroutineScope(Job())
+        val env = CoreEnv(scope, CoreDispatchers.Default, TestClock(TestCoroutineScheduler()), RecordingLogger())
+
+        AccountData(env, phone.identity, objects, RandomSource { ByteArray(it) }, phone.core.stores.config).rename("Annie")
+        scope.cancel()
+
+        assertEquals(listOf(mainCard(Card(name = "Annie", incognito = Incognito(note = "away")))), objects.written)
+    }
+
     @Test
     fun aCardThatArrivesDuringAnOlderReadStaysShown() = scenario {
         val phone = harness.device("phone").also { it.createAccount("Ann") }

@@ -79,6 +79,9 @@ message StoredObject {
   fresence.content.v1.Content content = 5; // without repeats_seq
   int64 repeats_seq = 6; // of the content as it was sent
   bool forwarded = 7; // came from the account that added this device or from another own device; any write of the author replaces it
+  // The last write this device itself made of an object of its account, 0 if none: the base a later edit is merged from.
+  int64 own_seq = 8;
+  fresence.content.v1.Content own = 9; // absent while content is that write
 }
 
 // One write of a content object into a group: the Content plaintext, on disk before it is sent and until the log shows it.

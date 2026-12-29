@@ -24,6 +24,8 @@ import fresence.content.v1.Content
 import fresence.content.v1.Device
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,43 +40,49 @@ import okio.ByteString.Companion.toByteString
 
 private const val NAME_SECRET_BYTES = 32
 
-internal class LoggedObject(val key: String, val seq: Long, val content: Content)
+class OwnWrite(val seq: Long, val content: Content)
+
+// own is the last write of the object this device made, which a later one of another own device may have replaced.
+internal class LoggedObject(val key: String, val seq: Long, val content: Content, val own: OwnWrite? = null)
 
 // A queued object. An edit of a card or a saved card carries the logged one it changed and that object's log seq, 0 if none.
+// madeOver is the write of the object that was queued then, which an edit of a card contains.
 internal class AccountWrite(
     val content: Content,
     val base: Long = 0,
     val baseCard: Card? = null,
     val baseSaved: SavedCard? = null,
-    private val ownRemoval: Content? = null,
+    val madeOver: Content? = null,
 ) {
     val merges: Boolean get() = baseCard != null || baseSaved != null
 
-    // An earlier edit of this device that the log showed after this one was made. This one was made on top of it.
-    fun after(earlier: Content): AccountWrite {
-        val entry = earlier.account?.takeIf { earlier.repeats_seq == 0L } ?: return this
-        val removal = earlier.takeIf { entry.card == null && entry.savedCard == null }
-        return AccountWrite(content, base, baseCard?.let { entry.card ?: it }, baseSaved?.let { entry.savedCard ?: it }, removal)
+    // The write as it leaves over the newest logged object, the same instance when the log changes nothing in it. Null when
+    // a removal the edit never saw is there. An own write logged past the base is an earlier edit this one was made on top of.
+    fun over(newest: LoggedObject?): AccountWrite? {
+        val earlier = newest?.own?.takeIf { it.seq > base }?.content
+        return when {
+            baseSaved != null -> savedOver(baseSaved, newest, earlier)
+            baseCard != null -> cardOver(baseCard, newest, earlier)
+            else -> this
+        }
     }
 
-    // The write as it leaves over the newest logged object. Null when a removal the edit never saw is there.
-    fun over(newest: LoggedObject?): AccountWrite? = if (baseSaved != null) savedOver(baseSaved, newest) else cardOver(newest)
-
-    private fun cardOver(newest: LoggedObject?): AccountWrite? {
-        val from = baseCard ?: return this
+    private fun cardOver(before: Card, newest: LoggedObject?, earlier: Content?): AccountWrite? {
+        val from = earlier?.account?.card ?: before
         val mine = content.account?.card ?: return this
         val entry = newest?.content?.account ?: return this
-        val theirs = entry.card ?: return takeUnless { newest.seq > base && newest.content != ownRemoval }
+        val theirs = entry.card ?: return takeUnless { newest.seq > base && newest.content != earlier }
         if (theirs == from) return this
-        return AccountWrite(Content(account = entry.withCard(mergeCard(from, mine, theirs))), base, theirs)
+        return AccountWrite(Content(account = entry.withCard(mergeCard(from, mine, theirs))), newest.seq, theirs)
     }
 
-    private fun savedOver(from: SavedCard, newest: LoggedObject?): AccountWrite? {
+    private fun savedOver(before: SavedCard, newest: LoggedObject?, earlier: Content?): AccountWrite? {
+        val from = earlier?.account?.savedCard ?: before
         val mine = content.account?.savedCard ?: return this
         val entry = newest?.content?.account ?: return this
-        val theirs = entry.savedCard ?: return takeUnless { newest.seq > base && newest.content != ownRemoval }
+        val theirs = entry.savedCard ?: return takeUnless { newest.seq > base && newest.content != earlier }
         if (theirs == from) return this
-        return AccountWrite(Content(account = entry.withSaved(mergeSavedCard(from, mine, theirs))), base, baseSaved = theirs)
+        return AccountWrite(Content(account = entry.withSaved(mergeSavedCard(from, mine, theirs))), newest.seq, baseSaved = theirs)
     }
 }
 
@@ -86,9 +94,12 @@ internal interface AccountObjects {
 
     fun unsent(group: ByteString): Map<String, AccountWrite>
 
-    // Calls queued once the writes are on disk, then waits for the server.
+    // Calls queued once the writes are on disk, then waits for the server. Throws QueueMoved with nothing queued when a write
+    // that one of these was made over is no longer queued as it was.
     suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit)
 }
+
+internal class QueueMoved : Exception()
 
 internal fun List<LoggedObject>.newestByKey(): Map<String, LoggedObject> = groupBy { it.key }.mapValues { (_, writes) -> writes.maxBy { it.seq } }
 
@@ -114,12 +125,12 @@ private fun AccountEntry.withCard(card: Card): AccountEntry = copy(
 // What a room without a card of its own shows, as the card an edit of it starts from. The name stays the main card's.
 private fun inherited(main: Card?): Card = (main ?: Card()).copy(name = "")
 
-private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>): AccountWrite {
+private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>, waiting: Content?): AccountWrite {
     val content = Content(account = entry)
     val saved = entry.savedCard
     if (saved != null) {
         val logged = logged[key]
-        return AccountWrite(content, logged?.seq ?: 0, baseSaved = logged?.content?.account?.savedCard)
+        return AccountWrite(content, logged?.seq ?: 0, baseSaved = logged?.content?.account?.savedCard, madeOver = waiting)
     }
     if (entry.card == null) return AccountWrite(content)
     val held = logged[key]
@@ -128,7 +139,7 @@ private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, Logge
     } else {
         inherited(logged[accountKey(AccountEntry(name = MAIN_CARD))]?.content?.account?.card)
     }
-    return AccountWrite(content, held?.seq ?: 0, held?.content?.account?.card ?: none)
+    return AccountWrite(content, held?.seq ?: 0, held?.content?.account?.card ?: none, madeOver = waiting)
 }
 
 // A draft was made over basedOn, which the view may have passed since: each card takes from the draft only what the
@@ -207,6 +218,16 @@ internal class AccountData(
     }
 
     private suspend fun write(basedOn: AccountContent?, queued: () -> Unit, block: (AccountContent) -> AccountContent) {
+        while (true) {
+            try {
+                return writeOverHeld(basedOn, queued, block)
+            } catch (_: QueueMoved) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    private suspend fun writeOverHeld(basedOn: AccountContent?, queued: () -> Unit, block: (AccountContent) -> AccountContent) {
         val held = held()
         val before = held.content()
         val edited = block(before)
@@ -216,7 +237,7 @@ internal class AccountData(
         val was = before.entries
         val now = after.entries
         val changed = buildList {
-            for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged))
+            for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged, held.waiting[key]?.content))
             for ((key, entry) in was) {
                 if (key !in now) add(AccountWrite(Content(account = AccountEntry(name = entry.name, key = entry.key))))
             }

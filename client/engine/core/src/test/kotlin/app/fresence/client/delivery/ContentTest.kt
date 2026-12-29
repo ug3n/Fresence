@@ -22,6 +22,8 @@ import app.fresence.mls.Processed
 import app.fresence.mls.Record
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
+import fresence.content.v1.AccountContent
+import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Note
@@ -39,6 +41,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -176,6 +179,26 @@ class ContentTest {
         held.apply(Changes(listOf(Record("k".encodeToByteArray(), "v".encodeToByteArray())), emptyList()), listOf(row))
 
         assertEquals(setOf("pet"), content.viewsIn())
+    }
+
+    @Test
+    fun `the last own card stays beside a later one of another own device and a repeat of it`() {
+        val held = store()
+        val content = ContentStore(held, log)
+        fun main(name: String) = Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = Card(name = name))))
+        fun read(seq: Long, written: Content, sentHere: Boolean) =
+            held.writeRows(listOfNotNull(content.stage(room, me, myDevice, "account/main_card", seq, T0, written, sentHere)))
+        fun own() = content.all(room).single().own?.let { it.seq to it.content }
+
+        read(1, main("Ann"), sentHere = false)
+        assertNull(own())
+        read(2, main("Anna"), sentHere = true)
+        assertEquals(2L to main("Anna"), own())
+        read(3, main("Annie"), sentHere = false)
+        read(4, main("Annie").copy(repeats_seq = 3), sentHere = true)
+
+        assertEquals(2L to main("Anna"), own())
+        assertEquals(main("Annie"), content.all(room).single().content)
     }
 
     @Test

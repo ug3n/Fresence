@@ -13,6 +13,7 @@ import app.fresence.client.crypto.SigningKey
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.feed.newestOwn
 import app.fresence.client.identity.AccountWrite
+import app.fresence.client.identity.QueueMoved
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
 import app.fresence.client.rpc.DeviceSigner
@@ -80,7 +81,9 @@ import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -111,7 +114,7 @@ private const val COMMIT_SEQ = 9L
 private val key = aesKey()
 private val groupId = ByteArray(32) { 7 }
 private val other = ByteArray(32) { 8 }.toByteString()
-private val ownAccount = AccountId("me".encodeUtf8())
+private val ownAccount = AccountId("alice".encodeToByteArray().copyOf(32).toByteString())
 
 private fun epochMoved(): GrpcException = aborted(REASON_EPOCH_MOVED)
 
@@ -173,7 +176,7 @@ internal class Rig(scope: TestScope) {
     val outbox = storedOutbox()
     val content = ContentStore(mls, env.log)
     val crypto = MlsCrypto.open(
-        "alice".encodeToByteArray().copyOf(32),
+        ownAccount.bytes.toByteArray(),
         SigningDeviceKey(SigningKey.generate(SecureRandomSource())),
         emptyList(),
         mls,
@@ -294,11 +297,11 @@ internal class Rig(scope: TestScope) {
 
     fun rows(): List<String?> = outbox.state.value.writes.map { Content.ADAPTER.decode(it.content).cardName() }
 
-    fun read(seq: Long, content: Content) {
+    fun read(seq: Long, content: Content, mine: Boolean = false) {
         val intake = ContentIntake(env.log, this.content, valid = { true }, isAccountGroup = { accountGroup })
         val sender = Leaf(index = 1u, account = ownAccount.bytes.toByteArray(), key = ownAccount.bytes.toByteArray())
-        val event = LogEvent(seq, Instant.fromEpochMilliseconds(seq), Processed.Application(sender, content.encode()))
-        mls.writeRows(intake.rows(group, event))
+        val processed = if (mine) Processed.OwnMessage(sender, content.encode()) else Processed.Application(sender, content.encode())
+        mls.writeRows(intake.rows(group, LogEvent(seq, Instant.fromEpochMilliseconds(seq), processed)))
     }
 
     suspend fun readOwn(seq: Long, request: SendMessageRequest, writer: ContentWriter? = null) = readOwnRun(seq, listOf(request), writer)
@@ -1346,7 +1349,7 @@ class ContentWriterTest {
         val writer = rig.writer()
         rig.catchUps = {}
         writer.writeAll(groupId, listOf(AccountWrite(mainCard(before), baseCard = before)))
-        rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), "account/main_card", mainCard(sent).encodeByteString())))
+        rig.read(2, mainCard(sent), mine = true)
         rig.read(3, mainCard(sent.copy(incognito = Incognito(note = "away"))))
         rig.catchUps = {
             rig.sendFailure[0] = null
@@ -1404,7 +1407,7 @@ class ContentWriterTest {
         runCurrent()
         val undo = launch { writer.writeAll(groupId, listOf(renamed(before, "Ann"))) }
         runCurrent()
-        rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), "account/main_card", sent.encodeByteString())))
+        rig.read(2, sent, mine = true)
         rig.read(3, mainCard(Card(name = "Anna", incognito = Incognito(note = "away"))))
         reads[0].complete(Unit)
         advanceUntilIdle()
@@ -1460,6 +1463,80 @@ class ContentWriterTest {
     }
 
     @Test
+    fun anUndoQueuedOnceTheEarlierEditWasReadStaysOverASiblingsEdit() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val before = Card(name = "Ann")
+        rig.read(1, mainCard(before))
+        val undo = AccountWrite(mainCard(before), base = 1, baseCard = before)
+        rig.read(2, mainCard(before.copy(name = "Anna")), mine = true)
+        rig.read(3, mainCard(Card(name = "Anna", incognito = Incognito(note = "away"))))
+
+        rig.writer().writeAll(groupId, listOf(undo))
+
+        assertEquals(listOf(mainCard(before.copy(incognito = Incognito(note = "away")))), rig.departed)
+    }
+
+    @Test
+    fun anEditMadeOverAQueuedOneThatWasMergedSinceIsNotQueued() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val before = Card(name = "Ann")
+        val writer = rig.writer()
+        rig.sendFailure[0] = ClientError.Offline
+        writer.writeAll(groupId, listOf(renamed(before, "Anna")))
+        fun next(over: Content) = AccountWrite(mainCard(Card(name = "Annie")), baseCard = before, madeOver = over)
+
+        val merged = mainCard(Card(name = "Anna", incognito = Incognito(note = "away")))
+        assertFailsWith<QueueMoved> { writer.writeAll(groupId, listOf(next(merged))) }
+        assertEquals(mainCard(Card(name = "Anna")), Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content))
+        writer.writeAll(groupId, listOf(next(mainCard(Card(name = "Anna")))))
+
+        assertEquals(mainCard(Card(name = "Annie")), Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content))
+    }
+
+    @Test
+    fun aViewReadWhileTheEarlierEditArrivesShowsTheUndo() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val before = Card(name = "Ann")
+        val group = groupId.toByteString()
+        rig.read(1, mainCard(before))
+        rig.sendFailure[0] = ClientError.Offline
+        val writer = rig.writer()
+        writer.writeAll(groupId, listOf(AccountWrite(mainCard(before), base = 1, baseCard = before)))
+        val objects = DeliveredAccountObjects(rig.content, writer)
+
+        val waiting = objects.unsent(group).values.single()
+        rig.read(2, mainCard(before.copy(name = "Anna")), mine = true)
+        val shown = waiting.over(objects.logged(group).single())
+
+        assertEquals(mainCard(before), shown?.content)
+    }
+
+    @Test
+    fun aCardEditReadWhileTheMlsStateIsLostIsAnnouncedAndLeavesTheQueueOnceItIsLoaded() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val before = Card(name = "Ann")
+        val writer = rig.writer()
+        writer.writeAll(groupId, listOf(renamed(before, "Anna")))
+        val changed = async(start = CoroutineStart.UNDISPATCHED) { rig.content.changed.first() }
+
+        rig.readOwnRun(2, rig.requests, writer) { cryptoFailure[0] = MlsStateLost(RuntimeException("disk")) }
+        assertEquals(groupId.toByteString(), changed.await())
+        assertEquals(1, rig.rows().size)
+        rig.cryptoFailure[0] = null
+        writer.dropEchoed(groupId)
+
+        assertEquals(emptyList(), rig.rows())
+    }
+
+    @Test
     fun aCardPutBackAfterItsOwnRemovalIsSent() = runTest {
         val room = "room"
         val card = Card(name = "Ann")
@@ -1476,10 +1553,7 @@ class ContentWriterTest {
             val rig = Rig(this).also { it.start() }
             rig.accountGroup = true
             rig.read(1, back.content)
-            rig.catchUps = {
-                rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), checkNotNull(objectKey(removal)), removal.encodeByteString())))
-                rig.read(2, removal)
-            }
+            rig.catchUps = { rig.read(2, removal, mine = true) }
 
             rig.writer().writeAll(groupId, listOf(back))
 
