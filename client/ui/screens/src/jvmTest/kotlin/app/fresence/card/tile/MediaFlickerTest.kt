@@ -92,6 +92,8 @@ import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.ScreenCorner
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.capturedWithoutStrip
+import app.fresence.card.media.headerShade
+import app.fresence.card.media.withoutHeaderShade
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.DemoClock
@@ -524,7 +526,7 @@ abstract class MediaFlickerRig {
     }
 
     internal fun ComposeUiTest.framedMedia(): FramedMedia {
-        val map = capturedWithoutStrip()
+        val map = capturedWithoutStrip().withoutHeaderShade(media?.headerShade ?: 0f, density.density)
         val frame = map.boundsOf(BandedColors.flatMap(::underShade)) ?: throw AssertionError("no media on screen")
         return FramedMedia(frame, map.boundsOf(underShade(BandedColors[0])))
     }

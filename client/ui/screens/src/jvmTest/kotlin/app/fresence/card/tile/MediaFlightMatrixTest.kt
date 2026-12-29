@@ -25,10 +25,13 @@ import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_PANEL
+import app.fresence.card.media.headerShade
 import app.fresence.card.media.without
+import app.fresence.card.media.withoutHeaderShade
 import app.fresence.media.ViewerPhase
 import app.fresence.ui.app.inUiModules
 import app.fresence.ui.editor.height
@@ -314,7 +317,7 @@ abstract class MediaFlightRig : MediaStageRig() {
     private fun ComposeUiTest.flyFrames(label: String, drive: (Int) -> Unit): FrameTrace {
         judgeFlown()
         val times = mutableListOf<Long>()
-        val trace = traceFrames(FLIGHT_FRAMES, pixels = true, tags = ChromeTags) {
+        val trace = traceFrames(FLIGHT_FRAMES, pixels = true, tags = ChromeTags, probes = mapOf(SHADES to { screen?.headerShade ?: 0f })) {
             times += mainClock.currentTime
             drive(it)
         }
@@ -344,7 +347,8 @@ abstract class MediaFlightRig : MediaStageRig() {
                 val page = places.floorEntry(time)?.takeIf { time - it.key < PLACE_HOLD_MS }?.value ?: return@mapNotNull null
                 judged++
                 val chrome = ChromeTags.mapNotNull { flight.trace.bounds.getValue(it)[i] }
-                ghostProblem("${flight.label} frame $i", rest, flight.trace.images[i], listOfNotNull(page, tile) + chrome, ScreenBackdrop)
+                val lit = flight.trace.images[i].withoutHeaderShade(flight.trace.series.getValue(SHADES)[i], flight.trace.density)
+                ghostProblem("${flight.label} frame $i", rest, lit, listOfNotNull(page, tile) + chrome, ScreenBackdrop)
             }
             if (judged < MIN_JUDGED_FRAMES) {
                 ghosts += "${flight.label}: only $judged frames of the flight had a place to judge a ghost by"
@@ -420,7 +424,9 @@ abstract class MediaFlightRig : MediaStageRig() {
         const val SWIPE_MS = 16L
         const val RETREAT_DP = 1f
         const val MESSAGE_CUT = 400
-        val ChromeTags = BottomTags + listOf(VIEWER_DOTS, POST_RING_NAME, POST_RING_AGE, VIEWER_HEADER, VIEWER_PANEL, VIEWER_METER, VIEWER_DELETE)
+        val ChromeTags =
+            BottomTags + listOf(VIEWER_DOTS, POST_RING_NAME, POST_RING_AGE, VIEWER_HEADER, VIEWER_PANEL, VIEWER_FIGURE, VIEWER_METER, VIEWER_DELETE)
+        const val SHADES = "header shade"
         val SlotCell = SemanticsMatcher.expectValue(TileSlot, "cell")
         const val SWIPE_DURING_OPEN = 3
         const val SWIPE_STEPS = 4
