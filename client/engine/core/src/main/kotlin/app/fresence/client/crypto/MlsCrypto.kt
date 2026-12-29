@@ -129,6 +129,8 @@ class MlsCrypto private constructor(
 
     suspend fun resendable(groupId: ByteArray, wire: ByteArray, sends: Long): Boolean = read { device.resendable(groupId, wire, sends.toULong()) }
 
+    suspend fun holdsSent(groupId: ByteArray, wire: ByteArray): Boolean = read { device.holdsSent(groupId, wire) }
+
     // `wire` is read on the MLS thread, so the record and the rows go for the send that is held by then.
     suspend fun discard(groupId: ByteArray, rows: List<RowWrite>, wire: () -> ByteArray?) = durable(
         groupId,

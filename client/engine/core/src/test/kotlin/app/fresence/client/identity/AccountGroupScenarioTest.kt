@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -277,6 +278,45 @@ class AccountGroupScenarioTest {
         laptop.awaitName("Anna")
         val skipped = laptop.log.fields("warn:rooms_entry_skipped") + laptop.log.fields("error:rooms_entry_skipped")
         assertEquals(emptyList(), skipped.filter { (it["seq"] as Long) > add.seq })
+    }
+
+    @Test
+    fun aCardEditUndoneBeforeItsAnswerCameStaysUndoneOverTheEditOfAnotherDevice() = scenario { anUndoStaysOverTheOtherDevicesEdit(killed = false) }
+
+    @Test
+    fun aCardEditUndoneBeforeItsAnswerCameStaysUndoneWhenTheAppIsKilledThen() = scenario { anUndoStaysOverTheOtherDevicesEdit(killed = true) }
+
+    private suspend fun CoroutineScope.anUndoStaysOverTheOtherDevicesEdit(killed: Boolean) {
+        val armed = AtomicBoolean()
+        val release = CompletableDeferred<Unit>()
+        val phone = harness.device("phone", wrapRoomService = { it.holdingAnAnswerAndTheLog(armed, release) }).also { it.createAccount("Ann") }
+        phone.editCard { it.copy(layout = Layout(detail = listOf(note("draft"), clock(Color.COLOR_PRIMARY)))) }
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(phone)
+        laptop.awaitModel("the first card", 30.seconds) { it.me?.content?.main_card?.layout?.detail?.size == 2 }
+        phone.awaitRepeatsSent()
+        armed.set(true)
+        val edit = async { phone.core.rename("Anna") }
+        laptop.awaitName("Anna")
+        laptop.editCard { it.copy(layout = Layout(detail = listOf(note("draft"), clock(Color.COLOR_SECONDARY)))) }
+        laptop.awaitQueueSent()
+
+        val undo = async { phone.core.rename("Ann") }
+        phone.awaitName("Ann")
+        val back = if (killed) {
+            listOf(edit, undo).forEach { it.cancelAndJoin() }
+            phone.kill()
+            harness.device("phone", home = phone.home)
+        } else {
+            release.complete(Unit)
+            listOf(edit, undo).awaitAll()
+            phone
+        }
+        back.awaitQueueSent()
+
+        val merged = "Ann" to listOf(note("draft"), clock(Color.COLOR_SECONDARY))
+        laptop.awaitModel("the undone name beside the new tile on the laptop", 60.seconds) { laptop.shownCard() == merged }
+        back.awaitModel("the undone name beside the new tile on the phone", 60.seconds) { back.shownCard() == merged }
     }
 
     @Test

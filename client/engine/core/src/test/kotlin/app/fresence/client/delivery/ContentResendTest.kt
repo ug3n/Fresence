@@ -611,12 +611,10 @@ class ContentResendTest {
     fun aCardEditWhoseAnswerWasLostIsNotSentOverALaterEdit() = runTest {
         val rig = Rig(this).also { it.start() }
         val writer = rig.queueOffline(AccountWrite(accountNamed("Anna"), 1, Card(name = "Ann")))
-        val row = rig.outbox.state.value.writes.single()
         val sends = rig.sends
         rig.sendFailure[0] = null
         rig.catchUps = {
-            rig.read(2, accountNamed("Anna"))
-            rig.mls.writeRows(listOf(rig.content.stageEcho(row.group, checkNotNull(objectKey(accountNamed("Anna"))), row.content)))
+            rig.readOwn(2, rig.requests.last())
             rig.read(3, accountNamed("Annie"))
         }
 

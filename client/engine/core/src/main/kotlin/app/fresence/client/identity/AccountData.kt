@@ -41,8 +41,21 @@ private const val NAME_SECRET_BYTES = 32
 internal class LoggedObject(val key: String, val seq: Long, val content: Content)
 
 // A queued object. An edit of a card or a saved card carries the logged one it changed and that object's log seq, 0 if none.
-internal class AccountWrite(val content: Content, val base: Long = 0, val baseCard: Card? = null, val baseSaved: SavedCard? = null) {
+internal class AccountWrite(
+    val content: Content,
+    val base: Long = 0,
+    val baseCard: Card? = null,
+    val baseSaved: SavedCard? = null,
+    private val ownRemoval: Content? = null,
+) {
     val merges: Boolean get() = baseCard != null || baseSaved != null
+
+    // An earlier edit of this device that the log showed after this one was made. This one was made on top of it.
+    fun after(earlier: Content): AccountWrite {
+        val entry = earlier.account?.takeIf { earlier.repeats_seq == 0L } ?: return this
+        val removal = earlier.takeIf { entry.card == null && entry.savedCard == null }
+        return AccountWrite(content, base, baseCard?.let { entry.card ?: it }, baseSaved?.let { entry.savedCard ?: it }, removal)
+    }
 
     // The write as it leaves over the newest logged object. Null when a removal the edit never saw is there.
     fun over(newest: LoggedObject?): AccountWrite? = if (baseSaved != null) savedOver(baseSaved, newest) else cardOver(newest)
@@ -51,7 +64,7 @@ internal class AccountWrite(val content: Content, val base: Long = 0, val baseCa
         val from = baseCard ?: return this
         val mine = content.account?.card ?: return this
         val entry = newest?.content?.account ?: return this
-        val theirs = entry.card ?: return takeUnless { newest.seq > base }
+        val theirs = entry.card ?: return takeUnless { newest.seq > base && newest.content != ownRemoval }
         if (theirs == from) return this
         return AccountWrite(Content(account = entry.withCard(mergeCard(from, mine, theirs))), base, theirs)
     }
@@ -59,7 +72,7 @@ internal class AccountWrite(val content: Content, val base: Long = 0, val baseCa
     private fun savedOver(from: SavedCard, newest: LoggedObject?): AccountWrite? {
         val mine = content.account?.savedCard ?: return this
         val entry = newest?.content?.account ?: return this
-        val theirs = entry.savedCard ?: return takeUnless { newest.seq > base }
+        val theirs = entry.savedCard ?: return takeUnless { newest.seq > base && newest.content != ownRemoval }
         if (theirs == from) return this
         return AccountWrite(Content(account = entry.withSaved(mergeSavedCard(from, mine, theirs))), base, baseSaved = theirs)
     }

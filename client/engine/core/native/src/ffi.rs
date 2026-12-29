@@ -134,6 +134,10 @@ impl MlsDevice {
         self.0.resendable(group_id, wire, sends)
     }
 
+    pub fn holds_sent(&self, group_id: Vec<u8>, wire: Vec<u8>) -> bool {
+        self.0.holds_sent(group_id, wire)
+    }
+
     pub fn discard(&self, group_id: Vec<u8>, wire: Vec<u8>) -> Result<(), MlsError> {
         self.0.discard(group_id, wire)
     }

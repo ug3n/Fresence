@@ -524,6 +524,12 @@ impl Device {
             && epoch_sends(&self.provider, &group_id).saturating_sub(sends) < u64::from(OUT_OF_ORDER_TOLERANCE)
     }
 
+    /// Whether the plaintext of `wire` is still held: no echo of it was read and
+    /// no commit was merged since.
+    pub fn holds_sent(&self, group_id: Vec<u8>, wire: Vec<u8>) -> bool {
+        holds_sent(&self.provider, &GroupId::from_slice(&group_id), &wire)
+    }
+
     pub fn discard(&self, group_id: Vec<u8>, wire: Vec<u8>) -> Result<(), MlsError> {
         let group_id = GroupId::from_slice(&group_id);
         self.provider.transaction(|provider| {

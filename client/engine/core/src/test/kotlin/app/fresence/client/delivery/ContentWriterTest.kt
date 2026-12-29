@@ -62,6 +62,8 @@ import fresence.content.v1.Hidden
 import fresence.content.v1.Incognito
 import fresence.content.v1.Note
 import fresence.content.v1.Photo
+import fresence.content.v1.PrivateContent
+import fresence.content.v1.SavedCard
 import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
 import fresence.content.v1.TileTouches
@@ -100,6 +102,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val RETRY_SEED = 1
+private const val COMMIT_SEQ = 9L
 private val key = aesKey()
 private val groupId = ByteArray(32) { 7 }
 private val other = ByteArray(32) { 8 }.toByteString()
@@ -253,6 +256,8 @@ internal class Rig(scope: TestScope) {
         val row = lastSent ?: return
         val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return
         mls.writeRows(listOf(content.stageEcho(row.group, key, row.content)))
+        // Reading an own entry uses up the plaintext kept for it.
+        crypto.discard(group, emptyList()) { requests.lastOrNull()?.message?.toByteArray() }
     }
 
     private fun knownAccountGroup(): ByteString? = when {
@@ -282,6 +287,31 @@ internal class Rig(scope: TestScope) {
         val sender = Leaf(index = 1u, account = ownAccount.bytes.toByteArray(), key = ownAccount.bytes.toByteArray())
         val event = LogEvent(seq, Instant.fromEpochMilliseconds(seq), Processed.Application(sender, content.encode()))
         mls.writeRows(intake.rows(group, event))
+    }
+
+    suspend fun readOwn(seq: Long, request: SendMessageRequest, writer: ContentWriter? = null) = readOwnRun(seq, listOf(request), writer)
+
+    suspend fun commitAnEmptyChange() {
+        val committed = crypto.commit(groupId, CommitIntent(add = emptyList(), remove = emptyList(), extensions = null, updatePath = true))
+        crypto.process(groupId, COMMIT_SEQ, committed.commit, AcceptAll)
+    }
+
+    // One run of the log: the intake hears of the entries once the whole run, `then` included, is processed.
+    suspend fun readOwnRun(from: Long, requests: List<SendMessageRequest>, writer: ContentWriter?, then: suspend Rig.() -> Unit = {}) {
+        val intake = ContentIntake(
+            env.log,
+            content,
+            valid = { true },
+            isAccountGroup = { accountGroup },
+            confirmed = { group, own -> writer?.confirmed(group, own) },
+        )
+        fun event(seq: Long, processed: Processed) = LogEvent(seq, Instant.fromEpochMilliseconds(seq), processed)
+        val events = requests.mapIndexed { i, request ->
+            val seq = from + i
+            event(seq, crypto.process(group, seq, request.message.toByteArray(), AcceptAll) { processed, _ -> intake.rows(group, event(seq, processed)) })
+        }
+        then()
+        intake.applied(group, events)
     }
 
     suspend fun copyOfTheOnlyObject(): Content {
@@ -1253,6 +1283,158 @@ class ContentWriterTest {
 
         assertEquals(mainCard(sibling.copy(name = "Anna")), rig.departed.last())
         assertTrue(rig.rows().isEmpty())
+    }
+
+    @Test
+    fun anUndoneCardEditMergedOnceTakesWhatASiblingRemovesAfterThat() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = Card(name = "Ann")
+        val sent = before.copy(name = "Anna")
+        rig.read(1, mainCard(before))
+        rig.sendFailure[0] = ClientError.Offline
+        val writer = rig.writer()
+        rig.catchUps = {}
+        writer.writeAll(groupId, listOf(AccountWrite(mainCard(before), baseCard = before)))
+        rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), "account/main_card", mainCard(sent).encodeByteString())))
+        rig.read(3, mainCard(sent.copy(incognito = Incognito(note = "away"))))
+        rig.catchUps = {
+            rig.sendFailure[0] = null
+            if (rig.sends > 1) rig.read(4, mainCard(sent))
+        }
+        rig.failOnce = epochMoved()
+        val loop = launch { writer.run() }
+        advanceUntilIdle()
+
+        assertEquals(listOf(before.copy(incognito = Incognito(note = "away")), before).map(::mainCard), rig.departed.takeLast(2))
+        loop.cancel()
+    }
+
+    @Test
+    fun anUndoSealedBeforeTheEarlierEditWasReadStaysOverASiblingsEdit() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = Card(name = "Ann")
+        val sibling = Card(name = "Anna", incognito = Incognito(note = "away"))
+        rig.read(1, mainCard(before))
+        rig.catchUps = {
+            if (rig.sends == 2) {
+                rig.readOwn(2, rig.requests.first())
+                rig.read(3, mainCard(sibling))
+            }
+        }
+        rig.hold = CompletableDeferred()
+        val writer = rig.writer()
+        val edit = launch { writer.writeAll(groupId, listOf(renamed(before, "Anna"))) }
+        runCurrent()
+        val undo = launch { writer.writeAll(groupId, listOf(renamed(before, "Ann"))) }
+        runCurrent()
+        rig.sendFailure[0] = aborted(REASON_LOG_MOVED)
+        rig.failOnce = ClientError.Offline
+        rig.hold.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(mainCard(sibling.copy(name = "Ann")), Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content))
+        edit.join()
+        undo.join()
+    }
+
+    @Test
+    fun anUndoMadeWhileAnEarlierEditReadsTheLogStaysOverASiblingsEdit() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = Card(name = "Ann")
+        val sent = mainCard(before.copy(name = "Anna"))
+        rig.read(1, mainCard(before))
+        val reads = List(2) { CompletableDeferred<Unit>() }
+        var read = 0
+        rig.catchUps = { reads.getOrNull(read++)?.await() }
+        val writer = rig.writer()
+        val replaced = launch { writer.writeAll(groupId, listOf(renamed(before, "Annab"))) }
+        runCurrent()
+        val undo = launch { writer.writeAll(groupId, listOf(renamed(before, "Ann"))) }
+        runCurrent()
+        rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), "account/main_card", sent.encodeByteString())))
+        rig.read(3, mainCard(Card(name = "Anna", incognito = Incognito(note = "away"))))
+        reads[0].complete(Unit)
+        advanceUntilIdle()
+        reads[1].complete(Unit)
+        undo.join()
+        replaced.join()
+
+        assertEquals(listOf(mainCard(before.copy(incognito = Incognito(note = "away")))), rig.departed)
+    }
+
+    @Test
+    fun aCardEditEqualToAnEarlierUnreadOneIsSentAfterTheOneBetweenThem() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        val before = Card(name = "Ann")
+        rig.read(1, mainCard(before))
+        rig.catchUps = {}
+        val writer = rig.writer()
+        rig.sendFailure[0] = ClientError.Offline
+        writer.writeAll(groupId, listOf(renamed(before, "Anna")))
+        writer.writeAll(groupId, listOf(renamed(before, "Ann")))
+        rig.outbox.edit { box -> box.copy(writes = listOf(box.writes.single().copy(content = mainCard(Card(name = "Anna")).encodeByteString()))) }
+        rig.sendFailure[0] = null
+        rig.catchUps = {
+            if (rig.requests.size == 2) {
+                rig.readOwn(2, rig.requests[0], writer)
+                rig.readOwn(3, rig.requests[1], writer)
+            }
+        }
+
+        val loop = launch { writer.run() }
+        advanceUntilIdle()
+
+        assertEquals(listOf("Anna", "Ann", "Anna").map { mainCard(Card(name = it)) }, rig.departed)
+        loop.cancel()
+    }
+
+    @Test
+    fun aSealedCardEditEqualToAnEarlierOneStaysWhenBothEarlierOnesAreReadWithACommit() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.addPeer()
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val before = Card(name = "Ann")
+        rig.read(1, mainCard(before))
+        val writer = rig.writer()
+        rig.sendFailure[0] = ClientError.Offline
+        for (name in listOf("Anna", "Ann", "Anna")) writer.writeAll(groupId, listOf(renamed(before, name)))
+
+        rig.readOwnRun(2, rig.requests.take(2), writer) { commitAnEmptyChange() }
+
+        assertEquals(mainCard(Card(name = "Anna")), Content.ADAPTER.decode(rig.outbox.state.value.writes.single().content))
+    }
+
+    @Test
+    fun aCardPutBackAfterItsOwnRemovalIsSent() = runTest {
+        val room = "room"
+        val card = Card(name = "Ann")
+        val saved = SavedCard(name = "Work")
+        fun roomCard(card: Card?) =
+            Content(account = AccountEntry(name = "room_cards", key = room, content = card?.let { AccountContent(room_cards = mapOf(room to it)) }))
+        fun savedCard(card: SavedCard?) =
+            Content(account = AccountEntry(name = "saved_cards", key = room, private_content = card?.let { PrivateContent(saved_cards = mapOf(room to it)) }))
+        val cases = listOf(
+            AccountWrite(roomCard(card), base = 1, baseCard = card) to roomCard(null),
+            AccountWrite(savedCard(saved), base = 1, baseSaved = saved) to savedCard(null),
+        )
+        for ((back, removal) in cases) {
+            val rig = Rig(this).also { it.start() }
+            rig.accountGroup = true
+            rig.read(1, back.content)
+            rig.catchUps = {
+                rig.mls.writeRows(listOf(rig.content.stageEcho(groupId.toByteString(), checkNotNull(objectKey(removal)), removal.encodeByteString())))
+                rig.read(2, removal)
+            }
+
+            rig.writer().writeAll(groupId, listOf(back))
+
+            assertEquals(listOf(back.content), rig.departed)
+        }
     }
 
     @Test
