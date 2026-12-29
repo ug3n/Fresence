@@ -1571,6 +1571,13 @@
     <string name="tile_versions">Версии</string>
     <string name="factory_place">На карточку</string>
     <string name="factory_stop">Остановить</string>
+    <string name="tile_wait_reading">Читает просьбу</string>
+    <string name="tile_wait_drawing">Рисует</string>
+    <string name="tile_wait_looking">Смотрит, что вышло</string>
+    <string name="tile_wait_fold">Свернуть, дорисует сам</string>
+    <string name="tile_wait_sign">Рисуется тайл</string>
+    <string name="tile_wait_ready">%1$s готов</string>
+    <string name="tile_wait_open">Открыть</string>
     <string name="factory_motion">Движение</string>
     <string name="factory_now">Сейчас</string>
     <string name="factory_tone_primary">Цвет темы</string>

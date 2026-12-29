@@ -149,6 +149,9 @@ val LocalDarkColorScheme = staticCompositionLocalOf { DarkColors }
 val QrInk = Color(0xFF10201D)
 val QrPlate = Color.White
 
+/** The light that runs over a tile just drawn. */
+val Glare = Color.White
+
 val PaperKnob = Color.White.copy(alpha = 0.95f)
 
 internal val BundledWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)

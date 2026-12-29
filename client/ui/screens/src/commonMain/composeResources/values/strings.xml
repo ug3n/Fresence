@@ -1530,6 +1530,13 @@
     <string name="tile_versions">Versions</string>
     <string name="factory_place">Add to card</string>
     <string name="factory_stop">Stop</string>
+    <string name="tile_wait_reading">Reading the request</string>
+    <string name="tile_wait_drawing">Drawing</string>
+    <string name="tile_wait_looking">Looking over the result</string>
+    <string name="tile_wait_fold">Minimize, it keeps drawing</string>
+    <string name="tile_wait_sign">Drawing a tile</string>
+    <string name="tile_wait_ready">%1$s is ready</string>
+    <string name="tile_wait_open">Open</string>
     <string name="factory_motion">Motion</string>
     <string name="factory_now">Now</string>
     <string name="factory_tone_primary">Theme color</string>

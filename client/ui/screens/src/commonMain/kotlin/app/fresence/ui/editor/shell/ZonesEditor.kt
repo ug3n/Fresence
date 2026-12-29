@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -54,7 +56,9 @@ import app.fresence.ui.editor.sets.setRows
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.OwnTileRemoval
 import app.fresence.ui.factory.TileVersions
+import app.fresence.ui.factory.onCanvas
 import app.fresence.ui.factory.ownTile
+import app.fresence.ui.factory.tile
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.tile_versions
@@ -69,6 +73,7 @@ private val NoAnchors = SheetAnchors(0f, 0f, 0f, 0f)
 
 @Composable
 internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) {
+    val waiting = rememberTileWaiting(work.frame.ask, work.env.tiles?.card?.tiles)
     val stage = work.stage
     val drag = work.drag
     val selection = work.selection
@@ -98,6 +103,7 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
     val items = rememberPanelItems(work, last.content, editing, galleryShown = view == PanelView.Tab(PanelTab.TILES), queue, pane = true)
     val sections = items.gallery?.sections().orEmpty()
     val section = places.section.takeIf { it in sections } ?: sections.firstOrNull()
+    ShowsCell(waiting, selection, places)
     EditorRoot(work, items.samples) {
         val width = editorWidth(layoutClass)
         val sides = zoneSides(panel, maxOf(width, AskFieldMaxWidth))
@@ -105,8 +111,12 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
             work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
             val choosing = remember { AskChoosing() }
             val back by choosing.cardBack()
-            CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
-            work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
+            Column(Modifier.weight(1f).onPlaced { waiting?.area = it.boundsInRoot() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back * (waiting?.behind ?: 1f) }) { CardZone(work) }
+                work.frame.ask?.let {
+                    AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth).graphicsLayer { alpha = waiting?.behind ?: 1f })
+                }
+            }
         }
         val list = remember(places, view, section) { places.list(view, section) }
         ZonesPanel(
@@ -117,7 +127,22 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
             places,
             PanelSections(sections, section) { places.section = it },
             Modifier.align(Alignment.TopEnd).padding(end = sides.edge).width(panel),
+            covered = waiting?.up == true,
         )
+        waiting?.let { TileCanvasLayer(it) }
+    }
+}
+
+/** The canvas flies into a cell of the own tiles, so the panel shows them while it is up. */
+@Composable
+private fun ShowsCell(waiting: TileWaiting?, selection: EditorSelection, places: PanelPlaces) {
+    val tile = waiting?.wait?.takeIf { it.onCanvas }?.tile
+    LaunchedEffect(tile, places) {
+        if (tile == null) return@LaunchedEffect
+        selection.select(null)
+        places.tab = PanelTab.TILES
+        places.section = GallerySection.YOURS
+        places.list(PanelView.Tab(PanelTab.TILES), GallerySection.YOURS).scrollToItem(0)
     }
 }
 
@@ -145,6 +170,8 @@ private fun zoneSides(panel: Dp, middle: Dp): ZoneSides {
     return ZoneSides((free - gap) / 2, gap)
 }
 
+private fun panelLive(standing: Boolean, freeing: Boolean, covered: Boolean) = (!standing || freeing) && !covered
+
 private class PanelSections(val all: List<GallerySection>, val chosen: GallerySection?, val choose: (GallerySection) -> Unit)
 
 @Composable
@@ -156,6 +183,7 @@ private fun ZonesPanel(
     places: PanelPlaces,
     sections: PanelSections,
     modifier: Modifier = Modifier,
+    covered: Boolean = false,
 ) {
     val sets = work.frame.sets
     val onSets = view == PanelView.Tab(PanelTab.SETS)
@@ -181,7 +209,7 @@ private fun ZonesPanel(
         head = { if (tiles) SectionSwitch(sections.all, sections.chosen, sections.choose) },
         tabs = { PanelTabs(places.tab, sets != null) { places.tab = it } },
         foot = { if (view is PanelView.Tile && versions == null) TileRemoval(work) },
-        live = !standing || freeing,
+        live = panelLive(standing, freeing, covered),
     ) {
         when (view) {
             is PanelView.Tab -> when (view.tab) {

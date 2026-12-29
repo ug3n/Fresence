@@ -62,6 +62,7 @@ import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryScreen
 import app.fresence.ui.factory.FactoryState
+import app.fresence.ui.factory.TileSign
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
@@ -598,7 +599,7 @@ private fun HomeScreen(
         latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
-    val ask = if (platform.hasHover) viewModelOf<AskState>(graph.ask) else null
+    val ask = signedAsk(platform.hasHover, graph, connectionHost, layoutClass) { navigator.showEditor(rooms.ui.current) }
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
@@ -825,6 +826,19 @@ private fun MarkRoom(rooms: RoomsState) {
     LaunchedEffect(rooms, stateMarks) {
         rooms.uiState.map { it.current }.distinctUntilChanged().collect { stateMarks.state(StatePart.ROOM, it?.bytes?.hex()) }
     }
+}
+
+/** The ask field of a pointer device; a wide window also says in its header what it draws. */
+@Composable
+private fun signedAsk(hasHover: Boolean, graph: AppGraph, header: ConnectionPanelHost, layout: LayoutClass, onOpen: () -> Unit): AskState? {
+    if (!hasHover) return null
+    val ask = viewModelOf<AskState>(graph.ask)
+    val open by rememberUpdatedState(onOpen)
+    header.tileSign = remember(ask, layout) {
+        val sign: @Composable () -> Unit = { TileSign(ask.waits, ask.tiles) { open() } }
+        sign.takeIf { layout == LayoutClass.DESKTOP }
+    }
+    return ask
 }
 
 @Composable

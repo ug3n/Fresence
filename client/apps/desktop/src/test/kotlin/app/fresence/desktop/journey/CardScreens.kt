@@ -202,6 +202,11 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
         put("kind", "card")
     }
 
+    fun namesATile(tile: String) = call("request_kind") {
+        put("id", tile)
+        put("kind", "tile")
+    }
+
     fun widthsOfThePicturesWith(card: String): List<Int> = answerOf("request_kind") {
         put("id", card)
         put("kind", "card")

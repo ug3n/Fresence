@@ -109,6 +109,7 @@ import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
 import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.editor.shell.ASK_SUBJECT_TAG
+import app.fresence.ui.editor.shell.TILE_FOLD_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
@@ -635,6 +636,8 @@ class EditorPanelTest : MainClockTest() {
 
             val noteText = hasSetTextAction() and hasText(NOTE)
             onNode(noteText).assertDoesNotExist()
+            onNodeWithTag(TILE_FOLD_TAG).performClick()
+            settle()
             onRoot().performTouchInput { click(grids(wide = true).detail.cellCenter(col = 0, row = 0, cols = 1, rows = 1)) }
             settle()
             onNode(noteText).assertExists()

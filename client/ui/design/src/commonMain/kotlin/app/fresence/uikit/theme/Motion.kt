@@ -77,6 +77,16 @@ object Motion {
 
     val noticeRise: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 220f, visibilityThreshold = 0.001f)
 
+    val tileFlight: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 120f, visibilityThreshold = 0.001f)
+
+    val tileSheen: FiniteAnimationSpec<Float> = tween(700, easing = LinearEasing)
+
+    val tileRing: KeyframesSpec<Float> = keyframes {
+        durationMillis = 1700
+        1f at 300
+        1f at 1100
+    }
+
     val drawer: FiniteAnimationSpec<Dp> = spring(dampingRatio = 0.92f, stiffness = 380f, visibilityThreshold = Dp.VisibilityThreshold)
 
     const val DiscRampMs = 600

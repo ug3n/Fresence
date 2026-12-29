@@ -74,7 +74,7 @@ internal fun rememberPanelItems(
     val cardCell = work.place.gridWidth?.let { with(LocalDensity.current) { cellSize(it.toDp()) } }
     val gallery = if (galleryShown) {
         val offers = offered(work, content, ownValues = pane || index != null)
-        rememberShownGallery(offers, work.env.tiles, editing::placeOwn, work.moment.openedAt, lift, cardCell, queue)
+        rememberShownGallery(offers, work.env.tiles, editing::placeOwn, work.moment.openedAt, lift, cardCell, queue, work.frame.ask?.state?.waits?.slots)
     } else {
         null
     }

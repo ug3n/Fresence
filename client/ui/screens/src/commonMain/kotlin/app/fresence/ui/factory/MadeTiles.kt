@@ -82,14 +82,17 @@ private fun CustomTile.madeLook() = TileLook(id, versions.last().number.takeIf {
 fun rememberMadeTiles(tiles: CustomTiles): List<MadeTile> {
     val view by tiles.view.collectAsStateWithLifecycle()
     return view.tiles.filter { it.versions.isNotEmpty() }.sortedByDescending { it.versions.first().putAt }.map { tile ->
-        key(tile.id) {
-            val look = tile.madeLook()
-            val sketches by remember(tiles, look) { tiles.tileSketches(flowOf(look)) }.collectAsStateWithLifecycle(TileSketches())
-            val ref by produceState<ElementRef?>(null, tiles, look, tile.versions) { value = attempt { tiles.tileRef(look) }.getOrNull() }
-            val drawings = sketches.held.mapNotNull { (size, preview) -> preview.scene?.let { size to it } }.toMap()
-            MadeTile(tile.name, look, drawings, ref)
-        }
+        key(tile.id) { rememberMadeTile(tiles, tile) }
     }
+}
+
+@Composable
+internal fun rememberMadeTile(tiles: CustomTiles, tile: CustomTile): MadeTile {
+    val look = tile.madeLook()
+    val sketches by remember(tiles, look) { tiles.tileSketches(flowOf(look)) }.collectAsStateWithLifecycle(TileSketches())
+    val ref by produceState<ElementRef?>(null, tiles, look, tile.versions) { value = attempt { tiles.tileRef(look) }.getOrNull() }
+    val drawings = sketches.held.mapNotNull { (size, preview) -> preview.scene?.let { size to it } }.toMap()
+    return MadeTile(tile.name, look, drawings, ref)
 }
 
 /** A request that has no version yet, for a tile or, with `card`, for a whole card. */
@@ -115,10 +118,18 @@ internal fun MakeTile(size: DpSize, onClick: () -> Unit, modifier: Modifier = Mo
 
 /** The place the tile of a request will take. */
 @Composable
-internal fun AskedCell(asked: AskedTile, size: DpSize, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AskedCell(asked: AskedTile, size: DpSize, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier, slots: TileSlots? = null) {
     val colors = MaterialTheme.colorScheme
     val working = asked.wish is TileWishView.Working
-    OwnCell(asked.wish.text, size, colors.surfaceContainerHighest, onClick, modifier.testTag(ASKED_TILE_TAG), OfferActions(onRemove)) { cookie ->
+    val open = { slots?.open(asked.tile, onClick) ?: onClick() }
+    val drawing = slots?.drawing == asked.tile
+    val slot = slots?.let { TileSlot(it, asked.tile) }
+    OwnCell(asked.wish.text, size, colors.surfaceContainerHighest, open, modifier.testTag(ASKED_TILE_TAG), OfferActions(onRemove), slot) { cookie ->
+        if (drawing) {
+            val clock = rememberMosaicClock(asked.tile) { 0 }
+            TileMosaic({ clock.value }, Modifier.matchParentSize())
+            return@OwnCell
+        }
         WorkShape(working, cookie)
         if (!working) Cookie(cookie, colors.secondaryContainer)
         val icon = when (asked.wish) {
@@ -143,13 +154,14 @@ private fun OwnCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     actions: OfferActions? = null,
+    slot: TileSlot? = null,
     figure: @Composable BoxScope.(Dp) -> Unit,
 ) {
     val touches = remember { MutableInteractionSource() }
     val side = min(size.width, size.height)
     Column(modifier.width(side).pressable(onClickLabel = label, interactionSource = touches, indication = null, onClick = onClick)) {
         Box(
-            Modifier.size(side).clip(RoundedCornerShape(22.dp)).background(plate).indication(touches, LocalIndication.current),
+            Modifier.size(side).tileSlot(slot).clip(RoundedCornerShape(22.dp)).background(plate).indication(touches, LocalIndication.current),
             Alignment.Center,
         ) { figure(side * 0.56f) }
         OfferCaption(label, side, actions)

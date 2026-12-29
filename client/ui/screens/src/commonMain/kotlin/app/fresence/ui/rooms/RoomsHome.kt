@@ -565,6 +565,7 @@ internal fun HomeBar(onSettings: PageDoor, connection: ConnectionPanelHost?, mod
             ConnectionIcon(it)
             ServerBell(it)
         }
+        connection?.tileSign?.invoke()
         SettingsAction(onSettings)
     }
 }

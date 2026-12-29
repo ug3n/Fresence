@@ -148,6 +148,7 @@ internal fun RoomHeader(
                 ConnectionIcon(it)
                 ServerBell(it)
             }
+            if (!panel.covering) connection?.tileSign?.invoke()
             Box(
                 Modifier.onGloballyPositioned { panel.gear = it }.graphicsLayer { alpha = if (panel.overlaid) 0f else 1f }
                     .then(if (panel.covering) Modifier.clearAndSetSemantics {} else Modifier),

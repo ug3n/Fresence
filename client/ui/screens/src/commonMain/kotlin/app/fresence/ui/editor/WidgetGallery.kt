@@ -75,6 +75,8 @@ import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.OfferActions
 import app.fresence.ui.factory.OfferCaption
 import app.fresence.ui.factory.TileDrop
+import app.fresence.ui.factory.TileSlot
+import app.fresence.ui.factory.tileSlot
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_own_values
 import app.fresence.ui.resources.editor_scripts
@@ -181,6 +183,7 @@ private class Offer(
     val shape: ValueShape = ValueShape.FILL,
     val liftable: Boolean = true,
     val name: String = title,
+    val slot: TileSlot? = null,
     val onPick: (TileDrop?) -> Unit,
 ) {
     val captioned: Boolean get() = title.isNotEmpty() || actions != null
@@ -368,7 +371,7 @@ private fun YourTiles.offers(): List<Offer> = made.mapNotNull { one ->
     val tile = newTile(WidgetKind.SCENE, TILE_PREFIX + one.look.tile)?.sized(one.variant()) ?: return@mapNotNull null
     val actions =
         OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) }, onOpen = { own.open(one.look.tile) }.takeIf { own is EditorTiles.OnPage })
-    Offer(tile, one.name, actions, liftable = one.ref != null) { at ->
+    Offer(tile, one.name, actions, liftable = one.ref != null, slot = slots?.let { TileSlot(it, one.look.tile) }) { at ->
         if (at == null) onAdd(one) else onPlace(one, at)
     }
 }
@@ -489,7 +492,7 @@ private fun OfferCell(
     Column(modifier.then(cursor).clickable(touches, indication = null) { offer.onPick(null) }) {
         Box(Modifier.lifting(offer, slot, retake, lift, desktop), contentAlignment = Alignment.Center) {
             val offered = if (offer.connect == null) 1f else LOCKED_ALPHA
-            Box(Modifier.testTag("$OFFER_TILE_TAG:${offer.name}").refilled(refill, lifted).fadedAlpha(offered)) {
+            Box(Modifier.testTag("$OFFER_TILE_TAG:${offer.name}").tileSlot(offer.slot).refilled(refill, lifted).fadedAlpha(offered)) {
                 if (drawn) {
                     Box(Modifier.fadesIn(arrives)) {
                         TileThumbnail(view, tile, RoundedTile, touches = touches.takeUnless { desktop }, cell = cardCell)

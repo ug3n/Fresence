@@ -226,6 +226,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     private val config get() = store.model.value.config
     private val words = AskWords(config.ask_drafts)
     private val host = tiles.tileAgentHost
+    internal val waits = TileWaitState(tiles, cards, work)
     val hostsAgent get() = host != null
     val agents = AskAgents(host, work)
 

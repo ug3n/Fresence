@@ -42,6 +42,7 @@ import app.fresence.ui.factory.MakeTile
 import app.fresence.ui.factory.Remade
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
+import app.fresence.ui.factory.TileSlots
 import app.fresence.ui.factory.TileStandIns
 import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
@@ -139,15 +140,16 @@ internal fun SampleElements.withTiles(made: List<MadeTile>, now: Instant): Sampl
     sceneElement(tile.look.tile, drawings)?.let { samples.withElement(it, now) } ?: samples
 }
 
-internal fun List<AskedTile>.besides(field: AskMiddle): List<AskedTile> = filterNot { it.tile == field.atWork?.id }
+internal fun List<AskedTile>.besides(field: AskMiddle, slot: String? = null): List<AskedTile> = filterNot { it.tile == field.atWork?.id && it.tile != slot }
 
 /** The first group of the gallery:the way into the Factory, the requests that have no tile yet and the tiles that do. */
-class YourTiles(
+class YourTiles internal constructor(
     val own: EditorTiles,
     val made: List<MadeTile>,
     private val asked: List<AskedTile>,
     internal val onPlace: (MadeTile, TileDrop) -> Unit,
     internal val onAdd: (MadeTile) -> Unit,
+    internal val slots: TileSlots? = null,
 ) {
     internal val isEmpty: Boolean get() = own is EditorTiles.InField && made.isEmpty() && asked.isEmpty()
 
@@ -160,7 +162,7 @@ class YourTiles(
             }
         }
         return make + asked.map { one ->
-            { size, modifier -> AskedCell(one, size, { own.open(one.tile) }, { remove(one) }, modifier) }
+            { size, modifier -> AskedCell(one, size, { own.open(one.tile) }, { remove(one) }, modifier, slots) }
         }
     }
 
@@ -176,6 +178,7 @@ internal fun rememberShownGallery(
     lift: TileLift,
     cardCell: Dp?,
     queue: ThumbnailQueue?,
+    slots: TileSlots? = null,
 ): ShownGallery {
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
@@ -183,11 +186,12 @@ internal fun rememberShownGallery(
         is EditorTiles.InField -> tiles.field.middle.collectAsStateWithLifecycle().value
         is EditorTiles.OnPage, null -> AskMiddle.Own
     }
+    val drawing = slots?.drawing
     val yours = tiles?.let {
-        val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
-        YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace) { one ->
+        val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field, drawing)
+        YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace, slots = slots, onAdd = { one ->
             runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLine = null) })
-        }
+        })
     }
     val made = yours?.made.orEmpty()
     val samples = remember(plain, made) { GallerySamples(plain.note, plain.elements.withTiles(made, openedAt)) }
