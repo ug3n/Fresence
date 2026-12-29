@@ -67,6 +67,9 @@ internal fun exchangeFaces(model: Flow<AppModel>, decode: suspend (MediaRef) -> 
     }
 }
 
-internal suspend fun MediaPosting.decodedPhoto(ref: MediaRef): ImageBitmap? = attempt {
-    withContext(DecodeDispatchers.decode) { openMedia(ref).source.use { it.buffer().readByteArray() }.decodeToImageBitmap() }
+internal suspend fun MediaPosting.decodedPhoto(ref: MediaRef, decode: ((ByteArray) -> ImageBitmap?)?): ImageBitmap? = attempt {
+    withContext(DecodeDispatchers.decode) {
+        val bytes = openMedia(ref).source.use { it.buffer().readByteArray() }
+        if (decode != null) decode(bytes) else bytes.decodeToImageBitmap()
+    }
 }.getOrNull()

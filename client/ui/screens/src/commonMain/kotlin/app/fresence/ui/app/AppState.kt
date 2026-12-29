@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.sticker.ExchangeFace
 import app.fresence.media.LogError
 import app.fresence.model.AccountLeaving
@@ -128,6 +129,7 @@ class AppState(
     val linkCarry: LinkCarry = LinkCarry(),
     private val ownSeenMedia: SeenMedia? = null,
     sampleExchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+    decodePhoto: ((ByteArray) -> ImageBitmap?)? = null,
     private val onStartOver: suspend () -> Unit,
 ) {
     fun seenMediaOr(platform: SeenMedia?): SeenMedia? = ownSeenMedia ?: platform
@@ -135,7 +137,8 @@ class AppState(
     private val faces = MutableStateFlow(sampleExchanges.value)
     val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = faces
     private val facesFollowing: Job = actions.launch {
-        combine(exchangeFaces(agent.model, agent::decodedPhoto), sampleExchanges) { real, samples -> real + samples }.collect { faces.value = it }
+        val sent = exchangeFaces(agent.model) { agent.decodedPhoto(it, decodePhoto) }
+        combine(sent, sampleExchanges) { real, samples -> real + samples }.collect { faces.value = it }
     }
 
     private val run = MutableStateFlow(UpdateRun.Idle)

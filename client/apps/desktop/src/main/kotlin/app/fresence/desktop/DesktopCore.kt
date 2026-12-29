@@ -285,7 +285,7 @@ internal class DesktopCore(
             starterLayouts = { firstCardLayouts(device.kind.builtinSources(), it) },
         )
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)
-        val state = AppState(core, version, actions, linkCarry = linkCarry) { startOver(id) }
+        val state = AppState(core, version, actions, linkCarry = linkCarry, decodePhoto = ::decodedImage) { startOver(id) }
         core.start()
         osCapabilities.localApi?.let { serve -> env.scope.launch { serve(core, version, env.scope, log) } }
         val config = { core.model.value.config }
