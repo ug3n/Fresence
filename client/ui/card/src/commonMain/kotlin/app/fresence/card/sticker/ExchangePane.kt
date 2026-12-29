@@ -8,11 +8,19 @@ import app.fresence.card.tile.PolygonShape
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 
+val ExchangeSenderShape: Shape = PolygonShape(exchangeSenderCut())
+
 val ExchangeFriendShape: Shape = PolygonShape(exchangeFriendCut())
 
 @Composable
-fun ExchangeFriendCover(paper: Paper, modifier: Modifier = Modifier) {
+fun ExchangeSenderCover(paper: Paper, modifier: Modifier = Modifier) = CameraCover(paper, modifier)
+
+@Composable
+fun ExchangeFriendCover(paper: Paper, modifier: Modifier = Modifier) = CameraCover(paper, modifier)
+
+@Composable
+private fun CameraCover(paper: Paper, modifier: Modifier = Modifier) {
     val toned = tonedPaper(paper)
     val ink = paperInk(Ink.INK_BLACK, paper)
-    Canvas(modifier) { friendCover(toned, ink) }
+    Canvas(modifier) { cameraCover(toned, ink) }
 }

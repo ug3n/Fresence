@@ -114,7 +114,7 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace, open: () -> Float)
 
 private fun waiting(paper: Color, ink: Color) = lerp(paper, ink, WAITING_TINT)
 
-internal fun DrawScope.friendCover(paper: Color, ink: Color) {
+internal fun DrawScope.cameraCover(paper: Color, ink: Color) {
     drawRect(waiting(paper, ink))
     camera(center, size.minDimension * GLYPH, ink)
 }
