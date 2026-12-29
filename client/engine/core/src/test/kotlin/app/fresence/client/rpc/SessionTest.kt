@@ -25,12 +25,14 @@ import fresence.identity.v1.SessionServiceClient
 import fresence.identity.v1.SignInRequest
 import fresence.identity.v1.SignInResponse
 import fresence.local.v1.Keys
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.Protocol
 import okio.Buffer
@@ -69,11 +71,18 @@ private class FakeSessions(private val lifetime: kotlin.time.Duration, private v
     var challenges = 0
     var signIns = 0
     var signInFailure: GrpcException? = null
+    var network = CompletableDeferred(Unit)
     val requests = mutableListOf<SignInRequest>()
 
-    override fun Challenge() = GrpcCall<ChallengeRequest, ChallengeResponse> {
-        challenges++
-        ChallengeResponse(nonce = NONCE)
+    override fun Challenge(): GrpcCall<ChallengeRequest, ChallengeResponse> {
+        val answer = GrpcCall<ChallengeRequest, ChallengeResponse> { ChallengeResponse(nonce = NONCE) }
+        return object : GrpcCall<ChallengeRequest, ChallengeResponse> by answer {
+            override suspend fun execute(request: ChallengeRequest): ChallengeResponse {
+                challenges++
+                network.await()
+                return answer.execute(request)
+            }
+        }
     }
 
     override fun SignIn() = GrpcCall<SignInRequest, SignInResponse> { request ->
@@ -423,6 +432,23 @@ class SessionTest {
         f.session.call { }
 
         assertEquals("token-2", f.tokens.current())
+    }
+
+    @Test
+    fun `a sign-in under way when the network changes starts over on the new one`() = runTest {
+        val f = Fixture(this)
+        f.sessions.network = CompletableDeferred()
+        val call = async { f.session.call { "answer" } }
+        runCurrent()
+
+        f.sessions.network = CompletableDeferred(Unit)
+        f.session.networkChanged()
+        runCurrent()
+
+        assertTrue(call.isCompleted, "the call waits for the network that is gone")
+        assertEquals("answer", call.await())
+        assertEquals(2, f.sessions.challenges)
+        assertEquals(1, f.sessions.signIns)
     }
 
     @Test

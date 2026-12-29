@@ -3,8 +3,11 @@ package app.fresence.client.delivery
 import app.fresence.client.AWAIT_CEILING
 import app.fresence.client.NextHarness
 import app.fresence.client.TestPace
+import app.fresence.client.awaitPasses
 import app.fresence.client.scenario
+import fresence.identity.v1.SessionServiceClient
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -170,6 +173,31 @@ class ProxiedStreamScenarioTest {
             ann.delivery.state.first { it.link is StreamLink.Online }
             ann.core.createRoom("Dinner")
         }
+    }
+
+    @Test
+    fun aSignInCaughtByANetworkChangeDoesNotHoldTheStreamAndTheCalls() = scenario {
+        val challenges = AtomicInteger()
+        val ann = harness.device("Ann", wrapSessionService = { real ->
+            object : SessionServiceClient by real {
+                override fun Challenge() = real.Challenge().also { challenges.incrementAndGet() }
+            }
+        }).also { it.createAccount("Ann") }
+        ann.core.setNetwork(Network(available = true, metered = false, handle = 1))
+        withTimeout(AWAIT_CEILING) { ann.delivery.state.first { it.link is StreamLink.Online } }
+
+        proxy.leaveNetwork()
+        val before = challenges.get()
+        val renewal = launch { ann.core.session.signInAgain() }
+        ann.awaitPasses(pass = {}, probe = { challenges.get() }, done = { it > before })
+        ann.core.setNetwork(Network(available = true, metered = true, handle = 2))
+
+        withTimeout(NETWORK_MOVE) {
+            ann.delivery.state.first { it.link !is StreamLink.Online }
+            ann.delivery.state.first { it.link is StreamLink.Online }
+            ann.core.createRoom("Dinner")
+        }
+        renewal.join()
     }
 
     companion object {

@@ -189,6 +189,7 @@ class Delivery internal constructor(
         env.log.info("delivery_network_wake", "metered" to network.metered, "moved" to moved)
         if (moved) {
             pool.renew()
+            session.networkChanged()
             stream.networkChanged()
         } else {
             stream.wake()

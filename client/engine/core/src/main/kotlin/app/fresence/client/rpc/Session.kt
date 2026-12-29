@@ -13,10 +13,13 @@ import fresence.identity.v1.SessionServiceClient
 import fresence.identity.v1.SignInRequest
 import fresence.identity.v1.SignInResponse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -66,6 +69,7 @@ class Session(
     private val tokens: TokenCache,
 ) {
     private val pending = MutableStateFlow<CompletableDeferred<Unit>?>(null)
+    private val network = MutableStateFlow(0)
     private val mutableHalted = MutableStateFlow<ClientError?>(null)
 
     val halted: StateFlow<ClientError?> = mutableHalted.asStateFlow()
@@ -141,6 +145,9 @@ class Session(
         mutableHalted.update { held -> held.takeUnless { it is ClientError.Gone } }
     }
 
+    // A sign-in under way would wait for the network it began on, and every call and the stream with it.
+    internal fun networkChanged() = network.update { it + 1 }
+
     suspend fun signInAgain() {
         tokens.clear()
         try {
@@ -183,8 +190,9 @@ class Session(
         current.await()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun signIn() {
-        traced { mapErrors(env.log) { exchange(keys.state.value.account_id) } }
+        traced { mapErrors(env.log) { network.mapLatest { if (tokens.current() == null) exchange(keys.state.value.account_id) }.first() } }
     }
 
     private suspend fun exchange(account: ByteString): SignInResponse {
