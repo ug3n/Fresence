@@ -303,7 +303,7 @@ private object SharedLoops {
         val lent = LentLoop { lent ->
             loop.player?.apply {
                 hearsAudioTrack(false)
-                useSound(false)
+                volume = 0f
             }
             if (owner == null) players.leave(file, lent)
         }
@@ -355,15 +355,19 @@ internal fun FileClipVideo(file: String, limit: Duration?, playback: ClipPlaybac
     if (loop != null) {
         LoopRuns(file, loop, limit.takeIf { steer == null }, playback.onEnded, playback.onFailed)
         if (steer != null) SteeredLoop(share, loop.shown, limit, playback, steer)
-        loop.player?.let { PlayWhileResumed(it, shared.taken) }
+        loop.player?.let { PlayWhileResumed(it, shared) }
     }
     FileFrameBox(file, playback.cover, modifier)
 }
 
 @Composable
-private fun PlayWhileResumed(player: ExoPlayer, taken: Boolean) {
-    LifecycleResumeEffect(player, taken) {
-        if (!taken) player.play()
+private fun PlayWhileResumed(player: ExoPlayer, shared: FilePlayer) {
+    // A steered place takes the file in an effect of the same pass, after `taken` was read as a key.
+    LifecycleResumeEffect(player, shared.taken) {
+        if (!shared.taken) {
+            player.repeatMode = Player.REPEAT_MODE_ONE
+            player.play()
+        }
         onPauseOrDispose { if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.pause() }
     }
 }

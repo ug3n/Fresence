@@ -45,10 +45,10 @@ internal fun clipUri(file: String): String = when {
 
 internal val clipAudio = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
 
-internal fun ExoPlayer.useSound(sound: Boolean) {
+internal fun ExoPlayer.loopSilently() {
     setAudioAttributes(clipAudio, false)
-    volume = if (sound) 1f else 0f
-    repeatMode = if (sound) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+    volume = 0f
+    repeatMode = Player.REPEAT_MODE_ONE
 }
 
 // ExoPlayer asks USAGE_MEDIA for permanent AUDIOFOCUS_GAIN, and the music app that loses it never resumes on its own.

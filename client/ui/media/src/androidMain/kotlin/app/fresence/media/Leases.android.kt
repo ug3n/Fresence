@@ -12,7 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 @OptIn(UnstableApi::class)
 fun Leases.exoPlayer(context: Context, file: String): Lease<ExoPlayer> {
     val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).build().apply {
-        useSound(false)
+        loopSilently()
         trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
         setMediaItem(MediaItem.fromUri(clipUri(file)))
         prepare()
