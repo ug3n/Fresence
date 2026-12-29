@@ -32,8 +32,6 @@ fun tallestPost(width: Float, posts: List<UnfoldPost>): Float = posts.maxOfOrNul
 
 internal fun UnfoldSizes.photoWidth(card: Float): Float = (card - 2 * inset).coerceAtLeast(0f)
 
-internal fun UnfoldSizes.postRoom(room: Float, posts: Int): Float = if (posts > 1) room - cellHeight - gap else room
-
 internal fun UnfoldSizes.underPhoto(own: Boolean): Float = if (own) actions else inset
 
 internal fun UnfoldSizes.rowRoom(posts: Int): Float = if (posts > 1) cellHeight + gap else 0f
@@ -45,8 +43,8 @@ internal data class UnfoldRoom(val row: Float, val post: Float)
 internal class UnfoldSettling(val from: UnfoldRoom, val left: Float)
 
 /**
- * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [room] is the closed card's height
- * below it, [under] is what the card keeps under the photo out of [room] and [postLimit].
+ * The opened part of a card, in the card's coordinates. [foot] is under the first tile row, [under] is what the card keeps
+ * under the photo out of [postLimit].
  */
 internal class Unfold(
     private val width: Float,
@@ -54,7 +52,6 @@ internal class Unfold(
     private val posts: List<UnfoldPost>,
     private val postLimit: Float,
     private val sizes: UnfoldSizes,
-    private val room: Float = 0f,
     private val under: Float = 0f,
     private val settling: UnfoldSettling? = null,
 ) {
@@ -85,8 +82,7 @@ internal class Unfold(
 
     fun actions(pages: Map<Int, Float>): Rect = photo(pages).bottom.let { Rect(0f, it, width, it + under) }
 
-    /** The card never gets shorter than it stands closed. */
-    fun bottom(pages: Map<Int, Float>): Float = maxOf(actions(pages).bottom, foot + room)
+    fun bottom(pages: Map<Int, Float>): Float = actions(pages).bottom
 
     private fun height(pages: Map<Int, Float>): Float {
         val natural = pages.entries.sumOf { (page, share) -> (postHeight(page) * share).toDouble() } / pages.values.sum().coerceAtLeast(Float.MIN_VALUE)

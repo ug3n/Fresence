@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -540,6 +541,28 @@ class ViewerEntryParityTest : MainClockTest() {
         }
 
     @Test
+    fun anOpenCardLeavesNoEmptyRoomUnderThePostItShows() =
+        ownPill(posts = 3, layout = LayoutClass.DESKTOP, ownCard = { withADetailTallerThanThePhoto() }) { _, _ ->
+            fun underThePhoto(): Float {
+                val photo = photoBounds()
+                val card = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick), useUnmergedTree = true)
+                    .fetchSemanticsNodes().map { it.boundsInRoot }
+                    .filter { it.contains(photo.center) && it.width > photo.width }
+                return card.maxOf { it.bottom } - photo.bottom
+            }
+            val overFoldedCard = underThePhoto()
+            onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            val row = onAllNodesWithTag(CARD_ROW_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.minBy { it.top }
+            onRoot().performTouchInput { click(row.topCenter - Offset(0f, row.height / 4)) }
+            mainClock.advanceTimeBy(SETTLE_MS)
+
+            onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals(overFoldedCard, underThePhoto(), 1f)
+        }
+
+    @Test
     fun theUndoInTheCardIsCentredInItsRowClearOfThePhoto() = ownPill(posts = 3, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
         runBlocking { listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) } }
         onNodeWithContentDescription("Delete photo").performClick()
@@ -800,6 +823,12 @@ class ViewerEntryParityTest : MainClockTest() {
     private fun PersonUi.withoutPosts() = copy(card = card.copy(posts = emptyList()))
 
     private fun PersonUi.withDetailUnderTheRow(): PersonUi = cupCard(me, back = null).card.let { copy(card = card.copy(row = it.row, detail = it.detail)) }
+
+    private fun PersonUi.withADetailTallerThanThePhoto(): PersonUi = withDetailUnderTheRow().let { person ->
+        val more = person.card.detail.single()
+        val stacked = List(TALL_DETAIL_ROWS) { more.copy(widget = more.widget.copy(place = more.widget.place?.copy(row = it))) }
+        person.copy(card = person.card.copy(detail = stacked))
+    }
 
     private fun PersonUi.withAPostInATile(): PersonUi {
         val held = card.posts.first().element
@@ -1677,6 +1706,7 @@ class ViewerEntryParityTest : MainClockTest() {
         const val FLIGHT_SLACK_FRAMES = 3
         const val WINDOW_WIDTH = 400
         const val WINDOW_HEIGHT = 800
+        const val TALL_DETAIL_ROWS = 7
         const val FETCH_TIMEOUT_MS = 20_000L
         const val SETTLE_MS = 1_500L
         const val DECODE_WAIT_MS = 10_000L

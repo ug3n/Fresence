@@ -119,7 +119,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
             val settling = rememberRoomSettling(opening.items.map { it.id }, drawn)
             val unfold = {
                 val posts = viewer.items().map { item -> UnfoldPost(eased[item.id]?.value ?: 1f) }
-                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, place.room, under, settling.now())
+                Unfold(width.toFloat(), foot = 0f, posts, limit, sizes, under, settling.now())
             }
             val pictures = UnfoldedPictures(viewer, unfold) { eased[it]?.value ?: 1f }
             val strip = if (opening.items.size > 1) rememberThumbStrip(viewer, opening.items.size, width, sizes) else null

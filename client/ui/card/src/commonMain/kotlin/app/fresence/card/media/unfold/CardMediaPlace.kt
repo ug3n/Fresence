@@ -3,7 +3,6 @@ package app.fresence.card.media.unfold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,7 +21,6 @@ import app.fresence.uikit.scroll.WheelLatch
 class CardMediaPlace {
     var viewer: MediaViewerState? by mutableStateOf(null)
     var lift: ListLift? by mutableStateOf(null)
-    var room: Float by mutableFloatStateOf(0f)
     val p: Float get() = viewer?.flight?.p ?: 0f
 
     /** Sets [lift] for the posts of the viewer holding the place. [rowTop] is where their row stands with the list not lifted. */
@@ -31,7 +29,7 @@ class CardMediaPlace {
         val items = opening.items.takeIf { it.isNotEmpty() } ?: return
         val posts = items.map { UnfoldPost(openedShapes[it.id] ?: it.aspect() ?: 1f) }
         val under = sizes.underPhoto(own = opening.ownActions != null)
-        val tallest = (tallestPost(sizes.photoWidth(width), posts) + under).coerceAtLeast(sizes.postRoom(room, items.size))
+        val tallest = tallestPost(sizes.photoWidth(width), posts) + under
         lift = listLift(rowTop, if (items.size > 1) sizes.cellHeight else 0f, tallest, tileRow, viewport, sizes)
     }
 

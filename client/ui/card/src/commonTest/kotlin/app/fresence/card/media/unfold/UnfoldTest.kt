@@ -11,8 +11,7 @@ private const val MEDIA = CARD - 24f
 private const val TOP = FOOT + 68f
 
 class UnfoldTest {
-    private fun unfold(vararg aspects: Float, limit: Float = 2000f, room: Float = 0f, under: Float = 0f) =
-        Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, room, under)
+    private fun unfold(vararg aspects: Float, limit: Float = 2000f, under: Float = 0f) = Unfold(CARD, FOOT, posts(*aspects), limit, Sizes, under)
 
     @Test
     fun thePhotoUnfoldsUnderTheRowBetweenTheEdgesOfTheTilesAtItsOwnAspect() {
@@ -28,13 +27,6 @@ class UnfoldTest {
             listOf(MEDIA, MEDIA, MEDIA * 0.75f, MEDIA / 2, MEDIA / 0.8f, MEDIA / 0.8f),
             listOf(-0.3f, 0f, 0.5f, 1f, 2f, 2.3f).map { open.photo(it).height },
         )
-    }
-
-    @Test
-    fun theCardIsNeverShorterThanClosed() {
-        assertEquals(FOOT + 600f, unfold(1f, 2f, room = 600f).bottom(0f))
-        assertEquals(TOP + MEDIA, unfold(1f, 2f).bottom(0f))
-        assertEquals(MEDIA / 2, unfold(2f, room = 900f).photo(0f).height)
     }
 
     @Test

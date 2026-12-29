@@ -134,7 +134,6 @@ internal inline fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Un
     ) { measurables, constraints ->
         val closed = measurables.first().measure(constraints)
         val foot = unfolding.footIn(closed.height, unfolding.footPadding.roundToPx())
-        unfolding.place.room = (closed.height - foot).toFloat()
         val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
         layout(closed.width, unfolding.grow(closed.height, panel?.let { foot + it.height } ?: closed.height)) {
             closed.place(0, 0)
