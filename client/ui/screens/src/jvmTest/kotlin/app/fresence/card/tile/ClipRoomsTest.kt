@@ -136,9 +136,9 @@ class ClipRoomsTest : MainClockTest() {
         val file = room.home.media.file(room.target.media.bytes.hex())!!
         onRoot().performKeyInput { pressKey(Key.M) }
         waitForIdle()
-        assertEquals(0f, decoder.gains.getValue(file).value)
+        assertEquals(true, decoder.mutes.getValue(file).value)
         onRoot().performKeyInput { pressKey(Key.M) }
         waitForIdle()
-        assertEquals(1f, decoder.gains.getValue(file).value)
+        assertEquals(false, decoder.mutes.getValue(file).value)
     }
 }

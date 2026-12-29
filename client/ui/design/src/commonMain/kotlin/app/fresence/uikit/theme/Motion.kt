@@ -110,9 +110,6 @@ object Motion {
 
     val ripple: FiniteAnimationSpec<Float> = tween(700, easing = LinearOutSlowInEasing)
 
-    // The wait lets the mouse cross from the anchor to the panel.
-    val hoverLeave: FiniteAnimationSpec<Float> = tween(150, delayMillis = 250, easing = LinearEasing)
-
     val stateLayerIn: FiniteAnimationSpec<Float> = tween(90, easing = LinearOutSlowInEasing)
 
     val stateLayerOut: FiniteAnimationSpec<Float> = tween(150, easing = FastOutLinearInEasing)

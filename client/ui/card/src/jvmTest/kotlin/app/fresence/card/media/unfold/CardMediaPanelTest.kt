@@ -27,9 +27,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asSkiaBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -71,7 +69,6 @@ import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.card.media.VIEWER_SHARE_ANSWER
-import app.fresence.card.media.VOLUME_SLIDER
 import app.fresence.card.media.rememberMediaViewing
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipPost
@@ -87,7 +84,6 @@ import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.media.ClipDecoder
-import app.fresence.media.Loudness
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.uikit.Answer
@@ -421,40 +417,6 @@ class CardMediaPanelTest {
         assertNull(place.viewer)
     }
 
-    @Test
-    fun aButtonOnThePhotoLightsItsGlyphOnHoverAndDrawsNoCircle() = runComposeUiTest {
-        open(shot("tall", 400, 800), decoder = TallStill())
-        val button = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
-        fun pixels() = onNodeWithTag(SCREEN).captureToImage().toPixelMap()
-        fun brightest(map: PixelMap) = (-6..6).maxOf { x -> (-6..6).maxOf { map[button.center.x.toInt() + x, button.center.y.toInt() + it].luminance() } }
-        val beside = IntOffset(button.center.x.toInt() - 13, button.center.y.toInt())
-        val rest = pixels()
-
-        onNodeWithTag(VIEWER_CLOSE).performMouseInput { moveTo(center) }
-        mainClock.advanceTimeBy(FRAME * SLIDE_FRAMES)
-        val hovered = pixels()
-
-        assertEquals(rest[beside.x, beside.y], hovered[beside.x, beside.y])
-        assertTrue(brightest(hovered) > brightest(rest), "${brightest(rest)} to ${brightest(hovered)}")
-    }
-
-    @Test
-    fun theSoundToggleOfTheClipInTheCardOpensAVolumeLineBesideIt() = runComposeUiTest {
-        val loudness = Loudness(adjustable = true)
-        place.lift = ListLift(lift = 0f, photoLimit = 500f)
-        open(squareHashedClip(), decoder = TallStill(audible = true), loudness = loudness)
-
-        onNodeWithTag(VOLUME_SLIDER).assertDoesNotExist()
-        onNode(isToggleable()).performMouseInput { moveTo(Offset(width + 30f, center.y)) }
-        mainClock.advanceTimeBy(FRAME * SLIDE_FRAMES)
-        onNodeWithTag(VOLUME_SLIDER).assertExists()
-        onNodeWithTag(VOLUME_SLIDER).performMouseInput { scroll(4f) }
-        waitForIdle()
-
-        assertEquals(0.8f, loudness.level, 0.001f)
-        onNodeWithTag(CARD_MEDIA_PHOTO).assertExists()
-    }
-
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
 
     private class TallStill(private val audible: Boolean = false) : ClipDecoder {
@@ -484,11 +446,10 @@ class CardMediaPanelTest {
         share: (SeriesItem) -> Unit = {},
         decoder: ClipDecoder? = null,
         stills: ClipStills = ClipStills(),
-        loudness: Loudness = Loudness(),
     ) {
         setContent {
             val series = remember(gone) { TileSeries(posts.filter { it.id != gone }, emptySet(), onShare = share, ownActions = own, place = place) }
-            val ambient = remember { CardAmbient(decoder, stills, loudness = loudness) }
+            val ambient = remember { CardAmbient(decoder, stills) }
             CompositionLocalProvider(LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0)), *LocalCardAmbient providesWithMedia ambient) {
                 MaterialTheme {
                     MediaScreenLayout(Modifier.size(1000.dp, 1200.dp).testTag(SCREEN)) {

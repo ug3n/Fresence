@@ -156,7 +156,7 @@ interface ClipDecoder {
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
-        gain: StateFlow<Float>,
+        muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
     ) = play(file, sound, limit, pausedAt, show)

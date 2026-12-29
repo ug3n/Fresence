@@ -84,20 +84,20 @@ object FfmpegClipDecoder : ClipDecoder {
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
-    ) = play(file, sound, limit, pausedAt, MutableStateFlow(1f), MutableStateFlow(IntSize.Zero), show)
+    ) = play(file, sound, limit, pausedAt, MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
 
     override suspend fun play(
         file: String,
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
-        gain: StateFlow<Float>,
+        muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
     ): Unit = decoding(file) {
         players.incrementAndGet()
         try {
-            playback(file, sound, limit, pausedAt, gain, box, show)
+            playback(file, sound, limit, pausedAt, muted, box, show)
         } finally {
             players.decrementAndGet()
         }
@@ -108,7 +108,7 @@ object FfmpegClipDecoder : ClipDecoder {
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
-        gain: StateFlow<Float>,
+        muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
     ) {
@@ -141,7 +141,7 @@ object FfmpegClipDecoder : ClipDecoder {
                             line?.start()
                         }
                         val frame = (if (line != null) grabber.grab() else grabber.grabImage()) ?: break
-                        frame.samples?.let { line?.write(it, gain.value) }
+                        frame.samples?.let { line?.write(it, silent = muted.value) }
                         if (frame.image != null) {
                             val buffers = buffersFor(frame)
                             val wait = (startedAt + frame.timestamp * NANOS_PER_MICRO - System.nanoTime()) / NANOS_PER_MILLI
@@ -274,25 +274,22 @@ private fun openLine(grabber: FFmpegFrameGrabber): SourceDataLine {
 internal fun systemOutput(mixers: Array<Mixer.Info>): Mixer.Info? = mixers.firstOrNull { it.name.endsWith("[default]") }
 
 // A muted clip still writes silence: the audio line paces the playback.
-private fun SourceDataLine.write(planes: Array<java.nio.Buffer>, gain: Float) {
+private fun SourceDataLine.write(planes: Array<java.nio.Buffer>, silent: Boolean) {
     val channels = planes.map { (it as ShortBuffer).duplicate() }
     val perPlane = channels.first().remaining()
     val interleaved = channels.size == 1
     val count = if (interleaved) perPlane else perPlane * channels.size
     val bytes = ByteBuffer.allocate(count * Short.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-    if (gain > 0f) {
-        if (interleaved) {
-            bytes.asShortBuffer().put(channels.first())
-        } else {
-            for (i in 0 until perPlane) for (c in channels) bytes.putShort(c.get(c.position() + i))
-        }
-        if (gain < 1f) bytes.scale(gain)
+    if (silent) {
+        write(bytes.array(), 0, bytes.capacity())
+        return
+    }
+    if (interleaved) {
+        bytes.asShortBuffer().put(channels.first())
+    } else {
+        for (i in 0 until perPlane) for (c in channels) bytes.putShort(c.get(c.position() + i))
     }
     write(bytes.array(), 0, bytes.capacity())
-}
-
-private fun ByteBuffer.scale(gain: Float) {
-    for (at in 0 until capacity() step Short.SIZE_BYTES) putShort(at, (getShort(at) * gain).toInt().toShort())
 }
 
 private fun Frame.toImageBitmap(quarters: Int): ImageBitmap = FramePixels(imageWidth, imageHeight, quarters).apply { copy(this@toImageBitmap) }.publish()

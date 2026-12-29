@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -206,42 +205,11 @@ fun rememberPictureWait(data: Any): PictureWait? {
     return remember(drawing, data) { PictureWait(drawing) }
 }
 
-private const val UNMUTED_LEVEL = 0.5f
-
-@Stable
-class Loudness(val adjustable: Boolean = false, muted: Boolean = false, level: Float = 1f) {
-    var muted by mutableStateOf(muted)
-    var level by mutableFloatStateOf(level.coerceIn(0f, 1f))
-        private set
-
-    val silent: Boolean get() = muted || level == 0f
-    val shown: Float get() = if (muted) 0f else level
-
-    // Cubed, as PulseAudio does: a straight factor crowds the audible change into the bottom of the slider.
-    val gain: Float get() = level * level * level
-    val heard: Float get() = if (muted) 0f else gain
-
-    fun set(to: Float) {
-        level = to.coerceIn(0f, 1f)
-        muted = false
-    }
-
-    fun toggle() {
-        val unmute = silent
-        muted = !unmute
-        if (unmute && level == 0f) level = UNMUTED_LEVEL
-    }
-}
-
 // One per window: the players and objects that every host of a clip shares, and the opened viewer's mute.
 @Stable
-class MediaHost(val decoder: ClipDecoder? = null, val still: StillDrawing? = null, val loudness: Loudness = Loudness()) {
+class MediaHost(val decoder: ClipDecoder? = null, val still: StillDrawing? = null) {
     val store = MediaStore()
-    var muted: Boolean
-        get() = loudness.silent
-        set(value) {
-            loudness.muted = value
-        }
+    var muted by mutableStateOf(false)
     var seekReportLimit: Duration? = null
 }
 

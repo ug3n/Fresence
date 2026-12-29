@@ -25,14 +25,14 @@ class FakeClipEngine(
 ) : ClipDecoder {
     data class Start(val file: String, val sound: Boolean, val from: Duration?)
 
-    private inner class Player(val file: String, val sound: Boolean, val held: StateFlow<Duration?>, val gain: StateFlow<Float>) {
+    private inner class Player(val file: String, val sound: Boolean, val held: StateFlow<Duration?>, val muted: StateFlow<Boolean>) {
         @Volatile var seen = clock.value
 
         @Volatile var position = held.value ?: Duration.ZERO
 
         @Volatile var shown = false
 
-        val volume get() = if (sound && shown && held.value == null) gain.value else 0f
+        val volume get() = if (sound && shown && !muted.value && held.value == null) 1f else 0f
     }
 
     private val clock = MutableStateFlow(Duration.ZERO)
@@ -70,19 +70,19 @@ class FakeClipEngine(
     override fun hasSound(file: String) = soundIn(file)
 
     override suspend fun play(file: String, sound: Boolean, limit: Duration?, pausedAt: StateFlow<Duration?>, show: ShowFrame) =
-        play(file, sound, limit, pausedAt, MutableStateFlow(1f), MutableStateFlow(IntSize.Zero), show)
+        play(file, sound, limit, pausedAt, MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
 
     override suspend fun play(
         file: String,
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
-        gain: StateFlow<Float>,
+        muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: ShowFrame,
     ) {
         val key = Any()
-        val player = Player(file, sound, pausedAt, gain)
+        val player = Player(file, sound, pausedAt, muted)
         starts += Start(file, sound, pausedAt.value)
         players[key] = player
         try {
