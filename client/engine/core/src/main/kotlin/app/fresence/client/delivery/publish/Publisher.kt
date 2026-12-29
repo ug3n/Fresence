@@ -22,6 +22,7 @@ import app.fresence.client.delivery.hasPostNotRefused
 import app.fresence.client.delivery.holdingBack
 import app.fresence.client.delivery.notQueuedOver
 import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.queuedSections
 import app.fresence.client.delivery.roomsHaving
 import app.fresence.client.delivery.roomsOfPosts
 import app.fresence.client.delivery.sceneKey
@@ -46,6 +47,7 @@ import app.fresence.client.rpc.isIoOutcome
 import app.fresence.client.rpc.limitKind
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.DEFAULT_PUBLISH_GAP
+import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.Privacy
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.catchNonCancel
@@ -221,6 +223,7 @@ class Publisher internal constructor(
     ).map { roomlessNow() }.distinctUntilChanged().stateIn(env.scope, SharingStarted.Eagerly, roomlessNow())
 
     internal fun start() {
+        writer.sections.sendAgainOnlyIf(::stillShown)
         launch { queue.run() }
         launch { doubtfulPosts.run() }
         launch { tries.forgetOnPause(queue.pausedKeys) }
@@ -620,6 +623,17 @@ class Publisher internal constructor(
         return sensors + media + drawn
     }
 
+    // Until the account is read, and the readings under its hide rules, nobody can tell what a room may see.
+    private fun stillShown(room: RoomId, section: SectionContent): Boolean = viewNow().let { view ->
+        synced.value && epochOf(view)?.rooms.orEmpty().contains(room) && currentEntries(view).show(room, section)
+    }
+
+    // Asked of a write that waited its turn. A reading that only changed goes out as planned and the next pass follows.
+    private fun stillMeant(epoch: PublishEpoch, write: SceneWrite): Boolean = viewNow().let { view ->
+        val section = write.content.section ?: return true
+        epochOf(view) == epoch && currentEntries(view).reach(write.room, section)
+    }
+
     private fun pushedEntries(audience: Map<String, Set<RoomId>>, hidden: Set<RoomId> = emptySet()): List<Entry> {
         val now = serverClock.now()
         return pushed.released.value.shown.filterValues { it.expiresAfter(now) }.map { (name, stored) ->
@@ -681,7 +695,9 @@ class Publisher internal constructor(
         takeBackWithdrawn()
         val firstTryOf = tries.carriedBy(outbox.state.value)
         val logged = takenSections()
-        val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting).filterKeys { it in epoch.rooms }
+        val queued = outbox.state.value.queuedSections()
+        if (queued.isNotEmpty()) writer.wake()
+        val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting, queued).filterKeys { it in epoch.rooms }
         val sections = planned.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
         val tooLarge = (planned - sections.keys).withoutRefused(::held)
         leaveOut(tooLarge, logged)
@@ -701,8 +717,6 @@ class Publisher internal constructor(
         return listOf(posts, pass).filterNot { it.isEmpty }
     }
 
-    private fun refusalKey(write: SceneWrite): Pair<RoomId, String> = write.room to objectKey(write.content).orEmpty()
-
     private fun held(write: SceneWrite): Boolean =
         refused.holds(refusalKey(write), write.content.unstamped()) && !(refusalKey(write) in refused.waiting() && bringsNewPost(write))
 
@@ -719,10 +733,11 @@ class Publisher internal constructor(
     private fun waitingRooms(): Set<RoomId> = refused.waiting().mapTo(mutableSetOf()) { it.first }
 
     // A resend a room still owes stays owed while the room waits out a refusal, or when its section was dropped unsent.
-    private fun settle(pass: PlannedPass, refusedNow: Set<RoomId> = emptySet(), dropped: Set<RoomId> = emptySet()) {
+    private fun settle(pass: PlannedPass, refusedNow: Set<RoomId> = emptySet(), dropped: Set<RoomId> = emptySet(), whole: Boolean = true) {
         val waiting = waitingRooms() + refusedNow
         sectionResends.settle(pass.sectionsServed - waiting - dropped)
         sceneResends.settle(pass.scenesServed - waiting)
+        if (!whole) return
         if (!pass.ofUnreadPosts) observed.value = emptySet()
         tries.ended(pass.firstTryOf)
     }
@@ -749,11 +764,13 @@ class Publisher internal constructor(
             // A wait may end while the pass is still sending, so the rooms refused in it are remembered here.
             val refusedNow = mutableSetOf<RoomId>()
             val dropped = (pass.sections.keys - sections.map { it.first }.toSet()).toMutableSet()
+            val unsent = mutableSetOf<RoomId>()
             try {
                 val writes = sections.map { (room, content) -> SceneWrite(room, Content(section = content)) } + pass.scenes
                 for (write in writes) {
                     try {
-                        if (!writer.writeOrThrow(write.room.bytes.toByteArray(), write.content)) {
+                        if (!writer.writeOrThrow(write.room.bytes.toByteArray(), write.content) { stillMeant(pass.epoch, write) }) {
+                            unsent += write.room
                             dropped += write.room
                             continue
                         }
@@ -773,7 +790,7 @@ class Publisher internal constructor(
                 logs.catchUp(pass.sections.keys.map { it.bytes })
             }
             (failure ?: unreadPosts.failureOf(pass))?.let { throw it }
-            settle(pass, refusedNow, dropped)
+            settle(pass, refusedNow, dropped, whole = unsent.isEmpty())
         }
         seams.reached(PublishSeam.Sent)
     }
@@ -803,28 +820,30 @@ class Publisher internal constructor(
             env.log.info("publish_limited", "reason" to limit.reason, "retry_in" to wait)
             return SendOutcome.Retry(wait, reconnectCuts = false)
         }
-        return otherFailure(e)
-    }
-
-    private fun otherFailure(e: ClientError): SendOutcome = when {
-        e is ClientError.Offline || e is ClientError.NotSent -> {
-            env.log.info("publish_offline")
-            SendOutcome.Retry()
-        }
-        e is ClientError.Gone || e is ClientError.UpgradeRequired -> {
-            env.log.info("publish_halted", cause = e)
-            SendOutcome.Retry(QUOTA_PAUSE, reconnectCuts = false)
-        }
-        else -> {
-            if (e is ClientError.Failed && e.reason in IN_DOUBT_REASONS) {
-                env.log.warn("publish_failed", cause = e)
-            } else {
-                env.log.error("publish_failed", cause = e)
-            }
-            SendOutcome.Retry(reconnectCuts = false)
-        }
+        return env.log.publishFailed(e)
     }
 }
+private fun Logger.publishFailed(e: ClientError): SendOutcome = when {
+    e is ClientError.Offline || e is ClientError.NotSent -> {
+        info("publish_offline")
+        SendOutcome.Retry()
+    }
+    e is ClientError.Gone || e is ClientError.UpgradeRequired -> {
+        info("publish_halted", cause = e)
+        SendOutcome.Retry(QUOTA_PAUSE, reconnectCuts = false)
+    }
+    else -> {
+        if (e is ClientError.Failed && e.reason in IN_DOUBT_REASONS) {
+            warn("publish_failed", cause = e)
+        } else {
+            error("publish_failed", cause = e)
+        }
+        SendOutcome.Retry(reconnectCuts = false)
+    }
+}
+
+private fun refusalKey(write: SceneWrite): Pair<RoomId, String> = write.room to objectKey(write.content).orEmpty()
+
 private fun collectInterval(config: Config, present: Boolean): Duration {
     val tick = config.collect_interval_s.takeIf { it > 0 }?.seconds ?: DEFAULT_COLLECT
     return if (present) tick else maxOf(tick, ABSENT_COLLECT)

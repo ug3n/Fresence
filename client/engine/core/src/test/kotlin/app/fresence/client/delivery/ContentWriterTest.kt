@@ -10,6 +10,7 @@ import app.fresence.client.crypto.MlsStateLost
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.crypto.SigningDeviceKey
 import app.fresence.client.crypto.SigningKey
+import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.feed.newestOwn
 import app.fresence.client.identity.AccountWrite
 import app.fresence.client.rooms.GatedRoomService
@@ -68,7 +69,11 @@ import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
 import fresence.content.v1.TileTouches
 import fresence.content.v1.Tombstone
+import fresence.identity.v1.ChallengeRequest
+import fresence.identity.v1.ChallengeResponse
 import fresence.identity.v1.SessionServiceClient
+import fresence.identity.v1.SignInRequest
+import fresence.identity.v1.SignInResponse
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.WantedMedia
 import fresence.rooms.v1.RoomServiceClient
@@ -151,6 +156,7 @@ internal class Rig(scope: TestScope) {
     var failOnSend = 1
     var sends = 0
     var hold = CompletableDeferred(Unit)
+    var duringSignIn: suspend () -> Unit = {}
     private var lastSent: ContentWrite? = null
     val cryptoFailure = arrayOfNulls<Exception>(1)
     val sentNames = mutableListOf<String?>()
@@ -199,7 +205,13 @@ internal class Rig(scope: TestScope) {
     } as RoomServiceClient
 
     private val sessions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SessionServiceClient::class.java)) { _, method, _ ->
-        error(method.name)
+        when (method.name) {
+            "Challenge" -> object : GrpcCall<ChallengeRequest, ChallengeResponse> by GrpcCall<ChallengeRequest, ChallengeResponse>({ ChallengeResponse() }) {
+                override suspend fun execute(request: ChallengeRequest) = ChallengeResponse().also { duringSignIn() }
+            }
+            "SignIn" -> GrpcCall<SignInRequest, SignInResponse> { SignInResponse(token = "next", expires_at = wireOf(TestEpoch + 1.days)) }
+            else -> error(method.name)
+        }
     } as SessionServiceClient
 
     private val tokens = TokenCache(env.clock as TestClock).apply { set("token", TestEpoch + 1.days) }
@@ -436,6 +448,23 @@ class ContentWriterTest {
         writer.confirmed(groupId, sectionOfPost.encode())
         runCurrent()
         assertEquals(emptyMap(), writer.acceptedSections.value, "the log shows it from here on")
+    }
+
+    @Test
+    fun aSectionIsNotSentWhenItsPostIsMovedOutOfTheRoomWhileTheSendSignsInAgain() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        rig.wantPost(post, groupId.toByteString())
+        rig.failOnce = GrpcException(GrpcStatus.UNAUTHENTICATED, "token expired", null, null)
+        rig.duringSignIn = { rig.wantPost(post, other) }
+        writer.writeOrThrow(groupId, sectionOfPost)
+
+        assertEquals(1, rig.sends, "only the attempt made while the post was meant for the room")
+        assertEquals(1, rig.outbox.state.value.writes.size, "the refused attempt may be in the log, so the row waits for a read")
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(5.minutes)
+        assertEquals(1, rig.sends)
+        assertEquals(0, rig.outbox.state.value.writes.size)
     }
 
     @Test

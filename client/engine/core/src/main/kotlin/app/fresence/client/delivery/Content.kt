@@ -203,6 +203,17 @@ private fun attemptKey(content: ByteString): String = rowKey(Content.ADAPTER.dec
 
 private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
 
+private fun postsOf(row: ContentWrite): Set<String> = sectionOf(row)?.postIds().orEmpty()
+
+private fun madeByPerson(row: ContentWrite): Boolean {
+    if (row.derived_by.size > 0) return false
+    val content = Content.ADAPTER.decode(row.content)
+    return content.card == null && content.forwards == null
+}
+
+private fun replaces(held: ContentWrite, group: ByteString, key: String?): Boolean =
+    key != null && held.group == group && rowKey(Content.ADAPTER.decode(held.content)) == key
+
 // The last section of each room the server took and the log has not shown yet. A next one queued over it keeps it.
 private class AcceptedSections {
     private val held = MutableStateFlow(emptyMap<ByteString, ByteString>())
@@ -569,7 +580,7 @@ internal fun Note.stands(policy: RoomPolicy): Boolean = policy.members.firstOrNu
 
 internal enum class WriteFate { Retry, Final, Wedged }
 
-private enum class Posting { Sent, Stale, LogMoved }
+private enum class Posting { Sent, Stale, Held, LogMoved }
 
 // Shared by the posts of one send, so merging a row again does not start its tries over.
 private class Tries {
@@ -696,6 +707,7 @@ internal class ContentWriter(
         classify = ::classify,
     )
 
+    val sections = QueuedSections()
     val queued: Flow<List<ContentWrite>> = outbox.state.map { it.writes }.distinctUntilChanged()
 
     // The queued writes which wait for the server to have space.
@@ -715,7 +727,10 @@ internal class ContentWriter(
         }
     }
 
-    private fun pending(row: ContentWrite): Boolean = row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row)
+    // A section that is not meant to go out again is offered only for its posts: the read before the send may show that
+    // another own device took them back.
+    private fun pending(row: ContentWrite): Boolean = row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row) &&
+        (sections.stands(row) || postsOf(row).isNotEmpty())
 
     private suspend fun readPostedRepeats() {
         for (group in unreadPosts.toList()) {
@@ -915,20 +930,21 @@ internal class ContentWriter(
     }
 
     // The same row as `write`, for a caller with its own backoff: a write that could not leave reaches it as the error.
-    // False when the room got nothing for good: the row was dropped as stale, or the device no longer holds the room.
-    suspend fun writeOrThrow(group: ByteArray, content: Content): Boolean =
-        catchNonCancel({ e -> if (hasLeft(group)) false else throw e }) { writeRow(group, content, null)?.getOrThrow() != false }
+    // False when the room got nothing: the row was dropped as stale, the device no longer holds the room, or a section is
+    // no longer `stillMeant` right before it leaves; that one stays queued for the caller to replace.
+    suspend fun writeOrThrow(group: ByteArray, content: Content, stillMeant: () -> Boolean = { true }): Boolean =
+        catchNonCancel({ e -> if (hasLeft(group)) false else throw e }) { writeRow(group, content, null, stillMeant)?.getOrThrow() != false }
 
     suspend fun hasLeft(group: ByteArray): Boolean = membership.withLock { left(group.toByteString()) }
 
-    private suspend fun writeRow(group: ByteArray, content: Content, restating: AccountId?): Result<Boolean>? {
+    private suspend fun writeRow(group: ByteArray, content: Content, restating: AccountId?, stillMeant: () -> Boolean = { true }): Result<Boolean>? {
         if (!tileBodyFits(content)) throw ClientError.Limit("tile_object_too_large", null)
         val groupId = group.toByteString()
         val key = objectKey(content)
         val derivedBy = restating?.bytes ?: ByteString.EMPTY
         val base = if (restating != null && key != null) this.content.loggedSeq(groupId, derivedBy, key) else 0L
         val fresh = ContentWrite(groupId, content.encodeByteString(), derivedBy, base)
-        return sending(listOf(fresh)) { rows, claim -> rows.firstOrNull()?.let { send(it, claim) } }
+        return sections.called(fresh, stillMeant) { sending(listOf(fresh)) { rows, claim -> rows.firstOrNull()?.let { send(it, claim) } } }
     }
 
     // The resend loop leaves the rows alone until the caller is done with them, and the ones `claim` adds.
@@ -979,7 +995,7 @@ internal class ContentWriter(
             merged(leaving)
             when (deliver(leaving, tries)) {
                 Posting.Sent -> return true
-                Posting.Stale -> return false
+                Posting.Stale, Posting.Held -> return false
                 Posting.LogMoved -> Unit
             }
         }
@@ -1156,7 +1172,8 @@ internal class ContentWriter(
             removeRows { it === row && echoed(it) }
             if (outbox.state.value.writes.none { it === row }) return
         }
-        mergeAndDeliver(row)
+        val left = mergeAndDeliver(row)
+        if (!left && postsOf(row).isNotEmpty() && outbox.state.value.writes.any { it === row }) throw ClientError.NotSent
     }
 
     private fun needsRead(row: ContentWrite): Boolean {
@@ -1164,8 +1181,6 @@ internal class ContentWriter(
         if (content.queuedEdit(row).merges || checkedCard(row) != null || attemptOf(row) != null || postsOf(row).isNotEmpty()) return true
         return (row.derived_by.size > 0 || forwardsOf(row) != null) && !(isRepeat(row) && queuedThen.any { it === row })
     }
-
-    private fun postsOf(row: ContentWrite): Set<String> = sectionOf(row)?.postIds().orEmpty()
 
     private fun checkedCard(row: ContentWrite): Card? = roomCards?.let { Content.ADAPTER.decode(row.content).card }
 
@@ -1238,7 +1253,8 @@ internal class ContentWriter(
     }
 
     // Stale when the log has moved past a derived row, a post of a section is no longer meant for the room, the row
-    // has left the queue or the device is out of the room: nothing left. LogMoved when a card edit has to be merged again.
+    // has left the queue or the device is out of the room: nothing left. Held when a section may not go out again as it is:
+    // the row stays. LogMoved when a card edit has to be merged again.
     private suspend fun post(row: ContentWrite, tries: Tries): Posting {
         val slot = slot(row)
         while (true) {
@@ -1249,7 +1265,6 @@ internal class ContentWriter(
             val readSeq = row.takeIf { merges }?.let { crypto().cursor(row.group.toByteArray()) }
             if (outdated(row)) return Posting.LogMoved
             val out = sealed(row)
-            if (!setOut(row)) return Posting.Stale
             try {
                 val request = SendMessageRequest(
                     group_id = row.group,
@@ -1258,8 +1273,10 @@ internal class ContentWriter(
                     slot = slot,
                     read_seq = readSeq,
                 )
-                session.call { rooms.SendMessage().execute(request) }
-                return Posting.Sent
+                return session.call {
+                    rooms.joins.confirm(row.group)
+                    setOut(row) ?: Posting.Sent.also { rooms.SendMessage().execute(request) }
+                }
             } catch (e: ClientError.Failed) {
                 if (e.reason !in REREAD_REASONS || !tries.another()) throw e
                 logs.catchUp(listOf(row.group))
@@ -1276,15 +1293,17 @@ internal class ContentWriter(
         return hasLeft(group.toByteArray())
     }
 
-    // Asked on the outbox writer, where `discard` decides too: a row is either taken back or sent.
-    private suspend fun setOut(row: ContentWrite): Boolean {
+    // Asked right before each request, after a sign-in too, and on the outbox writer, where `discard` decides: a row is
+    // either taken back or sent.
+    private suspend fun setOut(row: ContentWrite): Posting? {
         var queued = false
         outbox.edit { box ->
             queued = box.writes.any { it === row }
             box
         }
-        if (!queued) dropAttempts(listOf(row))
-        return queued
+        if (queued) return Posting.Held.takeIf { carriesUnwantedPost(row) || !sections.mayLeave(row) }
+        dropAttempts(listOf(row))
+        return Posting.Stale
     }
 
     private suspend fun sealed(row: ContentWrite): Outgoing {
@@ -1318,9 +1337,6 @@ internal class ContentWriter(
 
     private suspend fun hasProposals(group: ByteString): Boolean = crypto().pendingProposals(group.toByteArray()).isNotEmpty()
 
-    private fun replaces(held: ContentWrite, group: ByteString, key: String?): Boolean =
-        key != null && held.group == group && rowKey(Content.ADAPTER.decode(held.content)) == key
-
     private suspend fun remove(row: ContentWrite) = removeRows { it === row }
 
     // Rows match by identity: a write made again is a new row and starts clean.
@@ -1342,12 +1358,6 @@ internal class ContentWriter(
         if (!madeByPerson(row)) return remove(row)
         outbox.edit { box -> box.copy(writes = box.writes.map { if (it === row) it.copy(refused = refusalOf(refusal)) else it }) }
         dropAttempts(listOf(row))
-    }
-
-    private fun madeByPerson(row: ContentWrite): Boolean {
-        if (row.derived_by.size > 0) return false
-        val content = Content.ADAPTER.decode(row.content)
-        return content.card == null && content.forwards == null
     }
 
     private fun fateOfRow(row: ContentWrite, e: Exception): WriteFate {

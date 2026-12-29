@@ -54,6 +54,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Layout
 import fresence.content.v1.Media
+import fresence.content.v1.Note
 import fresence.content.v1.Num
 import fresence.content.v1.Photo
 import fresence.content.v1.Place
@@ -62,9 +63,14 @@ import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneText
 import fresence.content.v1.SceneTile
 import fresence.content.v1.SectionContent
+import fresence.content.v1.Sticker
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
+import fresence.identity.v1.ChallengeRequest
+import fresence.identity.v1.ChallengeResponse
 import fresence.identity.v1.SessionServiceClient
+import fresence.identity.v1.SignInRequest
+import fresence.identity.v1.SignInResponse
 import fresence.local.v1.ContentWrite
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
@@ -122,6 +128,14 @@ private class Rig(scope: TestScope) {
     var refusedContent: (Content) -> Boolean = { true }
     private var lastSent: ContentWrite? = null
     private var seq = 0L
+
+    var sendTime = SEND_TIME
+    val sentSections = mutableListOf<List<String>>()
+
+    fun queuedSections(): List<List<String>> = stores.outbox.state.value.writes.mapNotNull { sectionIds(it) }
+
+    private fun sectionIds(row: ContentWrite): List<String>? = Content.ADAPTER.decode(row.content).section?.elements?.map { it.id }
+
     private val stores = Stores.open(env, tempDir(), key = { key })
     private val content = ContentStore(stores.mls, env.log)
     private val crypto = MlsCrypto.open(
@@ -138,7 +152,8 @@ private class Rig(scope: TestScope) {
             override suspend fun execute(request: SendMessageRequest): SendMessageResponse {
                 log += "sent"
                 lastSent = stores.outbox.state.value.writes.lastOrNull()
-                delay(SEND_TIME)
+                lastSent?.let(::sectionIds)?.let { sentSections += it }
+                delay(sendTime)
                 refusal?.takeIf { refusedContent(Content.ADAPTER.decode(checkNotNull(lastSent).content)) }?.let {
                     lastSent = null
                     throw refused(it, refusalStatus)
@@ -149,8 +164,14 @@ private class Rig(scope: TestScope) {
     } as RoomServiceClient
     private val gated by lazy { GatedRoomService(roomService, stores.mls) }
 
+    var duringSignIn: () -> Unit = {}
+
     private val sessions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SessionServiceClient::class.java)) { _, method, _ ->
-        error(method.name)
+        when (method.name) {
+            "Challenge" -> GrpcCall<ChallengeRequest, ChallengeResponse> { ChallengeResponse().also { duringSignIn() } }
+            "SignIn" -> GrpcCall<SignInRequest, SignInResponse> { SignInResponse(token = "next", expires_at = wireOf(TestEpoch + 1.days)) }
+            else -> error(method.name)
+        }
     } as SessionServiceClient
 
     private val session = Session(
@@ -204,10 +225,15 @@ private class Rig(scope: TestScope) {
     )
     private val serverClock = ServerClock(env.clock)
 
+    val synced = MutableStateFlow(true)
+    val writerReconnect = Reconnect()
+    val writer =
+        ContentWriter(env, gated, session, { crypto }, stores.outbox, logs, writerReconnect, content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock)
+
     val publisher = Publisher(
         env,
         content,
-        ContentWriter(env, gated, session, { crypto }, stores.outbox, logs, Reconnect(), content, { ByteString.of(1) }, { ByteString.of(2) }, serverClock),
+        writer,
         logs,
         identity,
         rooms,
@@ -215,7 +241,7 @@ private class Rig(scope: TestScope) {
         serverClock,
         PublishSignals(
             MutableStateFlow(true),
-            MutableStateFlow(true),
+            synced,
             PrivacyFlow(env, identity),
             MutableStateFlow(true),
             MutableStateFlow<Card?>(null),
@@ -233,6 +259,10 @@ private class Rig(scope: TestScope) {
 
     fun takeOutOnceItIsPlanned() {
         atPlanned = { crypto.deleteGroup(groupId) }
+    }
+
+    fun shrinkOnceItIsPlanned() {
+        atPlanned = { shrink() }
     }
 
     fun takeOutOnTheServer() {
@@ -397,6 +427,165 @@ class PublisherResendTest {
         advanceTimeBy(SETTLE)
 
         assertEquals(listOf("sent"), rig.log)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenWhileItsSectionWaitsInTheQueueIsNotSentLater() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(SETTLE)
+        assertEquals(listOf(listOf("refreshed:one", "refreshed:two")), rig.queuedSections())
+
+        rig.shrink()
+        advanceTimeBy(2.minutes)
+        assertEquals(listOf(listOf("refreshed:one")), rig.queuedSections())
+
+        rig.refusal = null
+        rig.sentSections.clear()
+        advanceTimeBy(10.minutes)
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        assertEquals(emptyList(), rig.queuedSections())
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenWhileThePublisherIsPausedDoesNotLeaveOnAReconnect() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(3.minutes)
+
+        rig.refusal = null
+        rig.sentSections.clear()
+        rig.shrink()
+        rig.writerReconnect.signal()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aQueuedSectionWaitsUntilTheAccountIsRead() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(SETTLE)
+
+        rig.synced.value = false
+        rig.refusal = null
+        rig.sentSections.clear()
+        rig.writerReconnect.signal()
+        advanceTimeBy(3.minutes)
+        assertEquals(emptyList(), rig.sentSections)
+
+        rig.shrink()
+        rig.synced.value = true
+        advanceTimeBy(3.minutes)
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenWhileItsSectionWaitsForAnotherSendIsNotSent() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(3.minutes)
+
+        rig.refusal = null
+        rig.sendTime = 5.seconds
+        rig.sentSections.clear()
+        rig.log.clear()
+        launch { rig.writer.write(room.bytes.toByteArray(), Content(note = Note(sticker = Sticker(id = ByteString.of(7))))) }
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("sent"), rig.log)
+        rig.writerReconnect.signal()
+        advanceTimeBy(1.seconds)
+        rig.shrink()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenWhileThePublisherWaitsToSendItIsNotSent() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+
+        rig.sendTime = 20.seconds
+        rig.sentSections.clear()
+        launch { rig.writer.write(room.bytes.toByteArray(), Content(note = Note(sticker = Sticker(id = ByteString.of(7))))) }
+        advanceTimeBy(1.seconds)
+        rig.observe("two")
+        advanceTimeBy(15.seconds)
+        assertEquals(listOf(listOf("refreshed:one", "refreshed:two")), rig.queuedSections())
+        rig.shrink()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenBetweenThePlanAndItsSendIsNotSent() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+
+        rig.sentSections.clear()
+        rig.shrinkOnceItIsPlanned()
+        rig.observe("two")
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aValueHiddenWhileTheSendSignsInAgainIsNotSent() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(3.minutes)
+
+        rig.refusal = "token_expired"
+        rig.refusalStatus = GrpcStatus.UNAUTHENTICATED
+        rig.duringSignIn = {
+            rig.refusal = null
+            rig.shrink()
+        }
+        rig.sentSections.clear()
+        rig.writerReconnect.signal()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(listOf(listOf("refreshed:one", "refreshed:two"), listOf("refreshed:one")), rig.sentSections)
         rig.publisher.close()
     }
 

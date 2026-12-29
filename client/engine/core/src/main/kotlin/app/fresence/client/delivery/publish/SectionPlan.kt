@@ -65,15 +65,24 @@ internal fun Content.unstamped(): Content {
 // its element set changed against the section the log holds. An unchanged element keeps the observed_at it was written
 // with, so a rewrite never claims a reading that was not made. A post is no reading: its stamp says when the person last
 // chose its rooms and has to outrank a withdrawal of another own device, read or not. A forced room is written again as
-// it is. A section whose elements all expired is left as it is, unless it holds a pushed value: that one is withdrawn.
-internal fun plan(now: Instant, entries: List<Entry>, published: Map<RoomId, SectionContent>, forced: Set<RoomId> = emptySet()): Map<RoomId, SectionContent> {
+// it is, and so is a room where another section is still queued: it would be sent later with what is no longer shown.
+// A section whose elements all expired is left as it is, unless it holds a pushed value: that one is withdrawn.
+internal fun plan(
+    now: Instant,
+    entries: List<Entry>,
+    published: Map<RoomId, SectionContent>,
+    forced: Set<RoomId> = emptySet(),
+    queued: Map<RoomId, SectionContent> = emptyMap(),
+): Map<RoomId, SectionContent> {
     val live = entries.filter { it.element.liveAt(now) }
-    val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys
+    val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys + queued.keys
     return rooms.mapNotNull { room ->
         val previous = published[room]?.standing(now).orEmpty().associateBy { it.id }
         val stamped = live.filter { room in it.audience }.sortedBy { it.element.id }.map { stampFor(now, it, previous[it.element.id]) }
         val unchanged = previous.keys == stamped.map { it.id }.toSet() && stamped.all { previous[it.id] == it }
-        if (unchanged && (room !in forced || stamped.isEmpty())) null else room to SectionContent(elements = stamped)
+        val wanted = SectionContent(elements = stamped)
+        val overtaken = queued[room].let { it != null && it != wanted && it != published[room] }
+        if (unchanged && !overtaken && (room !in forced || stamped.isEmpty())) null else room to wanted
     }.toMap()
 }
 
@@ -87,3 +96,11 @@ private fun stampFor(now: Instant, entry: Entry, previous: Element?): Element {
     val due = entry.observed && now - checkNotNull(previous.observed_at).let(::instantOf) >= element.validity / 2
     return if (due) element.copy(observed_at = wireOf(now)) else previous
 }
+
+internal fun List<Entry>.show(room: RoomId, section: SectionContent): Boolean {
+    val shown = filter { room in it.audience }.mapTo(mutableSetOf()) { it.element.bodyOnly() }
+    return section.elements.all { it.bodyOnly() in shown }
+}
+
+internal fun List<Entry>.reach(room: RoomId, section: SectionContent): Boolean =
+    filter { room in it.audience }.mapTo(mutableSetOf()) { it.element.id }.containsAll(section.elements.map { it.id })

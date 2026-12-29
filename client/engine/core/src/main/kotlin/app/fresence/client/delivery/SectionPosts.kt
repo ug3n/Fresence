@@ -166,6 +166,9 @@ internal fun Map<RoomId, SectionContent>.withdrawalsLast(logged: Map<RoomId, Sec
 
 // Without the rooms where another section is queued over the given one: only a new write replaces that row.
 internal fun Map<RoomId, SectionContent>.notQueuedOver(outbox: Outbox): Map<RoomId, SectionContent> {
-    val queued = outbox.writes.mapNotNull { row -> Content.ADAPTER.decode(row.content).section?.let { RoomId(row.group) to it } }
-    return filter { (room, section) -> queued.none { it.first == room && it.second != section } }
+    val queued = outbox.queuedSections()
+    return filter { (room, section) -> queued[room].let { it == null || it == section } }
 }
+
+internal fun Outbox.queuedSections(): Map<RoomId, SectionContent> = writes.filter { it.refused == null }
+    .mapNotNull { row -> Content.ADAPTER.decode(row.content).section?.let { RoomId(row.group) to it } }.toMap()
