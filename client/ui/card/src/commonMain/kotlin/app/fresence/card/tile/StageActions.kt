@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -266,7 +267,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
         val zoom = actions.viewer?.zoom?.takeIf { actions.fullscreen }
         val pinchCloses = zoom?.zoomed == false
         val playback = actions.playback()
-        if (playback.seeking) return@awaitEachGesture
+        if (playback.seeking || playback.meterFinger != MeterFinger.AWAY) return@awaitEachGesture
         zoom?.grab(frameNow())
         val seeks = playback.scrubbable
         val rim = rimIn(size)
@@ -380,6 +381,9 @@ internal class SeekEnds(private val haptics: Haptics) {
 /** A spot of the meter where a tap is its own: only a finger that leaves it seeks. */
 internal class SeekHandle(val holds: Density.(Offset) -> Boolean, val tapped: () -> Unit)
 
+/** [RESTS] holds the other fingers off the stage, only [SEEKS] shows on the chrome: a tap or a short hold must not. */
+internal enum class MeterFinger { AWAY, RESTS, SEEKS }
+
 internal fun Modifier.meterSeek(playback: SeriesPlayback, haptics: Haptics, edge: Dp = 0.dp, handle: SeekHandle? = null): Modifier =
     pointerInput(playback, haptics, edge, handle) {
         awaitEachGesture {
@@ -388,28 +392,38 @@ internal fun Modifier.meterSeek(playback: SeriesPlayback, haptics: Haptics, edge
             fun along(x: Float) = ((x - edge.toPx()) / (size.width - 2 * edge.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
             down.consume()
             val ends = SeekEnds(haptics)
-            fun seek(x: Float) {
-                val to = along(x)
+            fun seek(at: Offset) {
+                val to = along(at.x)
                 ends.at(to)
                 playback.beginSeek(to)
+                if ((at - down.position).getDistance() > viewConfiguration.touchSlop) playback.meterFinger = MeterFinger.SEEKS
             }
-            val from = if (handle?.holds?.invoke(this@pointerInput, down.position) == true) {
-                dragOff(down, handle.tapped) ?: return@awaitEachGesture
-            } else {
-                down
-            }
-            seek(from.position.x)
+            playback.meterFinger = MeterFinger.RESTS
             try {
-                do {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    seek(change.position.x)
-                } while (change.pressed)
+                val from = if (handle?.holds?.invoke(this@pointerInput, down.position) == true) {
+                    dragOff(down, handle.tapped) ?: return@awaitEachGesture
+                } else {
+                    down
+                }
+                seek(from.position)
+                if (withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { follow(down.id, ::seek) } == null) {
+                    playback.meterFinger = MeterFinger.SEEKS
+                    follow(down.id, ::seek)
+                }
             } finally {
-                playback.finishSeek()
+                playback.meterFinger = MeterFinger.AWAY
+                if (playback.seeking) playback.finishSeek()
             }
         }
     }
+
+private suspend fun AwaitPointerEventScope.follow(finger: PointerId, moved: (Offset) -> Unit) {
+    do {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == finger } ?: return
+        change.consume()
+        moved(change.position)
+    } while (change.pressed)
+}
 
 private suspend fun AwaitPointerEventScope.dragOff(down: PointerInputChange, tapped: () -> Unit): PointerInputChange? {
     while (true) {

@@ -203,6 +203,8 @@ class SeriesPlayback internal constructor(
         if (!failed) media.on(ClipEvent.PlayerFailed)
     }
     internal val seeking: Boolean get() = (phase as? ClipPhase.Seeking)?.dragging == true
+    internal var meterFinger by mutableStateOf(MeterFinger.AWAY)
+    internal val gripped: Boolean get() = meterFinger == MeterFinger.SEEKS
     internal val seekRequest: SeekRequest? get() = (phase as? ClipPhase.Seeking)?.let { SeekRequest(it.to, it.id) }
     internal val pausedAt: Duration?
         get() = when (val now = phase) {

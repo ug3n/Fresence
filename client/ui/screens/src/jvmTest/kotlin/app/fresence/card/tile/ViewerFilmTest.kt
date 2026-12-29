@@ -28,6 +28,7 @@ import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_FIGURE
+import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.media.ClipDecoder
 import app.fresence.media.strip.ClipStripDecoder
@@ -140,6 +141,41 @@ class ViewerFilmTest {
         onRoot().performTouchInput { up() }
         settle(1.seconds)
         assertEquals(EDGE_SAMPLES, coveredAtTheEdge(HELD_SIDE), "the figure did not come back to a circle")
+    }
+
+    @Test
+    fun aFingerHeldStillOnTheFilmDoesNotLiftTheFigureOrBlinkTheClipTime() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val film = film()
+        val resting = figure().fetchSemanticsNode().boundsInRoot.center.y
+        onRoot().performTouchInput { down(film.center) }
+        settle(300.milliseconds)
+        assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        onNodeWithText("0:05 / 0:10").assertIsDisplayed()
+        onNodeWithTag(VIEWER_HEADER).assertIsDisplayed()
+        settle(1.seconds)
+        assertEquals(resting - 82f, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f, "a long hold did not lift the figure")
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+    }
+
+    @Test
+    fun aSecondFingerTapWhileOneRestsOnTheFigureLeavesTheClipPaused() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val on = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput { click(on) }
+        settle(1.seconds)
+        onRoot().performTouchInput {
+            down(0, on)
+            down(1, Offset(centerX, centerY))
+            up(1)
+        }
+        settle(1.seconds)
+        assertNotNull(clip.pauses.getValue("a.mp4").value, "the second finger played the clip on")
+        onRoot().performTouchInput { up(0) }
+        settle(1.seconds)
+        assertNull(clip.pauses.getValue("a.mp4").value, "the tap on the figure did not play the clip on")
     }
 
     @Test

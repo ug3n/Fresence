@@ -51,7 +51,7 @@ internal fun ClipEdge(viewer: MediaViewerState, opening: TileOpening, seen: () -
                 .padding(start = side + TimeStart, end = side + SoundEnd, bottom = EdgeBottom).heightIn(min = EdgeHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).hiddenWhile(playback.seeking)) { ClipTime(playback) }
+            Box(Modifier.weight(1f).hiddenWhile(playback.gripped)) { ClipTime(playback) }
             if (playback.hasSound) SoundToggle(playback, ButtonGround.SCREEN)
         }
     }

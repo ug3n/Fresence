@@ -162,7 +162,7 @@ private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): Chro
 @Composable
 private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
     Box(
-        Modifier.align(Alignment.TopCenter).hiddenWhile(viewer.tile.opening?.series?.seeking == true)
+        Modifier.align(Alignment.TopCenter).hiddenWhile(viewer.tile.opening?.series?.gripped == true)
             .fillMaxWidth().padding(horizontal = HeaderSides).zIndex(1f),
     ) {
         Box(Modifier.padding(end = CloseButton).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {

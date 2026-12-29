@@ -1698,15 +1698,29 @@ class SeriesPlayerTest {
             pause()
             advance(FRAME)
             val paused = decoder.pauses.getValue("a.mp4")
+            var slop = 0f
+            onRoot().performTouchInput { slop = viewConfiguration.touchSlop }
+            val figureReach = with(density) { 24.dp.toPx() }
+            var figureTaps = 0
             repeat(twitchyTouches(METER_TOUCHES)) { touch ->
-                val gesture = twitch(onRoot(), random, PhoneWindow.width * 0.5f, origin = meter())
+                val film = meter()
+                val playhead = film.left + film.width * (checkNotNull(paused.value) / 10.seconds).toFloat()
+                val gesture = twitch(onRoot(), random, PhoneWindow.width * 0.5f, origin = film)
                 advance(FRAME * random.nextInt(1, 30))
-                val what = "touch $touch of seed $seed, ${gesture.text}"
+                val what = "touch $touch of seed $seed, ${gesture.text}, the figure at $playhead"
                 assertTrue(onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().isNotEmpty(), "viewer closed after $what")
                 assertEquals(listOf("a"), shown, "page turned after $what")
                 val at = paused.value
-                assertTrue(at != null && at >= Duration.ZERO && at <= 10.seconds, "paused at $at after $what")
+                if (abs(gesture.start.x - playhead) <= figureReach && gesture.farthest <= slop) {
+                    assertNull(at, "a tap on the figure left the clip paused after $what")
+                    figureTaps++
+                    pause()
+                    advance(FRAME)
+                } else {
+                    assertTrue(at != null && at >= Duration.ZERO && at <= 10.seconds, "paused at $at after $what")
+                }
             }
+            assertTrue(figureTaps > 0 || seed != METER_SEED, "no touch of seed $seed tapped the figure")
         }
 
     @Test

@@ -88,7 +88,7 @@ private fun figurePose(cells: List<PreviewCell>, unrolled: Float, filmed: (Int) 
 internal fun RowFigure(posts: List<SeriesItem>, cells: () -> List<PreviewCell>, unrolled: () -> Float, playback: SeriesPlayback?, playing: Int) {
     val latestPosts by rememberUpdatedState(posts)
     val latestPlaying by rememberUpdatedState(playing)
-    val grip = animateFloatAsState(if (playback?.seeking == true) 1f else 0f, Motion.panel(Motion.RestFraction))
+    val grip = animateFloatAsState(if (playback?.gripped == true) 1f else 0f, Motion.panel(Motion.RestFraction))
     val paused = animateFloatAsState(if (playback != null && (playback.paused || playback.ended)) 1f else 0f, Motion.panel(Motion.RestFraction))
     val fill = playback?.let { of -> key(of) { animatedFill({ of.progress }, METER_FRAME_STEP, { of.seeking }) } }
     val density = LocalDensity.current
