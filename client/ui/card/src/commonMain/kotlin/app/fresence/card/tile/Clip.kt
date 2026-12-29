@@ -73,6 +73,7 @@ import app.fresence.media.FileFrameBox
 import app.fresence.media.FrameCache
 import app.fresence.media.Leases
 import app.fresence.media.LocalMediaHost
+import app.fresence.media.Loudness
 import app.fresence.media.MediaHost
 import app.fresence.media.MediaPlayers
 import app.fresence.media.RecentCache
@@ -131,11 +132,11 @@ class ClipAudio {
 // What the tiles of one screen share: who plays with sound, the opened viewer's mute, the areas that keep a hold press
 // off the room swipe and the menu, and the desktop frame decoder (android and web decode clips themselves).
 @Stable
-class CardAmbient(val decoder: ClipDecoder? = null, val stills: ClipStills = ClipStills.Shared, still: StillDrawing? = null) {
+class CardAmbient(val decoder: ClipDecoder? = null, val stills: ClipStills = ClipStills.Shared, still: StillDrawing? = null, loudness: Loudness = Loudness()) {
     val claims = HoldClaims()
     val audio = ClipAudio()
     var list: CardList? = null
-    val media = MediaHost(decoder, still)
+    val media = MediaHost(decoder, still, loudness)
 }
 
 val LocalCardAmbient = staticCompositionLocalOf<CardAmbient?> { null }

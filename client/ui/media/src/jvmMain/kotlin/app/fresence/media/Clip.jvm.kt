@@ -85,12 +85,12 @@ actual fun ClipVideo(
     val steers = sound || onProgress != null || pausedAt != null || seek != null || startAt != Duration.ZERO
     val startsOnLoop = startAt == Duration.ZERO
     val playback = ClipPlayback(onEnded, onEnded, onProgress, pausedAt, startAt, cover, seek = seek, onSeeked = onSeeked, startsOnLoop = startsOnLoop)
-    FileClipVideo(file, limit, playback, modifier, steers, sound, muted = false)
+    FileClipVideo(file, limit, playback, modifier, steers, sound, gain = mediaHost().loudness.gain)
 }
 
 @Composable
 actual fun HeldClipVideo(player: ClipPlayer, playback: ClipPlayback, modifier: Modifier) =
-    FileClipVideo(player.file, null, playback, modifier, steers = true, sound = true, muted = mediaHost().muted) { player.frames++ }
+    FileClipVideo(player.file, null, playback, modifier, steers = true, sound = true, gain = mediaHost().loudness.heard) { player.frames++ }
 
 private class LoopRun : FileEngine {
     val decoding = Mutex()
@@ -135,7 +135,7 @@ private fun FileClipVideo(
     modifier: Modifier,
     steers: Boolean,
     sound: Boolean,
-    muted: Boolean,
+    gain: Float,
     onFrame: () -> Unit = {},
 ) {
     val ambient = mediaHost()
@@ -156,13 +156,13 @@ private fun FileClipVideo(
         awaitDrawn()
     }
     val box = remember { MutableStateFlow(IntSize.Zero) }
-    val steer = DecodeSteer(limit, steers, sound, muted, box)
+    val steer = DecodeSteer(limit, steers, sound, gain, box)
     DecodeRun(share, start, steer, playback, onDecode = { position -> decoded = DecodedFrame(decoded.count + 1, position) }, onFrame = onFrame)
     LoopEnd(loop, limit, steers, playback)
     Spacer(modifier.onSizeChanged { box.value = it }.fileFrame(file, cover))
 }
 
-private class DecodeSteer(val limit: Duration?, val steers: Boolean, val sound: Boolean, val muted: Boolean, val box: MutableStateFlow<IntSize>)
+private class DecodeSteer(val limit: Duration?, val steers: Boolean, val sound: Boolean, val gain: Float, val box: MutableStateFlow<IntSize>)
 
 @Composable
 @Suppress("ktlint:standard:max-line-length")
@@ -184,8 +184,8 @@ private fun DecodeRun(share: PlayerShare, start: StartAt, steer: DecodeSteer, pl
     val framed by rememberUpdatedState(onFrame)
     val windowVisible = LocalWindowVisible.current
     val decoder = mediaHost().decoder
-    val silenced = remember { MutableStateFlow(steer.muted) }
-    SideEffect { silenced.value = steer.muted }
+    val heard = remember { MutableStateFlow(steer.gain) }
+    SideEffect { heard.value = steer.gain }
     val drives = shared.shownBy === share
     LaunchedEffect(shared, drives, sound, windowVisible, decoder) {
         if (!drives || !windowVisible) return@LaunchedEffect
@@ -202,8 +202,8 @@ private fun DecodeRun(share: PlayerShare, start: StartAt, steer: DecodeSteer, pl
             }
             decoder?.let {
                 attempt {
-                    if (!steered) return@attempt decoder.playSilent(file, seeking, silenced, box, show)
-                    decoder.playFollowing({ Hold(seekTo, paused) }, shared, seeking, sound, limit, silenced, box, show)
+                    if (!steered) return@attempt decoder.playSilent(file, seeking, heard, box, show)
+                    decoder.playFollowing({ Hold(seekTo, paused) }, shared, seeking, sound, limit, heard, box, show)
                     true
                 }
             }
@@ -249,10 +249,10 @@ private val ClipDecoder.decodesOn get() = playsOn ?: Dispatchers.IO
 private suspend fun ClipDecoder.playSilent(
     file: String,
     seeking: StateFlow<Duration?>,
-    muted: StateFlow<Boolean>,
+    gain: StateFlow<Float>,
     box: StateFlow<IntSize>,
     show: (ImageBitmap, Duration, Duration) -> Unit,
-): Boolean = withContext(decodesOn) { silentDecoders.withSlot { play(file, sound = false, limit = null, seeking, muted, box, show) } != null }
+): Boolean = withContext(decodesOn) { silentDecoders.withSlot { play(file, sound = false, limit = null, seeking, gain, box, show) } != null }
 
 // The player's position moves to a target as it is sent, before the decoder shows it, as ExoPlayer's does.
 private suspend fun ClipDecoder.playFollowing(
@@ -261,7 +261,7 @@ private suspend fun ClipDecoder.playFollowing(
     seeking: StateFlow<Duration?>,
     sound: Boolean,
     limit: Duration?,
-    muted: StateFlow<Boolean>,
+    gain: StateFlow<Float>,
     box: StateFlow<IntSize>,
     show: (ImageBitmap, Duration, Duration) -> Unit,
 ) = coroutineScope {
@@ -273,7 +273,7 @@ private suspend fun ClipDecoder.playFollowing(
     }
     send(next(hold(), seeking.value))
     val following = launch { combine(snapshotFlow(hold), seeking, ::next).collect(::send) }
-    withContext(decodesOn) { play(player.file, sound, limit, held, muted, box, show) }
+    withContext(decodesOn) { play(player.file, sound, limit, held, gain, box, show) }
     following.cancel()
 }
 

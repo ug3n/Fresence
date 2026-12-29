@@ -80,7 +80,7 @@ internal class FakeClipDecoder(
     val loudFiles = CopyOnWriteArrayList<String>()
     val prepares = CopyOnWriteArrayList<String>()
     val pauses = ConcurrentHashMap<String, StateFlow<Duration?>>()
-    val mutes = ConcurrentHashMap<String, StateFlow<Boolean>>()
+    val gains = ConcurrentHashMap<String, StateFlow<Float>>()
 
     @Volatile
     var pausedAt: StateFlow<Duration?> = MutableStateFlow(null)
@@ -102,11 +102,11 @@ internal class FakeClipDecoder(
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
-        muted: StateFlow<Boolean>,
+        gain: StateFlow<Float>,
         box: StateFlow<IntSize>,
         show: ShowFrame,
     ) {
-        mutes[file] = muted
+        gains[file] = gain
         play(file, sound, limit, pausedAt, show)
     }
 

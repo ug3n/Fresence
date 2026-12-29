@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,8 @@ import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.VIEWER_METER
+import app.fresence.card.media.VOLUME_SLIDER
+import app.fresence.media.Loudness
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
 import app.fresence.uikit.runComposeUiTest
@@ -176,14 +179,71 @@ class ClipSoundTest {
     fun theMuteKeyQuietsAnOpenedClipWithoutStoppingIt() = runComposeUiTest {
         val decoder = soundDecoder()
         show(CardAmbient(decoder)) { opened("quiet.mp4") }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.mutes.containsKey("quiet.mp4") }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.gains.containsKey("quiet.mp4") }
         onRoot().performKeyInput { pressKey(Key.M) }
         mainClock.advanceTimeBy(CARD_RESIZE_MS * 2L)
         waitForIdle()
 
-        assertEquals(true, decoder.mutes.getValue("quiet.mp4").value)
+        assertEquals(0f, decoder.gains.getValue("quiet.mp4").value)
         assertNull(decoder.pauses.getValue("quiet.mp4").value)
         assertEquals(listOf("quiet.mp4"), decoder.loudFiles.toList())
+    }
+
+    @Test
+    fun hoveringTheSoundToggleOffersAVolumeThatTheWheelAndADragSet() = runComposeUiTest {
+        val decoder = soundDecoder()
+        val cards = CardAmbient(decoder, loudness = Loudness(adjustable = true))
+        show(cards) { opened("volume.mp4") }
+        awaitHeard("volume.mp4", decoder, cards.audio)
+        onNodeWithTag(VOLUME_SLIDER).assertDoesNotExist()
+
+        onNode(soundToggle).performMouseInput { moveTo(center) }
+        settle()
+        onNodeWithTag(VOLUME_SLIDER).assertExists()
+        onNode(soundToggle).performMouseInput { scroll(10f) }
+        settle()
+        assertEquals(0.5f, cards.media.loudness.level, 0.001f)
+        assertEquals(0.125f, decoder.gains.getValue("volume.mp4").value, 0.001f)
+
+        onNodeWithTag(VOLUME_SLIDER).performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(Offset(center.x, bottom + height))
+            release()
+        }
+        settle()
+        onNode(soundToggle).assertIsOff()
+        assertEquals(0f, decoder.gains.getValue("volume.mp4").value)
+
+        onNode(soundToggle).performClick()
+        settle()
+        onNode(soundToggle).assertIsOn()
+        assertTrue(cards.media.loudness.level > 0f, "unmuting a zero volume left it silent")
+
+        onNode(soundToggle).performMouseInput {
+            moveTo(center)
+            moveTo(Offset(center.x + width * 3, center.y))
+        }
+        settle()
+        onNodeWithTag(VOLUME_SLIDER).assertDoesNotExist()
+    }
+
+    @Test
+    fun aToggleThatCannotAdjustTheVolumeOffersNoSlider() = runComposeUiTest {
+        val decoder = soundDecoder()
+        val cards = CardAmbient(decoder)
+        show(cards) { opened("fixed.mp4") }
+        awaitHeard("fixed.mp4", decoder, cards.audio)
+
+        onNode(soundToggle).performMouseInput { moveTo(center) }
+        settle()
+
+        onNodeWithTag(VOLUME_SLIDER).assertDoesNotExist()
+    }
+
+    private fun ComposeUiTest.settle() {
+        mainClock.advanceTimeBy(CARD_RESIZE_MS * 2L)
+        waitForIdle()
     }
 
     @Test
@@ -192,9 +252,9 @@ class ClipSoundTest {
         val cards = CardAmbient(decoder)
         cards.media.muted = true
         show(cards) { opened("next.mp4") }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.mutes.containsKey("next.mp4") }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.gains.containsKey("next.mp4") }
 
-        assertEquals(true, decoder.mutes.getValue("next.mp4").value)
+        assertEquals(0f, decoder.gains.getValue("next.mp4").value)
     }
 
     @Test
@@ -209,7 +269,7 @@ class ClipSoundTest {
         waitForIdle()
 
         onNode(soundToggle).assertIsOff()
-        assertEquals(true, decoder.mutes.getValue("loud.mp4").value)
+        assertEquals(0f, decoder.gains.getValue("loud.mp4").value)
         assertNull(decoder.pauses.getValue("loud.mp4").value)
     }
 
@@ -217,7 +277,7 @@ class ClipSoundTest {
     fun anOpenedClipWithoutSoundHasNoSoundToggle() = runComposeUiTest {
         val decoder = soundDecoder(silent = setOf("silent.mp4"))
         show(CardAmbient(decoder)) { opened("silent.mp4") }
-        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.mutes.containsKey("silent.mp4") }
+        waitUntil(timeoutMillis = UI_WAIT_MS) { decoder.gains.containsKey("silent.mp4") }
         waitForIdle()
 
         onNode(soundToggle).assertDoesNotExist()

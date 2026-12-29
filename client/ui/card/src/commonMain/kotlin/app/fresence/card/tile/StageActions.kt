@@ -223,7 +223,7 @@ internal class StageActions(
             Key.F -> setFullscreen(!fullscreen)
             Key.M -> if (playback().hasSound) {
                 playback().interact()
-                host.muted = !host.muted
+                host.loudness.toggle()
             }
             Key.Escape -> if (!closesPopup() && !(card && viewer?.zoomOutFirst() == true)) leave()
             else -> return false

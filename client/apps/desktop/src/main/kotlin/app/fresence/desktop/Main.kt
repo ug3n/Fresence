@@ -53,6 +53,7 @@ import app.fresence.desktop.api.ApiConsentWindow
 import app.fresence.desktop.api.serveDemoApi
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.ffmpeg.image
+import app.fresence.desktop.ffmpeg.keptLoudness
 import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
@@ -412,7 +413,8 @@ internal fun MainContent(
     editCards: Flow<Unit> = emptyFlow(),
     clock: Clock = Clock.System,
 ) {
-    val cards = remember { CardAmbient(FfmpegClipDecoder) }
+    val loudness = keptLoudness(state.agent)
+    val cards = remember(loudness) { CardAmbient(FfmpegClipDecoder, loudness = loudness) }
     var demo by remember { mutableStateOf(demoStart(actions, state.version)) }
     if (System.getProperty(PROP_DEMO_API) != null) {
         LaunchedEffect(demo) { demo?.let { serveDemoApi(it.agent.model, it.version, ProcessLog) } }

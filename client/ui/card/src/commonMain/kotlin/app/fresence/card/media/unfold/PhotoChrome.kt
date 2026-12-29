@@ -72,6 +72,7 @@ private val OnPhoto = Color.White
 private val GlyphEdge = 6.dp
 private val TouchOut = (PhotoTouchSize - PhotoGlyphSize) / 2 - GlyphEdge
 private val PhotoActionsOverlap = (-8).dp
+private val ActionsWidth = PhotoTouchSize * 2 + PhotoActionsOverlap
 private val OwnRowSides = 8.dp
 private val ActionsGap = 4.dp
 private val OwnRowInset = 4.dp
@@ -158,7 +159,9 @@ private fun BoxScope.ClipControls(playback: SeriesPlayback) {
     var sounds by remember { mutableStateOf(false) }
     SideEffect { if (playback.soundKnown) sounds = playback.hasSound }
     if (sounds) {
-        Box(Modifier.align(Alignment.TopStart).offset(-TouchOut, -TouchOut)) { SoundToggle(playback, ButtonGround.PHOTO) }
+        Box(Modifier.align(Alignment.TopStart).offset(-TouchOut, -TouchOut).fillMaxWidth().padding(end = ActionsWidth)) {
+            SoundToggle(playback, ButtonGround.PHOTO)
+        }
     }
     SeekLine(playback)
 }
