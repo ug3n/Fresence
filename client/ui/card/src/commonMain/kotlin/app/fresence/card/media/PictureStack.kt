@@ -16,7 +16,13 @@ import kotlinx.coroutines.launch
 
 /** Shares of the frame by item id, bottom picture first: what a pick found [drawn] sinks while what the pager points at rises. */
 @Stable
-internal class PictureStack(private val scope: CoroutineScope, private val items: () -> List<SeriesItem>, private val position: () -> Float) {
+internal class PictureStack(
+    private val scope: CoroutineScope,
+    private val items: () -> List<SeriesItem>,
+    private val pages: () -> Int = { items().size },
+    private val itemAt: (page: Int) -> SeriesItem? = { items().getOrNull(it) },
+    private val position: () -> Float,
+) {
     private var under by mutableStateOf(emptyMap<String, Float>())
     private var rise: Job? = null
 
@@ -30,7 +36,9 @@ internal class PictureStack(private val scope: CoroutineScope, private val items
 
     val drawn: Map<String, Float> by derivedStateOf {
         val all = items()
-        val pointed = pagesAt(position(), all.size).mapKeys { (page, _) -> all[page].id }
+        val pointed = buildMap {
+            pagesAt(position(), pages()).forEach { (page, share) -> itemAt(page)?.let { put(it.id, (get(it.id) ?: 0f) + share) } }
+        }
         if (fading) blended(under.filterKeys { id -> all.any { it.id == id } }, pointed, risen) else pointed
     }
 

@@ -111,6 +111,7 @@ class MediaViewerState internal constructor(
     internal val showing: Boolean get() = phase.showing
     val screenPager: PagerState? get() = pager.takeIf { fullscreen }
     internal val stack = PictureStack(scope, items) { pager.position }
+    internal val row = PostRowState(this, scope)
     internal val stacked: Boolean get() = place != null && phase != ViewerPhase.Closed
     internal val heading: Int get() = pager.targetPage
     internal val paging: Boolean get() = stack.fading || pager.isScrollInProgress

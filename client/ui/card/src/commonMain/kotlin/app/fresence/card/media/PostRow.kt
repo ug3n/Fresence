@@ -1,8 +1,6 @@
 package app.fresence.card.media
 
 import androidx.compose.ui.util.lerp
-import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal data class PreviewSizes(val slim: Float, val wide: Float, val gap: Float) {
@@ -14,20 +12,23 @@ internal data class PreviewCell(val at: Int, val left: Float, val right: Float, 
     val centre: Float get() = (left + right) / 2
 }
 
-internal fun previewCells(count: Int, room: Float, position: Float, sizes: PreviewSizes, opened: (Int) -> Float = { sizes.wide }): List<PreviewCell> {
-    if (count == 0 || room <= 0f) return emptyList()
-    val at = position.coerceIn(0f, (count - 1).toFloat())
-    fun weight(post: Int) = (1f - abs(post - at)).coerceIn(0f, 1f)
+internal fun previewCells(count: Int, room: Float, position: Float, sizes: PreviewSizes, opened: (Int) -> Float = { sizes.wide }): List<PreviewCell> =
+    previewCells(sharesAt(position, count), room, sizes, opened)
+
+internal fun sharesAt(position: Float, count: Int): List<Float> = pagesAt(position, count).let { pages -> List(count) { pages[it] ?: 0f } }
+
+/** [shares] of the posts add up to 1: two posts far apart both stand open while one gives way to the other. */
+internal fun previewCells(shares: List<Float>, room: Float, sizes: PreviewSizes, opened: (Int) -> Float = { sizes.wide }): List<PreviewCell> {
+    if (shares.isEmpty() || room <= 0f) return emptyList()
     var end = 0f
-    val row = List(count) { post ->
+    val row = shares.mapIndexed { post, share ->
         val left = end
-        val right = left + lerp(sizes.slim, opened(post), weight(post))
+        val right = left + lerp(sizes.slim, opened(post), share)
         end = right + sizes.gap
-        PreviewCell(post, left, right, weight(post))
+        PreviewCell(post, left, right, share)
     }
     val whole = row.last().right
-    val low = floor(at).toInt()
-    val middle = lerp(row[low].centre, row[(low + 1).coerceAtMost(count - 1)].centre, at - low)
+    val middle = row.fold(0f) { sum, cell -> sum + cell.centre * cell.weight }
     val shift = if (whole <= room) (room - whole) / 2 else (room / 2 - middle).coerceIn(room - whole, 0f)
     return row.map { it.copy(left = it.left + shift, right = it.right + shift) }.filter { it.right > 0f && it.left < room }
 }

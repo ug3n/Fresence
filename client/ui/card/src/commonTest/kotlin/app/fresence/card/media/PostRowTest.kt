@@ -28,6 +28,22 @@ class PostRowTest {
     }
 
     @Test
+    fun aTapOnAFarPostOpensItAsTheOldOneNarrowsAndTheRowDoesNotJump() {
+        val rows = (0..100).map { step ->
+            val risen = step / 100f
+            val shares = mapOf(2 to 1f - risen, 6 to risen)
+            previewCells(List(10) { shares[it] ?: 0f }, ROOM, Sizes)
+        }
+        assertEquals(cells(2f), rows.first())
+        assertEquals(cells(6f), rows.last())
+        assertEquals(62f, rows[25].single { it.at == 2 }.width, SLACK)
+        assertEquals(50f, rows[25].single { it.at == 6 }.width, SLACK)
+        rows.zipWithNext { before, after ->
+            after.forEach { cell -> before.find { it.at == cell.at }?.let { assertTrue(abs(cell.left - it.left) < 3f, "post ${cell.at} jumped") } }
+        }
+    }
+
+    @Test
     fun theShownPostStandsInTheMiddleOfALongRow() = assertEquals(ROOM / 2, cells(5f).single { it.at == 5 }.centre, SLACK)
 
     @Test

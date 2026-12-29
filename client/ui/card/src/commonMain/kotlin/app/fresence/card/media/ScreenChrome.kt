@@ -73,8 +73,6 @@ const val VIEWER_HEADER = "viewer_header"
 const val VIEWER_NEXT_FRIEND = "viewer_next_friend"
 const val VIEWER_PREVIOUS_FRIEND = "viewer_previous_friend"
 
-private val SegmentsTop = 8.dp
-private val SegmentsSides = 12.dp
 private val HeaderTop = 16.dp
 private val HeaderStart = 11.dp
 private val HeaderEnd = 4.dp
@@ -145,7 +143,6 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             }
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(statusBar)) {
-            if (mount.has(ChromePart.HEADER)) SegmentsOfFriends(position, viewer, pages)
             Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
                 if (mount.has(ChromePart.HEADER)) {
                     CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
@@ -154,9 +151,11 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
                 panels.forEach { page ->
                     key(viewer, page.friend) {
                         CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
-                            val beside = if (page.friend in position.onScreen) Modifier else Modifier.clearAndSetSemantics {}
-                            Box(beside.align(Alignment.BottomCenter).ridesWith(page.friend, position, screen)) {
-                                ScreenPanel(page.opening, page.shown, page.opening.ownActions.takeIf { mount.has(ChromePart.FLOOR) })
+                            val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
+                            Box(spoken.align(Alignment.BottomCenter)) {
+                                ScreenPanel(viewer, page.friend, page.opening, page.shown, page.opening.ownActions.takeIf { mount.has(ChromePart.FLOOR) }) {
+                                    (1f - 2f * abs(position.away(page.friend))).coerceIn(0f, 1f)
+                                }
                             }
                         }
                     }
@@ -175,26 +174,6 @@ private class ChromePage(val friend: TileSite, val viewer: MediaViewerState, val
 private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): ChromePage? {
     val opening = friend.opening
     return remember(viewer, friend, opening) { opening?.let { ChromePage(friend, viewer, it) } }
-}
-
-private fun Modifier.ridesWith(friend: TileSite, position: FriendPosition, screen: MediaScreen) =
-    offset { IntOffset((position.away(friend) * screen.pageWidth).roundToInt(), 0) }
-
-// The segments of two friends fade over each other in one place instead of riding with the pages.
-@Composable
-private fun BoxScope.SegmentsOfFriends(position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
-    pages.filter { it.friend in position.onScreen }.forEach { page ->
-        key(viewer, page.friend) {
-            val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
-            PostSegments(
-                viewer,
-                page.friend,
-                page.opening.items,
-                spoken.align(Alignment.TopCenter).padding(horizontal = SegmentsSides).padding(top = SegmentsTop)
-                    .graphicsLayer { alpha = (1f - 2f * abs(position.away(page.friend))).coerceIn(0f, 1f) },
-            )
-        }
-    }
 }
 
 @Composable

@@ -1,0 +1,131 @@
+package app.fresence.card.media
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.unfold.standingAt
+import app.fresence.card.tile.SeriesItem
+import app.fresence.uikit.Haptic
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.theme.OnMedia
+import kotlin.math.roundToInt
+
+private val SlimPreview = 44.dp
+private val WidePreview = 68.dp
+private val PreviewGap = 4.dp
+private val PreviewShape = RoundedCornerShape(16.dp)
+private val PreviewRing = 3.dp
+private val PreviewGlyph = 24.dp
+private val FadesBelow = 10.dp
+private val Heads = BiasAlignment(0f, -0.6f)
+
+@Composable
+internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, modifier: Modifier = Modifier) {
+    val posts = viewer.postsOf(friend)
+    if (posts.size < 2) return
+    val density = LocalDensity.current
+    val sizes = remember(density) { with(density) { PreviewSizes(SlimPreview.toPx(), WidePreview.toPx(), PreviewGap.toPx()) } }
+    BoxWithConstraints(modifier.height(ScreenRowHeight).steps(viewer.row, friend, posts.size)) {
+        val room = constraints.maxWidth.toFloat()
+        val cells = remember(viewer, friend, room, sizes) { derivedStateOf { previewCells(viewer.row.shares(friend), room, sizes) } }
+        val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
+        Box(Modifier.fillMaxSize().scrubs(viewer.row, friend, sizes) { cells.value }) {
+            onScreen.forEach { at ->
+                val item = posts.getOrNull(at) ?: return@forEach
+                key(item.id) { Preview(item, room) { cells.value.firstOrNull { it.at == at } } }
+            }
+        }
+    }
+}
+
+private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int) = testTag(VIEWER_DOTS).semantics {
+    val near = row.near(friend)
+    stateDescription = "${near + 1} / $count"
+    progressBarRangeInfo = ProgressBarRangeInfo(near.toFloat(), 0f..(count - 1).toFloat(), count - 2)
+    setProgress { value ->
+        row.pick(friend, value.roundToInt())
+        true
+    }
+}
+
+@Composable
+private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes, cells: () -> List<PreviewCell>): Modifier {
+    val haptics = rememberHaptics()
+    val reachable = LocalStageReach.current
+    val dragged = rememberDraggableState { by ->
+        val was = row.near(friend)
+        row.drag(by, sizes)
+        if (row.near(friend) != was) haptics.play(Haptic.SCRUB_STEP)
+    }
+    val taps = if (!reachable) {
+        Modifier
+    } else {
+        Modifier.pointerInput(row, friend, cells) { detectTapGestures { at -> cells().postAt(at.x)?.let { row.pick(friend, it) } } }
+    }
+    return then(taps).draggable(
+        dragged,
+        Orientation.Horizontal,
+        enabled = reachable,
+        onDragStarted = { row.grab(friend) },
+        onDragStopped = { row.release() },
+    )
+}
+
+@Composable
+private fun Preview(item: SeriesItem, room: Float, cell: () -> PreviewCell?) {
+    val side = with(LocalDensity.current) { WidePreview.roundToPx() }
+    val height = with(LocalDensity.current) { ScreenRowHeight.toPx() }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.standingAt { cell()?.squeezed(room)?.let { Rect(it.left, 0f, it.right, height) } ?: Rect.Zero }
+            .graphicsLayer { alpha = (size.width / FadesBelow.toPx()).coerceAtMost(1f) }
+            .clip(PreviewShape)
+            .background(colors.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.offset { IntOffset(cell()?.let { it.centre - it.squeezed(room).centre }?.roundToInt() ?: 0, 0) }
+                .requiredSize(WidePreview, ScreenRowHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            SeriesStill(item, cropped = true, side, Modifier.fillMaxSize(), live = false, alignment = Heads)
+            if (item is SeriesItem.Reel) {
+                Box(Modifier.graphicsLayer { alpha = 1f - (cell()?.weight ?: 0f) }) { Symbol("play_arrow", size = PreviewGlyph, tint = OnMedia) }
+            }
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = cell()?.weight ?: 0f }.border(PreviewRing, colors.primary, PreviewShape))
+    }
+}

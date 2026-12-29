@@ -5,8 +5,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,66 +27,58 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.SeriesItem
-import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.theme.MediaShade
 import app.fresence.uikit.theme.Motion
 
-private val ButtonRow = 48.dp
+private val RoundButton = 48.dp
+private val PanelSides = 12.dp
+private val BesideButton = RoundButton + 8.dp
+private val RoomsRow = 48.dp
 private val SeekRow = 48.dp
 private val RowStart = 16.dp
 private val RowSides = 4.dp
-private val PanelBottom = 8.dp
 private val TimeGap = 8.dp
 private val HeaderFade = 120.dp
-private val PanelFade = 96.dp
+private val PanelFade = 48.dp
 
 private val TileOpening.scrubbed: Boolean get() = series?.seeking == true
 
-/** The post's controls in the reach of the thumb: a friend's clip has them in one row, an own post has its seek row above the buttons. */
+/** A friend's controls in the reach of the thumb. They stay in place at a page turn and are [seen] less the further the friend is. */
 @Composable
-internal fun ScreenPanel(opening: TileOpening, item: SeriesItem?, own: OwnPostActions?) {
+internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, own: OwnPostActions?, seen: () -> Float) {
     val metered = opening.meteredReel != null
     val seekRow = animateDpAsState(if (metered) SeekRow else 0.dp, Motion.panel(Dp.VisibilityThreshold))
+    val crosses = Modifier.placedWhile { seen() > 0f }.graphicsLayer { alpha = seen() }
     Column(
-        Modifier.fillMaxWidth().shadesUp {
-            opening.viewer?.shades ?: 1f
-        }.padding(bottom = PanelBottom).testTag(VIEWER_PANEL),
+        Modifier.fillMaxWidth().shadesUp { viewer.shades * seen() }.padding(bottom = ScreenRowBottom).testTag(VIEWER_PANEL),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val playback = opening.series
-        if (playback != null && opening.scrubbed) {
-            Box(Modifier.padding(bottom = TimeGap)) { PlayedTime(playback, large = true) }
-        }
-        if (own != null) {
+        Column(crosses, horizontalAlignment = Alignment.CenterHorizontally) {
+            val playback = opening.series
+            if (playback != null && opening.scrubbed) {
+                Box(Modifier.padding(bottom = TimeGap)) { PlayedTime(playback, large = true) }
+            }
+            if (own != null && item != null) OwnRooms(own, item, Modifier.hiddenWhile(opening.scrubbed))
             Box(Modifier.fillMaxWidth().tall { seekRow.value }, contentAlignment = Alignment.TopCenter) {
                 if (metered) ScreenSeek(opening, Modifier.padding(start = RowStart, end = RowSides).unboundedHeight(SeekRow))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(ButtonRow).padding(start = if (own == null) RowStart else RowSides, end = RowSides),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when {
-                own == null && metered -> ScreenSeek(opening, Modifier.weight(1f).height(ButtonRow))
-                own == null || item == null -> Spacer(Modifier.weight(1f))
-                else -> OwnButtons(opening, own, item, Modifier.weight(1f).hiddenWhile(opening.scrubbed))
-            }
+        Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
+            PostPreviews(viewer, friend, crosses.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
+            if (own != null && item != null) Box(crosses.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
             opening.share?.let { share ->
-                Box(if (own == null) Modifier else Modifier.hiddenWhile(opening.scrubbed)) { ViewerShare(share, item, ButtonRow, ButtonGround.SCREEN) }
+                Box(Modifier.align(Alignment.CenterEnd).placedWhile { friend === viewer.tile }) { ViewerShare(share, item, RoundButton) }
             }
         }
     }
 }
 
 @Composable
-private fun OwnButtons(opening: TileOpening, own: OwnPostActions, item: SeriesItem, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        OwnDelete(opening, own, item, ButtonGround.SCREEN)
-        val answered = (opening.share as? ShareAction)?.reply?.value != null
-        Box(Modifier.weight(1f).height(ButtonRow).hiddenWhile(answered).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
-            own.rooms?.invoke(item, RoomsPlace.Screen)
-        }
+private fun OwnRooms(own: OwnPostActions, item: SeriesItem, modifier: Modifier = Modifier) {
+    val rooms = own.rooms ?: return
+    Box(modifier.fillMaxWidth().padding(horizontal = PanelSides).height(RoomsRow).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
+        rooms(item, RoomsPlace.Screen)
     }
 }
 

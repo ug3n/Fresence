@@ -311,7 +311,7 @@ abstract class MediaFlickerRig {
                 lifted = true
             }
             frame()
-            val map = onRoot().captureToImage().toPixelMap()
+            val map = capturedWithoutStrip()
             SwipedFrame(media?.flying == true, if (swipe) travel else 0f, map.boxOf(PhotoColors[0]), map.boxOf(PhotoColors[1]))
         }
         if (swipe && !lifted) onRoot().performTouchInput { up() }
@@ -974,7 +974,7 @@ abstract class MediaFlickerRig {
         action()
         return (0 until RECORDED_FRAMES).filter {
             frame()
-            onRoot().captureToImage().toPixelMap().count(color) > MIN_SEEN_PIXELS
+            capturedWithoutStrip().count(color) > MIN_SEEN_PIXELS
         }
     }
 
@@ -1945,7 +1945,7 @@ class MediaFlickerTest : MediaFlickerRig() {
         reveal.value = Revealing(WidgetKind.PHOTOS, opens = true, onDone = { reveal.value = null }, serial = 1, item = "photo_2")
         settle()
         assertTrue(showsDescription(CLOSE))
-        val after = onRoot().captureToImage().toPixelMap()
+        val after = capturedWithoutStrip()
         assertTrue(after.count(PhotoColors[2]) > MIN_SEEN_PIXELS, "the revealed photo is not on screen: ${PhotoColors.map { after.count(it) }}")
         assertEquals(0, after.count(PhotoColors[0]), "the first photo is still on screen")
     }
@@ -1965,7 +1965,7 @@ class MediaFlickerTest : MediaFlickerRig() {
         settle()
         assertEquals(emptyList(), heights.filter { it != open }, "the open tile moved on the reveal: $heights")
         assertEquals(1, onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().size)
-        val image = onRoot().captureToImage().toPixelMap()
+        val image = capturedWithoutStrip()
         assertTrue(image.count(PhotoColors[0]) > MIN_SEEN_PIXELS, "the tile lost the photo it showed: ${PhotoColors.map { image.count(it) }}")
         assertEquals(0, image.count(PhotoColors[2]), "the revealed photo took the open tile")
     }

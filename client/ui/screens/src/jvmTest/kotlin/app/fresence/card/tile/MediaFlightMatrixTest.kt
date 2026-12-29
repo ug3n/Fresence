@@ -28,6 +28,7 @@ import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_PANEL
+import app.fresence.card.media.without
 import app.fresence.media.ViewerPhase
 import app.fresence.ui.app.inUiModules
 import app.fresence.ui.editor.height
@@ -318,7 +319,8 @@ abstract class MediaFlightRig : MediaStageRig() {
             drive(it)
         }
         times += mainClock.currentTime
-        trace.bounds["photo"] = trace.images.map { it.photoBounds() }.toMutableList()
+        val rows = trace.bounds.getValue(VIEWER_DOTS)
+        trace.bounds["photo"] = trace.images.mapIndexed { i, image -> image.without(rows[i]).photoBounds() }.toMutableList()
         flown += Flown(label, trace, times)
         return trace
     }

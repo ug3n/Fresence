@@ -344,6 +344,7 @@ internal fun SeriesStill(
     modifier: Modifier = Modifier,
     shape: SlotShape = SlotShape.Rectangle,
     live: Boolean = true,
+    alignment: Alignment = Alignment.Center,
 ) {
     when (item) {
         is SeriesItem.Shot -> {
@@ -351,27 +352,35 @@ internal fun SeriesStill(
             val photo = item.photo
             val aspect = if (photo.width > 0 && photo.height > 0) photo.width.toFloat() / photo.height else null
             Box((aspect?.takeUnless { cropped }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).then(modifier).mediaSlot(null, shape)) {
-                Picture(file, onError = {}, Modifier.fillMaxSize())
+                Picture(file, onError = {}, Modifier.fillMaxSize(), alignment = alignment)
             }
         }
-        is SeriesItem.Reel -> ReelStill(item, cropped, side, shape, live, modifier)
+        is SeriesItem.Reel -> ReelStill(item, cropped, side, shape, live, alignment, modifier)
     }
 }
 
 @Composable
-private fun ReelStill(item: SeriesItem.Reel, cropped: Boolean, side: Int, shape: SlotShape, live: Boolean, modifier: Modifier = Modifier) {
+private fun ReelStill(
+    item: SeriesItem.Reel,
+    cropped: Boolean,
+    side: Int,
+    shape: SlotShape,
+    live: Boolean,
+    alignment: Alignment,
+    modifier: Modifier = Modifier,
+) {
     val still = rememberClipStill(item.post, item.file, side)
     val blur = remember(item.clip.thumbhash) { thumbHashImage(item.clip.thumbhash)?.toImageBitmap() }
     val aspect = item.post.aspect(still)
     val file = item.file
     Box(if (cropped) modifier else Modifier) {
-        if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), alignment, ContentScale.Crop)
         Box((if (cropped) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect).then(modifier)).mediaSlot(null, shape)) {
             if (!cropped && still == null && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (live && file != null) {
                 FileFrameBox(file, still, Modifier.fillMaxSize())
             } else {
-                still?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                still?.let { Image(it, null, Modifier.fillMaxSize(), alignment, ContentScale.Crop) }
             }
         }
     }

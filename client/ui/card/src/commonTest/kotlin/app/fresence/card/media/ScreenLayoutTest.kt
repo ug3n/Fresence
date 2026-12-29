@@ -30,16 +30,4 @@ class ScreenLayoutTest {
     @Test
     fun aHeaderOfALargerFontTakesItsPlaceFromTheMediaAndNotFromTheRow() =
         assertEquals(MediaBand(top = 92, height = 448), mediaBand(640, safeTop = 24, header = 68, floor = 540))
-
-    @Test
-    fun aSegmentFillsWithThePlayedPartOfItsPost() {
-        val played = { _: Int -> 0.25f }
-        assertEquals(listOf(1f, 0.25f, 0f), List(3) { segmentFill(it, 1f, played) })
-    }
-
-    @Test
-    fun aSegmentFillsWithTheFingerBetweenTwoPosts() {
-        val photo = { _: Int -> 1f }
-        assertEquals(listOf(1f, 0.5f, 0f), List(3) { segmentFill(it, 0.5f, photo) })
-    }
 }

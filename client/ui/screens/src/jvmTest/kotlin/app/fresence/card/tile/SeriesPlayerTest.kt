@@ -357,6 +357,8 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.clipFrame(): IntRect = checkNotNull(liveBounds()) { "the clip shows no picture" }
 
+    private fun ComposeUiTest.squareClipUnderItsControls(): IntRect = clipFrame().let { it.copy(bottom = it.top + it.width) }
+
     private fun ComposeUiTest.meter(): Rect = onNodeWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun seekDecoder(playhead: Duration) = FakeClipDecoder(playhead = playhead, length = 10.seconds, frame = { solid(Color.Green) }, showsSeeks = true)
@@ -402,7 +404,7 @@ class SeriesPlayerTest {
         openSeries(listOf(shot("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder))
         press(Key.PageDown)
         advance(1.seconds)
-        val clip = clipFrame()
+        val clip = squareClipUnderItsControls()
         end.complete(Unit)
         advanceUntilTheReplayGlyphShows()
 
@@ -1166,7 +1168,35 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun aScreenReaderPicksAPostOnTheSegments() = runPhoneUiTest {
+    fun aDragOnTheRowOfPreviewsLeavesTheLargePhotoAndSettlesOnThePostUnderTheFinger() = runPhoneUiTest {
+        openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
+        val post = with(density) { 48.dp.toPx() }
+        onNodeWithTag(VIEWER_DOTS).performTouchInput {
+            down(center)
+            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
+            repeat(8) { moveBy(Offset(-post / 2, 0f), delayMillis = 16) }
+        }
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 / 12"))
+        assertEquals(0, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).performTouchInput { up() }
+        advance(2.seconds)
+        assertEquals(4, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 / 12"))
+    }
+
+    @Test
+    fun aTapOnAFarPreviewOpensItsPost() = runPhoneUiTest {
+        openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
+        val slim = with(density) { 48.dp.toPx() }
+        val wide = with(density) { 72.dp.toPx() }
+        onNodeWithTag(VIEWER_DOTS).performTouchInput { click(Offset(wide + slim * 2.4f, centerY)) }
+        advance(2.seconds)
+        assertEquals(3, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
+    }
+
+    @Test
+    fun aScreenReaderPicksAPostOnTheRow() = runPhoneUiTest {
         openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
         onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
         advance(2.seconds)
@@ -1175,14 +1205,16 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun shareLiesAtTheRightEdgeUnderTheThumbAndTheSegmentsAboveTheFriends() = runPhoneUiTest {
+    fun shareLiesAtTheRightEdgeUnderTheThumbBesideTheRowOfPreviews() = runPhoneUiTest {
         openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
         val window = onRoot().fetchSemanticsNode().boundsInRoot
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
-        val header = onNodeWithTag(VIEWER_HEADER).fetchSemanticsNode().boundsInRoot
-        val segments = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
-        assertTrue(share.right > window.right - 8f && share.bottom > window.bottom - 16f, "share is at $share in $window")
-        assertTrue(segments.bottom <= header.top, "the segments at $segments lie on the friends at $header")
+        val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
+        val dp = density.density
+        assertEquals(window.right - 12 * dp, share.right, dp, "share is at $share in $window")
+        assertEquals(window.bottom - 16 * dp, row.bottom, dp, "the row is at $row in $window")
+        assertEquals(row.center.y, share.center.y, dp, "share at $share is not level with the row at $row")
+        assertTrue(row.right <= share.left, "the row at $row lies under share at $share")
     }
 
     @Test
