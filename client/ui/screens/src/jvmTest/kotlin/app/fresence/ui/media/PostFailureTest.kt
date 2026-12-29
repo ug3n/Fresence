@@ -18,7 +18,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 
@@ -28,8 +27,6 @@ class PostFailureTest : MainClockTest() {
     private var offline = true
 
     private val agent = object : Agent by sample {
-        override suspend fun notifyMedia(media: MediaId) = if (offline) throw ClientError.Offline else sample.notifyMedia(media)
-
         override suspend fun deleteMedia(media: MediaId) = if (offline) throw ClientError.Offline else sample.deleteMedia(media)
 
         override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = if (offline) throw ClientError.Offline else sample.setMediaRooms(media, rooms)
@@ -47,21 +44,6 @@ class PostFailureTest : MainClockTest() {
         sample.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false)
         runCurrent()
         return state to state.ui.posts.single { it.media !in before }.media
-    }
-
-    @Test
-    fun aFailedNotifyIsKeptAndRetrySendsIt() = runTestOnMain {
-        val (post, media) = postWithOwnPhoto()
-        post.notify(media)
-        runCurrent()
-        assertEquals(PostFailure(PostAct.NOTIFY, ClientError.Offline), post.ui.failures[media])
-        assertTrue(post.ui.events.isEmpty(), "the failure went to the pill")
-
-        offline = false
-        post.retry(media)
-        runCurrent()
-        assertNull(post.ui.failures[media])
-        assertTrue(post.ui.posts.single { it.media == media }.notified)
     }
 
     @Test
@@ -95,9 +77,9 @@ class PostFailureTest : MainClockTest() {
     fun closingTheViewerClearsTheFailuresItShowed() = runTestOnMain {
         val (post, media) = postWithOwnPhoto()
         post.view(media)
-        post.notify(media)
+        post.togglePosted(media, Sample.weekend)
         runCurrent()
-        assertEquals(PostAct.NOTIFY, post.ui.failures[media]?.act)
+        assertEquals(PostAct.ROOMS, post.ui.failures[media]?.act)
 
         post.closeViewer()
         assertTrue(post.ui.failures.isEmpty())

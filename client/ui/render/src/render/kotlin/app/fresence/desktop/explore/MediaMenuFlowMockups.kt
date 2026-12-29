@@ -91,7 +91,6 @@ import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 import org.jetbrains.skia.Image as SkiaImage
 
 private const val WIDTH_DP = 390
@@ -206,8 +205,6 @@ class MediaMenuFlowMockups {
 
     private class ContentAgent(inner: Agent, private val contents: Contents) : Agent by inner {
         override val model = contents.flow
-
-        override suspend fun notifyMedia(media: MediaId) = contents.notified(DEMO_START) { it == media }
     }
 
     private class Contents {
@@ -227,16 +224,10 @@ class MediaMenuFlowMockups {
             val views = shown.mapIndexed { n, status -> UploadView(UploadId("up-$n"), Kind.KIND_PHOTO, setOf(Sample.friends), status) }
             model.copy(media = model.media.copy(uploads = views))
         }
-
-        fun notified(at: Instant?, which: (MediaId) -> Boolean = { true }) = flow.update { model ->
-            val items = model.media.items.mapValues { (_, shown) -> shown.map { if (which(it.ref.id)) it.copy(notifyAt = at) else it } }
-            model.copy(media = model.media.copy(items = items))
-        }
     }
 
     private class Stage(val holders: PostHolders, val scene: ImageComposeScene, val contents: Contents?) {
         var fabAt = Offset.Zero
-        var bellAt = Offset.Zero
         var ms = 0
         val queued = holders.outbox.ui.rows.map { it.id }.toSet()
     }

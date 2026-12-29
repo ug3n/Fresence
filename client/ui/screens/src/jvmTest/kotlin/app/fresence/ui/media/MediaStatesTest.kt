@@ -186,10 +186,6 @@ class MediaStatesTest : MainClockTest() {
         val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
         assertEquals(added.rooms, event.rooms)
         assertEquals(clock.now() + 12.hours, added.expiresAt)
-        val arrival = state.ui.flow.post.arrival
-        state.notify(added.media)
-        runCurrent()
-        assertEquals(arrival, state.ui.flow.post.arrival, "the notice announced the photo again")
     }
 
     private class HeldUpload(private val sample: SampleAgent, scope: CoroutineScope) : Agent by sample {
@@ -857,6 +853,8 @@ class MediaStatesTest : MainClockTest() {
 
     private fun onServer(media: MediaId) = agent.model.value.media.items.values.flatten().any { it.ref.id == media }
 
+    private fun notifyAt(media: MediaId) = agent.model.value.media.items.values.flatten().first { it.ref.id == media }.notifyAt
+
     private fun TestScope.postOfferingUndo() = post().apply { removals.offerUndo(true) }
 
     private fun TestScope.undoWindowEnds(state: PostState) {
@@ -1027,7 +1025,7 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun aPostThatWaitsForSpaceDoesNotSayFriendsWereNotified() = runTestOnMain {
+    fun aPostWithAHeldWriteSaysItWaitsForSpace() = runTestOnMain {
         val waiting = MutableStateFlow(emptyList<PendingWrite>())
         val models = combine(agent.model, waiting) { live, held -> live.copy(pending = held) }
             .stateIn(backgroundScope, SharingStarted.Eagerly, agent.model.value)
@@ -1037,33 +1035,17 @@ class MediaStatesTest : MainClockTest() {
         val state = closing(PostState(holding, Sample.friends, clock, Gallery(null)))
         agent.post(LocalFile("/tmp/one.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = true)
         runCurrent()
-        val post = state.ui.posts.first { it.notified }
+        val post = state.ui.posts.last()
 
         waiting.value = listOf(
             PendingWrite(PendingKind.Photo, PendingTarget.Media(post.media), PendingState.Held(ClientError.Limit("room_log_server_quota", null))),
         )
         runCurrent()
-        assertFalse(state.ui.posts.single { it.media == post.media }.notified)
+        assertTrue(state.ui.posts.single { it.media == post.media }.awaitsSpace)
 
         waiting.value = emptyList()
         runCurrent()
-        assertTrue(state.ui.posts.single { it.media == post.media }.notified)
-    }
-
-    @Test
-    fun notifyingMarksThePostAsAnnounced() = runTestOnMain {
-        val state = post()
-        state.pick(PhotoSource.GALLERY)
-        runCurrent()
-        state.send()
-        runCurrent()
-        val fresh = state.ui.posts.first { !it.notified }
-
-        state.notify(fresh.media)
-        runCurrent()
-
-        assertTrue(state.ui.posts.first { it.media == fresh.media }.notified)
-        assertTrue(state.ui.events.isEmpty(), "notifying an existing post does not repeat the success notice")
+        assertFalse(state.ui.posts.single { it.media == post.media }.awaitsSpace)
     }
 
     @Test
@@ -1152,7 +1134,7 @@ class MediaStatesTest : MainClockTest() {
         assertEquals(setOf(Sample.friends, Sample.weekend), event.rooms.map { it.id }.toSet())
         val added = state.ui.posts.single { it.media !in before.map { post -> post.media } }
         assertEquals(clock.now() + 1.days, added.expiresAt)
-        assertTrue(added.notified)
+        assertNotNull(notifyAt(added.media))
         assertEquals(null, state.ui.pending)
     }
 
@@ -1327,6 +1309,7 @@ class MediaStatesTest : MainClockTest() {
         val state = post()
         val shared = state.ui.posts.first { it.rooms.size > 1 }
         val removed = shared.rooms.first().id
+        val announced = notifyAt(shared.media)
         state.togglePosted(shared.media, removed)
         runCurrent()
         assertEquals(shared.rooms.map { it.id }.toSet() - removed, state.ui.posts.first { it.media == shared.media }.rooms.map { it.id }.toSet())
@@ -1336,7 +1319,7 @@ class MediaStatesTest : MainClockTest() {
         val updated = state.ui.posts.first { it.media == shared.media }
         assertEquals(shared.rooms, updated.rooms)
         assertEquals(shared.expiresAt, updated.expiresAt)
-        assertEquals(shared.notified, updated.notified)
+        assertEquals(announced, notifyAt(shared.media))
         assertTrue(state.ui.events.isEmpty())
     }
 

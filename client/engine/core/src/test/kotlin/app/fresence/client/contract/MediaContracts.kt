@@ -19,7 +19,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -298,27 +297,6 @@ abstract class MediaPostingContract : ContractBase() {
         assertFailsWith<ClientError.NotFound> { setMediaRooms(unknownMedia(), setOf(room)) }
 
         assertEquals(listOf(item.ref.id), model.value.ownPosts(room).map { it.ref.id })
-    }
-
-    @Test
-    @Covers("notifyMedia")
-    fun notifyingAboutAPostMarksItAsNotified() = contract {
-        signUp()
-        val room = roomNamed("Home")
-        val item = photo(room, 1.hours)
-        assertNull(item.notifyAt)
-
-        notifyMedia(item.ref.id)
-
-        awaitModel(SLOW) { m -> m.ownPosts(room).single().notifyAt != null }
-    }
-
-    @Test
-    @Covers("notifyMedia")
-    fun notifyingAboutAnUnknownPostIsNotFound() = contract {
-        signUp()
-
-        assertFailsWith<ClientError.NotFound> { notifyMedia(unknownMedia()) }
     }
 
     @Test

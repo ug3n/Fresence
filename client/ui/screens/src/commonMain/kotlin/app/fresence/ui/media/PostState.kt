@@ -504,11 +504,6 @@ class PostState(
         return ResolvedElement(entry.first, entry.second, postedAt ?: clock.now(), false).seriesItem(file)
     }
 
-    fun notify(media: MediaId) {
-        failures -= media
-        work.launch { attempt { agent.notifyMedia(media) }.onFailure { failed(media, PostFailure(PostAct.NOTIFY, it.asClientError())) } }
-    }
-
     fun delete(media: MediaId) {
         if (media in removals.hidden || screen.pendingDelete == media) return
         if (screen.viewer?.showsOnly(media, ui.posts, cardViewer) == true) {
@@ -539,7 +534,6 @@ class PostState(
     fun retry(media: MediaId) {
         val failure = failures[media] ?: return
         when (failure.act) {
-            PostAct.NOTIFY -> notify(media)
             PostAct.DELETE -> deleteAgain(media)
             PostAct.ROOMS -> setRooms(media, failure.rooms)
         }
@@ -576,9 +570,8 @@ class PostState(
                 val item = entries.first().second
                 if (item.expiresAt <= now) return@mapNotNull null
                 val rooms = model.rooms.mapNotNull { view -> choices[view.id]?.takeIf { entries.any { (room, _) -> room == view.id } } }
-                val notified = id !in awaitingSpace && entries.any { it.second.notifyAt != null }
                 val clip = (ownItem(model, id, item.postedAt, file = null) as? SeriesItem.Reel)?.post
-                PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, notified, awaitsSpace = id in awaitingSpace, clip = clip)
+                PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, awaitsSpace = id in awaitingSpace, clip = clip)
             }
             .sortedWith(compareBy<PostRow> { it.postedAt ?: it.expiresAt }.thenBy { it.media.bytes })
         val sending = model.media.uploads.count { it.status !is UploadStatus.Failed }

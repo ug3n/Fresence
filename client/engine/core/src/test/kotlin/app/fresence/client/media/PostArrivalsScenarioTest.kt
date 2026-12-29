@@ -141,7 +141,7 @@ class PostArrivalsScenarioTest {
         val online = bob.log.events.count { it == STREAM_ONLINE }
         harness.cutConnections()
         bob.log.awaitCount(online + 1, STREAM_ONLINE)
-        ann.notifyMedia(first)
+        ann.notifyUpload(ann.model.value.media.postIds.entries.single { it.value == first }.key)
         val second = ann.post(room, seed = 3, notify = true)
         assertEquals(listOf(first, second), atBob.await(2), "a reconnect and a newer notify_at do not notify again")
 

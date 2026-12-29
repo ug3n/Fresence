@@ -822,11 +822,12 @@ class MediaScenarioTest {
         val (ann, bob) = harness.people("Ann", "Bob")
         val room = ann.createRoom("Home")
         bob.joinAndWait(ann.invite(room, 1, TTL))
-        ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val upload = ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
         val posted = bob.waitItems(room, 1).single()
         assertNull(posted.notifyAt)
+        ann.awaitModel { m -> m.media.uploads.isEmpty() }
 
-        ann.notifyMedia(posted.ref.id)
+        ann.notifyUpload(upload)
 
         val pinged = bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }.items(room).single()
         assertNotNull(pinged.notifyAt)
@@ -892,7 +893,7 @@ class MediaScenarioTest {
     }
 
     @Test
-    fun theNotifyAndDeleteOfAPostFromAnotherOwnDeviceReachTheViewer() = scenario {
+    fun aNotifyFromThePostingDeviceAndADeleteFromAnotherOwnDeviceReachTheViewer() = scenario {
         val phone = harness.person("Ann")
         val room = phone.createRoom("Home")
         val bob = harness.person("Bob")
@@ -900,13 +901,15 @@ class MediaScenarioTest {
         val desktop = harness.device("desktop")
         desktop.joinAccountOf(phone)
         desktop.awaitModel("the room on the new device") { m -> m.rooms.any { it.id == room && !it.joining } }
-        desktop.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 30.minutes, notify = false)
+        val upload = desktop.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(room), 30.minutes, notify = false)
         val first = bob.waitItems(room, 1).single()
         phone.waitItems(room, 1)
         assertNull(first.notifyAt)
+        desktop.awaitModel { m -> m.media.uploads.isEmpty() }
 
-        phone.notifyMedia(first.ref.id)
+        desktop.notifyUpload(upload)
         bob.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
+        phone.awaitModel { m -> m.items(room).singleOrNull()?.notifyAt != null }
 
         phone.deleteMedia(first.ref.id)
         bob.waitItems(room, 0)
@@ -1018,18 +1021,16 @@ class MediaScenarioTest {
         val b = ann.createRoom("B")
         bob.joinAndWait(ann.invite(a, 1, TTL))
         bob.joinAndWait(ann.invite(b, 1, TTL))
-        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val upload = ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
         val item = bob.waitItems(a, 1).single()
-        ann.stop()
-        val phone = harness.device("Ann", home = ann.home)
-        phone.waitItems(a, 1)
-        phone.awaitRooms(listOf(a, b))
+        ann.awaitModel { m -> m.media.uploads.isEmpty() }
+        ann.waitItems(a, 1)
         harness.setOffline(true)
         try {
-            phone.setMediaRooms(item.ref.id, setOf(b))
-            phone.notifyMedia(item.ref.id)
-            phone.kill()
-            val reopened = harness.device("Ann", home = phone.home)
+            ann.setMediaRooms(item.ref.id, setOf(b))
+            ann.notifyUpload(upload)
+            ann.kill()
+            val reopened = harness.device("Ann", home = ann.home)
             reopened.awaitModel { m -> m.items(a).isEmpty() && m.items(b).singleOrNull()?.notifyAt != null }
             harness.setOffline(false)
             assertNotNull(bob.awaitModel { m -> m.items(b).singleOrNull()?.notifyAt != null }.items(b).single().notifyAt)
@@ -1046,12 +1047,13 @@ class MediaScenarioTest {
         val b = ann.createRoom("B")
         bob.joinAndWait(ann.invite(a, 1, TTL))
         bob.joinAndWait(ann.invite(b, 1, TTL))
-        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
+        val upload = ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(a), 1.hours, notify = false)
         val item = bob.waitItems(a, 1).single()
+        ann.awaitModel { m -> m.media.uploads.isEmpty() }
         harness.setOffline(true)
         try {
             ann.setMediaRooms(item.ref.id, setOf(b))
-            ann.notifyMedia(item.ref.id)
+            ann.notifyUpload(upload)
             val queued = ann.awaitModel { m -> m.pending.any { it.kind == PendingKind.Audience } && m.pending.any { it.kind == PendingKind.Notify } }
             assertEquals(setOf(PendingKind.Audience, PendingKind.Notify), queued.pending.map { it.kind }.toSet())
             assertTrue(queued.pending.all { assertIs<PendingTarget.Media>(it.target).id == item.ref.id })

@@ -35,14 +35,13 @@ data class PostRow(
     val rooms: List<RoomChoice>,
     val postedAt: Instant?,
     val expiresAt: Instant,
-    val notified: Boolean,
     val awaitsSpace: Boolean,
     val clip: ClipPost? = null,
 ) {
     val kind: MediaKind get() = ref.kind
 }
 
-enum class PostAct { NOTIFY, DELETE, ROOMS }
+enum class PostAct { DELETE, ROOMS }
 
 data class PostFailure(val act: PostAct, val error: ClientError, val rooms: Set<RoomId> = emptySet())
 

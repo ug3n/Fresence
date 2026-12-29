@@ -670,10 +670,11 @@ class SampleAgent(
 
     override suspend fun notifyUpload(id: UploadId) {
         val held = heldUploads[id]
+        val at = wire(clock.now())
         if (held == null) {
-            state.value.media.postIds[id]?.let { notifyMedia(it) }
+            state.value.media.postIds[id]?.let { media -> editMedia(media) { it.notifying(at) } }
         } else {
-            heldUploads[id] = HeldUpload(held.me, held.element.notifying(wire(clock.now())), held.rooms)
+            heldUploads[id] = HeldUpload(held.me, held.element.notifying(at), held.rooms)
         }
     }
 
@@ -691,11 +692,6 @@ class SampleAgent(
     }
 
     override suspend fun deleteMedia(media: MediaId) = editMedia(media) { null }
-
-    override suspend fun notifyMedia(media: MediaId) {
-        val at = wire(clock.now())
-        editMedia(media) { it.notifying(at) }
-    }
 
     override suspend fun openMedia(item: MediaRef): MediaBytes {
         if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")
