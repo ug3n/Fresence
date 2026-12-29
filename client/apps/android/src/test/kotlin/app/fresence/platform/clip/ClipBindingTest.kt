@@ -9,10 +9,11 @@ import kotlin.test.assertNull
 class ClipBindingTest {
     private val broken = mutableSetOf<String>()
     private var covers = 0
+    private var recorders = 0
     private val opened = mutableListOf<String>()
-    private val binding = ClipBinding<String, String> {}
+    private val binding = ClipBinding<String, String>(release = {}, renewRecorder = { recorders++ })
 
-    private fun bind(facing: String): String = binding.bind(facing, cover = { covers++ }) {
+    private fun bind(facing: String, recording: Boolean = false): String = binding.bind(facing, cover = { covers++ }, recording) {
         check(it !in broken) { "cannot open $it" }
         opened += it
         it
@@ -52,5 +53,28 @@ class ClipBindingTest {
 
         assertEquals("back", binding.camera)
         assertEquals(0, covers)
+    }
+
+    @Test
+    fun recordMoreAfterACameraClosedWhileOpeningGetsItsOwnRecorder() {
+        bind("front")
+        binding.unbind()
+        bind("front")
+        binding.unbind()
+
+        bind("front")
+
+        assertEquals(3, recorders)
+    }
+
+    @Test
+    fun aFlipDuringARecordingKeepsItsRecorderAlsoWhenItFails() {
+        bind("front")
+
+        bind("back", recording = true)
+        broken += "front"
+        assertFailsWith<IllegalStateException> { bind("front", recording = true) }
+
+        assertEquals(1, recorders)
     }
 }

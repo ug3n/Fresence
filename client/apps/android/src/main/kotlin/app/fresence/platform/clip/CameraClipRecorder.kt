@@ -228,10 +228,16 @@ private class CameraClipSession(private val context: Context, private val log: L
     )
     private var preview = clipPreview(steady = false)
     private var previewSteady = false
-    private lateinit var video: VideoCapture<Recorder>
+    private var video: VideoCapture<Recorder>? = null
     private var cameras: ProcessCameraProvider? = null
     private val centered = CenteredRecording(ContextCompat.getMainExecutor(context), log)
-    private val binding = ClipBinding<CameraSelector, Camera> { cameras?.unbind(preview, video) }
+
+    // CameraX 1.7.0: a Recorder that recorded once and is unbound before it takes the next camera's surface can leave the
+    // next recording pending with no error, so only a running recording keeps its Recorder (fixed in 1.8.0-alpha01).
+    private val binding = ClipBinding<CameraSelector, Camera>(
+        release = { cameras?.unbind(*listOfNotNull(preview, video).toTypedArray()) },
+        renewRecorder = { video = cameras?.let { clipVideoCapture(it.videoSteady(), clipVideoMime(log)) } },
+    )
     override var zoomRatio by mutableFloatStateOf(DEFAULT_ZOOM)
         private set
     override var minZoom by mutableFloatStateOf(DEFAULT_ZOOM)
@@ -299,10 +305,7 @@ private class CameraClipSession(private val context: Context, private val log: L
 
     override suspend fun use(camera: ClipCamera): ClipOutcome = mutex.withLock {
         try {
-            val provider = cameras ?: ProcessCameraProvider.awaitInstance(context).also {
-                video = clipVideoCapture(it.videoSteady(), clipVideoMime(log))
-                cameras = it
-            }
+            val provider = cameras ?: ProcessCameraProvider.awaitInstance(context).also { cameras = it }
             if (screen?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true) return@withLock ClipOutcome.FAILED
             val selector = provider.selectorFor(camera)
             centered.open()
@@ -316,6 +319,7 @@ private class CameraClipSession(private val context: Context, private val log: L
                     previewSteady = steady
                     view?.let { preview.setSurfaceProvider(it.surfaceProvider) }
                 }
+                val video = checkNotNull(video)
                 val rotation = ContextCompat.getDisplayOrDefault(context).rotation
                 preview.targetRotation = rotation
                 video.targetRotation = rotation
@@ -327,7 +331,7 @@ private class CameraClipSession(private val context: Context, private val log: L
                     .build()
                 provider.bindToLifecycle(ClipCameraOwner, facing, group).also(::adopt)
             }
-            video.resolutionInfo?.let { log.info("clip_camera_bound", "camera" to camera, "size" to it.resolution, "crop" to it.cropRect) }
+            video?.resolutionInfo?.let { log.info("clip_camera_bound", "camera" to camera, "size" to it.resolution, "crop" to it.cropRect) }
             ClipOutcome.DONE
         } catch (e: CancellationException) {
             throw e
@@ -378,7 +382,8 @@ private class CameraClipSession(private val context: Context, private val log: L
 
     @SuppressLint("MissingPermission")
     override suspend fun start(): ClipOutcome = mutex.withLock {
-        if (screen == null || binding.camera == null) return@withLock ClipOutcome.FAILED
+        val video = video
+        if (screen == null || binding.camera == null || video == null) return@withLock ClipOutcome.FAILED
         if (part != null) return@withLock ClipOutcome.DONE
         capture = ClipCapture.Starting
         val next = Part(newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX), log)
