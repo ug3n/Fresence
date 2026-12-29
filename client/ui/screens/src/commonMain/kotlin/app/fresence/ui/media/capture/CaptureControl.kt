@@ -183,9 +183,14 @@ class CaptureControl(
                 heard = CaptureMeter(elapsed = capture.elapsed.coerceAtMost(ClipMaxLength), voice = session.level ?: 0f, silent = session.micBlocked)
                 if (capture.elapsed >= ClipMaxLength) end(state.limitReached(), Haptic.CLIP_FULL)
             }
-            ClipCapture.Failed -> end(state.cutShort(), Haptic.SEND_FAILED)
+            ClipCapture.Failed -> stoppedByItself()
             ClipCapture.Idle, ClipCapture.Starting -> Unit
         }
+    }
+
+    private fun stoppedByItself() {
+        val cut = state.cutShort()
+        end(cut, if (cut.order == CaptureOrder.SEND) Haptic.CLIP_SENT else Haptic.SEND_FAILED)
     }
 
     private fun end(step: CaptureStep, haptic: Haptic) {

@@ -31,16 +31,19 @@ class CaptureControlTest : MainClockTest() {
     private var now = Duration.ZERO
     private val session = FakeClipSession { now }
     private lateinit var shots: CaptureShots
-    private val silent = Haptics(
+    private val felt = mutableListOf<HapticFeedbackType>()
+    private val haptics = Haptics(
         null,
         object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                felt += hapticFeedbackType
+            }
         },
     )
 
     private fun TestScope.camera(): CaptureControl {
         shots = closing(CaptureShots(agent, clock))
-        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, silent, backgroundScope, { null }, {}).also {
+        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, backgroundScope, { null }, {}).also {
             it.attach(session, 64.dp)
             backgroundScope.launch { it.watch() }
             runCurrent()
@@ -145,6 +148,18 @@ class CaptureControlTest : MainClockTest() {
         runCurrent()
         assertEquals(CaptureStage.Rest, control.state.stage)
         assertEquals(1, shots.ui.shots.size)
+    }
+
+    @Test
+    fun aClipThatStoppedByItselfAndIsSentDoesNotFeelLikeAFailure() = runTestOnMain {
+        val control = camera()
+        control.film()
+        runCurrent()
+        control.after(3.seconds)
+        felt.clear()
+        session.broken = true
+        control.after(16.milliseconds)
+        assertEquals(listOf(HapticFeedbackType.Confirm), felt)
     }
 
     @Test
