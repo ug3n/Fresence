@@ -219,7 +219,7 @@ internal class Rig(scope: TestScope) {
 
     private val tokens = TokenCache(env.clock as TestClock).apply { set("token", TestEpoch + 1.days) }
 
-    private val session = Session(
+    val session = Session(
         env,
         sessions,
         KeyStore(env, FileStateStore(File(tempDir(), "keys.pb"), AesGcmCipher("fresence/keys/v1".encodeToByteArray()) { key }, env.log)),
@@ -338,6 +338,7 @@ internal class Rig(scope: TestScope) {
 private val retained = listOf(
     ClientError.Offline,
     ClientError.NotSent,
+    ClientError.Gone(GoneReason.DeviceRevoked),
     ClientError.Failed("unknown"),
     ClientError.Failed("internal"),
     ClientError.Failed("cancelled"),
@@ -361,7 +362,6 @@ private val dropped = listOf(
     ClientError.Failed("invalid_argument"),
     ClientError.NotAllowed("forbidden"),
     ClientError.NotFound("not_found"),
-    ClientError.Gone(GoneReason.DeviceRevoked),
 )
 
 @RunWith(SeededRunner::class)
@@ -879,6 +879,24 @@ class ContentWriterTest {
         rig.cryptoFailure[0] = MlsException.Retry()
         rig.writer().write(groupId, card("A"))
         assertEquals(listOf<String?>("A"), rig.rows())
+    }
+
+    @Test
+    fun aCardEditedWhileTheServerRefusesTheDeviceIsSentOnceItIsAcceptedAgain() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.sendFailure[0] = refusedWith(GrpcStatus.PERMISSION_DENIED, "device_revoked")
+        val writer = rig.writer()
+        writer.write(groupId, card("A"))
+        backgroundScope.launch { writer.run() }
+        advanceTimeBy(1.minutes)
+        assertEquals(listOf<String?>("A"), rig.rows())
+        assertEquals(1, rig.sends, "a refused device asks nothing more")
+
+        rig.sendFailure[0] = null
+        rig.session.signInAgain()
+        advanceTimeBy(5.minutes)
+        assertEquals(listOf<String?>("A"), rig.sentNames)
+        assertEquals(emptyList(), rig.rows())
     }
 
     @Test

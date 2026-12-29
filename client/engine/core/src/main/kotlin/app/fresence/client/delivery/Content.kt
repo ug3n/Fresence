@@ -610,7 +610,7 @@ private class Tries {
 internal fun fateOf(e: Exception): WriteFate = when (e) {
     !is ClientError -> WriteFate.Retry
     is ClientError.UpgradeRequired -> WriteFate.Wedged
-    ClientError.Offline, ClientError.NotSent -> WriteFate.Retry
+    ClientError.Offline, ClientError.NotSent, is ClientError.Gone -> WriteFate.Retry
     is ClientError.Limit -> if (e.clears() || e.serverFull()) WriteFate.Retry else WriteFate.Final
     is ClientError.Failed -> if (e.reason in RETRY_REASONS) WriteFate.Retry else WriteFate.Final
     else -> WriteFate.Final
