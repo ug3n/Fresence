@@ -116,7 +116,8 @@ internal class StageActions(
         when {
             flyingBack() -> viewer?.showFullScreen(true)
             fullscreen && viewer?.shown is SeriesItem.Shot -> when {
-                !click || !card -> Unit
+                !click -> Unit
+                !card -> viewer.showControls()
                 !viewer.zoomOutFirst() -> leave()
             }
             playback.pausable -> {

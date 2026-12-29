@@ -485,6 +485,7 @@ class MediaZoomTest {
         onRoot().performTouchInput { click(Offset(width / 2f, height - 100f)) }
         settle()
         assertEquals(2.5f, zoom.pose.scale, "a tap brings the controls back and leaves the zoom")
+        onNodeWithTag(VIEWER_CLOSE).assertIsDisplayed()
         onNodeWithTag(VIEWER_CLOSE).performClick()
         repeat(3) { mainClock.advanceTimeByFrame() }
         assertTrue(zoom.pose.scale in 1.01f..2.49f, "the zoom eases out instead of snapping to 1x: ${zoom.pose}")
