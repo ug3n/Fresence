@@ -47,8 +47,8 @@ func NewUploads(store Store, janitor *Lifecycle, members Members, devices platfo
 }
 
 // Begin reserves quota for an upload the caller declares and returns the id of the object it will become.
-func (u *Uploads) Begin(ctx context.Context, caller Caller, kind domain.Kind, rooms [][]byte, ttl time.Duration, size int64, token []byte) ([]byte, error) {
-	declaration, err := domain.NewDeclaration(kind, rooms, ttl, size)
+func (u *Uploads) Begin(ctx context.Context, caller Caller, declared domain.Declaration, token []byte) ([]byte, error) {
+	declaration, err := declared.Checked()
 	if err != nil {
 		return nil, fmt.Errorf("declare upload: %w", err)
 	}
@@ -57,6 +57,9 @@ func (u *Uploads) Begin(ctx context.Context, caller Caller, kind domain.Kind, ro
 		return nil, err
 	}
 	if err := u.checkMemberOfAll(ctx, caller.Account, declaration.Rooms); err != nil {
+		return nil, err
+	}
+	if err := u.checkGate(ctx, caller.Account, declaration); err != nil {
 		return nil, err
 	}
 	id := make([]byte, idBytes)
@@ -108,6 +111,32 @@ func (u *Uploads) checkMemberOfAll(ctx context.Context, account []byte, rooms []
 		if !member {
 			return ErrNotMember
 		}
+	}
+	return nil
+}
+
+func (u *Uploads) checkGate(ctx context.Context, caller []byte, d domain.Declaration) error {
+	if d.Gate.OpensFor != nil {
+		member, err := u.members.IsMember(ctx, d.Rooms[0], d.Gate.OpensFor)
+		if err != nil {
+			return fmt.Errorf("check membership to open for: %w", err)
+		}
+		if !member {
+			return domain.ErrGate
+		}
+	}
+	if d.Gate.Answers == nil {
+		return nil
+	}
+	object, err := u.store.Object(ctx, d.Gate.Answers)
+	if errors.Is(err, ErrNotFound) {
+		return domain.ErrGate
+	}
+	if err != nil {
+		return fmt.Errorf("find answered object: %w", err)
+	}
+	if err := object.CheckAnswer(caller, d.Gate.AnswersOwner, d.Rooms[0], u.clock.Now()); err != nil {
+		return fmt.Errorf("answer object: %w", err)
 	}
 	return nil
 }
@@ -264,10 +293,15 @@ func (u *Uploads) Finish(ctx context.Context, caller Caller, id []byte) error {
 		d := upload.Declaration
 		object := domain.Object{
 			ID: id, Owner: upload.Owner, Device: upload.Device, Kind: d.Kind, Size: d.Size, Rooms: d.Rooms,
-			CreatedAt: now, ExpiresAt: now.Add(d.TTL),
+			CreatedAt: now, ExpiresAt: now.Add(d.TTL), OpensFor: d.Gate.OpensFor,
 		}
 		if err := u.store.InsertObject(ctx, object); err != nil {
 			return fmt.Errorf("insert object: %w", err)
+		}
+		if d.Gate.Answers != nil {
+			if err := u.store.OpenObject(ctx, d.Gate.Answers, upload.Owner, now); err != nil {
+				return fmt.Errorf("open answered object: %w", err)
+			}
 		}
 		stored := &events.MediaStored{MediaId: id, AccountId: upload.Owner, Kind: protoKind(d.Kind), GroupIds: d.Rooms}
 		if err := u.outbox.Add(ctx, events.SubjectMediaStored, stored); err != nil {

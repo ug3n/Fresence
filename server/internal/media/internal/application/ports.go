@@ -55,6 +55,8 @@ type ObjectStore interface {
 	LockObject(ctx context.Context, id []byte) (domain.Object, error)
 	SetExpiry(ctx context.Context, id []byte, expiresAt time.Time) error
 	SetRooms(ctx context.Context, id []byte, rooms [][]byte) error
+	// OpenObject opens an object that waits for the answerer; one that is gone or already open is left as is.
+	OpenObject(ctx context.Context, id, answerer []byte, now time.Time) error
 	// DeleteObject returns the size of the deleted object, and false when the row was already gone.
 	DeleteObject(ctx context.Context, id []byte) (int64, bool, error)
 	ExpiredObjects(ctx context.Context, now time.Time, after []byte, limit int32) ([]Ref, error)

@@ -223,6 +223,8 @@ const (
 	ErrorReason_ERROR_REASON_MEDIA_UPLOAD_LOST ErrorReason = 160
 	// Another request writes the upload: retry.
 	ErrorReason_ERROR_REASON_MEDIA_UPLOAD_LOCKED ErrorReason = 161
+	// Do not resend: the media to answer is gone or waits for another account, or the account to open for is no member.
+	ErrorReason_ERROR_REASON_MEDIA_ANSWER_INVALID ErrorReason = 162
 )
 
 // Enum value maps for ErrorReason.
@@ -325,6 +327,7 @@ var (
 		159: "ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED",
 		160: "ERROR_REASON_MEDIA_UPLOAD_LOST",
 		161: "ERROR_REASON_MEDIA_UPLOAD_LOCKED",
+		162: "ERROR_REASON_MEDIA_ANSWER_INVALID",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                        0,
@@ -424,6 +427,7 @@ var (
 		"ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED":        159,
 		"ERROR_REASON_MEDIA_UPLOAD_LOST":                  160,
 		"ERROR_REASON_MEDIA_UPLOAD_LOCKED":                161,
+		"ERROR_REASON_MEDIA_ANSWER_INVALID":               162,
 	}
 )
 
@@ -477,7 +481,7 @@ var File_fresence_errors_v1_reason_proto protoreflect.FileDescriptor
 
 const file_fresence_errors_v1_reason_proto_rawDesc = "" +
 	"\n" +
-	"\x1ffresence/errors/v1/reason.proto\x12\x12fresence.errors.v1\x1a google/protobuf/descriptor.proto*\xca\x1c\n" +
+	"\x1ffresence/errors/v1/reason.proto\x12\x12fresence.errors.v1\x1a google/protobuf/descriptor.proto*\xf2\x1c\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12'\n" +
 	"\x1dERROR_REASON_ACCOUNT_UNLINKED\x10\x01\x1a\x04\x88\xb5\x18\x01\x12!\n" +
@@ -576,7 +580,8 @@ const file_fresence_errors_v1_reason_proto_rawDesc = "" +
 	"&ERROR_REASON_MEDIA_UPLOAD_RATE_LIMITED\x10\x9e\x01\x1a\x04\x88\xb5\x18\x01\x12-\n" +
 	"(ERROR_REASON_MEDIA_DOWNLOAD_RATE_LIMITED\x10\x9f\x01\x12#\n" +
 	"\x1eERROR_REASON_MEDIA_UPLOAD_LOST\x10\xa0\x01\x12%\n" +
-	" ERROR_REASON_MEDIA_UPLOAD_LOCKED\x10\xa1\x01:9\n" +
+	" ERROR_REASON_MEDIA_UPLOAD_LOCKED\x10\xa1\x01\x12&\n" +
+	"!ERROR_REASON_MEDIA_ANSWER_INVALID\x10\xa2\x01:9\n" +
 	"\x05limit\x12!.google.protobuf.EnumValueOptions\x18ц\x03 \x01(\bR\x05limitB\xd5\x01\n" +
 	"\x16com.fresence.errors.v1B\vReasonProtoP\x01ZDgithub.com/ug3n/Fresence/protocol/go/gen/fresence/errors/v1;errorsv1\xa2\x02\x03FEX\xaa\x02\x12Fresence.Errors.V1\xca\x02\x12Fresence\\Errors\\V1\xe2\x02\x1eFresence\\Errors\\V1\\GPBMetadata\xea\x02\x14Fresence::Errors::V1b\x06proto3"
 

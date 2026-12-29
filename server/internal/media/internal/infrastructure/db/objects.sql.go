@@ -37,7 +37,7 @@ func (q *Queries) ExpireObjectsOf(ctx context.Context, arg ExpireObjectsOfParams
 }
 
 const getObject = `-- name: GetObject :one
-SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at
+SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at, opens_for, opened_at
 FROM media.objects WHERE id = $1
 `
 
@@ -53,13 +53,15 @@ func (q *Queries) GetObject(ctx context.Context, id []byte) (MediaObject, error)
 		&i.Rooms,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.OpensFor,
+		&i.OpenedAt,
 	)
 	return i, err
 }
 
 const insertObject = `-- name: InsertObject :exec
-INSERT INTO media.objects (id, owner_account, owner_device, kind, size, rooms, created_at, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO media.objects (id, owner_account, owner_device, kind, size, rooms, created_at, expires_at, opens_for)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertObjectParams struct {
@@ -71,6 +73,7 @@ type InsertObjectParams struct {
 	Rooms        [][]byte
 	CreatedAt    pgtype.Timestamptz
 	ExpiresAt    pgtype.Timestamptz
+	OpensFor     []byte
 }
 
 func (q *Queries) InsertObject(ctx context.Context, arg InsertObjectParams) error {
@@ -83,6 +86,7 @@ func (q *Queries) InsertObject(ctx context.Context, arg InsertObjectParams) erro
 		arg.Rooms,
 		arg.CreatedAt,
 		arg.ExpiresAt,
+		arg.OpensFor,
 	)
 	return err
 }
@@ -123,7 +127,7 @@ func (q *Queries) ListExpiredObjects(ctx context.Context, arg ListExpiredObjects
 }
 
 const listObjectsInRoomOf = `-- name: ListObjectsInRoomOf :many
-SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at
+SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at, opens_for, opened_at
 FROM media.objects
 WHERE owner_account = $1 AND rooms @> ARRAY[$2::bytea] AND created_at <= $3
 ORDER BY created_at, id
@@ -154,6 +158,8 @@ func (q *Queries) ListObjectsInRoomOf(ctx context.Context, arg ListObjectsInRoom
 			&i.Rooms,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.OpensFor,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -166,7 +172,7 @@ func (q *Queries) ListObjectsInRoomOf(ctx context.Context, arg ListObjectsInRoom
 }
 
 const lockObject = `-- name: LockObject :one
-SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at
+SELECT id, owner_account, owner_device, kind, size, rooms, created_at, expires_at, opens_for, opened_at
 FROM media.objects WHERE id = $1 FOR UPDATE
 `
 
@@ -182,8 +188,25 @@ func (q *Queries) LockObject(ctx context.Context, id []byte) (MediaObject, error
 		&i.Rooms,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.OpensFor,
+		&i.OpenedAt,
 	)
 	return i, err
+}
+
+const openObject = `-- name: OpenObject :exec
+UPDATE media.objects SET opened_at = $1 WHERE id = $2 AND opens_for = $3 AND opened_at IS NULL
+`
+
+type OpenObjectParams struct {
+	OpenedAt pgtype.Timestamptz
+	ID       []byte
+	Answerer []byte
+}
+
+func (q *Queries) OpenObject(ctx context.Context, arg OpenObjectParams) error {
+	_, err := q.db.Exec(ctx, openObject, arg.OpenedAt, arg.ID, arg.Answerer)
+	return err
 }
 
 const setObjectExpiry = `-- name: SetObjectExpiry :exec

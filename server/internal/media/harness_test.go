@@ -310,6 +310,7 @@ type declaration struct {
 	rooms [][]byte
 	ttl   time.Duration
 	token string
+	gate  map[string]string
 }
 
 func photoTo(ttl time.Duration, rooms ...room) declaration {
@@ -329,6 +330,7 @@ func (d declaration) header() string {
 	if d.token != "" {
 		pairs["token"] = d.token
 	}
+	maps.Copy(pairs, d.gate)
 	var out []string
 	for k, v := range pairs {
 		out = append(out, k+" "+base64.StdEncoding.EncodeToString([]byte(v)))

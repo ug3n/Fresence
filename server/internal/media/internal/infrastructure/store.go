@@ -44,14 +44,19 @@ func object(row db.MediaObject) domain.Object {
 	return domain.Object{
 		ID: row.ID, Owner: row.OwnerAccount, Device: row.OwnerDevice, Kind: domain.Kind(row.Kind), Size: row.Size,
 		Rooms: row.Rooms, CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
+		OpensFor: row.OpensFor, OpenedAt: row.OpenedAt.Time,
 	}
 }
 
 func (s *Store) InsertObject(ctx context.Context, o domain.Object) error {
 	return wrap("insert object", s.q(ctx).InsertObject(ctx, db.InsertObjectParams{
 		ID: o.ID, OwnerAccount: o.Owner, OwnerDevice: o.Device, Kind: int32(o.Kind), Size: o.Size, Rooms: o.Rooms,
-		CreatedAt: ts(o.CreatedAt), ExpiresAt: ts(o.ExpiresAt),
+		CreatedAt: ts(o.CreatedAt), ExpiresAt: ts(o.ExpiresAt), OpensFor: o.OpensFor,
 	}))
+}
+
+func (s *Store) OpenObject(ctx context.Context, id, answerer []byte, now time.Time) error {
+	return wrap("open object", s.q(ctx).OpenObject(ctx, db.OpenObjectParams{ID: id, Answerer: answerer, OpenedAt: ts(now)}))
 }
 
 func (s *Store) Object(ctx context.Context, id []byte) (domain.Object, error) {
@@ -119,6 +124,7 @@ func (s *Store) Reserve(ctx context.Context, u application.Upload, now time.Time
 	return wrap("reserve upload", s.q(ctx).InsertUpload(ctx, db.InsertUploadParams{
 		ID: u.ID, OwnerAccount: u.Owner, OwnerDevice: u.Device, Kind: int32(d.Kind), Size: d.Size, Rooms: d.Rooms,
 		TtlSeconds: int64(d.TTL / time.Second), CreatedAt: ts(now), Token: u.Token,
+		OpensFor: d.Gate.OpensFor, Answers: d.Gate.Answers,
 	}))
 }
 
@@ -144,6 +150,7 @@ func uploadOf(row db.MediaUpload, err error) (application.Upload, error) {
 		TouchedAt: row.TouchedAt.Time, FinishedAt: row.FinishedAt.Time,
 		Declaration: domain.Declaration{
 			Kind: domain.Kind(row.Kind), Rooms: row.Rooms, TTL: time.Duration(row.TtlSeconds) * time.Second, Size: row.Size,
+			Gate: domain.Gate{OpensFor: row.OpensFor, Answers: row.Answers},
 		},
 	}, nil
 }

@@ -79,7 +79,7 @@ func (q *Queries) FinishUpload(ctx context.Context, arg FinishUploadParams) (int
 }
 
 const getUpload = `-- name: GetUpload :one
-SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token
+SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token, opens_for, answers
 FROM media.uploads WHERE id = $1
 `
 
@@ -98,12 +98,14 @@ func (q *Queries) GetUpload(ctx context.Context, id []byte) (MediaUpload, error)
 		&i.TouchedAt,
 		&i.FinishedAt,
 		&i.Token,
+		&i.OpensFor,
+		&i.Answers,
 	)
 	return i, err
 }
 
 const getUploadByToken = `-- name: GetUploadByToken :one
-SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token
+SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token, opens_for, answers
 FROM media.uploads WHERE owner_account = $1 AND token = $2
 `
 
@@ -127,13 +129,15 @@ func (q *Queries) GetUploadByToken(ctx context.Context, arg GetUploadByTokenPara
 		&i.TouchedAt,
 		&i.FinishedAt,
 		&i.Token,
+		&i.OpensFor,
+		&i.Answers,
 	)
 	return i, err
 }
 
 const insertUpload = `-- name: InsertUpload :exec
-INSERT INTO media.uploads (id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, token)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
+INSERT INTO media.uploads (id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, token, opens_for, answers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11)
 `
 
 type InsertUploadParams struct {
@@ -146,6 +150,8 @@ type InsertUploadParams struct {
 	TtlSeconds   int64
 	CreatedAt    pgtype.Timestamptz
 	Token        []byte
+	OpensFor     []byte
+	Answers      []byte
 }
 
 func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) error {
@@ -159,6 +165,8 @@ func (q *Queries) InsertUpload(ctx context.Context, arg InsertUploadParams) erro
 		arg.TtlSeconds,
 		arg.CreatedAt,
 		arg.Token,
+		arg.OpensFor,
+		arg.Answers,
 	)
 	return err
 }

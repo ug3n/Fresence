@@ -217,4 +217,6 @@ enum ErrorReason {
   ERROR_REASON_MEDIA_UPLOAD_LOST = 160;
   // Another request writes the upload: retry.
   ERROR_REASON_MEDIA_UPLOAD_LOCKED = 161;
+  // Do not resend: the media to answer is gone or waits for another account, or the account to open for is no member.
+  ERROR_REASON_MEDIA_ANSWER_INVALID = 162;
 }

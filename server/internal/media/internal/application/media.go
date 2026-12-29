@@ -71,6 +71,9 @@ func (m *Media) Get(ctx context.Context, caller, id []byte) (URL, error) {
 }
 
 func (m *Media) mayRead(ctx context.Context, o domain.Object, caller []byte) (bool, error) {
+	if o.ClosedTo(caller) {
+		return false, nil
+	}
 	for _, room := range o.Rooms {
 		ownerIn, err := m.members.IsMember(ctx, room, o.Owner)
 		if err != nil {

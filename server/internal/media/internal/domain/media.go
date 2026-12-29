@@ -49,6 +49,7 @@ var (
 	ErrUploadLimit = errors.New("an account has too many unfinished uploads")
 	ErrUploadRate  = errors.New("an account creates uploads too fast")
 	ErrNotOwner    = errors.New("only the owner changes an object")
+	ErrGate        = errors.New("a closed or answering upload names one room, a member to open for, and a live object that waits for the caller")
 )
 
 type Kind int32
@@ -74,6 +75,35 @@ type Declaration struct {
 	Rooms [][]byte
 	TTL   time.Duration
 	Size  int64
+	Gate  Gate
+}
+
+// Gate keeps an object closed to everybody but its owner until the account OpensFor finishes an upload that Answers it.
+type Gate struct {
+	OpensFor []byte
+	Answers  []byte
+	// AnswersOwner is checked at creation and not stored.
+	AnswersOwner []byte
+}
+
+func (g Gate) check(rooms [][]byte) error {
+	used := g.OpensFor != nil || g.Answers != nil || g.AnswersOwner != nil
+	if used && len(rooms) != 1 || (g.Answers == nil) != (g.AnswersOwner == nil) {
+		return ErrGate
+	}
+	return nil
+}
+
+func (d Declaration) Checked() (Declaration, error) {
+	checked, err := NewDeclaration(d.Kind, d.Rooms, d.TTL, d.Size)
+	if err != nil {
+		return Declaration{}, err
+	}
+	if err := d.Gate.check(checked.Rooms); err != nil {
+		return Declaration{}, err
+	}
+	checked.Gate = d.Gate
+	return checked, nil
 }
 
 func NewDeclaration(kind Kind, rooms [][]byte, ttl time.Duration, size int64) (Declaration, error) {
@@ -148,10 +178,25 @@ type Object struct {
 	Rooms     [][]byte
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	OpensFor  []byte
+	OpenedAt  time.Time
 }
 
 func (o Object) Live(now time.Time) bool {
 	return now.Before(o.ExpiresAt)
+}
+
+func (o Object) ClosedTo(account []byte) bool {
+	return len(o.OpensFor) > 0 && o.OpenedAt.IsZero() && !o.OwnedBy(account)
+}
+
+// CheckAnswer accepts an object that is already open: a client whose finished upload was forgotten answers again.
+func (o Object) CheckAnswer(answerer, owner, room []byte, now time.Time) error {
+	inRoom := slices.ContainsFunc(o.Rooms, func(r []byte) bool { return bytes.Equal(r, room) })
+	if !o.Live(now) || !inRoom || !o.OwnedBy(owner) || len(o.OpensFor) == 0 || !bytes.Equal(o.OpensFor, answerer) {
+		return ErrGate
+	}
+	return nil
 }
 
 func (o Object) OwnedBy(account []byte) bool {

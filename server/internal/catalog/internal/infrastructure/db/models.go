@@ -140,6 +140,8 @@ type MediaObject struct {
 	Rooms        [][]byte
 	CreatedAt    pgtype.Timestamptz
 	ExpiresAt    pgtype.Timestamptz
+	OpensFor     []byte
+	OpenedAt     pgtype.Timestamptz
 }
 
 type MediaUpload struct {
@@ -154,6 +156,8 @@ type MediaUpload struct {
 	TouchedAt    pgtype.Timestamptz
 	FinishedAt   pgtype.Timestamptz
 	Token        []byte
+	OpensFor     []byte
+	Answers      []byte
 }
 
 type MediaUploadLock struct {

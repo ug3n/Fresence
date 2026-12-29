@@ -53,9 +53,9 @@ func (w *world) wantTheObject(p *person, id, data []byte) {
 }
 
 // strandedUpload sends every byte of an upload and loses the answer to its completion.
-func (w *world) strandedUpload(bucket *bucketTap, p *person, data []byte) (path string, id []byte) {
+func (w *world) strandedUpload(bucket *bucketTap, p *person, d declaration, data []byte) (path string, id []byte) {
 	w.t.Helper()
-	created := w.tusCreate(w.first, p.token, int64(len(data)), photoTo(day, w.newRoom(p)))
+	created := w.tusCreate(w.first, p.token, int64(len(data)), d)
 	path = locationPath(w.t, created)
 	bucket.loseAnswers("CompleteMultipartUpload", 100)
 	if res := w.tusPatch(w.first, p.token, path, 0, bytes.NewReader(data)); res.status < http.StatusInternalServerError {
@@ -94,7 +94,7 @@ func TestAPatchAtTheFullOffsetOfAStrandedUploadFinishesIt(t *testing.T) {
 	w, bucket := worldBehindBucketTap(t)
 	alice := w.register("alice")
 	data := payload(300_000, 56)
-	path, id := w.strandedUpload(bucket, alice, data)
+	path, id := w.strandedUpload(bucket, alice, photoTo(day, w.newRoom(alice)), data)
 
 	res := w.tusPatch(w.first, alice.token, path, int64(len(data)), bytes.NewReader(nil))
 
@@ -109,7 +109,7 @@ func TestRequestsBesideEachOtherFinishAStrandedUploadOnce(t *testing.T) {
 	w, bucket := worldBehindBucketTap(t)
 	alice := w.register("alice")
 	data := payload(300_000, 57)
-	path, id := w.strandedUpload(bucket, alice, data)
+	path, id := w.strandedUpload(bucket, alice, photoTo(day, w.newRoom(alice)), data)
 
 	statuses := make(chan int)
 	const asked = 6

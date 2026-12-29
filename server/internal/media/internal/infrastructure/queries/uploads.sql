@@ -1,13 +1,13 @@
 -- name: InsertUpload :exec
-INSERT INTO media.uploads (id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, token)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9);
+INSERT INTO media.uploads (id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, token, opens_for, answers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11);
 
 -- name: GetUpload :one
-SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token
+SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token, opens_for, answers
 FROM media.uploads WHERE id = $1;
 
 -- name: GetUploadByToken :one
-SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token
+SELECT id, owner_account, owner_device, kind, size, rooms, ttl_seconds, created_at, touched_at, finished_at, token, opens_for, answers
 FROM media.uploads WHERE owner_account = $1 AND token = $2;
 
 -- name: DeleteUpload :execrows

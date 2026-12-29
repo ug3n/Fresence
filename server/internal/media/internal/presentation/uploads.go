@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,6 +28,14 @@ import (
 const (
 	uploadsPath   = "/media/uploads/"
 	mediaIDHeader = "Media-Id"
+	// actedOnHeader lists the gateKeys the server obeyed: a client that misses one of its own talks to a server that
+	// would store a closed photo open.
+	actedOnHeader = "Media-Acted-On"
+
+	opensForKey     = "opens-for"
+	answersKey      = "answers"
+	answersOwnerKey = "answers-owner"
+
 	tokenPrefix   = "~"
 	maxTokenBytes = 64
 	// Fifty rooms and a token of maxTokenBytes take about 3.2 KiB.
@@ -64,9 +73,12 @@ var (
 	errTusUploadRate   = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_QUOTA, "the account creates uploads too fast", http.StatusTooManyRequests)
 	errTusToken        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOKEN_INVALID, "metadata token is 1 to 64 bytes in hex", http.StatusBadRequest)
 	errTusTokenInUse   = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOKEN_IN_USE, "an upload with this token exists", http.StatusConflict)
+	errTusAnswer       = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_ANSWER_INVALID, "the upload names one room, a member of it to open for, and a live object that waits for this account", http.StatusBadRequest)
 	errTusInternal     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_INTERNAL, "internal error", http.StatusInternalServerError)
 	errTusMetadata     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_METADATA_TOO_LARGE, "Upload-Metadata is at most "+strconv.Itoa(maxMetadataHeader>>10)+" KiB", http.StatusRequestEntityTooLarge)
 )
+
+var gateKeys = []string{opensForKey, answersKey, answersOwnerKey}
 
 var errTokenInvalid = errors.New("invalid upload token")
 
@@ -427,24 +439,36 @@ func (u uploadRoute) preCreate(hook tus.HookEvent) (tus.HTTPResponse, tus.FileIn
 	if len(hook.HTTPRequest.Header.Get("Upload-Metadata")) > maxMetadataHeader {
 		return tus.HTTPResponse{}, tus.FileInfoChanges{}, errTusMetadata
 	}
-	kind, rooms, ttl, err := parseMetadata(hook.Upload.MetaData)
+	declared, err := parseMetadata(hook.Upload.MetaData)
+	declared.Size = hook.Upload.Size
 	token, tokenErr := parseToken(hook.Upload.MetaData)
 	if err == nil {
 		err = tokenErr
 	}
 	if err == nil {
 		var id []byte
-		id, err = u.uploads.Begin(hook.Context, caller, kind, rooms, ttl, hook.Upload.Size, token)
+		id, err = u.uploads.Begin(hook.Context, caller, declared, token)
 		if err == nil {
 			if holder, ok := hook.Context.Value(createdKey{}).(*created); ok {
 				holder.id = id
 			}
 			name := hex.EncodeToString(id)
 			changes := tus.FileInfoChanges{ID: name, MetaData: knownMetadata(hook.Upload.MetaData)}
-			return tus.HTTPResponse{Header: tus.HTTPHeader{mediaIDHeader: name}}, changes, nil
+			header := tus.HTTPHeader{mediaIDHeader: name}
+			if acted := givenKeys(hook.Upload.MetaData, gateKeys); len(acted) > 0 {
+				header[actedOnHeader] = strings.Join(acted, ", ")
+			}
+			return tus.HTTPResponse{Header: header}, changes, nil
 		}
 	}
 	return tus.HTTPResponse{}, tus.FileInfoChanges{}, u.createError(hook.Context, err)
+}
+
+func givenKeys(meta tus.MetaData, keys []string) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
+		_, given := meta[key]
+		return !given
+	})
 }
 
 // knownMetadata is what tusd may store of a creation's metadata: the info object is not counted by any quota.
@@ -459,25 +483,41 @@ func knownMetadata(meta tus.MetaData) tus.MetaData {
 }
 
 // parseMetadata reads the Upload-Metadata of a creation request: kind (photo or clip), rooms (room ids in
-// base64url, comma separated) and ttl (seconds).
-func parseMetadata(meta tus.MetaData) (domain.Kind, [][]byte, time.Duration, error) {
+// base64url, comma separated), ttl (seconds) and the gateKeys (ids in hex).
+func parseMetadata(meta tus.MetaData) (domain.Declaration, error) {
 	kind, err := domain.ParseKind(meta["kind"])
 	if err != nil {
-		return 0, nil, 0, err //nolint:wrapcheck // the domain error is the answer
+		return domain.Declaration{}, err //nolint:wrapcheck // the domain error is the answer
 	}
 	var rooms [][]byte
 	for name := range strings.SplitSeq(meta["rooms"], ",") {
 		room, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(name, "="))
 		if err != nil {
-			return 0, nil, 0, domain.ErrRooms
+			return domain.Declaration{}, domain.ErrRooms
 		}
 		rooms = append(rooms, room)
 	}
 	seconds, err := strconv.ParseInt(meta["ttl"], 10, 64)
 	if err != nil || seconds <= 0 || seconds > int64(domain.MaxTTL/time.Second) {
-		return 0, nil, 0, domain.ErrTTL
+		return domain.Declaration{}, domain.ErrTTL
 	}
-	return kind, rooms, time.Duration(seconds) * time.Second, nil
+	gate, err := parseGate(meta)
+	if err != nil {
+		return domain.Declaration{}, err
+	}
+	return domain.Declaration{Kind: kind, Rooms: rooms, TTL: time.Duration(seconds) * time.Second, Gate: gate}, nil
+}
+
+func parseGate(meta tus.MetaData) (domain.Gate, error) {
+	ids := map[string][]byte{}
+	for _, key := range givenKeys(meta, gateKeys) {
+		id, err := hex.DecodeString(meta[key])
+		if err != nil || len(id) == 0 {
+			return domain.Gate{}, domain.ErrGate
+		}
+		ids[key] = id
+	}
+	return domain.Gate{OpensFor: ids[opensForKey], Answers: ids[answersKey], AnswersOwner: ids[answersOwnerKey]}, nil
 }
 
 // parseToken reads the optional token of a creation request, the client's handle on an upload it may lose.
@@ -493,6 +533,25 @@ func parseToken(meta tus.MetaData) ([]byte, error) {
 	return token, nil
 }
 
+var createRefusals = []struct {
+	cause  error
+	answer tus.Error
+}{
+	{domain.ErrKind, errTusKind},
+	{domain.ErrRooms, errTusRooms},
+	{domain.ErrTTL, errTusTTL},
+	{domain.ErrEmpty, errTusEmpty},
+	{domain.ErrTooLarge, errTusTooLarge},
+	{domain.ErrQuota, errTusQuota},
+	{domain.ErrServerQuota, errTusServerQuota},
+	{domain.ErrUploadLimit, errTusUploadQuota},
+	{domain.ErrUploadRate, errTusUploadRate},
+	{domain.ErrGate, errTusAnswer},
+	{errTokenInvalid, errTusToken},
+	{application.ErrTokenInUse, errTusTokenInUse},
+	{application.ErrNotMember, errTusNotMember},
+}
+
 func (u uploadRoute) createError(ctx context.Context, err error) error {
 	var unlinked platform.UnlinkedError
 	switch {
@@ -500,30 +559,11 @@ func (u uploadRoute) createError(ctx context.Context, err error) error {
 		return errTusUnauthorized
 	case errors.As(err, &unlinked):
 		return tusRefusal(errorsv1.ErrorReason_ERROR_REASON_ACCOUNT_UNLINKED, "join a room with another account to unlock this, limit "+unlinked.Limit, http.StatusForbidden)
-	case errors.Is(err, domain.ErrKind):
-		return errTusKind
-	case errors.Is(err, domain.ErrRooms):
-		return errTusRooms
-	case errors.Is(err, domain.ErrTTL):
-		return errTusTTL
-	case errors.Is(err, domain.ErrEmpty):
-		return errTusEmpty
-	case errors.Is(err, domain.ErrTooLarge):
-		return errTusTooLarge
-	case errors.Is(err, domain.ErrQuota):
-		return errTusQuota
-	case errors.Is(err, domain.ErrServerQuota):
-		return errTusServerQuota
-	case errors.Is(err, domain.ErrUploadLimit):
-		return errTusUploadQuota
-	case errors.Is(err, domain.ErrUploadRate):
-		return errTusUploadRate
-	case errors.Is(err, errTokenInvalid):
-		return errTusToken
-	case errors.Is(err, application.ErrTokenInUse):
-		return errTusTokenInUse
-	case errors.Is(err, application.ErrNotMember):
-		return errTusNotMember
+	}
+	for _, refusal := range createRefusals {
+		if errors.Is(err, refusal.cause) {
+			return refusal.answer
+		}
 	}
 	u.log.ErrorContext(ctx, "media_upload_create_failed", "error", err.Error())
 	return errTusInternal
