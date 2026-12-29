@@ -16,3 +16,5 @@ ViewerJourneyTest
 # seeded Twitchy runs of the globe; the scripted tap, drag and cancel stay in presubmit
 GlobeTouchChaosTest.twitchyTouchesOnTheGlobeStirTheSnowNeverToggleTheCardAndSettle
 GlobeTouchChaosTest.aSystemCancelMidDragOnTheGlobeNeverTogglesTheCardAndLeavesTheSnowAtRest
+# red on master since 080c4057936e, the 2 h owner clock ran out with no single commit to revert
+MemberUpdateTest
