@@ -29,6 +29,7 @@ import fresence.delivery.v1.SetPresenceRequest
 import fresence.delivery.v1.SubscribeResponse
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,9 +48,13 @@ import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val LEAF_CHECK = 1.hours
+
+// Android keeps the network it left for a while, so an answer on its way still has time to come.
+private val LEFT_NETWORK_GRACE = 5.seconds
 
 data class Presence(val online: Boolean, val lastSeen: Instant?, val version: Long, val devices: Map<DeviceId, DevicePresenceView> = emptyMap())
 
@@ -188,7 +193,11 @@ class Delivery internal constructor(
         val moved = carrier != null && network.replaces(carrier, afterAGap = previous?.available == false)
         env.log.info("delivery_network_wake", "metered" to network.metered, "moved" to moved)
         if (moved) {
-            pool.renew()
+            val left = pool.renew()
+            launch {
+                delay(LEFT_NETWORK_GRACE)
+                pool.cancelCalls(left)
+            }
             session.networkChanged()
             stream.networkChanged()
         } else {

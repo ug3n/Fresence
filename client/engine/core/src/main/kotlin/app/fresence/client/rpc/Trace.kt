@@ -62,7 +62,7 @@ internal class TracingCallFactory(http: OkHttpClient, private val pool: NetworkP
     private val http = http.newBuilder().eventListenerFactory { SendTracker(currentResent.get()) }.build()
 
     override fun newCall(request: Request): Call =
-        pool.under(http).newCall(currentTrace.get()?.let { request.newBuilder().tag(TraceId::class.java, it).build() } ?: request)
+        pool.newCall(http, currentTrace.get()?.let { request.newBuilder().tag(TraceId::class.java, it).build() } ?: request)
 }
 
 // OkHttp retries a call over other routes and connections, so a call never reached the server only when none of its

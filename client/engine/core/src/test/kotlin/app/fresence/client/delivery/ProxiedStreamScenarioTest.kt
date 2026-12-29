@@ -5,8 +5,18 @@ import app.fresence.client.NextHarness
 import app.fresence.client.TestPace
 import app.fresence.client.awaitPasses
 import app.fresence.client.scenario
+import app.fresence.model.ClientError
+import com.squareup.wire.GrpcCall
 import fresence.identity.v1.SessionServiceClient
+import fresence.rooms.v1.CreateGroupRequest
+import fresence.rooms.v1.CreateGroupResponse
+import fresence.rooms.v1.RoomServiceClient
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,6 +46,7 @@ import kotlin.time.toJavaDuration
 
 private val SHORT_READ_TIMEOUT = 1.seconds
 private val NETWORK_MOVE = 10.seconds
+private val LEFT_CALLS_CUT = 20.seconds
 private val SHORT_IDLE_WINDOW = SHORT_READ_TIMEOUT + 200.milliseconds
 
 // An HTTP CONNECT proxy in front of the harness server, like the relay of tools/run/desktop or a proxy set on a phone's Wi-Fi.
@@ -198,6 +209,36 @@ class ProxiedStreamScenarioTest {
             ann.core.createRoom("Dinner")
         }
         renewal.join()
+    }
+
+    @Test
+    fun aCallCaughtByANetworkChangeDoesNotHoldTheNextOne() = scenario {
+        val begun = MutableStateFlow(0)
+        val ann = harness.device("Ann", wrapRoomService = { real ->
+            object : RoomServiceClient by real {
+                override fun CreateGroup(): GrpcCall<CreateGroupRequest, CreateGroupResponse> {
+                    val call = real.CreateGroup()
+                    return object : GrpcCall<CreateGroupRequest, CreateGroupResponse> by call {
+                        override suspend fun execute(request: CreateGroupRequest) = coroutineScope {
+                            val answer = async(start = CoroutineStart.UNDISPATCHED) { call.execute(request) }
+                            begun.update { it + 1 }
+                            answer.await()
+                        }
+                    }
+                }
+            }
+        }).also { it.createAccount("Ann") }
+        ann.core.setNetwork(Network(available = true, metered = false, handle = 1))
+        withTimeout(AWAIT_CEILING) { ann.delivery.state.first { it.link is StreamLink.Online } }
+
+        proxy.leaveNetwork()
+        val before = begun.value
+        val caught = async { runCatching { ann.core.createRoom("Lunch") } }
+        begun.first { it > before }
+        ann.core.setNetwork(Network(available = true, metered = true, handle = 2))
+
+        withTimeout(LEFT_CALLS_CUT) { ann.core.createRoom("Dinner") }
+        assertEquals(ClientError.Offline, caught.await().exceptionOrNull())
     }
 
     companion object {

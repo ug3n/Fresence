@@ -5,6 +5,7 @@ import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -15,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.time.Duration
@@ -37,13 +39,20 @@ fun buildHttp(origin: String, platformVersion: String, tokens: TokenCache, readT
     .build()
 
 // The connections of the network the device is on. OkHttp hands out a pooled connection of the network it left until a read
-// on it times out, so a new network starts with an empty pool. Calls in flight end on the pool they started with.
-internal class NetworkPool(first: OkHttpClient) {
+// on it times out, so a new network starts with an empty pool. Calls in flight end on the pool they started with, or are
+// cancelled there.
+internal class NetworkPool(private val first: OkHttpClient) {
     private val current = MutableStateFlow(first.connectionPool)
 
-    fun renew() {
-        current.value = ConnectionPool()
+    fun renew(): ConnectionPool = current.getAndUpdate { ConnectionPool() }
+
+    fun newCall(http: OkHttpClient, request: Request): Call = under(http).let {
+        it.newCall(request.newBuilder().tag(ConnectionPool::class.java, it.connectionPool).build())
     }
+
+    fun cancelCalls(left: ConnectionPool) = first.dispatcher.run { queuedCalls() + runningCalls() }
+        .filter { it.request().tag(ConnectionPool::class.java) === left }
+        .forEach(Call::cancel)
 
     fun under(http: OkHttpClient): OkHttpClient = current.value.let { if (it === http.connectionPool) http else http.newBuilder().connectionPool(it).build() }
 }
