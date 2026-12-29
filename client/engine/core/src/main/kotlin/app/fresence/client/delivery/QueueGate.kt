@@ -3,6 +3,7 @@ package app.fresence.client.delivery
 import app.fresence.model.RoomId
 import fresence.content.v1.Content
 import fresence.local.v1.ContentWrite
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -11,6 +12,7 @@ private class Call(val row: ContentWrite, val stillMeant: () -> Boolean)
 internal class QueueGate {
     private val rule = MutableStateFlow { _: RoomId, _: Content -> true }
     private val calls = MutableStateFlow(emptyList<Call>())
+    val changes: Flow<*> get() = calls
 
     fun sendAgainOnlyIf(stands: (RoomId, Content) -> Boolean) {
         rule.value = stands

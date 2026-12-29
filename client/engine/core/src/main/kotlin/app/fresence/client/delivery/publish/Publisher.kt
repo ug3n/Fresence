@@ -15,6 +15,7 @@ import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.OwnLogs
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.Republish
+import app.fresence.client.delivery.StuckRows
 import app.fresence.client.delivery.TurnedDown
 import app.fresence.client.delivery.applyWithdrawals
 import app.fresence.client.delivery.catchUp
@@ -26,6 +27,7 @@ import app.fresence.client.delivery.queuedSections
 import app.fresence.client.delivery.roomsHaving
 import app.fresence.client.delivery.roomsOfPosts
 import app.fresence.client.delivery.sceneKey
+import app.fresence.client.delivery.sectionRows
 import app.fresence.client.delivery.sectionsOfDevice
 import app.fresence.client.delivery.sectionsOfOtherDevices
 import app.fresence.client.delivery.tileStateKey
@@ -164,6 +166,7 @@ class Publisher internal constructor(
     private val sceneBudget = SceneBudget()
     private val sceneHeldUntil = MutableStateFlow<Duration?>(null)
     private val leftOut = MutableStateFlow<Set<RoomId>>(emptySet())
+    private val passes = MutableStateFlow(0)
     private val sectionsTurnedDown = TurnedDown()
     private val tries: FirstTries = FirstTries { synced.value && Unit !in queue.pausedKeys.value }
     private val restoredRooms = mutableSetOf<RoomId>()
@@ -171,7 +174,7 @@ class Publisher internal constructor(
     private var earliest = Instant.DISTANT_PAST
     private val unreadPosts = UnreadPosts(QUOTA_PAUSE, backoffRandom)
     private val doubtfulPosts = DoubtfulPosts(env, logs, reconnect, ::takeBackWithdrawn)
-    private var refusedUnder: Any? = null
+    private val refusedUnder = MutableStateFlow<Any?>(null)
     private val queue = OutboxLoop(
         name = "publish",
         log = env.log,
@@ -191,6 +194,8 @@ class Publisher internal constructor(
     val unpublished: StateFlow<Set<RoomId>> get() = leftOut
 
     internal val turnedDown: StateFlow<Set<RoomId>> get() = sectionsTurnedDown.rooms
+
+    internal val stuck = StuckRows(merge(passes, writer.gate.changes), ::stuckIn)
 
     internal val firstTries: StateFlow<Set<String>> get() = tries.posts
 
@@ -263,7 +268,7 @@ class Publisher internal constructor(
     }
 
     private suspend fun submit(readings: Readings, shareable: Boolean, hide: HideSettings?, present: Boolean) {
-        val fresh = stamped(readings)
+        val fresh = readings.stamped(serverClock.now(), wantedNow(), config.value)
         latest.value = Collected(if (present) fresh else keptWhileAway(fresh) + fresh, shareable, hide)
         if (!shareable) return
         observed.update { it + fresh.keys }
@@ -301,7 +306,7 @@ class Publisher internal constructor(
 
     // A fetched public element (weather, chess) lives beside the collector readings, which replace each other.
     fun submitPublic(reading: Element) {
-        val element = stamped(Readings.of(reading)).values.singleOrNull() ?: return
+        val element = Readings.of(reading).stamped(serverClock.now(), wantedNow(), config.value).values.singleOrNull() ?: return
         publics.update { it + (element.id to element) }
         observed.update { it + element.id }
         queue.wake()
@@ -321,14 +326,6 @@ class Publisher internal constructor(
         if (!latest.value.sendableUnder(shownHide())) return null
         val now = serverClock.now()
         return (latest.value.elements + publics.value).filterValues { it.liveAt(now) }
-    }
-
-    private fun stamped(readings: Readings): Map<String, Element> {
-        val now = serverClock.now()
-        val cfg = config.value
-        return Elements.assemble(readings, wantedNow(), cfg).mapValues { (id, element) ->
-            element.copy(observed_at = wireOf(now), valid_for = wireDuration(checkNotNull(Elements.validFor(id, cfg))))
-        }
     }
 
     // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.
@@ -666,7 +663,7 @@ class Publisher internal constructor(
                 if ((identity.value == IdentityState.NoAccount || view.ready != null) && !hiding) {
                     val shareable = shareableUnder(view, syncedBefore)
                     val request = CollectRequest(cfg, view.shownHide, here, wantedNow().let { if (here) it else it - NEEDS_SCREEN })
-                    catchNonCancel({ e -> collectFailed(e).also { releaseStale(request.hide) } }) {
+                    catchNonCancel({ e -> env.log.collectFailed(e).also { releaseStale(request.hide) } }) {
                         val readings = collector.collect(request)
                         seams.reached(PublishSeam.Collected)
                         submit(readings, shareable, request.hide, here)
@@ -675,10 +672,6 @@ class Publisher internal constructor(
                 withTimeoutOrNull(collectInterval(cfg, here)) { merge(collector.changes, flow { awaitCancellation() }).first() }
             }
         }
-    }
-
-    private fun collectFailed(e: Exception) {
-        if (e.isIoOutcome()) env.log.warn("collect_failed", cause = e) else env.log.error("collect_failed", cause = e)
     }
 
     private fun releaseStale(failedUnder: HideSettings?) {
@@ -709,6 +702,7 @@ class Publisher internal constructor(
         if (collected && writer.dropRepeats(queued - planned.keys, ownSections(), ::stillShown, sectionResends::request)) queue.wake()
         val tooLarge = (planned - sections.keys).withoutRefused(::held)
         leaveOut(tooLarge, logged)
+        passes.update { it + 1 }
         val scenes = scenePlan(view, epoch.rooms, redraw.keys - waiting).filterNot(::held)
         val whole = PlannedPass(epoch, sections, scenes, owed - tooLarge.keys - waiting, redraw - waiting, firstTryOf)
         val (pass, posts) = whole.splitAt(unreadPosts.ids, logged, ::held)
@@ -722,6 +716,15 @@ class Publisher internal constructor(
         return listOf(posts, pass).filterNot { it.isEmpty }
     }
 
+    private fun stuckIn(room: RoomId): Boolean {
+        val view = viewNow()
+        val box = outbox.state.value
+        if (!synced.value || view.privacyInForce != refusedUnder.value) return false
+        if (room !in epochOf(view)?.rooms.orEmpty() || box.sectionRows(room).any(writer.gate::mayLeave)) return false
+        val wanted = plan(serverClock.now(), currentEntries(view), takenSections(), queued = box.queuedSections())[room] ?: return false
+        return SectionContent.ADAPTER.encodedSize(wanted) > MAX_SECTION_BYTES || held(SceneWrite(room, Content(section = wanted)))
+    }
+
     private fun held(write: SceneWrite): Boolean =
         refused.holds(refusalKey(write), write.content.unstamped()) && !(refusalKey(write) in refused.waiting() && bringsNewPost(write))
 
@@ -730,9 +733,8 @@ class Publisher internal constructor(
 
     // What goes under a new hide or incognito setting withdraws values, so it does not wait out an earlier refusal.
     private fun retryWhenPrivacyMoves(view: AccountView) {
-        val privacyNow = Triple(view.shownHide, view.incognito, view.hidden)
-        if (privacyNow != refusedUnder) refused.forgetAll()
-        refusedUnder = privacyNow
+        if (view.privacyInForce != refusedUnder.value) refused.forgetAll()
+        refusedUnder.value = view.privacyInForce
     }
 
     private fun waitingRooms(): Set<RoomId> = refused.waiting().mapTo(mutableSetOf()) { it.first }
@@ -828,6 +830,16 @@ class Publisher internal constructor(
         return env.log.publishFailed(e)
     }
 }
+
+private val AccountView.privacyInForce: Any get() = Triple(shownHide, incognito, hidden)
+
+private fun Logger.collectFailed(e: Exception) = if (e.isIoOutcome()) warn("collect_failed", cause = e) else error("collect_failed", cause = e)
+
+private fun Readings.stamped(now: Instant, wanted: Set<String>, config: Config): Map<String, Element> =
+    Elements.assemble(this, wanted, config).mapValues { (id, element) ->
+        element.copy(observed_at = wireOf(now), valid_for = wireDuration(checkNotNull(Elements.validFor(id, config))))
+    }
+
 private fun Logger.publishFailed(e: ClientError): SendOutcome = when {
     e is ClientError.Offline || e is ClientError.NotSent -> {
         info("publish_offline")

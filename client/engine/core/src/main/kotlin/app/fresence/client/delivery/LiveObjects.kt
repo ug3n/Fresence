@@ -17,6 +17,7 @@ import fresence.content.v1.Content
 import fresence.local.v1.ContentWrite
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -44,7 +45,12 @@ internal class LiveObjects(
     private val feed: RoomFeed,
     private val reconnect: Reconnect,
 ) {
-    private class Kind(val owns: (Written) -> Boolean, val turnedDown: StateFlow<Set<RoomId>>?, val resend: suspend (RoomId, Written) -> Unit)
+    private class Kind(
+        val owns: (Written) -> Boolean,
+        val turnedDown: StateFlow<Set<RoomId>>?,
+        val stuck: StuckRows?,
+        val resend: suspend (RoomId, Written) -> Unit,
+    )
 
     private data class Pass(val addSeq: Long, val connection: Int, val leftToOutbox: Set<String>)
 
@@ -53,8 +59,8 @@ internal class LiveObjects(
     private val passed = MutableStateFlow<Map<RoomId, Pass>>(emptyMap())
 
     // `turnedDown` marks a kind whose resend only asks a sender of its own: the rooms where the server refused that sender.
-    fun register(owns: (Written) -> Boolean, turnedDown: StateFlow<Set<RoomId>>? = null, resend: suspend (RoomId, Written) -> Unit) {
-        kinds += Kind(owns, turnedDown, resend)
+    fun register(owns: (Written) -> Boolean, turnedDown: StateFlow<Set<RoomId>>? = null, stuck: StuckRows? = null, resend: suspend (RoomId, Written) -> Unit) {
+        kinds += Kind(owns, turnedDown, stuck, resend)
     }
 
     fun start() {
@@ -83,7 +89,7 @@ internal class LiveObjects(
     // For a wake that ends the process: returns once the log holds everything owed to the newest Adds, or what is left was
     // turned down by the server and nothing sends it now. Scenes are left out, a wake has no screen to draw them.
     suspend fun awaitSent() {
-        val senders = kinds.mapNotNull { it.turnedDown } + listOf(rooms.state, identity, passed, feed.writesQueued)
+        val senders = kinds.flatMap { listOfNotNull(it.turnedDown, it.stuck?.changes) } + listOf(rooms.state, identity, passed, feed.writesQueued)
         val changes = merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, *senders.toTypedArray())
         combine(changes, feed.writesHeldBack) { _, heldBack -> sending(heldBack) }.first { !it }
     }
@@ -95,9 +101,11 @@ internal class LiveObjects(
 
     private fun sending(written: Written, room: RoomId, addSeq: Long, heldBack: List<ContentWrite>): Boolean {
         val pass = passed.value[room]?.takeIf { it.addSeq == addSeq && it.connection == reconnect.count.value } ?: return true
-        if (written.key in feed.queuedKeys(room)) return heldBack.none { it.group == room.bytes && keyOf(it) == written.key }
-        val turnedDown = kindOf(written)?.turnedDown
-        return written.key in pass.leftToOutbox || turnedDown != null && room !in turnedDown.value
+        val kind = kindOf(written)
+        if (written.key in feed.queuedKeys(room)) {
+            return kind?.stuck?.of(room) != true && heldBack.none { it.group == room.bytes && keyOf(it) == written.key }
+        }
+        return written.key in pass.leftToOutbox || kind?.turnedDown != null && room !in kind.turnedDown.value
     }
 
     fun close() {
@@ -148,6 +156,10 @@ internal fun writtenBeforeTheAdd(all: List<Written>, account: AccountId, device:
 }
 
 private fun keyOf(row: ContentWrite): String? = objectKey(Content.ADAPTER.decode(row.content))
+
+// The rooms where a sender lets none of its queued rows leave and has nothing to put over them. The rows stay: they may
+// have reached the server. `changes` emits when the answer of `of` may have changed.
+internal class StuckRows(val changes: Flow<*>, val of: (RoomId) -> Boolean)
 
 // The rooms whose last write from one sender the server refused, so that sender has nothing under way there.
 internal class TurnedDown {

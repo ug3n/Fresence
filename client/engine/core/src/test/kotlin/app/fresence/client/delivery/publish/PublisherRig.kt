@@ -121,6 +121,8 @@ internal class PublisherRig(scope: TestScope) {
     val sentSections = mutableListOf<List<String>>()
     var drawingsSent = 0
 
+    fun sectionIsStuck(): Boolean = publisher.stuck.of(room)
+
     fun queuedSections(): List<List<String>> = stores.outbox.state.value.writes.mapNotNull { sectionIds(it) }
 
     private fun sectionIds(row: ContentWrite): List<String>? = Content.ADAPTER.decode(row.content).section?.elements?.map { it.id }

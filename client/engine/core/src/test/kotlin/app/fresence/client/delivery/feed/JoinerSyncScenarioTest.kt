@@ -3,12 +3,16 @@ package app.fresence.client.delivery.feed
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestHome
+import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
+import app.fresence.client.awaitWhere
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
 import app.fresence.client.contract.note
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.refusedWith
 import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
@@ -26,12 +30,13 @@ import app.fresence.model.stickerStacks
 import com.squareup.wire.GrpcCall
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
-import fresence.content.v1.ClockTile
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.Media
+import fresence.content.v1.MediaTile
+import fresence.content.v1.Photo
 import fresence.content.v1.Place
-import fresence.content.v1.TimeZone
 import fresence.content.v1.Widget
 import fresence.rooms.v1.GetLogRequest
 import fresence.rooms.v1.GetLogResponse
@@ -41,9 +46,10 @@ import fresence.rooms.v1.SendMessageResponse
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.File
@@ -121,6 +127,17 @@ private fun RoomServiceClient.withoutLogs(offline: AtomicBoolean): RoomServiceCl
 }
 
 private class Asleep(val home: TestHome, val host: TestDevice, val account: AccountId, val newcomer: TestDevice, val room: RoomId)
+
+private class Playing(@Volatile var title: String) : Collector {
+    override val changes = MutableSharedFlow<Unit>()
+
+    override suspend fun collect(request: CollectRequest): Readings = Readings.of(Element(id = "media", media = Media(playing = true, title = title)))
+
+    override fun incognitoStarted(at: Instant) = Unit
+}
+
+private val trackLayout =
+    Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), media = MediaTile(ref = ElementRef(element = "media")))))
 
 private suspend fun NextHarness.asleepThroughAJoin(
     bob: TestDevice = device("Bob", platform = "android"),
@@ -307,19 +324,10 @@ class JoinerSyncScenarioTest {
 
     @Test
     fun aSectionWithNothingLeftInItHoldsNoWake() = scenario {
-        val zone = Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = 21600))
-        val collector = object : Collector {
-            override val changes = emptyFlow<Unit>()
-
-            override suspend fun collect(request: CollectRequest): Readings = Readings.of(zone)
-
-            override fun incognitoStarted(at: Instant) = Unit
-        }
-        val layout = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), clock = ClockTile(ref = ElementRef(element = "time_zone")))))
-        val bob = harness.device("Bob", platform = "android", collector = collector, starterLayout = { layout })
+        val bob = harness.device("Bob", platform = "android", collector = Playing("one"), starterLayout = { trackLayout })
         val asleep = harness.asleepThroughAJoin(bob) { ann, room ->
             val account = bob.account()
-            bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = layout)) }
+            bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = trackLayout)) }
             ann.awaitModel("the reading", 30.seconds) { it.elementsOf(room, account).isNotEmpty() }
             bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout())) }
             ann.awaitModel("no reading", 30.seconds) { it.elementsOf(room, account).isEmpty() }
@@ -329,6 +337,31 @@ class JoinerSyncScenarioTest {
         woken.core.syncOnce(20.seconds)
 
         assertEquals(0, woken.log.events.count { it == "info:sync_once_objects_unsent" })
+    }
+
+    @Test
+    fun aQueuedSectionThatNoLongerFitsTheRoomHoldsNoWake() = scenario {
+        val gate = SendGate()
+        val collector = Playing("one")
+        val bob = harness.device("Bob", platform = "android", collector = collector, starterLayout = { trackLayout }, wrapRoomService = gate::wrap)
+        val asleep = harness.asleepThroughAJoin(bob) { ann, room ->
+            val account = bob.account()
+            bob.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = trackLayout)) }
+            ann.awaitModel("the reading", 30.seconds) { it.elementsOf(room, account).isNotEmpty() }
+            gate.failure = { IOException("no network") }
+            collector.title = "two"
+            collector.changes.emit(Unit)
+            bob.core.stores.outbox.state.awaitWhere(30.seconds, "the section to queue", { "${it.writes.size}" }) { it.writes.isNotEmpty() }
+            val huge = Photo(media_id = "one".encodeUtf8(), key = ByteArray(64 * 1024).toByteString())
+            val post = Element(id = "photo:one", photo = huge, observed_at = wireOf(WallJumpClock().now()), valid_for = wireDuration(1.hours))
+            bob.core.publisher.submitMedia(post, setOf(room), null, null)
+        }
+
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false)
+        woken.core.syncOnce(20.seconds)
+
+        assertEquals(1, woken.log.events.count { it == "error:publish_section_too_large" })
+        assertEquals(0, woken.log.events.count { it == "info:sync_once_objects_unsent" }, "the wake ran to its limit")
     }
 
     @Test

@@ -13,6 +13,8 @@ import okio.ByteString
 import org.junit.runner.RunWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,6 +43,29 @@ class PublisherQueueTest {
         advanceTimeBy(10.minutes)
         assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
         assertEquals(emptyList(), rig.queuedSections())
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aQueuedSectionIsStuckOnlyWhileNothingCanReplaceIt() = runTest {
+        val rig = PublisherRig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("two")
+        advanceTimeBy(SETTLE)
+        assertFalse(rig.sectionIsStuck(), "it goes out once the server is back")
+
+        rig.grow()
+        rig.shrink()
+        rig.grow()
+        advanceTimeBy(2.minutes)
+        assertTrue(rig.sectionIsStuck(), "a wake would wait for it to its limit")
+
+        rig.shrink()
+        assertFalse(rig.sectionIsStuck(), "the section that fits is about to replace it")
         rig.publisher.close()
     }
 

@@ -11,6 +11,7 @@ import app.fresence.model.RoomId
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
+import fresence.local.v1.ContentWrite
 import fresence.local.v1.Outbox
 import fresence.local.v1.Refusal
 import fresence.local.v1.RoomRefusal
@@ -183,3 +184,6 @@ internal fun Map<RoomId, SectionContent>.notQueuedOver(outbox: Outbox): Map<Room
 
 internal fun Outbox.queuedSections(): Map<RoomId, SectionContent> = writes.filter { it.refused == null }
     .mapNotNull { row -> Content.ADAPTER.decode(row.content).section?.let { RoomId(row.group) to it } }.toMap()
+
+internal fun Outbox.sectionRows(room: RoomId): List<ContentWrite> =
+    writes.filter { it.refused == null && it.group == room.bytes && Content.ADAPTER.decode(it.content).section != null }
