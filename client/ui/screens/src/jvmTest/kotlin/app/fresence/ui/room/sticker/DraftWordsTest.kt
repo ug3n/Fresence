@@ -2,8 +2,15 @@ package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import app.fresence.card.sticker.FittedWords
 import app.fresence.card.sticker.MarkFrame
+import app.fresence.card.sticker.MarkPen
+import app.fresence.card.sticker.PaperWords
 import app.fresence.card.sticker.WordsCaret
 import app.fresence.card.sticker.WordsLayout
 import app.fresence.card.sticker.turned
@@ -23,6 +30,7 @@ import kotlin.test.assertTrue
 
 private const val AUTO_TILT = -5
 private const val ROOM = 200
+private const val SENTENCE = "are you coming to the lake on Sunday or not"
 
 internal class EvenLayout : WordsLayout {
     override fun fit(typed: String, paper: Paper, shape: StickerShape) = FittedWords(
@@ -43,6 +51,8 @@ internal class EvenLayout : WordsLayout {
     }
 
     override fun caret(text: StickerText?, letters: Int, spaced: Boolean): WordsCaret = WordsCaret(Offset.Zero, Offset.Zero)
+
+    override fun split(text: StickerText, paper: Paper, shape: StickerShape): List<StickerText> = listOf(text)
 
     private fun box(lines: String, size: Int) = Size(lines.trim().length * size / 2f, size * 1.1f)
 }
@@ -251,5 +261,20 @@ class DraftWordsTest {
         val sticker = draft.sticker()
         assertEquals(2, sticker.items.size)
         assertEquals(laid(), sticker.items.last().text)
+    }
+
+    // Releases up to v0.30.2 draw a text of a sticker as one line.
+    @Test
+    fun aReaderThatDrawsOneLineOfATextStillShowsEveryWord() {
+        val measurer = TextMeasurer(createFontFamilyResolver(), Density(4f), LayoutDirection.Ltr)
+        draft.words.layout = PaperWords(MarkPen(measurer, FontFamily.Default))
+        draft.write(SENTENCE)
+
+        val shown = draft.sticker().items.flatMap { item ->
+            val line = measurer.measure(assertNotNull(item.text).text, softWrap = false, maxLines = 1)
+            line.layoutInput.text.text.substring(0, line.getLineEnd(0, visibleEnd = true)).split(" ")
+        }
+
+        assertEquals(SENTENCE.split(" "), shown)
     }
 }

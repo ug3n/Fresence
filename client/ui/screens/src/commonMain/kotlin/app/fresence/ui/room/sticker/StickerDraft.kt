@@ -104,10 +104,10 @@ class StickerDraft(
 
     val canRedo: Boolean get() = undone.isNotEmpty()
 
-    val hasContent: Boolean get() = items.isNotEmpty() || words.item != null
+    val hasContent: Boolean get() = items.isNotEmpty() || words.items.isNotEmpty()
 
     fun sticker(with: List<StickerItem> = items): Sticker {
-        val marks = under + with + listOfNotNull(words.item)
+        val marks = under + with + words.items
         return Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, shape = shape, items = marks, owner_items = under.size)
     }
 

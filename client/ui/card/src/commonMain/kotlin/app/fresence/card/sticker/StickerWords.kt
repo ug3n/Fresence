@@ -54,7 +54,7 @@ private const val POUR_STEP = 0.9f
 private const val POUR_TRIES = 30
 private const val SQUARE_STEP = 0.02f
 
-class MarkPen internal constructor(internal val measurer: TextMeasurer, internal val font: FontFamily)
+class MarkPen(internal val measurer: TextMeasurer, internal val font: FontFamily)
 
 @Composable
 fun rememberMarkPen(): MarkPen {

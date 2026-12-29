@@ -64,7 +64,10 @@ class DraftWords internal constructor(private val paper: () -> Paper, private va
 
     val frame: MarkFrame? by derivedStateOf { laid?.let { layout?.frame(it) } }
 
-    internal val item: StickerItem? get() = laid?.let { StickerItem(ink = Ink.INK_BLACK, text = it) }
+    internal val items: List<StickerItem> by derivedStateOf {
+        val lines = laid?.let { layout?.split(it, paper(), shape()) }.orEmpty()
+        lines.map { StickerItem(ink = Ink.INK_BLACK, text = it) }
+    }
 
     private fun fit(text: String) = layout?.takeIf { text.isNotBlank() }?.fit(text, paper(), shape())
 

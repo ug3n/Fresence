@@ -73,6 +73,30 @@ class WordsLayoutTest {
     }
 
     @Test
+    fun theLinesSentApartAreDrawnWhereTheWriterLaidThem() {
+        fun letters(text: StickerText, look: StickerShape): List<Offset> {
+            val placed = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look)))
+            val shown = placed.layout.layoutInput.text.text
+            return shown.indices.filterNot { shown[it].isWhitespace() }
+                .map { placed.topLeft + placed.layout.getBoundingBox(it).center.turned(placed.tilt) }
+        }
+        StickerLooks.forEach { look ->
+            listOf(-30, -5, 0, 45).forEach { tilt ->
+                val fit = layout.fit(SENTENCE, Paper.PAPER_YELLOW, look.shape).text
+                val block = layout.lay(fit.text, Offset(420f, 560f), fit.size, tilt, Paper.PAPER_YELLOW, look.shape)
+                val lines = layout.split(block, Paper.PAPER_YELLOW, look.shape)
+                assertEquals(block.text.trim().lines(), lines.map { it.text.trim() }, "$look")
+                val expected = letters(block, look.shape)
+                val drawn = lines.flatMap { letters(it, look.shape) }
+                assertEquals(expected.size, drawn.size, "$look")
+                expected.zip(drawn).forEach { (there, here) ->
+                    assertTrue((there - here).getDistance() < 1.5f, "$look tilt $tilt: a letter at $there is drawn at $here")
+                }
+            }
+        }
+    }
+
+    @Test
     fun aLongUnbrokenLineIsPouredInsideEverySilhouetteOnEveryTilt() {
         val rim = stickerCanvas(square)
         StickerLooks.forEach { look ->

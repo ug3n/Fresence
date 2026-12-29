@@ -455,9 +455,9 @@ class StickerPlaceTest : MainClockTest() {
         assertTrue(frame.size.width < STICKER_GRID && frame.size.height < STICKER_GRID, "the words take ${frame.size}")
         onNodeWithText("Stick").performClick()
         settle()
-        val text = stuck.single().items.single().text!!.text
-        assertTrue(text.trim().lines().size > 1, "one line: $text")
-        assertEquals(sentence, text.trim().split(Regex("\\s+")).joinToString(" "))
+        val lines = stuck.single().items.map { it.text!!.text.trim() }
+        assertTrue(lines.size > 1, "one line: $lines")
+        assertEquals(sentence, lines.joinToString(" "))
     }
 
     @Test

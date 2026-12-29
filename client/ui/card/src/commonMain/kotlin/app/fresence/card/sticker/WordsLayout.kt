@@ -44,6 +44,9 @@ interface WordsLayout {
     fun frame(text: StickerText): MarkFrame
 
     fun caret(text: StickerText?, letters: Int, spaced: Boolean): WordsCaret
+
+    // Releases up to v0.30.2 draw one line of a text, so a sticker carries each line as a text of its own.
+    fun split(text: StickerText, paper: Paper, shape: StickerShape): List<StickerText>
 }
 
 @Composable
@@ -52,7 +55,7 @@ fun rememberWordsLayout(): WordsLayout {
     return remember(pen) { PaperWords(pen) }
 }
 
-internal class PaperWords(private val pen: MarkPen) : WordsLayout {
+class PaperWords(private val pen: MarkPen) : WordsLayout {
     override fun fit(typed: String, paper: Paper, shape: StickerShape): FittedWords {
         val words = typed.split(Whitespace).filter { it.isNotEmpty() }
         val safe = wordsSafe(paper, shape)
@@ -92,7 +95,28 @@ internal class PaperWords(private val pen: MarkPen) : WordsLayout {
     }
 
     // The wire holds the corner on the grid: a clamped one no longer says where the words stand.
-    private fun anchored(text: StickerText): Boolean = text.x in 1..<STICKER_GRID && text.y in 1..<STICKER_GRID
+    private fun anchored(text: StickerText): Boolean = text.x in 1..<STICKER_GRID && text.y in 1..<STICKER_GRID &&
+        cut(text, null).all { (_, corner) -> corner.x.roundToInt() in 0..STICKER_GRID && corner.y.roundToInt() in 0..STICKER_GRID }
+
+    override fun split(text: StickerText, paper: Paper, shape: StickerShape): List<StickerText> = cut(text, wordsSafe(paper, shape))
+        .map { (line, corner) ->
+            line.copy(x = corner.x.roundToInt().coerceIn(0, STICKER_GRID), y = corner.y.roundToInt().coerceIn(0, STICKER_GRID))
+        }
+
+    // Each line of the block as a text of its own, with the corner where the block has that line.
+    private fun cut(text: StickerText, safe: StickerSafe?): List<Pair<StickerText, Offset>> {
+        val block = checkNotNull(PlainDensity.placeWords(text, PlainSquare, pen, safe))
+        val size = (text.size * block.scale).toInt().coerceAtLeast(1)
+        return text.text.trimEnd('\n').split('\n').withIndex().filter { it.value.isNotBlank() }.map { (row, words) ->
+            val line = StickerText(words + "\n", 0, 0, size, text.tilt)
+            val alone = placed(line).layout
+            val within = Offset(
+                block.layout.getLineLeft(row) - alone.getLineLeft(0),
+                block.layout.getLineBaseline(row) - alone.firstBaseline,
+            )
+            line to block.topLeft + within.turned(block.tilt)
+        }
+    }
 
     private fun held(lines: List<String>, size: Int, safe: StickerSafe): StickerText? {
         val joined = joinedLines(lines)

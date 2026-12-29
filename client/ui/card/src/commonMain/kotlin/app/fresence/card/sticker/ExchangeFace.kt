@@ -86,7 +86,7 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace, open: () -> Float)
     val pen = rememberMarkPen()
     val paper = tonedPaper(art.paper)
     val ink = paperInk(Ink.INK_BLACK, art.paper)
-    val text = art.marks.firstNotNullOfOrNull { (it as? StickerMark.Words)?.text?.text }?.trim().orEmpty()
+    val text = art.marks.mapNotNull { (it as? StickerMark.Words)?.text?.text?.trim() }.joinToString("\n")
     val question = remember(pen, text) { exchangeQuestion(pen.measurer, pen.font, text) }
     val mark = remember(pen) { lobeText(pen.measurer, pen.font, "?", MARK_TEXT * SHEET) }
     return {
