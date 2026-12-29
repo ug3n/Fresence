@@ -183,5 +183,5 @@ class ServerMove(
         }
     }
 
-    private suspend fun save(choice: ServerChoice) = withContext(env.dispatchers.io) { stores.server.save(ServerChoice.ADAPTER.encode(choice)) }
+    private suspend fun save(choice: ServerChoice) = stores.server.save(ServerChoice.ADAPTER.encode(choice))
 }

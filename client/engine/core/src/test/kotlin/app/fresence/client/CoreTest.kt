@@ -14,7 +14,9 @@ import app.fresence.model.DeviceInfo
 import app.fresence.model.DeviceName
 import app.fresence.model.SessionState
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
 import fresence.local.v1.Config
+import fresence.local.v1.RememberedJoin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -70,6 +72,26 @@ class CoreTest {
         assertFailsWith<CancellationException> { core.editConfig { it.copy(detect_dnd = true) } }
 
         assertEquals(next.config.state.value, Stores.open(testEnv(), dir) { key }.config.state.value)
+    }
+
+    @Test
+    fun aWriteLeftFromAClosedCoreDoesNotBringTheErasedAccountBack() = runTest {
+        val dir = tempDir()
+        val (_, stores, core) = build(dir)
+        core.close()
+        Stores.eraseAccount(dir)
+        val late = listOf<suspend () -> Unit>(
+            { stores.outbox.edit { it.copy(joins = listOf(RememberedJoin(link = "old"))) } },
+            { stores.keys.edit { it.copy(server = "https://old.test") } },
+            { stores.pushed.edit { mapOf("old" to Element(id = "old")) } },
+            { stores.sync.flush() },
+            { stores.server.save(byteArrayOf(1)) },
+        )
+
+        val refused = late.map { write -> runCatching { write() }.exceptionOrNull() is CancellationException }
+
+        assertFalse(Stores.holdsSealedState(dir))
+        assertEquals(late.map { true }, refused)
     }
 
     @Test

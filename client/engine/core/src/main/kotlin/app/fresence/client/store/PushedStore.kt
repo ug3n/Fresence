@@ -7,18 +7,17 @@ import fresence.content.v1.SectionContent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 import java.io.IOException
 
 // pushed.pb: the values local programs pushed, by name. In each element id is the name, observed_at the time of the
 // push and valid_for the whole lifetime, absent when the value never expires. Neither names nor values are logged.
 class PushedStore(private val env: CoreEnv, private val file: FileStateStore) {
-    private val disk = env.dispatchers.io.limitedParallelism(1)
+    private val disk = StoreDisk(env)
     private val mutableState = MutableStateFlow(load())
 
     val state: StateFlow<Map<String, Element>> = mutableState.asStateFlow()
 
-    suspend fun edit(transform: (Map<String, Element>) -> Map<String, Element>) = withContext(disk) {
+    suspend fun edit(transform: (Map<String, Element>) -> Map<String, Element>) = disk.write {
         val current = mutableState.value
         val next = transform(current)
         if (next != current) {
@@ -31,6 +30,8 @@ class PushedStore(private val env: CoreEnv, private val file: FileStateStore) {
             mutableState.value = next
         }
     }
+
+    suspend fun close() = disk.close()
 
     private fun load(): Map<String, Element> {
         val bytes = file.load() ?: return emptyMap()

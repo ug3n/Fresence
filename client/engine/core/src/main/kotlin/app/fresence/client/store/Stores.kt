@@ -4,6 +4,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
 import fresence.local.v1.Config
 import fresence.local.v1.RemovalReason
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -31,13 +33,24 @@ private enum class SealedFile(val fileName: String, val context: String, val ofA
 class Stores(
     val config: ConfigStore,
     val keys: KeyStore,
-    val server: FileStateStore,
+    val server: ServerStore,
     val sync: SyncStore,
     val outbox: OutboxStore,
     val pushed: PushedStore,
     val mls: MlsStore,
     val dir: File,
 ) {
+    /** The directory is free for the next core once this returns. */
+    suspend fun close() = withContext(NonCancellable) {
+        config.close()
+        server.close()
+        sync.close()
+        outbox.close()
+        pushed.close()
+        keys.close()
+        mls.close()
+    }
+
     companion object {
         // Throws NewerDataException over the data of a newer release and writes nothing.
         fun requireReadable(dir: File, log: Logger) = MlsStore.requireReadable(File(dir, SealedFile.Mls.fileName), log)
@@ -63,7 +76,7 @@ class Stores(
             return Stores(
                 config = ConfigStore(env, File(dir, CONFIG_PB)),
                 keys = KeyStore(env, store(SealedFile.Keys)),
-                server = store(SealedFile.Server),
+                server = ServerStore(env, store(SealedFile.Server)),
                 sync = SyncStore(env, store(SealedFile.Sync)),
                 outbox = OutboxStore(env, store(SealedFile.Outbox)),
                 pushed = PushedStore(env, store(SealedFile.Pushed)),

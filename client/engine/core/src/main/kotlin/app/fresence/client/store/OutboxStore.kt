@@ -8,14 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
 import okio.ByteString
 import java.io.IOException
 
 // outbox.pb: the person's writes the server does not have yet. An edit is on disk before it is published, so the
 // state never shows what a kill could lose; a failed write throws and publishes nothing.
 class OutboxStore(private val env: CoreEnv, private val file: FileStateStore) {
-    private val disk = env.dispatchers.io.limitedParallelism(1)
+    private val disk = StoreDisk(env)
     private val mutableState = MutableStateFlow(load())
 
     val state: StateFlow<Outbox> = mutableState.asStateFlow()
@@ -30,7 +29,7 @@ class OutboxStore(private val env: CoreEnv, private val file: FileStateStore) {
     }
 
     // The block never suspends on the one disk thread, so edits run one after another on the latest written state.
-    suspend fun edit(transform: (Outbox) -> Outbox): Outbox = withContext(disk) {
+    suspend fun edit(transform: (Outbox) -> Outbox): Outbox = disk.write {
         val current = mutableState.value
         val next = transform(current)
         if (next != current) {
@@ -44,6 +43,8 @@ class OutboxStore(private val env: CoreEnv, private val file: FileStateStore) {
         }
         next
     }
+
+    suspend fun close() = disk.close()
 
     private fun load(): Outbox {
         val bytes = file.load() ?: return Outbox()

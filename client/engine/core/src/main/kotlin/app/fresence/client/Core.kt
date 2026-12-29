@@ -332,12 +332,8 @@ class Core(
         feed.close()
         val scopeJob = env.scope.coroutineContext.job
         if (currentCoroutineContext()[Job]?.isWithin(scopeJob) == true) scopeJob.cancel() else withContext(NonCancellable) { scopeJob.cancelAndJoin() }
-        withContext(NonCancellable) {
-            withTimeoutOrNull(flushOnClose) { stores.sync.flush() }
-            stores.config.close()
-        }
-        stores.sync.close()
-        stores.mls.close()
+        withContext(NonCancellable) { withTimeoutOrNull(flushOnClose) { stores.sync.flush() } }
+        stores.close()
         catalog.close()
         shutDown(env.dispatchers.io, base.pool.under(base.http), base.http, base.mediaHttp)
     }
