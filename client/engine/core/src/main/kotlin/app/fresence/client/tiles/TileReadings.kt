@@ -43,8 +43,18 @@ private val nothingNow = mapOf(
 
 /** Null while a reading this device should have is not there yet; no track or game is a reading too. */
 internal fun tileData(declared: TileDeclaration, readings: Map<String, Element>, now: Long): JsonObject? {
+    if (declared.needs.isNotEmpty()) {
+        val parts = declared.needs.filterValues { it.app != null }.map { (name, need) -> needData(name, need, readings, now) ?: return null }
+        return JsonObject(parts.flatMap { it.entries }.associate { it.key to it.value })
+    }
     val named = declared.app.associateWith { id -> readings[id]?.tileData(now) ?: nothingNow[id] ?: return null }
     return if (declared.flat) named.values.single() else JsonObject(named)
+}
+
+/** The reading under the name of its input, nothing for an optional one that is not there, null for a missing one. */
+internal fun needData(name: String, need: TileNeed, readings: Map<String, Element>, now: Long): JsonObject? {
+    val data = readings[need.app]?.tileData(now) ?: nothingNow[need.app]
+    return if (data != null) JsonObject(mapOf(name to data)) else JsonObject(emptyMap()).takeIf { need.optional }
 }
 
 private fun Element.tileData(now: Long): JsonObject? = buildJsonObject {

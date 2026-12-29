@@ -282,11 +282,10 @@ internal class CustomTileFacade(
 
     private fun runner(tile: String, program: TileProgram) = TileRunner(tile, program.code, program.source, engine)
 
-    private fun TileDeclaration.readsLike(other: TileDeclaration) = shell == other.shell && app == other.app
-
+    /** Null shows the sample: a program with named inputs is not drawn from a part of them. */
     private fun readNow(declared: TileDeclaration?): Flow<JsonObject?> {
-        if (declared == null || declared.app.isEmpty()) return flowOf(null)
-        return readings(declared.app.toSet()).map { tileData(declared, it, env.clock.now().toEpochMilliseconds()) }.distinctUntilChanged()
+        if (declared == null || declared.readings.isEmpty() || declared.outsideNeeds.isNotEmpty()) return flowOf(null)
+        return readings(declared.readings).map { tileData(declared, it, env.clock.now().toEpochMilliseconds()) }.distinctUntilChanged()
     }
 
     private fun keep(asked: Asked, preview: TilePreview) = drawn.update { held ->

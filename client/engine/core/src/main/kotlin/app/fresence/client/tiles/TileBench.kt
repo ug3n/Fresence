@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString
@@ -521,7 +522,7 @@ class TileBench(
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
         } ?: return takenBack(tile)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
-        val read = offer.printed?.let { runner.read(it, declared.keys, now) }
+        val read = offer.printed?.let { runner.readPrinted(it, declared, now) }
         return TilePut.Added(tile, version, check.findings, approval, read, check.drawings, declared.shell, program)
     }
 
@@ -542,13 +543,14 @@ class TileBench(
             is TileResult.Failed -> return LineTry.Broke(described.problem.describe())
             is TileResult.Ok -> described.value
         }
-        val data = when (val read = runner.read(printed, declared.keys, now)) {
+        val data = when (val read = runner.readPrinted(printed, declared, now)) {
             is TileResult.Failed -> return LineTry.Broke(read.problem.describe())
             is TileResult.Ok -> read.value
         }
+        val whole = if (declared.needs.isEmpty()) data else JsonObject(sampleOf(runner, now) + data)
         val drawings = Drawings(now, runner, schemes, sizes)
         for (place in places(PRINTED_STATE, drawings.sizes)) {
-            drawings.draw(place, data = data)?.let { drawings.look(place, it, declared.own) }
+            drawings.draw(place, data = whole)?.let { drawings.look(place, it, declared.own) }
         }
         return LineTry.Ran(data, drawings.found.list(), drawings.drawn)
     }
@@ -612,7 +614,22 @@ class TileBench(
 
     private suspend fun sameSource(tile: String, program: TileProgram, declared: TileDeclaration, now: Long): Boolean {
         val before = (TileRunner(tile, program.code, program.source, engine).describe(now) as? TileResult.Ok)?.value
-        return before != null && before.shell == declared.shell && before.app == declared.app
+        return before?.readsLike(declared) == true
+    }
+
+    private suspend fun sampleOf(runner: TileRunner, now: Long): Map<String, JsonElement> = (runner.sample(now) as? TileResult.Ok)?.value.orEmpty()
+
+    /** Draws the tile with each input that may be missing gone, for the programs that do not expect it. */
+    private suspend fun drawGaps(drawings: Drawings, declared: TileDeclaration, now: Long) {
+        val sample = sampleOf(drawings.runner, now)
+        for ((name, need) in declared.needs) {
+            val gap = when {
+                need.app == null -> JsonObject(sample + (name to failedInput()))
+                need.optional -> JsonObject(sample - name)
+                else -> continue
+            }
+            places("without $name", drawings.sizes).forEach { drawings.draw(it, data = gap) }
+        }
     }
 
     internal class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
@@ -662,6 +679,7 @@ class TileBench(
                 drawings.draw(place, data = state?.let(states::get))?.let { drawings.look(place, it, declared.own) }
             }
         }
+        drawGaps(drawings, declared, now)
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
         runner.actEngine().use { kept ->
             for (act in declared.acts.keys) {

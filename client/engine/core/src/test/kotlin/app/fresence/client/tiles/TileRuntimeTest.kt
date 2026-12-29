@@ -3,6 +3,7 @@ package app.fresence.client.tiles
 import app.fresence.client.testEnv
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
+import fresence.content.v1.Battery
 import fresence.content.v1.Element
 import fresence.content.v1.Media
 import fresence.content.v1.Scene
@@ -11,6 +12,7 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -36,6 +38,11 @@ private const val SHOW = "render: ({ data, knobs, cols }) => ({ nodes: [text([da
 private const val GAUGE = "tile({ sample: { load: 99 }, knobs: { unit: { value: 'pct' } }, $SHOW });"
 
 private fun gauge(source: String) = TileProgram(code = GAUGE, source = "source({ $source });")
+
+private const val MIXED = "tile({ sample: { gpu: { load: 9 }, rate: { load: 9 }, power: { level: 9 }, walk: { steps: 9 } }, render: ({ data }) => " +
+    "[text([data.gpu?.load ?? '-', data.gpu?.failed ? 'failed' : '-', data.power?.level ?? '-', data.walk?.steps ?? '-'].join(' '), 0, 0, 12)] });"
+
+private fun mixed(needs: String) = TileProgram(code = MIXED, source = "source({ needs: { $needs } });")
 
 private val gpu = gauge("every: '1m', shell: 'gpu'")
 
@@ -159,6 +166,66 @@ class TileRuntimeTest {
         assertEquals(listOf(0.minutes, 1.minutes, 2.minutes), bench.asked)
         assertEquals(listOf("1 pct 2", "2 pct 2", "3 pct 2"), bench.texts)
         assertEquals(TileStatus.Drawn, bench.status)
+    }
+
+    @Test
+    fun anInputThatFailsIsMarkedAndTheOthersAreDrawn() = runTest {
+        val bench = bench(mixed("gpu: { shell: 'gpu', every: '1m' }, power: { app: 'battery' }"))
+        bench.answer = { if (bench.asked.size == 2) error("exit status 1") else "${bench.asked.size}" }
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        advanceTimeBy(1.minutes + 1.seconds)
+
+        assertEquals(listOf("1 - 50 -", "1 failed 50 -"), bench.texts)
+        assertEquals(TileStatus.NoData("gpu: exit status 1"), bench.status)
+
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.6f)))
+        runCurrent()
+        assertEquals("1 failed 60 -", bench.texts.last())
+
+        advanceTimeBy(3.minutes)
+        assertTrue(bench.texts.last().matches(Regex("""\d - 60 -""")), bench.texts.last())
+        assertEquals(TileStatus.Drawn, bench.status)
+    }
+
+    @Test
+    fun anInputThatNeverGaveAnythingDoesNotHoldTheTileBack() = runTest {
+        val bench = bench(mixed("gpu: { shell: 'gpu' }, power: { app: 'battery' }"))
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        assertEquals("1 - 50 -", bench.also { runCurrent() }.texts.last())
+
+        val broken = bench(mixed("gpu: { shell: 'gpu' }, power: { app: 'battery' }"), line = null)
+        assertEquals(TileStatus.AwaitsApproval("gpu"), broken.status)
+        broken.answer = { error("no driver") }
+        broken.edit { it.copy(approvedLine = "gpu") }
+        broken.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        runCurrent()
+        assertEquals(listOf("- failed 50 -"), broken.texts)
+    }
+
+    @Test
+    fun everyInputKeepsItsOwnPace() = runTest {
+        val bench = bench(mixed("gpu: { shell: 'gpu', every: '1m' }, rate: { url: 'https://gpu', every: '3m' }"))
+        advanceTimeBy(3.minutes + 1.seconds)
+
+        assertEquals(listOf(0, 0, 1, 2, 3, 3).map { it.minutes }, bench.asked)
+    }
+
+    @Test
+    fun onlyAnOptionalReadingMayBeMissing() = runTest {
+        val battery = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        val waits = bench(mixed("power: { app: 'battery' }, walk: { app: 'steps' }"), line = null)
+        waits.readings.value = battery
+        val drawn = bench(mixed("power: { app: 'battery' }, walk: { app: 'steps', optional: true }"), line = null)
+        drawn.readings.value = battery
+        runCurrent()
+
+        assertEquals(emptyList(), waits.texts)
+        assertEquals(listOf("- - 50 -"), drawn.texts)
+        assertEquals(setOf("battery", "steps"), drawn.runtime.reads.first())
+
+        drawn.readings.value = battery + ("steps" to Element(steps = Steps(count = 7)))
+        runCurrent()
+        assertEquals("- - 50 7", drawn.texts.last())
     }
 
     @Test

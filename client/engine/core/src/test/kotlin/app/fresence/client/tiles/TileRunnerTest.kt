@@ -261,6 +261,51 @@ class TileRunnerTest {
         for (useless in listOf(" \n", "no such device")) assertTrue("the source printed" in read(useless), useless)
     }
 
+    private fun mixed(source: String) =
+        TileRunner("a", "tile({ sample: { gpu: { load: 1, temp: 2 }, power: { level: 3 } }, render: () => [] });", "source({ $source });")
+
+    @Test
+    fun namedInputsAreDeclaredEachWithItsPace() = runTest {
+        val needs = "gpu: { shell: 'gpu', every: '30s' }, rate: { url: 'https://a.example' }, " +
+            "power: { app: 'battery', label: 'Power' }, walk: { app: 'steps', optional: true }"
+        val runner = mixed("needs: { $needs }")
+        val declared = assertIs<TileResult.Ok<TileDeclaration>>(runner.describe(NOW)).value
+
+        assertEquals(
+            mapOf(
+                "gpu" to TileNeed(shell = "gpu", every = 30),
+                "rate" to TileNeed(url = "https://a.example"),
+                "power" to TileNeed(app = "battery"),
+                "walk" to TileNeed(app = "steps", optional = true),
+            ),
+            declared.needs,
+        )
+        assertEquals("gpu", declared.shell)
+        assertEquals(listOf("battery"), declared.app)
+        assertEquals(setOf("battery", "steps"), declared.readings)
+        val read = assertIs<TileResult.Ok<JsonObject>>(runner.readPrinted("34, 48", declared, NOW)).value
+        assertEquals("""{"gpu":{"load":34,"temp":48}}""", read.toString())
+    }
+
+    @Test
+    fun aWrongInputIsRefusedByItsName() = runTest {
+        val wrong = mapOf(
+            "needs: { a: { shell: 'x', url: 'https://a.example' } }" to "needs.a: takes exactly one",
+            "needs: { a: { shell: ['x'] } }" to "needs.a: takes exactly one",
+            "needs: { a: { url: 'http://a.example' } }" to "needs.a.url: only https://",
+            "needs: { a: { app: 'battery', from: 'many' } }" to "needs.a: no \"from\"",
+            "needs: { a: { shell: 'x', optional: true } }" to "needs.a.optional",
+            "needs: { a: { shell: 'x' }, b: { shell: 'y' } }" to "needs: one shell line",
+            "needs: { a: { app: 'tides' } }" to "no tides",
+            "needs: { a: { app: 'battery' } }, every: '1m'" to "needs stands alone",
+            "needs: {}" to "needs: takes 1 to 8",
+        )
+        for ((source, said) in wrong) {
+            val failed = assertIs<TileResult.Failed>(mixed(source).describe(NOW), source)
+            assertTrue(said in assertIs<TileProblem.Thrown>(failed.problem).message, "$source: ${failed.problem}")
+        }
+    }
+
     @Test
     fun aMissingValueIsNotFilledFromTheSample() = runTest {
         val code = "tile({ sample: { load: 9, name: 'x' }, render: ({ data }) => [text(data.load + '/' + data.name, 0, 0, 12)] });"

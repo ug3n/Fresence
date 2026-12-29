@@ -173,7 +173,7 @@ class CardBench internal constructor(
         put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene))) }
         if (wish != null) renew(card, wish, session)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
-        val read = printed?.let { runner.read(it, declared.keys, now) }
+        val read = printed?.let { runner.readPrinted(it, declared, now) }
         return TilePut.Added(tile, 0, check.findings, approval, read, check.drawings, declared.shell, program)
     }
 

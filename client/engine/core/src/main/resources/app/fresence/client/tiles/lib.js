@@ -346,22 +346,52 @@ function __describe() {
   if ("read" in __def) throw new Error("read: belongs in source.js, inside source({ ... })");
   const { name = "", every, state, reset, on = {}, knobs = {} } = __def;
   const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends }]));
+  const sample = __sample();
+  const parts = Object.entries(sample).filter(([, part]) => part && typeof part === "object" && !Array.isArray(part));
   return JSON.stringify({
-    name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(__sample()),
+    name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(sample),
+    partKeys: Object.fromEntries(parts.map(([key, part]) => [key, Object.keys(part)])),
     stateful: !!state, daily: __own(__PERIODS, String(reset)), acts, knobs, own: __def.look === "own", moves: !!__def.living, holdsRequest: "request" in __def,
   });
 }
 
 const __VIEW_KEYS = ["name", "knobs", "sample", "states", "state", "reset", "on", "render", "living", "look"];
 
+const __MAX_NEEDS = 8;
+
+function __need(name, need) {
+  if (!/^[a-zA-Z]\w{0,31}$/.test(name)) throw new Error(`needs: "${name}" is not a name of letters and digits`);
+  if (!need || typeof need !== "object") throw new Error(`needs.${name}: write { app: "..." }, { shell: "..." } or { url: "..." }`);
+  const { app, shell, url, every, read, label, optional, ...unknown } = need;
+  const [extra] = Object.keys(unknown);
+  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and every, read, label or optional`);
+  const given = [app, shell, url].filter(from => from !== undefined);
+  if (given.length !== 1 || typeof given[0] !== "string" || !given[0]) throw new Error(`needs.${name}: takes exactly one of app, shell and url, as one text`);
+  if (url && !/^https:\/\//.test(url)) throw new Error(`needs.${name}.url: only https:// is allowed`);
+  if (read && app) throw new Error(`needs.${name}.read: only for shell and url`);
+  if (optional && !app) throw new Error(`needs.${name}.optional: only for app; a line or an address that fails gives failed: true`);
+  return { app, shell, url, every: every === undefined ? undefined : __seconds(every), optional: !!optional };
+}
+
+function __describeNeeds(needs) {
+  if (Object.keys(__src).length > 1) throw new Error("source: needs stands alone, every and read go inside each input");
+  const entries = Object.entries(needs || {}).map(([name, need]) => [name, __need(name, need)]);
+  if (!entries.length || entries.length > __MAX_NEEDS) throw new Error(`needs: takes 1 to ${__MAX_NEEDS} inputs`);
+  const lines = entries.map(([, need]) => need.shell).filter(Boolean);
+  if (lines.length > 1) throw new Error("needs: one shell line for a tile, let it print everything the tile takes from the computer");
+  const app = entries.filter(([, need]) => need.app && !need.optional).map(([, need]) => need.app);
+  return { shell: lines[0], app: [...new Set(app)], needs: Object.fromEntries(entries) };
+}
+
 function __describeSource() {
   if (__def) throw new Error("tile(): belongs in tile.js, source.js has only source({ ... })");
   if (!__src) throw new Error("source.js has no source({ ... })");
-  const { every, shell, url, app, read, ...unknown } = __src;
+  const { every, shell, url, app, read, needs, ...unknown } = __src;
   for (const key of Object.keys(unknown)) {
     if (__VIEW_KEYS.includes(key)) throw new Error(`${key}: belongs in tile.js, inside tile({ ... })`);
-    throw new Error(`source: no "${key}", it takes every, shell, url, app or read; what the tile remembers is state, on and reset in tile.js`);
+    throw new Error(`source: no "${key}", it takes every, shell, url, app or read, or needs alone; what the tile remembers is state, on and reset in tile.js`);
   }
+  if (needs !== undefined) return JSON.stringify(__describeNeeds(needs));
   if (shell && url) throw new Error("source: shell and url exclude each other");
   if (url && !/^https:\/\//.test(url)) throw new Error("source.url: only https:// is allowed");
   return JSON.stringify({ every: every === undefined ? undefined : __seconds(every), shell, url, app: [].concat(app || []), flat: typeof app === "string" });
@@ -376,9 +406,10 @@ function __json(text) {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 
-function __parsed(printed, keys) {
+function __parsed(printed, keys, name) {
   const json = __json(printed);
-  if (__src?.read) return __src.read(json ?? printed) || {};
+  const from = name ? __src?.needs[name] : __src;
+  if (from?.read) return from.read(json ?? printed) || {};
   if (!printed) throw new Error("the source printed nothing");
   if (json && typeof json === "object" && !Array.isArray(json)) return json;
   const pairs = printed.split("\n").map(line => /^\s*([\w$]+)\s*=\s*(.*?)\s*$/.exec(line));
@@ -389,7 +420,7 @@ function __parsed(printed, keys) {
   throw new Error(`the source printed ${JSON.stringify(printed.slice(0, 80))}: not JSON, key=value lines or ${keys.length} numbers in the order of sample; add read: printed => ({ ... })`);
 }
 
-const __read = (printed, keys) => JSON.stringify(__parsed(printed.trim(), keys));
+const __read = (printed, keys, name) => JSON.stringify(__parsed(printed.trim(), keys, name));
 
 function __remembered({ keys, actedAt }, now, zone) {
   const declared = __def.state || {};

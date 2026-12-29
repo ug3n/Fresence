@@ -58,9 +58,14 @@ class TileTurn(val before: TileState, val after: TileState, val touch: TileTappe
 @Serializable
 class TileActLabel(val label: String, val friends: Boolean)
 
+/** A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. */
+@Serializable
+data class TileNeed(val app: String? = null, val shell: String? = null, val url: String? = null, val every: Long? = null, val optional: Boolean = false)
+
 /**
  * What a program says about itself; `every` is in seconds, `app` names readings, `flat` asks for one without its name
- * and `keys` are those of the view's sample.
+ * and `keys` are those of the view's sample, `partKeys` those of each object in it. With `needs`, `shell` is the one
+ * line among them and `app` the readings the tile is not drawn without.
  */
 @Serializable
 class TileDeclaration(
@@ -79,9 +84,23 @@ class TileDeclaration(
     val own: Boolean = false,
     val moves: Boolean = false,
     val holdsRequest: Boolean = false,
+    val needs: Map<String, TileNeed> = emptyMap(),
+    val partKeys: Map<String, List<String>> = emptyMap(),
 ) {
+    /** Every reading the program may draw, the optional ones too. */
+    val readings: Set<String> get() = app.toSet() + needs.values.mapNotNull { it.app }
+
+    /** The inputs from outside Fresence. */
+    val outsideNeeds: Set<String> get() = needs.filterValues { it.app == null }.keys
+
     /** A source part that asks for nothing is stored as none. */
-    fun kept(source: String) = if (every == null && shell == null && url == null && app.isEmpty()) "" else source
+    fun kept(source: String) = if (every == null && shell == null && url == null && app.isEmpty() && needs.isEmpty()) "" else source
+
+    fun keysOf(need: String?): List<String> = if (need == null) keys else partKeys[need].orEmpty()
+
+    /** Whether data collected for one draws the other. */
+    fun readsLike(other: TileDeclaration) =
+        shell == other.shell && app == other.app && needs.mapValues { it.value.app } == other.needs.mapValues { it.value.app }
 }
 
 sealed interface TileProblem {
@@ -134,18 +153,32 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
             }
         }
         val whole = Json.decodeFromJsonElement<TileDeclaration>(declared)
-        val unknown = whole.app - TILE_READINGS
+        val unknown = whole.readings - TILE_READINGS
         if (unknown.isEmpty()) return TileResult.Ok(whole)
         return TileResult.Failed(TileProblem.Thrown("source.app: no ${unknown.joinToString()}, there is ${TILE_READINGS.joinToString()}", null))
     }
 
     /** The data of a render from what the source printed; of the view only the names of the sample's keys reach the source part. */
-    suspend fun read(printed: String, keys: List<String>, now: Long): TileResult<JsonObject> {
-        val call = "__read(${JsonPrimitive(printed)}, ${JsonArray(keys.map(::JsonPrimitive))})"
+    suspend fun read(printed: String, keys: List<String>, now: Long, need: String? = null): TileResult<JsonObject> {
+        val call = "__read(${JsonPrimitive(printed)}, ${JsonArray(keys.map(::JsonPrimitive))}, ${JsonPrimitive(need.orEmpty())})"
         val output = run(now, call, source, SOURCE_FILE)
         if (output is TileResult.Ok && output.value.length > MAX_DATA_CHARS) return TileResult.Failed(TileProblem.DataTooLarge)
         return decoded(output)
     }
+
+    /** What the program makes of the printed output of its line, or of its one address, as it stands in the data. */
+    suspend fun readPrinted(printed: String, declared: TileDeclaration, now: Long): TileResult<JsonObject> {
+        if (declared.needs.isEmpty()) return read(printed, declared.keys, now)
+        val outside = declared.outsideNeeds
+        val need = outside.firstOrNull { declared.needs.getValue(it).shell != null } ?: outside.singleOrNull()
+            ?: return TileResult.Failed(TileProblem.Thrown("printed: the program has no shell line and not exactly one address", null, SOURCE_FILE))
+        return when (val read = read(printed, declared.keysOf(need), now, need)) {
+            is TileResult.Failed -> read
+            is TileResult.Ok -> TileResult.Ok(JsonObject(mapOf(need to read.value)))
+        }
+    }
+
+    suspend fun sample(now: Long): TileResult<JsonObject> = decoded(run(now, "JSON.stringify(__sample())"))
 
     suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "__render(${JsonPrimitive(renderInput(input))})")) {
         is TileResult.Failed -> output

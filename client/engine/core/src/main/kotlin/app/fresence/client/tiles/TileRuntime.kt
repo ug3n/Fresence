@@ -47,6 +47,7 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.offsetAt
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -166,16 +167,19 @@ internal class TileRuntime(
     private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long)
 
     /** `rooms` holds one entry per room of a shared tile, under no room that of any other tile. */
-    private class Frame(val look: Look, val rooms: Map<RoomId?, RoomTile>, val inside: Reading?, val outside: Reading?)
+    private class Frame(val look: Look, val rooms: Map<RoomId?, RoomTile>, val inside: Reading?, val outside: Map<String?, Reading>)
 
     /** The data one source gave; two equal ones differ, since a render may read the clock. */
-    private class Reading(val data: JsonObject)
+    private class Reading(val data: JsonObject, val failed: Boolean = false)
+
+    private fun Map<String?, Reading>.data(): Map<String, JsonElement> =
+        entries.fold(emptyMap()) { all, (need, reading) -> all + if (need == null) reading.data else mapOf(need to reading.data) }
 
     private inner class Live(private val id: String, first: OwnTile) {
         val tile = MutableStateFlow(first)
         private var drawn = emptyMap<RoomId?, Picture>()
         private var shown: Frame? = null
-        private var sourceFailure: String? = null
+        private var sourceFailures = emptyMap<String?, String>()
         private var fitting: JsonObject? = null
 
         private val texts get() = tile.map { Triple(it.program.code, it.program.source, it.approvedLine) }.distinctUntilChanged()
@@ -190,8 +194,8 @@ internal class TileRuntime(
         }
 
         private suspend fun start(runner: TileRunner, declared: TileDeclaration, line: String?) {
-            named.update { it + (id to declared.app.toSet()) }
-            sourceFailure = null
+            named.update { it + (id to declared.readings) }
+            sourceFailures = emptyMap()
             if (!declared.isShared()) sharing?.offer(id, null)
             when {
                 declared.shell == null || declared.shell == line && shell != null -> {
@@ -205,10 +209,10 @@ internal class TileRuntime(
         }
 
         private suspend fun play(runner: TileRunner, declared: TileDeclaration) = coroutineScope {
-            val outside = MutableStateFlow<Reading?>(null)
+            val outside = MutableStateFlow(emptyMap<String?, Reading>())
             val beat = MutableStateFlow(0)
             keepTime(declared, beat)
-            sourceOf(declared)?.let { source -> launch { follow(runner, declared, source, outside) } }
+            sourcesOf(declared).forEach { source -> launch { follow(runner, declared, source, outside) } }
             val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone) to it }
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizes == new.second.sizes }
                 .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes) }
@@ -227,61 +231,77 @@ internal class TileRuntime(
         private fun CoroutineScope.keepTime(declared: TileDeclaration, beat: MutableStateFlow<Int>) {
             launch { attention.drop(1).collect { if (it == TileAttention.PRESENT) beat.update(Int::inc) } }
             launch { midnights().drop(1).collect { beat.update(Int::inc) } }
-            if (declared.every == null || sourceOf(declared) != null) return
+            if (declared.every == null || sourcesOf(declared).isNotEmpty()) return
             launch {
                 while (true) {
-                    pause(declared.pace(LEAST_EVERY), env.clock.now())
+                    pause(paceOf(declared.every, LEAST_EVERY), env.clock.now())
                     beat.update(Int::inc)
                 }
             }
         }
 
         private fun insides(declared: TileDeclaration): Flow<Reading?> {
-            if (declared.app.isEmpty()) return flowOf(null)
-            return readings.filterNotNull()
-                .mapNotNull { tileData(declared, it, env.clock.now().toEpochMilliseconds()) }
-                .distinctUntilChanged()
-                .conflate()
-                .transform<JsonObject, Reading?> { data ->
-                    emit(Reading(data))
-                    if (declared.every != null) pause(declared.pace(LEAST_EVERY), env.clock.now())
-                }
-                .onStart { emit(null) }
+            if (declared.readings.isEmpty()) return flowOf(null)
+            if (declared.needs.isEmpty()) return paced(declared.every) { held, now -> tileData(declared, held, now) }
+            val parts = declared.needs.filterValues { it.app != null }.map { (name, need) ->
+                paced(need.every) { held, now -> needData(name, need, held, now) }
+            }
+            return combine(parts) { got ->
+                if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
+            }
         }
 
-        private suspend fun follow(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Reading?>) {
+        /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
+        private fun paced(every: Long?, dataOf: (Map<String, Element>, Long) -> JsonObject?): Flow<Reading?> = readings.filterNotNull()
+            .mapNotNull { dataOf(it, env.clock.now().toEpochMilliseconds()) }
+            .distinctUntilChanged()
+            .conflate()
+            .transform<JsonObject, Reading?> { data ->
+                emit(Reading(data))
+                if (every != null && data.isNotEmpty()) pause(paceOf(every, LEAST_EVERY), env.clock.now())
+            }
+            .onStart { emit(null) }
+
+        private suspend fun follow(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
             val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
             while (true) {
                 attention.first { source.runsAt(it) }
                 val since = env.clock.now()
                 val read = outsideIncognito {
                     catchNonCancel({ e -> TileResult.Failed(TileProblem.Thrown(e.message ?: e::class.simpleName.orEmpty(), null)) }) {
-                        runner.read(source.read(), declared.keys, since.toEpochMilliseconds())
+                        runner.read(source.read(), declared.keysOf(source.need), since.toEpochMilliseconds(), source.need)
                     }
                 } ?: continue
-                val pace = declared.pace(source.least)
+                val pace = paceOf(source.every, source.least)
                 when (read) {
                     is TileResult.Ok -> {
-                        sourceFailure = null
-                        outside.value = Reading(read.value)
+                        sourceFailures -= source.need
+                        outside.update { it + (source.need to Reading(read.value)) }
                         backoff.reset()
                         pause(pace, since, source)
                     }
 
                     is TileResult.Failed -> {
-                        val message = (read.problem as? TileProblem.Thrown)?.message ?: read.problem.toString()
-                        sourceFailure = message
+                        val why = (read.problem as? TileProblem.Thrown)?.message ?: read.problem.toString()
+                        val message = if (source.need == null) why else "${source.need}: $why"
+                        sourceFailures += source.need to message
                         report(TileStatus.NoData(message))
+                        if (source.need != null) outside.update { it.failing(source.need) }
                         pause(maxOf(pace, backoff.next()), since, source)
                     }
                 }
             }
         }
 
+        private fun Map<String?, Reading>.failing(need: String): Map<String?, Reading> {
+            val last = this[need]
+            return if (last?.failed == true) this else this + (need to Reading(failedInput(last?.data ?: JsonObject(emptyMap())), failed = true))
+        }
+
         private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame) {
-            val sourced = declared.shell != null || declared.url != null
-            if (sourced && frame.outside == null || declared.app.isNotEmpty() && frame.inside == null) return
-            var data = if (sourced || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside?.data.orEmpty()) else null
+            val sources = sourcesOf(declared)
+            if (sources.any { it.need !in frame.outside } || declared.readings.isNotEmpty() && frame.inside == null) return
+            var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
             if (data != null && share != null) data = fitting(data) ?: return
             if (data != null) held.update { it + (id to data) }
@@ -315,7 +335,7 @@ internal class TileRuntime(
 
         private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean) {
             val problem = results.values.firstNotNullOfOrNull { sizes -> sizes.values.firstNotNullOfOrNull { (it as? TileResult.Failed)?.problem } }
-            if (problem == null) report(sourceFailure?.let(TileStatus::NoData) ?: TileStatus.Drawn) else failed(problem)
+            if (problem == null) report(sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn) else failed(problem)
             val last = shown
             shown = frame
             drawn = frame.rooms.mapValues { (room, tile) ->
@@ -343,7 +363,8 @@ internal class TileRuntime(
         }
     }
 
-    private class Source(val least: Duration, val asksNetwork: Boolean, val read: suspend () -> String) {
+    /** `need` is the input it fills, null for the one source of a program without named inputs; `every` is in seconds. */
+    private class Source(val need: String?, val every: Long?, val least: Duration, val asksNetwork: Boolean, val read: suspend () -> String) {
         fun runsAt(attention: TileAttention) = when (attention) {
             TileAttention.PRESENT -> true
             TileAttention.AWAY -> !asksNetwork
@@ -351,14 +372,15 @@ internal class TileRuntime(
         }
     }
 
-    private fun sourceOf(declared: TileDeclaration): Source? {
-        val line = declared.shell
-        val url = declared.url
-        return when {
-            line != null -> Source(LEAST_EVERY, asksNetwork = false) { shell?.run(line, SHELL_TIMEOUT) ?: awaitCancellation() }
-            url != null -> Source(LEAST_FETCH, asksNetwork = true) { fetch(url) }
-            else -> null
-        }
+    private fun sourcesOf(declared: TileDeclaration): List<Source> {
+        if (declared.needs.isEmpty()) return listOfNotNull(sourceOf(null, declared.shell, declared.url, declared.every))
+        return declared.needs.mapNotNull { (name, need) -> sourceOf(name, need.shell, need.url, need.every) }
+    }
+
+    private fun sourceOf(need: String?, line: String?, url: String?, every: Long?): Source? = when {
+        line != null -> Source(need, every, LEAST_EVERY, asksNetwork = false) { shell?.run(line, SHELL_TIMEOUT) ?: awaitCancellation() }
+        url != null -> Source(need, every, LEAST_FETCH, asksNetwork = true) { fetch(url) }
+        else -> null
     }
 
     // Null when incognito began before the block ended; the block is cancelled then.
@@ -383,7 +405,7 @@ internal class TileRuntime(
         }
     }.distinctUntilChanged()
 
-    private fun TileDeclaration.pace(least: Duration): Duration = maxOf(every?.seconds ?: DEFAULT_EVERY, least)
+    private fun paceOf(every: Long?, least: Duration): Duration = maxOf(every?.seconds ?: DEFAULT_EVERY, least)
 
     private suspend fun pause(gap: Duration, since: Instant, source: Source? = null) {
         attention.transformLatest { at ->

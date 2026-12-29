@@ -139,6 +139,23 @@ The two never see each other: a constant or a helper of one does not exist in th
 - `knobs`: `{min, max, step, value, unit}`, `{choice: [...], value}`, `{value: true}` for a switch, each with a `label` of at most 12 characters (it shares the slider with the value). Two to five, each changing something a person would want to change.
 - `render` is pure: no `Date`, no network. `now` is the time in ms, `time` is `{hour, minute, weekday, day, month}` where the user lives, Monday is 0.
 
+### Several inputs
+
+A tile that takes more than one source names each in `needs`, and `render` gets it as `data.<name>`; `sample` holds an object under every name:
+
+```js
+source({ needs: {
+  power: { app: "battery" },
+  gpu: { shell: "nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits", every: "30s" },
+  rate: { url: "https://api.example.com/usd", every: "1h", read: answer => ({ usd: answer.rates.usd }) },
+  steps: { app: "steps", optional: true },
+} });
+```
+
+- Each input is exactly one of `app` (one reading), `shell` and `url`, with its own `every` and `read`. `needs` stands alone in `source`, with at most 8 inputs and one shell line among them.
+- A line or an address that fails stops only its own input: `data.gpu` keeps its last values with `failed: true`, or is `{ failed: true }` when there were none. Draw the rest and a quiet mark in its place.
+- The tile is not drawn until every input came or failed. An `optional` reading the device does not have is `undefined` and holds nothing back.
+
 ### What a friend can read
 
 The whole room can read `tile.js`, its comments and `data`. So there is no address, key, token, name or private word in them: an address and a shell line go in `source.js`, which never leaves the user's devices, and `read` keeps only what the tile shows.

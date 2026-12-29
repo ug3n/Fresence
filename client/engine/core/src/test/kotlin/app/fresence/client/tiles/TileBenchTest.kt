@@ -103,6 +103,37 @@ class TileBenchTest {
     }
 
     @Test
+    fun aProgramThatDoesNotExpectAFailedInputIsToldSo() = runTest {
+        val held = Workbench(this)
+        val source = "source({ needs: { gpu: { shell: 'gpu' }, power: { app: 'battery' } } });"
+        val sample = "sample: { gpu: { load: [1] }, power: { level: 3 } }"
+        fun drawing(load: String) = "tile({ $sample, render: ({ data }) => [text($load + data.power.level, 16, 16, 24)] });"
+
+        val careless = assertIs<TilePut.Added>(held.bench.put("cups", drawing("data.gpu.load[0]"), source = source))
+        val careful = assertIs<TilePut.Added>(held.bench.put("cups", drawing("(data.gpu.failed ? '-' : data.gpu.load[0])"), source = source))
+
+        assertEquals(setOf("without gpu"), careless.findings.filter { it.problem is TileProblem.Thrown }.flatMap { it.seen }.map { it.state }.toSet())
+        assertEquals(emptyList(), careful.findings.filter { it.problem is TileProblem.Thrown })
+    }
+
+    @Test
+    fun theLineOfANamedInputIsTriedBesideTheSampleOfTheOthers() = runTest {
+        val held = Workbench(this, shell = TileShell { line, _ -> "5".also { assertEquals("gpu", line) } })
+        val source = "source({ needs: { gpu: { shell: 'gpu' }, power: { app: 'battery' } } });"
+        val code = "tile({ sample: { gpu: { load: 1 }, power: { level: 3 } }, " +
+            "render: ({ data }) => [text(data.gpu.load + '/' + data.power.level, 16, 16, 24)] });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", code, source = source))
+        assertEquals("gpu", put.approval)
+
+        val tried = async { held.bench.tryLine(put, 4.minutes) }
+        runCurrent()
+        held.bench.lines.answer(put.tile, "gpu", allowed = true)
+        val ran = assertIs<LineTry.Ran>(tried.await())
+        assertEquals("""{"gpu":{"load":5}}""", ran.data.toString())
+        assertEquals(setOf("5/3"), ran.drawings.map { it.scene.nodes.single().text!!.text }.toSet())
+    }
+
+    @Test
     fun aLineThatFailsInTheShellIsReportedAsBroken() = runTest {
         val approved = mapOf("cups" to "cups-today")
         val held = Workbench(this, approved, TileShell { _, _ -> throw IllegalStateException("exit status 1") })
