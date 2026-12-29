@@ -63,6 +63,7 @@ private val unfixable = unreadable + setOf(
     ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire,
     ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire,
     ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire,
+    ErrorReason.ERROR_REASON_MEDIA_ANSWER_INVALID.wire,
     "too_large",
 )
 

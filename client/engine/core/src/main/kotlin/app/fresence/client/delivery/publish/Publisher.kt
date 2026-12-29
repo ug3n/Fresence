@@ -345,6 +345,8 @@ class Publisher internal constructor(
         queue.wake()
     }
 
+    internal fun sendQueuedObjects() = writer.wake()
+
     // Moves an own post to other rooms. `left` are the rooms another own device may keep publishing it to: they get the
     // expired copy in the same write, so a kill between the two cannot leave friends there seeing it. `logged` are the
     // rooms whose log holds the post.
@@ -892,6 +894,7 @@ internal fun withdrawnKey(id: String) = "$id#withdrawn"
 internal fun Outbox.without(room: ByteString, logged: Set<String>): Outbox {
     val neverArrived = media.filter { it.key == it.element?.id && it.key !in logged && room in it.rooms && (it.rooms - room).isEmpty() }
     return copy(
+        exchanges = exchanges.map { exchange -> exchange.copy(upload = exchange.upload?.let { it.copy(rooms = it.rooms - room) }) },
         uploads = uploads.map { it.copy(rooms = it.rooms - room) } + neverArrived.map { notSent(checkNotNull(it.element)) },
         media = media.mapNotNull { wanted ->
             if (room !in wanted.rooms) return@mapNotNull wanted

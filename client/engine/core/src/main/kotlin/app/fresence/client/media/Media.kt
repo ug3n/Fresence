@@ -54,8 +54,10 @@ import app.fresence.client.runtime.pause
 import app.fresence.client.store.AtomicFile
 import app.fresence.client.store.OutboxStore
 import app.fresence.client.store.UPLOAD_DIR
+import app.fresence.client.store.refusalOf
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
+import app.fresence.model.EXCHANGE_MAX_LIFE
 import app.fresence.model.LocalFile
 import app.fresence.model.MEDIA_MAX_BYTES
 import app.fresence.model.MediaId
@@ -69,11 +71,15 @@ import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
 import app.fresence.model.photoFormat
 import app.fresence.model.wire
+import fresence.content.v1.Answer
 import fresence.content.v1.Clip
+import fresence.content.v1.Content
 import fresence.content.v1.Element
+import fresence.content.v1.Note
 import fresence.errors.v1.ErrorReason
 import fresence.local.v1.MediaOp
 import fresence.local.v1.Outbox
+import fresence.local.v1.PendingExchange
 import fresence.local.v1.PendingUpload
 import fresence.local.v1.WantedMedia
 import fresence.media.v1.DeleteMediaRequest
@@ -129,6 +135,7 @@ const val MEDIA_CHUNK_BYTES = 1 shl 20
 private val PACE_TICK = 500.milliseconds
 
 private val MAX_TTL = 7.days
+private val MIN_TTL = 1.seconds
 private val UPLOAD_FIRST_WAIT = 1.seconds
 private val UPLOAD_MAX_WAIT = 1.minutes
 private val TRANSIENT_FAILURES = setOf(REASON_CONFLICT, "unavailable") + IN_DOUBT_REASONS
@@ -267,12 +274,39 @@ class Media internal constructor(
         if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire)
         if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         if (rooms.isEmpty()) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire)
+        return enqueue(file, kind, rooms, ttl, notify, MAX_PHOTO_SIDE) { box, upload -> box.copy(uploads = box.uploads + upload) }
+    }
+
+    internal suspend fun askForPhoto(file: LocalFile, room: RoomId, note: Note): UploadId =
+        exchange(file, room, EXCHANGE_MAX_LIFE, PendingExchange(content = Content(note = note)))
+
+    internal suspend fun answerWithPhoto(file: LocalFile, room: RoomId, answer: Answer, opens: MediaId, noteEndsAt: Instant): UploadId {
+        val left = noteEndsAt - serverClock.now()
+        if (left < MIN_TTL) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
+        return exchange(file, room, left, PendingExchange(content = Content(answer = answer), answers = opens.bytes, ends_at = wireOf(noteEndsAt)))
+    }
+
+    private suspend fun exchange(file: LocalFile, room: RoomId, life: Duration, exchange: PendingExchange): UploadId =
+        enqueue(file, MediaKind.KIND_PHOTO, setOf(room), life, notify = false, EXCHANGE_PHOTO_SIDE) { box, upload ->
+            if (upload.rooms.isEmpty()) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+            box.queueing(exchange.copy(upload = upload))
+        }
+
+    private suspend fun enqueue(
+        file: LocalFile,
+        kind: MediaKind,
+        rooms: Set<RoomId>,
+        ttl: Duration,
+        notify: Boolean,
+        maxSide: Int,
+        add: (Outbox, PendingUpload) -> Outbox,
+    ): UploadId {
         val departedBefore = outbox.departures
         val known = this.rooms.state.value.rooms.keys
         if (!known.containsAll(rooms)) throw ClientError.NotFound(RoomReason.NOT_FOUND)
         val sourceLimit = if (kind == MediaKind.KIND_PHOTO && photos != null) MAX_PHOTO_SOURCE_BYTES else MEDIA_MAX_BYTES
         val source = withContext(env.dispatchers.io) { readFile(file, sourceLimit) }
-        val (plain, template) = withContext(env.dispatchers.default) { prepare(file, kind, source) }
+        val (plain, template) = withContext(env.dispatchers.default) { prepare(file, kind, source, maxSide) }
         val id = UploadId(random.bytes(UPLOAD_ID_BYTES).toByteString().hex())
         val sealed = sealPhoto(random, plain)
         val name = "$UPLOAD_DIR/${id.value}"
@@ -299,7 +333,7 @@ class Media internal constructor(
             outbox.edit { box ->
                 val open = this.rooms.state.value.rooms.filterValues { !it.leaving && !it.refused }.keys
                 val kept = upload.rooms.filter { RoomId(it) in open && outbox.departures[it] == departedBefore[it] }
-                box.copy(uploads = box.uploads + upload.copy(rooms = kept))
+                add(box, upload.copy(rooms = kept))
             }
         } finally {
             if (pending(id) == null) finish(upload)
@@ -311,17 +345,18 @@ class Media internal constructor(
     suspend fun retry(id: UploadId) {
         refused.accepted(id)
         failures.update { it - id }
+        outbox.edit { box -> box.withExchange(id.value) { it.copy(refused = null) } }
         uploads.wake()
     }
 
     suspend fun cancel(id: UploadId, orDelete: Boolean) {
         var upload = pending(id) ?: return if (orDelete) deletePublished(id) else Unit
         outbox.edit { box ->
-            upload = box.uploads.firstOrNull { it.id == id.value } ?: upload
+            upload = box.upload(id.value) ?: upload
             val ids = elementIds(MediaId(upload.media_id))
             val posted = box.media.firstOrNull { it.key in ids }
             val element = posted?.element
-            val next = box.copy(uploads = box.uploads.filterNot { it.id == id.value })
+            val next = box.withoutUpload(id.value)
             if (element == null) {
                 if (upload.media_id.size == 0) {
                     next
@@ -501,13 +536,13 @@ class Media internal constructor(
         throw ClientError.Failed("media_unreadable")
     }
 
-    private fun prepare(file: LocalFile, kind: MediaKind, source: ByteArray): Pair<ByteArray, Element> {
+    private fun prepare(file: LocalFile, kind: MediaKind, source: ByteArray, maxSide: Int): Pair<ByteArray, Element> {
         if (kind == MediaKind.KIND_CLIP) {
             val thumbhash = thumbnails?.let { it.thumbhash(file) ?: throw ClientError.Failed("clip_unreadable") } ?: ByteString.EMPTY
             return source to Element(clip = Clip(thumbhash = thumbhash))
         }
         val plain = photos?.let {
-            it.encode(source, MAX_PHOTO_SIDE, PHOTO_QUALITY, null, PhotoEncoding.AVIF) ?: throw ClientError.Failed("photo_unreadable")
+            it.encode(source, maxSide, PHOTO_QUALITY, null, PhotoEncoding.AVIF) ?: throw ClientError.Failed("photo_unreadable")
         } ?: source
         if (plain.size + SEAL_OVERHEAD > MEDIA_MAX_BYTES) throw ClientError.Limit(ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
         val format = photoFormat(plain) ?: throw ClientError.Failed("photo_unreadable")
@@ -531,7 +566,7 @@ class Media internal constructor(
         failed?.let { throw it }
     }
 
-    private fun uploadFailed(id: UploadId, e: Exception): SendOutcome {
+    private suspend fun uploadFailed(id: UploadId, e: Exception): SendOutcome {
         val failed = e.toClientError(env.log)
         if (failed is ClientError.Limit && failed.limitKind()?.passes == LimitPasses.AfterWait) {
             env.log.info("media_upload_limited", "upload_id" to id.value, "reason" to failed.reason, "retry_in" to failed.retryAfter)
@@ -546,13 +581,18 @@ class Media internal constructor(
         }
         failures.update { it + (id to failed) }
         env.log.warn("media_upload_failed", "upload_id" to id.value, cause = failed)
-        if (failed.passesWhenFreed()) refused.refuse(id, id, failed)
+        if (failed.passesWhenFreed()) {
+            refused.refuse(id, id, failed)
+        } else {
+            outbox.edit { box -> box.withExchange(id.value) { it.copy(refused = refusalOf(failed)) } }
+        }
         return SendOutcome.Done
     }
 
     private suspend fun nextUpload(): List<UploadId> {
         synced.first { it }
-        val head = outbox.state.value.uploads.firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
+        val box = outbox.state.value
+        val head = (box.standingExchanges() + box.uploads).firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
         return listOfNotNull(head?.let { UploadId(it.id) })
     }
 
@@ -662,7 +702,10 @@ class Media internal constructor(
 
     private suspend fun create(upload: PendingUpload): PendingUpload {
         val audience = upload.rooms.map { RoomId(it) }
-        val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
+        val exchange = outbox.state.value.exchange(upload.id)
+        val ttl = (exchange?.lifeFrom(serverClock.now()) ?: upload.ttl?.let(::durationOf))?.takeIf { it >= MIN_TTL }
+            ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
+        val keys = exchange?.serverKeys().orEmpty()
         val token = upload.upload_token.takeIf { it.size > 0 } ?: random.bytes(UPLOAD_TOKEN_BYTES).toByteString()
         if (upload.upload_token.size > 0) {
             env.log.info("media_upload_token_discarded", "upload_id" to upload.id)
@@ -670,9 +713,17 @@ class Media internal constructor(
         } else {
             change(UploadId(upload.id)) { it.copy(upload_token = token) }
         }
-        val created = session.call { tus.create(upload.size, upload.kind, audience, ttl, token) }
+        val created = session.call { tus.create(upload.size, upload.kind, audience, ttl, token, keys) }
+        // Checked before the location is stored: an upload with a stored location goes on after a restart without a create.
+        if (!created.actedOnKeys.containsAll(keys.keys)) discardOpen(upload, created)
         env.log.info("media_upload_created", "upload_id" to upload.id, "media_id" to created.mediaId.hex(), "bytes" to upload.size)
         return change(UploadId(upload.id)) { it.copy(location = created.location, media_id = created.mediaId) } ?: upload
+    }
+
+    private suspend fun discardOpen(upload: PendingUpload, created: TusUpload): Nothing {
+        session.call { tus.terminate(created.location) }
+        change(UploadId(upload.id)) { it.copy(upload_token = ByteString.EMPTY) }
+        throw ClientError.Failed(REASON_EXCHANGE_UNSUPPORTED)
     }
 
     private suspend fun send(upload: PendingUpload, from: Received) {
@@ -746,6 +797,7 @@ class Media internal constructor(
 
     private suspend fun publish(upload: PendingUpload) {
         val finished = upload.finishing_at?.let(::instantOf) ?: serverClock.now()
+        if (outbox.state.value.exchange(upload.id) != null) return publishExchange(upload, finished)
         val ttl = upload.ttl?.let(::durationOf) ?: throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         val audience = upload.rooms.map { RoomId(it) }.toSet()
         val element = announced(upload, finished, ttl)
@@ -757,6 +809,15 @@ class Media internal constructor(
             finish(upload)
             env.log.info("media_upload_done", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
         }
+        release(OPEN_UPLOADS_REASON)
+    }
+
+    private suspend fun publishExchange(upload: PendingUpload, finished: Instant) {
+        outbox.edit { it.exchangeStored(upload.id, finished) }
+        publisher.sendQueuedObjects()
+        if (pending(UploadId(upload.id)) != null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
+        finish(upload)
+        env.log.info("media_exchange_stored", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
         release(OPEN_UPLOADS_REASON)
     }
 
@@ -782,10 +843,10 @@ class Media internal constructor(
         AtomicFile(File(dir, upload.sealed_path)).delete()
     }
 
-    private fun pending(id: UploadId): PendingUpload? = outbox.state.value.uploads.firstOrNull { it.id == id.value }
+    private fun pending(id: UploadId): PendingUpload? = outbox.state.value.upload(id.value)
 
     private suspend fun change(id: UploadId, edit: (PendingUpload) -> PendingUpload): PendingUpload? {
-        outbox.edit { cache -> cache.copy(uploads = cache.uploads.map { if (it.id == id.value) edit(it) else it }) }
+        outbox.edit { it.withUpload(id.value, edit) }
         return pending(id)
     }
 

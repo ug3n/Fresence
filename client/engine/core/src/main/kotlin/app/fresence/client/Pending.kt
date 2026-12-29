@@ -8,6 +8,7 @@ import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.withdrawnKey
 import app.fresence.client.delivery.withoutWithdrawnRooms
 import app.fresence.client.media.passesWhenFreed
+import app.fresence.client.rooms.RoomReason
 import app.fresence.client.store.errorOf
 import app.fresence.model.ClientError
 import app.fresence.model.Connection
@@ -20,6 +21,7 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.StickerId
+import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
 import fresence.content.v1.Content
@@ -28,6 +30,7 @@ import fresence.content.v1.SectionContent
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.MediaOp
 import fresence.local.v1.Outbox
+import fresence.local.v1.PendingExchange
 import fresence.local.v1.WantedMedia
 import okio.ByteString
 import kotlin.time.Instant
@@ -80,7 +83,14 @@ internal fun pendingOf(
     }
     val flying = queued.map { it.kind to it.target }.toSet()
     rows += written.mapNotNull { (write, content) -> stickerRowOf(write, content, holds) }.filter { it.kind to it.target !in flying }.distinct()
-    return rows + posts + queued + joins
+    return rows + box.exchanges.mapNotNull(::exchangeRowOf) + posts + queued + joins
+}
+
+private fun exchangeRowOf(exchange: PendingExchange): PendingWrite? {
+    val upload = exchange.upload ?: return null
+    val failure = exchange.refused?.let(::errorOf) ?: ClientError.NotFound(RoomReason.NOT_FOUND).takeIf { upload.rooms.isEmpty() }
+    val target = PendingTarget.Upload(UploadId(upload.id), upload.rooms.mapTo(mutableSetOf()) { RoomId(it) })
+    return PendingWrite(PendingKind.Sticker, target, failure?.let { PendingState.Failed(it) } ?: PendingState.Waiting)
 }
 
 private fun pendingStateOf(error: ClientError): PendingState = when {

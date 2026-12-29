@@ -40,7 +40,7 @@ private val offsetStream = "application/offset+octet-stream".toMediaType()
 // The server answers a chunk only once its storage has it, and writes it for up to 2 min after the caller left.
 private val APPEND_ANSWER_TIMEOUT = ofMinutes(3)
 
-internal class TusUpload(val location: String, val mediaId: ByteString)
+internal class TusUpload(val location: String, val mediaId: ByteString, val actedOnKeys: Set<String>)
 
 internal sealed interface Received {
     data class Part(val bytes: Long) : Received
@@ -56,15 +56,16 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
     private val http = TracingCallFactory(own)
     private val appends = TracingCallFactory(own.newBuilder().readTimeout(APPEND_ANSWER_TIMEOUT).build())
 
-    suspend fun create(size: Long, kind: Kind, rooms: List<RoomId>, ttl: Duration, token: ByteString): TusUpload {
+    suspend fun create(size: Long, kind: Kind, rooms: List<RoomId>, ttl: Duration, token: ByteString, keys: Map<String, String> = emptyMap()): TusUpload {
         val request = Request.Builder().url(origin + UPLOADS_PATH).post(ByteArray(0).toRequestBody())
             .header("Upload-Length", size.toString())
-            .header("Upload-Metadata", metadata(kind, rooms, ttl, token))
+            .header("Upload-Metadata", metadata(kind, rooms, ttl, token, keys))
         send(request).use { response ->
             if (response.code != HTTP_CREATED) throw failure(response)
             val location = response.header("Location") ?: throw ClientError.Failed("tus_no_location")
             val mediaId = response.header("Media-Id")?.decodeHex() ?: throw ClientError.Failed("tus_no_media_id")
-            return TusUpload(location, mediaId)
+            val actedOnKeys = response.header("Media-Acted-On").orEmpty().split(',').map { it.trim() }.toSet()
+            return TusUpload(location, mediaId, actedOnKeys)
         }
     }
 
@@ -115,10 +116,11 @@ internal class Tus(http: OkHttpClient, private val origin: String) {
         return response
     }
 
-    private fun metadata(kind: Kind, rooms: List<RoomId>, ttl: Duration, token: ByteString): String {
+    private fun metadata(kind: Kind, rooms: List<RoomId>, ttl: Duration, token: ByteString, keys: Map<String, String>): String {
         val room = rooms.joinToString(",") { it.bytes.base64Url().trimEnd('=') }
         val kindName = if (kind == Kind.KIND_CLIP) "clip" else "photo"
         return listOf("kind" to kindName, "rooms" to room, "ttl" to ttl.inWholeSeconds.toString(), "token" to token.hex())
+            .plus(keys.toList())
             .joinToString(",") { (key, value) -> "$key ${value.encodeUtf8().base64()}" }
     }
 

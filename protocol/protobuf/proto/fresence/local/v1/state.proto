@@ -68,6 +68,7 @@ message Outbox {
   repeated MediaOp media_ops = 5; // in the order made
   repeated RememberedJoin joins = 6;
   repeated ContentWrite writes = 8; // application messages the log does not show yet, in the order made
+  repeated PendingExchange exchanges = 9; // not in uploads: a build that does not know them would publish them as posts
 }
 
 // One object of a group as its last write left it, a row of mls.db. first_* belong to the write that made the object.
@@ -220,6 +221,15 @@ message PendingUpload {
   string location = 11; // tus URL of the upload
   google.protobuf.Timestamp finishing_at = 12; // server time just before the last PATCH
   bytes upload_token = 13; // drawn before the tus create and sent in its metadata; empty before the first attempt
+}
+
+// A photo that ends in a room object: the upload and the note or answer written into its one room once it is stored.
+message PendingExchange {
+  PendingUpload upload = 1; // element holds the photo with its key
+  fresence.content.v1.Content content = 2; // without the photo, made_at and ends_at
+  bytes answers = 3; // media id of the photo an answer opens
+  google.protobuf.Timestamp ends_at = 4; // of the answered note; unset for a note, which ends ttl after finishing_at
+  Refusal refused = 5; // the server refused it for good: it waits for the person, also after a restart
 }
 
 // Rows of the rooms code. A row marks a group this device holds; everything MLS knows (epoch, members, extensions, cursor,
