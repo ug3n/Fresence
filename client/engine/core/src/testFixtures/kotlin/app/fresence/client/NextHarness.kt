@@ -20,6 +20,7 @@ import app.fresence.client.runtime.DEFAULT_SENDS_PER_LEAF
 import app.fresence.client.runtime.Pace
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.SystemClock
+import app.fresence.client.stickers.EXCHANGE_LIFE_ONCE_SEEN
 import app.fresence.client.store.Stores
 import app.fresence.client.tiles.TileShell
 import app.fresence.model.DeviceId
@@ -154,6 +155,7 @@ class NextHarness(
         dispatchers: CoreDispatchers = CoreDispatchers.Default,
         tileShell: TileShell? = null,
         joinAnswerWait: Duration = DEFAULT_JOIN_ANSWER_WAIT,
+        exchangeLifeOnceSeen: ClosedRange<Duration> = EXCHANGE_LIFE_ONCE_SEEN,
     ): TestDevice {
         val log = RecordingLogger()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -179,6 +181,7 @@ class NextHarness(
                 wrapAccountService = wrapAccountService, wrapRoomService = wrapRoomService, wrapSessionService = wrapSessionService,
                 wrapFeedService = wrapFeedService, wrapStream = wrapStream,
                 wrapMediaHttp = wrapMediaHttp, wrapMediaService = wrapMediaService, readTimeout = readTimeout, argon2 = argon2,
+                exchangeLifeOnceSeen = exchangeLifeOnceSeen,
             ),
         )
         if (start) core.start()

@@ -54,6 +54,7 @@ message SyncCache {
   repeated bytes forked_accounts = 24; // accounts whose chain the server answered with a divergent history
   fresence.delivery.v1.ServerNotice server_notice = 25; // as the last stream frame gave it, absent = none; past ends_at it is not shown
   bytes read_notice_id = 26; // id of the notice the person marked read on this device
+  map<string, google.protobuf.Timestamp> exchange_ends = 27; // exchanges this device showed in front, room/sticker/author hex to the moment it ends them, pruned 7 days past it
   reserved 5, 9, 10, 12, 14, 17, 20;
   reserved "account_data", "uploads", "pending_cards", "stickers", "notified_answers", "day_stretches";
 }

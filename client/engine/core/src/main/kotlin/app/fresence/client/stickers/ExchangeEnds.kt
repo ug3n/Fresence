@@ -80,6 +80,13 @@ internal class ExchangeEnds(
         feed.own(room, "note/${stuck.sticker.id.hex()}")?.note?.exchange?.photo?.let { media.release(it.media_id) }
     }
 
+    // For an answered note whose time is up, at any depth of the pile.
+    suspend fun endOwn(room: RoomId, stuck: StuckSticker) {
+        val photo = stuck.exchange?.senderPhoto ?: return
+        media.release(photo.media_id)
+        feed.delete(room, Content(note = Note(sticker = Sticker(id = stuck.sticker.id))), restating = true)
+    }
+
     private suspend fun sweep() {
         val me = (identity.state.value as? IdentityState.Ready)?.account ?: return
         for (room in rooms.state.value.rooms.keys) {

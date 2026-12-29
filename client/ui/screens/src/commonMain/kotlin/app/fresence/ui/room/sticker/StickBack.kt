@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.fresence.model.PendingWrite
 import app.fresence.model.STICKER_MAX_BYTES
+import app.fresence.model.StickerId
 import app.fresence.model.stickerSize
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.resources.Res
@@ -31,7 +32,12 @@ class Continued(val by: String, val sticker: Sticker, val from: Rect, val tilt: 
 
 class StickBack(val taken: Boolean, val offered: (StickerUi) -> Boolean, val onOpen: (note: StickerUi, from: Rect, tilt: Float) -> Unit)
 
-class FrontActions(val stickBack: StickBack? = null, private val viewfinder: Boolean = true, val refused: @Composable (PendingWrite) -> Unit = {}) {
+class FrontActions(
+    val stickBack: StickBack? = null,
+    private val viewfinder: Boolean = true,
+    val onExchange: (StickerId) -> Unit = {},
+    val refused: @Composable (PendingWrite) -> Unit = {},
+) {
     internal fun on(note: StickerUi): Boolean = note.refused != null ||
         answersFromPhone(note) ||
         (note.mechanic == null && stickBack?.offered(note) == true)

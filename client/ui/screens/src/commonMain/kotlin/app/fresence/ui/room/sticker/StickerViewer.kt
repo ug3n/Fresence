@@ -333,6 +333,10 @@ private fun PileToys(pile: StickerPile, leaving: Boolean, covered: Boolean) {
 
 @Composable
 private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offset, pose: () -> Float, actions: FrontActions, modifier: Modifier = Modifier) {
+    // The photos of an exchange may arrive while it lies open, and only a look at both of them counts for its sender.
+    LaunchedEffect(front?.sticker?.id, front?.exchange) {
+        if (front?.exchange != null) actions.onExchange(StickerId(front.sticker.id))
+    }
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     fun at(y: () -> Float) = modifier.fillMaxWidth().offset { IntOffset(0, y().roundToInt()) }
         .graphicsLayer { alpha = ((pose() - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) * pile.labelShare() }

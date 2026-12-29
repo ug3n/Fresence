@@ -164,22 +164,6 @@ interface InviteActions {
 
 data class NewRoom(val failure: ClientError? = null)
 
-interface StickerActions {
-    fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)
-    fun stickerNotesDrawn()
-    fun closeStickers()
-    fun openDraft(draft: StickerDraft)
-    fun closeSticker(closed: StickerDraft)
-    fun keptSticker(room: RoomId, owner: AccountId, over: ByteString? = null): KeptSticker?
-    fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
-    fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
-    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
-    suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean
-    suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean
-    fun resendSticker(write: PendingWrite)
-    fun discardSticker(write: PendingWrite)
-}
-
 interface HomeActions :
     RoomsActions,
     InviteActions,
@@ -399,6 +383,10 @@ class RoomsState(
             }
         }
         return true
+    }
+
+    override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) {
+        if (!isSample(room)) agent.exchangeInFront(room, owner, id, viewfinder)
     }
 
     override suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean {

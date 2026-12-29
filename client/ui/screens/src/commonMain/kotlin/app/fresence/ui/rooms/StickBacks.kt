@@ -1,14 +1,21 @@
 package app.fresence.ui.rooms
 
+import androidx.compose.ui.geometry.Rect
 import app.fresence.model.AccountId
+import app.fresence.model.PendingWrite
+import app.fresence.model.RoomId
 import app.fresence.model.STICKERS_PER_ROOM
+import app.fresence.model.StickerId
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.sticker.Continued
+import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.StickBack
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.hasDrawingRoom
+import fresence.content.v1.Sticker
+import okio.ByteString
 
 internal fun stickBackOn(
     open: StickersOpen,
@@ -41,4 +48,21 @@ internal fun stickBackOn(
             }
         },
     )
+}
+
+interface StickerActions {
+    fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)
+    fun stickerNotesDrawn()
+    fun closeStickers()
+    fun openDraft(draft: StickerDraft)
+    fun closeSticker(closed: StickerDraft)
+    fun keptSticker(room: RoomId, owner: AccountId, over: ByteString? = null): KeptSticker?
+    fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString>
+    fun orderStickers(room: RoomId, owner: AccountId, order: List<ByteString>)
+    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
+    suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean
+    fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean)
+    suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean
+    fun resendSticker(write: PendingWrite)
+    fun discardSticker(write: PendingWrite)
 }

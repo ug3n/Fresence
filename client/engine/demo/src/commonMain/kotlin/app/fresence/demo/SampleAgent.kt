@@ -545,6 +545,8 @@ class SampleAgent(
         return made
     }
 
+    override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) = Unit
+
     override suspend fun peel(room: RoomId, id: StickerId) {
         val me = signedIn().account
         val stack = state.value.stickerStacks(room)[me]

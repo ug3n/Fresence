@@ -929,6 +929,21 @@ class StickerTest {
     }
 
     @Test
+    fun anExchangeIsReportedOnlyInFrontAndAgainWhenItsPhotosCome() = runBare {
+        val shown = mutableListOf<StickerId>()
+        var pile by mutableStateOf(listOf(stickers[0].copy(exchange = ExchangeFace()), stickers[1]))
+        viewer(shown = { pile }, actions = { FrontActions(onExchange = { shown += it }) })
+        mainClock.advanceTimeBy(2000)
+        assertEquals(emptyList(), shown)
+        pile = listOf(stickers[0], stickers[1].copy(exchange = ExchangeFace()))
+        mainClock.advanceTimeBy(500)
+        assertEquals(listOf(StickerId(note(2).id)), shown)
+        pile = listOf(stickers[0], stickers[1].copy(exchange = ExchangeFace(answered = true)))
+        mainClock.advanceTimeBy(500)
+        assertEquals(List(2) { StickerId(note(2).id) }, shown)
+    }
+
+    @Test
     fun onlyTheOwnerOfAClosedExchangeAnswersItAndNobodyDrawsOnAnExchange() {
         val plain = stickers.first()
         val closed = plain.copy(exchange = ExchangeFace())

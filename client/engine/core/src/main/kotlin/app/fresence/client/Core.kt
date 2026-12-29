@@ -284,6 +284,7 @@ class Core(
         data.roomForwards.start()
         stickers.start()
         publish.exchangeEnds.start()
+        publish.exchangeTimer.start()
         val online = model.map { it.session == SessionState.Online }.distinctUntilChanged()
         data.rememberedJoins.start(online)
         env.scope.launch(env.dispatchers.default) { online.filter { it }.collect { resumeAccountCreation() } }
@@ -324,6 +325,7 @@ class Core(
         data.rememberedJoins.close()
         stickers.close()
         publish.exchangeEnds.close()
+        publish.exchangeTimer.close()
         data.avatars.close()
         data.liveObjects.close()
         data.roomForwards.close()
@@ -564,6 +566,8 @@ class Core(
     override suspend fun markNoticeRead(id: NoticeId) = delivery.notices.markRead(id)
 
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = stickers.stick(room, owner, sticker)
+    override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) =
+        publish.exchangeTimer.shownInFront(room, owner, id, viewfinder)
     override suspend fun peel(room: RoomId, id: StickerId) = stickers.peel(room, id)
     override suspend fun tear(room: RoomId, owner: AccountId, id: StickerId) = stickers.tear(room, owner, id) {
         publish.exchangeEnds.takeBack(room, it)

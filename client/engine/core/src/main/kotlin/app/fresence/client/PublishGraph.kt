@@ -31,6 +31,7 @@ import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.ExchangeEnds
+import app.fresence.client.stickers.ExchangeTimer
 import app.fresence.client.tiles.MAX_PRINTED_BYTES
 import app.fresence.client.tiles.OwnTileRooms
 import app.fresence.client.tiles.OwnTiles
@@ -125,6 +126,11 @@ internal class PublishGraph(
     )
 
     val exchangeEnds = ExchangeEnds(env, identity, rooms, data.feed, media, stores.outbox.state, serverClock)
+
+    val exchangeTimer = ExchangeTimer(
+        env, identity, rooms, data.feed, media, exchangeEnds, stores.outbox.state, stores.sync, base.random, serverClock, base.reconnect,
+        base.test.exchangeLifeOnceSeen,
+    )
 
     val posts = PostArrivals(
         env,

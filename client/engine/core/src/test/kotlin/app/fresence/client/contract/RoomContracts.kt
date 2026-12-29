@@ -361,6 +361,17 @@ abstract class StickerBoardContract : ContractBase() {
     }
 
     @Test
+    @Covers("exchangeInFront")
+    fun aPlainStickerShownInFrontStays() = sceneCase {
+        val (stuckRoom, id) = friendSticksOnMe()
+        val mine = checkNotNull(me.model.value.me).account
+
+        me.exchangeInFront(stuckRoom, mine, id, viewfinder = true)
+
+        assertTrue(id.bytes in me.stackOf(stuckRoom, mine).ids())
+    }
+
+    @Test
     @Covers("peel")
     fun peelingAStickerThatIsNotOnYouIsNotFound() = sceneCase {
         assertFailsWith<ClientError.NotFound> { me.peel(room, StickerId(Random(6).nextBytes(STICKER_ID_BYTES).toByteString())) }

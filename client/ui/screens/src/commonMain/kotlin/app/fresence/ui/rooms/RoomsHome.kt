@@ -543,7 +543,7 @@ private fun BoxScope.StickerLayer(
                 savedOrder = SavedOrder(stickers.stickerOrder(open.room, open.owner)) { stickers.orderStickers(open.room, open.owner, it) },
                 onNotesMount = stickers::stickerNotesDrawn,
                 underThumb = underThumb,
-                actions = FrontActions(stickBack, viewfinder) {
+                actions = FrontActions(stickBack, viewfinder, { stickers.exchangeInFront(open.room, open.owner, it, viewfinder) }) {
                     RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) })
                 },
             )

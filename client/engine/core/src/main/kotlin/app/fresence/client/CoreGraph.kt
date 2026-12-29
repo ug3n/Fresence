@@ -11,6 +11,7 @@ import app.fresence.client.refresh.RefreshSetup
 import app.fresence.client.rpc.DEFAULT_READ_TIMEOUT
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.PhotoEncoder
+import app.fresence.client.stickers.EXCHANGE_LIFE_ONCE_SEEN
 import app.fresence.client.store.Stores
 import app.fresence.model.DeviceId
 import fresence.content.v1.Layout
@@ -29,7 +30,8 @@ import kotlin.random.Random
 // the desktop passes keyProviders and refresh from the fresence.iqair-api property, tests the rest.
 // wrapAccountService, wrapRoomService and wrapSessionService wrap the account, room and sign-in clients, wrapFeedService the client that puts
 // feed ops and sends mail, wrapStream the delivery stream client, wrapMediaService the client of media operations,
-// wrapMediaHttp the client of media bytes, argon2 the Argon2id of the registration proof (Android passes the JNI one), weatherUrls points the weather fetch at a test host, publicSourceRandom fixes the slot offset.
+// wrapMediaHttp the client of media bytes, argon2 the Argon2id of the registration proof (Android passes the JNI one), weatherUrls points the weather fetch at a test host, publicSourceRandom fixes the slot offset,
+// exchangeLifeOnceSeen how long an exchange stays after its look.
 class CoreGraph(
     val weatherUrls: WeatherUrls = OpenMeteo,
     val publicSourceRandom: Random = Random.Default,
@@ -44,6 +46,7 @@ class CoreGraph(
     val wrapMediaHttp: (OkHttpClient) -> OkHttpClient = { it },
     val readTimeout: Duration = DEFAULT_READ_TIMEOUT,
     val argon2: Argon2id = BouncyCastleArgon2id(),
+    val exchangeLifeOnceSeen: ClosedRange<kotlin.time.Duration> = EXCHANGE_LIFE_ONCE_SEEN,
 ) {
     // Opens the stores in dir (disk reads: call it off the main thread), then builds the Core over them.
     fun core(
