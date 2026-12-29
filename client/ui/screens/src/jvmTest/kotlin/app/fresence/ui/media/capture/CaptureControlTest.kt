@@ -1,0 +1,207 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.dp
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
+import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.ClipCamera
+import app.fresence.ui.platform.FakeClipSession
+import app.fresence.ui.room.clip.ClipMaxLength
+import app.fresence.uikit.Haptics
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class CaptureControlTest : MainClockTest() {
+    private val clock = DemoClock()
+    private val agent = SampleAgent(clock)
+    private var now = Duration.ZERO
+    private val session = FakeClipSession { now }
+    private lateinit var shots: CaptureShots
+    private val silent = Haptics(
+        null,
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+        },
+    )
+
+    private fun TestScope.camera(): CaptureControl {
+        shots = closing(CaptureShots(agent, clock))
+        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, silent, backgroundScope, { null }, {}).also {
+            it.attach(session, 64.dp)
+            backgroundScope.launch { it.watch() }
+            runCurrent()
+        }
+    }
+
+    private fun CaptureControl.after(time: Duration) {
+        now += time
+        frame(now)
+    }
+
+    private fun CaptureControl.hold() {
+        press()
+        after(CaptureHoldDelay)
+    }
+
+    @Test
+    fun aHoldLetGoBeforeTheRecorderStartedIsStillSent() = runTestOnMain {
+        val control = camera()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        control.release()
+        assertEquals(0, session.detached)
+        starting.complete(Unit)
+        runCurrent()
+        assertEquals(1, session.detached)
+        assertEquals(1, shots.ui.shots.size)
+    }
+
+    @Test
+    fun theNextShotDoesNotWaitForTheClipOrThePhotoBefore() = runTestOnMain {
+        val control = camera()
+        session.onFinish = { awaitCancellation() }
+        session.onShoot = { awaitCancellation() }
+        control.hold()
+        control.release()
+        control.press()
+        control.release()
+        control.hold()
+        runCurrent()
+        assertEquals(1, session.photographed)
+        assertEquals(2, session.started)
+        assertEquals(CaptureStage.Holding(), control.state.stage)
+    }
+
+    @Test
+    fun theLengthOfTheClipBeforeDoesNotEndTheNextOne() = runTestOnMain {
+        val control = camera()
+        control.hold()
+        runCurrent()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.after(ClipMaxLength - 1.seconds)
+        control.release()
+        control.hold()
+        runCurrent()
+        control.after(2.seconds)
+        assertEquals(CaptureStage.Holding(), control.state.stage)
+        assertEquals(Duration.ZERO, control.meter.elapsed)
+        starting.complete(Unit)
+        runCurrent()
+        control.after(1.seconds)
+        assertTrue(control.meter.elapsed > Duration.ZERO)
+    }
+
+    @Test
+    fun aClipOfFullLengthIsSentWithoutARelease() = runTestOnMain {
+        val control = camera()
+        control.hold()
+        runCurrent()
+        control.after(ClipMaxLength)
+        runCurrent()
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        assertEquals(1, shots.ui.shots.size)
+        control.release()
+        assertEquals(1, session.detached)
+    }
+
+    @Test
+    fun aRecordingThatStoppedByItselfSendsWhatItHas() = runTestOnMain {
+        val control = camera()
+        control.hold()
+        runCurrent()
+        control.after(3.seconds)
+        session.broken = true
+        control.after(16.milliseconds)
+        runCurrent()
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        assertEquals(1, shots.ui.shots.size)
+    }
+
+    @Test
+    fun aRecorderThatDoesNotStartReturnsTheCameraToRest() = runTestOnMain {
+        val control = camera()
+        session.starts = false
+        control.hold()
+        runCurrent()
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        assertTrue(shots.ui.shots.isEmpty())
+    }
+
+    @Test
+    fun aCameraThatDoesNotOpenLeavesTheOneBefore() = runTestOnMain {
+        val control = camera()
+        session.refused = ClipCamera.FRONT
+        control.actions(CaptureActions()).flip()
+        runCurrent()
+        assertEquals(listOf(ClipCamera.BACK, ClipCamera.FRONT, ClipCamera.BACK), session.used)
+        assertEquals(ClipCamera.BACK, control.state.camera)
+        control.hold()
+        runCurrent()
+        assertEquals(1, session.started)
+    }
+
+    @Test
+    fun anEmptiedShotPageAndItsShutterReturnToTheCamera() = runTestOnMain {
+        val control = camera()
+        val deletePost = { item: StripItem -> backgroundScope.launch { agent.deleteMedia((item as StripItem.Post).ref.id) }.let { } }
+        val actions = control.actions(CaptureActions(delete = deletePost))
+        control.press()
+        control.release()
+        runCurrent()
+        actions.look()
+        actions.camera()
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        actions.look()
+        assertEquals(CaptureStage.Looking, control.state.stage)
+        shots.ui.items.forEach(actions.delete)
+        runCurrent()
+        assertTrue(shots.ui.items.isEmpty())
+        assertEquals(CaptureStage.Rest, control.state.stage)
+    }
+
+    @Test
+    fun aPhotoTakenRightBeforeTheCameraClosedStillGoesOut() = runTestOnMain {
+        val control = camera()
+        val written = CompletableDeferred<Unit>()
+        session.onShoot = { written.await() }
+        val before = shots.ui.items.size
+        control.press()
+        control.release()
+        control.back()
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+        assertEquals(CaptureStage.Closed, control.state.stage)
+        assertEquals(before + 1, shots.ui.items.size)
+    }
+
+    @Test
+    fun leavingTheAppThrowsTheRecordingAway() = runTestOnMain {
+        val control = camera()
+        control.hold()
+        runCurrent()
+        control.background()
+        runCurrent()
+        assertEquals(1, session.discarded)
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        control.foreground()
+        runCurrent()
+        assertEquals(2, session.used.size)
+    }
+}

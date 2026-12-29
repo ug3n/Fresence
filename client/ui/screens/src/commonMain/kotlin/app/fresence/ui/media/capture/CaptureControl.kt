@@ -1,0 +1,294 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import app.fresence.model.RoomId
+import app.fresence.ui.platform.ClipCamera
+import app.fresence.ui.platform.ClipCapture
+import app.fresence.ui.platform.ClipOutcome
+import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.room.clip.ClipMaxLength
+import app.fresence.ui.room.clip.zoomSteps
+import app.fresence.uikit.Haptic
+import app.fresence.uikit.Haptics
+import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.DurationUnit
+
+private val LongestTouch = 1.hours
+
+// The clock of a recording is not an animation: with animations switched off it still runs.
+private object RealTime : MotionDurationScale {
+    override val scaleFactor = 1f
+}
+
+// [scope] outlives the camera's screen: a clip let go right before the screen closes is still handed over.
+@Stable
+class CaptureControl(
+    initial: CaptureState,
+    private val shots: CaptureShots,
+    private val haptics: Haptics,
+    private val scope: CoroutineScope,
+    private val cover: () -> ImageBitmap?,
+    private val deleteFile: suspend (String) -> Unit,
+) {
+    var state by mutableStateOf(initial)
+        private set
+    var chosen by mutableStateOf<Any?>(null)
+        private set
+    private var heard by mutableStateOf(CaptureMeter())
+    private var doubling by mutableStateOf(1.dp)
+
+    // Mutex is fair, so the camera gets its orders in the order they were given.
+    private val turns = Mutex()
+    private val sessions = MutableStateFlow<ClipSession?>(null)
+    private var opened: ClipCamera? = null
+    private var denied = false
+    private var now = Duration.ZERO
+
+    // The session may still tell of the take before while the next one waits for its turn.
+    private var lastTake = 0
+    private var runningTake = 0
+
+    val timed: Boolean get() = state.recording || state.stage is CaptureStage.Pressed
+
+    val meter: CaptureMeter get() = heard.copy(zoom = zoom)
+
+    private val zoom: Float
+        get() = sessions.value.let { state.zoom(doubling, if (it == null) 1f..1f else it.minZoom..it.maxZoom) }
+
+    fun attach(session: ClipSession, zoomDoubling: Dp) {
+        doubling = zoomDoubling
+        if (session === sessions.value) return
+        if (state.recording) go(state.background(), quiet = true)
+        sessions.value = session
+        opened = null
+        foreground()
+    }
+
+    fun press() = go(CaptureStep(state.press(now)))
+
+    fun drag(pull: DpOffset) = go(CaptureStep(state.drag(pull)))
+
+    fun release() = go(state.release())
+
+    fun interrupt() {
+        val held = state.stage is CaptureStage.Holding
+        go(CaptureStep(state.interrupt()))
+        if (held) haptics.play(Haptic.CLIP_RELEASED)
+    }
+
+    fun back() = go(state.back())
+
+    fun background() {
+        go(state.background(), quiet = true)
+        opened = null
+    }
+
+    fun foreground() {
+        if (state.open) aim()
+    }
+
+    fun deny(refused: Boolean) {
+        denied = refused
+        seen(shots.ui)
+        foreground()
+    }
+
+    suspend fun watch(): Nothing = shots.uiState.collect(::seen)
+
+    suspend fun follow() {
+        val from = now
+        val length = LongestTouch.toDouble(DurationUnit.SECONDS).toFloat()
+        withContext(RealTime) {
+            animate(0f, length, animationSpec = Motion.constantPace(LongestTouch.inWholeMilliseconds.toInt())) { passed, _ ->
+                frame(from + passed.toDouble().seconds)
+            }
+        }
+    }
+
+    fun actions(outside: CaptureActions): CaptureActions = outside.copy(
+        look = {
+            chosen = null
+            go(CaptureStep(state.look()))
+        },
+        undo = shots::undo,
+        retry = shots::retry,
+        mode = { choose(state.choose(it), Haptic.CHOICE_PICKED) },
+        lens = { choose(state.choose(it), Haptic.ZOOM_STEP) },
+        flash = {
+            choose(state.toggleFlash(), Haptic.CHOICE_PICKED)
+            onCamera(::light)
+        },
+        flip = { go(CaptureStep(state.flip())) },
+        gallery = { if (!shots.ui.full) outside.gallery() },
+        discard = { if (state.recording) back() },
+        select = { chosen = it.id },
+        toggleRoom = { item, room ->
+            if (item is StripItem.Shot) shots.setRooms(item.shot.key, item.rooms.toggled(room)) else outside.toggleRoom(item, room)
+        },
+        delete = { if (it is StripItem.Shot) shots.undo(it.shot.key) else outside.delete(it) },
+        camera = { go(CaptureStep(state.returnToCamera())) },
+    )
+
+    internal fun frame(at: Duration) {
+        now = at
+        go(state.tick(at))
+        val session = sessions.value ?: return
+        if (!state.recording || runningTake != lastTake) return
+        when (val capture = session.capture) {
+            is ClipCapture.Recording -> {
+                heard = CaptureMeter(elapsed = capture.elapsed.coerceAtMost(ClipMaxLength), voice = session.level ?: 0f, silent = session.micBlocked)
+                if (capture.elapsed >= ClipMaxLength) end(Haptic.CLIP_FULL)
+            }
+            // What was recorded before the camera gave up goes out like a clip of full length, with Undo under it.
+            ClipCapture.Failed -> end(Haptic.SEND_FAILED)
+            ClipCapture.Idle, ClipCapture.Starting -> Unit
+        }
+    }
+
+    private fun end(haptic: Haptic) {
+        haptics.play(haptic)
+        go(state.limitReached(), quiet = true)
+    }
+
+    private fun seen(ui: CaptureShotsUi) {
+        val blocked = when {
+            denied -> CaptureBlock.DENIED
+            ui.full -> CaptureBlock.FULL
+            else -> null
+        }
+        val shown = if (ui.items.isEmpty()) state.returnToCamera() else state
+        go(CaptureStep(shown.copy(blocked = blocked)))
+    }
+
+    private fun choose(next: CaptureState, haptic: Haptic) {
+        if (next != state) haptics.play(haptic)
+        go(CaptureStep(next))
+    }
+
+    private fun go(step: CaptureStep, quiet: Boolean = false) {
+        val was = state
+        val zoomWas = zoom
+        state = step.state
+        if (!quiet) feel(was, zoomWas, step.order)
+        if (state.open && (!was.open || state.camera != was.camera)) aim()
+        if (zoom != zoomWas) sessions.value?.zoomTo(zoom)
+        when (step.order) {
+            CaptureOrder.PHOTO -> photo()
+            CaptureOrder.RECORD -> record()
+            CaptureOrder.SEND -> send()
+            CaptureOrder.DISCARD -> discard()
+            null -> Unit
+        }
+        if (was.open && state.stage == CaptureStage.Closed) leave()
+    }
+
+    private fun feel(was: CaptureState, zoomWas: Float, order: CaptureOrder?) {
+        when (order) {
+            CaptureOrder.PHOTO -> haptics.play(Haptic.SENT)
+            CaptureOrder.RECORD -> haptics.play(Haptic.CLIP_STARTED)
+            CaptureOrder.SEND -> haptics.play(Haptic.CLIP_SENT)
+            CaptureOrder.DISCARD -> haptics.play(Haptic.CLIP_CANCELLED)
+            null -> Unit
+        }
+        if (state.camera != was.camera) haptics.play(Haptic.CAMERA_FLIPPED)
+        val holds = state.stage as? CaptureStage.Holding ?: return
+        val wasArmed = (was.stage as? CaptureStage.Holding)?.discardArmed == true
+        if (holds.discardArmed != wasArmed) haptics.play(if (holds.discardArmed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
+        if (zoom.toInt() != zoomWas.toInt()) haptics.play(Haptic.ZOOM_STEP)
+    }
+
+    private fun aim() = onCamera { session ->
+        val wanted = state.camera
+        val before = opened
+        if (wanted == before || denied) return@onCamera
+        if (session.use(wanted) == ClipOutcome.DONE) {
+            opened = wanted
+        } else {
+            opened = before?.takeIf { session.use(it) == ClipOutcome.DONE }
+            opened?.let { state = state.copy(camera = it) }
+        }
+        state = state.fitTo(zoomSteps(session.minZoom, session.maxZoom).ifEmpty { listOf(1f) })
+        session.zoomTo(zoom)
+        light(session)
+    }
+
+    private fun light(session: ClipSession) {
+        if (session.torch != null && session.torch != state.flash) session.torch(state.flash)
+    }
+
+    private fun record() {
+        val take = ++lastTake
+        heard = CaptureMeter()
+        onCamera { session ->
+            if (opened != null && session.start() == ClipOutcome.DONE) {
+                runningTake = take
+            } else if (take == lastTake && state.recording) {
+                haptics.play(Haptic.SEND_FAILED)
+                go(state.background(), quiet = true)
+            }
+        }
+    }
+
+    private fun send() {
+        val room = state.room
+        val picture = cover()
+        onCamera { session ->
+            val clip = session.detach()
+            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture)
+        }
+    }
+
+    private fun discard() = onCamera { session ->
+        session.discard()
+        light(session)
+    }
+
+    // Waits for the camera to open but not in its turn: the next shot starts while this photo is still being written.
+    private fun photo() {
+        val room = state.room
+        val picture = cover()
+        val given = sessions.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val still = turns.withLock { given ?: sessions.filterNotNull().first() }.shoot()
+            if (still == null) haptics.play(Haptic.SEND_FAILED) else addPhoto(PhotoShot(still, deleteFile), room, picture)
+        }
+    }
+
+    private fun addPhoto(photo: PhotoShot, room: RoomId, picture: ImageBitmap?) {
+        shots.add(photo, room, picture)
+        if (state.stage == CaptureStage.Closed) shots.endVisit()
+    }
+
+    private fun leave() = onCamera {
+        opened = null
+        if (state.stage == CaptureStage.Closed) shots.endVisit()
+    }
+
+    private fun onCamera(work: suspend (ClipSession) -> Unit) {
+        val given = sessions.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { turns.withLock { work(given ?: sessions.filterNotNull().first()) } }
+    }
+}
+
+private fun Set<RoomId>.toggled(room: RoomId) = if (room in this) this - room else this + room

@@ -17,6 +17,7 @@ import kotlin.time.Duration
 // A session records only while the test's clock runs between start and pause. The fail flags and counters script failures.
 class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : ClipSession {
     var opens = true
+    var refused: ClipCamera? = null
     var starts = true
     var records = true
     var warmingUp = false
@@ -27,6 +28,8 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var takeLength: Duration? = null
     var sentFile: (Int) -> String = { "clip-sent.mp4" }
     var onFinish: suspend () -> Unit = {}
+    var onStart: suspend () -> Unit = {}
+    var onShoot: suspend () -> Unit = {}
     var still: ImageBitmap? = null
     var viewfinder: @Composable (Modifier) -> Unit = { Box(it) }
     var onFocus: (Offset) -> Unit = {}
@@ -36,6 +39,10 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var started = 0
         private set
     var paused = 0
+        private set
+    var detached = 0
+        private set
+    var photographed = 0
         private set
     var finished = 0
         private set
@@ -71,11 +78,12 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
 
     override suspend fun use(camera: ClipCamera): ClipOutcome {
         used += camera
-        return if (opens) ClipOutcome.DONE else ClipOutcome.FAILED
+        return if (opens && camera != refused) ClipOutcome.DONE else ClipOutcome.FAILED
     }
 
     override suspend fun start(): ClipOutcome {
         started++
+        onStart()
         if (!starts) return ClipOutcome.FAILED
         if (records && since == null) since = clock()
         return ClipOutcome.DONE
@@ -114,6 +122,31 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     override suspend fun discard() {
         discarded++
         clear()
+    }
+
+    override suspend fun shoot(): StillShot? {
+        photographed++
+        onShoot()
+        return StillShot("still.jpg")
+    }
+
+    override suspend fun detach(): DetachedClip? {
+        close()
+        if (parts == 0) return null
+        clear()
+        detached++
+        return FakeDetachedClip()
+    }
+
+    private inner class FakeDetachedClip : DetachedClip {
+        override suspend fun finish(): ClipResult<String> {
+            onFinish()
+            return ClipResult.Done(sentFile(finished++))
+        }
+
+        override suspend fun delivered() = Unit
+
+        override suspend fun discard() = Unit
     }
 
     private fun close() {
