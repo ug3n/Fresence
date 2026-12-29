@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -23,6 +24,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.width
 import app.fresence.model.RoomId
+import app.fresence.ui.room.clip.ViewfinderFrame
+import app.fresence.ui.room.clip.tileShape
+import fresence.local.v1.ViewfinderShape
 import kotlin.time.Duration
 
 internal const val CAPTURE_FRAME_TAG = "capture-frame"
@@ -76,6 +80,7 @@ fun CaptureTiles(
     modifier: Modifier = Modifier,
     shutterModifier: Modifier = Modifier,
     page: CapturePage = CapturePage(),
+    viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
 ) {
     val thrown = remember { ThrownClip() }
     val frame = rememberGraphicsLayer()
@@ -90,7 +95,7 @@ fun CaptureTiles(
     Box(modifier.fillMaxSize()) {
         if (!closed || state.open) {
             Backdrop(scene)
-            CameraFrame(scene, frame, preview)
+            CameraFrame(scene, frame, viewfinder, preview)
             SentTiles(scene, shots, roomName)
             FlashTile(scene)
             VoiceTile(scene, meter)
@@ -121,10 +126,11 @@ private fun BoxScope.Backdrop(scene: CaptureScene) {
 }
 
 @Composable
-private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, preview: @Composable (Modifier) -> Unit) {
+private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, viewfinder: ViewfinderShape, preview: @Composable (Modifier) -> Unit) {
     val phase = scene.phase
     val frame = scene.geometry.frame
     val button = around(scene.geometry.shutter, RoomButton)
+    val cut = remember(viewfinder) { Modifier.cutTo(viewfinder) }
     val live by remember(phase, scene.state.blocked) { derivedStateOf { scene.state.blocked == null || phase.blocked < 1f } }
     Box(
         Modifier.at(frame).testTag(CAPTURE_FRAME_TAG).graphicsLayer {
@@ -140,13 +146,26 @@ private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, preview: @
             shape = RoundedCornerShape(lerp(RoomButton / 2, TileCorner, phase.open) / shrunk)
         },
     ) {
-        if (live) Box(Modifier.fillMaxSize().recordedTo(recorded)) { preview(Modifier.fillMaxSize()) }
+        // Cut inside the recording, so a thrown clip leaves in the shape it was seen in.
+        if (live) Box(Modifier.fillMaxSize().recordedTo(recorded).then(cut)) { preview(Modifier.fillMaxSize()) }
         val block = lastKnown(scene.state.blocked)
         if (block != null) {
             Shown({ phase.blocked * leaving(phase.list) }, Modifier.fillMaxSize()) {
                 CaptureStopped(block, scene, enabled = scene.state.blocked != null && !scene.looking)
             }
         }
+    }
+}
+
+private fun Modifier.cutTo(viewfinder: ViewfinderShape): Modifier {
+    val square = viewfinder.tileShape == null
+    if (square) return this
+    val outline = ViewfinderFrame(viewfinder).at(0f)
+    return graphicsLayer {
+        shape = outline
+        clip = true
+        // Cut per draw, the opaque ground of a viewfinder shows through the edge.
+        compositingStrategy = CompositingStrategy.Offscreen
     }
 }
 

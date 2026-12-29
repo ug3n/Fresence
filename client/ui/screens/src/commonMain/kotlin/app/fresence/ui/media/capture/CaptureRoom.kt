@@ -77,14 +77,24 @@ import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.snapshot.snapshotFlow
 import coil3.compose.AsyncImage
+import fresence.local.v1.ViewfinderShape
 import fresence.media.v1.Kind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private val PictureSide = 200.dp
 
 // Holds the control so that a clip let go right before the room or the camera closes is still handed over.
-class CaptureCameraState(val recorder: ClipRecorder) : UiViewModel() {
+class CaptureCameraState(val recorder: ClipRecorder, shapes: Flow<ViewfinderShape> = emptyFlow()) : UiViewModel() {
+    var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
+        private set
     private var held: CaptureControl? = null
+
+    init {
+        work.launch { shapes.collect { viewfinder = it } }
+    }
 
     fun control(shots: CaptureShots, haptics: Haptics, post: PostState): CaptureControl =
         held ?: CaptureControl(CaptureState(post.room, camera = recorder.camera), shots, haptics, work, { null }, ::deleteShotFile)
@@ -106,7 +116,7 @@ fun BoxScope.CaptureRoom(
     if (holder == null || shots == null || control == null) return
     SideEffect { control.enter(post.room) }
     LaunchedEffect(holder, control) { snapshotFlow { control.state.camera }.collect { holder.recorder.camera = it } }
-    CaptureOverlay(holder.recorder, control, shots, post, platform)
+    CaptureOverlay(holder.recorder, control, shots, post, platform, holder.viewfinder)
 }
 
 @Composable
@@ -147,7 +157,14 @@ private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: ()
 }
 
 @Composable
-private fun BoxScope.CaptureOverlay(recorder: ClipRecorder, control: CaptureControl, shots: CaptureShots, post: PostState, platform: Platform) {
+private fun BoxScope.CaptureOverlay(
+    recorder: ClipRecorder,
+    control: CaptureControl,
+    shots: CaptureShots,
+    post: PostState,
+    platform: Platform,
+    viewfinder: ViewfinderShape,
+) {
     val stage = control.state.stage
     BackHandler(enabled = stage != CaptureStage.Closed, onBack = control::back)
     // A hold on the room button has no camera on screen yet to run its clock.
@@ -166,7 +183,7 @@ private fun BoxScope.CaptureOverlay(recorder: ClipRecorder, control: CaptureCont
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (recorder.permitted) control.deny(false) }
     // A closing camera lets the touches through, so the room button can open it again.
     val touches = if (control.state.open) Modifier.blockTouches() else Modifier
-    CaptureScreen(recorder, control, shots, post, platform, Modifier.fillMaxSize().then(touches))
+    CaptureScreen(recorder, control, shots, post, platform, viewfinder, Modifier.fillMaxSize().then(touches))
 }
 
 private suspend fun Runner.askCapture(recorder: ClipRecorder, control: CaptureControl) {
@@ -182,6 +199,7 @@ private fun CaptureScreen(
     shots: CaptureShots,
     post: PostState,
     platform: Platform,
+    viewfinder: ViewfinderShape,
     modifier: Modifier = Modifier,
 ) {
     val session = recorder.rememberSession()
@@ -217,6 +235,7 @@ private fun CaptureScreen(
                 roomLabel(name),
                 outside,
                 picture = { item, placed -> ShotPicture(item, post, placed) },
+                viewfinder = viewfinder,
             )
         }
     }

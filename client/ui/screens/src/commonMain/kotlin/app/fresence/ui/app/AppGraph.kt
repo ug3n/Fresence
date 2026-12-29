@@ -94,7 +94,7 @@ class AppGraph(
 
     val captureShots = factory { CaptureShots(agent, clock) }
 
-    fun capture(recorder: ClipRecorder) = factory { CaptureCameraState(recorder) }
+    fun capture(recorder: ClipRecorder) = factory { CaptureCameraState(recorder, viewfinderShapes()) }
 
     val roomsList = factory { RoomsListState(agent, clock) }
 
@@ -110,7 +110,9 @@ class AppGraph(
 
     fun post(room: RoomId, sources: PhotoSources?, files: MediaFiles, logWarn: LogError) = factory { PostState(agent, room, clock, sources, files, logWarn) }
 
-    fun clips(recorder: ClipRecorder) = factory { ClipRecorderState(recorder, agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()) }
+    fun clips(recorder: ClipRecorder) = factory { ClipRecorderState(recorder, viewfinderShapes()) }
+
+    private fun viewfinderShapes() = agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()
 
     val editorSaves = factory { EditorSaves(agent) }
     val ask = factory { AskState(agent, agent.customTiles, agent.customCards, clock) }

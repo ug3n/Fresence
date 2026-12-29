@@ -13,6 +13,7 @@ import app.fresence.uikit.GestureEffect
 import app.fresence.uikit.GestureHandlers
 import app.fresence.uikit.GestureTouch
 import app.fresence.uikit.gestureOwner
+import fresence.local.v1.ViewfinderShape
 
 @Composable
 fun Modifier.captureTouch(control: CaptureControl): Modifier {
@@ -40,6 +41,7 @@ fun CaptureCamera(
     outside: CaptureActions,
     picture: @Composable (StripItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
 ) {
     // A closing camera keeps this screen: a reopen mid-close has to hand it the session again.
     val open = control.state.open
@@ -61,5 +63,6 @@ fun CaptureCamera(
         modifier,
         Modifier.captureTouch(control),
         CapturePage(rooms, control.chosen),
+        viewfinder,
     )
 }

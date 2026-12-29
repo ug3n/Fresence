@@ -24,6 +24,7 @@ import app.fresence.ui.media.capture.CaptureTiles
 import app.fresence.ui.media.capture.ShotKey
 import app.fresence.ui.media.capture.ShotPhase
 import app.fresence.ui.media.capture.StripItem
+import fresence.local.v1.ViewfinderShape
 import fresence.media.v1.Kind
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.Rule
@@ -68,6 +69,7 @@ class CaptureTilesSnapshotTest {
         fontScale: Float = 1f,
         width: Int = 390,
         height: Int = 844,
+        viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
     ) = rule.screen(width, height, dark, make = {}, fontScale = fontScale, check = TextsLaidOut) {
         val geometry = CaptureGeometry(DpSize(width.dp, height.dp), 24.dp, zoom = Lenses.first()..Lenses.last(), lenses = Lenses.size)
         CaptureTiles(
@@ -80,10 +82,13 @@ class CaptureTilesSnapshotTest {
             CaptureActions(),
             picture = { _, modifier -> Image(Sent, null, modifier, contentScale = ContentScale.Crop) },
             preview = { Image(Scene, null, it, contentScale = ContentScale.Crop) },
+            viewfinder = viewfinder,
         )
     }
 
     private fun camera(dark: Boolean) = tiles(dark, shots = CaptureShotsUi())
+
+    private fun shaped(viewfinder: ViewfinderShape) = tiles(dark = true, shots = CaptureShotsUi(), viewfinder = viewfinder)
 
     private fun sentZoomFlash(dark: Boolean) = tiles(dark, rest.copy(lens = 2f, flash = true), meter = CaptureMeter(zoom = 2f))
 
@@ -111,6 +116,18 @@ class CaptureTilesSnapshotTest {
     @Test
     @Snapshot("$SPEC#release-keeps-recording")
     fun cameraLight() = camera(dark = false)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun viewfinderCircleDark() = shaped(ViewfinderShape.VIEWFINDER_SHAPE_CIRCLE)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun viewfinderCookieDark() = shaped(ViewfinderShape.VIEWFINDER_SHAPE_COOKIE)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun viewfinderCloverDark() = shaped(ViewfinderShape.VIEWFINDER_SHAPE_CLOVER)
 
     @Test
     @Snapshot("$SPEC#flash")

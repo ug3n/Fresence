@@ -10,12 +10,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.fresence.demo.DEMO_START
 import app.fresence.model.ClientError
 import app.fresence.model.MediaId
@@ -23,7 +26,9 @@ import app.fresence.model.RoomId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.uikit.FrameTrace
+import app.fresence.uikit.captureToImage
 import app.fresence.uikit.traceFrames
+import fresence.local.v1.ViewfinderShape
 import fresence.media.v1.Kind
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.abs
@@ -42,6 +47,7 @@ class CaptureMotionTest : MainClockTest() {
     private val tiles = listOf(CAPTURE_MODE_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG, CAPTURE_SHUTTER_TAG, CAPTURE_FRAME_TAG)
     private var state by mutableStateOf(rest)
     private var shots by mutableStateOf(CaptureShotsUi())
+    private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
         StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase))
@@ -65,6 +71,7 @@ class CaptureMotionTest : MainClockTest() {
                         CaptureActions(),
                         picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
                         preview = { Box(it.background(Color.Green)) },
+                        viewfinder = viewfinder,
                     )
                 }
             }
@@ -167,6 +174,26 @@ class CaptureMotionTest : MainClockTest() {
         opening.assertContinuous(CAPTURE_SHUTTER_TAG)
         opening.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
         opening.assertNoPop("card", opening.px(geometry.card))
+    }
+
+    private fun ComposeUiTest.nearTheFrameCorner(): Color {
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val inside = geometry.frame.width * 0.05f
+        val (x, y) = with(density) { (geometry.frame.left + inside).roundToPx() to (geometry.frame.top + inside).roundToPx() }
+        return onRoot().captureToImage().toPixelMap()[x, y]
+    }
+
+    @Test
+    fun theLiveViewfinderTakesTheChosenShapeAndTheOpenedShotStaysUncut() = runOnMainClock {
+        show(sent = sent(shot(1)))
+        ViewfinderShape.entries.forEach { shape ->
+            viewfinder = shape
+            state = rest
+            val square = shape == ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED
+            assertEquals(square, nearTheFrameCorner() == Color.Green, "the live preview under $shape")
+            state = rest.copy(stage = CaptureStage.Looking)
+            assertEquals(Color.Red, nearTheFrameCorner(), "the opened shot under $shape")
+        }
     }
 
     @Test
