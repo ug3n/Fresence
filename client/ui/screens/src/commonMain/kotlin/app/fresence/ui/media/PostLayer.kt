@@ -134,12 +134,12 @@ fun BoxScope.PostLayer(
 
     fun toggleMenu() {
         send(PostEvent.MenuToggled)
-        if (!post.ui.flow.post.menuOpen && post.ui.blocked) posts?.giveUp()
+        if (!post.ui.flow.post.menuOpen) posts?.menuClosed(post.ui)
     }
 
     val request = posts?.head
     val cutting = phase.cutting
-    LaunchedEffect(request, post, ui.canCapture, ui.committed, ui.stepUp, cutting) {
+    LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.committed, ui.stepUp, cutting) {
         if (request != null && post.accept(request, maker) { clips?.start() }) posts.handled(request)
     }
     PostEvents(post, clips, fabAnswer)

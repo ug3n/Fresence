@@ -46,6 +46,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.media_drop_release
 import app.fresence.uikit.Symbol
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Component
@@ -68,6 +69,7 @@ private val OverlayDash = floatArrayOf(18f, 12f)
 
 internal class WindowMediaIntake(private val platform: DesktopPlatform, reports: LogReports, private val scope: CoroutineScope) {
     private val intake = MediaIntake(reports, "window", platform.http)
+    private var converting: Job? = null
 
     // A paste with nothing usable on the clipboard stays quiet: Ctrl+V outside a text field is not a request to send.
     fun paste(event: KeyEvent): Boolean {
@@ -83,7 +85,11 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
         val take = platform.windowTaker()
         var contents: Transferable? = null
         when (val found = intake.read(way) { read().also { contents = it } }) {
-            is Intake.Found -> (listOf(found.media) + found.rest).forEach(take)
+            is Intake.Found -> {
+                val media = listOf(found.media) + found.rest
+                if (converting?.isActive == true) inTurn { media.forEach(take) } else media.forEach(take)
+            }
+            is Intake.Unconverted -> inTurn { intake.converted(way, found).collect(take) }
             is Intake.Linked -> scope.launch { take(intake.download(way, found) ?: TakenMedia.Rejected(way.missing)) }
             Intake.Missing -> {
                 if (way == IntakeWay.PASTE && !(platform.fieldOpen && holdsFiles(contents))) return false
@@ -91,6 +97,14 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
             }
         }
         return true
+    }
+
+    private fun inTurn(deliver: suspend () -> Unit) {
+        val before = converting
+        converting = scope.launch {
+            before?.join()
+            deliver()
+        }
     }
 
     private fun holdsFiles(contents: Transferable?): Boolean = try {

@@ -10,8 +10,10 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
+import java.awt.image.BufferedImage
 import java.io.File
 import java.util.Base64
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -43,6 +45,19 @@ class FlyoutActionsStateTest {
         assertEquals<List<TakenMedia>>(photos.map { TakenMedia.Photo(it.absolutePath, inLine = true) }, opened)
         assertEquals(FlyoutPanel.Buttons, state.panel)
         assertEquals(1, windows)
+    }
+
+    @Test
+    fun aDroppedPhotoIsConvertedWhileTheFlyoutShowsItIsBusy() = runBlocking {
+        val state = FlyoutActionsState(reports, this, OkHttpClient(), {}) {}
+        val photo = tempDir().resolve("a.bmp").toFile().apply { ImageIO.write(BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "bmp", this) }
+
+        state.drop(droppedFiles(listOf(photo)))
+
+        assertEquals<FlyoutPanel>(FlyoutPanel.Photo(downloading = true), state.panel)
+        coroutineContext[Job]!!.children.toList().joinAll()
+        assertIs<FlyoutPanel.Preview>(state.panel)
+        Unit
     }
 
     private fun html(markup: String) = object : Transferable {

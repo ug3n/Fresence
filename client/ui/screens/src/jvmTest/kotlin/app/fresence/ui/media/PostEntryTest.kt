@@ -1,6 +1,12 @@
 package app.fresence.ui.media
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ComposeUiTest
@@ -23,6 +29,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -38,8 +45,11 @@ import app.fresence.ui.app.Heard
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TestShell
+import app.fresence.ui.app.TileTime
+import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.ClipMaker
@@ -56,7 +66,11 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.media_pick_failed
 import app.fresence.ui.room.IdleClipRecorder
 import app.fresence.ui.room.MEDIA_MENU_TAG
+import app.fresence.uikit.LocalMinute
+import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NOTICE_TAG
+import app.fresence.uikit.rememberMinute
+import app.fresence.uikit.rememberRunner
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -702,6 +716,60 @@ class PostEntryTest : MainClockTest() {
 
         assertFalse(menuShown())
         assertNull(state.posting)
+    }
+
+    @Test
+    fun closingTheMenuWithEveryRoomJoiningKeepsThePhotoWaitingBehindAVideo() = runBare {
+        val sample = sampleModel(clock.now(), sampleConfig().copy(samples_gone = false, launch_shown = true))
+        val joining = AppState(SampleAgent(clock, sample.copy(rooms = sample.rooms.map { it.copy(joining = true) })), "0.30.1", actions) {}
+        val drops = Drops()
+        val opened = CompletableDeferred<Unit>()
+        val maker = object : ClipMaker by Unreadable() {
+            override suspend fun open(file: String): VideoFile? = opened.await().let { null }
+        }
+        setContent { TestShell(joining, Posting(Camera(), drops, clipMaker = maker), actions, computer = false, clock = clock) }
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/slow.mp4", inLine = true))
+        drops.together("waiting")
+        waitForIdle()
+
+        repeat(2) {
+            onNodeWithContentDescription("Photos and clips").performClick()
+            waitForIdle()
+        }
+        assertFalse(menuShown())
+        opened.complete(Unit)
+        waitUntil { joining.posting == null }
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
+    }
+
+    @Test
+    fun aDropAtThePostLimitShowsTheMenuAgainAfterItWasLeftForTheConnection() = runBare {
+        fillPosts(MAX_POSTS)
+        val post = closing(PostState(agent, Sample.friends, clock, null))
+        val line = PostLine()
+        setContent {
+            MaterialTheme {
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(now, LocalRunner provides rememberRunner(actions), LocalMinute provides rememberMinute(now), LocalTileMotion provides false) {
+                    Box(Modifier.fillMaxSize()) {
+                        PostLayer(post, remember { closing(OutboxState(agent)) }, null, Posting(Camera()), desktop = false, posts = line)
+                    }
+                }
+            }
+        }
+        line.add(PostRequest.Share(TakenMedia.Photo("/tmp/first.jpg")))
+        waitForIdle()
+        assertTrue(post.ui.flow.post.menuOpen)
+        runOnIdle { post.on(PostEvent.MenuClosed) }
+        waitForIdle()
+
+        line.add(PostRequest.Share(TakenMedia.Photo("/tmp/second.jpg")))
+        waitForIdle()
+
+        assertTrue(post.ui.flow.post.menuOpen, "the drop said nothing about the limit")
     }
 
     @Test

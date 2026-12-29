@@ -95,6 +95,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -278,8 +279,9 @@ class DesktopPlatform(
         }
     }
 
-    private fun fieldMedia(contents: Transferable) = when (val read = fieldIntake.read(IntakeWay.PASTE) { contents }) {
+    private suspend fun fieldMedia(contents: Transferable) = when (val read = fieldIntake.read(IntakeWay.PASTE) { contents }) {
         is Intake.Found -> listOf(read.media) + read.rest
+        is Intake.Unconverted -> fieldIntake.converted(IntakeWay.PASTE, read).toList()
         else -> listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
     }
 

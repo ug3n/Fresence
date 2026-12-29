@@ -70,7 +70,7 @@ private class ImageSelection(private val image: Image) : Transferable {
 // A copied file is sent as is; a copied picture, such as a screenshot, is saved to a file first.
 internal fun photoOf(contents: Transferable): String? {
     val files = copiedFiles(contents)
-    (files.firstOrNull(::isPhoto) ?: files.firstNotNullOfOrNull(::convertedPhoto))?.let { return it.absolutePath }
+    files.firstOrNull(::isPhoto)?.let { return it.absolutePath }
     draggedImage(contents)?.let { return it.absolutePath }
     if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
     val image = contents.getTransferData(DataFlavor.imageFlavor) as Image
@@ -97,20 +97,20 @@ internal fun fieldTakes(contents: Transferable): Boolean = copiedFiles(contents)
 internal fun mediaLineOf(contents: Transferable): List<TakenMedia> {
     val files = copiedFiles(contents)
     if (files.size > 1) {
-        val line = files.map(::lineMedia)
+        val line = files.map { fileMedia(it, inLine = true) }
         if (line.any { it !is TakenMedia.Rejected }) return line
     }
     return listOfNotNull(mediaOf(contents))
 }
 
-private fun lineMedia(file: File): TakenMedia = try {
+internal fun fileMedia(file: File, inLine: Boolean): TakenMedia = try {
     val photo = if (isPhoto(file)) file else convertedPhoto(file)
     when {
-        photo != null -> TakenMedia.Photo(photo.absolutePath, inLine = true)
-        isVideo(file) -> TakenMedia.Video(file.absolutePath, inLine = true)
+        photo != null -> TakenMedia.Photo(photo.absolutePath, inLine)
+        isVideo(file) -> TakenMedia.Video(file.absolutePath, inLine)
         else -> unaddable(file, null)
     }
-} catch (e: IOException) {
+} catch (e: Exception) {
     unaddable(file, e)
 }
 
@@ -169,9 +169,9 @@ private fun photoExtension(head: ByteArray): String? {
     return PHOTO_SIGNATURES.entries.firstOrNull { it.value.containsMatchIn(hex) }?.key
 }
 
-private fun isPhoto(head: ByteArray) = photoExtension(head) != null
+internal fun isPhoto(head: ByteArray) = photoExtension(head) != null
 
-private fun isPhoto(file: File) = file.isFile && file.inputStream().use { isPhoto(it.readNBytes(PHOTO_HEAD_BYTES)) }
+internal fun isPhoto(file: File) = file.isFile && file.inputStream().use { isPhoto(it.readNBytes(PHOTO_HEAD_BYTES)) }
 
 // A drag from a Wayland file manager reaches XWayland as text/uri-list, which AWT does not always turn into a file list.
 internal fun copiedFiles(contents: Transferable): List<File> {

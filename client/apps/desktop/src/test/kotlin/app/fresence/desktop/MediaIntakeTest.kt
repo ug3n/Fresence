@@ -60,6 +60,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -82,6 +83,7 @@ import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -275,6 +277,38 @@ class MediaIntakeTest {
         assertFalse(mayAdd(files(text)))
         assertFalse(mayAdd(files(dir)))
         assertTrue(mayAdd(files(text, photo)))
+    }
+
+    private fun bmp(name: String) = File(dir, name).apply { ImageIO.write(BufferedImage(40, 30, BufferedImage.TYPE_INT_RGB), "bmp", this) }
+
+    @Test
+    fun aDroppedPhotoIsConvertedAfterTheDropReturnsAndALaterDropStaysBehindIt() = runBlocking {
+        val platform = DesktopPlatform()
+        val window = WindowMediaIntake(platform, fieldReports, this)
+        val later = File(dir, "later.jpg").apply { writeBytes(JPEG) }
+        val taken = mutableListOf<TakenMedia>()
+        platform.mediaPicker.claim { taken += it }
+
+        window.drop(files(bmp("first.bmp"), bmp("second.bmp")))
+        window.drop(files(later))
+        assertEquals(emptyList(), taken, "the window waited for the conversion")
+        coroutineContext[Job]!!.children.toList().joinAll()
+
+        assertEquals(listOf(true, true, false), taken.map { (it as TakenMedia.Photo).inLine })
+        assertEquals(TakenMedia.Photo(later.absolutePath), taken.last())
+    }
+
+    @Test
+    fun filesOfWhichNoneCouldBeConvertedAreTurnedDownOnce() = runBlocking {
+        val platform = DesktopPlatform()
+        val taken = mutableListOf<TakenMedia>()
+        platform.mediaPicker.claim { taken += it }
+        val broken = listOf("a.bmp", "b.heic").map { File(dir, it).apply { writeText("broken") } }
+
+        WindowMediaIntake(platform, fieldReports, this).drop(files(*broken.toTypedArray()))
+        coroutineContext[Job]!!.children.toList().joinAll()
+
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_drop_not_photo)), taken)
     }
 
     @Test

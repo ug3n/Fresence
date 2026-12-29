@@ -26,5 +26,9 @@ class PostLine {
         waiting.remove(request)
     }
 
+    fun menuClosed(ui: PostUiState) {
+        if (ui.full || ui.blocked && head !is PostRequest.Share) giveUp()
+    }
+
     fun giveUp() = waiting.clear()
 }

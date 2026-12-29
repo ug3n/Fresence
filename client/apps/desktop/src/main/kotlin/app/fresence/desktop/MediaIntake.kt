@@ -7,10 +7,14 @@ import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.ui.resources.flyout_paste_empty
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.jetbrains.compose.resources.StringResource
 import java.awt.datatransfer.Transferable
+import java.io.File
 import java.net.URI
 
 internal enum class IntakeWay(val event: String, val missing: StringResource, val followsLinks: Boolean) {
@@ -21,6 +25,7 @@ internal enum class IntakeWay(val event: String, val missing: StringResource, va
 internal sealed interface Intake {
     data class Found(val media: TakenMedia, val rest: List<TakenMedia> = emptyList()) : Intake
     data class Linked(val links: List<URI>, val types: List<String>) : Intake
+    data class Unconverted(val files: List<File>) : Intake
     data object Missing : Intake
 }
 
@@ -29,6 +34,8 @@ internal class MediaIntake(private val reports: LogReports, private val place: S
         var contents: Transferable? = null
         return try {
             contents = read()
+            val files = contents?.let(::copiedFiles).orEmpty()
+            if (files.any(::needsConversion)) return Intake.Unconverted(files)
             val media = contents?.let(::mediaLineOf).orEmpty()
             val links = if (media.isEmpty() && way.followsLinks && contents != null) imageLinks(contents) else emptyList()
             when {
@@ -44,6 +51,25 @@ internal class MediaIntake(private val reports: LogReports, private val place: S
             Intake.Missing
         }
     }
+
+    fun converted(way: IntakeWay, found: Intake.Unconverted): Flow<TakenMedia> = flow {
+        var refused: List<TakenMedia>? = emptyList()
+        found.files.forEach { file ->
+            val media = fileMedia(file, inLine = found.files.size > 1)
+            val held = refused
+            if (held != null && media is TakenMedia.Rejected) {
+                refused = held + media
+            } else {
+                held?.forEach { emit(it) }
+                refused = null
+                emit(media)
+            }
+        }
+        if (refused != null) {
+            log(way, "not_media", "extensions" to found.files.joinToString(",") { it.extension })
+            emit(TakenMedia.Rejected(way.missing))
+        }
+    }.flowOn(Dispatchers.IO)
 
     suspend fun download(way: IntakeWay, linked: Intake.Linked): TakenMedia? = try {
         withContext(Dispatchers.IO) { downloadPhoto(linked.links, http) }?.absolutePath?.let(TakenMedia::Photo)

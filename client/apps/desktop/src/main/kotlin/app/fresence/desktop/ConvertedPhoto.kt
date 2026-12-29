@@ -16,6 +16,8 @@ private val IMAGEIO_EXTENSIONS = setOf("tif", "tiff", "bmp")
 private val FFMPEG_EXTENSIONS = setOf("heic", "heif", "avif")
 internal val CONVERTED_EXTENSIONS = IMAGEIO_EXTENSIONS + FFMPEG_EXTENSIONS + "dng"
 
+internal fun needsConversion(file: File): Boolean = file.extension.lowercase() in CONVERTED_EXTENSIONS && file.isFile && !isPhoto(file)
+
 // The agent takes JPEG, PNG and WebP; a photo in another format goes as a JPEG copy.
 internal fun convertedPhoto(file: File): File? {
     if (!file.isFile) return null

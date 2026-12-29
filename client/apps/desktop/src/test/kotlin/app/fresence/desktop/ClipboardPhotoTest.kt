@@ -145,14 +145,14 @@ class ClipboardPhotoTest {
         val photo = Files.createTempFile("fresence-drop-", ".DNG").toFile().apply {
             writeBytes(dng(PHOTOMETRIC_YCBCR to small, PHOTOMETRIC_CFA to raw, PHOTOMETRIC_YCBCR to large))
         }
-        val sent = ImageIO.read(File(photoOf(contents(DataFlavor.javaFileListFlavor to listOf(photo)))!!))
+        val sent = ImageIO.read(convertedPhoto(photo)!!)
         assertEquals(320 to 240, sent.width to sent.height)
     }
 
     @Test
     fun findsNothingInADngWithoutAPreview() {
         val photo = Files.createTempFile("fresence-drop-", ".dng").toFile().apply { writeBytes(dng(PHOTOMETRIC_CFA to JPEG)) }
-        assertNull(photoOf(contents(DataFlavor.javaFileListFlavor to listOf(photo))))
+        assertNull(convertedPhoto(photo))
     }
 
     private fun jpegOf(width: Int, height: Int) =

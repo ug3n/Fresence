@@ -86,6 +86,7 @@ import app.fresence.uikit.time.clockText
 import app.fresence.uikit.time.localTimeText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.jetbrains.compose.resources.StringResource
@@ -148,8 +149,9 @@ class FlyoutActionsState(
 
     private fun take(way: IntakeWay, read: () -> Transferable?) {
         when (val read = intake.read(way, read)) {
-            is Intake.Found -> if (read.rest.isEmpty()) show(read.media) else openInWindow(listOf(read.media) + read.rest)
-            is Intake.Linked -> download(way, read)
+            is Intake.Found -> show(listOf(read.media) + read.rest)
+            is Intake.Linked -> prepare { listOf(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
+            is Intake.Unconverted -> prepare { intake.converted(way, read).toList() }
             Intake.Missing -> show(FlyoutPanel.Photo(notice = way.missing))
         }
     }
@@ -168,12 +170,14 @@ class FlyoutActionsState(
         },
     )
 
-    private fun download(way: IntakeWay, linked: Intake.Linked) {
+    private fun show(media: List<TakenMedia>) = if (media.size == 1) show(media.single()) else openInWindow(media)
+
+    private fun prepare(read: suspend () -> List<TakenMedia>) {
         val waiting = FlyoutPanel.Photo(downloading = true)
         show(waiting)
         scope.launch {
-            val media = intake.download(way, linked)
-            if (panel == waiting) show(media ?: TakenMedia.Rejected(way.missing))
+            val media = read()
+            if (panel == waiting) show(media)
         }
     }
 }
