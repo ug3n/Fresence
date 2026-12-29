@@ -4,13 +4,17 @@ import app.fresence.client.crypto.durationOf
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.objectKey
+import app.fresence.client.store.refusalOf
 import app.fresence.model.ClientError
 import app.fresence.model.MediaRef
+import app.fresence.model.REASON_EXCHANGE_GONE
+import app.fresence.model.wire
 import fresence.content.v1.Content
 import fresence.content.v1.Exchange
 import fresence.content.v1.Note
 import fresence.content.v1.Photo
 import fresence.content.v1.PhotoAnswer
+import fresence.errors.v1.ErrorReason
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.Outbox
 import fresence.local.v1.PendingExchange
@@ -29,6 +33,19 @@ internal val MediaRef.waitsForUpload: Boolean get() = id.bytes.size == UPLOAD_ID
 
 internal const val REASON_EXCHANGE_UNSUPPORTED = "exchange_unsupported"
 internal const val REASON_EXCHANGE_QUEUED = "exchange_queued"
+
+internal val PendingExchange.gone: Boolean get() = refused?.reason == REASON_EXCHANGE_GONE
+
+internal fun PendingExchange.dropped(): PendingExchange = copy(
+    refused = refusalOf(ClientError.Failed(REASON_EXCHANGE_GONE)),
+    upload = upload?.copy(location = "", media_id = ByteString.EMPTY, finishing_at = null),
+)
+
+internal fun PendingExchange.refusedAsOver(error: ClientError): Boolean =
+    content?.answer != null && error is ClientError.Failed && error.reason in NOTE_OVER_REASONS
+
+private val NOTE_OVER_REASONS =
+    setOf(ErrorReason.ERROR_REASON_MEDIA_ANSWER_INVALID.wire, ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
 
 internal fun Outbox.exchange(id: String): PendingExchange? = exchanges.firstOrNull { it.upload?.id == id }
 
@@ -77,7 +94,7 @@ internal fun Outbox.queueing(fresh: PendingExchange): Outbox {
 // The upload leaves its list in the same write that queues its object, so a kill between the two neither loses the
 // object nor writes it a second time over a removal.
 internal fun Outbox.exchangeStored(id: String, finished: Instant): Outbox {
-    val write = exchange(id)?.writtenAt(finished) ?: return this
+    val write = exchange(id)?.takeIf { !it.gone }?.writtenAt(finished) ?: return this
     return withoutUpload(id).let { it.copy(writes = it.writes + write) }
 }
 

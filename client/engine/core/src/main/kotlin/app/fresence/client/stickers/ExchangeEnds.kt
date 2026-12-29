@@ -34,6 +34,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import okio.ByteString
 
 // Frees this account's photo of an exchange that is over. Only the note or the answer names the photo, so its deletion
@@ -63,7 +65,8 @@ internal class ExchangeEnds(
 
     fun start() {
         env.launchOwned(jobs) {
-            combine(feed.view, rooms.state, identity.state, serverClock.heard) { _, _, _, _ -> }.collect { sweep() }
+            val queued = outbox.map { box -> box.exchanges.mapNotNull { it.upload?.id } }.distinctUntilChanged()
+            combine(feed.view, rooms.state, identity.state, serverClock.heard, queued) { _, _, _, _, _ -> }.collect { sweep() }
         }
     }
 
@@ -140,9 +143,11 @@ internal class ExchangeEnds(
         for (answer in named.distinctBy { it.author to it.sticker }) {
             val heardNow = serverClock.now().takeIf { serverClock.heard.value }
             // A peel made here counts before the store holds it.
-            val over = peeledHere(read.room, answer) || answeredNoteIsOver(answer, read.me, read.stored, read.policy, heardNow)
-            if (!over) continue
-            read.waiting.filter { it.content?.answer?.sameNote(answer) == true }.forEach { cancel(it) }
+            val peeled = peeledHere(read.room, answer)
+            if (!peeled && !answeredNoteIsOver(answer, read.me, read.stored, read.policy, heardNow)) continue
+            val queued = read.waiting.filter { it.content?.answer?.sameNote(answer) == true }
+            // A note this account peeled is no news to it.
+            if (peeled) queued.forEach { cancel(it) } else queued.mapNotNull { it.upload }.forEach { media.dropAnswer(UploadId(it.id)) }
             takeDownAnswer(read.room, read.me, answer)
         }
     }

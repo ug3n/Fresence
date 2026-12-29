@@ -355,7 +355,7 @@ class Media internal constructor(
     suspend fun retry(id: UploadId) {
         refused.accepted(id)
         failures.update { it - id }
-        outbox.edit { box -> box.withExchange(id.value) { it.copy(refused = null) } }
+        outbox.edit { box -> box.withExchange(id.value) { if (it.gone) it else it.copy(refused = null) } }
         uploads.wake()
     }
 
@@ -379,6 +379,25 @@ class Media internal constructor(
                     .copy(media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(now)))
             }
         }
+        abandon(upload)
+    }
+
+    // The note this answer was for is over: the row stays to say so, and nothing of the shot goes out.
+    internal suspend fun dropAnswer(id: UploadId) {
+        var dropped: PendingUpload? = null
+        outbox.edit { box ->
+            val waiting = box.exchange(id.value)?.takeIf { !it.gone } ?: return@edit box
+            val upload = waiting.upload ?: return@edit box
+            dropped = upload
+            val next = box.withExchange(id.value) { it.dropped() }
+            if (upload.media_id.size == 0) return@edit next
+            next.copy(media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(serverClock.now())))
+        }
+        abandon(dropped ?: return)
+    }
+
+    private suspend fun abandon(upload: PendingUpload) {
+        val id = UploadId(upload.id)
         running.value?.takeIf { it.id == id }?.job?.cancelAndJoin()
         finish(upload)
         uploads.retryNow()
@@ -598,6 +617,11 @@ class Media internal constructor(
             progress.update { it - id }
             env.log.info("media_upload_offline", "upload_id" to id.value, cause = failed)
             return SendOutcome.Retry()
+        }
+        val exchange = outbox.state.value.exchange(id.value)
+        if (exchange != null && (exchange.gone || exchange.refusedAsOver(failed))) {
+            dropAnswer(id)
+            return SendOutcome.Done
         }
         failures.update { it + (id to failed) }
         env.log.warn("media_upload_failed", "upload_id" to id.value, cause = failed)
