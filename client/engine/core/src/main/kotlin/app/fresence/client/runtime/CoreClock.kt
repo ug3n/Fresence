@@ -1,12 +1,15 @@
 package app.fresence.client.runtime
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -60,6 +63,16 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
 
     suspend fun awaitPast(moment: Instant) {
         while (moment > now()) delay(moment - now())
+    }
+
+    // Emits when `next` has passed and when the offset moved, which may put a moment on the other side of now.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun passing(next: Flow<Instant?>): Flow<Unit> = combine(next, offsets, ::Pair).transformLatest { (moment, _) ->
+        emit(Unit)
+        if (moment != null) {
+            awaitPast(moment)
+            emit(Unit)
+        }
     }
 
     fun learn(serverTime: Instant) {

@@ -5,6 +5,7 @@ import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.Written
+import app.fresence.client.delivery.bothPhotoAnswers
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.perDevice
 import app.fresence.client.delivery.stands
@@ -30,7 +31,9 @@ import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.StickerId
+import app.fresence.model.noteEndsAt
 import app.fresence.model.pruned
+import app.fresence.model.standingAt
 import app.fresence.model.with
 import fresence.content.v1.Content
 import fresence.content.v1.Hidden
@@ -70,6 +73,18 @@ internal fun newestOwn(queued: List<Content>, stored: List<Written>, me: Account
     return newest?.takeIf { it.tombstone == null }
 }
 
+// The queued writes to show in place of the stored ones, by key. A queued second photo answer is not among them: the
+// room keeps the first one, so this device shows it too.
+internal fun shownQueued(queued: List<Content>, stored: List<Written>, me: AccountId?): List<Pair<String, Content>> {
+    val answers = stored.filter { it.author == me && it.content.answer != null }.associate { it.key to it.content }
+    return queued.mapNotNull { content -> objectKey(content.tombstone?.removed ?: content)?.let { it to content } }
+        .filterNot { (key, content) -> answers[key]?.let { bothPhotoAnswers(it, content) } == true }
+}
+
+// Rooms left with nothing to show are not in the map.
+internal fun Map<RoomId, List<FeedEntry>>.standingAt(now: Instant): Map<RoomId, List<FeedEntry>> =
+    mapValues { (_, entries) -> entries.standingAt(now) }.filterValues { it.isNotEmpty() }
+
 // Cards and the section intake read the member cards, sections and scenes from the content store themselves.
 private fun readElsewhere(key: String) = key == "card" || perDevice(key) || tileKey(key)
 
@@ -96,7 +111,10 @@ internal class RoomFeed(
 
     private val built = PerRoom<From, List<FeedEntry>>()
 
+    private val nextEnd = MutableStateFlow<Instant?>(null)
+
     val view: StateFlow<FeedView> = merge(
+        serverClock.passing(nextEnd),
         store.changed.map { },
         rooms.state.map { },
         rooms.loaded.map { },
@@ -213,7 +231,8 @@ internal class RoomFeed(
         val me = (identity.state.value as? IdentityState.Ready)?.account
         val roomsRead = rooms.loaded.value
         val state = rooms.state.value
-        val shown = state.shown()
+        val shown = state.shown().standingAt(serverClock.now())
+        nextEnd.value = shown.values.flatten().mapNotNull { it.noteEndsAt() }.minOrNull()
         val queued = flying.value.groupBy { it.kind to it.target }.map { (row, _) -> PendingWrite(row.first, row.second, PendingState.Sending(0f)) }
         return FeedView(shown, queued, firstSynced(sync.state.value), roomsRead)
     }
@@ -235,7 +254,7 @@ internal class RoomFeed(
     private fun entriesOf(from: From): List<FeedEntry>? {
         val (held, policy, me) = from
         val members = policy.members.map { AccountId(it.account) }.toSet()
-        val waiting = from.queued.mapNotNull { content -> objectKey(content.tombstone?.removed ?: content)?.let { it to content } }
+        val waiting = shownQueued(from.queued, held, me)
         val covered = waiting.map { it.first }.toSet()
         val logged = held.filter { w ->
             val content = w.content

@@ -454,7 +454,7 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
 private fun valueSeqOf(seq: Long, repeatsSeq: Long): Long = if (repeatsSeq in 1..<seq) repeatsSeq else seq
 
 // The arm decides, not the photo in it: builds that judge a photo differently would keep different answers.
-private fun bothPhotoAnswers(a: Content, b: Content): Boolean = a.answer?.photo != null && b.answer?.photo != null
+internal fun bothPhotoAnswers(a: Content, b: Content): Boolean = a.answer?.photo != null && b.answer?.photo != null
 
 private fun completeObject(row: ByteString): StoredObject {
     val stored = StoredObject.ADAPTER.decodeUntrusted(row)

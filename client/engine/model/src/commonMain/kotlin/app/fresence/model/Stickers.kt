@@ -3,7 +3,9 @@ package app.fresence.model
 import fresence.content.v1.Hidden
 import fresence.content.v1.HiddenOf
 import fresence.content.v1.Ink
+import fresence.content.v1.Note
 import fresence.content.v1.Paper
+import fresence.content.v1.Photo
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
@@ -12,6 +14,7 @@ import okio.ByteString
 import okio.IOException
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 const val STICKER_MAX_BYTES = 4 * 1024
@@ -28,7 +31,9 @@ const val STICKERS_PER_AUTHOR = 10
 const val HIDDEN_MAX_IDS = 1024
 const val STROKE_MAX_WIDTH = 100
 const val STICKER_TEXT_MAX_TILT = 180
+val EXCHANGE_MAX_LIFE = 7.days
 
+private const val MEDIA_KEY_BYTES = 32
 private const val SIMPLIFY_TOLERANCE = 1.0
 private const val VARINT_MAX_BYTES = 5
 private const val VARINT_PAYLOAD = 0x7f
@@ -84,7 +89,13 @@ private fun StickerItem.isValid(): Boolean {
 private fun StickerText.isValid(): Boolean =
     text.isNotBlank() && x in 0..STICKER_GRID && y in 0..STICKER_GRID && size in 1..STICKER_GRID && abs(tilt) <= STICKER_TEXT_MAX_TILT
 
-data class StuckSticker(val sticker: Sticker, val author: AccountId, val at: Instant, val pending: Boolean)
+data class ExchangeAnswer(val photo: Photo, val at: Instant, val pending: Boolean)
+
+data class StickerExchange(val senderPhoto: Photo, val answer: ExchangeAnswer? = null) {
+    val opened: Boolean get() = answer?.pending == false
+}
+
+data class StuckSticker(val sticker: Sticker, val author: AccountId, val at: Instant, val pending: Boolean, val exchange: StickerExchange? = null)
 
 data class StickerStack(val shown: List<StuckSticker> = emptyList(), val waiting: List<StuckSticker> = emptyList())
 
@@ -120,9 +131,36 @@ fun Hidden.pruned(members: Set<AccountId>, tombstoned: (AccountId, ByteString) -
     },
 )
 
+fun FeedEntry.noteEndsAt(): Instant? {
+    val note = content.note ?: return null
+    val endsAt = note.ends_at?.toInstant()
+    if (note.exchange == null) return endsAt
+    val cap = stuckAt(this, note.sticker) + EXCHANGE_MAX_LIFE
+    return if (endsAt == null) cap else minOf(endsAt, cap)
+}
+
+// Applied before foldStickers, so an ended note takes none of its author's places.
+fun List<FeedEntry>.standingAt(now: Instant): List<FeedEntry> {
+    fun ended(entry: FeedEntry) = entry.noteEndsAt()?.let { it <= now } == true
+    return if (none(::ended)) this else filterNot(::ended)
+}
+
+private val Photo.readable: Boolean get() = media_id.size > 0 && key.size == MEDIA_KEY_BYTES
+
+private fun List<FeedEntry>.exchangeOf(note: Note, by: FeedEntry): StickerExchange? {
+    val photo = note.exchange?.photo?.takeIf { it.readable } ?: return null
+    val answers = mapNotNull { entry ->
+        val answer = entry.content.answer ?: return@mapNotNull null
+        val named = entry.author.bytes == note.target && answer.author == by.author.bytes && answer.sticker == by.slot
+        answer.photo?.photo?.takeIf { named && it.readable }?.let { ExchangeAnswer(it, entry.firstReceivedAt, entry.pending) }
+    }
+    return StickerExchange(photo, answers.minByOrNull { it.pending })
+}
+
 // The stacks of a room by target. members maps each current member to the since_epoch of its current join: a note
 // naming another join of its target belongs to an earlier membership.
 fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<AccountId, StickerStack> {
+    val answers = entries.filter { it.content.answer != null }
     val counted = entries.mapIndexedNotNull { position, entry ->
         val note = entry.content.note ?: return@mapIndexedNotNull null
         val sticker = note.sticker ?: return@mapIndexedNotNull null
@@ -131,7 +169,8 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
             sticker.id == entry.slot && sticker.isValid()
         if (!valid) return@mapIndexedNotNull null
         val first = if (entry.pending) Long.MAX_VALUE else entry.firstSeq
-        Counted(StuckSticker(sticker, entry.author, stuckAt(entry, sticker), entry.pending), target, first, position, entry.forwarded)
+        val stuck = StuckSticker(sticker, entry.author, stuckAt(entry, sticker), entry.pending, answers.exchangeOf(note, entry))
+        Counted(stuck, target, first, position, entry.forwarded)
     }.sortedWith(compareBy({ it.first }, { it.position }))
     return counted.groupBy { it.target }.mapValues { (target, notes) ->
         val hidden = hiddenIds(entries, target)
@@ -143,10 +182,10 @@ fun foldStickers(entries: List<FeedEntry>, members: Map<AccountId, Long>): Map<A
     }
 }
 
-private fun stuckAt(entry: FeedEntry, sticker: Sticker): Instant {
+private fun stuckAt(entry: FeedEntry, sticker: Sticker?): Instant {
     val repeated = entry.forwarded || entry.seq != entry.firstSeq
-    val madeAt = checkNotNull(sticker.made_at).toInstant()
-    return if (repeated) minOf(entry.firstReceivedAt, madeAt) else entry.firstReceivedAt
+    val madeAt = sticker?.made_at?.toInstant()
+    return if (repeated && madeAt != null) minOf(entry.firstReceivedAt, madeAt) else entry.firstReceivedAt
 }
 
 val StickerStack.full: Boolean get() = shown.size >= STICKERS_PER_ROOM

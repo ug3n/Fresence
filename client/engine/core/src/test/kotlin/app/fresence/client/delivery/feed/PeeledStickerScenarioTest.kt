@@ -7,13 +7,22 @@ import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
 import app.fresence.model.PendingTarget
+import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
 import app.fresence.model.stickerStacks
+import app.fresence.model.toWire
+import fresence.content.v1.Answer
+import fresence.content.v1.Content
+import fresence.content.v1.Exchange
 import fresence.content.v1.Ink
+import fresence.content.v1.Note
 import fresence.content.v1.Paper
+import fresence.content.v1.Photo
+import fresence.content.v1.PhotoAnswer
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
+import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,6 +77,39 @@ class PeeledStickerScenarioTest {
         val seen = ann.awaitModel(30.seconds) { m -> m.stickerStacks(room)[annId]?.shown.orEmpty().any { it.sticker.id == next.id } }
 
         assertEquals(listOf(next.id), seen.stickerStacks(room)[annId]?.let { it.shown + it.waiting }.orEmpty().map { it.sticker.id })
+    }
+
+    @Test
+    fun anExchangeOpensForBothWithTheAnswerAndLeavesBothCardsAtItsEnd() = scenario {
+        val ann = harness.person("Ann")
+        val bob = harness.person("Bob")
+        val room = ann.createRoom("Home")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val annId = ann.account()
+        val bobId = bob.account()
+        val since = bob.awaitModel(30.seconds) { m -> m.rooms.any { it.id == room && it.members.size == 2 } }
+            .rooms.single { it.id == room }.members.single { it.account == annId }.sinceEpoch
+        val id = ByteArray(STICKER_ID_BYTES) { 1 }.toByteString()
+        val now = bob.core.serverClock.now()
+        val text = StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 100, 400, 150))
+        val question = Sticker(id = id, made_at = now.toWire(), paper = Paper.PAPER_YELLOW, items = listOf(text))
+        val photo = Photo(media_id = id, key = ByteArray(32) { 1 }.toByteString())
+        val ends = now + 7.days
+
+        bob.core.feed.put(
+            room,
+            Content(note = Note(annId.bytes, question, since, ends_at = ends.toWire(), exchange = Exchange(photo))),
+        )
+        ann.awaitModel(30.seconds) { m -> m.stickerStacks(room)[annId]?.shown?.singleOrNull()?.exchange?.opened == false }
+        ann.core.feed.put(room, Content(answer = Answer(author = bobId.bytes, sticker = id, photo = PhotoAnswer(photo))))
+
+        for (person in listOf(ann, bob)) {
+            person.awaitModel(30.seconds) { m -> m.stickerStacks(room)[annId]?.shown?.singleOrNull()?.exchange?.opened == true }
+        }
+        for (person in listOf(ann, bob)) {
+            person.core.serverClock.learn(ends)
+            person.awaitModel(30.seconds) { m -> m.stickerStacks(room)[annId]?.shown.orEmpty().isEmpty() }
+        }
     }
 
     companion object {

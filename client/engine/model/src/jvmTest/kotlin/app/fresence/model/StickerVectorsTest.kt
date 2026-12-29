@@ -2,12 +2,16 @@ package app.fresence.model
 
 import com.squareup.wire.ProtoAdapter
 import com.squareup.wire.ProtoWriter
+import fresence.content.v1.Answer
 import fresence.content.v1.Content
+import fresence.content.v1.Exchange
 import fresence.content.v1.Hidden
 import fresence.content.v1.HiddenOf
 import fresence.content.v1.Ink
 import fresence.content.v1.Note
 import fresence.content.v1.Paper
+import fresence.content.v1.Photo
+import fresence.content.v1.PhotoAnswer
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
@@ -40,7 +44,7 @@ class StickerVectorsTest {
     @Test
     fun everyVectorFoldsToItsExpectedStacks() {
         val files = dir.listFiles { file -> file.extension == "json" }.orEmpty().sorted()
-        assertTrue(files.size >= 9, "vectors in ${dir.absolutePath}: ${files.size}")
+        assertTrue(files.size >= 12, "vectors in ${dir.absolutePath}: ${files.size}")
         val failures = files.mapNotNull { file ->
             runCatching { run(Json.parseToJsonElement(file.readText()).jsonObject) }.exceptionOrNull()?.let { "${file.name}: ${it.message}" }
         }
@@ -53,7 +57,8 @@ class StickerVectorsTest {
             .map { AccountId(it.text("author").encodeUtf8()) to it.text("slot").decodeHex() }
             .toSet()
         val entries = vector.list("entries").map(::entry).filter { (it.author to it.slot) !in tombstones }
-        val stacks = foldStickers(entries, members)
+        val now = vector["now"]?.jsonPrimitive?.content?.let(Instant::parse)
+        val stacks = foldStickers(if (now == null) entries else entries.standingAt(now), members)
         val expect = vector.getValue("expect").jsonObject
         expect["hidden"]?.jsonObject?.forEach { (owner, expected) ->
             val held = entries.single { it.author == AccountId(owner.encodeUtf8()) && it.content.hidden != null }.content.hidden!!
@@ -66,6 +71,11 @@ class StickerVectorsTest {
             fun hex(key: String) = expected.jsonObject.list(key).map { it.jsonPrimitive.content }
             assertEquals(hex("shown"), stack.shown.map { it.sticker.id.hex() }, "$target shown")
             assertEquals(hex("waiting"), stack.waiting.map { it.sticker.id.hex() }, "$target waiting")
+            val exchanges = (stack.shown + stack.waiting)
+                .mapNotNull { stuck -> stuck.exchange?.let { stuck.sticker.id.hex() to if (it.opened) "opened" else "closed" } }
+                .toMap()
+            val wanted = expected.jsonObject["exchanges"]?.jsonObject.orEmpty().mapValues { (_, state) -> state.jsonPrimitive.content }
+            assertEquals(wanted, exchanges, "$target exchanges")
             expected.jsonObject["shapes"]?.let {
                 assertEquals(it.jsonArray.map { name -> name.jsonPrimitive.content }, stack.shown.map { s -> s.sticker.shape.name }, "$target shapes")
             }
@@ -88,7 +98,12 @@ class StickerVectorsTest {
                         target = it.bytes("target"),
                         sticker = sticker(it.getValue("sticker").jsonObject),
                         target_since_epoch = it.getValue("target_since_epoch").jsonPrimitive.long,
+                        ends_at = it.time("ends_at"),
+                        exchange = it["exchange"]?.jsonObject?.let { ask -> Exchange(photo = photo(ask)) },
                     )
+                },
+                answer = content["answer"]?.jsonObject?.let {
+                    Answer(author = it.bytes("author"), sticker = it.bytes("sticker"), photo = PhotoAnswer(photo(it.getValue("photo").jsonObject)))
                 },
                 hidden = content["hidden"]?.jsonObject?.let { h ->
                     Hidden(authors = h.list("authors").map { it.jsonObject }.map { HiddenOf(author = it.bytes("author"), ids = it.list("ids").map(::base64)) })
@@ -97,6 +112,12 @@ class StickerVectorsTest {
             pending = o["pending"]?.jsonPrimitive?.booleanOrNull ?: false,
         )
     }
+
+    private fun photo(of: JsonObject): Photo = of.getValue("photo").jsonObject.let {
+        Photo(media_id = it.bytes("media_id"), key = it.bytes("key"), expires_at = it.time("expires_at"))
+    }
+
+    private fun JsonObject.time(key: String) = this[key]?.jsonPrimitive?.content?.let { Instant.parse(it).toWire() }
 
     private fun sticker(o: JsonObject): Sticker {
         val shape = o["shape"]?.jsonPrimitive

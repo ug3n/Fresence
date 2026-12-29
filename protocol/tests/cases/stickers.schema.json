@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fresence.client/engine/model/cases/stickers.json",
   "title": "Sticker fold vector",
-  "description": "A room's feed entries and current members with the room log seq of each one's current join, folded into the sticker stack of each target. tombstones are signed deletions that arrived: an entry goes when its own author tombstoned its slot. expect.hidden is the owner's hidden op after pruning. Account names are plain strings; bytes inside content are base64 as in proto JSON, slots and expected ids are hex.",
+  "description": "A room's feed entries and current members with the room log seq of each one's current join, folded into the sticker stack of each target. tombstones are signed deletions that arrived: an entry goes when its own author tombstoned its slot. now is the server time of the fold: notes that ended by then are dropped before it. exchanges names every shown or waiting sticker that asks for a photo. expect.hidden is the owner's hidden op after pruning. Account names are plain strings; bytes inside content are base64 as in proto JSON, slots and expected ids are hex.",
   "type": "object",
   "required": ["name", "members", "entries", "expect"],
   "additionalProperties": false,
@@ -10,6 +10,7 @@
     "name": {"type": "string", "pattern": "^stickers: .+"},
     "members": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
     "entries": {"type": "array", "items": {"$ref": "#/$defs/Entry"}},
+    "now": {"$ref": "#/$defs/Time"},
     "tombstones": {"type": "array", "items": {"$ref": "#/$defs/Tombstone"}},
     "expect": {
       "type": "object",
@@ -25,6 +26,18 @@
     "Name": {"type": "string", "minLength": 1},
     "Time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
     "Hex": {"type": "string", "pattern": "^([0-9a-f]{2})+$"},
+    "PhotoOf": {
+      "type": "object",
+      "required": ["photo"],
+      "additionalProperties": false,
+      "properties": {
+        "photo": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"media_id": {"type": "string"}, "key": {"type": "string"}, "expires_at": {"$ref": "#/$defs/Time"}}
+        }
+      }
+    },
     "Tombstone": {
       "type": "object",
       "required": ["author", "slot"],
@@ -44,6 +57,11 @@
       "properties": {
         "shown": {"type": "array", "items": {"$ref": "#/$defs/Hex"}},
         "waiting": {"type": "array", "items": {"$ref": "#/$defs/Hex"}},
+        "exchanges": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/Hex"},
+          "additionalProperties": {"enum": ["closed", "opened"]}
+        },
         "shapes": {"type": "array", "items": {"type": "string", "pattern": "^STICKER_SHAPE_[A-Z]+$"}}
       }
     },
@@ -64,8 +82,25 @@
           "minProperties": 1,
           "maxProperties": 1,
           "properties": {
-            "note": {"type": "object", "required": ["target", "sticker", "target_since_epoch"]},
-            "hidden": {"type": "object", "required": ["authors"]}
+            "note": {
+              "type": "object",
+              "required": ["target", "sticker", "target_since_epoch"],
+              "additionalProperties": false,
+              "properties": {
+                "target": {"type": "string"},
+                "sticker": {"type": "object"},
+                "target_since_epoch": {"type": "integer", "minimum": 0},
+                "ends_at": {"$ref": "#/$defs/Time"},
+                "exchange": {"$ref": "#/$defs/PhotoOf"}
+              }
+            },
+            "hidden": {"type": "object", "required": ["authors"]},
+            "answer": {
+              "type": "object",
+              "required": ["author", "sticker", "photo"],
+              "additionalProperties": false,
+              "properties": {"author": {"type": "string"}, "sticker": {"type": "string"}, "photo": {"$ref": "#/$defs/PhotoOf"}}
+            }
           },
           "additionalProperties": false
         }
