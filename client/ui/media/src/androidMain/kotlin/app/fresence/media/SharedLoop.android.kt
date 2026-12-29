@@ -10,6 +10,7 @@ import android.graphics.Picture
 import android.hardware.HardwareBuffer
 import android.media.Image
 import android.media.ImageReader
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
@@ -59,7 +61,20 @@ private const val READER_IMAGES = 6
 private const val HELD_IMAGES_MAX = READER_IMAGES - 2
 private const val FULL_TURN = 360
 
-private class Held(val seq: Int, val image: Image, val frame: ImageBitmap)
+private class Held(val seq: Int, val image: Image, val frame: ImageBitmap) {
+    val timestamp = image.timestamp
+}
+
+// The decoder may still write into an image it handed over; the GPU does not wait for that by itself.
+private fun Image.writing(): () -> Unit {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
+    val fence = try {
+        fence
+    } catch (_: IOException) {
+        return {}
+    }
+    return { fence.use { it.awaitForever() } }
+}
 
 private class RenderedFrames(private val window: Window, private val onRendered: (startedAt: Long) -> Unit) {
     private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
@@ -148,7 +163,8 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
         if (codedWidth <= 0 || codedHeight <= 0) return
         owner.rotation = rotation % FULL_TURN
         if (reader?.let { it.width == codedWidth && it.height == codedHeight } == true) return
-        reader?.close()
+        if (reader != null) detachFrame()
+        closeReader()
         val thread = decodeThread ?: HandlerThread("file-frames").also { it.start() }.also { decodeThread = it }
         reader = ImageReader.newInstance(codedWidth, codedHeight, ImageFormat.PRIVATE, READER_IMAGES, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE).also {
             it.setOnImageAvailableListener(::received, Handler(thread.looper))
@@ -157,7 +173,7 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
     }
 
     private fun received(source: ImageReader) {
-        synchronized(held) {
+        val (next, awaitWritten) = synchronized(held) {
             handBack(release.makeRoom())
             val image = try {
                 source.acquireLatestImage()
@@ -167,12 +183,11 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
             val buffer = image.hardwareBuffer
             val bitmap = buffer?.let { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)).also { _ -> it.close() } }
             if (bitmap == null) return image.close()
-            val frame = bitmap.asImageBitmap()
-            val timestamp = image.timestamp
             release.acquired(seq)
-            held += Held(seq++, image, frame)
-            main.post { published(timestamp, frame) }
+            Held(seq++, image, bitmap.asImageBitmap()).also(held::add) to image.writing()
         }
+        awaitWritten()
+        main.post { published(next) }
     }
 
     private fun handBack(seqs: List<Int>) {
@@ -181,10 +196,10 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
         back.forEach { it.image.close() }
     }
 
-    private fun published(timestamp: Long, frame: ImageBitmap) {
-        if (player == null) return
-        shown.shown(timestamp)
-        owner.shows(frame, shown.at ?: player?.currentPosition?.milliseconds ?: Duration.ZERO)
+    private fun published(next: Held) {
+        if (!synchronized(held) { release.published(next.seq) }) return
+        shown.shown(next.timestamp)
+        owner.shows(next.frame, shown.at ?: player?.currentPosition?.milliseconds ?: Duration.ZERO)
     }
 
     private fun drawn(frame: ImageBitmap) {
@@ -213,6 +228,16 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
         }
     }
 
+    private fun closeReader() {
+        synchronized(held) {
+            reader?.close()
+            held.forEach { it.image.close() }
+            held.clear()
+            release.clear()
+        }
+        reader = null
+    }
+
     fun cancelClosing() {
         closing?.let(main::removeCallbacks)
         closing = null
@@ -228,13 +253,7 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
         renderedFrames = null
         lease?.close()
         lease = null
-        reader?.close()
-        reader = null
-        synchronized(held) {
-            held.forEach { it.image.close() }
-            held.clear()
-            release.clear()
-        }
+        closeReader()
         decodeThread?.quitSafely()
         decodeThread = null
         filePlayers.release()
