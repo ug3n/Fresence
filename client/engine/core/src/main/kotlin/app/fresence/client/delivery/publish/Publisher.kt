@@ -705,6 +705,7 @@ class Publisher internal constructor(
         if (outbox.state.value.writes.isNotEmpty()) writer.wake()
         val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting, queued).filterKeys { it in epoch.rooms }
         val sections = planned.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
+        sectionsTurnedDown.leftOut(owed.keys.intersect(waiting) - sections.keys)
         val collected = view.incognito || latest.value.sendableUnder(view.shownHide)
         if (collected && writer.dropRepeats(queued - planned.keys, ownSections(), ::stillShown, sectionResends::request)) queue.wake()
         val tooLarge = (planned - sections.keys).withoutRefused(::held)

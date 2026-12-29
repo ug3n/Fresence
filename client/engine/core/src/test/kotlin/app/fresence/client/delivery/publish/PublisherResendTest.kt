@@ -88,6 +88,25 @@ class PublisherResendTest {
     }
 
     @Test
+    fun aSectionThatWaitsOutARefusedSceneCountsAsTurnedDownUntilItLeaves() = runTest {
+        val rig = PublisherRig(this)
+        rig.start()
+        rig.refusal = "room_log_quota"
+        rig.refusedContent = { it.section == null }
+        rig.draw()
+        advanceTimeBy(SETTLE)
+
+        rig.askAgain()
+        advanceTimeBy(SETTLE)
+        assertEquals(1, rig.publisher.turnedDown.value.size, "a wake would wait for the section to its limit")
+
+        rig.refusal = null
+        advanceTimeBy(3.minutes)
+        assertEquals(emptySet(), rig.publisher.turnedDown.value)
+        rig.publisher.close()
+    }
+
+    @Test
     fun aSceneTheServerRefusesForGoodIsNotSentAgain() = runTest {
         val rig = PublisherRig(this)
         rig.start()
