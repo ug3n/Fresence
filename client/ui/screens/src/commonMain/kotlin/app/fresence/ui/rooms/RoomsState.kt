@@ -12,15 +12,11 @@ import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.LocalFile
-import app.fresence.model.PendingKind
-import app.fresence.model.PendingState
-import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
 import app.fresence.model.StickerId
-import app.fresence.model.UploadId
 import app.fresence.model.inviteLinkOrNull
 import app.fresence.model.mutes
 import app.fresence.model.withMute
@@ -286,22 +282,7 @@ class RoomsState(
         work.launch { tryOnChoice.load() }
         work.launch { tileActs.follow() }
         work.launch { tryOnChoice.save { fail(it) } }
-        work.launch { reportRefusedExchanges() }
-    }
-
-    // A refused exchange stays queued until cancelled, and no screen shows its row.
-    private suspend fun reportRefusedExchanges() {
-        val told = mutableSetOf<UploadId>()
-        agent.model.map { it.pending }.distinctUntilChanged().collect { pending ->
-            pending.forEach { row ->
-                val upload = (row.target as? PendingTarget.Upload)?.id
-                val refused = row.state as? PendingState.Failed
-                if (row.kind == PendingKind.Sticker && upload != null && refused != null && told.add(upload)) {
-                    fail(refused.error)
-                    attempt { agent.cancelPending(row) }.onFailure { fail(it) }
-                }
-            }
-        }
+        work.launch { reportRefusedExchanges(agent) { fail(it) } }
     }
 
     // A model with no account lists no rooms without anybody having left them.

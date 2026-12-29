@@ -4,6 +4,7 @@ import app.fresence.card.sticker.ExchangeFace
 import app.fresence.card.tile.LiveValues
 import app.fresence.card.tile.RefreshedBy
 import app.fresence.model.AccountId
+import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.Avatar
 import app.fresence.model.Connection
@@ -19,6 +20,7 @@ import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
 import app.fresence.model.StickerStack
 import app.fresence.model.StuckSticker
+import app.fresence.model.UploadId
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.avatarIn
@@ -38,6 +40,7 @@ import app.fresence.ui.model.StickerUi
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.model.presenceOf
 import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.attempt
 import fresence.content.v1.Sticker
 import fresence.local.v1.Config
 import kotlinx.coroutines.delay
@@ -236,6 +239,21 @@ internal fun notSentStickers(model: AppModel): Map<ByteString, PendingWrite> = m
     val target = row.target as? PendingTarget.Sticker
     target?.id?.takeIf { row.kind == PendingKind.Sticker && row.state is PendingState.Failed }?.let { it.bytes to row }
 }.toMap()
+
+// A refused exchange stays queued until cancelled, and no screen shows its row.
+internal suspend fun reportRefusedExchanges(agent: Agent, report: (Throwable) -> Unit) {
+    val told = mutableSetOf<UploadId>()
+    agent.model.map { it.pending }.distinctUntilChanged().collect { pending ->
+        pending.forEach { row ->
+            val upload = (row.target as? PendingTarget.Upload)?.id
+            val refused = row.state as? PendingState.Failed
+            if (row.kind == PendingKind.Sticker && upload != null && refused != null && told.add(upload)) {
+                report(refused.error)
+                attempt { agent.cancelPending(row) }.onFailure(report)
+            }
+        }
+    }
+}
 
 private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteString, PendingWrite>, me: AccountId?, owner: String?) = StickerUi(
     sticker,
