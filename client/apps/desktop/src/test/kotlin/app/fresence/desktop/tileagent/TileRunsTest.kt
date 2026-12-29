@@ -1344,7 +1344,7 @@ class AgentSearchTest {
             """{"mcpServers":{"fresence":{"type":"http","url":"$url","headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}""" +
             listOf("--tools", "", "--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
         val opencode = mapOf(
-            "OPENCODE_CONFIG_CONTENT" to """{"mcp":{"fresence":{"type":"remote","url":"$url",""" +
+            "OPENCODE_CONFIG_CONTENT" to """{"mcp":{"fresence":{"type":"remote","url":"$url?wait=25",""" +
                 """"headers":{"Authorization":"Bearer {env:$SECRET_ENV}"},"oauth":false}},"permission":{"*":"deny","fresence_*":"allow"}}""",
             "XDG_CONFIG_HOME" to home.toString(),
             "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
