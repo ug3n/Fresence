@@ -64,7 +64,7 @@ fun ClipOverlay(recorder: ClipRecorder, control: ClipControl, post: ClipSender) 
     val idle by remember(control) { derivedStateOf { control.steady.stage == ClipStage.IDLE } }
     if (idle) return
     val session = recorder.rememberSession()
-    val litScheme = remember { fallbackColorScheme(dark = false).copy(surface = Color.White) }
+    val bright = remember { litScheme() }
     val lit by remember(control, session) {
         derivedStateOf {
             val gesture = control.steady
@@ -74,10 +74,12 @@ fun ClipOverlay(recorder: ClipRecorder, control: ClipControl, post: ClipSender) 
     ScreenBrightness(lit)
     val litAmount by animateFloatAsState(if (lit) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec())
     val base = MaterialTheme.colorScheme
-    MaterialTheme(colorScheme = if (litAmount == 0f) base else lerpScheme(base, litScheme, litAmount)) {
+    MaterialTheme(colorScheme = if (litAmount == 0f) base else lerpScheme(base, bright, litAmount)) {
         ClipOverlayLayer(session, control, post, litAmount)
     }
 }
+
+internal fun litScheme(): ColorScheme = fallbackColorScheme(dark = false).copy(surface = Color.White)
 
 private fun lerpScheme(from: ColorScheme, to: ColorScheme, fraction: Float): ColorScheme = from.copy(
     primary = lerp(from.primary, to.primary, fraction),

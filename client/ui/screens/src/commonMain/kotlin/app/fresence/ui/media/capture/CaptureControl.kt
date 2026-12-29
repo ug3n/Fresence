@@ -73,6 +73,15 @@ class CaptureControl(
 
     val meter: CaptureMeter get() = heard.copy(zoom = zoom)
 
+    var lenses by mutableStateOf(listOf(1f))
+        private set
+    var zoomRange by mutableStateOf(1f..1f)
+        private set
+
+    fun enter(room: RoomId) {
+        if (state.stage == CaptureStage.Closed && state.room != room) state = state.copy(room = room)
+    }
+
     private val zoom: Float
         get() = sessions.value.let { state.zoom(doubling, if (it == null) 1f..1f else it.minZoom..it.maxZoom) }
 
@@ -199,7 +208,11 @@ class CaptureControl(
             CaptureOrder.DISCARD -> discard()
             null -> Unit
         }
-        if (was.open && state.stage == CaptureStage.Closed) leave()
+        if (was.open && state.stage == CaptureStage.Closed) {
+            leave()
+            // The screen disposes its session here: the next hold must wait for the new one.
+            sessions.value = null
+        }
     }
 
     private fun feel(was: CaptureState, zoomWas: Float, order: CaptureOrder?) {
@@ -227,7 +240,9 @@ class CaptureControl(
             opened = before?.takeIf { session.use(it) == ClipOutcome.DONE }
             opened?.let { state = state.copy(camera = it) }
         }
-        state = state.fitTo(zoomSteps(session.minZoom, session.maxZoom).ifEmpty { listOf(1f) })
+        lenses = zoomSteps(session.minZoom, session.maxZoom).ifEmpty { listOf(1f) }
+        zoomRange = session.minZoom..session.maxZoom
+        state = state.fitTo(lenses)
         session.zoomTo(zoom)
         light(session)
     }

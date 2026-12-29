@@ -1,0 +1,284 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.tile.ShareAction
+import app.fresence.card.tile.cardAmbient
+import app.fresence.card.tile.clipFirstFrame
+import app.fresence.model.MediaId
+import app.fresence.ui.media.PostMediaFile
+import app.fresence.ui.media.PostRow
+import app.fresence.ui.media.PostState
+import app.fresence.ui.media.PostUiState
+import app.fresence.ui.media.RoomButton
+import app.fresence.ui.media.rememberPostedStill
+import app.fresence.ui.model.roomLabel
+import app.fresence.ui.platform.ClipCamera
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.PhotoSource
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.photo_source_camera
+import app.fresence.ui.room.CameraGlyph
+import app.fresence.ui.room.KeepScreenTurn
+import app.fresence.ui.room.ScreenBrightness
+import app.fresence.ui.room.ScreenTurn
+import app.fresence.ui.room.clip.ClipFabGlyph
+import app.fresence.ui.room.clip.ClipFabSize
+import app.fresence.ui.room.clip.litScheme
+import app.fresence.ui.rooms.rememberMediaShare
+import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.BackHandler
+import app.fresence.uikit.Haptics
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NoticeKind
+import app.fresence.uikit.Runner
+import app.fresence.uikit.Symbol
+import app.fresence.uikit.attempt
+import app.fresence.uikit.blockTouches
+import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.resources.loadString
+import app.fresence.uikit.safeDrawingWithoutKeyboard
+import app.fresence.uikit.snapshot.snapshotFlow
+import coil3.compose.AsyncImage
+import fresence.media.v1.Kind
+import org.jetbrains.compose.resources.stringResource
+
+private val PictureSide = 200.dp
+
+// Holds the control so that a clip let go right before the room or the camera closes is still handed over.
+class CaptureCameraState(val recorder: ClipRecorder) : UiViewModel() {
+    private var held: CaptureControl? = null
+
+    fun control(shots: CaptureShots, haptics: Haptics, post: PostState): CaptureControl =
+        held ?: CaptureControl(CaptureState(post.room, camera = recorder.camera), shots, haptics, work, { null }, ::deleteShotFile)
+            .also { held = it }
+}
+
+@Composable
+fun BoxScope.CaptureRoom(
+    holder: CaptureCameraState?,
+    shots: CaptureShots?,
+    post: PostState,
+    platform: Platform,
+    layer: @Composable BoxScope.(RoomButton?) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val control = remember(holder, shots) { shots?.let { holder?.control(it, haptics, post) } }
+    val button: RoomButton? = control?.let { { menuOpen, onMenu -> CaptureButton(it, menuOpen, onMenu) } }
+    layer(button)
+    if (holder == null || shots == null || control == null) return
+    SideEffect { control.enter(post.room) }
+    LaunchedEffect(holder, control) { snapshotFlow { control.state.camera }.collect { holder.recorder.camera = it } }
+    CaptureOverlay(holder.recorder, control, shots, post, platform)
+}
+
+@Composable
+private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val description = stringResource(Res.string.photo_source_camera)
+    val tap = {
+        if (menuOpen) {
+            onMenu()
+        } else {
+            control.press()
+            control.release()
+        }
+    }
+    val touch = if (menuOpen) Modifier.blockTouches(onPress = onMenu) else Modifier.captureTouch(control)
+    Surface(
+        shape = CircleShape,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
+        modifier = Modifier
+            .heightIn(min = ClipFabSize)
+            .widthIn(min = ClipFabSize)
+            .alpha(if (control.state.open) 0f else 1f)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                onClick {
+                    tap()
+                    true
+                }
+            }
+            .then(touch),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            CameraGlyph(control.state.camera, { colors.onPrimaryContainer }, size = ClipFabGlyph, cross = menuOpen)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.CaptureOverlay(recorder: ClipRecorder, control: CaptureControl, shots: CaptureShots, post: PostState, platform: Platform) {
+    val stage = control.state.stage
+    BackHandler(enabled = stage != CaptureStage.Closed, onBack = control::back)
+    // A hold on the room button has no camera on screen yet to run its clock.
+    if (stage is CaptureStage.Pressed && stage.fromRoom) LaunchedEffect(control) { control.follow() }
+    if (!control.state.open) return
+    val runner = LocalRunner.current
+    var asked by remember { mutableStateOf(recorder.permitted) }
+    LaunchedEffect(control) {
+        runner.askCapture(recorder, control)
+        asked = true
+    }
+    if (!asked) return
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (recorder.permitted) control.deny(false) }
+    CaptureScreen(recorder, control, shots, post, platform, Modifier.fillMaxSize().blockTouches())
+}
+
+private suspend fun Runner.askCapture(recorder: ClipRecorder, control: CaptureControl) {
+    val allowed = recorder.permitted || attempt { recorder.requestPermissions() }.getOrDefault(false)
+    control.deny(!allowed)
+    if (!allowed) recorder.refusal?.let { tell(loadString(it.text), NoticeKind.ERROR, it.hold) }
+}
+
+@Composable
+private fun CaptureScreen(
+    recorder: ClipRecorder,
+    control: CaptureControl,
+    shots: CaptureShots,
+    post: PostState,
+    platform: Platform,
+    modifier: Modifier = Modifier,
+) {
+    val session = recorder.rememberSession()
+    val taken by shots.uiState.collectAsStateWithLifecycle()
+    val posted by post.uiState.collectAsStateWithLifecycle()
+    val state = control.state
+    KeepScreenTurn(if (state.recording) ScreenTurn.HELD else ScreenTurn.FREE)
+    val lit = session.torch == true && state.camera == ClipCamera.FRONT && state.stage != CaptureStage.Looking
+    ScreenBrightness(lit)
+    if (state.stage == CaptureStage.Looking) {
+        val chosen = taken.items.firstOrNull { it.id == control.chosen } ?: taken.items.firstOrNull()
+        posted.rowOf(chosen?.media)?.let { row -> key(row.media) { PostMediaFile(post, row) } }
+    }
+    val outside = rememberOutside(recorder, control, post, platform, rememberMediaShare(platform.mediaShare))
+    val name = posted.targets.firstOrNull { it.id == post.room }?.name.orEmpty()
+    val bright = remember { litScheme() }
+    MaterialTheme(colorScheme = if (lit) bright else MaterialTheme.colorScheme) {
+        BoxWithConstraints(modifier) {
+            val insets = WindowInsets.safeDrawingWithoutKeyboard.asPaddingValues()
+            val screen = DpSize(maxWidth, maxHeight)
+            val top = insets.calculateTopPadding()
+            val bottom = insets.calculateBottomPadding()
+            val zoom = control.zoomRange
+            val lenses = control.lenses
+            val geometry = remember(screen, top, bottom, zoom, lenses) { CaptureGeometry(screen, top, bottom, zoom, lenses.size) }
+            CaptureCamera(
+                control,
+                session,
+                taken,
+                geometry,
+                lenses,
+                posted.targets,
+                roomLabel(name),
+                outside,
+                picture = { item, placed -> ShotPicture(item, post, placed) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberOutside(recorder: ClipRecorder, control: CaptureControl, post: PostState, platform: Platform, share: ShareAction?): CaptureActions {
+    val runner = LocalRunner.current
+    return remember(recorder, control, post, platform, share) {
+        CaptureActions(
+            gallery = {
+                control.back()
+                val maker = platform.clipMaker
+                val picker = platform.mediaPicker.takeIf { maker != null }
+                if (picker != null) {
+                    runner.run("pick_media", { post.pickMedia(picker, maker) })
+                } else {
+                    post.photoSources.firstOrNull { it != PhotoSource.CAMERA }?.let { post.pick(it) }
+                }
+            },
+            allow = { runner.run("capture_allow", { runner.askCapture(recorder, control) }) },
+            share = { item ->
+                val row = post.ui.rowOf(item.media)
+                if (row != null) post.viewerItem(row)?.let { share?.invoke(it) }
+            },
+            toggleRoom = { item, room -> item.media?.let { post.togglePosted(it, room) } },
+            delete = { item -> item.media?.let(post::delete) },
+        )
+    }
+}
+
+private val StripItem.media: MediaId?
+    get() = when (this) {
+        is StripItem.Post -> ref.id
+        is StripItem.Shot -> (shot.phase as? ShotPhase.Posted)?.media
+    }
+
+private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { it.media == media }
+
+@Composable
+private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = Modifier) {
+    val posted by post.uiState.collectAsStateWithLifecycle()
+    val shot = (item as? StripItem.Shot)?.shot
+    val cover = shot?.cover
+    val row = posted.rowOf(item.media)
+    val file = shot?.file
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        val fill = Modifier.fillMaxSize()
+        when {
+            cover != null -> Image(cover, null, fill, contentScale = ContentScale.Crop)
+            row != null -> PostPicture(post, row, fill)
+            file != null && shot.kind == Kind.KIND_PHOTO -> AsyncImage(file, null, fill, contentScale = ContentScale.Crop)
+            file != null -> ClipPicture(file, fill)
+            else -> Symbol("photo_camera", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PostPicture(post: PostState, row: PostRow, modifier: Modifier = Modifier) {
+    val bitmap by produceState(post.cachedThumbnail(row.ref), row.ref) { value = post.thumbnail(row.ref) }
+    val shown = row.clip?.let { rememberPostedStill(post, row.media, it, PictureSide) } ?: bitmap
+    shown?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+}
+
+@Composable
+private fun ClipPicture(file: String, modifier: Modifier = Modifier) {
+    val decoder = cardAmbient().decoder
+    val frame by produceState<ImageBitmap?>(null, file) { value = clipFirstFrame(file, decoder = decoder) }
+    frame?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+}

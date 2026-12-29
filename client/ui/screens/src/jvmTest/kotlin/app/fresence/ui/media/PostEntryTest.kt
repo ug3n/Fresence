@@ -995,13 +995,14 @@ class PostEntryTest : MainClockTest() {
     private fun ComposeUiTest.menuShown() = onAllNodesWithTag(MEDIA_MENU_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     @Test
-    fun theClipButtonStillOpensTheMenuAfterARoomSwitch() = runBare {
+    fun theCameraButtonStillOpensTheCameraAfterARoomSwitch() = runBare {
         homeAfterARoomSwitch(Posting(Camera(), clipRecorder = IdleClipRecorder))
 
-        onNodeWithContentDescription("Photos and clips").performClick()
+        onNodeWithContentDescription("Camera").performClick()
         waitForIdle()
 
-        assertTrue(menuShown())
+        onNodeWithText("Video").assertExists()
+        assertFalse(menuShown())
     }
 
     @Test

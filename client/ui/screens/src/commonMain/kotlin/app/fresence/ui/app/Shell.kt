@@ -66,14 +66,10 @@ import app.fresence.ui.factory.TileSign
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
-import app.fresence.ui.media.ClipRecorderState
-import app.fresence.ui.media.OutboxState
-import app.fresence.ui.media.PostLayer
 import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.media.PostState
 import app.fresence.ui.model.MediaTarget
-import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.FirstAccount
 import app.fresence.ui.onboarding.LeaveRoomsSheet
@@ -110,7 +106,6 @@ import app.fresence.ui.rooms.JoinSheet
 import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.RoomPageScreen
 import app.fresence.ui.rooms.RoomPageState
-import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsState
 import app.fresence.ui.rooms.RoomsWithPanel
 import app.fresence.ui.season.LocalSeason
@@ -624,18 +619,7 @@ private fun HomeScreen(
             }
             val current by remember(rooms) { rooms.uiState.map { it.current }.distinctUntilChanged() }.collectAsStateWithLifecycle(rooms.ui.current)
             val post = current?.let { room -> viewModelOf<PostState>(graph.post(room, platform.photoSources, rooms.media, platform::logWarn), room) }
-            val outbox = viewModelOf<OutboxState>(graph.outbox)
-            val clips = platform.clipRecorder?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
-            val postLayer: RoomPosts? =
-                if (post != null && (clips != null || post.photoSources.isNotEmpty() || platform.mediaPicker != null || posting != null)) {
-                    RoomPosts(post) {
-                        val owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value
-                            ?.cards?.firstOrNull { it is PersonUi && it.me } as? PersonUi
-                        PostLayer(post, outbox, clips, platform, desktop = computer, posts = posts, owner = owner, connection = connectionHost)
-                    }
-                } else {
-                    null
-                }
+            val postLayer = rememberRoomPosting(graph, platform, rooms, post, posts, connectionHost, computer)
             CardPhotoHost(viewModelOf<AvatarEditState>(graph.cardPhoto), rooms) { photo ->
                 RoomsWithPanel(
                     rooms,

@@ -279,7 +279,7 @@ private fun ThumbStill(post: PostState, row: PostRow, still: ImageBitmap) {
 }
 
 @Composable
-private fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? {
+internal fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? {
     val asker = remember { Any() }
     DisposableEffect(post, media) {
         // Not the viewer's key for this post: whichever left first would drop the other's request.

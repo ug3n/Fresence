@@ -20,6 +20,8 @@ import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostState
+import app.fresence.ui.media.capture.CaptureCameraState
+import app.fresence.ui.media.capture.CaptureShots
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.NewScanState
@@ -89,6 +91,10 @@ class AppGraph(
     fun confirmOutsideDevice(link: String) = linkSheet { AccountScanState(agent, link) }
 
     val outbox = factory { OutboxState(agent) }
+
+    val captureShots = factory { CaptureShots(agent, clock) }
+
+    fun capture(recorder: ClipRecorder) = factory { CaptureCameraState(recorder) }
 
     val roomsList = factory { RoomsListState(agent, clock) }
 

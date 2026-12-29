@@ -1,4 +1,4 @@
-@file:Suppress("ktlint:compose:compositionlocal-allowlist")
+@file:Suppress("ktlint:compose:compositionlocal-allowlist", "ktlint:compose:modifier-missing-check")
 
 package app.fresence.ui.media
 
@@ -113,6 +113,19 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import app.fresence.uikit.resources.Res as KitRes
 
+typealias RoomButton = @Composable (menuOpen: Boolean, onMenu: () -> Unit) -> Unit
+
+@Composable
+private fun RoomFab(button: RoomButton?, clips: ClipRecorderState?, menuOpen: Boolean, busy: Boolean, answer: Answer<ClipAnswer>, onTap: () -> Unit) {
+    if (button != null) {
+        button(menuOpen, onTap)
+    } else if (clips != null) {
+        ClipFab(clips.recorder, clips.control, menuOpen = menuOpen, onTap = onTap, sending = busy)
+    } else {
+        PhotoFab(answer, onClick = onTap)
+    }
+}
+
 private object SamePending : SnapshotMutationPolicy<PostUiState> {
     override fun equivalent(a: PostUiState, b: PostUiState) = a.pending === b.pending && a == b
 }
@@ -124,7 +137,7 @@ fun BoxScope.PostLayer(
     clips: ClipRecorderState?,
     platform: Platform,
     desktop: Boolean,
-    modifier: Modifier = Modifier,
+    button: RoomButton? = null,
     posts: PostLine? = null,
     owner: PersonUi? = null,
     connection: ConnectionPanelHost? = null,
@@ -156,12 +169,12 @@ fun BoxScope.PostLayer(
     LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, phase.cutting) {
         if (request != null && post.accept(request, maker, own.layers?.anyAround == true) { clips?.start() }) posts.handled(request)
     }
-    PostEvents(post, outbox, clips, fabAnswer)
+    PostEvents(post, outbox, clips, fabAnswer.takeIf { button == null })
 
     val dip = LocalRoomSwipe.current?.fabDip
     val dipRoom = with(LocalDensity.current) { (FabMargin + lift).toPx() }
     if (dip != null) SideEffect { dip.room = dipRoom }
-    Box(modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dip?.value?.roundToInt() ?: 0) }.padding(bottom = bottom + FabMargin + lift)) {
+    Box(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dip?.value?.roundToInt() ?: 0) }.padding(bottom = bottom + FabMargin + lift)) {
         NoticeAnchor {
             AnimatedVisibility(!hidesFab(LocalRoomSwipe.current, LocalMediaScreen.current), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                 val hinting = LocalRoomSwipe.current?.takeIf { clips != null }
@@ -177,12 +190,7 @@ fun BoxScope.PostLayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     val sending by outbox.uiState.collectAsStateWithLifecycle()
-                    if (clips != null) {
-                        val busy = sending.underWay || phase.arriving
-                        ClipFab(clips.recorder, clips.control, menuOpen = phase.menuOpen, onTap = { toggleMenu() }, sending = busy)
-                    } else {
-                        PhotoFab(fabAnswer, onClick = { toggleMenu() })
-                    }
+                    RoomFab(button, clips, phase.menuOpen, sending.underWay || phase.arriving, fabAnswer) { toggleMenu() }
                     val clipLanding = clips?.control?.gesture?.stage == ClipStage.SENT
                     (phase.arrival as? ArrivalPhase.Flying)?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
                         key(it.sent) {
@@ -324,7 +332,7 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
 }
 
 @Composable
-private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>) {
+private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>?) {
     OutboxEvents(post, outbox)
     val posted by post.uiState.collectAsStateWithLifecycle()
     val say = rememberSay(post, fabAnswer)
@@ -341,7 +349,7 @@ private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorder
             post.consumed(event)
         }
     }
-    if (clips != null) ClipEvents(post, clips)
+    if (clips != null) ClipEvents(post, clips, clips.control.answer.takeIf { fabAnswer != null })
     DisposableEffect(post) {
         post.removals.offerUndo(true)
         onDispose { post.removals.offerUndo(false) }
@@ -408,9 +416,9 @@ private suspend fun Runner.offerDelete(post: PostState, failed: MediaEvent.Delet
 }
 
 @Composable
-private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
+private fun ClipEvents(post: PostState, clips: ClipRecorderState, answer: Answer<ClipAnswer>?) {
     val recorded by clips.uiState.collectAsStateWithLifecycle()
-    val say = rememberSay(post, clips.control.answer)
+    val say = rememberSay(post, answer)
     recorded.events.firstOrNull()?.let { event ->
         LaunchedEffect(recorded.events) {
             say(if (event == ClipEvent.PermissionDenied) ClipAnswer.DENIED else ClipAnswer.FAILED)
@@ -422,7 +430,7 @@ private fun ClipEvents(post: PostState, clips: ClipRecorderState) {
 private fun hidesFab(swipe: RoomSwipe?, screen: MediaScreen?): Boolean = swipe?.fabHidden == true || screen?.unfolded == true
 
 @Composable
-private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (ClipAnswer) -> Unit {
+private fun rememberSay(post: PostState, button: Answer<ClipAnswer>?): suspend (ClipAnswer) -> Unit {
     val runner = LocalRunner.current
     val swipe = LocalRoomSwipe.current
     val screen = LocalMediaScreen.current
@@ -432,7 +440,7 @@ private fun rememberSay(post: PostState, button: Answer<ClipAnswer>): suspend (C
     return remember(post, button, runner, swipe, screen, layers, pageCovered) {
         { answer ->
             val covered = pageCovered || hidesFab(swipe, screen) || layers?.any == true
-            if (covered || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
+            if (button == null || covered || post.ui.flow.post.cutting != null || post.ui.send.pending != null) {
                 runner.tell(loadString(answer.text), NoticeKind.ERROR, answer.hold)
             } else {
                 button.show(answer)

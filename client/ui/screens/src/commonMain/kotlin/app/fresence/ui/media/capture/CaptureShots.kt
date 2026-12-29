@@ -105,6 +105,7 @@ data class CaptureShot(
     val upload: UploadId? = null,
     val ofThisVisit: Boolean = true,
     val refusal: ClientError? = null,
+    val file: String? = null,
 )
 
 sealed interface StripItem {
@@ -217,6 +218,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     private suspend fun submit(key: ShotKey, delivery: Delivery): UploadId? = making.withLock {
         val file = delivery.file ?: finish(key, delivery) ?: return null
         delivery.file = file
+        change(key) { copy(file = file) }
         currentCoroutineContext().ensureActive()
         // Cancelled inside post(), the upload would be queued with nobody left who knows its id.
         withContext(NonCancellable) { post(key, delivery, file) }

@@ -709,7 +709,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 237/2/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 117/6/9
+                PostLayer.kt BoxScope.PostLayer 112/6/9
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
@@ -722,7 +722,7 @@ class UiRatchetsTest {
                 SettingsPage.kt AccountGroup 77/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 239/8/17
+                Shell.kt HomeScreen 228/8/17
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2
