@@ -1,3 +1,5 @@
 # Snapshot classes moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
 # red on master since 2ada6766f022, the 2 h owner clock ran out with no single commit to revert
 AgentSearchTest
+# failed with no input moved at c4f9880497e3 and passed again: master set red at c4f988049, the rerun at c4f988049 passed with no input moved
+AskCardJourneyTest
