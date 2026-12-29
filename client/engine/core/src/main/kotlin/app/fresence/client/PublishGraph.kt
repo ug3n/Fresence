@@ -85,8 +85,8 @@ internal class PublishGraph(
         val feedKeys = listOf("avatar", "note/", "hidden")
         data.liveObjects.register({ w -> feedKeys.any { w.key.startsWith(it) } && standing(w) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ tileKey(it.key) }) { _, w -> writer.repeat(w) }
-        data.liveObjects.register({ it.key == "card" }) { room, _ -> data.cards.publish(room) }
-        data.liveObjects.register(::stillDrawn) { room, _ -> publisher.resend(room) }
+        data.liveObjects.register({ it.key == "card" }, data.cards.turnedDown) { room, _ -> data.cards.publish(room) }
+        data.liveObjects.register(::stillDrawn, publisher.turnedDown) { room, _ -> publisher.resend(room) }
     }
 
     private fun stillDrawn(w: Written): Boolean = drawnKey(w.key) && w.content.section?.standing(serverClock.now())?.isEmpty() != true

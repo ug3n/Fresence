@@ -145,6 +145,8 @@ internal class RoomFeed(
 
     val writesQueued get() = writer.queued
 
+    val writesHeldBack get() = writer.heldBack
+
     fun queuedKeys(room: RoomId): Set<String> = writer.queuedKeys(room.bytes.toByteArray())
 
     suspend fun put(room: RoomId, content: Content, restating: Boolean = false) {

@@ -15,6 +15,7 @@ import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.OwnLogs
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.Republish
+import app.fresence.client.delivery.TurnedDown
 import app.fresence.client.delivery.applyWithdrawals
 import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.hasPostNotRefused
@@ -159,6 +160,7 @@ class Publisher internal constructor(
     private val sceneBudget = SceneBudget()
     private val sceneHeldUntil = MutableStateFlow<Duration?>(null)
     private val leftOut = MutableStateFlow<Set<RoomId>>(emptySet())
+    private val sectionsTurnedDown = TurnedDown()
     private val tries: FirstTries = FirstTries { synced.value && queue.pausedKeys.value.isEmpty() }
     private val restoredRooms = mutableSetOf<RoomId>()
     private val restored = MutableStateFlow(false)
@@ -180,6 +182,8 @@ class Publisher internal constructor(
     val posted: StateFlow<Map<String, Pair<Element, Set<RoomId>>>> get() = media
 
     val unpublished: StateFlow<Set<RoomId>> get() = leftOut
+
+    internal val turnedDown: StateFlow<Set<RoomId>> get() = sectionsTurnedDown.rooms
 
     internal val firstTries: StateFlow<Set<String>> get() = tries.posts
 
@@ -358,6 +362,7 @@ class Publisher internal constructor(
     }
 
     fun resend(room: RoomId) {
+        if (refused.held().none { (held, key) -> held == room && !sceneKey(key) }) sectionsTurnedDown.underWay(room)
         sectionResends.request(room)
         sceneResends.request(room)
         queue.wake()
@@ -715,6 +720,7 @@ class Publisher internal constructor(
     private suspend fun leaveOut(tooLarge: Map<RoomId, SectionContent>, logged: Map<RoomId, SectionContent>) {
         (tooLarge.keys - leftOut.value).forEach { env.log.error("publish_section_too_large", "room_id" to it.bytes.hex()) }
         leftOut.value = tooLarge.keys
+        sectionsTurnedDown.leftOut(tooLarge.keys)
         if (tooLarge.isEmpty()) return
         outbox.edit { it.withPostsRefused(tooLarge, logged, SECTION_TOO_LARGE) }
     }
@@ -740,9 +746,10 @@ class Publisher internal constructor(
                             continue
                         }
                         refused.accepted(refusalKey(write))
+                        if (write.content.section != null) sectionsTurnedDown.underWay(write.room)
                         write.charged?.let { sceneBudget.spend(write.room, it, env.pace.now()) }
                     } catch (e: ClientError) {
-                        if (refused.refuse(refusalKey(write), write.content.unstamped(), e)) {
+                        if (turnDown(write, e)) {
                             if (write.room in waitingRooms()) refusedNow += write.room
                             env.log.warn("publish_refused", "room_id" to write.room.bytes.hex(), cause = e)
                         } else {
@@ -757,6 +764,13 @@ class Publisher internal constructor(
             settle(pass, refusedNow, dropped)
         }
         seams.reached(PublishSeam.Sent)
+    }
+
+    // True while the refusal is held, which the caller tells from a failure of the pass.
+    private fun turnDown(write: SceneWrite, e: ClientError): Boolean {
+        val held = refused.refuse(refusalKey(write), write.content.unstamped(), e)
+        if (write.content.section != null) sectionsTurnedDown.refused(write.room, e, held)
+        return held
     }
 
     private fun failed(pass: PlannedPass, e: Exception): SendOutcome {

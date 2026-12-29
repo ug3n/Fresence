@@ -14,6 +14,8 @@ import fresence.errors.v1.ErrorReason
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okio.ByteString
@@ -57,6 +59,7 @@ internal class NoticeRetries(
 
     // Refused with a wait and not yet asked again.
     private val asleep = MutableStateFlow(emptySet<Missed>())
+    private val redoing = MutableStateFlow(emptySet<Missed>())
     private val loop = OutboxLoop(
         name = "delivery_notice",
         log = env.log,
@@ -83,6 +86,12 @@ internal class NoticeRetries(
 
     fun waiting(item: Missed): Boolean = item in asleep.value && (item in missed.value || (item is Missed.Group && item.id in staleGroups.value))
 
+    // Returns once each item was read, waits out a refusal or ran out of tries: true when nothing is left.
+    suspend fun awaitIdle(): Boolean {
+        merge(redoing, missed, staleGroups, failures, asleep).first { due().all { it in asleep.value } && redoing.value.isEmpty() }
+        return missed.value.isEmpty() && staleGroups.value.isEmpty() && redoing.value.isEmpty()
+    }
+
     fun add(item: Missed, wait: Duration?) {
         missed.update { it + (item to wait) }
         renew(item)
@@ -104,11 +113,16 @@ internal class NoticeRetries(
         asleep.update { it - item }
         // The refusal that brought the item here may name a wait: the first redo is not early either.
         if (item !in waits.value) namedBefore(item)?.let { throw ClientError.Limit(ErrorReason.ERROR_REASON_RATE_LIMITED.wire, it) }
+        redoing.update { it + item }
         missed.update { it - item }
-        catchNonCancel({ e ->
-            missed.update { it + (item to e.namedWait()) }
-            throw e
-        }) { redo(item) }
+        try {
+            catchNonCancel({ e ->
+                missed.update { it + (item to e.namedWait()) }
+                throw e
+            }) { redo(item) }
+        } finally {
+            redoing.update { it - item }
+        }
         failures.update { it - item }
         waits.update { it - item }
     }

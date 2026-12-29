@@ -50,7 +50,9 @@ import app.fresence.service.PresenceService
 import app.fresence.service.PushHost
 import app.fresence.service.PushRegistration
 import app.fresence.service.SERVICE_PREFS
+import app.fresence.service.dropWakeRetry
 import app.fresence.service.initFirebase
+import app.fresence.service.planWakeRetry
 import app.fresence.service.registerWithFcm
 import app.fresence.service.serviceWanted
 import app.fresence.ui.app.AppState
@@ -98,6 +100,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -244,9 +247,15 @@ class FresenceApplication :
     }
 
     override suspend fun wake(priority: String, originalPriority: String) {
-        val core = running?.core ?: return
-        core.syncOnce(WAKE_SYNC_TIMEOUT)
+        planWakeRetry(this)
+        val core = running?.core
+        if (core == null || core.syncOnce(WAKE_SYNC_TIMEOUT)) dropWakeRetry(this)
         log.info("push_wake_synced", "priority" to priority, "original_priority" to originalPriority)
+    }
+
+    override suspend fun retryWake(): Boolean {
+        val core = withContext(dispatchers.io) { running?.core } ?: return true
+        return withContext(dispatchers.default) { core.syncOnce(WAKE_SYNC_TIMEOUT) }.also { log.info(if (it) "wake_retry_done" else "wake_retry_unfinished") }
     }
 
     override fun onCreate() {

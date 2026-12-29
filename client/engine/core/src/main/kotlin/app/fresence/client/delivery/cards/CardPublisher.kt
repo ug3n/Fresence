@@ -4,6 +4,7 @@ import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.Republish
+import app.fresence.client.delivery.TurnedDown
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.rooms.Rooms
 import app.fresence.client.rpc.OutboxLoop
@@ -47,6 +48,8 @@ internal class CardPublisher(
 
     private val republish = Republish()
     private val refused = RefusedWrites<RoomId>(env.pace)
+    private val cardsTurnedDown = TurnedDown()
+    val turnedDown: StateFlow<Set<RoomId>> get() = cardsTurnedDown.rooms
     private val posted = mutableMapOf<RoomId, Posted>()
     private val queue = OutboxLoop<Due>(
         name = "card_publish",
@@ -67,6 +70,7 @@ internal class CardPublisher(
     }
 
     fun force(room: RoomId) {
+        if (room !in refused.held()) cardsTurnedDown.underWay(room)
         republish.request(room)
         queue.wake()
     }
@@ -97,11 +101,14 @@ internal class CardPublisher(
         try {
             if (!writer.writeOrThrow(room.bytes.toByteArray(), Content(card = card))) return
         } catch (e: ClientError) {
-            if (!refused.refuse(room, card, e)) throw e
+            val held = refused.refuse(room, card, e)
+            cardsTurnedDown.refused(room, e, held)
+            if (!held) throw e
             env.log.warn("cards_publish_refused", "room_id" to room.bytes.hex(), cause = e)
             return
         }
         refused.accepted(room)
+        cardsTurnedDown.underWay(room)
         if (room !in asked) posted[room] = Posted(card, (posted[room]?.times ?: 0) + 1)
         republish.settle(asked.filterKeys { it == room })
     }

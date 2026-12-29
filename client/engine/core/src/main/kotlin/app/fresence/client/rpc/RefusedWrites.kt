@@ -47,6 +47,8 @@ internal class RefusedWrites<K : Any>(private val pace: Pace, private val random
 
     fun waiting(): Set<K> = refusals.value.filterValues { it.passes == LimitPasses.WhenFreed && !it.due }.keys
 
+    fun held(): Set<K> = refusals.value.filterValues { !it.due }.keys
+
     fun forgetAll() {
         refusals.value = emptyMap()
     }

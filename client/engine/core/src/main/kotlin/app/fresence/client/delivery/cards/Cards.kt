@@ -39,6 +39,8 @@ internal class Cards(
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val publisher = CardPublisher(env, identity, rooms, store, writer, reconnect, roomCard)
 
+    val turnedDown: StateFlow<Set<RoomId>> get() = publisher.turnedDown
+
     private val built = PerRoom<Pair<List<Written>, RoomPolicy>, Map<AccountId, MemberCard>>()
 
     val state: StateFlow<Map<RoomId, Map<AccountId, MemberCard>>> = merge(store.changed.map { }, rooms.state.map { })

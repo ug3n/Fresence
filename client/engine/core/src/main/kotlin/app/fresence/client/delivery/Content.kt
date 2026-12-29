@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -587,6 +588,9 @@ internal class DeliveredAccountObjects(private val store: ContentStore, private 
 
 private fun objectOf(row: ContentWrite): Pair<ByteString, String> = row.group to attemptKey(row.content)
 
+private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
+    e is ClientError && e.limitKind()?.passes == LimitPasses.WhenFreed && (isRepeat(row) || e is ClientError.Limit && sectionOf(row) != null)
+
 private fun isCardEdit(row: ContentWrite): Boolean = row.base_card != null || row.base_saved != null
 
 // The sealed write a card edit replaced may have reached the log, and only its plaintext tells the merge what the later
@@ -676,6 +680,9 @@ internal class ContentWriter(
 
     val queued: Flow<List<ContentWrite>> = outbox.state.map { it.writes }.distinctUntilChanged()
 
+    // The queued writes which wait for the server to have space.
+    val heldBack: Flow<List<ContentWrite>> = combine(queued, serverFullFor.errors, refusedRepeats.errors) { rows, _, _ -> rows.filter(::waitsForSpace) }
+
     // The rooms whose queued section the server accepted and whose log has not shown it yet.
     val postedSections: StateFlow<Set<RoomId>> = env.derived(outbox.state, progress) {
         outbox.state.value.writes.filter { sectionOf(it) != null && progressOf(it).posted }.mapTo(mutableSetOf()) { RoomId(it.group) }
@@ -729,9 +736,6 @@ internal class ContentWriter(
         }
         dropAttempts(listOf(row))
     }
-
-    private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
-        e is ClientError && e.limitKind()?.passes == LimitPasses.WhenFreed && (isRepeat(row) || e is ClientError.Limit && sectionOf(row) != null)
 
     // A kill between the outbox edit and the drop leaves an attempt or the echo of a forward whose write is gone. Nothing
     // seals under `serial`.

@@ -131,7 +131,9 @@ internal class RoomForwards(
     }
 
     suspend fun awaitSent() {
-        combine(rooms.state, writer.queued) { state, rows -> state.forwardsOwed().isEmpty() && rows.none(::carriesForwards) }.first { it }
+        combine(rooms.state, writer.queued, writer.heldBack) { state, rows, heldBack ->
+            state.forwardsOwed().isEmpty() && rows.none { carriesForwards(it) && it !in heldBack }
+        }.first { it }
     }
 
     fun close() {

@@ -24,6 +24,10 @@ class RecordingPushHost :
     override suspend fun wake(priority: String, originalPriority: String) {
         wakes += priority to originalPriority
     }
+
+    var retriesLeft = 0
+
+    override suspend fun retryWake(): Boolean = --retriesLeft <= 0
 }
 
 @RunWith(RobolectricTestRunner::class)

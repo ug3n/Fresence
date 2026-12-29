@@ -341,7 +341,9 @@ class Core(
 
     suspend fun clearPushTarget() = pushTargets.clear()
 
-    suspend fun syncOnce(timeout: Duration) {
+    // False when the wake ran out of time with something left to fetch or to send, so another one is worth its cost.
+    suspend fun syncOnce(timeout: Duration): Boolean {
+        if (move.phase.value == MovePhase.MOVED) return true
         val notifiedBefore = publish.posts.notifiedIds()
         startCore()
         val woke = env.clock.monotonic()
@@ -349,16 +351,24 @@ class Core(
             env.busy.awaitIdle()
             val items = media.itemsNow(publish.elementsNow())
             publish.posts.catchUp(items, (data.shown.value as? IdentityState.Ready)?.account, feed.syncedAt.value, notifiedBefore)
-        } ?: return
-        val ids = notified.map { it.item.ref.id }
+        }
         val left = timeout - (env.clock.monotonic() - woke)
-        coroutineScope {
-            launch { withTimeoutOrNull(left) { data.liveObjects.awaitSent() } ?: env.log.info("sync_once_objects_unsent") }
-            launch { withTimeoutOrNull(left) { data.roomForwards.awaitSent() } ?: env.log.info("sync_once_forwards_unsent") }
+        if (notified == null && withTimeoutOrNull(left) { delivery.awaitOnline() } == null) {
+            return session.halted.value != null || identity.state.value !is IdentityState.Ready
+        }
+        val ids = notified.orEmpty().map { it.item.ref.id }
+        val sent = coroutineScope {
+            val read = async { withTimeoutOrNull(left) { delivery.awaitRetries() } ?: false }
+            val objects = async { withTimeoutOrNull(left) { read.await().also { data.liveObjects.awaitSent() } } != null }
+            val forwards = async { withTimeoutOrNull(left) { read.await().also { data.roomForwards.awaitSent() } } != null }
             withTimeoutOrNull(left) { media.awaitSettled(ids) }
+            if (!objects.await()) env.log.info("sync_once_objects_unsent")
+            if (!forwards.await()) env.log.info("sync_once_forwards_unsent")
+            objects.await() && forwards.await() && read.await()
         }
         val pending = media.pending(ids)
         if (pending.isNotEmpty()) env.log.info("sync_once_media_pending", "media" to pending.size)
+        return sent
     }
 
     override suspend fun editConfig(edit: (Config) -> Config) {

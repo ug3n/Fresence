@@ -9,6 +9,7 @@ import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
 import app.fresence.client.contract.note
+import app.fresence.client.delivery.refusedWith
 import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.client.stickerTexts
@@ -32,9 +33,14 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.TimeZone
 import fresence.content.v1.Widget
+import fresence.rooms.v1.GetLogRequest
+import fresence.rooms.v1.GetLogResponse
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import okio.ByteString
@@ -42,9 +48,12 @@ import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -102,7 +111,16 @@ private class SendGate {
     }
 }
 
-private class Asleep(val home: TestHome, val account: AccountId, val newcomer: TestDevice, val room: RoomId)
+private fun RoomServiceClient.withoutLogs(offline: AtomicBoolean): RoomServiceClient = object : RoomServiceClient by this {
+    override fun GetLog(): GrpcCall<GetLogRequest, GetLogResponse> {
+        val call = this@withoutLogs.GetLog()
+        return object : GrpcCall<GetLogRequest, GetLogResponse> by call {
+            override suspend fun execute(request: GetLogRequest): GetLogResponse = if (offline.get()) throw IOException("no network") else call.execute(request)
+        }
+    }
+}
+
+private class Asleep(val home: TestHome, val host: TestDevice, val account: AccountId, val newcomer: TestDevice, val room: RoomId)
 
 private suspend fun NextHarness.asleepThroughAJoin(
     bob: TestDevice = device("Bob", platform = "android"),
@@ -119,7 +137,7 @@ private suspend fun NextHarness.asleepThroughAJoin(
     beforeSleep(ann, dinner)
     bob.stop()
     cleo.joinAndWait(ann.invite(dinner, maxUses = 1, ttl = TTL))
-    return Asleep(bob.home, bobId, cleo, dinner)
+    return Asleep(bob.home, ann, bobId, cleo, dinner)
 }
 
 // Ann with objects in Bob's room, then offline for writes while Cleo's device is added.
@@ -318,15 +336,85 @@ class JoinerSyncScenarioTest {
         val asleep = harness.asleepThroughAJoin()
         val gate = SendGate().apply { failure = { IOException("no network") } }
         val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false, wrapRoomService = gate::wrap)
-        woken.core.syncOnce(5.seconds)
+        assertFalse(woken.core.syncOnce(5.seconds), "the wake said it was done")
         assertEquals(1, woken.log.events.count { it == "info:sync_once_objects_unsent" })
         assertEquals(0, woken.log.events.count { it == "warn:sync_once_timed_out" })
 
         gate.failure = null
-        woken.core.syncOnce(20.seconds)
+        assertTrue(woken.core.syncOnce(20.seconds), "the wake left something behind")
         woken.kill()
 
         asleep.newcomer.awaitModel("Bob's card", 15.seconds) { it.cards[asleep.room]?.get(asleep.account)?.card?.name == "Bob" }
+    }
+
+    @Test
+    fun aPhoneWokenByJoinsInTwoRoomsSendsItsCardToBoth() = scenario {
+        val bob = harness.device("Bob", platform = "android")
+        var second: RoomId? = null
+        val asleep = harness.asleepThroughAJoin(bob) { ann, _ ->
+            val home = ann.createRoom("Home")
+            bob.joinAndWait(ann.invite(home, maxUses = 1, ttl = TTL))
+            val bobId = bob.account()
+            ann.awaitModel(30.seconds) { it.cards[home]?.get(bobId)?.card?.name == "Bob" }
+            second = home
+        }
+        val home = checkNotNull(second)
+        asleep.newcomer.joinAndWait(asleep.host.invite(home, maxUses = 1, ttl = TTL))
+
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false)
+        val done = woken.core.syncOnce(20.seconds)
+        woken.kill()
+
+        assertTrue(done)
+        asleep.newcomer.awaitModel("Bob's cards", 15.seconds) { model ->
+            listOf(asleep.room, home).all { model.cards[it]?.get(asleep.account)?.card?.name == "Bob" }
+        }
+    }
+
+    @Test
+    fun ofTwoWakesAtOnceNoneSaysItIsDoneBeforeTheCardLeft() = scenario {
+        val asleep = harness.asleepThroughAJoin()
+        val sent = AtomicInteger()
+        val gate = SendGate().apply { failure = { null.also { sent.incrementAndGet() } } }
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false, wrapRoomService = gate::wrap)
+
+        val sentAtTheEnd = coroutineScope {
+            List(2) { async { woken.core.syncOnce(20.seconds) to sent.get() } }.awaitAll()
+        }
+
+        assertTrue(sentAtTheEnd.all { (done, before) -> done && before > 0 }, "$sentAtTheEnd")
+    }
+
+    @Test
+    fun aWakeThatCouldNotReadTheRoomIsNotDone() = scenario {
+        val asleep = harness.asleepThroughAJoin()
+        val offline = AtomicBoolean(true)
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false, wrapRoomService = { it.withoutLogs(offline) })
+        assertFalse(woken.core.syncOnce(5.seconds), "the wake said it was done")
+
+        offline.set(false)
+        assertTrue(woken.core.syncOnce(20.seconds), "the wake left something behind")
+        woken.kill()
+
+        asleep.newcomer.awaitModel("Bob's card", 15.seconds) { it.cards[asleep.room]?.get(asleep.account)?.card?.name == "Bob" }
+    }
+
+    @Test
+    fun aWakeWhoseCardTheServerTurnsDownDoesNotRunToItsLimit() = turnedDownWakeEnds { refusal(GrpcStatus.PERMISSION_DENIED) }
+
+    @Test
+    fun aWakeOfARoomWithoutSpaceDoesNotRunToItsLimit() = turnedDownWakeEnds { refusedWith(GrpcStatus.RESOURCE_EXHAUSTED, "room_log_quota") }
+
+    private fun turnedDownWakeEnds(answer: () -> Exception) = scenario {
+        val asleep = harness.asleepThroughAJoin()
+        val gate = SendGate().apply { failure = { answer() } }
+        val woken = harness.device("Bob", platform = "android", home = asleep.home, start = false, wrapRoomService = gate::wrap)
+
+        val done = woken.core.syncOnce(20.seconds)
+
+        assertTrue(gate.refused > 0, "nothing was sent")
+        assertEquals(0, woken.log.events.count { it == "info:sync_once_objects_unsent" }, "the wake ran to its limit")
+        assertTrue(done, "a retry would only be turned down again")
     }
 
     @Test

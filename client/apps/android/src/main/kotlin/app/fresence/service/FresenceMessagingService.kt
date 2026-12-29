@@ -8,6 +8,8 @@ interface PushHost {
     fun pushRegistered(installationId: String)
 
     suspend fun wake(priority: String, originalPriority: String)
+
+    suspend fun retryWake(): Boolean
 }
 
 private fun priorityName(priority: Int) = when (priority) {

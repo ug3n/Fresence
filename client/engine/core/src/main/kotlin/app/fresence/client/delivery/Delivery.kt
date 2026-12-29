@@ -150,11 +150,22 @@ class Delivery internal constructor(
 
     fun setPresent(present: Boolean) = hold.setPresent(present)
 
+    internal suspend fun awaitOnline(): StreamLink = stream.link.first { it is StreamLink.Online }
+
+    internal suspend fun awaitRetries(): Boolean = retries.awaitIdle()
+
     internal suspend fun <T : Any> syncOnce(timeout: Duration, afterPass: suspend () -> T): T? {
-        if (stream.link.value is StreamLink.Online || !syncing.compareAndSet(false, true)) return null
+        val until = env.clock.monotonic() + timeout
+        while (!syncing.compareAndSet(false, true)) {
+            withTimeoutOrNull(until - env.clock.monotonic()) { syncing.first { !it } } ?: return null
+        }
         try {
-            val finished = withTimeoutOrNull(timeout) {
-                stream.link.first { it is StreamLink.Online }
+            if (held.value && stream.link.value is StreamLink.Online) {
+                withTimeoutOrNull(until - env.clock.monotonic()) { pass() }
+                return null
+            }
+            val finished = withTimeoutOrNull(until - env.clock.monotonic()) {
+                awaitOnline()
                 pass()
                 afterPass()
             }
