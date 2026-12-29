@@ -84,7 +84,7 @@ internal class StickerEdge(private val rim: List<Offset>) {
 }
 
 internal class StickerEdges(private val warmOn: CoroutineContext = Dispatchers.Default) {
-    private val edges = StickerLooks.associateWith { lazy { StickerEdge(stickerRim(it.paper, it.shape)) } }
+    private val edges = StickerLooks.associateWith { lazy { StickerEdge(stickerRim(it.paper, it.shape, mechanic = it.mechanic)) } }
 
     fun of(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerEdge = edges.getValue(stickerLook(paper, shape)).value
 
