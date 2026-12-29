@@ -106,7 +106,7 @@ class CaptureGeometry(
         zoomDoubling = if (doublings <= 0f) ZoomDoubling else min(ZoomDoubling, (travel - ZoomSlop) / doublings)
     }
 
-    fun lensStops(lenses: List<Float>): List<Float> = if (tenths(zoom.endInclusive) > tenths(lenses.last())) lenses + zoom.endInclusive else lenses
+    fun lensStops(lenses: List<Float>): List<Float> = zoomStops(lenses, zoom.endInclusive)
 
     fun lensCenter(index: Int, stops: Int = lenses): Dp {
         val step = if (stops < 2) 0.dp else (lensColumn.height - LensEnd * 2) / (stops - 1)
@@ -144,6 +144,8 @@ class CaptureGeometry(
         return box(roomsArea.left + (width + Gap) * (index % 2), roomsArea.top + (height + RoomGap) * (index / 2), width, height)
     }
 }
+
+internal fun zoomStops(lenses: List<Float>, maxZoom: Float): List<Float> = if (tenths(maxZoom) > tenths(lenses.last())) lenses + maxZoom else lenses
 
 private fun tenths(zoom: Float) = (zoom * 10).roundToInt()
 

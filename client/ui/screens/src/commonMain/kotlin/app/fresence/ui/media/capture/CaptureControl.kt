@@ -18,6 +18,7 @@ import app.fresence.ui.platform.ClipCapture
 import app.fresence.ui.platform.ClipOutcome
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.room.clip.ClipMaxLength
+import app.fresence.ui.room.clip.zoomStepAt
 import app.fresence.ui.room.clip.zoomSteps
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
@@ -258,7 +259,7 @@ class CaptureControl(
         val holds = state.stage as? CaptureStage.Holding ?: return
         val wasArmed = (was.stage as? CaptureStage.Holding)?.discardArmed == true
         if (holds.discardArmed != wasArmed) haptics.play(if (holds.discardArmed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
-        if (zoom.toInt() != zoomWas.toInt()) haptics.play(Haptic.ZOOM_STEP)
+        if (zoomStepAt(zoom, lenses) != zoomStepAt(zoomWas, lenses)) haptics.play(Haptic.ZOOM_STEP)
     }
 
     private fun aim() = onCamera(capture = true) { session ->
@@ -273,7 +274,7 @@ class CaptureControl(
         }
         lenses = zoomSteps(session.minZoom, session.maxZoom).ifEmpty { listOf(1f) }
         zoomRange = session.minZoom..session.maxZoom
-        state = state.fitTo(lenses)
+        state = state.fitTo(zoomStops(lenses, session.maxZoom))
         session.zoomTo(zoom)
         light(session)
     }

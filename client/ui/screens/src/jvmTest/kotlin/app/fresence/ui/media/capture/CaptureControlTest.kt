@@ -2,6 +2,7 @@ package app.fresence.ui.media.capture
 
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -195,6 +196,27 @@ class CaptureControlTest : MainClockTest() {
         actions(CaptureActions()).mode(CaptureMode.VIDEO)
         press()
         release()
+    }
+
+    @Test
+    fun zoomTicksOncePerLensPassedNotOncePerWholeNumber() = runTestOnMain {
+        session.maxZoom = 10f
+        val control = camera()
+        control.hold()
+        runCurrent()
+        felt.clear()
+        (8..256 step 8).forEach { control.drag(DpOffset(0.dp, -it.dp)) }
+        assertEquals(listOf(HapticFeedbackType.SegmentFrequentTick, HapticFeedbackType.SegmentFrequentTick), felt)
+    }
+
+    @Test
+    fun theMaximumStopOfTheZoomSurvivesAReopenedCamera() = runTestOnMain {
+        session.maxZoom = 10f
+        val control = camera()
+        control.actions(CaptureActions()).lens(10f)
+        control.attach(FakeClipSession { now }.also { it.maxZoom = 10f }, 64.dp)
+        runCurrent()
+        assertEquals(10f, control.state.lens)
     }
 
     @Test
