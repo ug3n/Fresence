@@ -7,7 +7,8 @@ import fresence.content.v1.SectionContent
 import okio.ByteString
 
 internal fun interface OwnLogs {
-    // Reads these groups and every room of these posts, and returns the posts another own device may still have taken back.
+    // Reads these groups and every room of these posts, and returns the posts another own device may still have taken back,
+    // all of them when one of the groups was not read.
     suspend fun read(groups: Collection<ByteString>, posts: Set<String>): Set<String>
 }
 
@@ -46,6 +47,7 @@ internal class PostLogs(
         val doubtful = outbox.applyWithdrawals(store, me(), rooms()) { wanted ->
             wanted.key in doubted && roomsOf[wanted.key]?.let { read.containsAll(it + wanted.rooms) } == true
         }
+        if (!read.containsAll(groups)) return posts
         return roomsOf.filter { (post, before) ->
             val wanted = wantedRooms(post)
             wanted != null && (post in doubtful || !read.containsAll(before + wanted))

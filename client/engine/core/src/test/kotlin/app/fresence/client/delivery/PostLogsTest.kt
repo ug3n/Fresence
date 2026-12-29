@@ -63,6 +63,25 @@ class PostLogsTest {
     }
 
     @Test
+    fun aPostIsNotSettledWhileTheRoomItWasMovedOutOfCannotBeRead() = runTest {
+        val env = testEnv()
+        val key = aesKey()
+        val stores = Stores.open(env, tempDir(), key = { key })
+        val store = ContentStore(stores.mls, env.log)
+        stores.outbox.edit { it.copy(media = listOf(WantedMedia(key = post.id, element = post, rooms = listOf(home)))) }
+        var readable = setOf(home)
+        val logs = PostLogs(stores.outbox, store, { IdentityState.Ready(me, device, emptyMap()) }, { setOf(RoomId(den), RoomId(home)) }) { groups ->
+            groups.filterTo(mutableSetOf()) { it in readable }
+        }
+
+        assertEquals(setOf(post.id), logs.read(listOf(den), setOf(post.id)), "moved")
+        stores.outbox.edit { it.copy(media = emptyList()) }
+        assertEquals(setOf(post.id), logs.read(listOf(den), setOf(post.id)), "deleted")
+        readable = setOf(den, home)
+        assertEquals(emptySet(), logs.read(listOf(den), setOf(post.id)))
+    }
+
+    @Test
     fun aRemovalSeenOnAnotherDeviceDropsThePostOnlyAfterALaterReadOfAllItsRooms() = runTest {
         val env = testEnv()
         val key = aesKey()
