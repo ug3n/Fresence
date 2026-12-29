@@ -145,16 +145,27 @@ internal fun Outbox.changedPosts(planned: Map<RoomId, SectionContent>, logged: M
     return changed.filterTo(mutableSetOf()) { it in known }
 }
 
-internal fun Map<RoomId, SectionContent>.holdingBack(posts: Set<String>, logged: Map<RoomId, SectionContent>): Map<RoomId, SectionContent> {
+internal fun Map<RoomId, SectionContent>.holdingBack(
+    posts: Set<String>,
+    logged: Map<RoomId, SectionContent>,
+    owed: Set<RoomId> = emptySet(),
+): Map<RoomId, SectionContent> {
     if (posts.isEmpty()) return this
     return mapNotNull { (room, section) ->
         val before = logged[room]?.elements.orEmpty().associateBy { it.id }
         val kept = section.elements.mapNotNull { if (it.id in posts && !it.isWithdrawn()) before[it.id] else it }
-        val same = kept == section.elements
-        if (!same && kept.toSet() == before.values.toSet()) null else room to section.copy(elements = kept)
+        val onlyHeldBack = kept != section.elements && kept.toSet() == before.values.toSet()
+        val leavesOutNew = section.elements.any { it.id in posts && !it.isWithdrawn() && it.id !in before }
+        if (onlyHeldBack && (room !in owed || leavesOutNew)) null else room to section.copy(elements = kept)
     }.toMap()
 }
 
 // Whoever reads a withdrawal then finds the copy that says where the post went.
 internal fun Map<RoomId, SectionContent>.withdrawalsLast(logged: Map<RoomId, SectionContent>): List<Pair<RoomId, SectionContent>> =
     toList().sortedBy { (room, section) -> (section.elements - logged[room]?.elements.orEmpty().toSet()).any { it.isWithdrawn() } }
+
+// Without the rooms where another section is queued over the given one: only a new write replaces that row.
+internal fun Map<RoomId, SectionContent>.notQueuedOver(outbox: Outbox): Map<RoomId, SectionContent> {
+    val queued = outbox.writes.mapNotNull { row -> Content.ADAPTER.decode(row.content).section?.let { RoomId(row.group) to it } }
+    return filter { (room, section) -> queued.none { it.first == room && it.second != section } }
+}

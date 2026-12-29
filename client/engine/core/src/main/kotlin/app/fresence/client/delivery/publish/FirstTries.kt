@@ -28,7 +28,7 @@ internal class FirstTries(private val passesRun: () -> Boolean) {
         mutablePosts.value = emptySet()
     }
 
-    suspend fun forgetOnPause(pausedKeys: Flow<Map<Any, Any>>) = pausedKeys.collect { if (it.isNotEmpty()) forgetAll() }
+    suspend fun forgetOnPause(pausedKeys: Flow<Map<Any, Any>>) = pausedKeys.collect { if (Unit in it) forgetAll() }
 
     suspend fun <T> forgetIfFails(plan: suspend () -> T): T {
         var planned = false

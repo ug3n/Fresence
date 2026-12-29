@@ -20,6 +20,7 @@ import app.fresence.client.delivery.applyWithdrawals
 import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.hasPostNotRefused
 import app.fresence.client.delivery.holdingBack
+import app.fresence.client.delivery.notQueuedOver
 import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.roomsHaving
 import app.fresence.client.delivery.roomsOfPosts
@@ -162,10 +163,11 @@ class Publisher internal constructor(
     private val sceneHeldUntil = MutableStateFlow<Duration?>(null)
     private val leftOut = MutableStateFlow<Set<RoomId>>(emptySet())
     private val sectionsTurnedDown = TurnedDown()
-    private val tries: FirstTries = FirstTries { synced.value && queue.pausedKeys.value.isEmpty() }
+    private val tries: FirstTries = FirstTries { synced.value && Unit !in queue.pausedKeys.value }
     private val restoredRooms = mutableSetOf<RoomId>()
     private val restored = MutableStateFlow(false)
     private var earliest = Instant.DISTANT_PAST
+    private val unreadPosts = UnreadPosts(QUOTA_PAUSE, backoffRandom)
     private var refusedUnder: Any? = null
     private val queue = OutboxLoop(
         name = "publish",
@@ -175,6 +177,7 @@ class Publisher internal constructor(
         first = 1.seconds,
         cap = QUOTA_PAUSE,
         random = backoffRandom,
+        key = { if (it.ofUnreadPosts) UnreadPostsKey else Unit },
         next = { tries.forgetIfFails(::nextPass) },
         send = ::sendPass,
         classify = ::failed,
@@ -405,6 +408,9 @@ class Publisher internal constructor(
         val me = identity.value as? IdentityState.Ready ?: return emptyMap()
         return store.sectionsOfDevice(me.account, me.device, among)
     }
+
+    // The log of a room that cannot be read does not show the section the server took: the plan counts it as published.
+    private fun takenSections(): Map<RoomId, SectionContent> = ownSections() + writer.acceptedSections.value.notQueuedOver(outbox.state.value)
 
     internal fun sectionsElsewhere(): List<Map<ByteString, SectionContent>> =
         (identity.value as? IdentityState.Ready)?.let { store.sectionsOfOtherDevices(it, rooms.value.rooms.keys) }.orEmpty()
@@ -675,16 +681,17 @@ class Publisher internal constructor(
         val waiting = waitingRooms()
         takeBackWithdrawn()
         val firstTryOf = tries.carriedBy(outbox.state.value)
-        val logged = ownSections()
+        val logged = takenSections()
         val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting).filterKeys { it in epoch.rooms }
-        val changed = planned.filter { (room, content) -> !held(SceneWrite(room, Content(section = content))) }
-        val sections = changed.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
-        val tooLarge = changed - sections.keys
+        val sections = planned.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
+        val tooLarge = (planned - sections.keys).withoutRefused(::held)
         leaveOut(tooLarge, logged)
         val scenes = scenePlan(view, epoch.rooms, redraw.keys - waiting).filterNot(::held)
-        val pass = PlannedPass(epoch, sections, scenes, owed - tooLarge.keys - waiting, redraw - waiting, firstTryOf)
-        if (sections.isEmpty() && pass.scenes.isEmpty()) {
-            settle(pass)
+        val whole = PlannedPass(epoch, sections, scenes, owed - tooLarge.keys - waiting, redraw - waiting, firstTryOf)
+        val (pass, posts) = whole.splitAt(unreadPosts.ids, logged, ::held)
+        if (pass.isEmpty) settle(pass)
+        if (pass.isEmpty && posts.isEmpty) {
+            unreadPosts.forget()
             return emptyList()
         }
         seams.reached(PublishSeam.Planned)
@@ -692,7 +699,7 @@ class Publisher internal constructor(
             queue.wake()
             return emptyList()
         }
-        return listOf(pass)
+        return listOf(posts, pass).filterNot { it.isEmpty }
     }
 
     private fun refusalKey(write: SceneWrite): Pair<RoomId, String> = write.room to objectKey(write.content).orEmpty()
@@ -717,7 +724,7 @@ class Publisher internal constructor(
         val waiting = waitingRooms() + refusedNow
         sectionResends.settle(pass.sectionsServed - waiting - dropped)
         sceneResends.settle(pass.scenesServed - waiting)
-        observed.value = emptySet()
+        if (!pass.ofUnreadPosts) observed.value = emptySet()
         tries.ended(pass.firstTryOf)
     }
 
@@ -730,17 +737,19 @@ class Publisher internal constructor(
     }
 
     private suspend fun sendPass(pass: PlannedPass) {
-        val unread = logs.unreadPosts(outbox, pass.sections, ownSections()) { store.roomsOfPosts(pass.epoch.account.account, rooms.value.rooms.keys).keys }
+        val inLogs = { store.roomsOfPosts(pass.epoch.account.account, rooms.value.rooms.keys).keys }
+        val unread = logs.unreadPosts(outbox, pass.sections, takenSections(), inLogs)
         if (epochOf(viewNow()) != pass.epoch) return queue.wake()
-        val logged = ownSections()
-        val sections = pass.sections.holdingBack(unread, logged).withdrawalsLast(logged)
+        val logged = takenSections()
+        unreadPosts.found(pass, unread)
+        val sections = pass.sections.holdingBack(unread, logged, pass.sectionsServed.keys).withoutRefused(::held).withdrawalsLast(logged)
         earliest = env.clock.now() + env.publishGap
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             var failure: ClientError? = null
             // A wait may end while the pass is still sending, so the rooms refused in it are remembered here.
             val refusedNow = mutableSetOf<RoomId>()
-            val dropped = mutableSetOf<RoomId>()
+            val dropped = (pass.sections.keys - sections.map { it.first }.toSet()).toMutableSet()
             try {
                 val writes = sections.map { (room, content) -> SceneWrite(room, Content(section = content)) } + pass.scenes
                 for (write in writes) {
@@ -764,7 +773,7 @@ class Publisher internal constructor(
             } finally {
                 logs.catchUp(pass.sections.keys.map { it.bytes })
             }
-            (failure ?: ClientError.NotSent.takeIf { unread.isNotEmpty() })?.let { throw it }
+            (failure ?: unreadPosts.failureOf(pass))?.let { throw it }
             settle(pass, refusedNow, dropped)
         }
         seams.reached(PublishSeam.Sent)
@@ -779,7 +788,7 @@ class Publisher internal constructor(
 
     private fun failed(pass: PlannedPass, e: Exception): SendOutcome {
         if (e !is ClientError) throw e
-        return onFailure(e)
+        return unreadPosts.paced(pass, onFailure(e))
     }
 
     private fun epochOf(view: AccountView): PublishEpoch? {

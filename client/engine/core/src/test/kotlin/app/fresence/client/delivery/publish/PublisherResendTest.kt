@@ -177,13 +177,16 @@ private class Rig(scope: TestScope) {
     }
 
     var unreadPosts = emptySet<String>()
+    var unreadableLog = false
+    var catchUps = 0
     var duringRead: suspend () -> Unit = {}
     private val logs = OwnLogs { groups, posts ->
         if (posts.isNotEmpty()) {
             log += "read"
             duringRead()
         }
-        echo(groups)
+        if (posts.isEmpty()) catchUps++
+        if (!unreadableLog) echo(groups)
         unreadPosts intersect posts
     }
 
@@ -510,6 +513,99 @@ class PublisherResendTest {
         rig.observe("two")
         advanceTimeBy(1.seconds)
         assertEquals(listOf("read", "sent"), rig.log.take(2))
+        assertEquals(listOf(true), rig.photosSent().map { it.photo?.notify_at != null })
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aRoomThatTakesAReadingButCannotBeReadIsNotReadEverySecond() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        advanceTimeBy(SETTLE)
+        rig.unreadableLog = true
+        for (reading in listOf("two", "three")) {
+            rig.log.clear()
+            rig.catchUps = 0
+            rig.observe(reading)
+            advanceTimeBy(1.minutes)
+            assertEquals(listOf("sent"), rig.log)
+            assertTrue(rig.catchUps <= 2, "$reading: ${rig.catchUps} reads")
+        }
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aRoomThatRefusesAReadingIsNotAskedEverySecondWhileAPostWaitsToBeRead() = runTest {
+        for (reason in listOf("room_log_quota", "message_too_large")) {
+            val rig = Rig(this)
+            rig.start()
+            rig.postPhoto()
+            advanceTimeBy(SETTLE)
+            rig.unreadPosts = setOf("${PHOTO_PREFIX}one")
+            rig.pingPhoto()
+            advanceTimeBy(SETTLE)
+            rig.log.clear()
+            rig.refusal = reason
+            rig.observe("two")
+            advanceTimeBy(50.seconds)
+            assertTrue(rig.log.count { it == "sent" } in 1..2, "$reason: ${rig.log}")
+            rig.publisher.close()
+        }
+    }
+
+    @Test
+    fun aLongUnreadPostNeitherSlowsTheRetryOfAReadingNorIsReadMoreOftenByReadings() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        rig.unreadPosts = setOf("${PHOTO_PREFIX}one")
+        rig.pingPhoto()
+        advanceTimeBy(1.minutes)
+        rig.log.clear()
+        repeat(50) {
+            rig.observe("$it")
+            advanceTimeBy(6.seconds)
+        }
+        assertTrue(rig.log.count { it == "read" } <= 14, "the post keeps its own pauses: ${rig.log}")
+
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.observe("late")
+        advanceTimeBy(1.seconds)
+        rig.refusal = null
+        rig.log.clear()
+        advanceTimeBy(5.seconds)
+        assertTrue("sent" in rig.log, "a failed reading is sent again soon: ${rig.log}")
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aReadingAndAnOwedSectionDoNotWaitForAPostWhoseRoomCannotBeRead() = runTest {
+        val rig = Rig(this)
+        rig.start()
+        rig.postPhoto()
+        advanceTimeBy(SETTLE)
+        rig.unreadPosts = setOf("${PHOTO_PREFIX}one")
+        rig.pingPhoto()
+        advanceTimeBy(2.minutes)
+        rig.log.clear()
+
+        rig.observe("two")
+        rig.askAgain()
+        advanceTimeBy(1.seconds)
+        assertTrue("sent" in rig.log, "the reading is out: ${rig.log}")
+        advanceTimeBy(SETTLE)
+        rig.log.clear()
+
+        advanceTimeBy(3.minutes)
+        assertEquals(setOf("read"), rig.log.toSet(), "only the post is tried again")
+        assertTrue(rig.log.size <= 12, "with the pauses of the queue: ${rig.log}")
+        assertEquals(listOf(false), rig.photosSent().map { it.photo?.notify_at != null }.distinct())
+
+        rig.unreadPosts = emptySet()
+        advanceTimeBy(2.minutes)
+        assertEquals(listOf("read", "sent"), rig.log.takeLast(2))
         assertEquals(listOf(true), rig.photosSent().map { it.photo?.notify_at != null })
         rig.publisher.close()
     }

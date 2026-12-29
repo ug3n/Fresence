@@ -2,9 +2,11 @@ package app.fresence.client.delivery
 
 import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
+import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Photo
 import fresence.content.v1.SectionContent
+import fresence.local.v1.ContentWrite
 import fresence.local.v1.Outbox
 import fresence.local.v1.WantedMedia
 import okio.ByteString.Companion.encodeUtf8
@@ -97,6 +99,27 @@ class WithdrawnPostsTest {
         assertEquals(emptySet(), Outbox().changedPosts(planned, emptyMap()) { emptySet() }, "a new post")
         assertEquals(mapOf(RoomId(home) to SectionContent(elements = listOf(copy(start), app))), planned.holdingBack(setOf("photo:aa"), logged))
         assertEquals(emptyMap(), (planned - RoomId(home)).holdingBack(setOf("photo:aa"), emptyMap()))
+    }
+
+    @Test
+    fun aTakenSectionWithANewerOneQueuedOverItDoesNotCountAsPublished() {
+        val app = SectionContent(elements = listOf(Element(id = "app", observed_at = wireOf(start))))
+        val empty = SectionContent()
+        fun row(room: okio.ByteString, section: SectionContent) = ContentWrite(room, Content(section = section).encodeByteString())
+        val taken = mapOf(RoomId(den) to empty, RoomId(home) to empty)
+        val box = Outbox(writes = listOf(row(den, empty), row(home, empty), row(home, app)))
+
+        assertEquals(mapOf(RoomId(den) to empty), taken.notQueuedOver(box))
+    }
+
+    @Test
+    fun anOwedRoomGetsThePublishedCopyOfAHeldBackPostAndWaitsForANewOne() {
+        val section = SectionContent(elements = listOf(copy(start + 1.minutes)))
+        val published = SectionContent(elements = listOf(copy(start)))
+        val planned = mapOf(RoomId(den) to section, RoomId(home) to section)
+
+        val sent = planned.holdingBack(setOf("photo:aa"), mapOf(RoomId(den) to published), owed = planned.keys)
+        assertEquals(mapOf(RoomId(den) to published), sent)
     }
 
     @Test
