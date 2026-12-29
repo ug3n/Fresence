@@ -163,6 +163,22 @@ class CaptureControlTest : MainClockTest() {
     }
 
     @Test
+    fun theGalleryDoesNotOpenUnderAFingerThatIsStillOnTheShutter() = runTestOnMain {
+        val control = camera()
+        var galleries = 0
+        val actions = control.actions(CaptureActions(gallery = { galleries++ }))
+        control.press()
+        actions.gallery()
+        assertEquals(0, galleries)
+
+        control.after(CaptureHoldDelay)
+        actions.gallery()
+        actions.discard()
+        assertEquals(0, galleries)
+        assertEquals(CaptureStage.Holding(), control.state.stage)
+    }
+
+    @Test
     fun leavingTheAppSendsALongVideoClip() = runTestOnMain {
         val control = camera()
         control.film()

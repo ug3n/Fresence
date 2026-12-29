@@ -121,4 +121,19 @@ class CaptureRoomHoldTest : MainClockTest() {
 
         assertEquals(0, session.started)
     }
+
+    @Test
+    fun aSecondFingerOnASideTileDoesNotThrowAwayTheHold() = runSkikoOnMainClock {
+        holdTheRoomButton()
+        listOf(CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG).forEach { tag ->
+            val tile = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+            onRoot().performTouchInput { down(SECOND, tile) }
+            lift(SECOND)
+        }
+        assertEquals(0, session.discarded)
+
+        lift(HOLDER)
+        assertEquals(1, session.detached)
+        assertEquals(0, session.discarded)
+    }
 }

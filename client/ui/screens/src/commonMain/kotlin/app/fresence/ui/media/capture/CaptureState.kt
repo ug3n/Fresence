@@ -63,6 +63,8 @@ data class CaptureState(
 
     val recording: Boolean get() = stage is CaptureStage.Holding || stage == CaptureStage.HandsFree
 
+    val fingerDown: Boolean get() = stage is CaptureStage.Pressed || holding != null
+
     val showsStop: Boolean get() = stage == CaptureStage.HandsFree || holding?.wasHandsFree == true
 
     val zooming: Boolean get() = holding?.zooming == true
