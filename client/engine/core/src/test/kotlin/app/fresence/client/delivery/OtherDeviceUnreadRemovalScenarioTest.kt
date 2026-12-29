@@ -115,6 +115,7 @@ class OtherDeviceUnreadRemovalScenarioTest {
 
         wire.deaf.set(true)
         harness.cutConnections()
+        wire.unreadable += listOf(den, home)
         cast.laptop.deleteMedia(post)
         listOf(den, home).forEach { cast.bob.awaitPhoto(it, post, there = false) }
         val handed = ConcurrentHashMap.newKeySet<ByteString>()
@@ -124,6 +125,7 @@ class OtherDeviceUnreadRemovalScenarioTest {
             }
         }
         cast.ann.setMediaRooms(post, setOf(work))
+        wire.unreadable -= setOf(den, home)
 
         cast.ann.post(photo(), MediaKind.KIND_PHOTO, setOf(work), 1.hours, notify = false)
         cast.bob.awaitModel(30.seconds) { m -> m.media.items[work].orEmpty().any { it.ref.id != post } }

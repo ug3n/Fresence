@@ -12,6 +12,8 @@ import app.fresence.client.crypto.sealPhoto
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.RefusedWrites
+import app.fresence.client.delivery.copiesOf
+import app.fresence.client.delivery.isWithdrawn
 import app.fresence.client.delivery.publish.Publisher
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.liveAt
@@ -381,16 +383,13 @@ class Media internal constructor(
         val (element, audience) = ownPost(media) ?: throw ClientError.NotFound(REASON_MEDIA_NOT_FOUND)
         if (rooms == audience) return
         val now = serverClock.now()
-        val expired = if (otherDevicePost(elementIds(media)) == null) {
-            null
-        } else {
-            restamp(element.withExpiry(wireOf(now)), over = element, now)
-        }
+        val elsewhere = publisher.sectionsElsewhere().copiesOf(element.id).isNotEmpty()
+        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
         publisher.moveMedia(element, rooms, update = { wanted ->
             val current = checkNotNull(wanted.element)
             val moved = restamp(current, over = current, now)
             wanted.copy(element = moved, rooms = rooms.map { it.bytes }, rooms_at = moved.observed_at)
-        }, expired = expired, left = audience - rooms, logged = roomsLogging(element))
+        }, expired = expired, left = if (elsewhere) audience - rooms else emptySet(), logged = roomsLogging(element))
     }
 
     private fun roomsLogging(element: Element): Set<ByteString> {
@@ -402,10 +401,11 @@ class Media internal constructor(
 
     private fun deletedCopy(element: Element, now: Instant): Element = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
 
-    // Readers keep the copy with the newest observed_at, so a restamp must outrank the copy it replaces even when
-    // this device's clock is behind the one that stamped it.
+    // Readers keep the copy with the newest observed_at, so a restamp must outrank the copies it replaces, a withdrawal of
+    // another own device included, even when this device's clock is behind the one that stamped them.
     private fun restamp(copy: Element, over: Element, now: Instant): Element {
-        val after = over.observed_at?.let { maxOf(now, instantOf(it) + 1.milliseconds) } ?: now
+        val replaced = publisher.sectionsElsewhere().copiesOf(over.id) + over
+        val after = replaced.mapNotNull { it.observed_at }.maxOfOrNull { instantOf(it) + 1.milliseconds }?.let { maxOf(now, it) } ?: now
         return copy.copy(observed_at = wireOf(after), valid_for = wireDuration(remainingOf(over, now)))
     }
 
@@ -471,12 +471,15 @@ class Media internal constructor(
 
     private fun otherDevicePost(ids: Set<String>): Pair<Element, Set<RoomId>>? {
         val account = (identity.state.value as? IdentityState.Ready)?.account ?: return null
-        val copies = elements.value.orEmpty().flatMap { (room, byAccount) ->
-            byAccount[account].orEmpty().values.flatMap { it.values }.filter { it.id in ids }.map { room to it }
-        }
-        val newest = copies.maxByOrNull { (_, element) -> element.observed_at?.let(::instantOf) ?: Instant.DISTANT_PAST }?.second ?: return null
-        return newest to copies.filter { it.second.id == newest.id }.map { it.first }.toSet()
+        val shown = elements.value.orEmpty().mapNotNull { (room, byAccount) ->
+            val copies = byAccount[account].orEmpty().values.flatMap { it.values }.filter { it.id in ids && it.observed_at != null }
+            copies.maxByOrNull(::observedAt)?.takeUnless { it.isWithdrawn() }?.let { room to it }
+        }.toMap()
+        val newest = shown.values.maxByOrNull(::observedAt) ?: return null
+        return newest to shown.keys
     }
+
+    private fun observedAt(element: Element): Instant = instantOf(checkNotNull(element.observed_at))
 
     private fun readFile(file: LocalFile, limit: Int): ByteArray {
         val source = File(file.path)
@@ -1007,7 +1010,7 @@ class Media internal constructor(
             else -> return null
         }
         val expiresAt = expires?.let(::instantOf) ?: return null
-        if (expiresAt <= now || id.size == 0) return null
+        if (expiresAt <= now || element.isWithdrawn() || id.size == 0) return null
         return MediaItem(MediaRef(MediaId(id), kind, key), owner, posted?.let(::instantOf), expiresAt, notify?.let(::instantOf))
     }
 

@@ -134,7 +134,11 @@ class WallJumpClock : CoreClock {
 
     override fun now(): Instant = SystemClock.now() + by
 
-    override fun monotonic(): Duration = SystemClock.monotonic()
+    // Moves the monotonic clock, and server time with it until the next answer of the server.
+    @Volatile
+    var ahead: Duration = Duration.ZERO
+
+    override fun monotonic(): Duration = SystemClock.monotonic() + ahead
 }
 
 class RecordingLogger : Logger {

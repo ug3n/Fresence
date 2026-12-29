@@ -1,6 +1,8 @@
 package app.fresence.client.delivery
 
 import app.fresence.client.crypto.wireOf
+import app.fresence.client.store.refusalOf
+import app.fresence.model.ClientError
 import app.fresence.model.RoomId
 import fresence.content.v1.Content
 import fresence.content.v1.Element
@@ -86,6 +88,19 @@ class WithdrawnPostsTest {
         val others = otherDevice(den to withdrawn(start + 1.minutes))
 
         assertEquals(listOf(den, home, work), wanted(start + 2.minutes).roomsAfter(others))
+    }
+
+    @Test
+    fun aPostPutBackWhereAnotherDeviceTookItOutIsRefusedWhenTheSectionIsTooLarge() {
+        val refusal = refusalOf(ClientError.Limit("message_too_large", null))
+        val logged = mapOf(RoomId(den) to SectionContent(elements = listOf(copy(start))))
+        val planned = mapOf(RoomId(den) to SectionContent(elements = listOf(copy(start + 2.minutes))))
+        fun refusedIn(others: List<Map<okio.ByteString, SectionContent>>) =
+            wanted(start + 2.minutes).withPostsRefused(planned, logged, others, refusal).media.single().refusals.map { it.room }
+
+        assertEquals(listOf(den), refusedIn(otherDevice(den to withdrawn(start + 1.minutes))))
+        assertEquals(emptyList(), refusedIn(otherDevice(den to copy(start + 1.minutes))), "the friends still see the copy there")
+        assertEquals(emptyList(), refusedIn(emptyList()))
     }
 
     @Test

@@ -287,7 +287,7 @@ internal class PublisherRig(scope: TestScope) {
         atPlanned = {
             atPlanned = {}
             val elsewhere = RoomId(ByteString.of(9))
-            publisher.moveMedia(post, setOf(elsewhere), { it.copy(rooms = listOf(elsewhere.bytes)) }, null, setOf(room), emptySet())
+            publisher.moveMedia(post, setOf(elsewhere), { it.copy(rooms = listOf(elsewhere.bytes)) }, post, emptySet(), emptySet())
         }
     }
 

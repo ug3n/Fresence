@@ -3,6 +3,7 @@ package app.fresence.client.delivery
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
+import app.fresence.client.WallJumpClock
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitWhere
 import app.fresence.client.joinAndWait
@@ -36,10 +37,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private val pace = TestPace()
@@ -161,6 +164,65 @@ class OtherDeviceQueuedPostScenarioTest {
         bob.awaitModel(30.seconds) { m -> m.media.items[home].orEmpty().any { it.ref.id != post } }
         watch.cancel()
         assertFalse(post.bytes in handed, "the room got a post another own device took back")
+    }
+
+    @Test
+    fun aPhotoPutBackStaysThoughTheDeviceThatTookItOutHasAClockAhead() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val den = ann.createRoom("Den")
+        val home = ann.createRoom("Home")
+        listOf(den, home).forEach { bob.joinAndWait(ann.invite(it, maxUses = 1, ttl = 1.days)) }
+        val clock = WallJumpClock()
+        val laptop = harness.device("Laptop", clock = clock)
+        laptop.joinAccountOf(ann)
+        ann.post(photo(), MediaKind.KIND_PHOTO, setOf(den, home), 1.hours, notify = false)
+        val post = laptop.awaitModel(30.seconds) { m -> listOf(den, home).all { m.media.items[it].orEmpty().size == 1 } }
+            .media.items.getValue(den).single().ref.id
+
+        clock.ahead = 5.minutes
+        laptop.setMediaRooms(post, setOf(den))
+        ann.core.stores.outbox.state.awaitWhere(30.seconds, "the room the laptop took off", { "${it.media}" }) { box ->
+            box.media.none { home.bytes in it.rooms }
+        }
+        bob.awaitPhoto(home, post, there = false)
+        ann.setMediaRooms(post, setOf(den, home))
+
+        bob.awaitPhoto(home, post, there = true)
+    }
+
+    @Test
+    fun aRoomAnotherOwnDeviceTookAPhotoOutOfHasItAgainOnlyWhenAsked() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val bob = harness.device("Bob").also { it.createAccount("Bob") }
+        val home = ann.createRoom("Home")
+        val work = ann.createRoom("Work")
+        listOf(home, work).forEach { bob.joinAndWait(ann.invite(it, maxUses = 1, ttl = 1.days)) }
+        val laptop = harness.device("Laptop")
+        laptop.joinAccountOf(ann)
+        repeat(2) { ann.post(photo(), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false) }
+        val (pinged, putBack) = laptop.awaitModel(30.seconds) { m -> m.media.items[home].orEmpty().size == 2 && m.rooms.any { it.id == work } }
+            .media.items.getValue(home).map { it.ref.id }
+        listOf(pinged, putBack).forEach { laptop.setMediaRooms(it, setOf(work)) }
+        ann.awaitModel(30.seconds) { m -> m.media.items[home].orEmpty().isEmpty() && m.media.items[work].orEmpty().size == 2 }
+        ann.core.stores.outbox.state.awaitWhere(30.seconds, "the photos to leave the outbox", { "${it.media}" }) { it.media.isEmpty() }
+
+        ann.core.media.notify(pinged)
+        val rooms = ann.core.stores.outbox.state.value.media.filter { it.element?.photo?.media_id == pinged.bytes }.flatMap { it.rooms }
+        assertEquals(listOf(work.bytes), rooms, "a ping put the photo back")
+        ann.setMediaRooms(putBack, setOf(home, work))
+
+        bob.awaitPhoto(home, putBack, there = true)
+
+        ann.setMediaRooms(putBack, setOf(home))
+        bob.awaitPhoto(work, putBack, there = false)
+        ann.core.elements.awaitWhere(30.seconds, "the laptop to take the photo off", { "$it" }) { rooms ->
+            rooms[work].orEmpty().values.flatMap { it.values }.flatMap { it.values }.none { it.photo?.media_id == putBack.bytes && !it.isWithdrawn() }
+        }
+        ann.setMediaRooms(putBack, setOf(home, work))
+        val withdrawn = ann.core.stores.outbox.state.value.media.filter { it.key.endsWith("#withdrawn") && it.element?.photo?.media_id == putBack.bytes }
+        assertEquals(emptyList(), withdrawn, "the room holds the photo and its withdrawal at once")
+        bob.awaitPhoto(work, putBack, there = true)
     }
 
     companion object {

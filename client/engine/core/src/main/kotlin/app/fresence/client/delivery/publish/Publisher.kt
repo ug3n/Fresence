@@ -344,20 +344,19 @@ class Publisher internal constructor(
         queue.wake()
     }
 
-    // Moves an own post to other rooms; when another own device keeps publishing it, the rooms it left get the
+    // Moves an own post to other rooms. `left` are the rooms another own device may keep publishing it to: they get the
     // expired copy in the same write, so a kill between the two cannot leave friends there seeing it. `logged` are the
     // rooms whose log holds the post.
     suspend fun moveMedia(
         element: Element,
         rooms: Set<RoomId>,
         update: (WantedMedia) -> WantedMedia,
-        expired: Element?,
+        expired: Element,
         left: Set<RoomId>,
         logged: Set<ByteString>,
     ) {
         outbox.edit { box ->
             val moved = box.withMedia(element.id, element, rooms, null, update)
-            if (expired == null) return@edit moved
             val key = withdrawnKey(element.id)
             val before = box.media.firstOrNull { it.key == key }?.rooms?.map(::RoomId)?.toSet().orEmpty()
             val having = box.roomsHaving(element.id, logged)
@@ -753,7 +752,7 @@ class Publisher internal constructor(
         leftOut.value = tooLarge.keys
         sectionsTurnedDown.leftOut(tooLarge.keys)
         if (tooLarge.isEmpty()) return
-        outbox.edit { it.withPostsRefused(tooLarge, logged, SECTION_TOO_LARGE) }
+        outbox.edit { it.withPostsRefused(tooLarge, logged, sectionsElsewhere(), SECTION_TOO_LARGE) }
     }
 
     private suspend fun sendPass(pass: PlannedPass) {

@@ -46,11 +46,22 @@ internal fun Outbox.withAnswer(room: ByteString, section: SectionContent, refusa
     )
 }
 
-internal fun Outbox.withPostsRefused(sections: Map<RoomId, SectionContent>, logged: Map<RoomId, SectionContent>, refusal: Refusal): Outbox =
-    sections.entries.fold(this) { box, (room, section) ->
-        val delivered = logged[room]?.postIds().orEmpty()
-        box.withAnswer(room.bytes, section.copy(elements = section.elements.filterNot { it.id in delivered }), refusal)
-    }
+internal fun Outbox.withPostsRefused(
+    sections: Map<RoomId, SectionContent>,
+    logged: Map<RoomId, SectionContent>,
+    others: List<Map<ByteString, SectionContent>>,
+    refusal: Refusal,
+): Outbox = sections.entries.fold(this) { box, (room, section) ->
+    val there = others.mapNotNull { it[room.bytes] }
+    val delivered = logged[room]?.posts().orEmpty().filterNot { it.isTakenOut(there) }.mapTo(mutableSetOf()) { it.id }
+    box.withAnswer(room.bytes, section.copy(elements = section.elements.filterNot { it.id in delivered }), refusal)
+}
+
+private fun Element.isTakenOut(others: List<SectionContent>): Boolean =
+    others.flatMap { it.elements }.any { it.id == id && it.isWithdrawn() && it.stampedAfter(instantOf(checkNotNull(observed_at))) }
+
+internal fun List<Map<ByteString, SectionContent>>.copiesOf(post: String): List<Element> =
+    flatMap { it.values }.flatMap { it.elements }.filter { it.id == post }
 
 // Returns the posts another own device took out of a room without a sign of where it keeps them.
 internal suspend fun OutboxStore.applyWithdrawals(
