@@ -12,7 +12,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal val ExchangeSenderPane = Rect(0.03f, 0.03f, 0.57f, 0.57f)
-internal val ExchangeFriendPane = Rect(0.43f, 0.43f, 0.97f, 0.97f)
+val ExchangeFriendPane = Rect(0.43f, 0.43f, 0.97f, 0.97f)
 internal val ExchangeAskCentre = Offset(0.215f, 0.765f)
 internal const val EXCHANGE_ASK_RADIUS = 0.2f
 

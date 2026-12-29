@@ -102,13 +102,20 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace, open: () -> Float)
             padlock(area.center, area.minDimension * GLYPH, paper)
         }
         pane(ExchangeFriendPane, exchangeFriendCut(), face.friend, if (face.asked) 1f else opened) { hole, area ->
-            drawPath(hole, lerp(paper, ink, WAITING_TINT))
+            drawPath(hole, waiting(paper, ink))
             camera(area.center, area.minDimension * GLYPH, ink)
         }
         val words = ((size.width / density - WORDS_FROM_DP) / WORDS_OVER_DP).coerceIn(0f, 1f)
         if (words > 0f) inLobe(question, ink, words)
         if (words < 1f) inLobe(mark, ink, 1f - words)
     }
+}
+
+private fun waiting(paper: Color, ink: Color) = lerp(paper, ink, WAITING_TINT)
+
+internal fun DrawScope.friendCover(paper: Color, ink: Color) {
+    drawRect(waiting(paper, ink))
+    camera(center, size.minDimension * GLYPH, ink)
 }
 
 private fun DrawScope.pane(at: Rect, cut: RoundedPolygon, photo: ImageBitmap?, open: Float, cover: DrawScope.(Path, Rect) -> Unit) {
