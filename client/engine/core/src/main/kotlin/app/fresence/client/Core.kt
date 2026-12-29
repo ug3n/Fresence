@@ -184,7 +184,7 @@ class Core(
     )
 
     private val deletion = AccountDeletion(env, base.reconnect, base.serverClock, identity::serverAnswers, identity::refuseSpentCode) { guard ->
-        rooms.leaveAll(guard)
+        rooms.leaveAll(guard, dropJoins = data.rememberedJoins::left)
         identity.closeAccount(guard::pass)
     }
 
@@ -500,7 +500,7 @@ class Core(
     override suspend fun reconnectDevice(device: DeviceId) = rooms.readdToAccountGroup(device)
 
     override suspend fun deleteAccount() = env.confirmed {
-        rooms.leaveAll(guard = null, leaving = data.rememberedJoins::left)
+        rooms.leaveAll(guard = null, dropJoins = data.rememberedJoins::left)
         identity.closeAccount()
     }
 

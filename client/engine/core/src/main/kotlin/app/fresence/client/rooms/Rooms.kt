@@ -335,7 +335,17 @@ internal fun policyIn(extensions: List<GroupExtension>, leaves: List<Leaf>): Roo
 
 private suspend fun LogSink.markRefused(store: MlsStore, group: ByteString, open: OpenJoin) = endJoin(store, group, open.copy(refused = true))
 
+private fun MlsStore.groupRows(): Map<ByteString, GroupRow> = rows(GROUP).mapValues { GroupRow.ADAPTER.decode(it.value) }
+
+private fun MlsStore.invites(): List<InviteRow> = rows(INVITE).values.map { InviteRow.ADAPTER.decode(it) }
+
+private fun MlsStore.openJoin(group: ByteString): OpenJoin? = row(JOIN, group)?.let { OpenJoin.ADAPTER.decode(it) }
+
 private suspend fun LogSink.markWithdrawn(store: MlsStore, group: ByteString, open: OpenJoin) = endJoin(store, group, open.copy(withdrawn = true))
+
+private suspend fun LogSink.withdrawOpen(store: MlsStore, group: ByteString) {
+    store.openJoin(group)?.takeIf { !it.withdrawn }?.let { markWithdrawn(store, group, it) }
+}
 
 private suspend fun LogSink.endJoin(store: MlsStore, group: ByteString, ended: OpenJoin) {
     val membership = store.row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it) }
@@ -400,7 +410,7 @@ class Rooms(
 
     private val logs = RoomLogs(env, rooms, session, identity, ::markDiverged)
 
-    private val admission = Admission(env, rooms, session, identity, ::invites, { groupRow(it) != null }, ::proposedLeaves, ::commit)
+    private val admission = Admission(env, rooms, session, identity, store::invites, { groupRow(it) != null }, ::proposedLeaves, ::commit)
 
     val transport = RoomCommits(rooms, session, store)
 
@@ -408,7 +418,7 @@ class Rooms(
         publishing = env.scope.launch(env.dispatchers.default) {
             RoomsPublishing(env, identity).run(
                 publish = { section(ALL_GROUPS) {} },
-                reopened = { groupRows().keys.forEach { sink.reopened(it.toByteArray()) } },
+                reopened = { store.groupRows().keys.forEach { sink.reopened(it.toByteArray()) } },
             )
         }
     }
@@ -443,7 +453,7 @@ class Rooms(
         val inviteId = random.bytes(INVITE_ID_SIZE).toByteString()
         val secret = random.bytes(INVITE_SECRET_SIZE).toByteString()
         val expected = env.clock.now() + ttl
-        val seq = (invites().maxOfOrNull { it.seq } ?: 0L) + 1
+        val seq = (store.invites().maxOfOrNull { it.seq } ?: 0L) + 1
         val epoch = crypto.epoch(room.bytes.toByteArray()).toLong()
         val invite = InviteRow(inviteId, room.bytes, secret, maxUses, wireOf(expected), 0, emptyList(), seq, false, me.bytes, epoch)
         store.putRow(INVITE, inviteId, InviteRow.ADAPTER.encodeByteString(invite))
@@ -460,7 +470,7 @@ class Rooms(
     }
 
     suspend fun revokeInvite(room: RoomId, invite: InviteSeq) = section(room.bytes.hex()) {
-        val row = invites().firstOrNull { it.group_id == room.bytes && it.seq == invite.value } ?: throw ClientError.Failed(RoomReason.INVITE_MISSING)
+        val row = store.invites().firstOrNull { it.group_id == room.bytes && it.seq == invite.value } ?: throw ClientError.Failed(RoomReason.INVITE_MISSING)
         unlessGone { admission.retire(row) }
         store.putRow(INVITE, row.invite_id, InviteRow.ADAPTER.encodeByteString(row.copy(revoked = true)))
     }
@@ -468,7 +478,7 @@ class Rooms(
     suspend fun dismissRemoval(room: RoomId) = section(room.bytes.hex()) { removals.dismiss(room.bytes) }
 
     suspend fun dismissRefusal(room: RoomId) = section(room.bytes.hex()) {
-        val open = openJoin(room.bytes)?.takeIf { it.refused } ?: return@section
+        val open = store.openJoin(room.bytes)?.takeIf { it.refused } ?: return@section
         store.putRow(JOIN, room.bytes, OpenJoin.ADAPTER.encodeByteString(open.copy(refusal_seen = true)))
     }
 
@@ -489,11 +499,11 @@ class Rooms(
         if (parsed.server.trimEnd('/') != origin.trimEnd('/')) throw ClientError.InvalidCode(RoomReason.OTHER_SERVER)
         return section(parsed.group_id.hex()) {
             val me = identity.state.value.requireReady()
-            if (crypto.mayHaveNewLeafUnread(openJoin(parsed.group_id))) acceptWelcomes()
+            if (crypto.mayHaveNewLeafUnread(store.openJoin(parsed.group_id))) acceptWelcomes()
             if (groupRow(parsed.group_id) != null && crypto.broken(parsed.group_id.toByteArray()) == null && stillHeld(parsed.group_id)) {
                 return@section RoomId(parsed.group_id).also { sent(it) }
             }
-            val earlier = openJoin(parsed.group_id)
+            val earlier = store.openJoin(parsed.group_id)
             val copyBroken = session.inWithBrokenCopy(rooms, crypto, parsed.group_id, earlier, holdsGroup = groupRow(parsed.group_id) != null) {
                 sink.left(parsed.group_id.toByteArray())
                 store.writeRows(listOf(asked.ended(parsed.group_id)))
@@ -516,30 +526,33 @@ class Rooms(
 
     // The Welcome for an earlier request may wait already, so a refusal is believed only after the Welcomes are read.
     private suspend fun admittedByEarlierRequest(group: ByteString): Boolean {
-        if (openJoin(group)?.takeIf { !it.refused && !it.withdrawn } == null) return false
+        if (store.openJoin(group)?.takeIf { !it.refused && !it.withdrawn } == null) return false
         acceptWelcomes()
         return held(group) && groupRow(group)?.leaving == false
     }
 
-    fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes
+    fun mayBeHeld(room: RoomId, requestId: JoinRequestId): Boolean = store.openJoin(room.bytes)?.takeIf { !it.refused }?.request_id == requestId.bytes
 
     // The request may have reached the server: the row stays, so that the Welcome is taken and the own leaf leaves.
     suspend fun withdrawJoin(room: RoomId, requestId: JoinRequestId, stillCancelled: () -> Boolean) = section(room.bytes.hex()) {
-        openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes && stillCancelled() }?.let { sink.markWithdrawn(store, room.bytes, it) }
+        store.openJoin(room.bytes)?.takeIf { it.request_id == requestId.bytes && stillCancelled() }?.let { sink.markWithdrawn(store, room.bytes, it) }
     }
 
     // Own siblings leave inline first, then the own leaf is proposed; every epoch proposes it again until a commit removes it.
     // The last account in the group tells the server and deletes its state.
     suspend fun leave(room: RoomId) = section(room.bytes.hex()) { leaveLocked(room.bytes) }
 
-    // Taking back a request to join is only local, so a guarded leave, which can be called off, keeps the requests.
-    suspend fun leaveAll(guard: LeaveGuard?, leaving: suspend (RoomId) -> Unit = {}) = section(ALL_GROUPS) {
+    // Taking back a request to join is only local, so a guarded leave, which can be called off, keeps it until the server may have
+    // taken the room away. `dropJoins` runs under the section and must not enter it.
+    suspend fun leaveAll(guard: LeaveGuard?, dropJoins: suspend (RoomId) -> Unit = {}) = section(ALL_GROUPS) {
         val accountGroup = accountGroupId(identity.state.value.requireReady().account).toByteString()
         val requested = if (guard == null) store.waitingJoins() else emptySet()
         var failing = false
-        for (id in groupRows().keys + requested - accountGroup) {
-            leaving(RoomId(id))
-            val refusal = refusalOf { leaveLocked(id, guard) } ?: continue
+        for (id in store.groupRows().keys + requested - accountGroup) {
+            val taking = guard?.let(::RoomGuard)
+            if (taking == null) dropJoins(RoomId(id))
+            val drop = suspend { sink.withdrawOpen(store, id).also { dropJoins(RoomId(id)) } }
+            val refusal = refusalOf { taking.dropping(drop) { leaveLocked(id, taking) } } ?: continue
             if (refusal == ClientError.Offline && guard == null) throw refusal
             if (refusal == ClientError.Offline && guard?.leavesBehind(id) == false) failing = true else env.log.info("rooms_leave_failed", cause = refusal)
         }
@@ -612,7 +625,7 @@ class Rooms(
     // device finds the old state gone. A group that throws is logged and the others go on.
     internal suspend fun refresh(): ClientError? {
         val unanswered = section(ALL_GROUPS) {
-            for (id in groupRows().keys) tendGroup(id)
+            for (id in store.groupRows().keys) tendGroup(id)
             acceptWelcomes()
             admission.answerJoinRequests()
         }
@@ -676,7 +689,7 @@ class Rooms(
 
     private suspend fun leaveLocked(id: ByteString, guard: LeaveGuard? = null) {
         val me = identity.state.value.requireReady().account
-        val open = openJoin(id)?.takeIf { !it.withdrawn }
+        val open = store.openJoin(id)?.takeIf { !it.withdrawn }
         if (open != null && guard == null) sink.markWithdrawn(store, id, open)
         if (groupRow(id) == null) {
             if (open == null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
@@ -805,7 +818,7 @@ class Rooms(
 
     // The groups no notice or reconnect has tended since their leaf fell due.
     internal suspend fun renewDueLeaves() = section(ALL_GROUPS) {
-        for (id in groupRows().keys.filter { leafDue(it) }) tendGroup(id)
+        for (id in store.groupRows().keys.filter { leafDue(it) }) tendGroup(id)
     }
 
     private suspend fun removeGone(id: ByteString) {
@@ -955,7 +968,7 @@ class Rooms(
             val id = group.toByteString()
             val failed = { e: Exception -> env.log.error("rooms_rows_failed", "group" to id.hex(), "seq" to event.seq, cause = e) }
             return rowsOrNone(failed) { sink.rows(group, event) } +
-                rowsOrNone(failed) { inviteUseRows(event, ::invites) } +
+                rowsOrNone(failed) { inviteUseRows(event, store::invites) } +
                 rowsOrNone(failed) { unstageRows(group, event) } +
                 rowsOrNone(failed) { stampRows(group.toByteString(), groupRow(group.toByteString()), event, env.clock.now()) } +
                 rowsOrNone(failed) { removals.rows(id, groupRow(id), event) + replacedLeaves.rows(id, groupRow(id), event) } +
@@ -979,7 +992,7 @@ class Rooms(
         val rejected = outcomes.filterValues { it == Outcome.REJECTED }.keys.toList()
         if (joined.isNotEmpty() || rejected.isNotEmpty()) ack(joined, rejected)
         for (refusal in pending.refusals) {
-            openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { sink.markRefused(store, refusal.group_id, it) }
+            store.openJoin(refusal.group_id)?.takeIf { it.request_id == refusal.request_id }?.let { sink.markRefused(store, refusal.group_id, it) }
         }
         val welcomed = pending.welcomes.mapTo(mutableSetOf()) { it.group_id }
         for ((group, open) in store.expiredJoins(env.clock.now()) - welcomed) sink.markRefused(store, group, open)
@@ -1007,7 +1020,7 @@ class Rooms(
             }) { readLog(welcome.group_id) } == LogEnding.Done
             if (held(welcome.group_id)) return if (current) Outcome.HELD else Outcome.RETRY
         }
-        val open = openJoin(welcome.group_id)
+        val open = store.openJoin(welcome.group_id)
         val asks = asked.of(welcome.group_id, open)
         // A broken room never reads its removal, so an ask older than the break may be one the person has ended since.
         val counted = if (crypto.broken(welcome.group_id.toByteArray()) == null) asks else asks.filter { it.account == open?.inviter_account }
@@ -1062,8 +1075,6 @@ class Rooms(
 
     private fun groupRow(id: ByteString): GroupRow? = store.row(GROUP, id)?.let { GroupRow.ADAPTER.decode(it) }
 
-    private fun groupRows(): Map<ByteString, GroupRow> = store.rows(GROUP).mapValues { GroupRow.ADAPTER.decode(it.value) }
-
     private fun markDiverged(id: ByteString, name: String) {
         updateGroup(id) { it.copy(diverged = name) }
     }
@@ -1076,10 +1087,6 @@ class Rooms(
         val changed = change(row)
         if (changed != row) putGroup(id, changed)
     }
-
-    private fun invites(): List<InviteRow> = store.rows(INVITE).values.map { InviteRow.ADAPTER.decode(it) }
-
-    private fun openJoin(group: ByteString): OpenJoin? = store.row(JOIN, group)?.let { OpenJoin.ADAPTER.decode(it) }
 
     // What a section wrote is published on every way out of it, so a mutation of the listed rooms runs here and not in serial.
     private suspend fun <T> section(label: String, block: suspend () -> T): T = serial.run(label) {
@@ -1094,10 +1101,10 @@ class Rooms(
     private suspend fun publishAfterFailure() = catchNonCancel({ e -> env.log.warn("rooms_publish_failed", cause = e) }) { publish() }
 
     private suspend fun publish() {
-        val byGroup = invites().groupBy { it.group_id }
+        val byGroup = store.invites().groupBy { it.group_id }
         val ready = identity.state.value as? IdentityState.Ready
         val accountGroup = ready?.let { accountGroupId(it.account).toByteString() }
-        val groups = groupRows()
+        val groups = store.groupRows()
         val open = store.rows(JOIN).filterKeys { groups[it]?.withdrawn != false }.mapValues { OpenJoin.ADAPTER.decode(it.value) }
         val held = if (ready != null) {
             groups.filter { (id, row) -> !row.withdrawn && id != accountGroup }.map { (id, row) ->

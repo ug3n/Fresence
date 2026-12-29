@@ -22,6 +22,8 @@ import fresence.identity.v1.AppendLinkRequest
 import fresence.identity.v1.AppendLinkResponse
 import fresence.rooms.v1.GetWelcomesRequest
 import fresence.rooms.v1.GetWelcomesResponse
+import fresence.rooms.v1.LeaveGroupRequest
+import fresence.rooms.v1.LeaveGroupResponse
 import fresence.rooms.v1.RequestJoinRequest
 import fresence.rooms.v1.RequestJoinResponse
 import fresence.rooms.v1.RevokeInviteRequest
@@ -61,6 +63,7 @@ private val TTL = 1.days
 private val ANSWERED_WITHIN = 10.seconds
 private val ADMITTED_WITHIN = 60.seconds
 private val LET_GO_AFTER = 100.milliseconds
+private val pace = TestPace()
 
 // A request on a silent link: the call does not return until the link is back. It is lost on the way, or with `delivers`
 // the server gets it and only the answer is withheld.
@@ -195,6 +198,46 @@ private class LostAnswer(private val failure: () -> IOException) {
             }
         }
     }
+}
+
+// The server takes the first leave and its answer is lost. The joins fare as in LostAnswer.
+private class LostLeaveAnswer {
+    private val sent = AtomicBoolean()
+    private val noJoins = LostAnswer { IOException("link lost") }
+
+    fun wrap(client: RoomServiceClient): RoomServiceClient = object : RoomServiceClient by noJoins.wrap(client) {
+        override fun LeaveGroup(): GrpcCall<LeaveGroupRequest, LeaveGroupResponse> {
+            val call = client.LeaveGroup()
+            return object : GrpcCall<LeaveGroupRequest, LeaveGroupResponse> by call {
+                override suspend fun execute(request: LeaveGroupRequest): LeaveGroupResponse {
+                    val answer = call.execute(request)
+                    if (sent.compareAndSet(false, true)) throw IOException("answer lost")
+                    return answer
+                }
+            }
+        }
+    }
+}
+
+private class AskedBack(val bob: TestDevice, val room: RoomId)
+
+private suspend fun CoroutineScope.brokenRoomAskedForAgain(wrapRooms: (RoomServiceClient) -> RoomServiceClient): AskedBack {
+    val harness = JoinUnansweredScenarioTest.harness
+    val ann = harness.device("Ann").also { it.createAccount("Ann") }
+    val room = ann.createRoom("Flat")
+    val before = harness.device("Bob").also { it.createAccount("Bob") }
+    before.join(ann.invite(room, maxUses = 1, ttl = TTL))
+    before.inRoom(room)
+    before.stop()
+    repeat(3) { ann.core.rooms.setName(room, "Flat $it") }
+    harness.expireLog(room.bytes.toByteArray(), keepLast = 1)
+    val link = ann.invite(room, maxUses = 1, ttl = TTL)
+    ann.kill()
+    val bob = harness.device("Bob again", home = before.home, wrapRoomService = wrapRooms, wrapAccountService = ::refusingLinks, joinAnswerWait = LET_GO_AFTER)
+    bob.awaitModel("the room broken") { m -> m.rooms.any { it.id == room && it.broken != null } }
+    assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+    bob.awaitModel("the join waits") { it.queuedJoins() == 1 }
+    return AskedBack(bob, room)
 }
 
 // The first request gets no answer, with `delivers` after the server took it; every later one is refused.
@@ -432,6 +475,59 @@ class JoinUnansweredScenarioTest {
     }
 
     @Test
+    fun aWaitingAccountDeletionThatIsRefusedAsksBackIntoNoRoomItLeft() = unanswered {
+        val asked = brokenRoomAskedForAgain(LostAnswer { IOException("link lost") }::wrap)
+
+        assertFailsWith<ClientError> { asked.bob.core.deleteAccountOnceOnline(null) }
+
+        asked.bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
+        assertFalse(asked.room in asked.bob.core.rooms.state.value.rooms)
+    }
+
+    @Test
+    fun aRoomWhoseLeaveIsInDoubtIsNotAskedForWhileTheDeletionWaits() = unanswered {
+        val asked = brokenRoomAskedForAgain(LostLeaveAnswer()::wrap)
+
+        val deletion = pace.held {
+            async(Dispatchers.Default) { runCatching { asked.bob.core.deleteAccountOnceOnline(null) } }.also {
+                asked.bob.log.awaitCount(1, "info:account_deletion_waits")
+                asked.bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
+            }
+        }
+
+        assertIs<ClientError>(deletion.await().exceptionOrNull())
+        assertFalse(asked.room in asked.bob.core.rooms.state.value.rooms)
+    }
+
+    @Test
+    fun aRefusedDeletionKeepsTheJoinOfARoomThePersonHadLeftBefore() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val before = harness.device("Bob").also { it.createAccount("Bob") }
+        before.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        before.inRoom(room)
+        before.stop()
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.kill()
+        val lost = LostAnswer { IOException("link lost") }
+        val bob = harness.device(
+            "Bob again",
+            home = before.home,
+            wrapRoomService = lost::wrap,
+            wrapAccountService = ::refusingLinks,
+            joinAnswerWait = LET_GO_AFTER,
+        )
+        bob.inRoom(room)
+        bob.leave(room)
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        bob.awaitModel("the join waits") { it.queuedJoins() == 1 }
+
+        assertFailsWith<ClientError> { bob.core.deleteAccountOnceOnline(null) }
+
+        assertEquals(listOf(room.bytes), bob.core.stores.outbox.state.value.joins.map { it.room_id })
+    }
+
+    @Test
     fun aJoinWithNoAnswerLetsTheButtonGoAndOutlivesItsCaller() = unanswered {
         val ann = harness.device("Ann").also { it.createAccount("Ann") }
         val room = ann.createRoom("Flat")
@@ -631,6 +727,6 @@ class JoinUnansweredScenarioTest {
     companion object {
         @get:ClassRule
         @JvmStatic
-        val harness = NextHarness(pace = TestPace(), quick = true)
+        val harness = NextHarness(pace = pace, quick = true)
     }
 }
