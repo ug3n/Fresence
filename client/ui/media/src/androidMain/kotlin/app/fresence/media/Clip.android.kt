@@ -51,11 +51,11 @@ internal fun ExoPlayer.loopSilently() {
     repeatMode = Player.REPEAT_MODE_ONE
 }
 
-// ExoPlayer asks USAGE_MEDIA for permanent AUDIOFOCUS_GAIN, and the music app that loses it never resumes on its own.
+// ExoPlayer asks USAGE_MEDIA for permanent AUDIOFOCUS_GAIN, which stops the music app; this one only lowers it while a clip is heard.
 @OptIn(UnstableApi::class)
 private class TransientAudioFocus(context: Context, private val player: Player) : Player.Listener {
     private val audioManager = AudioManagerCompat.getAudioManager(context)
-    private val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN_TRANSIENT)
+    private val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
         .setAudioAttributes(clipAudio)
         .setOnAudioFocusChangeListener(::changed)
         .build()
@@ -113,7 +113,8 @@ private class TransientAudioFocus(context: Context, private val player: Player) 
     }
 
     private fun sync() {
-        val needsFocus = wanted && player.playbackState.isActive() && volume > 0f
+        val heard = volume > 0f && player.currentTracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
+        val needsFocus = wanted && player.playbackState.isActive() && heard
         if (needsFocus == held) return
         if (!needsFocus) {
             held = false
