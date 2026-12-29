@@ -15,6 +15,8 @@ import com.squareup.wire.GrpcStatus
 import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.PublishKeyPackagesRequest
 import fresence.identity.v1.PublishKeyPackagesResponse
+import fresence.identity.v1.SendProvisionRequest
+import fresence.identity.v1.SendProvisionResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -24,7 +26,9 @@ import kotlinx.coroutines.launch
 import org.junit.ClassRule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -33,10 +37,17 @@ private suspend fun TestDevice.account(): AccountId = checkNotNull(awaitModel { 
 
 private suspend fun TestDevice.activeDevices(): Int = checkNotNull(identity.chain(account())).activeCount
 
-private suspend fun CoroutineScope.showCodeTo(existing: TestDevice, phone: TestDevice): Deferred<Result<Unit>> {
+private class Attempt(val phone: Result<Unit>, val existing: Deferred<Result<Unit>>) {
+    suspend fun succeeds() {
+        phone.getOrThrow()
+        existing.await().getOrThrow()
+    }
+}
+
+private suspend fun CoroutineScope.showCodeTo(existing: TestDevice, phone: TestDevice): Attempt {
     var adding: Deferred<Result<Unit>>? = null
-    phone.newDeviceCode().collect { code -> adding = async { runCatching { existing.addDevice(code) } } }
-    return checkNotNull(adding)
+    val linked = runCatching { phone.newDeviceCode().collect { code -> adding = async { runCatching { existing.addDevice(code) } } } }
+    return Attempt(linked, checkNotNull(adding))
 }
 
 private fun refusingFirstKeyPackages(real: AccountServiceClient): AccountServiceClient = object : AccountServiceClient by real {
@@ -47,6 +58,20 @@ private fun refusingFirstKeyPackages(real: AccountServiceClient): AccountService
         return object : GrpcCall<PublishKeyPackagesRequest, PublishKeyPackagesResponse> by call {
             override suspend fun execute(request: PublishKeyPackagesRequest): PublishKeyPackagesResponse {
                 if (refused.compareAndSet(false, true)) throw GrpcException(GrpcStatus.INTERNAL, null)
+                return call.execute(request)
+            }
+        }
+    }
+}
+
+private fun refusingTheReadyMessage(real: AccountServiceClient): AccountServiceClient = object : AccountServiceClient by real {
+    private val sent = AtomicInteger()
+
+    override fun SendProvision(): GrpcCall<SendProvisionRequest, SendProvisionResponse> {
+        val call = real.SendProvision()
+        return object : GrpcCall<SendProvisionRequest, SendProvisionResponse> by call {
+            override suspend fun execute(request: SendProvisionRequest): SendProvisionResponse {
+                if (sent.incrementAndGet() > 1) throw GrpcException(GrpcStatus.INTERNAL, null)
                 return call.execute(request)
             }
         }
@@ -68,7 +93,9 @@ private suspend fun CoroutineScope.scanCodeOf(existing: TestDevice, phone: TestD
 
 private suspend fun CoroutineScope.phoneWhoseLinkFailed(computer: TestDevice): TestDevice {
     val phone = RepeatedLinkScenarioTest.harness.device("phone", wrapAccountService = ::refusingFirstKeyPackages)
-    showCodeTo(computer, phone).cancelAndJoin()
+    val failed = showCodeTo(computer, phone)
+    failed.existing.cancelAndJoin()
+    assertIs<ClientError>(failed.phone.exceptionOrNull(), "a link that failed ends the shown code with an error")
     assertNull(phone.model.value.me)
     assertEquals(2, computer.activeDevices())
     return phone
@@ -80,7 +107,7 @@ class RepeatedLinkScenarioTest {
         val computer = harness.device("computer").also { it.createAccount("Ann") }
         val phone = phoneWhoseLinkFailed(computer)
 
-        showCodeTo(computer, phone).await().getOrThrow()
+        showCodeTo(computer, phone).succeeds()
 
         assertEquals(computer.account(), phone.account())
         assertEquals(2, computer.activeDevices())
@@ -93,7 +120,7 @@ class RepeatedLinkScenarioTest {
         val failed = assertNotNull(computer.identity.chain(computer.account())).linkedDevices().last()
         computer.core.revokeDevice(DeviceId(failed.sign_key))
 
-        showCodeTo(computer, phone).await().getOrThrow()
+        showCodeTo(computer, phone).succeeds()
 
         assertEquals(computer.account(), phone.account())
         assertEquals(2, computer.activeDevices())
@@ -105,10 +132,11 @@ class RepeatedLinkScenarioTest {
         val other = harness.device("other").also { it.createAccount("Bob") }
         val phone = phoneWhoseLinkFailed(computer)
 
-        val refused = showCodeTo(other, phone).await().exceptionOrNull()
-        showCodeTo(other, phone).await().getOrThrow()
+        val refused = showCodeTo(other, phone)
+        showCodeTo(other, phone).succeeds()
 
-        assertEquals(ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN), refused)
+        assertEquals(ClientError.InvalidCode(REASON_PROVISION_WITHDRAWN), refused.existing.await().exceptionOrNull())
+        assertEquals(ClientError.Failed("device_taken"), refused.phone.exceptionOrNull())
         assertEquals(other.account(), phone.account())
         assertEquals(2, other.activeDevices())
     }
@@ -120,7 +148,7 @@ class RepeatedLinkScenarioTest {
         val phone = phoneWhoseLinkFailed(computer)
         computer.core.deleteAccount()
 
-        showCodeTo(other, phone).await().getOrThrow()
+        showCodeTo(other, phone).succeeds()
 
         assertEquals(other.account(), phone.account())
         assertEquals(2, other.activeDevices())
@@ -137,6 +165,18 @@ class RepeatedLinkScenarioTest {
 
         assertEquals(computer.account(), phone.account())
         assertEquals(2, computer.activeDevices())
+    }
+
+    @Test
+    fun aLinkedPhoneThatCannotSayItIsReadyShowsNoError() = scenario {
+        val computer = harness.device("computer").also { it.createAccount("Ann") }
+        val phone = harness.device("phone", wrapAccountService = ::refusingTheReadyMessage)
+
+        val linking = showCodeTo(computer, phone)
+
+        linking.phone.getOrThrow()
+        assertEquals(computer.account(), phone.account())
+        linking.existing.cancelAndJoin()
     }
 
     companion object {

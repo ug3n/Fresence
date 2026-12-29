@@ -401,7 +401,7 @@ class Core(
             withdraw(shown.code)
             throw e
         }
-        env.scope.launch(env.dispatchers.default) { completeLink(shown, offer) }.join()
+        env.scope.async(env.dispatchers.default) { completeLink(shown, offer) }.await()
     }.flowOn(env.dispatchers.default)
 
     private fun withdraw(code: ProvisionCode) {
@@ -410,12 +410,21 @@ class Core(
         }
     }
 
-    private suspend fun completeLink(shown: Shown, offer: Offer) = catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
-        // A first account pass that lost to this link must not make its room in the joined account.
-        val joined = identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "", chosen_name = "", chosen_set = 0) } }
-        if (!joined) return@catchNonCancel
-        identity.connect()
-        listOwnDevice()
+    private suspend fun completeLink(shown: Shown, offer: Offer) {
+        val linked = catchNonCancel({ e -> linkedDespite(e) }) {
+            // A first account pass that lost to this link must not make its room in the joined account.
+            identity.acceptOffer(shown, offer) { editConfig { it.copy(generated_name = "", chosen_name = "", chosen_set = 0) } }
+        }
+        if (!linked) return
+        catchNonCancel({ e -> env.log.info("device_code_not_completed", cause = e) }) {
+            identity.connect()
+            listOwnDevice()
+        }
+    }
+
+    private fun linkedDespite(failure: Exception): Boolean {
+        env.log.info("device_code_not_completed", cause = failure)
+        return identity.state.value is IdentityState.Ready || throw failure
     }
 
     override fun accountCode(): Flow<AccountCodeStep> = channelFlow {

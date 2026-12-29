@@ -240,6 +240,7 @@ class Identity(
         } else {
             if (shownKey) freshKey()
             withdrawCode(shown.code)
+            if (shownKey) throw ClientError.Failed("device_taken")
         }
         free
     }
