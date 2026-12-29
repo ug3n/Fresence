@@ -62,6 +62,7 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.media.unfold.CARD_MEDIA_AHEAD
 import app.fresence.card.media.unfold.CARD_MEDIA_BACK
 import app.fresence.card.media.unfold.CARD_MEDIA_PHOTO
@@ -329,7 +330,7 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.drawnBounds(colour: Color): IntRect? {
-        val pixels = onRoot().captureToImage().toPixelMap()
+        val pixels = capturedWithoutStrip()
         val xs = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it].isShaded(colour) } }
         val ys = (0 until pixels.height).filter { y -> (0 until pixels.width).any { pixels[it, y].isShaded(colour) } }
         return if (xs.isEmpty()) null else IntRect(xs.first(), ys.first(), xs.last() + 1, ys.last() + 1)

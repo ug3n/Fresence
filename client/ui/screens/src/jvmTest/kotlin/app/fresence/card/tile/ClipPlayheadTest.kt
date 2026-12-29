@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import app.fresence.card.media.CLIP_GLYPH_TAG
-import app.fresence.card.media.capturedWithoutStrip
+import app.fresence.card.media.capturedWithoutControls
 import app.fresence.media.ClipDecoder
 import app.fresence.ui.rooms.FileFrameRecorder
 import app.fresence.ui.rooms.FileFrameRecorder.Trace
@@ -215,7 +215,7 @@ abstract class ClipPlayheadRig : MediaFlickerRig() {
         swipe(Offset(width * 0.2f, y), Offset(width * 0.8f, y), durationMillis = 200)
     }
 
-    protected fun ComposeUiTest.shownPlayhead(): Int? = capturedWithoutStrip().playhead()
+    protected fun ComposeUiTest.shownPlayhead(): Int? = capturedWithoutControls().playhead()
 
     protected fun ComposeUiTest.assertPlayheadKeepsOn(
         name: String,

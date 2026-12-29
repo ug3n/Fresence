@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.DismissReach
 import app.fresence.card.media.EdgeHeldStroke
@@ -375,11 +376,11 @@ internal class SeekEnds(private val haptics: Haptics) {
     }
 }
 
-internal fun Modifier.meterSeek(playback: SeriesPlayback, haptics: Haptics): Modifier = pointerInput(playback, haptics) {
+internal fun Modifier.meterSeek(playback: SeriesPlayback, haptics: Haptics, edge: Dp = 0.dp): Modifier = pointerInput(playback, haptics, edge) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (!playback.seekable) return@awaitEachGesture
-        fun along(x: Float) = (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+        fun along(x: Float) = ((x - edge.toPx()) / (size.width - 2 * edge.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
         down.consume()
         val ends = SeekEnds(haptics)
         fun seek(x: Float) {

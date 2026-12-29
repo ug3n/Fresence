@@ -65,7 +65,13 @@ fun HostedViewer(
 internal fun ComposeUiTest.capturedWithoutStrip(): PixelMap = onRoot().captureToImage().toPixelMap().without(viewerStrip())
 
 @OptIn(ExperimentalTestApi::class)
-internal fun ComposeUiTest.viewerStrip(): Rect? = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().firstOrNull { it.layoutInfo.isPlaced }?.boundsInRoot
+internal fun ComposeUiTest.viewerStrip(): Rect? = placed(VIEWER_DOTS) ?: placed(VIEWER_METER)
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.capturedWithoutControls(): PixelMap = capturedWithoutStrip().without(placed(VIEWER_CLIP_EDGE))
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.placed(tag: String): Rect? = onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull { it.layoutInfo.isPlaced }?.boundsInRoot
 
 internal fun PixelMap.without(part: Rect?): PixelMap {
     val hidden = part?.roundToIntRect()?.intersect(IntRect(0, 0, width, height))?.takeUnless { it.isEmpty } ?: return this

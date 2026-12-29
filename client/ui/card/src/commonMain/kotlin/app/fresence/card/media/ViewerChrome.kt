@@ -105,7 +105,6 @@ import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.OnMedia
 import app.fresence.uikit.time.agoText
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
@@ -387,7 +386,7 @@ private fun ButtonGround.glyphSize(symbol: String): Dp = if (this == ButtonGroun
 @Composable
 private fun ButtonGround.ink(): Color = when (this) {
     ButtonGround.PAGE -> Color.White
-    ButtonGround.SCREEN -> OnMedia
+    ButtonGround.SCREEN -> MaterialTheme.colorScheme.onSurface
     ButtonGround.PHOTO -> PhotoInk
     ButtonGround.CARD -> MaterialTheme.colorScheme.onSurface
 }
@@ -395,8 +394,8 @@ private fun ButtonGround.ink(): Color = when (this) {
 @Composable
 private fun Modifier.restingFill(ground: ButtonGround): Modifier {
     val colors = MaterialTheme.colorScheme
-    if (ground == ButtonGround.PAGE) return background(colors.surfaceContainerHigh, CircleShape)
-    if (ground == ButtonGround.CARD || ground == ButtonGround.SCREEN) return this
+    if (ground == ButtonGround.PAGE || ground == ButtonGround.SCREEN) return background(colors.surfaceContainerHigh, CircleShape)
+    if (ground == ButtonGround.CARD) return this
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
     val alpha = animateFloatAsState(
@@ -447,9 +446,10 @@ internal fun LeavesOnArrival(missing: Boolean, content: @Composable () -> Unit) 
 
 @Composable
 internal fun PlayTime(at: Duration, color: Color, style: TextStyle = MaterialTheme.typography.labelLarge) {
-    val text = at.inWholeSeconds.let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
-    Text(text, color = color, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+    Text(playClock(at), color = color, style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
 }
+
+internal fun playClock(at: Duration): String = at.inWholeSeconds.let { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }
 
 @Composable
 internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = ButtonGround.PAGE) {
@@ -465,7 +465,7 @@ internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = Button
                 host.muted = !muted
             },
             Modifier.size(SoundToggleSize)
-                .then(if (ground == ButtonGround.PHOTO) Modifier.restingFill(ground) else Modifier)
+                .then(if (ground == ButtonGround.PHOTO || ground == ButtonGround.SCREEN) Modifier.restingFill(ground) else Modifier)
                 .focusProperties { canFocus = false }
                 .semantics {
                     role = Role.Switch

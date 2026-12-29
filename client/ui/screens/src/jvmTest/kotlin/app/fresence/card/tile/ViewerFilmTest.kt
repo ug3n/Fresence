@@ -1,0 +1,174 @@
+package app.fresence.card.tile
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
+import app.fresence.card.grid.CARD_RESIZE_MS
+import app.fresence.card.media.HostedViewer
+import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_METER
+import app.fresence.media.ClipDecoder
+import app.fresence.media.strip.ClipStripDecoder
+import app.fresence.media.strip.ClipStripReader
+import app.fresence.ui.app.TileTime
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.runSkikoComposeUiTest
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+@OptIn(ExperimentalTestApi::class)
+class ViewerFilmTest {
+    private val start = Instant.parse("2026-10-01T12:00:00Z")
+    private val clip = FakeClipDecoder(playhead = 2.seconds, length = LENGTH, showsSeeks = true, soundIn = { true })
+
+    @Test
+    fun aDragOnTheOpenFilmSeeksAndLeavesThePost() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start)) + List(5) { shot("p$it", 8 - it, start) })
+        val film = film()
+        onRoot().performTouchInput {
+            down(film.center)
+            repeat(6) { moveBy(Offset(film.width / 24, 0f), delayMillis = 16) }
+        }
+        settle(100.milliseconds)
+        val held = assertNotNull(clip.pauses.getValue("a.mp4").value, "the drag did not seek")
+        assertTrue(held in 6.seconds..9.seconds, "the drag sought $held")
+        assertEquals("1 / 6", post())
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals("1 / 6", post())
+        assertNull(clip.pauses.getValue("a.mp4").value, "the clip did not play on after the seek")
+    }
+
+    @Test
+    fun aDragFromAnotherPreviewScrubsTheRowAndLeavesTheClipWhereItWas() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start)) + List(5) { shot("p$it", 8 - it, start) })
+        val film = film()
+        onRoot().performTouchInput {
+            down(Offset(film.right + 20f, film.center.y))
+            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
+            repeat(4) { moveBy(Offset(-24f, 0f), delayMillis = 16) }
+        }
+        assertEquals("3 / 6", post())
+        assertNull(clip.pauses.getValue("a.mp4").value, "a scrub of the row sought the clip")
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals("3 / 6", post())
+        onNodeWithTag(VIEWER_METER).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTapOnTheFilmSeeksThereAndATapOnTheClipPauses() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val film = film()
+        onRoot().performTouchInput { click(film.center) }
+        settle(1.seconds)
+        onNodeWithText("0:05 / 0:10").assertIsDisplayed()
+        assertNull(clip.pauses.getValue("a.mp4").value, "a tap on the film paused the clip")
+        onRoot().performTouchInput { click(Offset(centerX, centerY)) }
+        settle(1.seconds)
+        assertEquals(5.seconds, clip.pauses.getValue("a.mp4").value)
+        onRoot().performTouchInput { click(Offset(centerX, centerY)) }
+        settle(1.seconds)
+        assertNull(clip.pauses.getValue("a.mp4").value, "the second tap did not play the clip on")
+    }
+
+    @Test
+    fun aSingleClipShowsItsFilmAloneWithTimeAndSound() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start)))
+        onNodeWithTag(VIEWER_DOTS).assertDoesNotExist()
+        val film = film()
+        assertEquals(196f, film.width, 1f)
+        val time = onNodeWithText("0:02 / 0:10").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val sound = onNode(isToggleable()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(time.bottom < film.top && sound.bottom < film.top, "time $time and sound $sound over the film $film")
+        assertTrue(time.right < sound.left, "time $time under the sound $sound")
+    }
+
+    @Test
+    fun aScreenReaderSeeksInTheFilm() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        onNodeWithTag(VIEWER_METER).performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        settle(1.seconds)
+        assertEquals("0:07 / 0:10", onNodeWithTag(VIEWER_METER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun theFilmShowsTheFramesOfTheClip() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(shot("z", 10, start), reel("film", 9, start), shot("b", 8, start), shot("c", 7, start)), page = 1)
+        val film = film()
+        val drawn = onRoot().captureToImage().toPixelMap()
+        val y = (film.top + film.height / 4).toInt()
+        val seen = FrameColors.indices.map { drawn[(film.left + film.width * (it + 0.5f) / FrameColors.size).toInt(), y] }
+        assertEquals(FrameColors, seen)
+    }
+
+    private fun ComposeUiTest.film(): Rect = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.post(): String = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+    private fun ComposeUiTest.open(items: List<SeriesItem>, page: Int = 0) {
+        mainClock.autoAdvance = false
+        setContent {
+            val series = remember(items) { TileSeries(items, emptySet()) {} }
+            TileTime(start, *LocalCardAmbient providesWithMedia CardAmbient(FilmDecoder(clip))) {
+                MaterialTheme { WithFullScreen(on = true) { HostedViewer(series, page, Rect(0f, 0f, 100f, 100f), {}, {}) } }
+            }
+        }
+        settle(CARD_RESIZE_MS.milliseconds * 4)
+        settle(2.seconds)
+    }
+
+    private fun ComposeUiTest.settle(by: Duration) {
+        mainClock.advanceTimeBy(by.inWholeMilliseconds)
+        waitForIdle()
+    }
+
+    private class FilmDecoder(clip: ClipDecoder) :
+        ClipDecoder by clip,
+        ClipStripDecoder {
+        override val stripDecodesOn = EmptyCoroutineContext
+
+        override fun openStrip(file: String) = object : ClipStripReader {
+            override val length = LENGTH
+
+            override fun frameAt(at: Duration, cell: IntSize) = solid(FrameColors[(at / LENGTH * FrameColors.size).toInt()])
+
+            override fun close() = Unit
+        }
+    }
+
+    private companion object {
+        val LENGTH = 10.seconds
+        val FrameColors = listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan)
+
+        fun solid(color: Color) = ImageBitmap(8, 8).apply { Canvas(this).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color }) }
+    }
+}

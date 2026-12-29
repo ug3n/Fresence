@@ -26,6 +26,8 @@ internal class PostRowState(private val viewer: MediaViewerState, private val sc
         held?.let { firstPageBeside(it.friend) + it.at } ?: viewer.position
     }
 
+    fun scrubs(friend: TileSite): Boolean = held?.friend === friend
+
     fun shares(friend: TileSite): List<Float> {
         val posts = viewer.postsOf(friend)
         val drawn = stack.drawn

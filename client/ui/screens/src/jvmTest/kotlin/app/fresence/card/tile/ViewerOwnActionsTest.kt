@@ -159,7 +159,7 @@ class ViewerOwnActionsTest {
         val tags = listOfNotNull(
             VIEWER_DELETE,
             VIEWER_CLOSE,
-            VIEWER_METER,
+            VIEWER_METER.takeIf { lightbox || !case.answered },
             ROOMS.takeIf { lightbox || !case.answered },
             if (case.answered) VIEWER_SHARE_ANSWER else VIEWER_SHARE,
         )

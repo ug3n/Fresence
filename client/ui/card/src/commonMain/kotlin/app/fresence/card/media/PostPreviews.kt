@@ -1,5 +1,6 @@
 package app.fresence.card.media
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -35,12 +36,16 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import app.fresence.card.media.unfold.standingAt
 import app.fresence.card.tile.SeriesItem
+import app.fresence.card.tile.TileOpening
+import app.fresence.media.strip.FilmStripSize
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMedia
 import kotlin.math.roundToInt
 
@@ -54,19 +59,41 @@ private val FadesBelow = 10.dp
 private val Heads = BiasAlignment(0f, -0.6f)
 
 @Composable
-internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, modifier: Modifier = Modifier) {
+internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, modifier: Modifier = Modifier) {
     val posts = viewer.postsOf(friend)
-    if (posts.size < 2) return
+    val alone = posts.size < 2
+    if (alone && posts.none { it.hasFilm }) return
     val density = LocalDensity.current
     val sizes = remember(density) { with(density) { PreviewSizes(SlimPreview.toPx(), WidePreview.toPx(), PreviewGap.toPx()) } }
-    BoxWithConstraints(modifier.height(ScreenRowHeight).steps(viewer.row, friend, posts.size)) {
+    val unrolled = animateFloatAsState(if (viewer.row.scrubs(friend)) 0f else 1f, Motion.panel(Motion.RestFraction))
+    BoxWithConstraints(modifier.height(ScreenRowHeight).then(if (alone) Modifier else Modifier.steps(viewer.row, friend, posts.size))) {
         val room = constraints.maxWidth.toFloat()
-        val cells = remember(viewer, friend, room, sizes) { derivedStateOf { previewCells(viewer.row.shares(friend), room, sizes) } }
+        val film = with(density) { FilmStripSize.width.toPx() }.coerceAtMost(room)
+        val cells = remember(viewer, friend, room, sizes, film) {
+            derivedStateOf {
+                val shown = viewer.postsOf(friend)
+                previewCells(viewer.row.shares(friend), room, sizes) { at ->
+                    if (shown.getOrNull(at)?.hasFilm == true) lerp(sizes.wide, film, unrolled.value) else sizes.wide
+                }
+            }
+        }
         val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
-        Box(Modifier.fillMaxSize().scrubs(viewer.row, friend, sizes)) {
+        Box(Modifier.fillMaxSize().then(if (alone) Modifier else Modifier.scrubs(viewer.row, friend, sizes))) {
             onScreen.forEach { at ->
                 val item = posts.getOrNull(at) ?: return@forEach
-                key(item.id) { Preview(item, room, onClick = { viewer.row.pick(friend, at) }) { cells.value.firstOrNull { it.at == at } } }
+                key(item.id) {
+                    Preview(item, room, { unrolled.value }, onClick = { viewer.row.pick(friend, at) }) { cells.value.firstOrNull { it.at == at } }
+                }
+            }
+            val playback = opening.series
+            val playing = posts.indexOfFirst { it.id == opening.meteredReel?.id }
+            if (playback != null && playing >= 0) {
+                key(playback) {
+                    val cell = { cells.value.firstOrNull { it.at == playing } }
+                    val open = { (cell()?.weight ?: 0f) * unrolled.value }
+                    FilmPlayhead(playback, open, cell)
+                    FilmSeek(playback, room, open, cell)
+                }
             }
         }
     }
@@ -101,7 +128,7 @@ private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewS
 }
 
 @Composable
-private fun Preview(item: SeriesItem, room: Float, onClick: () -> Unit, cell: () -> PreviewCell?) {
+private fun Preview(item: SeriesItem, room: Float, unrolled: () -> Float, onClick: () -> Unit, cell: () -> PreviewCell?) {
     val side = with(LocalDensity.current) { WidePreview.roundToPx() }
     val height = with(LocalDensity.current) { ScreenRowHeight.toPx() }
     val colors = MaterialTheme.colorScheme
@@ -122,6 +149,7 @@ private fun Preview(item: SeriesItem, room: Float, onClick: () -> Unit, cell: ()
         ) {
             SeriesStill(item, cropped = true, side, Modifier.fillMaxSize(), live = false, alignment = Heads)
             if (item is SeriesItem.Reel) {
+                Film(item) { (cell()?.weight ?: 0f) * unrolled() }
                 Box(Modifier.graphicsLayer { alpha = 1f - (cell()?.weight ?: 0f) }) { Symbol("play_arrow", size = PreviewGlyph, tint = OnMedia) }
             }
         }

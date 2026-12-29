@@ -109,6 +109,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -365,7 +366,10 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.squareClipUnderItsControls(): IntRect = clipFrame().let { it.copy(bottom = it.top + it.width) }
 
-    private fun ComposeUiTest.meter(): Rect = onNodeWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun ComposeUiTest.meter(): Rect = onNodeWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.let {
+        val edge = with(density) { 24.dp.toPx() }
+        it.copy(left = it.left + edge, right = it.right - edge)
+    }
 
     private fun seekDecoder(playhead: Duration) = FakeClipDecoder(playhead = playhead, length = 10.seconds, frame = { solid(Color.Green) }, showsSeeks = true)
 
@@ -439,18 +443,8 @@ class SeriesPlayerTest {
         advance(CARD_RESIZE_MS.milliseconds)
     }
 
-    private fun ComposeUiTest.brightestMeterPixel(): Float {
-        val meter = meter()
-        val image = onRoot().captureToImage().toPixelMap()
-        var brightest = 0f
-        for (x in meter.left.toInt() until meter.right.toInt()) {
-            for (y in meter.top.toInt() until meter.bottom.toInt()) {
-                val pixel = image[x, y]
-                brightest = maxOf(brightest, pixel.red + pixel.green + pixel.blue)
-            }
-        }
-        return brightest
-    }
+    private fun ComposeUiTest.filmTakesTouches(): Boolean =
+        onAllNodesWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
 
     @Test
     fun anEndedClipsReplayGlyphLeavesWithItsPageInsteadOfStayingOverThePhoto() = runPixelPhoneUiTest {
@@ -462,12 +456,11 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun theClipMeterFadesWithItsPageInsteadOfStayingOverThePhoto() = runPixelPhoneUiTest {
+    fun theFilmStopsTakingTouchesAsItsPageLeaves() = runPhoneUiTest {
         openEndedClipAfterAPhoto()
-        val settled = brightestMeterPixel()
+        assertTrue(filmTakesTouches())
         holdSwipeBack(0.6f)
-        val sliding = brightestMeterPixel()
-        assertTrue(sliding < settled * 0.6f, "the meter kept its brightness $sliding of $settled while the clip slid away")
+        assertFalse(filmTakesTouches(), "the film still seeks while its clip slides away")
     }
 
     @Test
@@ -505,21 +498,6 @@ class SeriesPlayerTest {
         val firstFrame = shown.indices.filter { isLive(shown[it]) }
         assertTrue(firstFrame.isEmpty(), "the clip showed its first frame on frames $firstFrame before the frame it was left on")
         assertTrue(isLeftFrame(shown.last()), "the clip came back showing ${shown.last()}")
-    }
-
-    @Test
-    fun aPausedClipsMeterLiesFlatInsteadOfWaving() = runPixelPhoneUiTest {
-        openSeries(listOf(reel("a", 2, start), shot("b", 1, start)), mutableListOf(), cards = CardAmbient(seekDecoder(5.seconds)))
-        advance(1.seconds)
-        pause()
-        advance(2.seconds)
-        val meter = meter()
-        val image = onRoot().captureToImage().toPixelMap()
-        val fill = meter.left.toInt() until (meter.left + meter.width * 0.3f).toInt()
-        val rows = (meter.top.toInt() until meter.bottom.toInt()).count { y ->
-            fill.any { x -> image[x, y].let { it.red + it.green + it.blue > METER_INK } }
-        }
-        assertTrue(rows <= FLAT_METER_ROWS, "the paused clip's meter spans $rows rows, still waving")
     }
 
     @Test
@@ -574,8 +552,8 @@ class SeriesPlayerTest {
             shown.size == 2
         }
         advance(1.seconds)
-        onNodeWithText("0:03").assertExists()
-        onNodeWithText("0:08").assertDoesNotExist()
+        onNodeWithText("0:00 / 0:03").assertExists()
+        onNodeWithText("0:08", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -1798,8 +1776,6 @@ class SeriesPlayerTest {
         const val SEEK_HOLD_FRAMES = 10
         const val STEPS = 12
         const val SLIDE_TOLERANCE = 0.1f
-        const val METER_INK = 0.8f
-        const val FLAT_METER_ROWS = 7
         const val METER_TOUCHES = 120
         const val METER_SEED = 20261126
         const val CLOSE = "Close"

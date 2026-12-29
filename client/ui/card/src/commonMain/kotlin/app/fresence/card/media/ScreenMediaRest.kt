@@ -14,13 +14,17 @@ import kotlin.math.roundToInt
 internal val ScreenHeaderBottom = 72.dp
 internal val ScreenRowHeight = 64.dp
 internal val ScreenRowBottom = 16.dp
-private val MediaOverRow = 4.dp
+internal val MediaOverRow = 4.dp
 
 /** Where a photo or a clip rests on the phone screen, whose row of previews starts at [floor]. */
 internal data class ScreenMediaRest(private val room: Int, private val safeTop: Int, private val header: Int, private val floor: Int) {
     fun band(height: Int): MediaBand = mediaBand(height, safeTop, header, floor)
 
     fun shift(height: Int): Int = band(height).top - (room - height) / 2
+
+    fun across(width: Int, height: Int): Int = if (height == 0) width else (width * (band(height).height.toFloat() / height)).roundToInt()
+
+    fun belowMedia(height: Int): Int = band(height).let { floor - it.top - it.height }
 }
 
 internal data class MediaBand(val top: Int, val height: Int)
@@ -54,7 +58,7 @@ internal fun Modifier.restsOn(rest: ScreenMediaRest?): Modifier = if (rest == nu
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val band = rest.band(height)
-        val across = if (height == 0) width else (width * (band.height.toFloat() / height)).roundToInt()
+        val across = rest.across(width, height)
         val placeable = measurable.measure(Constraints.fixed(across, band.height))
         layout(width, height) { placeable.place((width - across) / 2, rest.shift(height)) }
     }
