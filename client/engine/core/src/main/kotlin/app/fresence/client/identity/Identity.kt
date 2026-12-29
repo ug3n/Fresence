@@ -228,13 +228,17 @@ class Identity(
     // account of its own meanwhile keeps it and withdraws the code: false.
     internal suspend fun acceptOffer(shown: Shown, offer: Offer, joined: suspend () -> Unit): Boolean = forming.run("accept_offer") {
         val key = keys.signingKey()
-        val free = mutableState.value is IdentityState.NoAccount && key.publicKey == shown.code.subject
+        val shownKey = mutableState.value is IdentityState.NoAccount && key.publicKey == shown.code.subject
+        // The server keeps a key to the first account that took it, so another account needs a code with a fresh one.
+        val taken = keys.state.value.account_id.let { it.size != 0 && it != offer.account }
+        val free = shownKey && !taken
         if (free) {
             provisioning.join(shown, offer, key) { account ->
                 activateAfterAddition(account, key)
                 joined()
             }
         } else {
+            if (shownKey) freshKey()
             withdrawCode(shown.code)
         }
         free
@@ -260,12 +264,11 @@ class Identity(
 
     suspend fun refuseSpentCode(code: ProvisionCode) = provisioning.refuseSpent(code)
 
-    // The key is fresh each time: an account that refused one keeps its co-signature.
     internal suspend fun requestJoin(text: String, posting: () -> Unit): JoinRequest {
         val code = scannedAccountCode(text)
         val key = forming.run("join_key") {
             beginAccountAttempt()
-            SigningKey.generate(random).also { fresh -> keys.edit { Keys(server = origin, device_seed = fresh.seed.toByteString()) } }
+            joinKey(AccountId(code.subject))
         }
         provisioning.sendJoin(code, key, posting)
         return JoinRequest(code, key)
@@ -630,12 +633,28 @@ class Identity(
     }
 
     private suspend fun pairingKey(): SigningKey {
-        val current = keys.state.value
-        if (current.device_seed.size != 0 && current.account_id.size == 0 && current.server == origin) return current.signingKey()
-        val key = SigningKey.generate(random)
-        keys.edit { Keys(server = origin, device_seed = key.seed.toByteString()) }
-        return key
+        val stored = unfinishedLinkKey() ?: return freshKey()
+        val joined = keys.state.value.account_id
+        return if (joined.size == 0 || stillIn(AccountId(joined), stored)) stored else freshKey()
     }
+
+    private suspend fun stillIn(account: AccountId, key: SigningKey): Boolean {
+        catchNonCancel({ e -> env.log.info("identity_link_unsettled", cause = e) }) { chains.refresh(account) }
+        return chains.held(account)?.let { !it.closed && it.isActive(DeviceId(key.publicKey)) } == true
+    }
+
+    // An account that refused a key keeps its co-signature, so a join offers a stored key again only to the account that has it.
+    private suspend fun joinKey(account: AccountId): SigningKey {
+        val stored = unfinishedLinkKey() ?: return freshKey()
+        if (chains.refresh(account) == ChainOutcome.NO_ANSWER) throw ClientError.Offline
+        return if (chains.held(account)?.isActive(DeviceId(stored.publicKey)) == true) stored else freshKey()
+    }
+
+    private fun unfinishedLinkKey(): SigningKey? =
+        keys.state.value.takeIf { it.device_seed.size != 0 && it.server == origin && it.unfinished_setup == null }?.signingKey()
+
+    private suspend fun freshKey(): SigningKey =
+        SigningKey.generate(random).also { key -> keys.edit { Keys(server = origin, device_seed = key.seed.toByteString()) } }
 
     private suspend fun fetchChain(account: AccountId): ChainAnswer = try {
         ChainAnswer.Links(session.callPublic { accounts.GetChain().execute(GetChainRequest(account_id = account.bytes)).links })

@@ -246,6 +246,7 @@
   "core:PushedValuesScenarioTest": 61.2,
   "core:PushedValuesTest": 1.7,
   "core:RefreshScenarioTest": 4.5,
+  "core:RepeatedLinkScenarioTest": 10.3,
   "core:RepeatedStickerScenarioTest": 24.8,
   "core:RestartedReadingsScenarioTest": 11.5,
   "core:RoomForwardsScenarioTest": 44.0,
