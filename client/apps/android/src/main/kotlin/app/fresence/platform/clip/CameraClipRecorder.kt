@@ -99,7 +99,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val CLIP_PREFIX = "clip"
 private const val CLIP_SUFFIX = ".mp4"
 private const val DEFAULT_ZOOM = 1f
-private val SQUARE = Rational(1, 1)
+internal val SQUARE = Rational(1, 1)
 private val SwitchBlur = 24.dp
 private const val COVER_DOWNSCALE = 4
 
@@ -155,7 +155,7 @@ private val ClipCamera.selector: CameraSelector
         ClipCamera.BACK -> CameraSelector.DEFAULT_BACK_CAMERA
     }
 
-private fun ProcessCameraProvider.selectorFor(camera: ClipCamera): CameraSelector =
+internal fun ProcessCameraProvider.selectorFor(camera: ClipCamera): CameraSelector =
     listOf(camera, ClipCamera.entries.first { it != camera }).map { it.selector }.first { hasCamera(it) }
 
 private fun ProcessCameraProvider.describe(camera: ClipCamera): Array<Pair<String, Any?>> = runCatching {

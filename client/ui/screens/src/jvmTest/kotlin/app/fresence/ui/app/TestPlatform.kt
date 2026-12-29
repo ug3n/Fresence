@@ -32,6 +32,7 @@ import app.fresence.ui.platform.SeenMedia
 import app.fresence.ui.platform.SelfUpdate
 import app.fresence.ui.platform.ShakeToReport
 import app.fresence.ui.platform.Sharing
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.report.SentReports
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.Haptic
@@ -57,6 +58,7 @@ open class BarePlatform(override val builtinSources: List<String> = emptyList())
     override val deviceOnline: Flow<Boolean> = flowOf(true)
     override val privacyRequests: Flow<Unit>? = null
     override val qrScanner: QrScanner? = null
+    override val stillCamera: StillCamera? = null
     override val copiedLink: Flow<Boolean>? = null
     override val photoSources: PhotoSources? = null
     override val mediaPicker: MediaPicker? = null

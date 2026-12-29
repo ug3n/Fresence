@@ -46,6 +46,7 @@ import app.fresence.platform.settings.openAppDetails
 import app.fresence.platform.settings.openBatteryExemptionRequest
 import app.fresence.platform.settings.rationaleShown
 import app.fresence.platform.settings.readEnergyUsage
+import app.fresence.platform.still.CameraStillCamera
 import app.fresence.ui.builtinSources
 import app.fresence.ui.feedback.FEEDBACK_SCREENSHOT_QUALITY
 import app.fresence.ui.feedback.feedbackScreenshotScale
@@ -83,6 +84,7 @@ import app.fresence.ui.platform.ShakeToReport
 import app.fresence.ui.platform.ShakeTrigger
 import app.fresence.ui.platform.Sharing
 import app.fresence.ui.platform.StagedUpdate
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.report.SentReports
@@ -185,6 +187,8 @@ class AndroidPlatform(
     }
 
     override val clipRecorder: ClipRecorder? = activity?.takeIf { hasCamera }?.let { host -> app.clipRecorder.also { it.attach(host) } }
+
+    override val stillCamera: StillCamera? = clipRecorder?.let { CameraStillCamera(context, it, app.log) }
 
     override val clipMaker: ClipMaker? = photos?.let { GalleryClipMaker(context, app.log) }
 

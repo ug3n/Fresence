@@ -194,6 +194,32 @@ interface QrScanner {
     fun Viewfinder(onText: (String) -> Unit, onUnavailable: () -> Unit, modifier: Modifier)
 }
 
+interface StillCamera {
+    val permitted: Boolean
+
+    var camera: ClipCamera
+
+    suspend fun requestPermission(): Boolean
+
+    @Composable
+    fun rememberSession(): StillSession
+}
+
+interface StillSession {
+    val ready: Boolean
+
+    // The bare preview: the caller shapes and moves it, and covers it until ready.
+    @Composable
+    fun Viewfinder(modifier: Modifier)
+
+    suspend fun use(camera: ClipCamera): Boolean
+
+    suspend fun shoot(): StillShot?
+}
+
+// The caller deletes the file.
+class StillShot(val file: String)
+
 interface PhotoSources {
     val sources: List<PhotoSource>
 
@@ -369,6 +395,7 @@ interface Platform {
     val privacyRequests: Flow<Unit>?
 
     val qrScanner: QrScanner?
+    val stillCamera: StillCamera?
 
     // Whether a link was copied outside the app, told without reading the clipboard; null where the system cannot tell.
     val copiedLink: Flow<Boolean>?

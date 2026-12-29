@@ -68,6 +68,7 @@ import app.fresence.ui.platform.ShakeToReport
 import app.fresence.ui.platform.ShakeTrigger
 import app.fresence.ui.platform.Sharing
 import app.fresence.ui.platform.StagedUpdate
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.report.SentReports
@@ -227,6 +228,7 @@ class DesktopPlatform(
     override val deviceOnline: Flow<Boolean> = probedWhile(probing, INTERNET_PROBE_INTERVAL) { internetReachable(probeClient) }
 
     override val qrScanner: QrScanner? = null
+    override val stillCamera: StillCamera? = null
     override val copiedLink: Flow<Boolean>? = null
     override val photoSources: PhotoSources = object : PhotoSources {
         override val sources = listOf(PhotoSource.FILE)
