@@ -226,6 +226,24 @@ class CardBenchTest {
     }
 
     @Test
+    fun aRunThatStoresItsCardAgainLateStillAnswersTheSameRequest() = runTest {
+        val work = CardWork(this)
+        work.ask("c1")
+        val taken = checkNotNull(work.held.bench.take("c1", RUN))
+        work.put("c1", "cups")
+        assertIs<CardStored.Stored>(work.store("c1", "c1-cups"))
+        advanceTimeBy(6.minutes)
+
+        work.put("c1", "cups", MORE_CUPS)
+        assertIs<CardStored.Stored>(work.store("c1", "c1-cups"))
+
+        assertFalse(work.account.saved_cards.getValue("c1").corrected)
+        advanceTimeBy(6.minutes)
+        work.ask("c2")
+        assertEquals("tea", work.held.bench.asked(taken)?.text)
+    }
+
+    @Test
     fun theGuideOfACardFollowsItsMakeup() {
         assertTrue("{kinds}" in TileGuide.card(CardMakeup.MIX))
         assertFalse("{kinds}" in TileGuide.card(CardMakeup.OWN))

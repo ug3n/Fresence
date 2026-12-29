@@ -150,7 +150,10 @@ class TileBench(
         val last: Map<String?, Call> = emptyMap(),
         val takenBy: Map<String, String?> = emptyMap(),
         val asked: Map<Pair<String?, String>, Asked> = emptyMap(),
-    )
+        val runs: Set<String> = emptySet(),
+    ) {
+        val running: Set<String> get() = takenBy.filterValues { it in runs }.keys
+    }
 
     private val calls = MutableStateFlow(Calls())
 
@@ -185,7 +188,7 @@ class TileBench(
     val cards = CardBench(this, env, content, approvedLines, edit, engine)
 
     suspend fun wish(tile: String, text: String, madeAt: Instant? = null) = edit {
-        it.withoutMade(env.clock.now()).withWish(tile, TileWish(text = text, made_at = madeAt?.toJavaInstant() ?: now()))
+        it.withoutDone().withWish(tile, TileWish(text = text, made_at = madeAt?.toJavaInstant() ?: now()))
     }
 
     val open = OpenBench(this, env, content, edit)
@@ -207,11 +210,17 @@ class TileBench(
     /** The program behind `session` is gone: it works on nothing, and the wishes it left without a version wait again. */
     suspend fun left(session: String) {
         val took = release(session)
-        calls.update { it.copy(last = it.last - session) }
+        calls.update { it.copy(last = it.last - session, runs = it.runs - session) }
         putBack(took)
     }
 
     internal fun hold(tiles: Collection<String>, session: String?) = calls.update { it.copy(takenBy = it.takenBy + tiles.associateWith { session }) }
+
+    internal fun AccountContent.inWork(id: String): TileWish? = wishInWork(id, env.clock.now(), calls.value.running)
+
+    internal fun wishInWork(id: String): TileWish? = content.value?.inWork(id)
+
+    internal fun AccountContent.withoutDone(): AccountContent = withoutMade(env.clock.now(), calls.value.running)
 
     internal fun letGo(tile: String) = calls.update { it.copy(takenBy = it.takenBy - tile) }
 
@@ -237,7 +246,7 @@ class TileBench(
             taken = wish?.let { TileTaken(tile, session, it.made_at?.toKotlinInstant()) }
             if (wish == null) held else held.withWish(tile, wish.copy(taken_at = now(), given_up = 0))
         }
-        if (taken != null) hold(listOf(tile), session)
+        if (taken != null) calls.update { it.copy(takenBy = it.takenBy + (tile to session), runs = it.runs + session) }
         return taken
     }
 
@@ -251,7 +260,7 @@ class TileBench(
 
     /** The request the next program or card under `id` answers. */
     fun requestFor(id: String): TileRequest? {
-        val wish = content.value?.wishInWork(id, env.clock.now()) ?: return null
+        val wish = wishInWork(id) ?: return null
         return TileRequest(id, wish.text, wish.made_at?.toKotlinInstant())
     }
 
@@ -265,7 +274,7 @@ class TileBench(
         val held = content.value ?: return true
         if (taken != null) return held.wishOf(taken) != null
         val asked = calls.value.asked[session to tile]
-            ?: held.wishInWork(tile, env.clock.now())?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
+            ?: held.inWork(tile)?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
         return asked?.stands(held.tile_wishes[tile]) != false
     }
 
@@ -403,7 +412,7 @@ class TileBench(
         source: String? = null,
     ): TilePut {
         refusedPlain(tile)?.let { return it }
-        val wish = content.value?.wishInWork(tile, env.clock.now())
+        val wish = wishInWork(tile)
         val asked = calls.value.asked[session to tile] ?: wish?.let { Asked(it.made_at?.toKotlinInstant(), answered = it.version > 0) }
         val offer = Offer(tile, code, source, name, note, printed, schemes, wish?.text, wish?.version?.takeIf { it > 0 })
         if (content.value?.let { asked?.stands(it.tile_wishes[tile]) } == false) return takenBack(tile)
@@ -512,7 +521,7 @@ class TileBench(
         edit { account ->
             if (!account.stands()) return@edit account
             val program = checkNotNull(draft.program)
-            val after = account.withoutMade(env.clock.now()).withDraft(tile, draft, replaces).replacedOnCard(tile, before, program)
+            val after = account.withoutDone().withDraft(tile, draft, replaces).replacedOnCard(tile, before, program)
             val number = replaces?.takeIf { after.program(tile, it) == program } ?: after.tileVersions(tile).last().first
             version = number
             after.answer(number)

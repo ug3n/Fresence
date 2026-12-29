@@ -496,6 +496,24 @@ class TileBenchTest {
     }
 
     @Test
+    fun aRunKeepsItsWishHoweverLateItsNextVersionComes() = runTest {
+        val held = Workbench(this)
+        held.bench.wish("cups", "count my cups")
+        val taken = held.bench.take("cups", "run")!!
+        held.bench.put(taken, DRAWS)
+        advanceTimeBy(6.minutes)
+
+        held.bench.put(taken, DRAWS.replace("Cups", "Teas"))
+        assertEquals("count my cups", held.bench.asked(taken)?.text)
+        advanceTimeBy(6.minutes)
+        held.bench.wish("sleep", "show my sleep")
+        assertEquals("count my cups", held.bench.asked(taken)?.text)
+
+        held.bench.left("run")
+        assertEquals(setOf("sleep"), held.wishes.keys)
+    }
+
+    @Test
     fun aWishTheAgentsGaveUpOnIsTakenByATap() = runTest {
         val held = Workbench(this)
         held.bench.wish("cups", "count my cups")

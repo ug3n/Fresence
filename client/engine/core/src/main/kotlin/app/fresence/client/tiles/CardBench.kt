@@ -71,7 +71,7 @@ class CardBench internal constructor(
             if (saved == null && held.saved_cards.size >= SAVED_CARDS_MAX) throw cardsFull()
             if (held.keepingHandMade(card, newCardId(), env.clock.now()).saved_cards.size > SAVED_CARDS_MAX) throw cardsFull()
             val wish = TileWish(text = text, made_at = (madeAt ?: env.clock.now()).toJavaInstant(), card = saved?.makeup.model()?.wire() ?: makeup.wire())
-            held.withoutMade(env.clock.now()).withWish(card, wish)
+            with(bench) { held.withoutDone() }.withWish(card, wish)
         }
     }
 
@@ -161,7 +161,7 @@ class CardBench internal constructor(
         }
         val check = bench.check(runner, declared, now, schemes, listOf(size))
         if (check.drawings.isEmpty()) return refused("the program does not draw in ${size.cols}x${size.rows}", check.findings)
-        val wish = content.value?.wishInWork(card, env.clock.now())
+        val wish = bench.wishInWork(card)
         if (!bench.stillAsked(card, session, taken)) return takenBack(tile)
         val program = TileProgram(
             name = title ?: declared.name,
@@ -184,7 +184,7 @@ class CardBench internal constructor(
 
     /** The agent is at work on the card: its request is held for as long again. */
     suspend fun renew(card: String, session: String?) {
-        val wish = content.value?.wishInWork(card, env.clock.now()) ?: return
+        val wish = bench.wishInWork(card) ?: return
         if (bench.stillAsked(card, session, null)) renew(card, wish, session)
     }
 
@@ -198,7 +198,7 @@ class CardBench internal constructor(
 
     /** Why the last layout of the card was not stored, kept with its request. */
     suspend fun refused(card: String, problem: String, session: String?) {
-        val wish = content.value?.wishInWork(card, env.clock.now()) ?: return
+        val wish = bench.wishInWork(card) ?: return
         if (!bench.stillAsked(card, session, null)) return
         bench.worked(card, session, wish, answered = wish.version > 0)
         edit { held ->
@@ -212,7 +212,7 @@ class CardBench internal constructor(
         val held = content.value ?: return CardStored.Refused("no account is signed in on this device")
         if (withdrawn(card, session, taken)) return cardTakenBack()
         if (request(card) == null) return CardStored.Refused(bench.unnamed(card) ?: "there is no card $card")
-        val wish = held.wishInWork(card, env.clock.now())
+        val wish = with(bench) { held.inWork(card) }
         val saved = held.saved_cards[card]
         val programs = programsOf(layout, saved, tiles(card, session))
         programs.entries.firstOrNull { it.value == null }?.let { return CardStored.Refused("${it.key} is on the card and was not put") }

@@ -59,10 +59,11 @@ internal fun TileWish.view(now: Instant): TileWishView? = when (stage(now)) {
     WishStage.MADE -> null
 }
 
-internal fun AccountContent.wishInWork(tile: String, now: Instant): TileWish? {
+/** `running` are the ids a live run holds: their wishes stay in work however old the last version is. */
+internal fun AccountContent.wishInWork(tile: String, now: Instant, running: Set<String>): TileWish? {
     val wish = tile_wishes[tile] ?: return null
     return when (wish.stage(now)) {
-        WishStage.MADE -> null
+        WishStage.MADE -> wish.takeIf { tile in running }
         WishStage.WAITING -> wish.takeIf { if (it.card.model() == null) tileVersions(tile).isEmpty() else saved_cards[tile]?.made_at != it.made_at }
         WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED -> wish
     }
@@ -79,7 +80,8 @@ internal fun AccountContent.settled(tiles: Collection<String>) = changeWishes(ti
 
 internal fun AccountContent.givenBack(tiles: Collection<String>) = changeWishes(tiles) { wish -> if (wish.version > 0) null else wish.copy(taken_at = null) }
 
-internal fun AccountContent.withoutMade(now: Instant) = changeWishes(tile_wishes.keys) { wish -> wish.takeIf { it.stage(now) != WishStage.MADE } }
+internal fun AccountContent.withoutMade(now: Instant, running: Set<String>) =
+    changeWishes(tile_wishes.keys - running) { wish -> wish.takeIf { it.stage(now) != WishStage.MADE } }
 
 private fun AccountContent.changeWishes(tiles: Collection<String>, change: (TileWish) -> TileWish?): AccountContent {
     val kept = tile_wishes.mapNotNull { (tile, wish) -> (if (tile in tiles) change(wish) else wish)?.let { tile to it } }.toMap()
