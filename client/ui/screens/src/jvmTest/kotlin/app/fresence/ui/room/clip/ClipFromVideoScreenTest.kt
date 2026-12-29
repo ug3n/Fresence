@@ -1,28 +1,34 @@
 package app.fresence.ui.room.clip
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.width
+import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaKind
+import app.fresence.model.RoomId
+import app.fresence.model.UploadId
+import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
+import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.VideoFile
-import app.fresence.ui.room.DefaultLifetime
+import app.fresence.ui.room.ClipSender
+import app.fresence.ui.room.SendChoice
 import app.fresence.ui.room.sticker.EditorMaxWidth
-import app.fresence.uikit.runComposeUiTest
-import kotlinx.coroutines.CompletableDeferred
+import app.fresence.uikit.Answer
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,48 +37,51 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 private val LongVideo = VideoFile("content://media/picker/trip", 2.minutes, 1920, 1080)
-private const val MADE = "made.mp4"
-
-private class RecordingMaker : ClipMaker {
-    val cuts = mutableListOf<ClipCut>()
-
+private object StillMaker : ClipMaker {
     override suspend fun open(file: String): VideoFile? = null
 
     override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
 
-    override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
-        cuts += cut
-        return use(MADE)
-    }
+    override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T =
+        error("the editor encodes nothing itself")
 }
 
-private class RecordingClips {
-    val posted = mutableListOf<Pair<String, Duration>>()
+internal fun directSend(onSend: (ClipCut) -> Unit = {}) = DirectSend(
+    object : ClipSender {
+        override val uiState = MutableStateFlow(
+            object : SendChoice {
+                override val targets = emptyList<RoomChoice>()
+                override val chosen = emptySet<RoomId>()
+                override val canPost = true
+            },
+        )
+        override val sendFailure = Answer<ClientError> { Duration.ZERO }
 
-    suspend fun post(path: String, ttl: Duration) {
-        posted += path to ttl
-    }
-}
+        override fun toggle(target: RoomId) = Unit
+
+        override fun resetChoice() = Unit
+
+        override suspend fun deliver(file: LocalFile, kind: MediaKind, cover: ImageBitmap?, quiet: Boolean): UploadId? = null
+    },
+    onSend,
+)
 
 private class Outcome {
-    var sent = false
+    val sent = mutableListOf<ClipCut>()
     var pickedAgain = false
     var dismissed = false
 }
 
 @OptIn(ExperimentalTestApi::class)
-class ClipFromVideoScreenTest {
-    private fun ComposeUiTest.screen(maker: ClipMaker, clips: RecordingClips): Outcome {
+class ClipFromVideoScreenTest : MainClockTest() {
+    private fun ComposeUiTest.screen(): Outcome {
         val outcome = Outcome()
         setContent {
             MaterialTheme {
                 WithRunner {
                     ClipFromVideoScreen(
-                        { make ->
-                            make { clips.post(it, DefaultLifetime.duration) }
-                            outcome.sent = true
-                        },
-                        maker,
+                        directSend { outcome.sent += it },
+                        StillMaker,
                         LongVideo,
                         onPickAgain = { outcome.pickedAgain = true },
                         onDismiss = { outcome.dismissed = true },
@@ -85,44 +94,18 @@ class ClipFromVideoScreenTest {
     }
 
     @Test
-    fun sendPostsTheFirstAllowedStretchOfALongVideo() = runComposeUiTest {
-        val maker = RecordingMaker()
-        val clips = RecordingClips()
-        val outcome = screen(maker, clips)
+    fun sendHandsOverTheFirstAllowedStretchOfALongVideo() = runOnMainClock {
+        val outcome = screen()
 
-        onNodeWithContentDescription("Send").performClick()
+        onNodeWithText("Send").performClick()
         waitForIdle()
 
-        assertEquals(listOf(ClipCut(Duration.ZERO, ClipMaxLength)), maker.cuts)
-        assertEquals(listOf(MADE to DefaultLifetime.duration), clips.posted)
-        assertTrue(outcome.sent)
+        assertEquals(listOf(ClipCut(Duration.ZERO, ClipMaxLength)), outcome.sent)
     }
 
     @Test
-    fun aNewerVideosButtonsStayLiveWhileAnOlderCutEncodes() = runComposeUiTest {
-        val encoding = CompletableDeferred<Unit>()
-        val maker = object : ClipMaker by RecordingMaker() {
-            override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
-                encoding.await()
-                return use(MADE)
-            }
-        }
-        var video by mutableStateOf(LongVideo)
-        setContent {
-            MaterialTheme { WithRunner { ClipFromVideoScreen({ make -> make { } }, maker, video, onPickAgain = {}, onDismiss = {}) } }
-        }
-        onNodeWithContentDescription("Send").performClick()
-        waitForIdle()
-
-        video = VideoFile("content://media/picker/other", 2.minutes, 1920, 1080)
-        waitForIdle()
-
-        onNodeWithContentDescription("Delete").assertIsEnabled()
-    }
-
-    @Test
-    fun galleryOpensThePickerAgain() = runComposeUiTest {
-        val outcome = screen(RecordingMaker(), RecordingClips())
+    fun galleryOpensThePickerAgain() = runOnMainClock {
+        val outcome = screen()
 
         onNodeWithContentDescription("Gallery").performClick()
 
@@ -130,19 +113,18 @@ class ClipFromVideoScreenTest {
     }
 
     @Test
-    fun deleteLeavesWithoutSending() = runComposeUiTest {
-        val maker = RecordingMaker()
-        val outcome = screen(maker, RecordingClips())
+    fun deleteLeavesWithoutSending() = runOnMainClock {
+        val outcome = screen()
 
         onNodeWithContentDescription("Delete").performClick()
 
         assertTrue(outcome.dismissed)
-        assertTrue(maker.cuts.isEmpty())
+        assertTrue(outcome.sent.isEmpty())
     }
 
     @Test
-    fun theVideoStripOfAWideWindowDoesNotStretchToItsEdges() = runComposeUiTest {
-        screen(RecordingMaker(), RecordingClips())
+    fun theVideoStripOfAWideWindowDoesNotStretchToItsEdges() = runOnMainClock {
+        screen()
 
         val window = onRoot().getUnclippedBoundsInRoot()
         val panel = onNodeWithTag(CLIP_TRIM_PANEL_TAG).getUnclippedBoundsInRoot()

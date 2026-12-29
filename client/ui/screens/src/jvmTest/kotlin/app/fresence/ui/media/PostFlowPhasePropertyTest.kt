@@ -5,7 +5,6 @@ import app.fresence.model.UploadId
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.PhaseProperty
 import fresence.media.v1.Kind
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.random.Random
 import kotlin.reflect.KClass
 import kotlin.test.Test
@@ -34,10 +33,8 @@ class PostFlowPhasePropertyTest {
         SendEvent.Sent::class,
         SendEvent.Failed::class,
         SendEvent.Closed::class,
-        SendEvent.Released::class,
     )
 
-    private val holds = List(2) { CompletableDeferred<Unit>() }
     private val medias = listOf(PendingMedia(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO), PendingMedia(LocalFile("/tmp/b.mp4"), Kind.KIND_CLIP))
     private val videos = listOf(VideoFile("/tmp/v1.mp4", 30.seconds, 1280, 720), VideoFile("/tmp/v2.mp4", 40.seconds, 720, 1280))
     private val shown = listOf(PostUiState(), PostUiState(count = 1))
@@ -54,15 +51,14 @@ class PostFlowPhasePropertyTest {
         PostEvent.VideoPicked::class -> PostEvent.VideoPicked(videos.random(random))
         PostEvent.VideoClosed::class -> PostEvent.VideoClosed
         SendEvent.Expected::class -> SendEvent.Expected(medias.random(random).kind)
-        SendEvent.Picked::class -> SendEvent.Picked(medias.random(random), holds.plus(null).random(random))
+        SendEvent.Picked::class -> SendEvent.Picked(medias.random(random))
         SendEvent.Abandoned::class -> SendEvent.Abandoned
         SendEvent.Cleared::class -> SendEvent.Cleared
         SendEvent.Dismissed::class -> SendEvent.Dismissed(shown.random(random))
         SendEvent.Submitted::class -> SendEvent.Submitted
         SendEvent.Sent::class -> SendEvent.Sent(shown.random(random))
         SendEvent.Failed::class -> SendEvent.Failed
-        SendEvent.Closed::class -> SendEvent.Closed
-        else -> SendEvent.Released(holds.random(random))
+        else -> SendEvent.Closed
     }
 
     private fun phaseKey(flow: PostFlow): Any = Triple(flow.post.menuOpen, flow.post.arrival::class, flow.send::class)
@@ -75,17 +71,15 @@ class PostFlowPhasePropertyTest {
 
     private fun expectedSend(before: SendPhase, event: SendEvent): SendPhase = when {
         event is SendEvent.Expected && before !is SendPhase.Submitting -> SendPhase.Preparing(event.kind)
-        event is SendEvent.Picked && before !is SendPhase.Submitting -> SendPhase.Open(event.media, event.hold, committed = event.hold != null)
+        event is SendEvent.Picked && before !is SendPhase.Submitting -> SendPhase.Open(event.media)
         event is SendEvent.Abandoned && before is SendPhase.Preparing -> SendPhase.Idle
         event is SendEvent.Cleared && (before is SendPhase.Preparing || before is SendPhase.Open) -> SendPhase.Idle
-        event is SendEvent.Dismissed && before is SendPhase.Open -> SendPhase.Dismissed(event.shown, before.media, before.hold)
+        event is SendEvent.Dismissed && before is SendPhase.Open -> SendPhase.Dismissed(event.shown, before.media)
         event is SendEvent.Submitted && before is SendPhase.Idle -> SendPhase.Submitting(null)
-        event is SendEvent.Submitted && before is SendPhase.Open -> SendPhase.Submitting(before.media, before.hold)
+        event is SendEvent.Submitted && before is SendPhase.Open -> SendPhase.Submitting(before.media)
         event is SendEvent.Sent && before is SendPhase.Submitting -> before.media?.let { SendPhase.Closing(event.shown, it) } ?: SendPhase.Idle
-        event is SendEvent.Failed && before is SendPhase.Submitting -> before.media?.let { SendPhase.Open(it, before.hold) } ?: SendPhase.Idle
+        event is SendEvent.Failed && before is SendPhase.Submitting -> before.media?.let { SendPhase.Open(it) } ?: SendPhase.Idle
         event is SendEvent.Closed && (before is SendPhase.Closing || before is SendPhase.Dismissed) -> SendPhase.Idle
-        event is SendEvent.Released && before is SendPhase.Open && before.hold === event.hold -> SendPhase.Idle
-        event is SendEvent.Released && before is SendPhase.Submitting && before.hold === event.hold -> SendPhase.Submitting(null)
         else -> before
     }
 
@@ -115,7 +109,7 @@ class PostFlowPhasePropertyTest {
         val cutting = when {
             event is PostEvent.VideoPicked -> event.video
             event == PostEvent.VideoClosed -> null
-            stepRaised && event is SendEvent.Picked && (event.media.kind == Kind.KIND_PHOTO || event.hold != null) -> null
+            stepRaised && event is SendEvent.Picked && event.media.kind == Kind.KIND_PHOTO -> null
             else -> was.cutting
         }
         val cutCovers = event is PostEvent.VideoPicked && before.send is SendPhase.Open
@@ -192,13 +186,6 @@ class PostFlowPhasePropertyTest {
         found({ flow, event ->
             flow.on(event).let { if (event == SendEvent.Failed && flow.send is SendPhase.Submitting) it.copy(send = SendPhase.Idle) else it }
         }, 5)
-    }
-
-    @Test
-    fun aFlowWhereAnyReleaseClosesTheOpenStepIsFound() {
-        found({ flow, event ->
-            flow.on(event).let { if (event is SendEvent.Released && flow.send is SendPhase.Open) it.copy(send = SendPhase.Idle) else it }
-        }, 4)
     }
 
     @Test

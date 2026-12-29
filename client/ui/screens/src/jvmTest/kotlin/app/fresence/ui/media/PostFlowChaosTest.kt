@@ -31,12 +31,6 @@ import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
@@ -58,15 +52,9 @@ class PostFlowChaosTest : MainClockTest() {
             return sample.post(file, kind, rooms, ttl, notify)
         }
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val post by lazy { closing(PostState(agent, Sample.friends, clock, null)) }
     private val outbox by lazy { closing(OutboxState(agent)) }
     private val back = TestBack()
-
-    @AfterTest
-    fun cleanup() {
-        scope.cancel()
-    }
 
     private fun ComposeUiTest.host() {
         setContent {
@@ -139,7 +127,6 @@ class PostFlowChaosTest : MainClockTest() {
                 }
                 EXPECT -> post.expect(Kind.KIND_PHOTO)
                 PICK -> post.prepare(LocalFile("/tmp/flow-chaos-${file++}.jpg"), Kind.KIND_PHOTO)
-                AWAIT_PICK -> scope.launch { post.awaitSend(LocalFile("/tmp/flow-chaos-${file++}.jpg"), Kind.KIND_PHOTO) }
                 ABANDON -> post.abandonExpected()
                 SEND -> post.send()
                 BACK -> runOnIdle { back.back() }
@@ -183,13 +170,12 @@ class PostFlowChaosTest : MainClockTest() {
         const val FAB_TAP = "fab tap"
         const val EXPECT = "expect"
         const val PICK = "pick"
-        const val AWAIT_PICK = "await pick"
         const val ABANDON = "abandon"
         const val SEND = "send"
         const val BACK = "back"
         const val CANCEL = "cancel"
         const val NETWORK_ANSWERS = "network answers"
-        val ACTIONS = listOf(FAB_TAP, EXPECT, PICK, AWAIT_PICK, ABANDON, SEND, BACK, CANCEL, NETWORK_ANSWERS)
+        val ACTIONS = listOf(FAB_TAP, EXPECT, PICK, ABANDON, SEND, BACK, CANCEL, NETWORK_ANSWERS)
 
         fun PostFlow.atRest() = (send is SendPhase.Idle || send is SendPhase.Open || send is SendPhase.Preparing) && post.arrival == ArrivalPhase.None
     }

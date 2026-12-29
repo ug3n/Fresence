@@ -10,7 +10,6 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import fresence.media.v1.Kind
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -74,15 +73,9 @@ class PostSendPhaseTest : MainClockTest() {
     }
 
     @Test
-    fun aDismissedPhotoKeepsItsSnapshotAndReleasesItsFileWhenTheSheetCloses() = runTestOnMain {
+    fun aDismissedPhotoKeepsItsSnapshotUntilTheSheetCloses() = runTestOnMain {
         val state = post()
-        val released = mutableListOf<LocalFile>()
-        val file = LocalFile("/tmp/a.jpg")
-        backgroundScope.launch {
-            state.awaitSend(file, Kind.KIND_PHOTO)
-            released += file
-        }
-        runCurrent()
+        state.prepare(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO)
         val media = checkNotNull(state.ui.pending)
 
         state.dismissSend(media)
@@ -91,31 +84,22 @@ class PostSendPhaseTest : MainClockTest() {
         assertNull(state.ui.pending)
         val dismissed = assertIs<SendPhase.Dismissed>(state.ui.send)
         assertEquals(media, dismissed.media)
-        assertTrue(released.isEmpty())
 
         state.closeSend()
         runCurrent()
         assertEquals(SendPhase.Idle, state.ui.send)
-        assertEquals(listOf(file), released)
     }
 
     @Test
-    fun aNewPendingPhotoReleasesTheDismissedOneAtOnce() = runTestOnMain {
+    fun aNewPendingPhotoReplacesTheDismissedOneAtOnce() = runTestOnMain {
         val state = post()
-        val released = mutableListOf<LocalFile>()
-        val file = LocalFile("/tmp/a.jpg")
-        backgroundScope.launch {
-            state.awaitSend(file, Kind.KIND_PHOTO)
-            released += file
-        }
-        runCurrent()
+        state.prepare(LocalFile("/tmp/a.jpg"), Kind.KIND_PHOTO)
         state.dismissSend(checkNotNull(state.ui.pending))
 
         state.prepare(LocalFile("/tmp/b.jpg"), Kind.KIND_PHOTO)
         runCurrent()
 
         assertEquals(LocalFile("/tmp/b.jpg"), assertIs<SendPhase.Open>(state.ui.send).media.file)
-        assertEquals(listOf(file), released)
     }
 
     @Test

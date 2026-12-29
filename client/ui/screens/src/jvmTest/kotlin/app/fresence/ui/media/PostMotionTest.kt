@@ -53,7 +53,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
-import app.fresence.model.ModelSource
+import app.fresence.model.MediaPosting
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.UploadId
@@ -404,7 +404,8 @@ class PostMotionTest : MainClockTest() {
     private var finished = 0
 
     private fun ComposeUiTest.arrival() {
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("none"))
+        val rooms = listOf(RoomChoice(Sample.friends, "Friends", ready = true))
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/arrival.jpg"), Kind.KIND_PHOTO), rooms, UploadId("none"))
         setContent {
             Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                 PostArrival(sent, { fab }, stage, menuOpen, { stage = it }) { finished++ }
@@ -447,7 +448,11 @@ class PostMotionTest : MainClockTest() {
     fun theSentPictureFadesIntoTheButtonOverSeveralFramesInsteadOfShrinkingToADot() = runEagerOnMainClock {
         mainClock.autoAdvance = false
         var leaving by mutableStateOf(false)
-        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/leave.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("none"))
+        val sent = MediaEvent.Sent(
+            PendingMedia(LocalFile("/tmp/leave.jpg"), Kind.KIND_PHOTO),
+            listOf(RoomChoice(Sample.friends, "Friends", ready = true)),
+            UploadId("none"),
+        )
         setContent {
             Box(Modifier.size(80.dp).testTag(RING_TAG)) {
                 ArrivalFab(sent, landed = true, leaving = leaving, Modifier.matchParentSize(), flown = true)
@@ -920,7 +925,7 @@ class PostMotionTest : MainClockTest() {
     }
 
     private val uploading = MutableStateFlow(sample.model.value.let { it.copy(media = it.media.copy(uploads = emptyList())) })
-    private val uploads = object : ModelSource {
+    private val uploads = object : MediaPosting by agent {
         override val model = uploading
     }
 

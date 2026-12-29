@@ -36,23 +36,30 @@ private const val FAB_RING_TRACK_ALPHA = 0.18f
 
 internal class UploadRing {
     private var upload: UploadId? = null
+    private var send: Any? = null
     private var line by mutableStateOf(AnimationState(0f))
     private var aim = 0f
     private var moving = false
 
-    suspend fun follow(id: UploadId?, sent: Float) {
-        if (id != upload) {
-            upload = id
+    // A clip's line starts before it has an upload: `of` names the line, `id` the upload that takes it over.
+    suspend fun follow(id: UploadId?, sent: Float, of: Any? = id) {
+        if (of != send) {
+            send = of
             line = AnimationState(0f)
             aim = 0f
             moving = false
         }
+        upload = id
         aim = maxOf(aim, sent)
         // A retarget keeps the clock of the move it cuts, or every update costs a standing frame.
         val cutsAMove = moving
         moving = true
         line.animateTo(aim, Motion.uploadFollow, sequentialAnimation = cutsAMove)
         moving = false
+    }
+
+    fun uploadsAs(id: UploadId, of: Any) {
+        if (of == send) upload = id
     }
 
     fun rest() {
@@ -72,8 +79,9 @@ internal fun FabOutboxMark(
     modifier: Modifier = Modifier,
     upload: UploadId? = null,
     ring: UploadRing = remember { UploadRing() },
+    send: Any? = upload,
 ) {
-    LaunchedEffect(ring, sending, upload, sendingProgress) { if (sending) ring.follow(upload, sendingProgress) else ring.rest() }
+    LaunchedEffect(ring, sending, send, upload, sendingProgress) { if (sending) ring.follow(upload, sendingProgress, send) else ring.rest() }
     DisposableEffect(ring) { onDispose(ring::rest) }
     val colors = MaterialTheme.colorScheme
     val enter = fadeIn(Motion.swapIn)

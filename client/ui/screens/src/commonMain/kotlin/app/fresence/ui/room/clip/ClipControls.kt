@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +79,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -126,7 +124,6 @@ private val ClipQuickSendRise = 72.dp
 private val ClipQuickSendGap = 2.dp
 private val ClipHoldHintWidth = (ClipThumbStep - ClipControlHeight / 2 - ClipQuickSendGap) * 2
 private val ClipStopTap = 250.milliseconds
-private val ClipLabelGap = 6.dp
 
 internal val ClipZoomStepSize = 48.dp
 private val ClipActionGap = 8.dp
@@ -698,36 +695,6 @@ private fun Modifier.spanning(progress: () -> Float, from: () -> Rect, to: () ->
     val bottom = start.bottom + (end.bottom - start.bottom) * t
     val placeable = measurable.measure(Constraints.fixed((right - left).roundToInt().coerceAtLeast(0), (bottom - top).roundToInt().coerceAtLeast(0)))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(left.roundToInt(), top.roundToInt()) }
-}
-
-@Composable
-internal fun Labeled(
-    label: StringResource,
-    labelWidth: () -> Dp = { ClipControlHeight + ClipLockedGap },
-    labelAlpha: () -> Float = { 1f },
-    button: @Composable () -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        button()
-        AnimatedContent(
-            label,
-            Modifier.hangingBelow(ClipLabelGap, maxWidth = labelWidth).graphicsLayer { alpha = labelAlpha() }.clearAndSetSemantics {},
-            transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) },
-        ) { shown ->
-            Text(
-                stringResource(shown),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-            )
-        }
-    }
-}
-
-private fun Modifier.hangingBelow(gap: Dp, maxWidth: () -> Dp) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = maxWidth().roundToPx()))
-    layout(0, 0) { placeable.place(-placeable.width / 2, gap.roundToPx()) }
 }
 
 @Composable

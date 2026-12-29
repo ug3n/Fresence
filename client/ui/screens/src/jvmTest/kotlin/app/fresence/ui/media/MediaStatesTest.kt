@@ -1,5 +1,6 @@
 package app.fresence.ui.media
 
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.demo.DemoClock
@@ -407,7 +408,12 @@ class MediaStatesTest : MainClockTest() {
 
         override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
 
-        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T = use(video.file)
+        var encoded = CompletableDeferred(Unit)
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+            encoded.await()
+            return use(video.file)
+        }
     }
 
     private fun PostState.arrive(media: TakenMedia, maker: ClipMaker? = null) = assertTrue(accept(PostRequest.Share(media), maker) {})
@@ -573,92 +579,126 @@ class MediaStatesTest : MainClockTest() {
         assertEquals(videos.video, state.ui.flow.post.cutting)
     }
 
+    private fun TestScope.outbox(agent: Agent = this@MediaStatesTest.agent) = closing(OutboxState(agent)).also { runCurrent() }
+
+    private fun PostState.cutJob(videos: Videos) = clipJob(videos.video, ClipCut(Duration.ZERO, 5.seconds), videos, decoder = null)
+
+    private fun TestScope.sendCut(state: PostState, outbox: OutboxState, videos: Videos) {
+        state.on(PostEvent.VideoPicked(videos.video))
+        outbox.sendClip(assertNotNull(state.cutJob(videos)))
+        state.on(PostEvent.VideoClosed)
+        runCurrent()
+    }
+
+    private fun clipsAdded(before: Set<MediaId>) =
+        agent.model.value.media.items.values.flatten().map { it.ref }.filter { it.id !in before && it.kind == Kind.KIND_CLIP }.distinct()
+
+    private fun postedIds() = agent.model.value.media.items.values.flatten().map { it.ref.id }.toSet()
+
     @Test
-    fun aCutThatEndsDuringASendWaitsForItInsteadOfBeingDropped() = runTestOnMain {
+    fun aCutIsNotSentWhileAPhotoIsOnItsWay() = runTestOnMain {
         val slow = SlowPost(agent)
         val state = closing(PostState(slow, Sample.friends, clock, Gallery(null)))
         runCurrent()
-        val video = Videos().video
+        val videos = Videos()
         state.prepare(LocalFile("/tmp/first.jpg"), Kind.KIND_PHOTO)
         state.send()
         runCurrent()
-        state.on(PostEvent.VideoPicked(video))
-        val handed = backgroundScope.launch { state.sendCut(video) { use -> use("/tmp/cut.mp4") } }
-        runCurrent()
-        assertTrue(handed.isActive, "the cut was let go during the send, its file is deleted")
+        state.on(PostEvent.VideoPicked(videos.video))
+
+        assertNull(state.cutJob(videos))
+        assertEquals(videos.video, state.ui.flow.post.cutting, "the cut was lost with the refused send")
 
         slow.released.complete(Unit)
         runCurrent()
 
-        assertEquals("/tmp/cut.mp4", state.ui.pending?.file?.path)
-        assertNull(state.ui.flow.post.cutting)
+        assertNotNull(state.cutJob(videos))
     }
 
     @Test
-    fun aPhotoArrivingWhileASentCutEncodesDoesNotDiscardTheVideo() = runTestOnMain {
+    fun aPhotoArrivingWhileAClipEncodesOpensAndStaysAsTheClipPosts() = runTestOnMain {
         val state = post()
-        val video = Videos().video
-        state.on(PostEvent.VideoPicked(video))
-        val encoded = CompletableDeferred<Unit>()
-        backgroundScope.launch {
-            state.sendCut(video) { use ->
-                encoded.await()
-                use("/tmp/cut.mp4")
-            }
-        }
-        runCurrent()
-        val arrived = PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg"))
-        assertFalse(state.accept(arrived, null) {}, "the photo took the encoding video's place")
+        val outbox = outbox()
+        val videos = Videos().apply { encoded = CompletableDeferred() }
+        val before = postedIds()
+        sendCut(state, outbox, videos)
 
-        encoded.complete(Unit)
-        runCurrent()
-        assertEquals("/tmp/cut.mp4", state.ui.pending?.file?.path)
-        assertFalse(state.accept(arrived, null) {}, "the photo replaced the clip before it was sent")
-
-        state.send()
-        runCurrent()
-        assertTrue(state.accept(arrived, null) {})
+        state.arrive(TakenMedia.Photo("/tmp/newer.jpg"))
         assertEquals("/tmp/newer.jpg", state.ui.pending?.file?.path)
+
+        videos.encoded.complete(Unit)
+        runCurrent()
+        val posted = assertIs<OutboxEvent.Posted>(outbox.ui.events.single())
+        state.arrived(posted.sent)
+        runCurrent()
+
+        assertEquals("/tmp/newer.jpg", state.ui.pending?.file?.path, "the clip landing took the photo away")
+        assertEquals(1, clipsAdded(before).size)
     }
 
     @Test
-    fun aPhotoHeldBehindASentCutOpensWhenTheCutFails() = runTestOnMain {
+    fun aPhotoOpenedDuringATranscodeThatFailsIsKeptAndTheFailureIsReported() = runTestOnMain {
         val state = post()
-        val video = Videos().video
-        state.on(PostEvent.VideoPicked(video))
-        val encoded = CompletableDeferred<Unit>()
-        backgroundScope.launch {
-            runCatching {
-                state.sendCut(video) {
-                    encoded.await()
-                    error("encoder")
-                }
-            }
-        }
-        runCurrent()
-        val arrived = PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg"))
-        assertFalse(state.accept(arrived, null) {})
+        val outbox = outbox()
+        val videos = Videos().apply { encoded = CompletableDeferred() }
+        val before = postedIds()
+        sendCut(state, outbox, videos)
+        state.arrive(TakenMedia.Photo("/tmp/newer.jpg"))
 
-        encoded.complete(Unit)
+        videos.encoded.completeExceptionally(IllegalStateException("encoder"))
         runCurrent()
 
-        assertTrue(state.accept(arrived, null) {})
+        assertIs<OutboxEvent.Failed>(outbox.ui.events.single())
         assertEquals("/tmp/newer.jpg", state.ui.pending?.file?.path)
-        assertIs<MediaEvent.SendFailed>(state.ui.events.single())
+        assertEquals(emptyList(), outbox.ui.clips)
+        assertEquals(0, clipsAdded(before).size)
     }
 
     @Test
-    fun aCutThatEndsAfterItsRoomWasLeftLetsItsSenderGo() = runTestOnMain {
+    fun aFailedTranscodeSentAgainPostsTheClip() = runTestOnMain {
         val state = post()
-        val video = Videos().video
-        state.on(PostEvent.VideoPicked(video))
+        val outbox = outbox()
+        val videos = Videos().apply { encoded = CompletableDeferred<Unit>().apply { completeExceptionally(IllegalStateException("encoder")) } }
+        val before = postedIds()
+        sendCut(state, outbox, videos)
+        val failed = assertIs<OutboxEvent.Failed>(outbox.ui.events.single())
+        outbox.consumed(failed)
+        videos.encoded = CompletableDeferred(Unit)
+
+        outbox.sendClip(failed.job)
+        runCurrent()
+
+        assertIs<OutboxEvent.Posted>(outbox.ui.events.single())
+        assertEquals(1, clipsAdded(before).size)
+    }
+
+    @Test
+    fun aClipStillPostsAfterItsRoomIsClosedMidTranscode() = runTestOnMain {
+        val state = post()
+        val outbox = outbox()
+        val videos = Videos().apply { encoded = CompletableDeferred() }
+        val before = postedIds()
+        sendCut(state, outbox, videos)
+
         state.close()
         runCurrent()
-
-        val handed = backgroundScope.launch { state.sendCut(video) { use -> use("/tmp/cut.mp4") } }
+        videos.encoded.complete(Unit)
         runCurrent()
 
-        assertTrue(handed.isCompleted, "the sender waits for a send step nobody shows")
+        assertIs<OutboxEvent.Posted>(outbox.ui.events.single())
+        assertEquals(1, clipsAdded(before).size)
+    }
+
+    @Test
+    fun aVideoArrivingWhileAClipEncodesOpensItsEditorAtOnce() = runTestOnMain {
+        val state = post()
+        val videos = Videos().apply { encoded = CompletableDeferred() }
+        sendCut(state, outbox(), videos)
+
+        state.arrive(TakenMedia.Video("/tmp/next.mp4"), videos)
+        runCurrent()
+
+        assertEquals("/tmp/next.mp4", state.ui.flow.post.cutting?.file)
     }
 
     @Test
@@ -753,8 +793,7 @@ class MediaStatesTest : MainClockTest() {
         val state = post()
         val before = state.ui.posts.map { it.media }.toSet()
 
-        state.prepare(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP)
-        state.send()
+        state.deliver(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP, cover = null)
         runCurrent()
 
         val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
@@ -1120,14 +1159,42 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun aRecordedClipWaitsForSendAndUsesTheChosenRoomsAndNotifies() = runTestOnMain {
+    fun theArrivalRingOfACutStartsWhereItsLineStood() = runTestOnMain {
+        val made = CompletableDeferred<Unit>()
+        val videos = Videos()
+        val held = object : ClipMaker by videos {
+            override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+                made.await()
+                return videos.make(video, cut, progress, use)
+            }
+        }
         val state = post()
+        val outbox = outbox()
+        state.on(PostEvent.VideoPicked(videos.video))
+        outbox.sendClip(assertNotNull(state.clipJob(videos.video, ClipCut(Duration.ZERO, 5.seconds), held, decoder = null)))
+        backgroundScope.launch(BroadcastFrameClock()) { outbox.ring.follow(null, outbox.ui.sendingProgress, of = outbox.ui.ringSend) }
+        runCurrent()
+
+        made.complete(Unit)
+        runCurrent()
+
+        val sent = assertIs<OutboxEvent.Posted>(outbox.ui.events.single()).sent
+        assertEquals(outbox.ring.drawn(), outbox.ring.takeOver(sent.upload, 0.9f))
+    }
+
+    @Test
+    fun oneSendOfACutPostsItToTheChosenRoomsAndNotifies() = runTestOnMain {
+        val state = post()
+        val outbox = outbox()
+        val videos = Videos()
         val before = state.ui.posts
-        state.prepare(LocalFile("/tmp/a.mp4"), Kind.KIND_CLIP)
-        assertEquals(before, state.ui.posts)
-        assertEquals(Kind.KIND_CLIP, state.ui.pending?.kind)
+        state.on(PostEvent.VideoPicked(videos.video))
         state.toggle(Sample.weekend)
-        state.send()
+        outbox.sendClip(assertNotNull(state.cutJob(videos)))
+        state.on(PostEvent.VideoClosed)
+        runCurrent()
+
+        state.arrived(assertIs<OutboxEvent.Posted>(outbox.ui.events.single()).sent)
         runCurrent()
 
         val event = assertIs<ArrivalPhase.Flying>(state.ui.flow.post.arrival).sent
@@ -1135,7 +1202,8 @@ class MediaStatesTest : MainClockTest() {
         val added = state.ui.posts.single { it.media !in before.map { post -> post.media } }
         assertEquals(clock.now() + 1.days, added.expiresAt)
         assertNotNull(notifyAt(added.media))
-        assertEquals(null, state.ui.pending)
+        assertNull(state.ui.pending, "the cut opened a second send step")
+        assertNull(state.ui.flow.post.cutting)
     }
 
     @Test
@@ -1253,7 +1321,7 @@ class MediaStatesTest : MainClockTest() {
     @Test
     fun aFailedSendKeepsThePreviewAndChoicesForRetry() = runTestOnMain {
         val state = post()
-        state.prepare(LocalFile(""), Kind.KIND_CLIP)
+        state.prepare(LocalFile(""), Kind.KIND_PHOTO)
         state.toggle(Sample.office)
         state.send()
         runCurrent()
@@ -1277,31 +1345,24 @@ class MediaStatesTest : MainClockTest() {
     }
 
     @Test
-    fun aTrimmedClipStaysInItsUseCallbackUntilSendOrDiscard() = runTestOnMain {
-        val state = post()
-        val before = state.ui.posts.size
+    fun aTrimmedClipStaysInItsUseCallbackUntilThePostReturns() = runTestOnMain {
+        val slow = SlowPost(agent)
+        val state = closing(PostState(slow, Sample.friends, clock, Gallery(null))).also { runCurrent() }
         var released = false
-        backgroundScope.launch {
-            state.awaitSend(LocalFile("trim.mp4"), Kind.KIND_CLIP)
-            released = true
+        val videos = Videos()
+        val maker = object : ClipMaker by videos {
+            override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T =
+                videos.make(video, cut, progress, use).also { released = true }
         }
+        state.on(PostEvent.VideoPicked(videos.video))
+        outbox(slow).sendClip(assertNotNull(state.clipJob(videos.video, ClipCut(Duration.ZERO, 5.seconds), maker, decoder = null)))
         runCurrent()
-        assertFalse(released)
-        assertNotNull(state.ui.pending)
-        state.send()
+        assertFalse(released, "the clip file was deleted before it was posted")
+
+        slow.released.complete(Unit)
         runCurrent()
+
         assertTrue(released)
-        released = false
-        backgroundScope.launch {
-            state.awaitSend(LocalFile("another.mp4"), Kind.KIND_CLIP)
-            released = true
-        }
-        runCurrent()
-        assertFalse(released)
-        state.dismissPending()
-        runCurrent()
-        assertTrue(released)
-        assertEquals(before + 1, state.ui.posts.size)
     }
 
     @Test
@@ -1385,10 +1446,9 @@ class MediaStatesTest : MainClockTest() {
     fun aSendLeavesEveryCardLayoutAsItWas() = runTestOnMain {
         val state = post()
         val before = assertNotNull(agent.model.value.me).content
-        state.prepare(LocalFile("/tmp/c.mp4"), Kind.KIND_CLIP)
         state.toggle(Sample.weekend)
 
-        state.send()
+        state.deliver(LocalFile("/tmp/c.mp4"), Kind.KIND_CLIP, cover = null)
         runCurrent()
 
         val after = assertNotNull(agent.model.value.me).content

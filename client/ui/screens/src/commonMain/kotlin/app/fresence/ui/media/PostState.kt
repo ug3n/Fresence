@@ -4,6 +4,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.seriesItem
+import app.fresence.media.ClipDecoder
 import app.fresence.media.LogError
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
@@ -19,7 +20,9 @@ import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.ui.clip.ClipAnswer
+import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.model.RoomChoice
+import app.fresence.ui.model.offersChoice
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
@@ -36,7 +39,6 @@ import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.Answer
 import app.fresence.uikit.attempt
 import fresence.media.v1.Kind
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -49,9 +51,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,7 +67,7 @@ const val MAX_POSTS = 10
 private const val THUMBNAILS_KEPT = 4
 
 private val SEND_FAILURE_HOLD: Duration = 6.seconds
-private val CATCH_UP: Duration = 2.seconds
+internal val CATCH_UP: Duration = 2.seconds
 
 sealed interface PostRequest {
     data object TakePhoto : PostRequest
@@ -97,7 +97,6 @@ class PostState(
     override val sendFailure = Answer<ClientError> { SEND_FAILURE_HOLD }
     private var projected by published(project(agent.model.value))
     private var flow = PostFlow()
-    private var sentCut by published<VideoFile?>(null)
     private var opening: Job? = null
     private var reading by published(false)
     private var arrivals = 0
@@ -137,7 +136,6 @@ class PostState(
         if (after == before) return
         flow = after
         moved?.invoke(event, before, after)
-        before.send.hold?.takeIf { it !== after.send.hold }?.complete(Unit)
         publish()
     }
 
@@ -155,14 +153,13 @@ class PostState(
         changingRooms = roomChanges.mapValues { it.value.rooms },
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
-        sentCut = sentCut,
         removal = removals.undoable,
         quickSend = quickSends.undoable,
         removed = removals.hidden.mapTo(mutableSetOf()) { it.bytes.hex() },
         reading = reading,
     )
 
-    private fun chosenTargets() = projected.targets.filter { it.id in chosen && it.ready }
+    private fun chosenTargets() = projected.targets.filter { (!projected.targets.offersChoice || it.id in chosen) && it.ready }
 
     val photoSources: List<PhotoSource> get() = sources.sources
 
@@ -215,7 +212,7 @@ class PostState(
         if (ui.stepUp && request.waitsItsTurn()) return false
         if (request is PostRequest.Share && request.media !is TakenMedia.Rejected && !isNewest(request)) return true
         if (request.waitsForAPost()) {
-            if (!ui.committed) on(PostEvent.MenuOpened)
+            if (!ui.submitting) on(PostEvent.MenuOpened)
             return false
         }
         when (request) {
@@ -240,8 +237,8 @@ class PostState(
     }
 
     private fun PostRequest.waitsForAPost() = when (this) {
-        is PostRequest.Share -> media !is TakenMedia.Rejected && (ui.committed || ui.full)
-        PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture || ui.committed
+        is PostRequest.Share -> media !is TakenMedia.Rejected && (ui.submitting || ui.full)
+        PostRequest.TakePhoto, PostRequest.RecordClip -> !ui.canCapture
     }
 
     private fun PostRequest.waitsItsTurn() = when (this) {
@@ -264,7 +261,7 @@ class PostState(
         opening = work.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 val show = read()
-                uiState.first { !it.committed }
+                uiState.first { !it.submitting }
                 show()
             } finally {
                 if (arrival == arrivals) reading = false
@@ -288,9 +285,10 @@ class PostState(
             abandonExpected()
             on(PostEvent.MenuOpened)
             // Closing the menu gives up on the video, as it does on a photo waiting there.
-            if (!uiState.first { !it.flow.post.menuOpen || !it.full && !it.committed }.flow.post.menuOpen) return
+            if (!uiState.first { !it.flow.post.menuOpen || !it.full && !it.submitting }.flow.post.menuOpen) return
         }
         keepSendFailure()
+        if (flow.post.cutting == null) resetChoice()
         on(PostEvent.VideoPicked(video))
         abandonExpected()
     }
@@ -306,12 +304,10 @@ class PostState(
         move(SendEvent.Expected(kind))
     }
 
-    fun prepare(file: LocalFile, kind: MediaKind) = prepare(PendingMedia(file, kind), hold = null)
-
-    private fun prepare(media: PendingMedia, hold: CompletableDeferred<Unit>?) {
+    fun prepare(file: LocalFile, kind: MediaKind) {
         if (ui.submitting) return
         if (flow.send !is SendPhase.Preparing) startSend()
-        move(SendEvent.Picked(media, hold))
+        move(SendEvent.Picked(PendingMedia(file, kind)))
     }
 
     fun abandonExpected() = move(SendEvent.Abandoned)
@@ -341,34 +337,6 @@ class PostState(
         sendFailure.clear()
     }
 
-    suspend fun awaitSend(file: LocalFile, kind: MediaKind) {
-        val hold = CompletableDeferred<Unit>()
-        prepare(PendingMedia(file, kind), hold)
-        if (flow.send.hold !== hold) return
-        val closed = work.coroutineContext.job.invokeOnCompletion { hold.complete(Unit) }
-        try {
-            hold.await()
-        } finally {
-            closed.dispose()
-            move(SendEvent.Released(hold))
-        }
-    }
-
-    suspend fun sendCut(video: VideoFile, make: suspend (use: suspend (clip: String) -> Unit) -> Unit) {
-        sentCut = video
-        sendFailure.clear()
-        try {
-            attempt {
-                make { clip ->
-                    uiState.first { !it.submitting }
-                    if (ui.flow.post.cutting == video) awaitSend(LocalFile(clip), Kind.KIND_CLIP)
-                }
-            }.onFailure { sendFailure.show(it.asClientError()) }.getOrThrow()
-        } finally {
-            if (sentCut === video) sentCut = null
-        }
-    }
-
     override fun resetChoice() {
         chosen = setOf(room)
         sendFailure.clear()
@@ -390,41 +358,40 @@ class PostState(
     }
 
     private suspend fun transmit(media: PendingMedia, cover: ImageBitmap? = null, quiet: Boolean = false): UploadId? {
-        val rooms = ui.chosen
-        val names = ui.targets.filter { it.id in rooms }
-        val ttl = lifetimeOf(agent.model.value.me?.content?.settings, media.kind).duration
+        val order = order(media.kind)
         try {
-            val sent = attempt { agent.post(media.file, media.kind, rooms, ttl, notify = !quiet) }
-            sent.onSuccess { upload ->
-                val event = MediaEvent.Sent(media, names, upload, cover)
+            val sent = attempt { agent.send(order, media, cover, quiet = quiet) }
+            sent.onSuccess { event ->
                 move(SendEvent.Sent(ui))
-                move(PostEvent.Arrived(event))
-                watchArrival(event)
-                if (quiet) quickSends.start(upload)
+                arrived(event, closesMenu = true)
+                if (quiet) quickSends.start(event.upload)
             }.onFailure { sendFailure.show(it.asClientError()) }
-            return sent.getOrNull()
+            return sent.getOrNull()?.upload
         } finally {
             move(SendEvent.Failed)
         }
+    }
+
+    fun arrived(sent: MediaEvent.Sent, closesMenu: Boolean = false) {
+        move(PostEvent.Arrived(sent, closesMenu))
+        watchArrival(sent)
+    }
+
+    fun clipJob(video: VideoFile, cut: ClipCut, maker: ClipMaker, decoder: ClipDecoder?): ClipJob? {
+        if (ui.flow.post.cutting !== video || !ui.canPost) return null
+        return ClipJob(video, cut, maker, decoder, order(Kind.KIND_CLIP))
+    }
+
+    private fun order(kind: MediaKind): PostOrder {
+        val names = ui.targets.filter { ui.targets.offersChoice && it.id in ui.chosen }
+        return PostOrder(ui.chosen, names, lifetimeOf(agent.model.value.me?.content?.settings, kind).duration)
     }
 
     private fun watchArrival(sent: MediaEvent.Sent) {
         arrival?.cancel()
         arrival = work.launch {
             var uploaded = 0f
-            val rowOf = { model: AppModel -> model.media.uploads.firstOrNull { it.id == sent.upload } }
-            val landed = { model: AppModel ->
-                val post = model.media.postIds[sent.upload]
-                post != null && model.media.items.values.any { items -> items.any { it.ref.id == post } }
-            }
-            // The model lags the return of post(): neither the row nor the post says nothing yet.
-            val shown = withTimeoutOrNull(CATCH_UP) { agent.model.first { rowOf(it) != null || landed(it) } }
-            val posted = shown != null && run {
-                val left = agent.model
-                    .onEach { model -> (rowOf(model)?.status as? UploadStatus.Uploading)?.let { uploaded = it.sent.toFloat() / it.total.coerceAtLeast(1) } }
-                    .first { landed(it) || rowOf(it).let { row -> row == null || row.status is UploadStatus.Failed } }
-                landed(left) || rowOf(left) == null && withTimeoutOrNull(CATCH_UP) { agent.model.first(landed) } != null
-            }
+            val posted = agent.model.awaitPosted(sent.upload) { uploaded = it }
             move(if (posted) PostEvent.Landed(uploaded) else PostEvent.ArrivalFinished)
         }
     }

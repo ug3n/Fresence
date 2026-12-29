@@ -284,6 +284,7 @@
   "desktopApp:DesktopCoreTest": 1.7,
   "desktopApp:DesktopUpdateTest": 1.2,
   "desktopApp:DroppedPhotosJourneyTest": 46.7,
+  "desktopApp:DroppedVideoJourneyTest": 14.1,
   "desktopApp:FfmpegClipDecoderTest": 2.8,
   "desktopApp:FfmpegClipMakerTest": 2.8,
   "desktopApp:FirstRunJourneyTest": 20.2,

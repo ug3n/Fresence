@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -236,22 +237,6 @@ class PostEntryTest : MainClockTest() {
         assertSaidOnceInANotice("Could not open this video")
     }
 
-    @Test
-    fun aRefusedFileIsANoticeWhileTheClipBeingSentCoversTheButton() = runBare {
-        val drops = Drops()
-        home(Posting(Camera(), drops, clipMaker = SlowCut()))
-        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
-        waitForIdle()
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Send").performClick()
-        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
-
-        drops.dropped.tryEmit(TakenMedia.Rejected(Res.string.media_pick_failed))
-        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
-
-        assertSaidOnceInANotice("Could not open photos")
-    }
-
     private fun ComposeUiTest.assertSaidOnceInANotice(text: String) {
         onAllNodes(hasText(text), useUnmergedTree = true).assertCountEquals(1)
         onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).assertCountEquals(1)
@@ -271,27 +256,79 @@ class PostEntryTest : MainClockTest() {
     }
 
     @Test
-    fun aVideoDroppedWhileAnotherIsCutOpensAfterThatClipIsSent() = runBare {
+    fun aVideoDroppedWhileASentClipIsStillBeingCutOpensAtOnce() = runBare {
         val drops = Drops()
         val maker = SlowCut()
         home(Posting(Camera(), drops, clipMaker = maker))
         drops.dropped.tryEmit(TakenMedia.Video("/tmp/older.mp4"))
         waitForIdle()
+        val before = posts()
         mainClock.autoAdvance = false
-        onNodeWithContentDescription("Send").performClick()
+        onNodeWithText("Send").performClick()
         repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
         drops.dropped.tryEmit(TakenMedia.Video("/tmp/newer.mp4"))
         repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Send").assertExists()
+        assertEquals(before, posts(), "the clip was posted before it was cut")
 
         maker.made.complete(Unit)
         mainClock.autoAdvance = true
         waitForIdle()
-        val before = posts()
-        onNodeWithText("Send").performClick()
-        waitForIdle()
 
         assertEquals(1, (posts() - before).size, "the sent cut did not reach the room")
         onNodeWithContentDescription("Delete").assertExists()
+    }
+
+    private class FailsOnce : ClipMaker {
+        private var failed = false
+
+        override suspend fun open(file: String): VideoFile = VideoFile(file, 38.seconds, 1080, 1920)
+
+        override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = emptyFlow()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+            if (!failed) {
+                failed = true
+                error("encoder")
+            }
+            return use(video.file)
+        }
+    }
+
+    @Test
+    fun aClipThatFailedToBeCutIsOfferedAgainInANotice() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = FailsOnce()))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        val before = posts()
+        mainClock.autoAdvance = false
+        onNodeWithText("Send").performClick()
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        assertEquals(before, posts())
+
+        onNode(hasText("Retry") and hasAnyAncestor(hasTestTag(NOTICE_TAG)), useUnmergedTree = true).performClick()
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertEquals(1, (posts() - before).size, "the retried clip did not reach the room")
+    }
+
+    @Test
+    fun theCutOffersRoomsOnlyWhenThereIsMoreThanOne() = runBare {
+        rooms.value = joined.copy(rooms = joined.rooms.take(1))
+        val drops = Drops()
+        setContent { TestShell(roomless(), Posting(Camera(), drops, clipMaker = SlowCut()), actions, computer = false, clock = clock) }
+        waitForIdle()
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        val toggles = isToggleable() and joined.rooms.map { hasText(it.name.value, substring = true) }.reduce { a, b -> a or b }
+        onAllNodes(toggles).assertCountEquals(0)
+
+        rooms.value = joined.copy(rooms = joined.rooms.take(2))
+        waitForIdle()
+
+        onAllNodes(toggles).assertCountEquals(2)
     }
 
     @Test
@@ -825,7 +862,7 @@ class PostEntryTest : MainClockTest() {
 
         val text = "Could not open this video"
         assertSaidOnceInANotice(text)
-        val cutSayingIt = isDialog() and hasAnyDescendant(hasContentDescription("Send")) and hasAnyDescendant(hasText(text))
+        val cutSayingIt = isDialog() and hasAnyDescendant(hasContentDescription("Delete")) and hasAnyDescendant(hasText(text))
         onAllNodes(cutSayingIt, useUnmergedTree = true).assertCountEquals(1)
     }
 
@@ -837,34 +874,19 @@ class PostEntryTest : MainClockTest() {
     fun aVideoDroppedOverADialogOpensTheCutOnTopOfIt() = runBare {
         videoOverAReportBeingTyped(Unreadable(), TestBack())
 
-        assertInADialog("Send")
+        assertInADialog("Delete")
     }
 
     @Test
     fun escapeOnACutOverADialogClosesTheCutAndKeepsWhatWasTyped() = runBare {
         val back = TestBack()
         videoOverAReportBeingTyped(Unreadable(), back)
-        assertInADialog("Send")
+        assertInADialog("Delete")
 
         runOnIdle { back.back() }
         waitForIdle()
 
-        onNodeWithContentDescription("Send").assertDoesNotExist()
-        onNodeWithText("Card stuck").assertExists()
-    }
-
-    @Test
-    fun escapeWhileACutOverADialogIsBeingSentClosesNothing() = runBare {
-        val back = TestBack()
-        videoOverAReportBeingTyped(SlowCut(), back)
-        mainClock.autoAdvance = false
-        onNodeWithContentDescription("Send").performClick()
-        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
-
-        runOnIdle { back.back() }
-        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
-
-        assertInADialog("Delete")
+        onNodeWithContentDescription("Delete").assertDoesNotExist()
         onNodeWithText("Card stuck").assertExists()
     }
 
@@ -1036,6 +1058,40 @@ class PostEntryTest : MainClockTest() {
         mainClock.advanceTimeBy(400)
 
         onNodeWithTag(ARRIVAL_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPostInTheOnlyRoomIsFollowedByNoSentPill() = runBare {
+        assertFalse(sentPillShownAfterASend(rooms = 1))
+    }
+
+    @Test
+    fun aPostWithTwoRoomsToChooseFromIsFollowedByTheSentPill() = runBare {
+        assertTrue(sentPillShownAfterASend(rooms = 2))
+    }
+
+    private fun ComposeUiTest.sentPillShownAfterASend(rooms: Int): Boolean {
+        val model = sampleModel(clock.now()).let { it.copy(rooms = it.rooms.take(rooms)) }
+        val sample = SampleAgent(clock, model)
+        fun sent() = sample.model.value.media.items.values.flatten().filter { it.owner == model.me?.account }.map { it.ref.id }.toSet()
+        setContent { TestShell(AppState(sample, "0.30.1", actions) {}, Posting(Camera()), actions, computer = false, clock = clock) }
+        waitForIdle()
+        onNodeWithContentDescription("Photos and clips").performClick()
+        waitForIdle()
+        onNodeWithText("Gallery").performClick()
+        waitForIdle()
+        val before = sent()
+
+        mainClock.autoAdvance = false
+        onNodeWithText("Send").performClick()
+        var shown = false
+        repeat(50) {
+            mainClock.advanceTimeBy(100)
+            shown = shown || onAllNodesWithTag(ARRIVAL_PILL_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals(1, (sent() - before).size)
+        return shown
     }
 
     @Test

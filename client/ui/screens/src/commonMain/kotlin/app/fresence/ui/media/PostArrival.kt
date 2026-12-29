@@ -175,7 +175,7 @@ internal fun BoxScope.PostArrival(
         snapshotFlow { leave }.first { it >= 1f }
         finish()
     }
-    if (!stage.shown) return
+    if (!stage.shown || sent.rooms.isEmpty()) return
     val rise = rememberSettle(0f, Motion.noticeRise)
     LaunchedEffect(sent) {
         delay(NOTICE_AFTER_MS)

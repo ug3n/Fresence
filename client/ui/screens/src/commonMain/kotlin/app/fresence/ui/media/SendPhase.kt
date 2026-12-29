@@ -2,26 +2,22 @@ package app.fresence.ui.media
 
 import androidx.compose.runtime.Immutable
 import app.fresence.model.MediaKind
-import kotlinx.coroutines.CompletableDeferred
 
-// hold: completed when the media leaves the send step, so the screen that handed it over can delete its file.
 @Immutable
 sealed interface SendPhase {
-    val hold: CompletableDeferred<Unit>? get() = null
-
     data object Idle : SendPhase
 
     data class Preparing(val kind: MediaKind) : SendPhase
 
-    data class Open(val media: PendingMedia, override val hold: CompletableDeferred<Unit>? = null, val committed: Boolean = false) : SendPhase
+    data class Open(val media: PendingMedia) : SendPhase
 
-    data class Submitting(val media: PendingMedia?, override val hold: CompletableDeferred<Unit>? = null) : SendPhase
+    data class Submitting(val media: PendingMedia?) : SendPhase
 
     data class Closing(private val sent: PostUiState, val media: PendingMedia) : SendPhase {
         fun over(live: PostUiState) = sent.copy(flow = live.flow)
     }
 
-    data class Dismissed(private val sent: PostUiState, val media: PendingMedia, override val hold: CompletableDeferred<Unit>? = null) : SendPhase {
+    data class Dismissed(private val sent: PostUiState, val media: PendingMedia) : SendPhase {
         fun over(live: PostUiState) = sent.copy(flow = live.flow)
     }
 }
@@ -29,7 +25,7 @@ sealed interface SendPhase {
 sealed interface SendEvent : FlowEvent {
     data class Expected(val kind: MediaKind) : SendEvent
 
-    data class Picked(val media: PendingMedia, val hold: CompletableDeferred<Unit>? = null) : SendEvent
+    data class Picked(val media: PendingMedia) : SendEvent
 
     data object Abandoned : SendEvent
 
@@ -44,8 +40,6 @@ sealed interface SendEvent : FlowEvent {
     data object Failed : SendEvent
 
     data object Closed : SendEvent
-
-    data class Released(val hold: CompletableDeferred<Unit>) : SendEvent
 }
 
 fun SendPhase.on(event: SendEvent): SendPhase = when (this) {
@@ -58,24 +52,20 @@ fun SendPhase.on(event: SendEvent): SendPhase = when (this) {
 
 private fun raisedBy(event: SendEvent): SendPhase? = when (event) {
     is SendEvent.Expected -> SendPhase.Preparing(event.kind)
-    is SendEvent.Picked -> SendPhase.Open(event.media, event.hold, committed = event.hold != null)
-    SendEvent.Abandoned, SendEvent.Cleared, is SendEvent.Dismissed, SendEvent.Submitted, is SendEvent.Sent, SendEvent.Failed, SendEvent.Closed,
-    is SendEvent.Released,
-    -> null
+    is SendEvent.Picked -> SendPhase.Open(event.media)
+    SendEvent.Abandoned, SendEvent.Cleared, is SendEvent.Dismissed, SendEvent.Submitted, is SendEvent.Sent, SendEvent.Failed, SendEvent.Closed -> null
 }
 
 private fun SendPhase.Open.openOn(event: SendEvent): SendPhase = when (event) {
     SendEvent.Cleared -> SendPhase.Idle
-    is SendEvent.Dismissed -> SendPhase.Dismissed(event.shown, media, hold)
-    SendEvent.Submitted -> SendPhase.Submitting(media, hold)
-    is SendEvent.Released -> if (hold === event.hold) SendPhase.Idle else this
+    is SendEvent.Dismissed -> SendPhase.Dismissed(event.shown, media)
+    SendEvent.Submitted -> SendPhase.Submitting(media)
     is SendEvent.Expected, is SendEvent.Picked, SendEvent.Abandoned, is SendEvent.Sent, SendEvent.Failed, SendEvent.Closed -> this
 }
 
 private fun SendPhase.Submitting.submittingOn(event: SendEvent): SendPhase = when (event) {
     is SendEvent.Sent -> media?.let { SendPhase.Closing(event.shown, it) } ?: SendPhase.Idle
-    SendEvent.Failed -> media?.let { SendPhase.Open(it, hold) } ?: SendPhase.Idle
-    is SendEvent.Released -> if (hold === event.hold) SendPhase.Submitting(null) else this
+    SendEvent.Failed -> media?.let { SendPhase.Open(it) } ?: SendPhase.Idle
     is SendEvent.Expected, is SendEvent.Picked, SendEvent.Abandoned, SendEvent.Cleared, is SendEvent.Dismissed, SendEvent.Submitted, SendEvent.Closed -> this
 }
 

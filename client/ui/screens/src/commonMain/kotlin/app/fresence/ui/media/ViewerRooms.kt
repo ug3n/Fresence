@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalStageReach
 import app.fresence.card.tile.RoomsPlace
+import app.fresence.ui.model.RoomChoice
+import app.fresence.ui.model.offersChoice
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.posts_seen_in
@@ -124,6 +126,8 @@ private fun ClosesAboveViewer(open: Boolean, close: () -> Unit) {
     }
 }
 
+private fun RoomsFace.among(targets: List<RoomChoice>): RoomsFace = if (this == RoomsFace.TOGGLES && !targets.offersChoice) RoomsFace.PILL else this
+
 @Composable
 internal fun ViewerRooms(post: PostState, id: String, place: RoomsPlace = RoomsPlace.Lightbox) {
     val ui by post.uiState.collectAsStateWithLifecycle()
@@ -133,7 +137,7 @@ internal fun ViewerRooms(post: PostState, id: String, place: RoomsPlace = RoomsP
     LaunchedEffect(stay, stay.toggled, failure) { stay.leave(failure) }
     val reached = LocalStageReach.current
     val covered = ui.removal != null || reached && LocalRunner.current.notices.shown != null
-    val face = if (covered || row == null) RoomsFace.AWAY else stay.face
+    val face = if (covered || row == null) RoomsFace.AWAY else stay.face.among(ui.targets)
     ClosesAboveViewer(open = reached && face == RoomsFace.TOGGLES, stay::close)
     Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = Alignment.BottomCenter) {
         KeyedContent(
@@ -167,9 +171,9 @@ private fun RoomsFaceContent(face: RoomsFace, row: PostRow, post: PostState, ui:
     when (face) {
         RoomsFace.AWAY -> Unit
         RoomsFace.PILL -> when (place) {
-            RoomsPlace.Lightbox -> RoomsPill(row, onOpen)
-            RoomsPlace.Screen -> QuietRooms(row, onOpen.takeIf { ui.targets.size > 1 })
-            is RoomsPlace.Card -> RoomsLine(row, onOpen, place.buttons)
+            RoomsPlace.Lightbox -> if (ui.targets.offersChoice) RoomsPill(row, onOpen) else Unit
+            RoomsPlace.Screen -> QuietRooms(row, onOpen.takeIf { ui.targets.offersChoice })
+            is RoomsPlace.Card -> RoomsLine(row, ui.targets.offersChoice, onOpen, place.buttons)
         }
         RoomsFace.FAILURE -> FailurePill(shownFailure) { post.retry(row.media) }
         RoomsFace.TOGGLES -> RoomToggles(
@@ -223,15 +227,19 @@ private fun QuietRooms(row: PostRow, onClick: (() -> Unit)?) {
 }
 
 @Composable
-private fun RoomsLine(row: PostRow, onClick: () -> Unit, buttons: @Composable () -> Unit) {
+private fun RoomsLine(row: PostRow, named: Boolean, onClick: () -> Unit, buttons: @Composable () -> Unit) {
     val seenIn = stringResource(Res.string.posts_seen_in)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            Pressable(onClick, Modifier.height(PillHeight).clip(CircleShape), enabled = LocalStageReach.current, onClickLabel = seenIn) {
-                Row(Modifier.height(PillHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Symbol("group", size = 20.dp)
-                    RoomsAndTimeLeft(row, Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 4.dp))
-                    Symbol("keyboard_arrow_down", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!named) {
+                TimeLeft(row, Modifier.padding(horizontal = 8.dp))
+            } else {
+                Pressable(onClick, Modifier.height(PillHeight).clip(CircleShape), enabled = LocalStageReach.current, onClickLabel = seenIn) {
+                    Row(Modifier.height(PillHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Symbol("group", size = 20.dp)
+                        RoomsAndTimeLeft(row, Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 4.dp))
+                        Symbol("keyboard_arrow_down", size = 20.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -241,11 +249,16 @@ private fun RoomsLine(row: PostRow, onClick: () -> Unit, buttons: @Composable ()
 
 @Composable
 private fun RoomsAndTimeLeft(row: PostRow, modifier: Modifier = Modifier) {
-    val now by LocalNow.current
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SwappingLine(row.rooms.map { roomLabel(it.name) }.joinToString(), Modifier.weight(1f, fill = false))
-        SwappingLine(shortSpanText(row.expiresAt - now), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TimeLeft(row)
     }
+}
+
+@Composable
+private fun TimeLeft(row: PostRow, modifier: Modifier = Modifier) {
+    val now by LocalNow.current
+    SwappingLine(shortSpanText(row.expiresAt - now), modifier, MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

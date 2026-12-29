@@ -29,11 +29,6 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.uikit.BackHandler
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -46,7 +41,7 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class SendGestureTest : MainClockTest() {
-    private class Rig : AutoCloseable {
+    private class Rig {
         val clock = DemoClock()
         val sample = SampleAgent(clock)
         val answer = CompletableDeferred<Unit>()
@@ -56,23 +51,16 @@ class SendGestureTest : MainClockTest() {
                 return sample.post(file, kind, rooms, ttl, notify)
             }
         }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val post by lazy { closing(PostState(agent, Sample.friends, clock, null)) }
         val outbox by lazy { closing(OutboxState(agent)) }
         val back = TestBack()
         val file = LocalFile("/tmp/send-gesture.jpg")
-        val released = mutableListOf<LocalFile>()
         var pageBacks = 0
         var releasePose: Float? = null
-
-        override fun close() = scope.cancel()
     }
 
     private fun ComposeUiTest.open(rig: Rig) {
-        rig.scope.launch {
-            rig.post.awaitSend(rig.file, Kind.KIND_PHOTO)
-            rig.released += rig.file
-        }
+        rig.post.prepare(rig.file, Kind.KIND_PHOTO)
         setContent {
             val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             DisposableEffect(dispatcher) {
@@ -102,10 +90,7 @@ class SendGestureTest : MainClockTest() {
         val chosen = rig.post.ui.chosen
         fun sample() {
             mainClock.advanceTimeByFrame()
-            translation()?.let {
-                frames += it
-                assertTrue(rig.released.isEmpty(), "file released while its snapshot is drawn")
-            }
+            translation()?.let { frames += it }
         }
         val groups = mutableListOf<MutableList<BackFixture.Event>>()
         for (event in fixture.events) {
@@ -144,10 +129,10 @@ class SendGestureTest : MainClockTest() {
     }
 
     @Test
-    fun commitAndFlingCarryTheRealPreviewFromReleaseAndReleaseItsFileOnce() {
+    fun commitAndFlingCarryTheRealPreviewFromRelease() {
         for (phone in PHONES) {
             for (kind in listOf("commit", "fling")) {
-                Rig().use { rig ->
+                Rig().let { rig ->
                     runEagerOnMainClock {
                         open(rig)
                         val frames = play(rig, BackFixture.load("$phone/handler-$kind"))
@@ -157,9 +142,6 @@ class SendGestureTest : MainClockTest() {
                         val after = frames.dropWhile { it < release }
                         assertTrue(after.zipWithNext().all { (a, b) -> b >= a }, "commit reversed from release")
                         assertNull(translation(), "$phone/$kind must remove the snapshot after arrival")
-                        assertEquals(listOf(rig.file), rig.released)
-                        mainClock.advanceTimeBy(1000)
-                        assertEquals(listOf(rig.file), rig.released)
                     }
                 }
             }
@@ -170,7 +152,7 @@ class SendGestureTest : MainClockTest() {
     fun lateCancelAndFiveCancelsKeepThePendingPhotoAndChoices() {
         for (phone in PHONES) {
             for (kind in listOf("cancel-late", "cancel-5")) {
-                Rig().use { rig ->
+                Rig().let { rig ->
                     runEagerOnMainClock {
                         open(rig)
                         runOnIdle {
@@ -183,7 +165,6 @@ class SendGestureTest : MainClockTest() {
                         assertEquals(0f, translation())
                         assertTrue(rig.post.ui.pending === before.pending)
                         assertEquals(before.chosen, rig.post.ui.chosen)
-                        assertTrue(rig.released.isEmpty())
                     }
                 }
             }
@@ -193,7 +174,7 @@ class SendGestureTest : MainClockTest() {
     @Test
     fun submittingResistsTheSwipeAndRefusesTheCommit() {
         for (phone in PHONES) {
-            Rig().use { rig ->
+            Rig().let { rig ->
                 runEagerOnMainClock {
                     open(rig)
                     runOnIdle { rig.post.send() }
@@ -203,7 +184,6 @@ class SendGestureTest : MainClockTest() {
                     assertTrue(frames.max() > 1f && frames.max() < 48f, "submitting must rubber-band")
                     assertEquals(0f, translation())
                     assertEquals(rig.file, rig.post.ui.pending?.file)
-                    assertTrue(rig.released.isEmpty())
                     assertTrue(rig.post.ui.submitting)
                 }
             }
@@ -213,7 +193,7 @@ class SendGestureTest : MainClockTest() {
     @Test
     fun aDismissedOrSentPreviewNoLongerTakesBackWhileItLeaves() {
         for (sent in listOf(false, true)) {
-            Rig().use { rig ->
+            Rig().let { rig ->
                 runEagerOnMainClock {
                     open(rig)
                     runOnIdle {

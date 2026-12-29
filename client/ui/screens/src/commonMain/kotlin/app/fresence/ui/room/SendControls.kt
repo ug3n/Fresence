@@ -38,6 +38,7 @@ import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.ui.model.RoomChoice
+import app.fresence.ui.model.offersChoice
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.photo_send
@@ -88,6 +89,7 @@ fun RoomToggles(
     enabled: Boolean = true,
     stretch: Boolean = true,
 ) {
+    if (!rooms.offersChoice) return
     val gap = with(LocalDensity.current) { ToggleGap.roundToPx() }
     val haptics = rememberHaptics()
     val checks = rooms.map { room -> key(room.id) { animateFloatAsState(if (room.id in chosen) 1f else 0f, CheckSlide) } }

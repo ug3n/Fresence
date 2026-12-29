@@ -709,7 +709,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 238/2/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 126/6/9
+                PostLayer.kt BoxScope.PostLayer 119/6/9
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
@@ -717,8 +717,8 @@ class UiRatchetsTest {
                 RoomsHome.kt RoomsContent 195/1/20
                 RoomsHome.kt ZeroRooms 82/0/12
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
-                SendSheet.kt BoxScope.SendStep 109/2/7
-                SendSheet.kt SendSheet 62/0/5
+                SendSheet.kt BoxScope.SendStep 107/2/7
+                SendSheet.kt SendSheet 54/0/5
                 SettingsPage.kt AccountGroup 77/0/4
                 SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15

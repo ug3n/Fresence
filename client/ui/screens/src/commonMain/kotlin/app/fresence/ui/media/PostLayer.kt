@@ -50,12 +50,15 @@ import app.fresence.card.tile.PostRingEntry
 import app.fresence.card.tile.SeriesOrder
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.TileSeries
+import app.fresence.card.tile.cardAmbient
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.clip_sent
@@ -73,6 +76,7 @@ import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.ClipFromVideoScreen
 import app.fresence.ui.room.clip.ClipOverlay
 import app.fresence.ui.room.clip.ClipStage
+import app.fresence.ui.room.clip.DirectSend
 import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.hiddenWhileHinting
 import app.fresence.ui.rooms.rememberMediaShare
@@ -89,6 +93,7 @@ import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.NoticeResult
 import app.fresence.uikit.Runner
 import app.fresence.uikit.describe
+import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.resources.action_retry
 import app.fresence.uikit.resources.loadString
 import app.fresence.uikit.safeDrawingWithoutKeyboard
@@ -139,10 +144,10 @@ fun BoxScope.PostLayer(
 
     val request = posts?.head
     val cutting = phase.cutting
-    LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.committed, ui.stepUp, cutting) {
+    LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, cutting) {
         if (request != null && post.accept(request, maker) { clips?.start() }) posts.handled(request)
     }
-    PostEvents(post, clips, fabAnswer)
+    PostEvents(post, outbox, clips, fabAnswer)
 
     val dip = LocalRoomSwipe.current?.fabDip
     val dipRoom = with(LocalDensity.current) { (FabMargin + lift).toPx() }
@@ -178,13 +183,14 @@ fun BoxScope.PostLayer(
                                 it.stage.shown,
                                 it.stage == ArrivalStage.LEAVING,
                                 Modifier.matchParentSize(),
-                                flown = !desktop,
+                                flown = !desktop && it.sent.flown,
                                 cover = it.sent.cover,
                                 uploaded = { outbox.ring.takeOver(it.sent.upload, it.uploaded) },
                             )
                         }
                     }
-                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, Modifier.matchParentSize(), sending.ringUpload, outbox.ring)
+                    val mark = Modifier.matchParentSize()
+                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, mark, sending.ringUpload, outbox.ring, sending.ringSend)
                 }
             }
         }
@@ -217,21 +223,25 @@ fun BoxScope.PostLayer(
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
     SendLayer(post, ui, desktop, { fabBounds }, controlsBottom = bottom + FabMargin + lift)
     if (cutting != null && maker != null) {
-        ClipFromVideoScreen(
-            post = { post.sendCut(cutting, it) },
-            maker = maker,
-            video = cutting,
-            onPickAgain = { pickMedia(platform.mediaPicker) },
-            onDismiss = { send(PostEvent.VideoClosed) },
-            canSend = ui.canCapture,
-            ownLayer = desktop,
-        )
+        CutEditor(post, outbox, cutting, maker, desktop, onPickAgain = { pickMedia(platform.mediaPicker) })
     }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->
         key(flying.sent) {
             PostArrival(flying.sent, { fabBounds }, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
         }
     }
+}
+
+@Composable
+private fun CutEditor(post: PostState, outbox: OutboxState, video: VideoFile, maker: ClipMaker, desktop: Boolean, onPickAgain: () -> Unit) {
+    val decoder = cardAmbient().decoder
+    val direct = DirectSend(post) { cut ->
+        post.clipJob(video, cut, maker, decoder)?.let {
+            outbox.sendClip(it)
+            post.on(PostEvent.VideoClosed)
+        }
+    }
+    ClipFromVideoScreen(direct, maker, video, onPickAgain, onDismiss = { post.on(PostEvent.VideoClosed) }, ownLayer = desktop)
 }
 
 internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
@@ -259,8 +269,7 @@ private fun rememberPostViewing(post: PostState, ui: PostUiState, share: ShareAc
 
 // A clip recorded in the room has no pending media here: its own screen plays the outcome.
 private fun sendOutcome(post: PostState, ui: PostUiState): Haptic? {
-    val sent = ui.send as? SendPhase.Closing
-    if (sent != null) return if (sent.media.kind == Kind.KIND_CLIP) Haptic.CLIP_SENT else Haptic.SENT
+    if (ui.send is SendPhase.Closing) return Haptic.SENT
     return Haptic.SEND_FAILED.takeIf { ui.pending != null && post.sendFailure.value != null }
 }
 
@@ -286,7 +295,8 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
 }
 
 @Composable
-private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>) {
+private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>) {
+    OutboxEvents(post, outbox)
     val posted by post.uiState.collectAsStateWithLifecycle()
     val say = rememberSay(post, fabAnswer)
     val runner = LocalRunner.current
@@ -318,6 +328,32 @@ private fun PostEvents(post: PostState, clips: ClipRecorderState?, fabAnswer: An
         onStopOrDispose { post.quickSends.offerUndo(false) }
     }
     posted.quickSend?.let { sent -> UndoOffer(sent, Res.string.clip_sent, post.quickSends::undo) { post.quickSends.finish(it) } }
+}
+
+@Composable
+private fun OutboxEvents(post: PostState, outbox: OutboxState) {
+    val sent by outbox.uiState.collectAsStateWithLifecycle()
+    val runner = LocalRunner.current
+    val haptics = rememberHaptics()
+    val event = sent.events.firstOrNull() ?: return
+    LaunchedEffect(post, event) {
+        when (event) {
+            is OutboxEvent.Posted -> {
+                haptics.play(Haptic.CLIP_SENT)
+                post.arrived(event.sent)
+            }
+
+            is OutboxEvent.Failed -> {
+                haptics.play(Haptic.SEND_FAILED)
+                runner.offerClipAgain(outbox, event)
+            }
+        }
+        outbox.consumed(event)
+    }
+}
+
+private suspend fun Runner.offerClipAgain(outbox: OutboxState, failed: OutboxEvent.Failed) {
+    offer(describe(failed.error), loadString(KitRes.string.action_retry), NoticeKind.ERROR) { outbox.sendClip(failed.job) }
 }
 
 @Composable

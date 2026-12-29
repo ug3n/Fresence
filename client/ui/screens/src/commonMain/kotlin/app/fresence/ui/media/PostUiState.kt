@@ -6,13 +6,14 @@ import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
+import app.fresence.model.MediaPosting
 import app.fresence.model.MediaRef
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.model.RoomChoice
-import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.SendChoice
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 sealed interface MediaEvent {
@@ -25,7 +26,22 @@ sealed interface MediaEvent {
 
     class DeleteFailed(val media: MediaId, val error: ClientError) : MediaEvent
 
-    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val upload: UploadId, val cover: ImageBitmap? = null) : MediaEvent
+    // flown: the picture already sits on the post button, carried there by the send step or the take.
+    data class Sent(val media: PendingMedia, val rooms: List<RoomChoice>, val upload: UploadId, val cover: ImageBitmap? = null, val flown: Boolean = true) :
+        MediaEvent
+}
+
+class PostOrder(val rooms: Set<RoomId>, val names: List<RoomChoice>, val ttl: Duration)
+
+internal suspend fun MediaPosting.send(
+    order: PostOrder,
+    media: PendingMedia,
+    cover: ImageBitmap?,
+    flown: Boolean = true,
+    quiet: Boolean = false,
+): MediaEvent.Sent {
+    val upload = post(media.file, media.kind, order.rooms, order.ttl, notify = !quiet)
+    return MediaEvent.Sent(media, order.names, upload, cover, flown)
 }
 
 // A post by this account, one row for the media however many rooms show it.
@@ -61,14 +77,12 @@ data class PostUiState(
     val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),
-    val sentCut: VideoFile? = null,
     val removal: Removal? = null,
     val quickSend: QuickSend? = null,
     val removed: Set<String> = emptySet(),
     val reading: Boolean = false,
 ) : SendChoice {
     val stepUp: Boolean get() = reading || send != SendPhase.Idle || flow.post.cutting != null
-    val committed: Boolean get() = submitting || (sentCut != null && flow.post.cutting === sentCut) || (send as? SendPhase.Open)?.committed == true
     val lastRoom: LastRoom? get() = screen.lastRoom?.request
     val viewing: MediaId? get() = screen.viewer?.takeUnless { it.onCard }?.media
     val deleteAfterViewer: MediaId? get() = screen.pendingDelete

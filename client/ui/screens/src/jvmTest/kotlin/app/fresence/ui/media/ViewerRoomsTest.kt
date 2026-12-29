@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -67,10 +69,12 @@ import app.fresence.ui.app.deleteOwnPosts
 import app.fresence.ui.app.runEagerOnMainClock
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.media_deleted_photo
+import app.fresence.ui.resources.posts_seen_in
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnCard
 import app.fresence.ui.rooms.RoomCards
@@ -102,7 +106,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalTestApi::class)
 class ViewerRoomsTest : MainClockTest() {
     private val clock = DemoClock()
-    private val agent = SampleAgent(clock)
+    private var agent = SampleAgent(clock)
     private val back = TestBack()
     private var roomsFail = false
     private lateinit var post: PostState
@@ -167,6 +171,34 @@ class ViewerRoomsTest : MainClockTest() {
         onAllNodes(hasText("Weekend", substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(1)
         onAllNodes(hasText(LEFT, substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(0)
     }
+
+    @Test
+    fun withOneRoomTheViewerNamesNoRoomAndStillDeletes() {
+        agent = sampleAgentIn(setOf(Sample.weekend))
+        tileViewer(posts = 1) {
+            onAllNodes(seenIn, useUnmergedTree = true).assertCountEquals(0)
+            onAllNodes(hasText("Weekend", substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(0)
+            onNodeWithTag(VIEWER_DELETE).performClick()
+            settle()
+            assertEquals(0, post.ui.posts.size)
+        }
+    }
+
+    @Test
+    fun withTwoRoomsTheViewerOffersToChangeWhereThePostIsSeen() {
+        agent = sampleAgentIn(setOf(Sample.weekend, Sample.friends))
+        tileViewer(posts = 1) {
+            onAllNodes(seenIn, useUnmergedTree = true).assertCountEquals(1)
+            onAllNodesWithTag(VIEWER_DELETE).assertCountEquals(1)
+        }
+    }
+
+    private val seenIn = SemanticsMatcher("seen in") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" && SemanticsProperties.Disabled !in it.config
+    }
+
+    private fun sampleAgentIn(rooms: Set<RoomId>) =
+        SampleAgent(clock, sampleModel(clock.now()).let { it.copy(rooms = it.rooms.filter { room -> room.id in rooms }) })
 
     @Test
     fun theRoomsPillDoesNotBlinkWhenPagingToTheNextPhoto() = tileViewer(posts = 2, apart = 20.minutes) {
@@ -347,7 +379,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     private fun tileViewer(posts: Int, window: DpSize = PHONE, apart: Duration = 1.seconds, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
         runBlocking {
-            listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) }
+            listOf(Res.string.action_undo, Res.string.media_deleted_photo, Res.string.posts_seen_in).forEach { loadString(it) }
             agent.deleteOwnPosts()
             repeat(posts) {
                 agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)

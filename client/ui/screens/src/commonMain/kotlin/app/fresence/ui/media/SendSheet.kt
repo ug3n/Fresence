@@ -56,8 +56,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.tile.Picture
-import app.fresence.media.ClipVideo
-import app.fresence.model.MediaKind
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.resources.Res
@@ -84,7 +82,6 @@ import app.fresence.uikit.resources.action_cancel
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleEnd
 import coil3.compose.AsyncImage
-import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
 import app.fresence.uikit.resources.Res as KitRes
 
@@ -118,7 +115,7 @@ fun BoxScope.SendStep(
     val closing = ui.send is SendPhase.Closing
     val dismissed = ui.send is SendPhase.Dismissed
     val pending = ui.send.drawn
-    val kind = pending?.kind ?: ui.preparing ?: return
+    if (pending == null && ui.preparing == null) return
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val send = rememberSettle(0f, Motion.panel(SEND_REST))
@@ -189,7 +186,6 @@ fun BoxScope.SendStep(
                 contentFade = { 1f - (flight() / SEND_LABEL_GONE_AT).coerceIn(0f, 1f) },
             )
         }
-        val isClip = kind == Kind.KIND_CLIP
         val target = fab?.let { with(density) { Rect(it.center, ClipFabSize.toPx() / 2 - PictureInset.toPx()) } }
         val above = with(density) { controlsHeight.toDp() } + controlsBottom + 24.dp
         NoticeSlot(Modifier.align(Alignment.TopCenter).statusBarsPadding(), notice)
@@ -199,12 +195,11 @@ fun BoxScope.SendStep(
         ) {
             SendPreview(
                 pending,
-                kind,
                 flight,
                 target,
                 Modifier
                     .heightIn(max = PreviewMaxHeight)
-                    .aspectRatio(if (isClip) 1f else PREVIEW_ASPECT, matchHeightConstraintsFirst = true)
+                    .aspectRatio(PREVIEW_ASPECT, matchHeightConstraintsFirst = true)
                     .graphicsLayer {
                         alpha = appear()
                         val scale = PREVIEW_ENTER_SCALE + (1f - PREVIEW_ENTER_SCALE) * appear()
@@ -217,8 +212,7 @@ fun BoxScope.SendStep(
 }
 
 @Composable
-private fun SendPreview(pending: PendingMedia?, kind: MediaKind, flight: () -> Float, target: Rect?, modifier: Modifier = Modifier) {
-    val clip = kind == Kind.KIND_CLIP
+private fun SendPreview(pending: PendingMedia?, flight: () -> Float, target: Rect?, modifier: Modifier = Modifier) {
     val corner = with(LocalDensity.current) { PreviewCorner.toPx() }
     var home by remember { mutableStateOf<Rect?>(null) }
     Box(
@@ -240,11 +234,7 @@ private fun SendPreview(pending: PendingMedia?, kind: MediaKind, flight: () -> F
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         if (pending == null) return@Box
-        if (clip) {
-            ClipVideo(pending.file.path, sound = false, limit = null, onEnded = {}, modifier = Modifier.fillMaxSize().testTag(SEND_PREVIEW_TAG))
-        } else {
-            Picture(pending.file.path, onError = {}, Modifier.squaredBy(flight).testTag(SEND_PREVIEW_TAG), fadeAfterBlank = true)
-        }
+        Picture(pending.file.path, onError = {}, Modifier.squaredBy(flight).testTag(SEND_PREVIEW_TAG), fadeAfterBlank = true)
     }
 }
 
@@ -338,11 +328,7 @@ fun SendSheet(post: PostState, ui: PostUiState, desktop: Boolean, modifier: Modi
                     Modifier.height(SendPreviewHeight).aspectRatio(PREVIEW_ASPECT, matchHeightConstraintsFirst = true)
                         .clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHigh),
                 ) {
-                    if (pending.kind == Kind.KIND_CLIP) {
-                        ClipVideo(pending.file.path, sound = false, limit = null, onEnded = {}, modifier = Modifier.fillMaxSize())
-                    } else {
-                        AsyncImage(pending.file.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
+                    AsyncImage(pending.file.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 Column(Modifier.weight(1f).heightIn(max = SendPreviewHeight), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -371,11 +357,7 @@ fun SendSheet(post: PostState, ui: PostUiState, desktop: Boolean, modifier: Modi
                         .clip(RoundedCornerShape(28.dp))
                         .background(colors.surfaceContainerHigh),
                 ) {
-                    if (pending.kind == Kind.KIND_CLIP) {
-                        ClipVideo(pending.file.path, sound = false, limit = null, onEnded = {}, modifier = Modifier.fillMaxSize())
-                    } else {
-                        AsyncImage(pending.file.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
+                    AsyncImage(pending.file.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
                 RoomToggles(ui.targets, ui.chosen, post::toggle, enabled = !ui.submitting)
             }

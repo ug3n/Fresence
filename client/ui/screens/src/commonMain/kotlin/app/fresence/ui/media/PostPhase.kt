@@ -34,7 +34,7 @@ sealed interface PostEvent : FlowEvent {
 
     data object MenuClosed : PostEvent
 
-    data class Arrived(val sent: MediaEvent.Sent) : PostEvent
+    data class Arrived(val sent: MediaEvent.Sent, val closesMenu: Boolean = true) : PostEvent
 
     data class Landed(val uploaded: Float) : PostEvent
 
@@ -54,7 +54,7 @@ fun PostPhase.on(event: PostEvent): PostPhase = when (event) {
     PostEvent.MenuToggled -> with(menuOpen = !menuOpen)
     PostEvent.MenuOpened -> with(menuOpen = true)
     PostEvent.MenuClosed -> with(menuOpen = false)
-    is PostEvent.Arrived -> with(menuOpen = false, arrival = ArrivalPhase.Flying(event.sent))
+    is PostEvent.Arrived -> with(menuOpen = menuOpen && !event.closesMenu, arrival = ArrivalPhase.Flying(event.sent))
     PostEvent.ArrivalFinished -> with(arrival = ArrivalPhase.None)
     is PostEvent.Landed -> flying { if (it.stage == ArrivalStage.UPLOADING) it.copy(stage = ArrivalStage.LANDED, uploaded = event.uploaded) else it }
     is PostEvent.Staged -> flying { it.copy(stage = event.stage) }
@@ -78,7 +78,7 @@ fun PostFlow.on(event: FlowEvent): PostFlow = when (event) {
         val stepRaised = next != send && (event is SendEvent.Expected || event is SendEvent.Picked)
         val raised = if (stepRaised) post.on(PostEvent.MenuClosed) else post
         // The clip editor sends clips only: a photo taken while it is up replaces the video being cut.
-        val replacesCut = stepRaised && event is SendEvent.Picked && (event.media.kind == Kind.KIND_PHOTO || event.hold != null)
+        val replacesCut = stepRaised && event is SendEvent.Picked && event.media.kind == Kind.KIND_PHOTO
         PostFlow(if (replacesCut) raised.on(PostEvent.VideoClosed) else raised, next)
     }
 }.landingBehindTheStep()

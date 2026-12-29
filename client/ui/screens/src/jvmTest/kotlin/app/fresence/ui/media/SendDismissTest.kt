@@ -40,13 +40,7 @@ import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlin.random.Random
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -65,27 +59,15 @@ class SendDismissTest : MainClockTest() {
             return sample.post(file, kind, rooms, ttl, notify)
         }
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val post by lazy { closing(PostState(agent, Sample.friends, clock, null)) }
     private val outbox by lazy { closing(OutboxState(agent)) }
     private val back = TestBack()
     private var shown by mutableStateOf(true)
     private val felt = FeltHaptics()
-    private val released = mutableListOf<LocalFile>()
     private val first = LocalFile("/tmp/send-dismiss-first.jpg")
     private val second = LocalFile("/tmp/send-dismiss-second.jpg")
 
-    @AfterTest
-    fun cleanup() {
-        scope.cancel()
-    }
-
-    private fun pending(file: LocalFile) {
-        scope.launch {
-            post.awaitSend(file, Kind.KIND_PHOTO)
-            released += file
-        }
-    }
+    private fun pending(file: LocalFile) = post.prepare(file, Kind.KIND_PHOTO)
 
     private fun ComposeUiTest.open() {
         pending(first)
@@ -113,27 +95,18 @@ class SendDismissTest : MainClockTest() {
     private fun ComposeUiTest.translation() = onNodeWithTag(SEND_DISMISS_TAG).fetchSemanticsNode().positionInRoot.y
 
     @Test
-    fun backKeepsTheSnapshotDrawnAndReleasesItsFileOnceAfterTheMove() = runEagerOnMainClock {
+    fun backKeepsTheSnapshotDrawnThroughTheMove() = runEagerOnMainClock {
         open()
         val rest = translation()
         runOnIdle { back.back() }
         assertNull(post.ui.pending)
         assertTrue(post.ui.canCapture)
-        assertTrue(released.isEmpty())
         mainClock.advanceTimeByFrame()
         assertTrue(drawn(), "the layer must survive the commit frame")
         mainClock.advanceTimeBy(64)
         assertTrue(translation() > rest + 1f, "the snapshot must move down")
-        assertTrue(released.isEmpty(), "release must wait for arrival")
-        repeat(50) {
-            if (drawn()) assertTrue(released.isEmpty())
-            mainClock.advanceTimeByFrame()
-        }
+        repeat(50) { mainClock.advanceTimeByFrame() }
         assertFalse(drawn())
-        assertEquals(listOf(first), released)
-        shown = false
-        mainClock.advanceTimeByFrame()
-        assertEquals(listOf(first), released)
     }
 
     @Test
@@ -160,7 +133,7 @@ class SendDismissTest : MainClockTest() {
     }
 
     @Test
-    fun aNewPendingFileDuringTheCloseSurvivesTheOldSnapshotsRelease() = runEagerOnMainClock {
+    fun aNewPendingFileDuringTheCloseSurvivesTheOldSnapshotLeaving() = runEagerOnMainClock {
         open()
         runOnIdle { back.back() }
         mainClock.advanceTimeBy(64)
@@ -168,11 +141,10 @@ class SendDismissTest : MainClockTest() {
         mainClock.advanceTimeBy(1000)
         assertEquals(second, post.ui.pending?.file)
         assertTrue(drawn())
-        assertEquals(listOf(first), released)
         runOnIdle { back.back() }
         mainClock.advanceTimeBy(1000)
-        assertEquals(listOf(first, second), released)
         assertNull(post.ui.pending)
+        assertFalse(drawn())
     }
 
     @Test
@@ -186,46 +158,20 @@ class SendDismissTest : MainClockTest() {
         mainClock.advanceTimeBy(1000)
         assertEquals(first, post.ui.pending?.file)
         assertEquals(rest, translation())
-        assertTrue(released.isEmpty())
         runOnIdle { answer.complete(Unit) }
         mainClock.advanceTimeBy(1000)
     }
 
     @Test
-    fun aReplacementInTheCommitFrameReleasesOnlyTheDisposedSnapshot() = runEagerOnMainClock {
+    fun aReplacementInTheCommitFrameBecomesThePendingPhoto() = runEagerOnMainClock {
         open()
         runOnIdle {
             back.back()
             pending(second)
         }
         mainClock.advanceTimeBy(1000)
-        assertEquals(listOf(first), released)
         assertEquals(second, post.ui.pending?.file)
-    }
-
-    @Test
-    fun disposalInTheCommitFrameStillReleasesTheCapturedFile() = runEagerOnMainClock {
-        open()
-        runOnIdle {
-            back.back()
-            shown = false
-        }
-        mainClock.advanceTimeBy(1000)
-        assertEquals(listOf(first), released)
-    }
-
-    @Test
-    fun disposalDuringTheCloseReleasesTheCapturedFileOnce() = runEagerOnMainClock {
-        open()
-        runOnIdle { back.back() }
-        mainClock.advanceTimeBy(64)
-        assertTrue(released.isEmpty())
-        shown = false
-        mainClock.advanceTimeByFrame()
-        assertEquals(listOf(first), released)
-        mainClock.advanceTimeBy(1000)
-        assertEquals(listOf(first), released)
-        assertNull(post.ui.pending)
+        assertTrue(drawn())
     }
 
     @Test
@@ -247,7 +193,6 @@ class SendDismissTest : MainClockTest() {
         event(BackFixture.Phase.CANCELLED, 0.52f)
         mainClock.advanceTimeBy(1000)
         assertFalse(drawn(), "the closing preview stays drawn")
-        assertEquals(listOf(first), released)
     }
 
     @Test
@@ -256,7 +201,7 @@ class SendDismissTest : MainClockTest() {
         runEagerOnMainClock(testTimeout = twitchyTimeout(touches)) { twitchyBack(touches) }
     }
 
-    // Rest states: shown (a pending file, the layer at its rest pose) or dismissed (no pending file, the layer gone, the file released).
+    // Rest states: shown (a pending file, the layer at its rest pose) or dismissed (no pending file, the layer gone).
     private fun ComposeUiTest.twitchyBack(touches: Int) {
         open()
         val seed = twitchySeed(TWITCHY_SEED)
@@ -264,7 +209,7 @@ class SendDismissTest : MainClockTest() {
         val rest = translation()
         val travel = onNodeWithTag(SEND_DISMISS_TAG).fetchSemanticsNode().size.height.toFloat()
         val slack = density.density
-        val committed = mutableListOf<LocalFile>()
+        var dismissals = 0
         var inputs = 0
         var what = ""
         var gone = false
@@ -295,7 +240,7 @@ class SendDismissTest : MainClockTest() {
             still = 0
             quiet = 0
             if (before != null && post.ui.pending == null) {
-                committed += before
+                dismissals++
                 gone = true
             }
             observe()
@@ -334,33 +279,26 @@ class SendDismissTest : MainClockTest() {
                 input { pending(file) }
             }
             frames(random.nextInt(0, TWITCHY_MAX_WAIT_FRAMES))
-            assertEquals(released.distinct(), released, "$what releases a file twice")
-            assertTrue(committed.containsAll(released), "$what releases a shown file: $released of $committed")
             val shown = post.ui.pending
             if (quiet >= STILL_FRAMES && (still >= STILL_FRAMES || !drawn())) {
                 rests++
                 if (shown != null) {
                     assertTrue(drawn(), "$what has a pending file and no preview")
                     assertEquals(rest, translation(), "$what has the preview short of its rest")
-                    assertFalse(shown.file in released, "$what released the file it shows")
                 } else {
                     assertFalse(drawn(), "$what leaves a dismissed preview drawn at rest")
-                    assertEquals(committed, released, "$what rests with files not released")
                 }
             }
         }
         if (seed == TWITCHY_SEED) {
-            assertTrue(committed.isNotEmpty() && rests > touches / MIN_REST_SHARE, "both rest states are reached: ${committed.size} dismissals, $rests rests")
+            assertTrue(dismissals > 0 && rests > touches / MIN_REST_SHARE, "both rest states are reached: $dismissals dismissals, $rests rests")
         }
         mainClock.advanceTimeBy(SETTLE_MS)
-        val shown = post.ui.pending
-        if (shown != null) {
+        if (post.ui.pending != null) {
             assertTrue(drawn())
             assertEquals(rest, translation())
-            assertEquals(committed, released)
         } else {
             assertFalse(drawn())
-            assertEquals(committed, released)
         }
     }
 }

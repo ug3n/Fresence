@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.resources.tile_sample
@@ -179,7 +180,7 @@ class TakenMediaTest : MainClockTest() {
         runOnIdle { platform.taken.tryEmit(TakenMedia.Video(PickedVideo)) }
         waitForIdle()
 
-        onNodeWithContentDescription(runBlocking { getString(Res.string.photo_send) }).assertIsNotEnabled()
+        onNodeWithText(runBlocking { getString(Res.string.photo_send) }).assertIsNotEnabled()
     }
 
     @Test

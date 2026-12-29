@@ -26,5 +26,8 @@ data class JoinRowItem(val write: PendingWrite, val roomName: String, val refusa
 // ready: the room takes a post, false while it waits for its keys or for an update.
 data class RoomChoice(val id: RoomId, val name: String, val ready: Boolean)
 
+// With one room there is nothing to choose between and no name to tell.
+val List<RoomChoice>.offersChoice: Boolean get() = size > 1
+
 @Composable
 fun roomLabel(name: String): String = name.ifBlank { stringResource(Res.string.home_default_room) }

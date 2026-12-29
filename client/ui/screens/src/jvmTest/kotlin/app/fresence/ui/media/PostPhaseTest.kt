@@ -4,7 +4,6 @@ import app.fresence.model.LocalFile
 import app.fresence.model.UploadId
 import app.fresence.ui.platform.VideoFile
 import fresence.media.v1.Kind
-import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,26 +106,22 @@ class PostPhaseTest {
 internal object SendTable {
     val photo = PendingMedia(LocalFile("/tmp/live.jpg"), Kind.KIND_PHOTO)
     val clip = PendingMedia(LocalFile("/tmp/next.mp4"), Kind.KIND_CLIP)
-    val hold = CompletableDeferred<Unit>()
-    val other = CompletableDeferred<Unit>()
-    val kept = PostUiState(flow = PostFlow(send = SendPhase.Submitting(photo, hold)))
-    val left = PostUiState(flow = PostFlow(send = SendPhase.Open(photo, hold)))
+    val kept = PostUiState(flow = PostFlow(send = SendPhase.Submitting(photo)))
+    val left = PostUiState(flow = PostFlow(send = SendPhase.Open(photo)))
 
     val idle = SendPhase.Idle
     val preparing = SendPhase.Preparing(Kind.KIND_PHOTO)
-    val open = SendPhase.Open(photo, hold)
-    val submitting = SendPhase.Submitting(photo, hold)
+    val open = SendPhase.Open(photo)
+    val submitting = SendPhase.Submitting(photo)
     val direct = SendPhase.Submitting(null)
     val closing = SendPhase.Closing(kept, photo)
-    val dismissed = SendPhase.Dismissed(left, photo, hold)
+    val dismissed = SendPhase.Dismissed(left, photo)
     val phases: List<SendPhase> = listOf(idle, preparing, open, submitting, direct, closing, dismissed)
 
     val expected = SendEvent.Expected(Kind.KIND_CLIP)
-    val picked = SendEvent.Picked(clip, other)
+    val picked = SendEvent.Picked(clip)
     val dismiss = SendEvent.Dismissed(left)
     val sent = SendEvent.Sent(kept)
-    val released = SendEvent.Released(hold)
-    val releasedOther = SendEvent.Released(other)
     val events: List<SendEvent> = listOf(
         expected,
         picked,
@@ -137,19 +132,17 @@ internal object SendTable {
         sent,
         SendEvent.Failed,
         SendEvent.Closed,
-        released,
-        releasedOther,
     )
 
     private val raised = setOf(idle, preparing, open, closing, dismissed)
 
     val edges: Map<Pair<SendPhase, SendEvent>, SendPhase> = buildMap {
         raised.forEach { put(it to expected, SendPhase.Preparing(Kind.KIND_CLIP)) }
-        raised.forEach { put(it to picked, SendPhase.Open(clip, other, committed = true)) }
+        raised.forEach { put(it to picked, SendPhase.Open(clip)) }
         put(preparing to SendEvent.Abandoned, idle)
         put(preparing to SendEvent.Cleared, idle)
         put(open to SendEvent.Cleared, idle)
-        put(open to dismiss, SendPhase.Dismissed(left, photo, hold))
+        put(open to dismiss, SendPhase.Dismissed(left, photo))
         put(idle to SendEvent.Submitted, direct)
         put(open to SendEvent.Submitted, submitting)
         put(submitting to sent, SendPhase.Closing(kept, photo))
@@ -158,8 +151,6 @@ internal object SendTable {
         put(direct to SendEvent.Failed, idle)
         put(closing to SendEvent.Closed, idle)
         put(dismissed to SendEvent.Closed, idle)
-        put(open to released, idle)
-        put(submitting to released, direct)
     }
 }
 
@@ -183,13 +174,6 @@ class SendPhaseTest {
         assertSame(SendTable.photo, shown?.send?.drawn)
         assertNull(phase.pending)
         assertEquals(SendPhase.Idle, phase.on(SendEvent.Closed))
-    }
-
-    @Test
-    fun aDismissedPostKeepsItsHoldUntilItIsClosed() {
-        val phase = SendTable.open.on(SendTable.dismiss)
-        assertSame(SendTable.hold, phase.hold)
-        assertSame(SendTable.hold, phase.on(SendTable.released).hold)
     }
 
     @Test
