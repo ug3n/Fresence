@@ -11,3 +11,5 @@ RepeatedStickerScenarioTest
 ContractCoverageTest
 # failed with no input moved at 0abd472d6b29 and passed again: master set red at 0abd472d6, the rerun at 0abd472d6 passed with no input moved
 CardPublisherScenarioTest
+# failed with no input moved at a580a2a82a6d and passed again: master set red at a580a2a82, the rerun at a580a2a82 passed with no input moved
+PublisherQueueTest
