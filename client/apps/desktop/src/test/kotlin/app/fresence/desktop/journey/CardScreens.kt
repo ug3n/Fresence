@@ -127,8 +127,9 @@ internal fun Device.photosOfTheRequest() = count(TakePhotoOff)
 
 internal fun Device.asksInTheEditor(request: String) = step("sends a request in the field") {
     typesInTheAskField(request)
+    val before = wishes()
     press(Send)
-    await("asked wish") { wishes().size == 1 }
+    await("asked wish") { wishes().any { (id, wish) -> wish.made_at != before[id]?.made_at } }
 }
 
 internal fun Device.cannotSend() = step("cannot send") { await("Send that is off") { shows(Send and isNotEnabled()) } }
