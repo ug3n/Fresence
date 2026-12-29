@@ -20,9 +20,12 @@ import fresence.content.v1.Forwards
 import fresence.content.v1.Hidden
 import fresence.content.v1.Tombstone
 import fresence.local.v1.GroupRow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -30,7 +33,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
+
+// One caller starts this many steps after the other at most, enough for each to pass the other between a check and its edit.
+private const val STEPS = 12
 
 private fun batch(vararg names: String) =
     Forwards(names.map { Forwarded(author = it.encodeUtf8(), seq = 1, first_seq = 1, content = Content(card = Card(name = it))) })
@@ -84,6 +91,85 @@ class ForwardOutboxTest {
 
         assertEquals(2, rig.sentSlots.size)
         assertEquals(1, rig.sentSlots.distinct().size)
+    }
+
+    @Test
+    fun `a forward asked again after it was posted is sent again though nothing in it changed`() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        val writer = rig.writer()
+        writer.forward(rig.room, listOf(batch("Nora")))
+        val loop = launch { writer.run() }
+        advanceUntilIdle()
+
+        writer.forward(rig.room, listOf(batch("Nora")))
+        advanceUntilIdle()
+        loop.cancel()
+
+        assertEquals(2, rig.sends)
+    }
+
+    @Test
+    fun `a forward asked again while its first copy is on the way is sent again`() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = {}
+        rig.hold = CompletableDeferred()
+        val writer = rig.writer()
+        writer.forward(rig.room, listOf(batch("Nora")))
+        val loop = launch { writer.run() }
+        advanceUntilIdle()
+
+        val again = launch { writer.forward(rig.room, listOf(batch("Nora"))) }
+        advanceUntilIdle()
+        rig.hold.complete(Unit)
+        advanceUntilIdle()
+        again.join()
+        loop.cancel()
+
+        assertEquals(2, rig.sends)
+    }
+
+    @Test
+    fun `a forward asked again while the echo of its first copy takes the row stays queued`() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.writer()
+        writer.forward(rig.room, listOf(batch("Nora")))
+
+        repeat(STEPS) { steps ->
+            rig.logQueuedRowsAsOwn()
+            launch { writer.forward(rig.room, listOf(batch("Nora"))) }
+            launch {
+                repeat(steps) { yield() }
+                writer.dropEchoed(rig.group)
+            }
+            advanceUntilIdle()
+
+            assertEquals(listOf(listOf<String?>("Nora")), rig.queuedNames())
+        }
+    }
+
+    @Test
+    fun `a forward asked again while the sender finds the echo of its first copy is sent`() = runTest {
+        repeat(STEPS) { steps ->
+            val rig = Rig(this).also { it.start() }
+            val writer = rig.writer()
+            writer.forward(rig.room, listOf(batch("Nora")))
+            rig.logQueuedRowsAsOwn()
+            var asked = false
+            rig.catchUps = {
+                if (!asked) {
+                    asked = true
+                    launch(start = CoroutineStart.UNDISPATCHED) { writer.forward(rig.room, listOf(batch("Nora"))) }
+                    repeat(steps) { yield() }
+                }
+            }
+
+            val loop = launch { writer.run() }
+            advanceUntilIdle()
+            loop.cancel()
+
+            assertTrue(rig.sends > 0, "the forward left the outbox unsent, $steps steps apart")
+        }
     }
 
     @Test

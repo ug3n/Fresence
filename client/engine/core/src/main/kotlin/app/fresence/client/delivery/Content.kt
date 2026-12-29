@@ -200,6 +200,12 @@ private fun rowKey(content: Content): String? = objectKey(content) ?: content.fo
 
 private fun attemptKey(content: ByteString): String = rowKey(Content.ADAPTER.decode(content)).orEmpty()
 
+private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
+
+private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).restates()
+
+private fun forwardsOf(row: ContentWrite): Forwards? = Content.ADAPTER.decode(row.content).forwards
+
 // The rows of a room as last read. A write only names the ones to read again, so a write that failed leaves no trace.
 // Not a data class: a fill is kept by compareAndSet, so a write must leave an instance that equals no earlier one.
 private class HeldRows(val rows: Map<ByteString, Written>?, val stale: Set<ByteString> = emptySet()) {
@@ -724,14 +730,8 @@ internal class ContentWriter(
         dropAttempts(listOf(row))
     }
 
-    private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
-
     private fun awaitsSpace(row: ContentWrite, e: Exception): Boolean =
         e is ClientError && e.limitKind()?.passes == LimitPasses.WhenFreed && (isRepeat(row) || e is ClientError.Limit && sectionOf(row) != null)
-
-    private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).restates()
-
-    private fun forwardsOf(row: ContentWrite): Forwards? = Content.ADAPTER.decode(row.content).forwards
 
     // A kill between the outbox edit and the drop leaves an attempt or the echo of a forward whose write is gone. Nothing
     // seals under `serial`.
@@ -877,10 +877,17 @@ internal class ContentWriter(
     suspend fun forward(group: ByteString, messages: List<Forwards>): Boolean {
         val rows = messages.mapIndexed { n, message -> ContentWrite(group, Content(forwards = message.copy(batch = n)).encodeByteString()) }
         if (rows.isEmpty()) return true
-        if (enqueue(rows) == null) return false
+        val queued = enqueue(rows) ?: return false
+        sendAgain(queued)
         removeRows { row -> row.group == group && forwardsOf(row)?.let { it.batch >= rows.size } == true }
         resend.wake()
         return true
+    }
+
+    // An equal batch may be posted already, for the devices of that moment only. A post under way ends first: it marks
+    // the row when it returns.
+    private suspend fun sendAgain(rows: List<ContentWrite>) = serial.withLock {
+        progress.update { held -> held.filterNot { done -> rows.any { it === done.row } } }
     }
 
     private suspend fun readBack(group: ByteString) {
@@ -1078,9 +1085,10 @@ internal class ContentWriter(
         removeRead { it.group == groupId && echoed(it) }
     }
 
+    // Chosen again inside the edit: a write made meanwhile clears the echo and keeps an equal row.
     private suspend fun removeRead(chosen: (ContentWrite) -> Boolean) {
         val read = outbox.state.value.writes.filter { chosen(it) && isRead(it) }
-        if (read.isNotEmpty()) removeRows { row -> read.any { it === row } }
+        if (read.isNotEmpty()) removeRows { row -> read.any { it === row } && chosen(row) }
     }
 
     // An earlier card edit with the same content may be read before a later one of another content, so equal content is not
@@ -1123,8 +1131,8 @@ internal class ContentWriter(
         }
         if (echoed(row) && isRead(row)) {
             env.log.debug("content_write_echoed", "group" to row.group.hex())
-            remove(row)
-            return
+            removeRows { it === row && echoed(it) }
+            if (outbox.state.value.writes.none { it === row }) return
         }
         mergeAndDeliver(row)
     }
