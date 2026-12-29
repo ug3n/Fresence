@@ -9,7 +9,9 @@ import app.fresence.client.awaitModel
 import app.fresence.client.awaitPasses
 import app.fresence.client.awaitWelcomeCommits
 import app.fresence.client.delivery.Network
+import app.fresence.client.delivery.refusedWith
 import app.fresence.client.identity.accountGroupId
+import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
@@ -18,7 +20,11 @@ import app.fresence.model.RoomId
 import app.fresence.model.RoomView
 import app.fresence.model.stickerStacks
 import com.squareup.wire.GrpcCall
+import com.squareup.wire.GrpcStatus
 import fresence.content.v1.Device
+import fresence.identity.v1.AccountServiceClient
+import fresence.identity.v1.GetChainRequest
+import fresence.identity.v1.GetChainResponse
 import fresence.rooms.v1.AckWelcomesRequest
 import fresence.rooms.v1.AckWelcomesResponse
 import fresence.rooms.v1.GetWelcomesRequest
@@ -38,6 +44,7 @@ import org.junit.ClassRule
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -209,7 +216,37 @@ private suspend fun TestDevice.awaitSticker(room: RoomId, owner: AccountId, text
     m.stickerStacks(room)[owner]?.shown.orEmpty().any { it.sticker.items.singleOrNull()?.text?.text == text }
 }
 
+private fun refusingTheChainOf(account: AccountId, times: Int): (AccountServiceClient) -> AccountServiceClient {
+    val left = AtomicInteger(times)
+    return { real ->
+        object : AccountServiceClient by real {
+            override fun GetChain(): GrpcCall<GetChainRequest, GetChainResponse> {
+                val call = real.GetChain()
+                return object : GrpcCall<GetChainRequest, GetChainResponse> by call {
+                    override suspend fun execute(request: GetChainRequest): GetChainResponse {
+                        if (request.account_id == account.bytes && left.getAndDecrement() > 0) throw refusedWith(GrpcStatus.UNAVAILABLE, "")
+                        return call.execute(request)
+                    }
+                }
+            }
+        }
+    }
+}
+
 class RoomsWelcomeScenarioTest {
+    @Test
+    fun aRoomOpensByItselfAfterTheServerCouldNotTellWhoAMemberIs() = welcomeScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val carol = harness.person("Carol")
+        carol.joinAndWait(ann.invite(room, maxUses = 1, ttl = TTL))
+        val bob = harness.device("Bob", wrapAccountService = refusingTheChainOf(carol.account(), times = 3)).also { it.createAccount("Bob") }
+
+        bob.join(ann.invite(room, maxUses = 1, ttl = TTL))
+
+        bob.awaitModel("the room open") { m -> m.rooms.any { it.id == room && !it.joining && it.members.size == 3 } }
+    }
+
     @Test
     fun aNoteWrittenBeforeTheJoinConfirmationGoesOutOnceAfterARestart() = welcomeScenario {
         val ann = harness.person("Ann")

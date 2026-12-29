@@ -378,7 +378,7 @@ class Rooms(
 
     private val mutableStale = MutableStateFlow(emptyMap<ByteString, Duration?>())
 
-    // The held groups whose last catch-up failed for a reason of their own, each with the wait that failure named.
+    // The groups whose last catch-up failed or whose Welcome could not be checked yet for a reason of their own, each with the wait that failure named.
     internal val stale: StateFlow<Map<ByteString, Duration?>> = mutableStale.asStateFlow()
 
     private val crypto: MlsCrypto get() = identity.crypto
@@ -622,6 +622,7 @@ class Rooms(
         val failure = tendGroup(id)
         if (failure == null && !held(id)) acceptWelcomes()
         if (failure != null) throw failure
+        if (id in stale.value) throw ClientError.Offline
     }
 
     internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { admission.answerJoinRequests() }
@@ -953,6 +954,8 @@ class Rooms(
     private suspend fun acceptWelcomes() {
         val pending = session.call { rooms.GetWelcomes().execute(GetWelcomesRequest()) }
         val outcomes = pending.welcomes.associate { it.id to accept(it) }
+        val unread = pending.welcomes.filter { outcomes[it.id] == Outcome.RETRY }.map { it.group_id }
+        mutableStale.update { it + (unread - it.keys).associateWith { null } }
         val joined = outcomes.filterValues { it == Outcome.HELD }.keys.toList()
         val rejected = outcomes.filterValues { it == Outcome.REJECTED }.keys.toList()
         if (joined.isNotEmpty() || rejected.isNotEmpty()) ack(joined, rejected)
@@ -969,7 +972,7 @@ class Rooms(
     }
 
     // ACKED: joined and reported before the first write, because the server refuses a write of a device it has not
-    // confirmed. HELD: the group was already held. RETRY stays unreported and pending on the server.
+    // confirmed. HELD: the group was already held. RETRY stays unreported and pending on the server, and its group is stale.
     private enum class Outcome { ACKED, HELD, REJECTED, RETRY }
 
     // A Welcome is accepted only for a group this device holds no state of, from the inviter of an open request or from an
