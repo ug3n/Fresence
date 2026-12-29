@@ -17,8 +17,13 @@ internal fun previewCells(count: Int, room: Float, position: Float, sizes: Previ
 
 internal fun sharesAt(position: Float, count: Int): List<Float> = pagesAt(position, count).let { pages -> List(count) { pages[it] ?: 0f } }
 
+internal fun previewCells(shares: List<Float>, room: Float, sizes: PreviewSizes, opened: (Int) -> Float = { sizes.wide }): List<PreviewCell> =
+    laidCells(shares, room, sizes, opened).onScreen(room)
+
+internal fun List<PreviewCell>.onScreen(room: Float): List<PreviewCell> = filter { it.right > 0f && it.left < room }
+
 /** [shares] of the posts add up to 1: two posts far apart both stand open while one gives way to the other. */
-internal fun previewCells(shares: List<Float>, room: Float, sizes: PreviewSizes, opened: (Int) -> Float = { sizes.wide }): List<PreviewCell> {
+internal fun laidCells(shares: List<Float>, room: Float, sizes: PreviewSizes, opened: (Int) -> Float): List<PreviewCell> {
     if (shares.isEmpty() || room <= 0f) return emptyList()
     var end = 0f
     val row = shares.mapIndexed { post, share ->
@@ -30,7 +35,7 @@ internal fun previewCells(shares: List<Float>, room: Float, sizes: PreviewSizes,
     val whole = row.last().right
     val middle = row.fold(0f) { sum, cell -> sum + cell.centre * cell.weight }
     val shift = if (whole <= room) (room - whole) / 2 else (room / 2 - middle).coerceIn(room - whole, 0f)
-    return row.map { it.copy(left = it.left + shift, right = it.right + shift) }.filter { it.right > 0f && it.left < room }
+    return row.map { it.copy(left = it.left + shift, right = it.right + shift) }
 }
 
 internal fun PreviewCell.squeezed(room: Float): PreviewCell = copy(left = left.coerceAtLeast(0f), right = right.coerceAtMost(room))

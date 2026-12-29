@@ -69,14 +69,15 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
     BoxWithConstraints(modifier.height(ScreenRowHeight).then(if (alone) Modifier else Modifier.steps(viewer.row, friend, posts.size))) {
         val room = constraints.maxWidth.toFloat()
         val film = with(density) { FilmStripSize.width.toPx() }.coerceAtMost(room)
-        val cells = remember(viewer, friend, room, sizes, film) {
+        val laid = remember(viewer, friend, room, sizes, film) {
             derivedStateOf {
                 val shown = viewer.postsOf(friend)
-                previewCells(viewer.row.shares(friend), room, sizes) { at ->
+                laidCells(viewer.row.shares(friend), room, sizes) { at ->
                     if (shown.getOrNull(at)?.hasFilm == true) lerp(sizes.wide, film, unrolled.value) else sizes.wide
                 }
             }
         }
+        val cells = remember(laid) { derivedStateOf { laid.value.onScreen(room) } }
         val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
         Box(Modifier.fillMaxSize().then(if (alone) Modifier else Modifier.scrubs(viewer.row, friend, sizes))) {
             onScreen.forEach { at ->
@@ -90,11 +91,11 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
             if (playback != null && playing >= 0) {
                 key(playback) {
                     val cell = { cells.value.firstOrNull { it.at == playing } }
-                    val open = { (cell()?.weight ?: 0f) * unrolled.value }
-                    FilmPlayhead(playback, open, cell)
-                    FilmSeek(playback, room, open, cell)
+                    FilmSeek(playback, room, { (cell()?.weight ?: 0f) * unrolled.value }, cell)
                 }
             }
+            val placed = remember(laid) { { laid.value } }
+            RowFigure(posts, placed, { unrolled.value }, playback, playing)
         }
     }
 }

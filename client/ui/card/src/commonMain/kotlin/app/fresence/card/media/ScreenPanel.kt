@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
@@ -41,7 +43,8 @@ internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: Ti
     ) {
         ClipEdge(viewer, opening, seen)
         Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
-            PostPreviews(viewer, friend, opening, crosses.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
+            val row = Modifier.reachesOut(FigureReachAbove, FigureReachBelow).then(crosses).padding(top = FigureReachAbove, bottom = FigureReachBelow)
+            PostPreviews(viewer, friend, opening, row.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
             if (own != null && item != null) Box(crosses.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
             opening.share?.let { share ->
                 Box(Modifier.align(Alignment.CenterEnd).placedWhile { friend === viewer.tile }) { ViewerShare(share, item, RoundButton) }
@@ -84,6 +87,14 @@ private fun Modifier.shadesUp(share: () -> Float): Modifier {
 }
 
 internal fun Modifier.crossesOver(seen: () -> Float) = placedWhile { seen() > 0f }.graphicsLayer { alpha = seen() }
+
+// Android clips a half transparent layer to its bounds: the layer is made as large as what it draws, the layout stays.
+private fun Modifier.reachesOut(above: Dp, below: Dp) = layout { measurable, constraints ->
+    val up = above.roundToPx()
+    val more = up + below.roundToPx()
+    val placeable = measurable.measure(constraints.offset(vertical = more))
+    layout(placeable.width, placeable.height - more) { placeable.place(0, -up) }
+}
 
 // A layer at alpha 0 still takes touches and answers accessibility, a child that is not placed does neither.
 internal fun Modifier.placedWhile(shown: () -> Boolean) = layout { measurable, constraints ->

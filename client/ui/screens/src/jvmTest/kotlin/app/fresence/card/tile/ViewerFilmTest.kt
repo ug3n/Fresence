@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.IntSize
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.media.ClipDecoder
 import app.fresence.media.strip.ClipStripDecoder
@@ -101,6 +103,57 @@ class ViewerFilmTest {
     }
 
     @Test
+    fun theNumberOfTheCurrentPostStandsOnItsPreview() = runSkikoComposeUiTest(PhoneWindow) {
+        open(List(4) { shot("p$it", 9 - it, start) }, page = 2)
+        figure().assertTextEquals("3")
+    }
+
+    @Test
+    fun aTapOnTheFigurePausesAndPlaysWithoutSeeking() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val on = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput { click(on) }
+        settle(1.seconds)
+        assertEquals(2.seconds, clip.pauses.getValue("a.mp4").value)
+        onRoot().performTouchInput { click(on) }
+        settle(1.seconds)
+        assertNull(clip.pauses.getValue("a.mp4").value, "the second tap did not play the clip on")
+    }
+
+    @Test
+    fun theFigureRisesOverADragFromItAndDropsOnRelease() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val resting = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(resting)
+            repeat(4) { moveBy(Offset(16f, 0f), delayMillis = 16) }
+        }
+        settle(1.seconds)
+        assertNotNull(clip.pauses.getValue("a.mp4").value, "a drag from the figure did not seek")
+        assertEquals(resting.y - 82f, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals(resting.y, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+    }
+
+    @Test
+    fun theFigureRisesOverAScrubOfTheRowWithTheNumberUnderTheFinger() = runSkikoComposeUiTest(PhoneWindow) {
+        open(List(6) { shot("p$it", 9 - it, start) })
+        val resting = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(Offset(resting.x, resting.y - 28f))
+            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
+            repeat(4) { moveBy(Offset(-24f, 0f), delayMillis = 16) }
+        }
+        settle(1.seconds)
+        figure().assertTextEquals("3")
+        assertTrue(figure().fetchSemanticsNode().boundsInRoot.center.y < resting.y - 60f, "the figure stayed down")
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals(resting.y, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+    }
+
+    @Test
     fun aSingleClipShowsItsFilmAloneWithTimeAndSound() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start)))
         onNodeWithTag(VIEWER_DOTS).assertDoesNotExist()
@@ -125,10 +178,12 @@ class ViewerFilmTest {
         open(listOf(shot("z", 10, start), reel("film", 9, start), shot("b", 8, start), shot("c", 7, start)), page = 1)
         val film = film()
         val drawn = onRoot().captureToImage().toPixelMap()
-        val y = (film.top + film.height / 4).toInt()
+        val y = (film.top + film.height / 10).toInt()
         val seen = FrameColors.indices.map { drawn[(film.left + film.width * (it + 0.5f) / FrameColors.size).toInt(), y] }
         assertEquals(FrameColors, seen)
     }
+
+    private fun ComposeUiTest.figure() = onNodeWithTag(VIEWER_FIGURE)
 
     private fun ComposeUiTest.film(): Rect = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
 
