@@ -50,6 +50,7 @@ import app.fresence.card.media.ViewerAge
 import app.fresence.card.media.ViewerButton
 import app.fresence.card.media.ViewerShare
 import app.fresence.card.media.chromeWindow
+import app.fresence.card.media.edgeWindow
 import app.fresence.card.media.onPage
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
@@ -98,7 +99,7 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
         MaterialTheme(colorScheme = LocalDarkColorScheme.current) {
             Box(Modifier.matchParentSize().then(arrives).clip(PhotoShape)) {
                 NotDownloadedSlot(item != null && item.file == null, item?.unavailable == true, Modifier.matchParentSize())
-                Box(Modifier.standingAt(picture).shadedEdges(MaterialTheme.colorScheme.scrim)) {
+                Box(Modifier.standingAt(picture).shadedEdges(MaterialTheme.colorScheme.scrim) { edgeWindow(viewer.flight.p) }) {
                     if (item?.postedAt != null) Age(viewer, opening, item)
                     Actions(opening, item, playback)
                     ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) }
@@ -108,14 +109,15 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
     }
 }
 
-private fun Modifier.shadedEdges(shade: Color) = drawWithCache {
+private fun Modifier.shadedEdges(shade: Color, strength: () -> Float) = drawWithCache {
     val top = TopShadeHeight.toPx()
     val bottom = BottomShadeHeight.toPx()
     val above = Brush.verticalGradient(listOf(shade.copy(alpha = TOP_SHADE_ALPHA), Color.Transparent), 0f, top)
     val below = Brush.verticalGradient(listOf(Color.Transparent, shade.copy(alpha = BOTTOM_SHADE_ALPHA)), size.height - bottom, size.height)
     onDrawBehind {
-        drawRect(above, size = Size(size.width, top))
-        drawRect(below, Offset(0f, size.height - bottom), Size(size.width, bottom))
+        val alpha = strength()
+        drawRect(above, size = Size(size.width, top), alpha = alpha)
+        drawRect(below, Offset(0f, size.height - bottom), Size(size.width, bottom), alpha = alpha)
     }
 }
 

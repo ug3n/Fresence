@@ -48,6 +48,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -506,6 +507,34 @@ class CardMediaPanelTest {
         assertTrue(flown.zipWithNext().all { (before, after) -> after.width <= before.width + 1f }, "$flown")
         assertTrue(flown.first().width > WIDTH / 2, "$flown")
         assertTrue(flown.last().width < PILL * 2 && flown.last().top < PILL, "$flown")
+    }
+
+    @Test
+    fun theEdgeShadesDoNotDarkenTheCardAroundAFlyingPhoto() = runComposeUiTest {
+        asked = false
+        open(wide)
+        val corner = IntOffset(WIDTH - INSET - 3, PILL + MEDIA / 2 - 12)
+        fun pixel() = onNodeWithTag(SCREEN).captureToImage().toPixelMap()[corner.x, corner.y]
+        val card = pixel()
+        mainClock.autoAdvance = false
+        var seen = 0
+        fun watch() = repeat(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            val drawn = pixel()
+            val flown = checkNotNull(screen).drawnFlight ?: return@repeat
+
+            if (flown.right < corner.x - 8) {
+                seen++
+                assertEquals(card, drawn, "the card was darkened beside the picture at $flown")
+            }
+        }
+
+        asked = true
+        watch()
+        checkNotNull(place.viewer).showFullScreen(false)
+        watch()
+
+        assertTrue(seen > 5, "the picture stood short of the corner for $seen frames")
     }
 
     @Test
