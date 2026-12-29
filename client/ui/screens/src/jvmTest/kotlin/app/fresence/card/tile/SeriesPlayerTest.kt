@@ -42,7 +42,6 @@ import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.isRoot
@@ -1160,14 +1159,10 @@ class SeriesPlayerTest {
     private fun openPager() = checkNotNull(checkNotNull(mediaScreen).opened.first().screenPager)
 
     @Test
-    fun aTapOnAPhotoHidesTheControlsAndTheNextTapBringsThemBack() = runPhoneUiTest {
+    fun aTapOnAPhotoOnAPhoneLeavesTheControlsInPlace() = runPhoneUiTest {
         openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
         val controls = listOf(VIEWER_HEADER, VIEWER_PANEL, VIEWER_CLOSE)
-        controls.forEach { onNodeWithTag(it).assertIsDisplayed() }
         repeat(2) {
-            onRoot().performTouchInput { click(center) }
-            advance(1.seconds)
-            controls.forEach { onNodeWithTag(it).assertIsNotDisplayed() }
             onRoot().performTouchInput { click(center) }
             advance(1.seconds)
             controls.forEach { onNodeWithTag(it).assertIsDisplayed() }

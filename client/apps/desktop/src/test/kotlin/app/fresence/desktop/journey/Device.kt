@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -275,6 +276,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         val target = button and isEnabled()
         awaitSettled(button.description, target)
         window.onNode(target).performClick()
+    }
+
+    fun runsAction(node: SemanticsMatcher, labelled: String) {
+        val action = window.onNode(node).fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label.startsWith(labelled) }
+        window.runOnUiThread { action.action() }
     }
 
     fun pressTheFirstOf(buttons: SemanticsMatcher) {

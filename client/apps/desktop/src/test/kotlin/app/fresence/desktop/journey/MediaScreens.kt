@@ -15,7 +15,6 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.swipe
 import app.fresence.card.media.VIEWER_DOTS
-import app.fresence.card.media.VIEWER_NEXT_FRIEND
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
@@ -43,7 +42,10 @@ private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(Semantics
 private val Cancel = hasText("Cancel") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
 private val Segments = hasTestTag(VIEWER_DOTS)
-private val NextFriend = hasTestTag(VIEWER_NEXT_FRIEND) and hasClickAction()
+private const val NEXT_FRIEND = "Next:"
+private val NextFriend = SemanticsMatcher("offers a screen reader the next friend") { node ->
+    node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label.startsWith(NEXT_FRIEND) }
+}
 private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.03
@@ -76,8 +78,9 @@ internal fun Device.swipesBackToTheFriendBefore(friend: String) = step("swipes b
     await("the pill of $friend") { shows(pillOf(friend)) }
 }
 
-internal fun Device.goesToTheNextFriendByTheirAvatar(friend: String) = step("goes to the next friend, $friend, by their avatar") {
-    press(NextFriend)
+internal fun Device.goesToTheNextFriendByAScreenReader(friend: String) = step("goes to the next friend, $friend, by a screen reader") {
+    await("the next friend in the header") { !hides(NextFriend) }
+    runsAction(NextFriend, NEXT_FRIEND)
     await("the pill of $friend") { shows(pillOf(friend)) }
 }
 
@@ -97,12 +100,7 @@ internal fun Device.swipesToTheOtherPhoto() = step("swipes to the other photo") 
     await("the other photo") { shows(Segments and stands(if (onTheFirst) "2 / 2" else "1 / 2")) }
 }
 
-internal fun Device.hidesTheControls() = step("hides the controls") {
-    touches(isRoot()) { click(onThePicture) }
-    await("a bare picture") { hides(CloseViewer) }
-}
-
-internal fun Device.bringsTheControlsBack() = step("brings the controls back") {
+internal fun Device.tapsThePictureAndKeepsTheControls() = step("taps the picture and keeps the controls") {
     touches(isRoot()) { click(onThePicture) }
     await("the controls") { !hides(CloseViewer) }
 }

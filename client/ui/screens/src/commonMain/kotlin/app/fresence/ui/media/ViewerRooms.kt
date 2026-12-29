@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.media.LocalMediaScreen
@@ -68,6 +69,7 @@ import kotlin.time.Duration.Companion.seconds
 const val VIEWER_ROOMS = "viewer_rooms"
 private val PillHeight = 40.dp
 private val RowHeight = 48.dp
+private val NoticeUnderName = 16.dp
 private val RowInset = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 private val CardRowInset = PaddingValues(vertical = 4.dp)
 private val ScreenRowInset = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
@@ -126,6 +128,15 @@ private fun ClosesAboveViewer(open: Boolean, close: () -> Unit) {
     }
 }
 
+private class RoomsFrame(val inset: PaddingValues, val anchor: Alignment, val content: Alignment, val noticeTop: Dp = 0.dp, val noticeBottom: Dp = 0.dp)
+
+private val RoomsPlace.frame: RoomsFrame
+    get() = when (this) {
+        RoomsPlace.Lightbox -> RoomsFrame(RowInset, Alignment.BottomCenter, Alignment.Center)
+        RoomsPlace.Screen -> RoomsFrame(ScreenRowInset, Alignment.TopStart, Alignment.CenterStart, noticeTop = NoticeUnderName)
+        is RoomsPlace.Card -> RoomsFrame(CardRowInset, Alignment.BottomCenter, Alignment.Center, noticeBottom = 4.dp)
+    }
+
 private fun RoomsFace.among(targets: List<RoomChoice>): RoomsFace = if (this == RoomsFace.TOGGLES && !targets.offersChoice) RoomsFace.PILL else this
 
 @Composable
@@ -139,29 +150,27 @@ internal fun ViewerRooms(post: PostState, id: String, place: RoomsPlace = RoomsP
     val covered = ui.removal != null || reached && LocalRunner.current.notices.shown != null
     val face = if (covered || row == null) RoomsFace.AWAY else stay.face.among(ui.targets)
     ClosesAboveViewer(open = reached && face == RoomsFace.TOGGLES, stay::close)
-    Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = Alignment.BottomCenter) {
+    val frame = place.frame
+    Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag(VIEWER_ROOMS), contentAlignment = frame.anchor) {
         KeyedContent(
             RoomsShown(id, face),
             transitionSpec = {
                 val arrives = initialState.value.face == RoomsFace.AWAY
                 if (arrives) fadeIn(Motion.swapInOverlap) togetherWith ExitTransition.None else swapInPlace(clip = false)
             },
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = frame.anchor,
             contentKey = { it.face },
             label = "viewer_rooms",
         ) { shown ->
             val held = remember(shown.post) { row }
             val drawn = ui.posts.firstOrNull { it.media.bytes.hex() == shown.post } ?: held
-            val inset = when (place) {
-                RoomsPlace.Lightbox -> RowInset
-                RoomsPlace.Screen -> ScreenRowInset
-                is RoomsPlace.Card -> CardRowInset
-            }
-            Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(inset), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().heightIn(min = RowHeight).padding(frame.inset), contentAlignment = frame.content) {
                 drawn?.let { RoomsFaceContent(shown.face, it, post, ui, stay::open, stay::toggled, place) }
             }
         }
-        if (reached) NoticeSlot(top = 0.dp, bottom = if (place is RoomsPlace.Card) 4.dp else 0.dp, compact = place is RoomsPlace.Card)
+        if (reached) {
+            NoticeSlot(top = frame.noticeTop, bottom = frame.noticeBottom, compact = place is RoomsPlace.Card)
+        }
     }
 }
 

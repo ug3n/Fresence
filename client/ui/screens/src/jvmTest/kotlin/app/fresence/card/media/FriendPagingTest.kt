@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -153,20 +155,20 @@ class FriendPagingTest {
         assertEquals("Ann", headerName())
         swipes(1)
         assertEquals("Dan_0", shownPost())
-        onNodeWithTag(VIEWER_NEXT_FRIEND).performClick()
+        turnsFriend(1)
         frames(FRAMES)
         assertEquals("Ann_0", shownPost())
-        onNodeWithTag(VIEWER_PREVIOUS_FRIEND).performClick()
+        turnsFriend(-1)
         frames(FRAMES)
         assertEquals("Dan_0", shownPost())
     }
 
     @Test
     fun aRoomOfTwoShowsTheOtherFriendOnBothSides() = phone(room = listOf(ann, bob)) {
-        onNodeWithTag(VIEWER_PREVIOUS_FRIEND).performClick()
+        turnsFriend(-1)
         frames(FRAMES)
         assertEquals("Bob_0", shownPost())
-        onNodeWithTag(VIEWER_NEXT_FRIEND).performClick()
+        turnsFriend(1)
         frames(FRAMES)
         assertEquals("Ann_0", shownPost())
     }
@@ -232,14 +234,14 @@ class FriendPagingTest {
     }
 
     @Test
-    fun theFriendSwipedPastStaysBesideTheNameAndATapReturnsToThem() = phone {
-        onNodeWithTag(VIEWER_NEXT_FRIEND).performClick()
+    fun aScreenReaderTurnsToTheNextFriendAndBack() = phone {
+        turnsFriend(1)
         frames(FRAMES)
         assertEquals("Bob_0", shownPost())
         assertEquals("Bob", headerName())
-        onNodeWithTag(VIEWER_PREVIOUS_FRIEND).performClick()
+        turnsFriend(-1)
         frames(FRAMES)
-        assertEquals("Ann", headerName(), "the friend swiped past is out of the header")
+        assertEquals("Ann", headerName(), "the screen reader did not go back")
     }
 
     @Test
@@ -408,7 +410,7 @@ class FriendPagingTest {
             val pixels = onRoot().captureToImage().toPixelMap()
             val (old, new) = listOf(from, to).map { pixels.avatarStrength(it.avatar) }
             headers += when {
-                maxOf(old, new) < AVATAR_SHOWN -> null
+                maxOf(old, new, pixels.redGreenMix()) < AVATAR_SHOWN -> null
                 new > old -> to.name
                 else -> from.name
             }
@@ -427,6 +429,9 @@ class FriendPagingTest {
             handoverOrderProblem("${from.name} to ${to.name}: photo", photos, from.name, to.name, gapBefore = true),
         )
     }
+
+    private fun PixelMap.redGreenMix(): Float =
+        (0 until HEADER_BOTTOM).maxOf { y -> (0 until width).maxOf { x -> this[x, y].let { it.red + it.green - 2 * it.blue } } }
 
     private fun PixelMap.avatarStrength(avatar: Color): Float {
         var strongest = 0f
@@ -542,7 +547,7 @@ class FriendPagingTest {
     fun aSeriesOfNobodysFriendEndsAtItsLastPost() = phone(from = dan, friends = false) {
         repeat(2) { swipes(-1) }
         assertEquals("Dan_0", shownPost())
-        assertTrue(onAllNodesWithTag(VIEWER_NEXT_FRIEND).fetchSemanticsNodes().isEmpty())
+        assertTrue(friendSteps().isEmpty())
     }
 
     @Test
@@ -713,6 +718,14 @@ class FriendPagingTest {
     private fun shownFriend(): Friend? = everybody.singleOrNull { it.open != null }
 
     private fun shownPost(): String? = shownFriend()?.let { screen.shown?.shown?.id }
+
+    private fun ComposeUiTest.friendSteps(): List<CustomAccessibilityAction> = onAllNodesWithTag(POST_RING_NAME, useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsActions.CustomActions).orEmpty() }
+
+    private fun ComposeUiTest.turnsFriend(by: Int) {
+        val step = friendSteps().single { it.label.startsWith(if (by > 0) "Next:" else "Previous:") }
+        runOnIdle { step.action() }
+    }
 
     private fun ComposeUiTest.headerName(): String? =
         onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")

@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.OwnPostActions
-import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.theme.MediaShade
@@ -34,7 +33,6 @@ import app.fresence.uikit.theme.Motion
 private val RoundButton = 48.dp
 private val PanelSides = 12.dp
 private val BesideButton = RoundButton + 8.dp
-private val RoomsRow = 48.dp
 private val SeekRow = 48.dp
 private val RowStart = 16.dp
 private val RowSides = 4.dp
@@ -59,7 +57,6 @@ internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: Ti
             if (playback != null && opening.scrubbed) {
                 Box(Modifier.padding(bottom = TimeGap)) { PlayedTime(playback, large = true) }
             }
-            if (own != null && item != null) OwnRooms(own, item, Modifier.hiddenWhile(opening.scrubbed))
             Box(Modifier.fillMaxWidth().tall { seekRow.value }, contentAlignment = Alignment.TopCenter) {
                 if (metered) ScreenSeek(opening, Modifier.padding(start = RowStart, end = RowSides).unboundedHeight(SeekRow))
             }
@@ -71,14 +68,6 @@ internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: Ti
                 Box(Modifier.align(Alignment.CenterEnd).placedWhile { friend === viewer.tile }) { ViewerShare(share, item, RoundButton) }
             }
         }
-    }
-}
-
-@Composable
-private fun OwnRooms(own: OwnPostActions, item: SeriesItem, modifier: Modifier = Modifier) {
-    val rooms = own.rooms ?: return
-    Box(modifier.fillMaxWidth().padding(horizontal = PanelSides).height(RoomsRow).wrapContentHeight(Alignment.Bottom, unbounded = true)) {
-        rooms(item, RoomsPlace.Screen)
     }
 }
 

@@ -1,22 +1,19 @@
 package app.fresence.card.media
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -26,42 +23,29 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.resources.viewer_next_friend
 import app.fresence.card.resources.viewer_previous_friend
 import app.fresence.card.tile.POST_RING_NAME
-import app.fresence.card.tile.PostRingEntry
+import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.safeDrawingWithoutKeyboard
-import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMedia
-import app.fresence.uikit.theme.pressSpring
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -70,22 +54,16 @@ import kotlin.math.roundToInt
 
 const val VIEWER_PANEL = "viewer_panel"
 const val VIEWER_HEADER = "viewer_header"
-const val VIEWER_NEXT_FRIEND = "viewer_next_friend"
-const val VIEWER_PREVIOUS_FRIEND = "viewer_previous_friend"
 
-private val HeaderTop = 16.dp
-private val HeaderStart = 11.dp
-private val HeaderEnd = 4.dp
+private val HeaderSides = 12.dp
+private val HeaderAvatar = 40.dp
 private val HeaderHeight = 48.dp
-private val HeaderAvatar = 36.dp
-private val AvatarInset = 1.dp
-private val AvatarSlot = HeaderAvatar + AvatarInset * 2
-private val AvatarRing = 1.5.dp
-private val AgeEnd = 10.dp
+private val AvatarTop = 8.dp
+private val NameTop = 6.dp
+private val NameStart = 12.dp
+private val RoomsOverName = 14.dp
+private val CloseTop = 4.dp
 private val CloseButton = 48.dp
-private const val BESIDE_SCALE = 28f / 36f
-private const val BESIDE_ALPHA = 0.45f
-private const val CURRENT_ALPHA = 0.65f
 private const val OUT_OF_SIGHT = 2f
 
 // Friends lie in a row a page apart, and their place comes only from the pager's page and its offset.
@@ -96,7 +74,7 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 
     val at: Float get() = viewer?.friendAt ?: 0f
 
-    // The places of the header: a place is a friend on one lap, so a room of two shows the other one on both sides.
+    // A place is a friend on one lap, so a room of two has the other one on both sides.
     val slots: List<Int> by derivedStateOf {
         val friends = this.viewer?.friends.orEmpty()
         if (friends.size < 2) friends.indices.toList() else ((floor(at).toInt() - 1)..(ceil(at).toInt() + 1)).toList()
@@ -116,6 +94,12 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     }
 
     fun away(friend: TileSite): Float = viewer?.away(friend) ?: OUT_OF_SIGHT
+
+    // What belongs to a friend crosses over with the neighbour's on the same spot and is gone half a page away.
+    fun seen(friend: TileSite): Float = (1f - 2f * abs(away(friend))).coerceIn(0f, 1f)
+
+    // Avatars overlap on the way, so the spot is never empty between two friends.
+    fun avatarSeen(friend: TileSite): Float = (3f - 4f * abs(away(friend))).coerceIn(0f, 1f)
 
     private fun onScreenOr(part: FriendPart) = (onScreen + viewer?.chrome?.friendsWith(part).orEmpty()).distinct()
 }
@@ -144,9 +128,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(statusBar)) {
             Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
-                if (mount.has(ChromePart.HEADER)) {
-                    CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) { ScreenHeader(position, viewer, pages) }
-                }
+                if (mount.has(ChromePart.HEADER)) ScreenHeader(screen, position, viewer, pages)
                 val panels = if (mount.has(ChromePart.CONTROLS)) pages.filter { it.friend in position.withControls } else emptyList()
                 panels.forEach { page ->
                     key(viewer, page.friend) {
@@ -154,7 +136,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
                             val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
                             Box(spoken.align(Alignment.BottomCenter)) {
                                 ScreenPanel(viewer, page.friend, page.opening, page.shown, page.opening.ownActions.takeIf { mount.has(ChromePart.FLOOR) }) {
-                                    (1f - 2f * abs(position.away(page.friend))).coerceIn(0f, 1f)
+                                    position.seen(page.friend)
                                 }
                             }
                         }
@@ -177,134 +159,113 @@ private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): Chro
 }
 
 @Composable
-private fun BoxScope.ScreenHeader(position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
-    Row(
+private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
+    Box(
         Modifier.align(Alignment.TopCenter).hiddenWhile(viewer.tile.opening?.series?.seeking == true)
-            .padding(start = HeaderStart, end = HeaderEnd, top = HeaderTop).fillMaxWidth().height(HeaderHeight).zIndex(1f),
-        verticalAlignment = Alignment.CenterVertically,
+            .fillMaxWidth().padding(horizontal = HeaderSides).zIndex(1f),
     ) {
-        BoxWithConstraints(Modifier.weight(1f)) {
-            val widest = maxWidth - AvatarSlot * 2
-            Row(Modifier.holdsTouches().testTag(VIEWER_HEADER), verticalAlignment = Alignment.CenterVertically) {
-                position.slots.forEach { slot ->
-                    key(slot) {
-                        val friend = viewer.friendIn(slot)
-                        FriendSlot(
+        Box(Modifier.padding(end = CloseButton).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {
+            position.composed.forEach { friend ->
+                key(viewer, friend) {
+                    val nearest by remember(position, friend) { derivedStateOf { position.seen(friend) > 0f } }
+                    val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
+                    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
+                        FriendHeader(
+                            position,
                             viewer,
-                            friend.owner,
-                            step = position.rests?.let { slot - it } ?: 0,
-                            widest,
-                            away = { slot - position.at },
-                        ) {
-                            pages.firstOrNull { it.friend === friend }?.let { HeaderAge(it.opening, it.shown) }
-                        }
+                            friend,
+                            pages.firstOrNull { it.friend === friend },
+                            nearest,
+                            spoken.placedWhile { position.avatarSeen(friend) > 0f },
+                        )
                     }
                 }
             }
         }
-        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton, ground = ButtonGround.SCREEN) {
-            viewer.showFullScreen(false)
+        Box(Modifier.align(Alignment.TopEnd).padding(top = CloseTop)) {
+            CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) {
+                ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton) { viewer.showFullScreen(false) }
+            }
         }
     }
 }
 
-// A friend in the header: the one on screen in a ring with the age of the post, the others smaller and fainter.
 @Composable
-private fun FriendSlot(viewer: MediaViewerState, friend: PostRingEntry?, step: Int, widest: Dp, away: () -> Float, age: @Composable () -> Unit) {
-    val wide = { (1f - abs(away())).coerceIn(0f, 1f) }
-    val shown = { (2f - abs(away())).coerceIn(0f, 1f) }
-    val named by remember(away) { derivedStateOf { wide() > 0.5f } }
-    val press = remember { MutableInteractionSource() }
-    val label = if (step == 0 || friend == null) {
-        null
-    } else {
-        stringResource(if (step > 0) Res.string.viewer_next_friend else Res.string.viewer_previous_friend, friend.name())
-    }
-    val reachable = LocalStageReach.current
-    Box(
-        Modifier.graphicsLayer { alpha = shown() }
-            .then(
-                if (label != null) {
-                    Modifier.testTag(if (step > 0) VIEWER_NEXT_FRIEND else VIEWER_PREVIOUS_FRIEND)
-                        .semantics { contentDescription = label }.pressSpring(press)
-                        .clickable(press, indication = FocusLayer(CircleShape), enabled = reachable, onClickLabel = label, role = Role.Button) {
-                            if (viewer.phase.takesPaging) viewer.flipToFriend(step)
-                        }
-                } else {
-                    Modifier
-                },
-            )
-            .dissolvesIntoEnd()
-            .narrowed(widest, wide, shown),
-    ) {
-        val name = friend?.name()
-        val spoken = when {
-            !named -> Modifier.clearAndSetSemantics {}
-            name == null -> Modifier
-            else -> Modifier.testTag(POST_RING_NAME).semantics { contentDescription = name }
+private fun FriendHeader(
+    position: FriendPosition,
+    viewer: MediaViewerState,
+    friend: TileSite,
+    page: ChromePage?,
+    nearest: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val owner = friend.owner
+    Row(modifier) {
+        if (owner != null) {
+            Box(Modifier.holdsTouches().padding(top = AvatarTop).graphicsLayer { alpha = position.avatarSeen(friend) }) {
+                owner.avatar(HeaderAvatar)
+            }
         }
-        Row(
-            spoken.padding(start = AvatarInset, end = AgeEnd).height(HeaderHeight),
-            horizontalArrangement = Arrangement.spacedBy(AgeEnd),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.weight(1f, fill = false).padding(top = NameTop)
+                .placedWhile { position.seen(friend) > 0f }.graphicsLayer { alpha = position.seen(friend) },
         ) {
-            if (friend != null) HeaderAvatarOf(friend, wide)
-            Box(Modifier.graphicsLayer { alpha = wide() }, contentAlignment = Alignment.CenterStart) { age() }
+            if (owner != null) {
+                val name = owner.name()
+                val steps = friendSteps(position, viewer)
+                val voice = if (nearest) {
+                    Modifier.testTag(POST_RING_NAME).semantics {
+                        contentDescription = name
+                        customActions = steps
+                    }
+                } else {
+                    Modifier.clearAndSetSemantics {}
+                }
+                Text(
+                    name,
+                    Modifier.holdsTouches().padding(start = NameStart).then(voice),
+                    color = OnMedia,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (page != null) UnderName(viewer, page)
         }
     }
 }
 
 @Composable
-private fun HeaderAvatarOf(friend: PostRingEntry, wide: () -> Float) {
-    Box(
-        Modifier.graphicsLayer {
-            val scale = lerp(BESIDE_SCALE, 1f, wide())
-            scaleX = scale
-            scaleY = scale
-        },
-    ) {
-        Box(
-            Modifier.matchParentSize().graphicsLayer { alpha = wide() }.drawBehind {
-                // A pixel wider than the ring, to run under the edge of the avatar and leave no seam.
-                val width = AvatarRing.toPx() + 1f
-                drawCircle(OnMedia, radius = (size.minDimension - width) / 2f, style = Stroke(width))
-            },
-        )
-        Box(
-            Modifier.graphicsLayer {
-                alpha = lerp(BESIDE_ALPHA, CURRENT_ALPHA, wide())
-                val inside = 1f - AvatarRing * 2 / HeaderAvatar * wide()
-                scaleX = inside
-                scaleY = inside
-            },
-        ) { friend.avatar(HeaderAvatar) }
-    }
-}
-
-@Composable
-private fun HeaderAge(opening: TileOpening, item: SeriesItem?) {
-    ViewerAge(opening, item, opening.viewer?.screenPager, Alignment.CenterStart, style = MaterialTheme.typography.labelLarge, color = OnMedia)
-}
-
-// The band ends where the padding of the age does and never reaches the avatar of a narrowed slot.
-private fun Modifier.dissolvesIntoEnd() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val band = (size.width - AvatarSlot.toPx()).coerceIn(0f, AgeEnd.toPx())
-        if (band > 0f) {
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - band, endX = size.width),
-                topLeft = Offset(size.width - band, 0f),
-                size = Size(band, size.height),
-                blendMode = BlendMode.DstIn,
+private fun UnderName(viewer: MediaViewerState, page: ChromePage) {
+    val rooms = page.opening.ownActions?.rooms
+    if (rooms == null) {
+        Box(Modifier.holdsTouches().padding(start = NameStart)) {
+            ViewerAge(
+                page.opening,
+                page.shown,
+                page.opening.viewer?.screenPager,
+                Alignment.CenterStart,
+                style = MaterialTheme.typography.bodyMedium,
+                color = OnMedia,
             )
         }
+    } else if (viewer.chrome.has(ChromePart.FLOOR)) {
+        val up = if (page.friend.owner == null) 0.dp else -RoomsOverName
+        page.shown?.let { item -> Box(Modifier.offset(y = up)) { rooms(item, RoomsPlace.Screen) } }
     }
+}
 
-private fun Modifier.narrowed(widest: Dp, wide: () -> Float, shown: () -> Float) = layout { measurable, _ ->
-    val slot = AvatarSlot.roundToPx()
-    val height = HeaderHeight.roundToPx()
-    val full = measurable.measure(Constraints(maxWidth = widest.roundToPx().coerceAtLeast(slot), minHeight = height, maxHeight = height))
-    val across = (lerp(slot, full.width.coerceAtLeast(slot), wide()) * shown()).roundToInt()
-    layout(across, full.height) { if (shown() > 0f) full.place(0, 0) }
+@Composable
+private fun friendSteps(position: FriendPosition, viewer: MediaViewerState): List<CustomAccessibilityAction> {
+    val rests = position.rests ?: return emptyList()
+    return listOf(-1 to Res.string.viewer_previous_friend, 1 to Res.string.viewer_next_friend).mapNotNull { (step, label) ->
+        val friend = if (rests + step in position.slots) viewer.friendIn(rests + step).owner else null
+        friend?.let {
+            CustomAccessibilityAction(stringResource(label, it.name())) {
+                val takes = viewer.phase.takesPaging
+                if (takes) viewer.flipToFriend(step)
+                takes
+            }
+        }
+    }
 }

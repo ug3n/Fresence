@@ -44,6 +44,7 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.dust.VIEWER_DUST
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipStills
@@ -203,8 +204,8 @@ class ViewerRoomsTest : MainClockTest() {
     @Test
     fun theRoomsPillDoesNotBlinkWhenPagingToTheNextPhoto() = tileViewer(posts = 2, apart = 20.minutes) {
         val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        fun age() = onNode(hasText("ago", substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
-        val before = age()
+        fun page() = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        val before = page()
         val still = contrastIn(row)
 
         onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
@@ -213,7 +214,7 @@ class ViewerRoomsTest : MainClockTest() {
             contrastIn(row)
         }
 
-        assertNotEquals(before, age(), "the swipe did not turn the page")
+        assertNotEquals(before, page(), "the swipe did not turn the page")
         assertTrue(drawn.min() > still / 2, "the pill blinks between two photos of one room: $drawn")
     }
 
@@ -280,6 +281,13 @@ class ViewerRoomsTest : MainClockTest() {
         settle()
         inRooms("Friends").assertDoesNotExist()
         timeLeft().assertExists()
+    }
+
+    @Test
+    fun aTapOnAPhotoInTheWideLightboxKeepsTheViewerAndItsClose() = tileViewer(posts = 1, window = LIGHTBOX) {
+        onRoot().performTouchInput { click(Offset(LIGHTBOX.width.value / 2, LIGHTBOX.height.value / 2)) }
+        settle()
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
     }
 
     @Test

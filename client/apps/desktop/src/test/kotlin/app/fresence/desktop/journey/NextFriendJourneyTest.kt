@@ -52,7 +52,7 @@ class NextFriendJourneyTest {
             ann.seesThePicture()
             ann.swipesToTheNextFriend("Cid")
             ann.swipesBackToTheFriendBefore("Bob")
-            ann.goesToTheNextFriendByTheirAvatar("Cid")
+            ann.goesToTheNextFriendByAScreenReader("Cid")
             ann.swipesToTheNextFriend("Bob")
             ann.seesThePicture()
             ann.closesThePicture()
@@ -72,7 +72,7 @@ class NextFriendJourneyTest {
         ann.seesThePicture()
         ann.swipesToTheNextFriend("Bob")
         ann.swipesBackToTheFriendBefore("Ann")
-        ann.goesToTheNextFriendByTheirAvatar("Bob")
+        ann.goesToTheNextFriendByAScreenReader("Bob")
         ann.closesThePicture()
         ann.hasNoNewPhotos()
     }
