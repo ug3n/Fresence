@@ -24,6 +24,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import fresence.content.v1.AccountContent
 import fresence.content.v1.AccountEntry
+import fresence.content.v1.Answer
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Note
@@ -349,5 +350,28 @@ class ContentTest {
         assertTrue(note.stands(policy))
         val rejoined = policy.copy(members = listOf(PolicyMember(bob.toByteString(), Role.MEMBER, sinceEpoch = 9)))
         assertFalse(note.stands(rejoined))
+    }
+
+    @Test
+    fun `an answer stands while the author of its note is a member, and its deletion always does`() {
+        val answer = Content(answer = Answer(author = bob.toByteString(), sticker = ByteString.of(1)))
+        val policy = RoomPolicy("room", listOf(PolicyMember(bob.toByteString(), Role.MEMBER, sinceEpoch = 3)), InvitePolicy.ADMINS, emptyList())
+        val without = policy.copy(members = emptyList())
+        assertEquals(listOf(true, false), listOf(policy, without).map(answer::stands))
+        assertTrue(Content(tombstone = Tombstone(removed = answer)).stands(without))
+    }
+
+    @Test
+    fun `an answer goes with the member who wrote it and its deletion names the same object`() {
+        val answer = Content(answer = Answer(author = bob.toByteString(), sticker = ByteString.of(1)))
+        val key = checkNotNull(objectKey(answer))
+        assertEquals("answer/${bob.toByteString().hex()}/01", key)
+        assertEquals(key, objectKey(Content(tombstone = Tombstone(removed = answer))))
+
+        val mls = store()
+        val content = ContentStore(mls, RecordingLogger())
+        content.put(room, me, myDevice, key, 1, T0, answer)
+        mls.writeRows(content.stageDropsOfLeft(room, setOf(bob.toByteString())))
+        assertEquals(emptyList(), content.all(room))
     }
 }

@@ -15,6 +15,7 @@ import kotlin.math.hypot
 import kotlin.time.Instant
 
 const val STICKER_MAX_BYTES = 4 * 1024
+const val ANSWER_MAX_BYTES = 4 * 1024
 const val STICKER_GRID = 1000
 
 // Stroke points reach past the grid to the edges of the sticker's square: the grid spans the square inset by

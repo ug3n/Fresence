@@ -31,6 +31,7 @@ message Content {
     TileTouches tile_touches = 48;
     Forwards forwards = 49; // objects of other members for a device that joined after they were written
     Tombstone tombstone = 50; // the write of an object that removes it
+    Answer answer = 51;
   }
 }
 
@@ -51,7 +52,7 @@ message Forwarded {
   google.protobuf.Timestamp received_at = 4; // the server time of the author's write
   int64 first_seq = 5; // the log seq of the write that made the object
   google.protobuf.Timestamp first_received_at = 6; // the server time of the write that made the object
-  Content content = 7; // a card, a section, an avatar, a note or a hide list
+  Content content = 7; // a card, a section, an avatar, a note, an answer or a hide list
 }
 
 // The view half of a tile that friends act on, a room object of the tile's owner, tile-program/<tile>.
@@ -114,6 +115,30 @@ message Note {
   bytes target = 1; // account id
   Sticker sticker = 2;
   uint64 target_since_epoch = 3; // the target's since_epoch in the room policy when stuck; a rejoin hides older notes
+  google.protobuf.Timestamp ends_at = 4; // every viewer hides the note after it; unset: it stays until peeled
+  // What the sticker asks for. Unset or unknown is a plain sticker: `sticker` is readable by itself and holds nothing
+  // that the ask keeps closed. A change of who answers, when it opens or what is sent is a new arm.
+  oneof ask {
+    Exchange exchange = 5;
+  }
+}
+
+// Opens with the target's photo.
+message Exchange {
+  Photo photo = 1; // the sender's, closed until then; ends_at of the note ends the exchange, not expires_at
+}
+
+// What one member answered to a note, the room object answer/<author>/<sticker> of that member. At most 4 KiB.
+message Answer {
+  bytes author = 1; // account id of the note's author
+  bytes sticker = 2; // the note's sticker id
+  oneof body {
+    PhotoAnswer photo = 3; // of two, the one written first stays
+  }
+}
+
+message PhotoAnswer {
+  Photo photo = 1;
 }
 
 // One per account and room: the sticker ids peeled from its own card,

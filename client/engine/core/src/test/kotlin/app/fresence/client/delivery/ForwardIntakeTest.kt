@@ -8,8 +8,12 @@ import app.fresence.client.store.MlsStore
 import app.fresence.client.tempDir
 import app.fresence.mls.Leaf
 import app.fresence.mls.Processed
+import app.fresence.model.ANSWER_MAX_BYTES
 import app.fresence.model.AccountId
+import com.squareup.wire.ProtoAdapter
+import com.squareup.wire.ProtoWriter
 import fresence.content.v1.AccountEntry
+import fresence.content.v1.Answer
 import fresence.content.v1.Avatar
 import fresence.content.v1.Card
 import fresence.content.v1.Content
@@ -24,6 +28,7 @@ import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileTouches
 import fresence.content.v1.TileView
 import fresence.content.v1.Tombstone
+import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.io.File
@@ -188,11 +193,45 @@ class ForwardIntakeTest {
             friends(Content(avatar = Avatar(image = ByteString.of(1))), seq = 12),
             friends(Content(note = note), seq = 13),
             friends(Content(hidden = Hidden()), seq = 14),
+            friends(Content(answer = Answer(author = ByteString.of(8), sticker = ByteString.of(9))), seq = 15),
         )
 
-        assertEquals(mapOf("card" to 10L, "section" to 11L, "avatar" to 12L, "note/09" to 13L, "hidden" to 14L), held().associate { it.key to it.seq })
+        assertEquals(
+            mapOf("card" to 10L, "section" to 11L, "avatar" to 12L, "note/09" to 13L, "hidden" to 14L, "answer/08/09" to 15L),
+            held().associate { it.key to it.seq },
+        )
         assertTrue(held().all { it.author.bytes == FRIEND && it.receivedAt == NOW - 1.hours && it.forwarded })
         assertEquals(emptyList(), log.events)
+    }
+
+    private fun answerOf(bytes: Int): Content {
+        val empty = Answer(author = ByteString.of(8), sticker = ByteString.of(9))
+        fun padded(padding: Int): Answer {
+            val unknownArm = Buffer()
+            ProtoAdapter.BYTES.encodeWithTag(ProtoWriter(unknownArm), 15, ByteArray(padding).toByteString())
+            return empty.copy(unknownFields = unknownArm.readByteString())
+        }
+        return Content(answer = padded(bytes - (Answer.ADAPTER.encodedSize(padded(bytes / 2)) - bytes / 2)))
+    }
+
+    @Test
+    fun `an answer over its bound is dropped, written or forwarded`() {
+        friendWrites(answerOf(ANSWER_MAX_BYTES + 1), seq = 20)
+        assertEquals(listOf("warn:content_over_bound"), log.events)
+
+        forward(friends(answerOf(ANSWER_MAX_BYTES + 1)))
+        assertDropped("bound")
+    }
+
+    @Test
+    fun `an answer at its bound is kept with the body this build does not know`() {
+        val answer = answerOf(ANSWER_MAX_BYTES)
+        assertEquals(ANSWER_MAX_BYTES, Answer.ADAPTER.encodedSize(checkNotNull(answer.answer)))
+        forward(friends(answer))
+        assertEquals(answer, held().single().content)
+
+        friendWrites(answer, seq = 101)
+        assertEquals(answer, held().single().content)
     }
 
     @Test

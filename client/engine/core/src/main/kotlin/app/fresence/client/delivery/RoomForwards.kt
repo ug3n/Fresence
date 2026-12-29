@@ -80,7 +80,7 @@ internal class ForwardSource(
     }
 
     private fun Content.liveIn(policy: RoomPolicy, now: Instant): Content? {
-        if (forwardedKey(this) == null || note?.stands(policy) == false) return null
+        if (forwardedKey(this) == null || !stands(policy)) return null
         val section = section ?: return this
         val elements = section.elements.filter { it.liveAt(now) && it.expiresAt?.let { end -> end > now } != false }
         return if (elements.isEmpty()) null else copy(section = section.copy(elements = elements))

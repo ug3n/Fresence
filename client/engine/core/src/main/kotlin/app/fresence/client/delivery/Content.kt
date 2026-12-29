@@ -43,6 +43,7 @@ import app.fresence.client.store.refusalOf
 import app.fresence.mls.Leaf
 import app.fresence.mls.MlsException
 import app.fresence.mls.Processed
+import app.fresence.model.ANSWER_MAX_BYTES
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
@@ -52,6 +53,7 @@ import app.fresence.model.accountKey
 import app.fresence.model.tiles.compareRank
 import app.fresence.model.tiles.tileBodyFits
 import app.fresence.protocol.decodeUntrusted
+import fresence.content.v1.Answer
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Forwarded
@@ -103,6 +105,7 @@ private const val CHANGES_BUFFER = 64
 private const val OUTBOX_WRITE_FAILED = "outbox_write_failed"
 private const val MLS_STRIKES = 3
 private const val NOTE_KEY = "note/"
+internal const val ANSWER_KEY = "answer/"
 private const val FORWARDS_KEY = "forwards/"
 private const val SLOT_BYTES = 16
 private val RETRY_FIRST = 1.seconds
@@ -154,7 +157,7 @@ private val REPEAT_ORDER: List<(String) -> Boolean> = listOf(
     { it == "account/main_card" || it.startsWith("account/room_cards/") },
     { it == "card" || drawnKey(it) || tileKey(it) },
     { it == "account/name_secret" || it == "avatar" || it.startsWith("avatar/") },
-    { it == "hidden" || it.startsWith(NOTE_KEY) },
+    { it == "hidden" || it.startsWith(NOTE_KEY) || it.startsWith(ANSWER_KEY) },
     { true },
 )
 
@@ -187,8 +190,12 @@ internal fun objectKey(content: Content): String? = when {
     content.avatar != null -> content.avatar?.let(::avatarKey)
     content.hidden != null -> "hidden"
     content.note != null -> content.note?.sticker?.id?.let { "$NOTE_KEY${it.hex()}" }
+    content.answer != null -> content.answer?.let { "$ANSWER_KEY${it.author.hex()}/${it.sticker.hex()}" }
     else -> drawingKey(content) ?: interactiveKey(content)
 }
+
+private fun bodyFits(content: Content): Boolean = tileBodyFits(content) &&
+    content.answer?.let { Answer.ADAPTER.encodedSize(it) <= ANSWER_MAX_BYTES } != false
 
 private fun interactiveKey(content: Content): String? = content.tile_view?.let { tileViewKey(it.tile) }
     ?: content.tile_snapshot?.let { tileStateKey(it.tile) }
@@ -376,7 +383,8 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         }.keys.map { RowWrite(OBJECT, it, null) }
     }
 
-    private fun endsWithMembership(key: String): Boolean = key.startsWith(NOTE_KEY) || drawnKey(key) || tileKey(key)
+    private fun endsWithMembership(key: String): Boolean = key.startsWith(NOTE_KEY) || key.startsWith(ANSWER_KEY) ||
+        drawnKey(key) || tileKey(key)
 
     private fun markStale(rows: List<RowWrite>) {
         val ids = rows.filter { it.kind == OBJECT }.map { it.id }
@@ -455,10 +463,12 @@ class ForwardFacts(val own: () -> AccountId?, val addedBy: (ByteArray) -> Accoun
 private const val ACCOUNT_OBJECTS = 3 // a card, an avatar and a hide list
 
 // A full room: the account objects of every member, a section of every device and a full sticker stack on every card.
+// Released apps refuse a longer message whole, so a new kind does not raise it: the sender starts one more message.
 internal const val MAX_FORWARDS = MAX_ACCOUNTS * ACCOUNT_OBJECTS + MAX_LEAVES + MAX_ACCOUNTS * STICKERS_PER_ROOM
 
 internal fun forwardedKey(content: Content): String? = when {
-    content.card != null || content.section != null || content.avatar != null || content.note != null || content.hidden != null -> objectKey(content)
+    content.card != null || content.section != null || content.avatar != null || content.note != null || content.hidden != null ||
+        content.answer != null -> objectKey(content)
     else -> null
 }
 
@@ -552,6 +562,7 @@ class ContentIntake(
             item.author == own.bytes -> "own"
             of == null -> "not_member"
             key == null -> "kind"
+            !bodyFits(checkNotNull(item.content)) -> "bound"
             perDevice(key) && item.device !in of -> "device"
             item.seq >= event.seq || item.first_seq !in 1..item.seq -> "seq"
             !timesFit(item, event.at) -> "time"
@@ -583,7 +594,7 @@ class ContentIntake(
 
     private fun direct(group: ByteArray, event: LogEvent, sender: Leaf, content: Content): RowWrite? {
         val key = objectKey(content) ?: return log.warn("content_unknown_body", "seq" to event.seq).let { null }
-        if (!tileBodyFits(content)) return log.warn("content_over_bound", "key" to key, "seq" to event.seq).let { null }
+        if (!bodyFits(content)) return log.warn("content_over_bound", "key" to key, "seq" to event.seq).let { null }
         val allowed = if (isAccountGroup(group)) key.startsWith("account/") || key.startsWith("avatar/") else !key.startsWith("account/")
         if (!allowed) return log.warn("content_wrong_group", "key" to key).let { null }
         val author = AccountId(sender.account.toByteString())
@@ -595,6 +606,13 @@ class ContentIntake(
 // A sticker stands while the target's entry in the member list is the one it was stuck on: a rejoin gives the target a
 // new since_epoch and hides the older notes.
 internal fun Note.stands(policy: RoomPolicy): Boolean = policy.members.firstOrNull { it.account == target }?.sinceEpoch == target_since_epoch
+
+// False for a note or an answer whose addressee is not the member it was written to. Other objects have no addressee.
+internal fun Content.stands(policy: RoomPolicy): Boolean = when {
+    note != null -> note?.stands(policy) == true
+    answer != null -> policy.members.any { it.account == answer?.author }
+    else -> true
+}
 
 internal enum class WriteFate { Retry, Final, Wedged }
 

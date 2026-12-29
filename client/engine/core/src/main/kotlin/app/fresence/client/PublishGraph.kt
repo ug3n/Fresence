@@ -2,6 +2,7 @@ package app.fresence.client
 
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.OwnPublicSources
+import app.fresence.client.delivery.ANSWER_KEY
 import app.fresence.client.delivery.Written
 import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.drawnKey
@@ -82,7 +83,7 @@ internal class PublishGraph(
     init {
         // The first registration which matches a key wins.
         data.liveObjects.register({ group.isAccountGroup(it.group.toByteArray()) }) { _, w -> writer.repeat(w) }
-        val feedKeys = listOf("avatar", "note/", "hidden")
+        val feedKeys = listOf("avatar", "note/", ANSWER_KEY, "hidden")
         data.liveObjects.register({ w -> feedKeys.any { w.key.startsWith(it) } && standing(w) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ tileKey(it.key) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ it.key == "card" }, data.cards.turnedDown) { room, _ -> data.cards.publish(room) }
@@ -91,10 +92,7 @@ internal class PublishGraph(
 
     private fun stillDrawn(w: Written): Boolean = drawnKey(w.key) && w.content.section?.standing(serverClock.now())?.isEmpty() != true
 
-    private fun standing(w: Written): Boolean {
-        val note = w.content.note ?: return true
-        return rooms.state.value.rooms[RoomId(w.group)]?.policy?.let(note::stands) == true
-    }
+    private fun standing(w: Written): Boolean = rooms.state.value.rooms[RoomId(w.group)]?.policy?.let(w.content::stands) == true
 
     val refreshView = RefreshView()
 

@@ -1,0 +1,17 @@
+# proto-message: fresence.content.v1.Content
+fallback { icon: "sticker" label: "Sticker" text: "What is outside the window?" }
+note {
+  target: "\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020"
+  target_since_epoch: 3
+  ends_at { seconds: 1766000000 }
+  exchange {
+    photo {
+      media_id: "\021\022\023\024"
+      key: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+      mime: PHOTO_MIME_JPEG
+      width: 1280
+      height: 960
+      expires_at { seconds: 1766000000 }
+    }
+  }
+}

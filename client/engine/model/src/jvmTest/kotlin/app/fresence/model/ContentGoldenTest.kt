@@ -25,15 +25,17 @@ class ContentGoldenTest {
     @Test
     fun everyGoldenFileDecodesAndEncodesToItsBytes() {
         val files = dir.listFiles { file -> file.extension == "textproto" }.orEmpty().sorted()
-        assertEquals(adapters.size, files.size, "golden files in ${dir.absolutePath}")
+        assertEquals(adapters.keys, files.map(::messageOf).toSet(), "golden files in ${dir.absolutePath}")
         files.forEach { text ->
-            val adapter = adapters.getValue(text.readLines().first().removePrefix("# proto-message: "))
+            val adapter = adapters.getValue(messageOf(text))
             val bytes = File(dir, text.nameWithoutExtension + ".hex").readText().trim().decodeHex()
             val decoded = adapter.decode(bytes) as Message<*, *>
             assertEquals(bytes, reencode(adapter, decoded), "${text.name} re-encodes to its golden bytes")
             assertEquals(0, decoded.unknownFields.size, "${text.name} has fields this schema does not know")
         }
     }
+
+    private fun messageOf(text: File): String = text.readLines().first().removePrefix("# proto-message: ")
 
     @Suppress("UNCHECKED_CAST")
     private fun reencode(adapter: ProtoAdapter<*>, message: Any): ByteString = (adapter as ProtoAdapter<Any>).encodeByteString(message)
