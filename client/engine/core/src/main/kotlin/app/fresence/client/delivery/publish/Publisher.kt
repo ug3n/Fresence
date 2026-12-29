@@ -223,7 +223,7 @@ class Publisher internal constructor(
     ).map { roomlessNow() }.distinctUntilChanged().stateIn(env.scope, SharingStarted.Eagerly, roomlessNow())
 
     internal fun start() {
-        writer.sections.sendAgainOnlyIf(::stillShown)
+        writer.gate.sendAgainOnlyIf(::stillShown)
         launch { queue.run() }
         launch { doubtfulPosts.run() }
         launch { tries.forgetOnPause(queue.pausedKeys) }
@@ -533,7 +533,7 @@ class Publisher internal constructor(
     private suspend fun watchTriggers() {
         val content = identity.map { id -> (id as? IdentityState.Ready)?.let { it.content to it.chains[it.account]?.activeDevices()?.map { d -> d.sign_key } } }
             .distinctUntilChanged()
-        merge(content.map { }, rooms.map { }, roomsLoaded.map { }, config.map { }, privacy.map { }).collect {
+        merge(content.map { }, rooms.map { }, roomsLoaded.map { }, config.map { }, privacy.map { }, synced.map { }).collect {
             val complete = identity.value !is IdentityState.Ready || roomsLoaded.value
             restoreNewRooms()
             restored.value = complete
@@ -624,14 +624,20 @@ class Publisher internal constructor(
     }
 
     // Until the account is read, and the readings under its hide rules, nobody can tell what a room may see.
-    private fun stillShown(room: RoomId, section: SectionContent): Boolean = viewNow().let { view ->
-        synced.value && epochOf(view)?.rooms.orEmpty().contains(room) && currentEntries(view).show(room, section)
+    private fun stillShown(room: RoomId, content: Content): Boolean {
+        val section = content.section
+        val tile = content.scene?.tile ?: content.scene_patch?.tile
+        if (section == null && tile == null) return true
+        val view = viewNow()
+        if (!synced.value || room !in epochOf(view)?.rooms.orEmpty()) return false
+        return if (section != null) currentEntries(view).show(room, section) else sceneAudience(view)[room]?.get(tile).orEmpty().isNotEmpty()
     }
 
     // Asked of a write that waited its turn. A reading that only changed goes out as planned and the next pass follows.
-    private fun stillMeant(epoch: PublishEpoch, write: SceneWrite): Boolean = viewNow().let { view ->
-        val section = write.content.section ?: return true
-        epochOf(view) == epoch && currentEntries(view).reach(write.room, section)
+    private fun stillMeant(epoch: PublishEpoch, write: SceneWrite): Boolean {
+        val section = write.content.section ?: return stillShown(write.room, write.content)
+        val view = viewNow()
+        return epochOf(view) == epoch && currentEntries(view).reach(write.room, section)
     }
 
     private fun pushedEntries(audience: Map<String, Set<RoomId>>, hidden: Set<RoomId> = emptySet()): List<Entry> {
@@ -696,7 +702,7 @@ class Publisher internal constructor(
         val firstTryOf = tries.carriedBy(outbox.state.value)
         val logged = takenSections()
         val queued = outbox.state.value.queuedSections()
-        if (queued.isNotEmpty()) writer.wake()
+        if (outbox.state.value.writes.isNotEmpty()) writer.wake()
         val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting, queued).filterKeys { it in epoch.rooms }
         val sections = planned.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
         val tooLarge = (planned - sections.keys).withoutRefused(::held)
@@ -771,7 +777,7 @@ class Publisher internal constructor(
                     try {
                         if (!writer.writeOrThrow(write.room.bytes.toByteArray(), write.content) { stillMeant(pass.epoch, write) }) {
                             unsent += write.room
-                            dropped += write.room
+                            if (write.content.section != null) dropped += write.room
                             continue
                         }
                         refused.accepted(refusalKey(write))

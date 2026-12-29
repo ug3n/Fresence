@@ -52,6 +52,7 @@ import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.HideSettings
+import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
 import fresence.content.v1.Media
 import fresence.content.v1.Note
@@ -131,10 +132,15 @@ private class Rig(scope: TestScope) {
 
     var sendTime = SEND_TIME
     val sentSections = mutableListOf<List<String>>()
+    var drawingsSent = 0
 
     fun queuedSections(): List<List<String>> = stores.outbox.state.value.writes.mapNotNull { sectionIds(it) }
 
     private fun sectionIds(row: ContentWrite): List<String>? = Content.ADAPTER.decode(row.content).section?.elements?.map { it.id }
+
+    private fun drawingOf(row: ContentWrite) = Content.ADAPTER.decode(row.content).scene
+
+    fun drawingsQueued(): Int = stores.outbox.state.value.writes.count { drawingOf(it) != null }
 
     private val stores = Stores.open(env, tempDir(), key = { key })
     private val content = ContentStore(stores.mls, env.log)
@@ -153,6 +159,7 @@ private class Rig(scope: TestScope) {
                 log += "sent"
                 lastSent = stores.outbox.state.value.writes.lastOrNull()
                 lastSent?.let(::sectionIds)?.let { sentSections += it }
+                if (lastSent?.let(::drawingOf) != null) drawingsSent++
                 delay(sendTime)
                 refusal?.takeIf { refusedContent(Content.ADAPTER.decode(checkNotNull(lastSent).content)) }?.let {
                     lastSent = null
@@ -310,6 +317,10 @@ private class Rig(scope: TestScope) {
 
     fun hideAnApp() {
         identity.value = IdentityState.Ready(me, device, emptyMap(), withTile.copy(hide = HideSettings(apps = listOf("com.example"))))
+    }
+
+    fun goIncognito(on: Boolean = true) {
+        identity.value = IdentityState.Ready(me, device, emptyMap(), withTile.copy(incognito = Incognito().takeIf { on }))
     }
 
     fun draw() = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing))
@@ -561,6 +572,77 @@ class PublisherResendTest {
         advanceTimeBy(10.minutes)
 
         assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aDrawingQueuedBeforeIncognitoIsNotSentUnderIt() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.draw()
+        advanceTimeBy(3.minutes)
+        assertEquals(1, rig.drawingsQueued())
+
+        rig.refusal = null
+        rig.drawingsSent = 0
+        rig.goIncognito()
+        rig.writerReconnect.signal()
+        advanceTimeBy(10.minutes)
+        assertEquals(0, rig.drawingsSent)
+        assertEquals(0, rig.drawingsQueued())
+
+        rig.goIncognito(on = false)
+        advanceTimeBy(10.minutes)
+        assertEquals(1, rig.drawingsSent)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aDrawingPlannedBeforeIncognitoIsNotSentUnderIt() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+
+        rig.sendTime = 20.seconds
+        launch { rig.writer.write(room.bytes.toByteArray(), Content(note = Note(sticker = Sticker(id = ByteString.of(7))))) }
+        advanceTimeBy(1.seconds)
+        rig.draw()
+        advanceTimeBy(15.seconds)
+        assertEquals(1, rig.drawingsQueued())
+        rig.goIncognito()
+        advanceTimeBy(10.minutes)
+
+        assertEquals(0, rig.drawingsSent)
+        assertEquals(0, rig.drawingsQueued())
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aQueuedDrawingWaitsUntilTheAccountIsReadAndThenLeaves() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+        rig.refusal = "unavailable"
+        rig.refusalStatus = GrpcStatus.UNAVAILABLE
+        rig.draw()
+        advanceTimeBy(3.minutes)
+
+        rig.synced.value = false
+        rig.refusal = null
+        rig.drawingsSent = 0
+        rig.writerReconnect.signal()
+        advanceTimeBy(3.minutes)
+        assertEquals(0, rig.drawingsSent)
+
+        rig.synced.value = true
+        advanceTimeBy(3.minutes)
+        assertEquals(1, rig.drawingsSent)
         rig.publisher.close()
     }
 

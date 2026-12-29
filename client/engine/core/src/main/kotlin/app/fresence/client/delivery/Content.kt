@@ -707,7 +707,7 @@ internal class ContentWriter(
         classify = ::classify,
     )
 
-    val sections = QueuedSections()
+    val gate = QueueGate()
     val queued: Flow<List<ContentWrite>> = outbox.state.map { it.writes }.distinctUntilChanged()
 
     // The queued writes which wait for the server to have space.
@@ -730,7 +730,7 @@ internal class ContentWriter(
     // A section that is not meant to go out again is offered only for its posts: the read before the send may show that
     // another own device took them back.
     private fun pending(row: ContentWrite): Boolean = row.refused == null && !progressOf(row).posted && !calledNow(row) && !waitsForSpace(row) &&
-        (sections.stands(row) || postsOf(row).isNotEmpty())
+        (gate.stands(row) || postsOf(row).isNotEmpty())
 
     private suspend fun readPostedRepeats() {
         for (group in unreadPosts.toList()) {
@@ -944,7 +944,7 @@ internal class ContentWriter(
         val derivedBy = restating?.bytes ?: ByteString.EMPTY
         val base = if (restating != null && key != null) this.content.loggedSeq(groupId, derivedBy, key) else 0L
         val fresh = ContentWrite(groupId, content.encodeByteString(), derivedBy, base)
-        return sections.called(fresh, stillMeant) { sending(listOf(fresh)) { rows, claim -> rows.firstOrNull()?.let { send(it, claim) } } }
+        return gate.called(fresh, stillMeant) { sending(listOf(fresh)) { rows, claim -> rows.firstOrNull()?.let { send(it, claim) } } }
     }
 
     // The resend loop leaves the rows alone until the caller is done with them, and the ones `claim` adds.
@@ -1301,7 +1301,7 @@ internal class ContentWriter(
             queued = box.writes.any { it === row }
             box
         }
-        if (queued) return Posting.Held.takeIf { carriesUnwantedPost(row) || !sections.mayLeave(row) }
+        if (queued) return Posting.Held.takeIf { carriesUnwantedPost(row) || !gate.mayLeave(row) }
         dropAttempts(listOf(row))
         return Posting.Stale
     }
