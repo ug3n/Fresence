@@ -1,5 +1,6 @@
 package app.fresence.ui.app
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -7,10 +8,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.retain.LocalRetainedValuesStoreProvider
 import androidx.compose.runtime.retain.ManagedRetainedValuesStore
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.AccountId
@@ -175,6 +181,34 @@ class RunnerTest : MainClockTest() {
         state.confirmDelete()
 
         assertNamedFailureWithoutRetryAfterBack(agent, runner, state, "Account not deleted")
+    }
+
+    @Test
+    fun aDeletionThatFailsAfterBackFromSettingsIsToldOnTheHomeScreen() = runSkikoOnMainClock(size = Size(1100f, 800f)) {
+        val agent = Unreachable(SampleAgent(clock))
+        val back = TestBack()
+        setContent {
+            val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
+            DisposableEffect(dispatcher) {
+                dispatcher?.addInput(back)
+                onDispose { dispatcher?.removeInput(back) }
+            }
+            val actions = rememberCoroutineScope()
+            TestShell(remember { AppState(agent, "test", actions) {} }, object : BarePlatform() {}, actions, computer = true)
+        }
+        onNodeWithContentDescription("Settings").performClick()
+        onNode(hasText("Delete account") and hasClickAction()).performClick()
+        onNode(hasText("Delete") and hasClickAction()).performClick()
+        runOnIdle { back.back() }
+        waitUntil { !showsText("Delete account") }
+
+        listOf(Res.string.error_unreachable, Res.string.confirmed_delete_account_failed).forEach { loadString(it) }
+        // With auto-advance a query runs the clock until idle, past the end of the notice.
+        mainClock.autoAdvance = false
+        agent.gate.complete(Unit)
+        repeat(10) { mainClock.advanceTimeByFrame() }
+
+        assertTrue(showsText("Account not deleted. No connection to the server"))
     }
 
     @Test
