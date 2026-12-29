@@ -161,7 +161,8 @@ class CardTiles(
     /** Only the user's own press on the sheet gets here with `approved`. */
     fun answerLine(asked: LineReview, approved: Boolean) {
         if (review === asked) review = null
-        if (approved) scope.launch { attempt { tiles.approveTileLine(asked.tile, asked.line) }.onFailure { failed("tile_approve_failed", asked.tile, it) } }
+        if (!approved) return tiles.leaveTileLine(asked.tile, asked.line)
+        scope.launch { attempt { tiles.approveTileLine(asked.tile, asked.line) }.onFailure { failed("tile_approve_failed", asked.tile, it) } }
     }
 
     private fun drawAhead(next: LookAhead) {

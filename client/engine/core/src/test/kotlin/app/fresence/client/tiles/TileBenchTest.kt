@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -31,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val BROKEN = "tile({ name: \"Cups\", sample: {}, render: () => missing() });"
 
-internal class Workbench(scope: TestScope, approved: Map<String, String> = emptyMap()) {
+internal class Workbench(scope: TestScope, approved: Map<String, String> = emptyMap(), shell: TileShell? = null) {
     val env = scope.testEnv()
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val bench = TileBench(
@@ -41,6 +42,7 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
         { "device".encodeUtf8() },
         { block -> account.update { block(it!!) } },
         StandardTestDispatcher(scope.testScheduler),
+        shell,
     )
 
     val wishes get() = account.value!!.tile_wishes
@@ -49,6 +51,71 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
 }
 
 class TileBenchTest {
+    @Test
+    fun aLineThatFailsInTheShellIsReportedAsBroken() = runTest {
+        val approved = mapOf("cups" to "cups-today")
+        val held = Workbench(this, approved, TileShell { _, _ -> throw IllegalStateException("exit status 1") })
+        val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
+
+        val tried = async { held.bench.tryLine(put, 4.minutes) }
+        runCurrent()
+        held.bench.lines.answer(put.tile, "cups-today", allowed = true)
+        assertEquals(LineTry.Broke("exit status 1"), tried.await())
+    }
+
+    @Test
+    fun anApprovedLineIsAskedAboutOnceBeforeAnAgentSeesItsOutput() = runTest {
+        val held = Workbench(this, mapOf("cups" to "cups-today"), TileShell { _, _ -> "5" })
+        val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
+
+        assertEquals(LineTry.Unanswered, held.bench.tryLine(put, 4.minutes))
+
+        val first = async { held.bench.tryLine(put, 4.minutes) }
+        runCurrent()
+        held.bench.lines.answer(put.tile, "cups-today", allowed = true)
+        assertIs<LineTry.Ran>(first.await())
+        assertIs<LineTry.Ran>(held.bench.tryLine(put, 4.minutes))
+    }
+
+    @Test
+    fun aLineAskedAboutTwiceAnswersBothCalls() = runTest {
+        val held = Workbench(this, shell = TileShell { _, _ -> "5" })
+        val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
+
+        val first = async { held.bench.tryLine(put, 4.minutes) }
+        val second = async { held.bench.tryLine(put, 4.minutes) }
+        runCurrent()
+        held.bench.lines.answer(put.tile, "cups-today", allowed = false)
+
+        assertEquals(LineTry.Left, first.await())
+        assertEquals(LineTry.Left, second.await())
+    }
+
+    @Test
+    fun aLineNobodyAllowedIsReportedAsNeverRun() = runTest {
+        var ran = false
+        val held = Workbench(
+            this,
+            shell = TileShell { _, _ ->
+                ran = true
+                "5"
+            },
+        )
+        val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
+
+        assertEquals(LineTry.Unanswered, held.bench.tryLine(put, 4.minutes))
+
+        val asked = async { held.bench.tryLine(put, 4.minutes) }
+        runCurrent()
+        held.bench.lines.answer(put.tile, "cups-today", allowed = false)
+        assertEquals(LineTry.Left, asked.await())
+        assertFalse(ran)
+    }
+
     @Test
     fun theFinishedTilesInTheTaskForAChatHaveNoFaults() = runTest {
         val held = Workbench(this)

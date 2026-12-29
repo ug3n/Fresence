@@ -55,7 +55,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-private val SHELL_TIMEOUT = 15.seconds
+internal val SHELL_TIMEOUT = 15.seconds
 private val DEFAULT_EVERY = 5.minutes
 private val LEAST_EVERY = 10.seconds
 private val LEAST_FETCH = 30.seconds

@@ -270,14 +270,16 @@ class EditorState(
     private var lastUse by mutableStateOf<SetUse?>(null)
     private var ownTiles by mutableStateOf(agent.customTiles.view.value.tiles)
     private var answered by mutableStateOf(emptySet<LineApproval>())
+    private var asked by mutableStateOf(agent.customTiles.view.value.asks)
     private var keptName = ""
 
-    /** The next shell line of the set just used that the user of this computer has not been asked about. */
+    /** The next shell line to ask the user of this computer about: an agent's waiting one, then those of the set just used. */
     val approval: LineApproval? by derivedStateOf {
         val brought = lastUse?.tilesInAccount.orEmpty()
-        ownTiles.filter { it.id in brought }
+        val waiting = listOfNotNull(asked?.let { LineApproval(it.tile, it.line, forAgent = true) })
+        val ofSet = ownTiles.filter { it.id in brought }
             .mapNotNull { tile -> (tile.trouble as? TileTrouble.AwaitsApproval)?.let { LineApproval(tile.id, it.line) } }
-            .firstOrNull { it !in answered }
+        (waiting + ofSet).firstOrNull { it !in answered }
     }
     val ui: EditorUi by derivedStateOf(structuralEqualityPolicy()) { project(saves.model) }
 
@@ -315,7 +317,11 @@ class EditorState(
             fixed = withContext(Dispatchers.Default) { starterSets(Packs, sources).map { EditorSet(it.id, null, it.pack.name, it.layout(device)) } }
         }
         work.launch {
-            agent.customTiles.view.collect { ownTiles = it.tiles }
+            agent.customTiles.view.collect { view ->
+                ownTiles = view.tiles
+                asked = view.asks
+                if (view.asks == null) answered = answered.filterNotTo(mutableSetOf()) { it.forAgent }
+            }
         }
         work.launch {
             agent.integrations.map { it.held }.distinctUntilChanged().collect { keys = it }
@@ -451,13 +457,18 @@ class EditorState(
         return true
     }
 
+    private fun answeredAbout(asked: LineApproval) {
+        answered = answered + asked + asked.copy(forAgent = false)
+    }
+
     fun approveLine(asked: LineApproval) {
-        answered += asked
+        answeredAbout(asked)
         work.launch { attempt { agent.customTiles.approveTileLine(asked.tile, asked.line) }.onFailure(saves::tuneRefused) }
     }
 
     fun leaveLine(asked: LineApproval) {
-        answered += asked
+        answeredAbout(asked)
+        if (asked.forAgent) agent.customTiles.leaveTileLine(asked.tile, asked.line)
     }
 
     fun undo() {

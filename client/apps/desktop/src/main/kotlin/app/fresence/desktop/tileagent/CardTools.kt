@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.CardRequest
 import app.fresence.client.tiles.CardStored
+import app.fresence.client.tiles.LineTry
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileGuide
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 import kotlin.math.floor
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 internal const val CARD_GUIDE_TOOL = "card_guide"
@@ -132,6 +134,7 @@ private fun changes(card: String, before: SavedCard, after: SavedCard): String {
 private fun ratio(value: Float) = String.format(Locale.ROOT, "%.1f", floor(value * 10) / 10)
 
 internal class CardTools(private val bench: TileBench, private val log: Logger, private val pictured: suspend (ToolResult, List<TileDrawing>) -> ToolResult) {
+
     private val cards get() = bench.cards
 
     private fun noCard(card: String) = bench.unnamed(card)?.let { failed("$it.\nNext: call $KIND_TOOL with id $card.") }
@@ -187,7 +190,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         return "Plan: ${saved.plan}\n\nLayout, as $CARD_PUT_TOOL takes it:\n$layout$code"
     }
 
-    suspend fun putTile(arguments: JsonObject, card: String, session: String?, run: RunPass?): ToolResult {
+    suspend fun putTile(arguments: JsonObject, card: String, session: String?, run: RunPass?, patience: Duration): ToolResult {
         val id = arguments.string("id")
         val code = arguments.string("code")
         val size = arguments.string("size")?.let(::tileSize)
@@ -208,14 +211,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
             taken = run?.taken,
         )
         return when (put) {
-            is TilePut.Added -> pictured(
-                ToolResult(
-                    "Put tile ${put.tile} for card $card, ${size.word()}.${problems(put.findings)}${put.reading()}\n" +
-                        "Next: fix the faults with tile_put again, or put your other tiles and call $CARD_PUT_TOOL, " +
-                        "where this one is kind \"own\" with id \"$name\".",
-                ),
-                put.drawings,
-            )
+            is TilePut.Added -> added(put, card, name, size, run, patience)
 
             is TilePut.Refused -> if (put.takenBack) {
                 cardTakenBack(card, run)
@@ -223,6 +219,24 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
                 pictured(failed("Not stored: ${put.reason}.${problems(put.findings)}\nNext: fix that and call tile_put again."), put.drawings)
             }
         }
+    }
+
+    private suspend fun added(put: TilePut.Added, card: String, name: String, size: TileSize, run: RunPass?, patience: Duration): ToolResult {
+        run?.leftAt(put.tile, put.lineLeft(null))
+        val tried = run.whileAsking { bench.tryLine(put, patience, tilePalettes, listOf(size)) }
+        run?.leftAt(put.tile, put.lineLeft(tried))
+        val ran = tried as? LineTry.Ran
+        val findings = (put.findings + ran?.findings.orEmpty()).distinct()
+        val then = "put your other tiles and call $CARD_PUT_TOOL, where this one is kind \"own\" with id \"$name\"."
+        val next = when (tried) {
+            is LineTry.Broke -> "fix the line or how its output is read with tile_put again, at most three times, then $then"
+            LineTry.Left, LineTry.Unanswered -> "do not guess what the line prints. ${then.replaceFirstChar { it.uppercase() }}"
+            else -> "fix the faults with tile_put again, or $then"
+        }
+        return pictured(
+            ToolResult("Put tile ${put.tile} for card $card, ${size.word()}.${problems(findings)}${put.reading(tried)}\nNext: $next"),
+            ran?.drawings?.ifEmpty { null } ?: put.drawings,
+        )
     }
 
     suspend fun put(arguments: JsonObject, session: String?, run: RunPass?, look: Looker): ToolResult {

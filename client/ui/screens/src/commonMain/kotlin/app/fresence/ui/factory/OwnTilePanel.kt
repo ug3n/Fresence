@@ -44,6 +44,7 @@ import app.fresence.ui.resources.factory_open
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_failed
+import app.fresence.ui.resources.factory_trouble_unallowed
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Symbol
@@ -128,7 +129,7 @@ internal fun OwnTileRemoval(own: EditorTiles.InField, widget: Widget, modifier: 
 internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modifier = Modifier) {
     val trouble = tile.trouble ?: return
     Column(modifier) {
-        Text(troubleText(trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text(troubleText(own, trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (trouble !is TileTrouble.AwaitsApproval) return@Column
         when (own) {
             is EditorTiles.InField -> TextButton({ own.card.reviewLine(tile.id, trouble.line) }) {
@@ -221,8 +222,14 @@ internal val Widget.ownTile: String? get() = scene?.ref?.element?.takeIf { it.st
 internal val Widget.tileSize: TileSize get() = TileSize(cols, rows)
 
 @Composable
-private fun troubleText(trouble: TileTrouble): String = when (trouble) {
-    is TileTrouble.AwaitsApproval -> stringResource(Res.string.factory_trouble_approval, trouble.line)
+private fun troubleText(own: EditorTiles, trouble: TileTrouble): String = when (trouble) {
+    is TileTrouble.AwaitsApproval -> stringResource(
+        when (own) {
+            is EditorTiles.InField -> Res.string.factory_trouble_unallowed
+            is EditorTiles.OnPage -> Res.string.factory_trouble_approval
+        },
+    )
+
     is TileTrouble.NoData -> stringResource(Res.string.factory_trouble_data, trouble.message)
     is TileTrouble.Failed -> stringResource(Res.string.factory_trouble_failed, trouble.message)
 }

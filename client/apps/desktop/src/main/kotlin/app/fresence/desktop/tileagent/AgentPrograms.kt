@@ -24,6 +24,12 @@ internal const val SECRET_ENV = "FRESENCE_TILE_TOKEN"
 private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","url":"%s",""" +
     """"headers":{"Authorization":"Bearer {env:$SECRET_ENV}"},"oauth":false}},"permission":{"*":"deny","fresence_*":"allow"}}"""
 
+/** A put waits for the user's answer about a shell line, longer than Codex lets a call last by default. */
+private const val CODEX_CALL_SECONDS = 600
+
+/** OpenCode cuts a call off after a short while; the connection page gives it the same wait. */
+private const val OPENCODE_WAIT_SECONDS = 25
+
 private const val CLAUDE_SERVERS = """{"mcpServers":{"fresence":{"type":"http","url":"%s",""" +
     """"headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}"""
 
@@ -141,6 +147,7 @@ internal fun codexProgram(environment: Map<String, String> = System.getenv(), us
                 "mcp_servers.fresence.url=\"$url\"",
                 "mcp_servers.fresence.bearer_token_env_var=\"$SECRET_ENV\"",
                 "mcp_servers.fresence.default_tools_approval_mode=\"approve\"",
+                "mcp_servers.fresence.tool_timeout_sec=$CODEX_CALL_SECONDS",
             )
             codexRun(model, effort, listOf("shell_tool") + codexExtras, settings)
         },
@@ -226,7 +233,7 @@ internal val agentPrograms = listOf(
             arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
             environment = { url, run ->
                 mapOf(
-                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format(url),
+                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format("$url?wait=$OPENCODE_WAIT_SECONDS"),
                     "XDG_CONFIG_HOME" to run.settings.toString(),
                     "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
                     "OPENCODE_DISABLE_CLAUDE_CODE" to "1",

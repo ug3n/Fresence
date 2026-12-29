@@ -56,6 +56,7 @@ import app.fresence.model.MediaId
 import app.fresence.ui.PageLoading
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
+import app.fresence.ui.editor.sets.LineApproval
 import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.shell.EditorAsk
 import app.fresence.ui.editor.shell.PanelPlaces
@@ -162,12 +163,21 @@ fun CardEditor(
         }
         state.approval?.let { asked ->
             key(asked) {
-                ApprovalSheet(asked.line, FactoryEvents(onPlace = { state.approveLine(asked) }, onDismissApproval = { state.leaveLine(asked) }))
+                ApprovalSheet(asked.line, state.answering(asked), asked.forAgent)
             }
         }
         AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes, ui.ownAvatar, followsAccount = true)
     }
 }
+
+/** An agent's waiting question on a page that is not the editor, which asks it itself. */
+@Composable
+internal fun AgentLineSheet(state: EditorState) {
+    val asked = state.approval?.takeIf { it.forAgent } ?: return
+    key(asked) { ApprovalSheet(asked.line, state.answering(asked), forAgent = true) }
+}
+
+private fun EditorState.answering(asked: LineApproval) = FactoryEvents(onPlace = { approveLine(asked) }, onDismissApproval = { leaveLine(asked) })
 
 private class EditorLinks(
     val onIntegrations: (() -> Unit)?,

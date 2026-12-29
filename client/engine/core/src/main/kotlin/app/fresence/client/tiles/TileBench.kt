@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.scene.CardMakeup
@@ -56,6 +57,9 @@ private const val MAX_PROBLEM_CHARS = 300
 private const val TIMEOUTS_TO_GIVE_UP = 3
 private const val NEAR_MISSES_TOLD = 3
 
+/** The state of the drawings made of what a shell line printed. */
+const val PRINTED_STATE = "what the line printed"
+
 /** Programs stored before a tile was two texts name their source inside `tile({ ... })`. */
 private val oldSource = Regex("""\bsource\s*:\s*\{""")
 
@@ -86,7 +90,10 @@ data class TileFinding(val problem: TileProblem, val seen: List<TilePlace>) {
 data class TileDrawing(val place: TilePlace, val scene: Scene)
 
 sealed interface TilePut {
-    /** `approval` is the shell line the user has not approved here; `read` is what the program makes of the printed output. */
+    /**
+     * `line` is the shell line of the program, `approval` the same line while the user has not approved it here;
+     * `read` is what the program makes of the printed output.
+     */
     data class Added(
         val tile: String,
         val version: Int,
@@ -94,6 +101,8 @@ sealed interface TilePut {
         val approval: String?,
         val read: TileResult<JsonObject>?,
         val drawings: List<TileDrawing>,
+        val line: String? = null,
+        val program: TileProgram? = null,
     ) : TilePut
 
     /** Nothing was stored. `takenBack` is a program for a request that is not asked any more. */
@@ -136,7 +145,10 @@ class TileBench(
     private val device: () -> ByteString?,
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
+    private val shell: TileShell? = null,
 ) {
+    val lines = TileLines()
+
     /** The end of a call; an `idle` one was a wait that brought nothing, so the agent asks again or stops. */
     private class Call(val at: Instant, val idle: Boolean = false)
 
@@ -505,7 +517,36 @@ class TileBench(
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
         } ?: return takenBack(tile)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
-        return TilePut.Added(tile, version, check.findings, approval, offer.printed?.let { runner.read(it, declared.keys, now) }, check.drawings)
+        val read = offer.printed?.let { runner.read(it, declared.keys, now) }
+        return TilePut.Added(tile, version, check.findings, approval, read, check.drawings, declared.shell, program)
+    }
+
+    /**
+     * Runs the shell line of a put program once the user lets the agent see what it prints, waiting up to `patience`
+     * for that, and checks the tile on it. Null when the program has no line or this device runs none.
+     */
+    suspend fun tryLine(put: TilePut.Added, patience: Duration, schemes: Map<String, TilePalette> = emptyMap(), sizes: List<TileSize> = TILE_SIZES): LineTry? {
+        val line = put.line ?: return null
+        val program = put.program ?: return null
+        val runs = shell ?: return null
+        val allowed = lines.ask(put.tile, line, patience) ?: return LineTry.Unanswered
+        if (!allowed) return LineTry.Left
+        val printed = catchNonCancel({ return LineTry.Broke(it.message.orEmpty()) }) { runs.run(line, SHELL_TIMEOUT) }
+        val runner = TileRunner(put.tile, program.code, program.source, engine)
+        val now = env.clock.now().toEpochMilliseconds()
+        val declared = when (val described = runner.describe(now)) {
+            is TileResult.Failed -> return LineTry.Broke(described.problem.describe())
+            is TileResult.Ok -> described.value
+        }
+        val data = when (val read = runner.read(printed, declared.keys, now)) {
+            is TileResult.Failed -> return LineTry.Broke(read.problem.describe())
+            is TileResult.Ok -> read.value
+        }
+        val drawings = Drawings(now, runner, schemes, sizes)
+        for (place in places(PRINTED_STATE, drawings.sizes)) {
+            drawings.draw(place, data = data)?.let { drawings.look(place, it, declared.own) }
+        }
+        return LineTry.Ran(data, drawings.found.list(), drawings.drawn)
     }
 
     /** Null when nothing was added: the request the draft was made for no longer stands. */

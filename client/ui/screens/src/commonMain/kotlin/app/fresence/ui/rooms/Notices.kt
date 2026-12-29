@@ -14,8 +14,12 @@ import app.fresence.ui.resources.post_arrived_room
 import app.fresence.ui.resources.run_card_ready
 import app.fresence.ui.resources.run_failed
 import app.fresence.ui.resources.run_failed_where
+import app.fresence.ui.resources.run_line_asked
+import app.fresence.ui.resources.run_line_asked_where
 import app.fresence.ui.resources.run_ready_where
+import app.fresence.ui.resources.run_tile_broken
 import app.fresence.ui.resources.run_tile_ready
+import app.fresence.ui.resources.run_tile_unallowed
 import app.fresence.ui.resources.sticker_arrived
 import app.fresence.ui.resources.sticker_arrived_card
 import app.fresence.ui.resources.sticker_arrived_room
@@ -33,11 +37,21 @@ data class StickerNotice(
 
 enum class NoticeOpens { NOTHING, CARD_EDITOR }
 
-enum class RunEnding { TILE_READY, CARD_READY, FAILED }
+enum class RunEnding { TILE_READY, TILE_UNALLOWED, TILE_BROKEN, CARD_READY, FAILED }
+
+/** An agent waits for the user to allow a tile's command. */
+suspend fun lineNotice(): StickerNotice = StickerNotice(
+    null,
+    loadString(Res.string.run_line_asked),
+    loadString(Res.string.run_line_asked_where),
+    opens = NoticeOpens.CARD_EDITOR,
+)
 
 suspend fun runNotice(ending: RunEnding, agent: String): StickerNotice {
     val (title, text) = when (ending) {
         RunEnding.TILE_READY -> loadString(Res.string.run_tile_ready) to loadString(Res.string.run_ready_where)
+        RunEnding.TILE_UNALLOWED -> loadString(Res.string.run_tile_unallowed) to loadString(Res.string.run_line_asked_where)
+        RunEnding.TILE_BROKEN -> loadString(Res.string.run_tile_broken) to loadString(Res.string.run_ready_where)
         RunEnding.CARD_READY -> loadString(Res.string.run_card_ready) to loadString(Res.string.run_ready_where)
         RunEnding.FAILED -> loadString(Res.string.run_failed) to loadString(Res.string.run_failed_where, agent)
     }

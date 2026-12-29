@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
 import app.fresence.desktop.tileagent.DRAWS
+import java.util.concurrent.CompletableFuture
 import kotlin.io.path.exists
 import kotlin.test.Test
 
@@ -17,6 +18,7 @@ private val Versions = hasText("Versions") and hasClickAction()
 private val Remove = hasText("Remove") and hasClickAction()
 private val ReviewLine = hasText("Review the command") and hasClickAction()
 private val Allow = hasText("Allow and add") and hasClickAction()
+private val AllowTheAgent = hasText("Allow") and hasClickAction()
 private val NotNow = hasText("Cancel") and hasClickAction()
 private val UndoOfTheTile = hasContentDescription("Undo") and hasClickAction()
 private val SetsTab = hasText("Sets") and hasClickAction()
@@ -93,15 +95,30 @@ class TileSettingsJourneyTest {
         val ran = ann.agentFolder.resolve("ran")
         ann.choosesTheOwnTileOnTheCard()
         val run = agent.runs(ann.asksTheAgentItStarts("count the cups"))
-        run.draws(null, tile, CHANGED, "source({ shell: 'touch $ran; echo 41' });")
-        ann.seesTheSettingsOfTheTile()
-        ann.seesTheAgentLeave()
+        val answer = run.startsDrawing(tile, CHANGED, "source({ shell: 'touch $ran; echo 41' });")
+        ann.seesTheQuestionOfTheAgent()
         ann.leavesTheLineForLater()
+        check("did not allow" in ann.hearsBack(answer)) { "the agent was not told: ${answer.join()}" }
+        ann.seesTheAgentLeave()
         ann.seesTheSettingsOfTheTile()
         ann.opensTheReviewOfTheLine()
         check(!ran.exists()) { "the line ran before it was allowed" }
         ann.allowsTheLine()
         ann.await("the allowed line run") { ran.exists() }
+    }
+
+    @Test
+    fun aTileIsNotCalledDoneBeforeItsLineRanAndTheAgentSawItsOutput() = journey("an agent waiting with a line", computer("ann")) { (ann) ->
+        val agent = UsersAgent(ann)
+        val tile = ann.usesACardMadeFor(agent)
+        ann.choosesTheOwnTileOnTheCard()
+        val run = agent.runs(ann.asksTheAgentItStarts("count the cups"))
+        val answer = run.startsDrawing(tile, CHANGED, "source({ shell: 'echo cups=41' });")
+        ann.seesTheQuestionOfTheAgent()
+        check(!answer.isDone) { "the call did not wait for the user: ${answer.join()}" }
+        ann.allowsTheAgent()
+        val told = ann.hearsBack(answer)
+        check("\"cups\":41" in told) { "the agent did not get the output: $told" }
     }
 }
 
@@ -186,6 +203,17 @@ private fun Device.opensTheSetOnTheCard() = step("opens the saved set on the car
 private fun Device.leavesTheLineForLater() = step("leaves the line asked about at once for later") {
     press(NotNow)
     await("no question") { !shows(Allow) }
+}
+
+private fun Device.seesTheQuestionOfTheAgent() = step("sees the question of the waiting agent") {
+    await("the question about the line") { shows(AllowTheAgent) }
+}
+
+private fun Device.allowsTheAgent() = step("allows the line the agent waits with") { press(AllowTheAgent) }
+
+private fun Device.hearsBack(answer: CompletableFuture<String>): String {
+    step("answers the agent's call") { await("the answer") { answer.isDone } }
+    return answer.join()
 }
 
 private fun Device.opensTheReviewOfTheLine() = step("opens the review of the line") {

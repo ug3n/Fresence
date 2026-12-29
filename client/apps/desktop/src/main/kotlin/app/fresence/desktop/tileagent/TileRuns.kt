@@ -7,6 +7,7 @@ import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.ClientError
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.scene.TileLineLeft
 import app.fresence.model.scene.TileRun
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -63,9 +67,33 @@ internal class RunPass(val taken: TileTaken, val secret: String, val work: Corou
 
     @Volatile var forCard = false
 
+    private val asking = AtomicInteger()
+
+    val waitsForUser get() = asking.get() > 0
+
+    suspend fun <T> askingUser(call: suspend () -> T): T {
+        asking.incrementAndGet()
+        return try {
+            call()
+        } finally {
+            asking.decrementAndGet()
+        }
+    }
+
+    private val lines = ConcurrentHashMap<String, TileLineLeft>()
+
+    /** What the shell line of a put program was left at, the unallowed one first when a card has several. */
+    val left get() = lines.values.minOrNull()
+
+    fun leftAt(tile: String, line: TileLineLeft?) {
+        if (line == null) lines.remove(tile) else lines[tile] = line
+    }
+
     /** The id the wish stood at when last seen: a change moves it, and it is gone once stored. */
     @Volatile var tile = taken.tile
 }
+
+internal suspend fun <T> RunPass?.whileAsking(call: suspend () -> T): T = if (this == null) call() else askingUser(call)
 
 /** The one agent the app runs itself, from a tap to the end of its process. */
 internal class TileRuns(
@@ -224,11 +252,16 @@ internal class TileRuns(
 
     /** The deadline is a time of day, so the hours a computer slept count too. */
     private suspend fun watch(given: RunPass, startedAt: Instant): End {
+        var waited = Duration.ZERO
+        var looked = startedAt
         while (process?.isAlive() == true) {
             val wish = bench.asked(given.taken) ?: return End.NOT_ASKED
             given.forCard = wish.card != null
             val runsFor = if (wish.card == null) TILE_RUNS_FOR else CARD_RUNS_FOR
-            if (env.clock.now() >= startedAt + runsFor) return End.OUT_OF_TIME
+            val now = env.clock.now()
+            if (given.waitsForUser) waited += now - looked
+            looked = now
+            if (now >= startedAt + runsFor + waited) return End.OUT_OF_TIME
             delay(LOOKS_EVERY)
         }
         return End.EXITED
@@ -245,7 +278,7 @@ internal class TileRuns(
         turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         val stored = given.cardMade || given.made && !given.forCard
-        val done = TileRun.Made(given.tile, found.program.name, card = given.cardMade).takeIf { stored }
+        val done = TileRun.Made(given.tile, found.program.name, card = given.cardMade, line = given.left).takeIf { stored }
         mutableState.value = when (end) {
             End.EXITED, End.OUT_OF_TIME ->
                 done ?: TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut)

@@ -1316,6 +1316,10 @@
     <string name="run_tile_ready">Тайл готов</string>
     <string name="run_card_ready">Карточка готова</string>
     <string name="run_ready_where">Ждет в редакторе карточки</string>
+    <string name="run_line_asked">Тайл ждет свою команду</string>
+    <string name="run_line_asked_where">Разрешите ее в редакторе карточки</string>
+    <string name="run_tile_unallowed">Тайлу еще нужно разрешить команду</string>
+    <string name="run_tile_broken">Команда тайла не дает, что показать</string>
     <string name="run_failed">Работа не закончена</string>
     <string name="run_failed_where">%1$s: можно повторить в редакторе карточки</string>
     <string name="post_arrived_photo">Новое фото от %1$s</string>
@@ -1640,7 +1644,9 @@
     <string name="factory_tour_tomorrow">завтра</string>
     <string name="factory_command_title">Тайл запускает команду</string>
     <string name="factory_command_meaning">Она выполняется на этом устройстве с вашими правами. Разрешайте, только если знаете, что она делает.</string>
+    <string name="factory_command_agent">Агент увидит то, что тайл из нее получит.</string>
     <string name="factory_allow">Разрешить и добавить</string>
+    <string name="factory_allow_line">Разрешить</string>
     <string name="factory_cancel">Отмена</string>
     <string name="editor_own_values">Значения</string>
     <string name="factory_make">Придумать свой</string>
@@ -1649,7 +1655,8 @@
     <string name="factory_remove_note">Он пропадет и с карточки, вместе со всеми версиями. Вернуть будет нельзя.</string>
     <string name="factory_open">Открыть в фабрике</string>
     <string name="factory_remake_request">%1$s по-своему:</string>
-    <string name="factory_trouble_approval">Не работает: разреши команду %1$s в редакторе карточки на компьютере</string>
+    <string name="factory_trouble_approval">Не работает: разреши команду тайла в редакторе карточки на компьютере</string>
+    <string name="factory_trouble_unallowed">Не работает, пока не разрешите команду</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
     <string name="link_scan_new_camera">Отсканируйте код другого устройства</string>

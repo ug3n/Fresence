@@ -166,8 +166,8 @@ private fun AccountContent.withUsed(card: String, used: Layout?): AccountContent
     return copy(saved_cards = saved_cards + (card to saved.copy(used = used)))
 }
 
-/** The shell line of a tile that came with a set, for the user of this computer to allow. */
-data class LineApproval(val tile: String, val line: String)
+/** The shell line of a tile that came with a set or waits in an agent's call, for the user of this computer to allow. */
+data class LineApproval(val tile: String, val line: String, val forAgent: Boolean = false)
 
 private val Handhelds = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET)
 

@@ -20,6 +20,7 @@ import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileAgentView
 import app.fresence.model.scene.TileKnob
+import app.fresence.model.scene.TileLineAsk
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
@@ -97,6 +98,8 @@ internal class LiveTiles(val data: Map<String, JsonObject> = emptyMap(), val sta
 
 private data class Live(val data: JsonObject?, val state: TileState?, val placed: TileProgram)
 
+private data class Held(val content: AccountContent?, val status: TileAgentStatus, val statuses: Map<String, TileStatus>, val asks: TileLineAsk?)
+
 private data class Asked(val look: TileLook, val program: TileProgram?, val approved: String?) {
     fun at(size: TileSize) = copy(look = look.copy(size = size))
 
@@ -156,10 +159,10 @@ internal class CustomTileFacade(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val view: StateFlow<CustomTilesView> =
-        combine(content, bench.status, statuses, ::Triple)
-            .transformLatest { (content, status, statuses) ->
+        combine(content, bench.status, statuses, bench.lines.asked, ::Held)
+            .transformLatest { (content, status, statuses, asks) ->
                 while (true) {
-                    emit(view(content, status, statuses))
+                    emit(view(content, status, statuses).copy(asks = asks))
                     val now = env.clock.now()
                     val next = content?.tile_wishes?.values.orEmpty().mapNotNull { it.heldUntil() }.filter { it > now }.minOrNull() ?: break
                     delay(next - now)
@@ -399,7 +402,12 @@ internal class CustomTileFacade(
         held.onCard(look.tile, placed.with(look.setup))
     }
 
-    override suspend fun approveTileLine(tile: String, line: String) = editConfig { it.copy(tile_shells = it.tile_shells + (tile to line)) }
+    override suspend fun approveTileLine(tile: String, line: String) {
+        editConfig { it.copy(tile_shells = it.tile_shells + (tile to line)) }
+        bench.lines.answer(tile, line, allowed = true)
+    }
+
+    override fun leaveTileLine(tile: String, line: String) = bench.lines.answer(tile, line, allowed = false)
 
     override suspend fun removeCustomTile(tile: String) {
         editAccount { held ->

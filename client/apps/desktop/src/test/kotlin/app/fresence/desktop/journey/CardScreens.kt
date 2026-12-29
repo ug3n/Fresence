@@ -36,6 +36,7 @@ import java.net.InetAddress
 import java.net.Socket
 import java.net.URI
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import kotlin.io.encoding.Base64
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
@@ -223,6 +224,9 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
         put("code", code)
         source?.let { put("source", it) }
     }
+
+    /** For a call that waits for the user: the journey goes on acting while it is out. */
+    fun startsDrawing(tile: String, code: String, source: String): CompletableFuture<String> = CompletableFuture.supplyAsync { draws(null, tile, code, source) }
 
     fun puts(card: String, name: String?, tile: String = "main", row: Boolean = true) = call("card_put") {
         put("id", card)

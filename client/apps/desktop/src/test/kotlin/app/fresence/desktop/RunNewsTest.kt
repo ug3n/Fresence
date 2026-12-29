@@ -1,5 +1,6 @@
 package app.fresence.desktop
 
+import app.fresence.model.scene.TileLineLeft
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.rooms.RunEnding
 import kotlin.test.Test
@@ -19,6 +20,13 @@ class RunNewsTest {
         assertEquals(RunEnding.TILE_READY, news(drawing, tile))
         assertEquals(RunEnding.CARD_READY, news(drawing, TileRun.Made("c1", "Helper", card = true)))
         assertEquals(RunEnding.FAILED, news(drawing, failed))
+    }
+
+    @Test
+    fun aTileWhoseLineNeverRanIsNotToldAsReady() {
+        assertEquals(RunEnding.TILE_UNALLOWED, news(drawing, tile.copy(line = TileLineLeft.UNALLOWED)))
+        assertEquals(RunEnding.TILE_BROKEN, news(drawing, tile.copy(line = TileLineLeft.BROKEN)))
+        assertEquals(RunEnding.TILE_UNALLOWED, news(drawing, tile.copy(card = true, line = TileLineLeft.UNALLOWED)))
     }
 
     @Test

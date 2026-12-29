@@ -45,6 +45,7 @@ import app.fresence.ui.connection.ConnectionPanelLayer
 import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
+import app.fresence.ui.editor.AgentLineSheet
 import app.fresence.ui.editor.CardEditor
 import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorSaves
@@ -858,6 +859,7 @@ private fun PacksHost(editor: EditorState, ask: AskState?, navigator: HomeNaviga
     val pages = navigator.pages
     val field = ask.askedIn(widePane(layoutClass))
     SetsPage(editor, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(field))
+    AgentLineSheet(editor)
 }
 
 @Composable
@@ -900,6 +902,7 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
             }
         },
     )
+    editor?.let { AgentLineSheet(it) }
 }
 
 @Composable

@@ -2,11 +2,14 @@ package app.fresence.desktop.tileagent
 
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.KindNamed
+import app.fresence.client.tiles.LineTry
+import app.fresence.client.tiles.PRINTED_STATE
 import app.fresence.client.tiles.RequestKind
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileFinding
 import app.fresence.client.tiles.TileGuide
+import app.fresence.client.tiles.TileLook
 import app.fresence.client.tiles.TilePlace
 import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileRequest
@@ -15,6 +18,7 @@ import app.fresence.client.tiles.TileSummary
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.client.tiles.describe
 import app.fresence.model.AppModel
+import app.fresence.model.scene.TileLineLeft
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -61,7 +65,8 @@ internal val toolList: JsonArray = buildJsonArray {
     tool(
         "tile_put",
         "Add a version of a tile: the program is checked in every size and stored, the user then decides whether to show it. " +
-            "Returns the problems found and a PNG of the tile as it is drawn.",
+            "Returns the problems found and a PNG of the tile as it is drawn. A shell line is shown to the user before you see its " +
+            "output: the call waits for the answer up to 4 minutes, then runs the line and returns what the tile draws from it.",
         required = listOf("id", "code"),
     ) {
         field("id", "string", "The tile id a wish gave, or a short new one of a-z, 0-9, _ and -")
@@ -146,11 +151,10 @@ internal fun layoutOf(code: String): String {
 }
 
 /** `longest` is what the agent's program lets a call last, by the address it was given. */
-internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = when {
-    !arguments.waits() -> Duration.ZERO
-    longest != null -> longest.coerceIn(SHORTEST_WAIT, WISH_WAIT)
-    else -> WISH_WAIT
-}
+internal fun wishWait(arguments: JsonObject, longest: Duration?): Duration = if (arguments.waits()) userWait(longest) else Duration.ZERO
+
+/** How long one call waits for the user. */
+internal fun userWait(longest: Duration?): Duration = longest?.coerceIn(SHORTEST_WAIT, WISH_WAIT) ?: WISH_WAIT
 
 private fun takenBackNotice(tiles: List<String>): String = tiles.joinToString("\n") {
     "The user took back the request for $it. Stop working on that request, no program is stored for it."
@@ -178,7 +182,14 @@ internal class TileAgentTools(
     private val cardLook = CardLook(bench, log, model)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
-    suspend fun call(name: String, arguments: JsonObject, session: String?, run: RunPass? = null, look: Looker = { null }): ToolResult? {
+    suspend fun call(
+        name: String,
+        arguments: JsonObject,
+        session: String?,
+        run: RunPass? = null,
+        patience: Duration = WISH_WAIT,
+        look: Looker = { null },
+    ): ToolResult? {
         val id = arguments.string("id")
         val card = arguments.string("card")
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
@@ -195,7 +206,11 @@ internal class TileAgentTools(
 
             name == CARD_PUT_TOOL -> cards.put(arguments, session, run, look)
 
-            name == "tile_put" -> if (card == null) put(arguments, session, run, look) else cards.putTile(arguments, card, session, run)
+            name == "tile_put" -> if (card == null) {
+                put(arguments, session, run, patience, look)
+            } else {
+                cards.putTile(arguments, card, session, run, patience)
+            }
 
             run != null -> asked(run, session, version)
 
@@ -361,7 +376,7 @@ internal class TileAgentTools(
         return "\nLayouts on the card:$lines\nFree layouts: ${free.joinToString().ifEmpty { "none" }}"
     }
 
-    private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?, look: Looker): ToolResult {
+    private suspend fun put(arguments: JsonObject, session: String?, run: RunPass?, patience: Duration, look: Looker): ToolResult {
         val id = arguments.string("id")
         val code = arguments.string("code")
         if (id == null || code == null) return ToolResult("tile_put needs the strings `id` and `code`.", failed = true)
@@ -376,7 +391,7 @@ internal class TileAgentTools(
             bench.put(run.taken, code, name, note, printed, tilePalettes, source).also { if (it is TilePut.Added) run.made = true }
         }
         return when (put) {
-            is TilePut.Added -> answered(put, request, last = run != null, look)
+            is TilePut.Added -> answered(put, request, run, patience, look)
 
             is TilePut.Refused -> if (put.takenBack) {
                 val next = if (run == null) "call $WISHES_TOOL" else "stop"
@@ -409,35 +424,73 @@ internal class TileAgentTools(
         return ToolResult(answer.text + leftOut, answer.failed, picture.png)
     }
 
-    private suspend fun answered(put: TilePut.Added, request: TileRequest?, last: Boolean, look: Looker): ToolResult {
-        val drawn = pictured(ToolResult(""), put.drawings)
-        val png = drawn.image?.takeIf { put.findings.none { it.fault } }
+    private suspend fun answered(put: TilePut.Added, request: TileRequest?, run: RunPass?, patience: Duration, look: Looker): ToolResult {
+        run?.leftAt(put.tile, put.lineLeft(null))
+        val tried = run.whileAsking { bench.tryLine(put, patience, tilePalettes) }
+        run?.leftAt(put.tile, put.lineLeft(tried))
+        val ran = tried as? LineTry.Ran
+        val findings = (put.findings + ran?.findings.orEmpty()).distinct()
+        val drawn = pictured(ToolResult(""), ran?.drawings?.ifEmpty { null } ?: put.drawings)
+        val png = drawn.image?.takeIf { findings.none { it.fault } && (tried == null || ran != null) }
         val bothers = if (png == null || request == null) null else look(Shown(request, card = false, png))
-        return ToolResult(added(put, last, bothers) + drawn.text, image = drawn.image)
+        return ToolResult(added(put, findings, tried, last = run != null, bothers) + drawn.text, image = drawn.image)
     }
 
     /** `last` is a wish after which there is no other to ask for. */
-    private fun added(put: TilePut.Added, last: Boolean, bothers: String?): String {
+    private fun added(put: TilePut.Added, findings: List<TileFinding>, tried: LineTry?, last: Boolean, bothers: String?): String {
         val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
+        val thenDone = "at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
         val next = when {
             bothers != null -> fixOnce("tile", bothers, "tile_put", done)
-            put.findings.none { it.fault } ->
-                "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
-            else -> "fix the problems and call tile_put again, at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
+            findings.any { it.fault } -> "fix the problems and call tile_put again, $thenDone"
+            tried is LineTry.Broke -> "fix the line or how its output is read and call tile_put again, $thenDone"
+            tried is LineTry.Left || tried is LineTry.Unanswered -> "do not guess what the line prints. $done."
+            else -> "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
         }
-        return "Added version ${put.version} of tile ${put.tile}.${problems(put.findings)}${put.reading()}\nNext: $next"
+        return "Added version ${put.version} of tile ${put.tile}.${problems(findings)}${put.reading(tried)}\nNext: $next"
     }
 }
 
-/** What the printed output reads as and the shell line that waits for the user, when a put has them. */
-internal fun TilePut.Added.reading(): String {
-    val printed = when (val result = read) {
+/** A line allowed before runs on the tile whatever the user lets the agent see. */
+internal fun TilePut.Added.lineLeft(tried: LineTry?): TileLineLeft? = if (tried == null) {
+    approval?.let { TileLineLeft.UNALLOWED }
+} else {
+    tried.left().takeUnless { it == TileLineLeft.UNALLOWED && approval == null }
+}
+
+private fun LineTry.left(): TileLineLeft? = when (this) {
+    is LineTry.Ran -> TileLineLeft.BROKEN.takeIf { drawings.isEmpty() || findings.any { it.problem !is TileLook } }
+    is LineTry.Broke -> TileLineLeft.BROKEN
+    LineTry.Left, LineTry.Unanswered -> TileLineLeft.UNALLOWED
+}
+
+private const val MAX_TOLD_DATA_CHARS = 500
+private const val EMPTY_UNTIL_ALLOWED = "so it never ran and nothing it prints is known. The tile stays empty until they allow it."
+private const val SEEN_BY_THE_TILE_ONLY = "so what it prints is not shown to you. The tile still runs it on their computer."
+
+/** What the printed output reads as and what became of the shell line, when a put has them. */
+internal fun TilePut.Added.reading(tried: LineTry? = null): String {
+    val printed = when (val result = read.takeIf { tried !is LineTry.Ran }) {
         null -> ""
         is TileResult.Ok -> "\nThe printed output reads as ${result.value}"
         is TileResult.Failed -> "\nThe printed output cannot be read: ${result.problem.describe()}"
     }
-    return printed + approval?.let { "\nThis shell line runs only after the user approves it in the app: $it" }.orEmpty()
+    return printed + when (tried) {
+        null -> approval?.let { "\nThis shell line runs only after the user approves it in the app: $it" }.orEmpty()
+
+        is LineTry.Ran ->
+            "\nThe shell line ran on the user's computer and the program reads its output as " +
+                "${tried.data.toString().take(MAX_TOLD_DATA_CHARS)}\nThe picture shows this, not the sample: check that it is what the user asked for."
+
+        is LineTry.Broke -> "\nThe shell line ran on the user's computer and gave nothing the tile can show: ${tried.problem}"
+
+        LineTry.Left -> "\nThe user did not allow the shell line, ${unseen()}"
+
+        LineTry.Unanswered -> "\nThe user has not said whether the shell line may run, ${unseen()}"
+    }
 }
+
+private fun TilePut.Added.unseen(): String = if (approval == null) SEEN_BY_THE_TILE_ONLY else EMPTY_UNTIL_ALLOWED
 
 internal fun problems(findings: List<TileFinding>): String {
     val (faults, notes) = findings.partition { it.fault }
@@ -459,6 +512,6 @@ private fun List<TilePlace>.sizes(): String = groupBy { it.size }.entries.joinTo
 
 internal fun String?.named(): String = when {
     this == null -> "sample"
-    startsWith("after ") -> this
+    this == PRINTED_STATE || startsWith("after ") -> this
     else -> "state $this"
 }

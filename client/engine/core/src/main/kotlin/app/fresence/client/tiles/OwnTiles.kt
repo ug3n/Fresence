@@ -106,6 +106,7 @@ internal class OwnTiles(
         { config.value.tile_shells },
         { (shown.value as? IdentityState.Ready)?.device?.bytes },
         { accountData.edit(it) },
+        shell = shell,
     )
 
     val cards by lazy { OwnCards(env, content, bench.cards, { accountData.edit(it) }) }

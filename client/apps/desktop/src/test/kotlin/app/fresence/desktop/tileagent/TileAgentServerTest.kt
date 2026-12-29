@@ -5,6 +5,7 @@ import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
+import app.fresence.client.tiles.TileShell
 import app.fresence.desktop.api.await
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
@@ -25,8 +26,10 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
@@ -81,12 +84,14 @@ internal class Lines : Logger {
 
 internal class Answer(val status: Int, val body: String, private val head: String) {
     val session get() = Regex("(?i)mcp-session-id: (\\S+)").find(head)!!.groupValues[1]
-    val json get() = Json.parseToJsonElement(body.substring(body.indexOf('{'), body.lastIndexOf('}') + 1)).jsonObject
+    val json get() = Json.parseToJsonElement(joined().let { it.substring(it.indexOf('{'), it.lastIndexOf('}') + 1) }).jsonObject
     val result get() = json.getValue("result").jsonObject
     private val content get() = result.getValue("content").jsonArray.map { it.jsonObject }
     val text get() = content.first().getValue("text").jsonPrimitive.content
     val png get() = content.firstOrNull { it.mime == "image/png" }?.let { it.data() }
     val types get() = content.map { it.getValue("type").jsonPrimitive.content }
+
+    private fun joined() = if ("chunked" in head.lowercase()) body.split("\r\n").filterIndexed { at, _ -> at % 2 == 1 }.joinToString("") else body
 
     /** Each reference picture with the text block in front of it. */
     val references get() = content.zipWithNext().filter { (_, block) -> block.mime == "image/webp" }
@@ -106,7 +111,17 @@ internal abstract class ServedAgent {
     protected val config = MutableStateFlow(Config())
     protected val time = TestCoroutineScheduler()
     private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(time), log)
-    protected val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+    protected val bench = TileBench(
+        env,
+        account,
+        { emptyMap() },
+        { "device".encodeUtf8() },
+        { block -> account.update { block(it!!) } },
+        shell = TileShell { _, _ -> "5" },
+    )
+
+    /** What the user says to a shell line an agent waits with. */
+    @Volatile protected var allows = false
     protected val runs = TileRuns(env, bench, { config.value }, { config.update(it) }, tempDir("fresence-tile-run"), AgentSearch(programs = emptyList()))
     protected val pictures = RequestPictureStore(tempDir("fresence-pictures"), Dispatchers.IO, log, bench::requestIdsNow)
     protected val server =
@@ -120,7 +135,10 @@ internal abstract class ServedAgent {
         scope.cancel()
     }
 
-    protected fun connect() = runBlocking { server.connect() }
+    protected fun connect() {
+        scope.launch { bench.lines.asked.filterNotNull().collect { bench.lines.answer(it.tile, it.line, allows) } }
+        runBlocking { server.connect() }
+    }
 
     protected fun open(
         body: String,

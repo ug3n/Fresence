@@ -1,6 +1,7 @@
 package app.fresence.desktop.tileagent
 
 import app.fresence.client.runtime.Logger
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.AppModel
@@ -368,12 +369,39 @@ internal class TileAgentServer(
         run?.let(runs::called)
         bench.called(client, session)
         if (name == WISHES_TOOL && run == null) return wishes(server, exchange, id, arguments)
-        val answer = server.cancellable(session to id, run?.work ?: server.work) {
-            tools.call(name, arguments, session, run) { runs.look(it, run, client) }
-        }.await()
-        run?.let(runs::called)
-        bench.called(client, session)
-        exchange.answer(OK, answer?.let { result(id, content(it)) } ?: failure(id, INVALID_PARAMS, "unknown tool"))
+        val work = server.cancellable(session to id, run?.work ?: server.work) {
+            tools.call(name, arguments, session, run, userWait(exchange.longestWait())) { runs.look(it, run, client) }
+        }
+        suspend fun answered(answer: ToolResult?): JsonObject {
+            run?.let(runs::called)
+            bench.called(client, session)
+            return answer?.let { result(id, content(it)) } ?: failure(id, INVALID_PARAMS, "unknown tool")
+        }
+        if (withTimeoutOrNull(heartbeat) { work.join() } != null) return exchange.answer(OK, answered(work.await()))
+        exchange.answerSlowly(work) { catchNonCancel({ unanswered(id, it) }) { answered(work.await()) } }
+    }
+
+    private fun unanswered(id: JsonElement, cause: Exception): JsonObject {
+        if (cause is CancellationException) return failure(id, INTERNAL_ERROR, "the call was ended")
+        log.warn("tile_agent_call_failed", cause = cause)
+        return failure(id, INTERNAL_ERROR, "the app could not do that")
+    }
+
+    /** For a call that waits for the user: the headers and the beats keep the program from giving it up. */
+    private suspend fun HttpExchange.answerSlowly(work: Job, message: suspend () -> JsonObject) {
+        try {
+            responseHeaders["Content-Type"] = "application/json"
+            sendResponseHeaders(OK, 0)
+            responseBody.use { out ->
+                do {
+                    out.write('\n'.code)
+                    out.flush()
+                } while (withTimeoutOrNull(heartbeat) { work.join() } == null)
+                out.write(message().toString().encodeToByteArray())
+            }
+        } finally {
+            work.cancel()
+        }
     }
 
     private fun <T> Running.cancellable(call: Pair<String?, JsonElement>, work: CoroutineScope = this.work, block: suspend () -> T): Deferred<T> {

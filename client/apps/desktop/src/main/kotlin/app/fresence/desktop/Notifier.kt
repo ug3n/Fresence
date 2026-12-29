@@ -8,10 +8,13 @@ import app.fresence.client.unmuted
 import app.fresence.desktop.linux.imageHint
 import app.fresence.desktop.linux.noticePicture
 import app.fresence.model.AppModel
+import app.fresence.model.scene.TileLineAsk
+import app.fresence.model.scene.TileLineLeft
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.rooms.NoticeOpens
 import app.fresence.ui.rooms.RunEnding
 import app.fresence.ui.rooms.StickerNotice
+import app.fresence.ui.rooms.lineNotice
 import app.fresence.ui.rooms.postNotice
 import app.fresence.ui.rooms.runNotice
 import app.fresence.ui.rooms.stickerNotice
@@ -159,6 +162,7 @@ internal class NoticeSources(
     val stickers: Flow<StickerArrival>,
     val posts: Flow<PostArrival>,
     val runs: Flow<TileRun?> = emptyFlow(),
+    val asks: Flow<TileLineAsk?> = emptyFlow(),
 )
 
 internal class Notifier(
@@ -186,6 +190,7 @@ internal class Notifier(
                     launch { notifyStickers(source.stickers, source.model) { show(it) } }
                     launch { notifyPosts(source.posts, source.model) { show(it) } }
                     launch { notifyRuns(source.runs, editorInFront) { show(it) } }
+                    launch { notifyAsks(source.asks, editorInFront) { show(it) } }
                 }
             }
         }
@@ -204,7 +209,13 @@ internal suspend fun notifyStickers(arrivals: Flow<StickerArrival>, model: State
 internal fun runNews(before: TileRun?, now: TileRun?, editorInFront: Boolean): RunEnding? {
     if (before !is TileRun.Drawing || editorInFront) return null
     return when (now) {
-        is TileRun.Made -> if (now.card) RunEnding.CARD_READY else RunEnding.TILE_READY
+        is TileRun.Made -> when {
+            now.line == TileLineLeft.UNALLOWED -> RunEnding.TILE_UNALLOWED
+            now.line == TileLineLeft.BROKEN -> RunEnding.TILE_BROKEN
+            now.card -> RunEnding.CARD_READY
+            else -> RunEnding.TILE_READY
+        }
+
         is TileRun.Failed -> RunEnding.FAILED
         is TileRun.Drawing, null -> null
     }
@@ -218,6 +229,15 @@ internal suspend fun notifyRuns(runs: Flow<TileRun?>, editorInFront: () -> Boole
         if (ending == null || now == null) return@collect
         catchNonCancel({ ProcessLog.warn("run_notify_failed", cause = it) }) {
             withContext(Dispatchers.IO) { show(runNotice(ending, now.agent)) }
+        }
+    }
+}
+
+internal suspend fun notifyAsks(asks: Flow<TileLineAsk?>, editorInFront: () -> Boolean, show: suspend (StickerNotice) -> Unit) {
+    asks.collect { ask ->
+        if (ask == null || editorInFront()) return@collect
+        catchNonCancel({ ProcessLog.warn("run_notify_failed", cause = it) }) {
+            withContext(Dispatchers.IO) { show(lineNotice()) }
         }
     }
 }

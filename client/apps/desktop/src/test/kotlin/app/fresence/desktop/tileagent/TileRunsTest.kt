@@ -5,6 +5,7 @@ import app.fresence.client.runtime.CoreDispatchers
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileRequest
+import app.fresence.client.tiles.TileShell
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
 import app.fresence.model.AccountContent
@@ -14,6 +15,7 @@ import app.fresence.model.scene.TileAgentModel
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
+import app.fresence.model.scene.TileLineLeft
 import app.fresence.model.scene.TileRun
 import app.fresence.model.tileVersions
 import fresence.content.v1.ElementRef
@@ -27,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -101,6 +104,7 @@ class TileRunsTest {
         { emptyMap() },
         { "device".encodeUtf8() },
         { block -> if (offline) throw ClientError.Offline else account.update { block(it!!) } },
+        shell = TileShell { _, _ -> "5" },
     )
     private val programs = listOf(
         AgentProgram(
@@ -683,6 +687,26 @@ class TileRunsTest {
         assertGivenBack()
     }
 
+    @Test
+    fun aRunDoesNotRunOutWhileItsCallWaitsForTheUser() {
+        helperThatWaits()
+        wishAndStart()
+        val source = "source({ shell: 'cups-today' });"
+        val put = CompletableFuture.supplyAsync {
+            call("tile_put", """{"id":"cups","code":${JsonPrimitive(DRAWS)},"source":"$source"}""")
+        }
+        val asked = runBlocking { withTimeout(10.seconds) { bench.lines.asked.filterNotNull().first() } }
+
+        scheduler.advanceTimeBy(11.minutes)
+        assertStillDrawing()
+        bench.lines.answer(asked.tile, asked.line, allowed = false)
+        put.get(10, TimeUnit.SECONDS)
+        assertStillDrawing()
+        go()
+
+        assertIs<TileRun.Made>(ended())
+    }
+
     private fun wishCardAndStart(): ProcessHandle? {
         runBlocking { bench.cards.ask("c1", WISH, CardMakeup.MIX) }
         assertTrue(start("c1"))
@@ -712,6 +736,26 @@ class TileRunsTest {
 
         assertEquals(TileRun.Made("c1", "Helper", card = true), ended())
         assertEquals(setOf("c1-strip", "c1-main"), account.value!!.saved_cards.getValue("c1").tiles.keys)
+    }
+
+    @Test
+    fun aCardWhoseShellLineNeverRanIsNotToldAsReady() {
+        helperThatWaits()
+        wishCardAndStart()
+        putOwnTile("c1", "strip", "4x1")
+        val put = CompletableFuture.supplyAsync {
+            call(
+                "tile_put",
+                """{"id":"main","card":"c1","size":"4x2","code":${JsonPrimitive(DRAWS)},"source":"source({ shell: 'cups-today' });"}""",
+            )
+        }
+        val asked = runBlocking { withTimeout(10.seconds) { bench.lines.asked.filterNotNull().first() } }
+        bench.lines.answer(asked.tile, asked.line, allowed = false)
+        put.get(10, TimeUnit.SECONDS)
+        putCard("c1")
+        go()
+
+        assertEquals(TileRun.Made("c1", "Helper", card = true, line = TileLineLeft.UNALLOWED), ended())
     }
 
     @Test
@@ -1291,7 +1335,7 @@ class AgentSearchTest {
             |--disable shell_tool --disable view_image --disable hooks --disable plugins --disable apps --disable multi_agent
             |--disable goals --disable image_generation --disable skill_mcp_dependency_install -c model_reasoning_effort="low" -c approval_policy="never" -c web_search="disabled"
             |-c skills.include_instructions=false -c skills.bundled.enabled=false -c agents.enabled=false -c project_root_markers=[] -c project_doc_max_bytes=0 -c default_permissions="tile" -c permissions.tile.filesystem={":minimal"="read"} -c mcp_servers.fresence.url="$url"
-            |-c mcp_servers.fresence.bearer_token_env_var="$SECRET_ENV" -c mcp_servers.fresence.default_tools_approval_mode="approve" -
+            |-c mcp_servers.fresence.bearer_token_env_var="$SECRET_ENV" -c mcp_servers.fresence.default_tools_approval_mode="approve" -c mcp_servers.fresence.tool_timeout_sec=600 -
         """.trimMargin().split(Regex("\\s+")).filter {
             it.isNotEmpty()
         }

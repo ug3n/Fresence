@@ -97,8 +97,16 @@ data class TileAgentView(val client: String, val device: DeviceId, val here: Til
 /** A request the agent is known to answer well, offered under a short name. */
 data class TileIdea(val name: String, val request: String)
 
+/** A shell line an agent at work waits for the user to allow or leave. */
+data class TileLineAsk(val tile: String, val line: String)
+
 /** Null `ideas` leaves the choice of requests to offer to the page. */
-data class CustomTilesView(val tiles: List<CustomTile> = emptyList(), val agent: TileAgentView? = null, val ideas: List<TileIdea>? = null) {
+data class CustomTilesView(
+    val tiles: List<CustomTile> = emptyList(),
+    val agent: TileAgentView? = null,
+    val ideas: List<TileIdea>? = null,
+    val asks: TileLineAsk? = null,
+) {
     /** A tap on the user's own `tile` is taken: it is set up and has no trouble. */
     fun takesActs(tile: String) = tiles.any { it.id == tile && it.setup != null && it.trouble == null }
 }
@@ -175,10 +183,13 @@ sealed interface TileRun {
         val looking: Boolean = false,
     ) : TileRun
 
-    data class Made(override val tile: String, override val agent: String, val card: Boolean) : TileRun
+    /** `line` says why the stored tile reads nothing yet, null when it does. */
+    data class Made(override val tile: String, override val agent: String, val card: Boolean, val line: TileLineLeft? = null) : TileRun
 
     data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean, val signedOut: Boolean = false) : TileRun
 }
+
+enum class TileLineLeft { UNALLOWED, BROKEN }
 
 /** `more` keeps a model off the short list. */
 data class TileAgentModel(val id: String, val name: String, val efforts: List<String>, val more: Boolean = false)
@@ -306,6 +317,9 @@ interface CustomTiles {
     suspend fun tuneTile(look: TileLook)
 
     suspend fun approveTileLine(tile: String, line: String)
+
+    /** The user will not allow the line now; an agent waiting for it goes on without. */
+    fun leaveTileLine(tile: String, line: String) {}
 
     suspend fun removeCustomTile(tile: String)
 

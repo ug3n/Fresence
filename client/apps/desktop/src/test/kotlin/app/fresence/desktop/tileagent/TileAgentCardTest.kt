@@ -63,6 +63,16 @@ internal class TileAgentCardTest : ServedAgent() {
     }
 
     @Test
+    fun theShellLineOfACardTileRunsBeforeTheCardIsOffered() {
+        allows = true
+        val source = JsonPrimitive("source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });")
+
+        val put = answer("tile_put", """{"id":"main","card":"c1","size":"4x2","code":$code,"source":$source}""")
+
+        assertTrue("""reads its output as {"cups":5}""" in put.text, put.text)
+    }
+
+    @Test
     fun theLayoutOfAStoredCardGoesBackIntoCardPutUnchanged() {
         putMain()
         val stored = putCard(otherClock(), MAIN)

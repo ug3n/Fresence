@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -200,7 +201,10 @@ internal class DesktopCore(
         )
     }
     val notifier = Notifier(
-        slot.changes.map { NoticeSources(it.core.model, it.core.stickerArrivals, it.core.postArrivals, it.tileAgent.run) },
+        slot.changes.map { client ->
+            val asks = client.core.customTiles.view.map { it.asks }.distinctUntilChanged()
+            NoticeSources(client.core.model, client.core.stickerArrivals, client.core.postArrivals, client.tileAgent.run, asks)
+        },
         hostScope,
         editorInFront,
         openEditor,

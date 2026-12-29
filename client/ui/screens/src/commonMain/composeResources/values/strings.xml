@@ -1279,6 +1279,10 @@
     <string name="run_tile_ready">The tile is ready</string>
     <string name="run_card_ready">The card is ready</string>
     <string name="run_ready_where">Waiting in the card editor</string>
+    <string name="run_line_asked">A tile waits for its command</string>
+    <string name="run_line_asked_where">Allow it in the card editor</string>
+    <string name="run_tile_unallowed">The tile still needs its command allowed</string>
+    <string name="run_tile_broken">The tile's command gives nothing to show</string>
     <string name="run_failed">The work is not finished</string>
     <string name="run_failed_where">%1$s: you can try again in the card editor</string>
     <string name="post_arrived_photo">New photo from %1$s</string>
@@ -1599,7 +1603,9 @@
     <string name="factory_tour_tomorrow">tomorrow</string>
     <string name="factory_command_title">This tile runs a command</string>
     <string name="factory_command_meaning">It runs on this device with your rights. Allow it only if you know what it does.</string>
+    <string name="factory_command_agent">The agent sees what the tile gets from it.</string>
     <string name="factory_allow">Allow and add</string>
+    <string name="factory_allow_line">Allow</string>
     <string name="factory_cancel">Cancel</string>
     <string name="editor_own_values">Values</string>
     <string name="factory_make">Make your own</string>
@@ -1608,7 +1614,8 @@
     <string name="factory_remove_note">It leaves the card too, with all its versions. This cannot be undone.</string>
     <string name="factory_open">Open in the Factory</string>
     <string name="factory_remake_request">%1$s, my way:</string>
-    <string name="factory_trouble_approval">Not running: allow %1$s in the card editor on your computer</string>
+    <string name="factory_trouble_approval">Not running: allow its command in the card editor on your computer</string>
+    <string name="factory_trouble_unallowed">Not running until you allow its command</string>
     <string name="factory_trouble_data">No data: %1$s</string>
     <string name="factory_trouble_failed">Stopped with an error: %1$s</string>
     <string name="link_scan_new_camera">Scan your other device's code</string>

@@ -173,7 +173,8 @@ class CardBench internal constructor(
         put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene))) }
         if (wish != null) renew(card, wish, session)
         val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
-        return TilePut.Added(tile, 0, check.findings, approval, printed?.let { runner.read(it, declared.keys, now) }, check.drawings)
+        val read = printed?.let { runner.read(it, declared.keys, now) }
+        return TilePut.Added(tile, 0, check.findings, approval, read, check.drawings, declared.shell, program)
     }
 
     private fun unfit(tile: String, code: String, source: String): String? = when {
