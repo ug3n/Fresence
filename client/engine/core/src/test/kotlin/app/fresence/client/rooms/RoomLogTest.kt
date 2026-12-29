@@ -514,7 +514,7 @@ class RoomLogTest {
         val (bob, entries) = missedCommitThenMessage()
         val log = RoomLog(bob, { NoFacts }, { true }, stalls = StallWatch())
 
-        assertEquals(LogEnding.Stalled, log.run(groupId, entries).ending)
+        assertEquals(LogEnding.Gap, log.run(groupId, entries).ending)
         assertEquals(null, bob.broken(groupId))
         assertEquals(Refusal.STALLED_NO_PROGRESS, (log.run(groupId, entries).ending as LogEnding.Broken).reason)
         assertEquals(Refusal.STALLED_NO_PROGRESS, bob.broken(groupId))

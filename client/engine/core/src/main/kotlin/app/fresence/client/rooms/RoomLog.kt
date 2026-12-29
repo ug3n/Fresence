@@ -43,8 +43,11 @@ class LogEvent(
 sealed interface LogEnding {
     data object Done : LogEnding
 
-    // The chain fetch had no answer or the log has a gap: the cursor stays and the entry comes again.
+    // The chain of a sender is missing: the cursor stays and the entry is processed once the chain is there.
     data object Stalled : LogEnding
+
+    // An entry the device cannot place: the next read that stops there again breaks the group.
+    data object Gap : LogEnding
 
     // Self-removed: the crate deleted the group inside process. A replaced leaf is back by the Welcome of the same commit.
     class Removed(val replaced: Boolean) : LogEnding
@@ -190,7 +193,7 @@ class RoomLog(
             Processed.EpochTooOld -> skip(groupId, entry.seq, "epoch_too_old")
             Processed.FarFuture, Processed.OwnCommitUnknown -> {
                 if (stalls.repeated(groupId, crypto.cursor(groupId), entry.seq)) return broken(Refusal.STALLED_NO_PROGRESS, events)
-                return LogRun(events, LogEnding.Stalled)
+                return LogRun(events, LogEnding.Gap)
             }
             is Processed.Commit -> {
                 events += LogEvent(entry.seq, entry.stamp(), processed)

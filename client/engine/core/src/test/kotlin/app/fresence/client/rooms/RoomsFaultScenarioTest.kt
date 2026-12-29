@@ -19,6 +19,7 @@ import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendCommitRequest
 import fresence.rooms.v1.SendCommitResponse
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import org.junit.ClassRule
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
@@ -157,6 +158,24 @@ class RoomsFaultScenarioTest {
         back.core.rooms.refresh()
         assertEquals(emptyList(), back.log.fields("warn:rooms_entry_skipped"))
         assertEquals(2, back.settled(room).members.size)
+    }
+
+    @Test
+    fun aRoomThatWaitedForAChainIsReadAgainWithoutANewNotice() = faultScenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Quiet")
+        val bob = harness.joined(ann, "Bob", room)
+        bob.stop()
+        harness.joined(ann, "Cat", room)
+
+        faults.arm("GetChain", "fail", times = 1000)
+        val back = harness.device("Bob again", home = bob.home)
+        assertEquals(emptySet(), back.core.rooms.catchUp(listOf(room.bytes)))
+        assertEquals(setOf(room.bytes), back.core.rooms.stale.value.keys)
+
+        faults.clear()
+        back.awaitModel { m -> m.rooms.any { it.id == room && it.members.size == 3 } }
+        back.core.rooms.stale.first { it.isEmpty() }
     }
 
     @Test

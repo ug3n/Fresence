@@ -389,7 +389,8 @@ class Rooms(
 
     private val mutableStale = MutableStateFlow(emptyMap<ByteString, Duration?>())
 
-    // The groups whose last catch-up failed or whose Welcome could not be checked yet for a reason of their own, each with the wait that failure named.
+    // The groups whose last catch-up failed or stopped at a missing chain, or whose Welcome could not be checked yet, for a
+    // reason of their own, each with the wait that failure named.
     internal val stale: StateFlow<Map<ByteString, Duration?>> = mutableStale.asStateFlow()
 
     private val crypto: MlsCrypto get() = identity.crypto
@@ -639,17 +640,19 @@ class Rooms(
     internal suspend fun onJoinRequest(): ClientError? = section(ALL_GROUPS) { admission.answerJoinRequests() }
 
     private suspend fun tendGroup(id: ByteString, fetch: Boolean = true, onRead: () -> Unit = {}): Exception? = contained(id) {
-        if (fetch && syncGroup(id)) onRead()
+        val ending = if (fetch) syncGroup(id) else null
+        if (ending == LogEnding.Done) onRead()
         tend(id)
+        ending == LogEnding.Stalled
     }
 
     // A lost connection and a lost MLS state are not the group's own failures, so they reach the caller.
-    private suspend fun contained(id: ByteString, block: suspend () -> Unit): Exception? = tellingLost({ e, lost ->
+    private suspend fun contained(id: ByteString, stalls: suspend () -> Boolean): Exception? = tellingLost({ e, lost ->
         groupFailed(id, e, lost)
         e
     }) {
-        block()
-        mutableStale.update { it - id }
+        val stalled = stalls()
+        mutableStale.update { if (stalled) it + (id to null) else it - id }
         null
     }
 
@@ -865,26 +868,27 @@ class Rooms(
         throw ClientError.Failed(RoomReason.BUSY)
     }
 
-    private suspend fun syncGroup(id: ByteString): Boolean {
-        if (groupRow(id) == null) return true
+    private suspend fun syncGroup(id: ByteString): LogEnding? {
+        if (groupRow(id) == null) return LogEnding.Done
         val group = id.toByteArray()
         if (crypto.broken(group) != null) {
             dropQueue(id)
-            return true
+            return LogEnding.Done
         }
         if (crypto.commitTag(group) != null) transport.sendStaged(crypto, group, env.log)
-        return readLog(id) || id in removed || crypto.broken(group) != null
+        val ending = readLog(id)
+        return if (id in removed || crypto.broken(group) != null) LogEnding.Done else ending
     }
 
-    // Whether every entry up to the head of the log was read; a run that stalls returns false and throws nothing.
-    private suspend fun readLog(id: ByteString): Boolean {
-        if (groupRow(id) == null) return false
+    // Null when there was no log to read.
+    private suspend fun readLog(id: ByteString): LogEnding? {
+        if (groupRow(id) == null) return null
         val group = id.toByteArray()
-        if (crypto.broken(group) != null) return false
+        if (crypto.broken(group) != null) return null
         val cursor = crypto.cursor(group)
         if (cursor == null) {
             forget(id)
-            return false
+            return null
         }
         val run = try {
             val fetched = logs.fetch(id, cursor)
@@ -892,7 +896,7 @@ class Rooms(
         } catch (e: ClientError.NotAllowed) {
             if (e.reason != REASON_DEVICE_REMOVED) throw e
             forgetRemoved(id)
-            return false
+            return null
         }
         sink.applied(group, run.events)
         if (run.ending is LogEnding.Removed) {
@@ -901,7 +905,7 @@ class Rooms(
         }
         if (run.ending is LogEnding.Broken) dropQueue(id)
         publish()
-        return run.ending is LogEnding.Done
+        return run.ending
     }
 
     private suspend fun forgetRemoved(id: ByteString) {
@@ -995,8 +999,8 @@ class Rooms(
             // tells. It is read and not tended: the server refuses the commits of a device it has not confirmed.
             val current = tellingLost({ e, lost ->
                 groupFailed(welcome.group_id, e, lost)
-                false
-            }) { readLog(welcome.group_id) }
+                null
+            }) { readLog(welcome.group_id) } == LogEnding.Done
             if (held(welcome.group_id)) return if (current) Outcome.HELD else Outcome.RETRY
         }
         val open = openJoin(welcome.group_id)
