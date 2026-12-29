@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_METER
@@ -27,9 +26,9 @@ private const val CLIP_SECONDS = 30
 private const val SEEK_TO = 0.8f
 private const val SOUGHT_AT_LEAST = 20f
 private const val DRAG_MOVES = 8
-private val OnePostOfDrag = 48.dp
+private const val BESIDE_THE_FILM = 0.85f
 
-private val OwnPosts = hasText("3 photos") and hasClickAction()
+private val OwnPosts = hasText("Photo and clip") and hasClickAction()
 private val Row = hasTestTag(VIEWER_DOTS)
 private val Film = hasTestTag(VIEWER_METER)
 private val Figure = hasTestTag(VIEWER_FIGURE)
@@ -92,12 +91,14 @@ private fun postStands(at: Int, of: Int) = Row and SemanticsMatcher.expectValue(
 private fun Device.standsAt(post: Int, of: Int) = step("stands at post $post of $of") { await("post $post of $of") { shows(postStands(post, of)) } }
 
 private fun Device.scrubsTheRowTo(end: Int) = step("scrubs the row to post $end") {
-    val towards = if (end == 1) 1 else -1
     touches(Row) {
-        down(if (towards > 0) centerLeft else centerRight)
-        repeat(DRAG_MOVES) { moveBy(Offset(towards * POSTS * OnePostOfDrag.toPx() / DRAG_MOVES, 0f), delayMillis = 32) }
-        up()
+        val from = percentOffset(BESIDE_THE_FILM, 0.5f)
+        val edge = if (end == CLIP_POST) centerLeft else centerRight
+        down(from)
+        repeat(DRAG_MOVES) { moveBy((edge - from) / DRAG_MOVES.toFloat(), delayMillis = 32) }
     }
+    await("post $end under the finger held at the edge") { shows(postStands(end, POSTS)) }
+    touches(Row) { up() }
     await("post $end") { shows(postStands(end, POSTS)) }
     await(if (end == CLIP_POST) "the film of the clip" else "no film on a photo") { hides(Film) != (end == CLIP_POST) }
 }
