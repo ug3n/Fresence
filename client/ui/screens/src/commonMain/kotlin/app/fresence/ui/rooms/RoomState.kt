@@ -1,5 +1,6 @@
 package app.fresence.ui.rooms
 
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.card.tile.LiveValues
 import app.fresence.card.tile.RefreshedBy
 import app.fresence.model.AccountId
@@ -70,10 +71,25 @@ data class RoomUiState(
     val inviterName: String? = null,
 )
 
-class RoomState(agent: ModelSource, val room: RoomId, private val clock: Clock) : UiViewModel() {
+private fun RoomUiState.withExchanges(faces: Map<ByteString, ExchangeFace>): RoomUiState {
+    if (faces.isEmpty()) return this
+    return copy(
+        cards = cards.map { card ->
+            if (card !is PersonUi) return@map card
+            card.copy(stickers = card.stickers.map { it.copy(exchange = faces[it.sticker.id]) })
+        },
+    )
+}
+
+class RoomState(
+    agent: ModelSource,
+    val room: RoomId,
+    private val clock: Clock,
+    private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+) : UiViewModel() {
     private val source = agent.model
 
-    private val flow = MutableStateFlow(roomUi(source.value.about(room), room, clock.now()))
+    private val flow = MutableStateFlow(uiOf(source.value.about(room)))
     val uiState: StateFlow<RoomUiState?> = flow.asStateFlow()
 
     val ui: RoomUiState?
@@ -91,7 +107,7 @@ class RoomState(agent: ModelSource, val room: RoomId, private val clock: Clock) 
                 }
             }
             flow.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { followed ->
-                if (followed) combine(source.map { it.about(room) }.distinctUntilChanged(), ticks) { seen, _ -> seen }.collect(::show)
+                if (followed) combine(source.map { it.about(room) }.distinctUntilChanged(), exchanges, ticks) { seen, _, _ -> seen }.collect(::show)
             }
         }
     }
@@ -101,8 +117,10 @@ class RoomState(agent: ModelSource, val room: RoomId, private val clock: Clock) 
     }
 
     private fun show(seen: AppModel) {
-        flow.value = roomUi(seen, room, clock.now())
+        flow.value = uiOf(seen)
     }
+
+    private fun uiOf(seen: AppModel): RoomUiState? = roomUi(seen, room, clock.now())?.withExchanges(exchanges.value)
 }
 
 // A field of the model that roomUi starts to read is added here.

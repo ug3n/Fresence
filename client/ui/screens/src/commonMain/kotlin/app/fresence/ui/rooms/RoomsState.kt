@@ -2,6 +2,7 @@ package app.fresence.ui.rooms
 
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Rect
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.media.LogError
 import app.fresence.model.AccountId
 import app.fresence.model.Agent
@@ -190,6 +191,7 @@ class RoomsState(
     samplesElapsed: Duration = Duration.ZERO,
     private val confirmed: ConfirmedActions = InPlace,
     private val awaitedJoin: AwaitedJoin,
+    private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     logWarn: LogError = { _, _, _ -> },
 ) : UiViewModel(),
     HomeActions {
@@ -380,7 +382,7 @@ class RoomsState(
         shown.done(miss)
     }
 
-    fun roomState(room: RoomId): RoomState = roomStates.getOrPut(room) { own(RoomState(agent, room, clock)) }.also(RoomState::catchUp)
+    fun roomState(room: RoomId): RoomState = roomStates.getOrPut(room) { own(RoomState(agent, room, clock, exchanges)) }.also(RoomState::catchUp)
 
     override fun leave(room: RoomId) {
         work.launch {

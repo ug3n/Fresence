@@ -15,6 +15,8 @@ import app.fresence.demo.underFaults
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.DemoPicker
 import app.fresence.ui.onboarding.sample.DemoScenario
+import app.fresence.ui.onboarding.sample.sampleExchanges
+import app.fresence.ui.onboarding.sample.withSampleExchange
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.uikit.DynamicColors
@@ -61,7 +63,7 @@ private fun demoFaults(): Set<DemoFault> = DemoFault.parse(System.getProperty(PR
 
 private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, version: String, faults: Set<DemoFault> = emptySet()): AppState {
     val clock = DemoClock(Clock.System.now())
-    val model = scenario.model(clock.now())
+    val model = scenario.model(clock.now()).withSampleExchange(clock.now())
     val agent = FaultedAgent(
         clock,
         model,
@@ -76,7 +78,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, version: St
             agent.advance(TickEvery)
         }
     }
-    return AppState(agent, version, scope, ownSeenMedia = MemorySeenMedia()) {}
+    return AppState(agent, version, scope, ownSeenMedia = MemorySeenMedia(), exchanges = scope.sampleExchanges()) {}
 }
 
 @Composable

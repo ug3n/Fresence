@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.media.LogError
 import app.fresence.model.AccountLeaving
 import app.fresence.model.Agent
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
 import kotlin.random.Random
 
 sealed interface AppStage {
@@ -123,6 +125,7 @@ class AppState(
     // The host hands every AppState of the process the same one: a code outlives the account left for it.
     val linkCarry: LinkCarry = LinkCarry(),
     private val ownSeenMedia: SeenMedia? = null,
+    val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     private val onStartOver: suspend () -> Unit,
 ) {
     fun seenMediaOr(platform: SeenMedia?): SeenMedia? = ownSeenMedia ?: platform

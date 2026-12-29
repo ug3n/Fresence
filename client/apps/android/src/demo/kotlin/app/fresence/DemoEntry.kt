@@ -25,6 +25,8 @@ import app.fresence.ui.app.AppState
 import app.fresence.ui.app.DemoPicker
 import app.fresence.ui.onboarding.sample.DemoScenario
 import app.fresence.ui.onboarding.sample.SampleImages
+import app.fresence.ui.onboarding.sample.sampleExchanges
+import app.fresence.ui.onboarding.sample.withSampleExchange
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.TakenMedia
@@ -53,7 +55,7 @@ private const val DEMO_PHOTO_PREFIX = "demo"
 private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, faults: Set<DemoFault>, enter: (AppState) -> Unit) {
     runningDemo = scenario.name.lowercase()
     val clock = DemoClock(Clock.System.now())
-    val model = scenario.model(clock.now())
+    val model = scenario.model(clock.now()).withSampleExchange(clock.now())
     val agent = FaultedAgent(
         clock,
         model,
@@ -68,7 +70,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, faults: Set
             agent.advance(TickEvery)
         }
     }
-    enter(AppState(agent, BuildConfig.VERSION_NAME, scope, ownSeenMedia = MemorySeenMedia()) {})
+    enter(AppState(agent, BuildConfig.VERSION_NAME, scope, ownSeenMedia = MemorySeenMedia(), exchanges = scope.sampleExchanges()) {})
 }
 
 private fun startStudio(scope: CoroutineScope, start: StudioPick?, enter: (AppState) -> Unit) {

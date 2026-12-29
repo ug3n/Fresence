@@ -1,12 +1,16 @@
 package app.fresence.ui.onboarding.sample
 
+import androidx.compose.ui.graphics.ImageBitmap
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.model.AccountId
+import app.fresence.model.AppModel
 import app.fresence.model.FeedEntry
 import app.fresence.model.GridPoint
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.Stroke
 import app.fresence.model.packStrokes
 import app.fresence.model.toWire
+import app.fresence.ui.resources.Res
 import fresence.content.v1.Content
 import fresence.content.v1.Ink
 import fresence.content.v1.Note
@@ -14,14 +18,42 @@ import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okio.ByteString
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private const val HEART_POINTS = 24
+private const val EXCHANGE_SEED = 231
 
 fun sampleStickerId(seed: Int) = sampleBytes(seed).substring(0, STICKER_ID_BYTES)
+
+// Only the demo builds of the apps call these two: the web demo shows what has shipped.
+fun AppModel.withSampleExchange(now: Instant): AppModel {
+    val question = listOf(note("your view now?", Ink.INK_BLACK))
+    val asked = sampleNote(EXCHANGE_SEED, Sample.maya, Sample.theo, now, 5.minutes, Paper.PAPER_YELLOW, question)
+    return copy(feed = feed + (Sample.friends to feed[Sample.friends].orEmpty() + asked))
+}
+
+fun CoroutineScope.sampleExchanges(): StateFlow<Map<ByteString, ExchangeFace>> {
+    val id = sampleStickerId(EXCHANGE_SEED)
+    val faces = MutableStateFlow(mapOf(id to ExchangeFace()))
+    launch {
+        faces.value = mapOf(id to ExchangeFace(sender = SampleImages.mountains.decoded(), friend = SampleImages.ferrisWheel.decoded()))
+    }
+    return faces
+}
+
+private suspend fun SampleImage.decoded(): ImageBitmap = withContext(DecodeDispatchers.decode) {
+    Res.readBytes("files/$file").decodeToImageBitmap()
+}
 
 fun sampleNote(seed: Int, by: AccountId, on: AccountId, now: Instant, ago: Duration, paper: Paper, items: List<StickerItem>) = noteEntry(
     by,

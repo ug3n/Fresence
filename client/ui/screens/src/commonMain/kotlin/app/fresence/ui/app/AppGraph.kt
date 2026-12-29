@@ -2,6 +2,7 @@ package app.fresence.ui.app
 
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.media.LogError
 import app.fresence.model.Agent
 import app.fresence.model.RoomId
@@ -47,13 +48,27 @@ import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.GraphFactory
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.confirm.ConfirmedActions
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
+import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Clock
 
-class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val version: String, val confirmed: ConfirmedActions, val awaitedJoin: AwaitedJoin) {
+internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions) =
+    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges)
+
+class AppGraph(
+    val agent: Agent,
+    val clock: Clock,
+    val zone: TimeZone,
+    val version: String,
+    val confirmed: ConfirmedActions,
+    val awaitedJoin: AwaitedJoin,
+    private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock) }
     val view = factory { ViewState(agent) }
@@ -80,7 +95,7 @@ class AppGraph(val agent: Agent, val clock: Clock, val zone: TimeZone, val versi
     fun feedback(sent: SentReports?) = factory { FeedbackState(agent, sent, version) }
 
     fun rooms(logWarn: LogError) = factory {
-        RoomsState(agent, clock, confirmed = confirmed, awaitedJoin = awaitedJoin, logWarn = logWarn)
+        RoomsState(agent, clock, confirmed = confirmed, awaitedJoin = awaitedJoin, exchanges = exchanges, logWarn = logWarn)
     }
 
     fun join(link: String) = linkSheet { JoinState(agent, link) }
