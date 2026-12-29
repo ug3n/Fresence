@@ -57,11 +57,13 @@ class CaptureTilesSnapshotTest {
     val rule = SnapshotRule()
 
     private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
+    private val recording = rest.copy(stage = CaptureStage.Holding())
+    private val speaking = CaptureMeter(elapsed = 1.seconds, voice = 0.4f)
 
     private fun tiles(
+        dark: Boolean,
         state: CaptureState = rest,
         shots: CaptureShotsUi = sent(3),
-        dark: Boolean = true,
         meter: CaptureMeter = CaptureMeter(),
         fontScale: Float = 1f,
         width: Int = 390,
@@ -81,47 +83,104 @@ class CaptureTilesSnapshotTest {
         )
     }
 
-    private val recording = rest.copy(stage = CaptureStage.Holding())
-    private val speaking = CaptureMeter(elapsed = 1.seconds, voice = 0.4f)
+    private fun camera(dark: Boolean) = tiles(dark, shots = CaptureShotsUi())
+
+    private fun sentZoomFlash(dark: Boolean) = tiles(dark, rest.copy(lens = 2f, flash = true), meter = CaptureMeter(zoom = 2f))
+
+    private fun hold(dark: Boolean) = tiles(dark, recording, meter = speaking)
+
+    private fun handsFreeMutedAtLargeFont(dark: Boolean) =
+        tiles(dark, rest.copy(stage = CaptureStage.HandsFree), meter = speaking.copy(silent = true), fontScale = LARGE)
+
+    private fun reachDelete(dark: Boolean) = tiles(dark, rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-55).dp, 0.dp))), meter = speaking)
+
+    private fun failed(dark: Boolean) = tiles(dark, shots = sent(3, ShotPhase.Failed(ClientError.Offline)))
+
+    private fun waiting(dark: Boolean) = tiles(dark, shots = sent(2, ShotPhase.Waiting, online = false))
+
+    private fun full(dark: Boolean) = tiles(dark, rest.copy(blocked = CaptureBlock.FULL), sent(10))
+
+    private fun deniedAtLargeFont(dark: Boolean) = tiles(dark, rest.copy(blocked = CaptureBlock.DENIED), CaptureShotsUi(), fontScale = LARGE)
+
+    private fun shortVideo(dark: Boolean) = tiles(dark, rest.copy(mode = CaptureMode.VIDEO), width = 360, height = 640, fontScale = LARGE)
 
     @Test
     @Snapshot("$SPEC#release-keeps-recording")
-    fun cameraDark() = tiles(shots = CaptureShotsUi())
+    fun cameraDark() = camera(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun cameraLight() = camera(dark = false)
 
     @Test
     @Snapshot("$SPEC#flash")
-    fun sentZoomFlashLight() = tiles(rest.copy(lens = 2f, flash = true), dark = false, meter = CaptureMeter(zoom = 2f))
+    fun sentZoomFlashDark() = sentZoomFlash(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#flash")
+    fun sentZoomFlashLight() = sentZoomFlash(dark = false)
 
     @Test
     @Snapshot("$SPEC#hold-gestures")
-    fun holdDark() = tiles(recording, meter = speaking)
+    fun holdDark() = hold(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#hold-gestures")
+    fun holdLight() = hold(dark = false)
 
     @Test
     @Snapshot("$SPEC#recording-top-area/muted-mic")
-    fun handsFreeMutedAtLargeFontLight() =
-        tiles(rest.copy(stage = CaptureStage.HandsFree), dark = false, meter = speaking.copy(silent = true), fontScale = LARGE)
+    fun handsFreeMutedAtLargeFontDark() = handsFreeMutedAtLargeFont(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#recording-top-area/muted-mic")
+    fun handsFreeMutedAtLargeFontLight() = handsFreeMutedAtLargeFont(dark = false)
 
     @Test
     @Snapshot("$SPEC#hold-gestures")
-    fun reachDeleteDark() = tiles(rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-55).dp, 0.dp))), meter = speaking)
+    fun reachDeleteDark() = reachDelete(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#hold-gestures")
+    fun reachDeleteLight() = reachDelete(dark = false)
 
     @Test
     @Snapshot("$SPEC#quick-send-from-hands-free")
-    fun failedDark() = tiles(shots = sent(3, ShotPhase.Failed(ClientError.Offline)))
+    fun failedDark() = failed(dark = true)
 
     @Test
     @Snapshot("$SPEC#quick-send-from-hands-free")
-    fun waitingLight() = tiles(shots = sent(2, ShotPhase.Waiting, online = false), dark = false)
+    fun failedLight() = failed(dark = false)
 
     @Test
     @Snapshot("$SPEC#quick-send-from-hands-free")
-    fun fullDark() = tiles(rest.copy(blocked = CaptureBlock.FULL), sent(10))
+    fun waitingDark() = waiting(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun waitingLight() = waiting(dark = false)
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun fullDark() = full(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun fullLight() = full(dark = false)
 
     @Test
     @Snapshot("$SPEC#release-keeps-recording")
-    fun deniedAtLargeFontLight() = tiles(rest.copy(blocked = CaptureBlock.DENIED), CaptureShotsUi(), dark = false, fontScale = LARGE)
+    fun deniedAtLargeFontDark() = deniedAtLargeFont(dark = true)
 
     @Test
     @Snapshot("$SPEC#release-keeps-recording")
-    fun shortVideoDark() = tiles(rest.copy(mode = CaptureMode.VIDEO), width = 360, height = 640, fontScale = LARGE)
+    fun deniedAtLargeFontLight() = deniedAtLargeFont(dark = false)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun shortVideoDark() = shortVideo(dark = true)
+
+    @Test
+    @Snapshot("$SPEC#release-keeps-recording")
+    fun shortVideoLight() = shortVideo(dark = false)
 }

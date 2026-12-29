@@ -11,6 +11,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.ui.media.capture.CaptureActions
+import app.fresence.ui.media.capture.CaptureBlock
 import app.fresence.ui.media.capture.CaptureGeometry
 import app.fresence.ui.media.capture.CaptureMeter
 import app.fresence.ui.media.capture.CapturePage
@@ -98,6 +99,18 @@ class CapturePageSnapshotTest {
     @Test
     @Snapshot("$SPEC#quick-send-from-hands-free")
     fun shortAtLargeFontDark() = capture(fontScale = 1.3f, width = 360, height = 640)
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun waitingOfflineDark() = capture(shots = posted(3, ShotPhase.Waiting).copy(online = false))
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun openedFromFullLight() = capture(shots = posted(10, ofThisVisit = false), state = looking.copy(blocked = CaptureBlock.FULL), dark = false)
+
+    @Test
+    @Snapshot("$SPEC#quick-send-from-hands-free")
+    fun emptyDark() = capture(shots = CaptureShotsUi())
 
     @Test
     @Snapshot("$SPEC#release-keeps-recording")
