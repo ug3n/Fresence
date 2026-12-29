@@ -8,6 +8,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSketch
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -34,8 +35,8 @@ import kotlin.time.Instant
 
 private val LOOKS_EVERY = 250.milliseconds
 private const val PROMPT = "Make the tile the user asked for with the fresence tools: tile_list tells what they want, " +
-    "tile_guide how a tile is written, tile_put stores it. Ask nothing, nobody reads your answer. Stop when the tile is stored without problems " +
-    "and the answer asks for no fix.\n"
+    "tile_guide how a tile is written, tile_put stores it. Call $SKETCH_TOOL once, first, before you write the tile. " +
+    "Ask nothing, nobody reads your answer. Stop when the tile is stored without problems and the answer asks for no fix.\n"
 private const val CARD_PROMPT = "Make the card the user asked for with the fresence tools: tile_list tells what they want, " +
     "card_guide with the card id what a card is made of, tile_guide how a tile is written, tile_put with card and size stores each tile of your own, " +
     "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored and the answer asks for no fix.\n"
@@ -65,6 +66,8 @@ internal class RunPass(val taken: TileTaken, val secret: String, val work: Corou
 
     /** The id the wish stood at when last seen: a change moves it, and it is gone once stored. */
     @Volatile var tile = taken.tile
+
+    @Volatile var sketch: TileSketch? = null
 }
 
 /** The one agent the app runs itself, from a tap to the end of its process. */
@@ -168,7 +171,7 @@ internal class TileRuns(
     }
 
     fun called(pass: RunPass) = mutableState.update { run ->
-        if (run is TileRun.Drawing && this.pass === pass) run.copy(tile = pass.tile, calledAt = env.clock.now()) else run
+        if (run is TileRun.Drawing && this.pass === pass) run.copy(tile = pass.tile, calledAt = env.clock.now(), sketch = pass.sketch) else run
     }
 
     /** What bothers somebody new to the picture, asked of the program that draws; null when nobody looks or nothing does. */

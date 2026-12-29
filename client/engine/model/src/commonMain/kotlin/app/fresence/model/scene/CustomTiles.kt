@@ -161,6 +161,12 @@ sealed interface TileAgentState {
 /** An agent program found on this computer. One that does not start from the app is started by the user in a terminal. */
 data class TileAgentProgram(val id: String, val name: String, val starts: Boolean, val picked: Boolean)
 
+/** What an agent tells of a tile before it writes it; colours are opaque ARGB. */
+data class TileSketch(val background: Int, val accent: Int, val shapes: List<TileSketchShape>)
+
+/** A box in fractions of the tile from its top left, which may run past the edge; a circle is the largest one centred in it. */
+data class TileSketchShape(val circle: Boolean, val x: Float, val y: Float, val width: Float, val height: Float, val color: Int)
+
 /** The agent this computer runs for one wish, or how the last one ended. `agent` is the name of the program. */
 sealed interface TileRun {
     val tile: String
@@ -173,6 +179,7 @@ sealed interface TileRun {
         val startedAt: Instant,
         val calledAt: Instant? = null,
         val looking: Boolean = false,
+        val sketch: TileSketch? = null,
     ) : TileRun
 
     data class Made(override val tile: String, override val agent: String, val card: Boolean) : TileRun

@@ -15,8 +15,12 @@ import app.fresence.client.tiles.TileSummary
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.client.tiles.describe
 import app.fresence.model.AppModel
+import app.fresence.model.scene.TileSketch
+import app.fresence.model.scene.TileSketchShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +28,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -39,6 +44,11 @@ private val SHORTEST_WAIT = 5.seconds
 
 internal const val WISHES_TOOL = "tile_wishes"
 internal const val KIND_TOOL = "request_kind"
+internal const val SKETCH_TOOL = "tile_sketch"
+private const val SKETCH_SHAPES_MAX = 6
+private val COLOUR = Regex("#[0-9a-fA-F]{6}")
+private const val HEX = 16
+private const val OPAQUE = 0xFF000000.toInt()
 private const val CALL_AGAIN = "and tell the user they can call you again when they have asked for something in the app."
 
 internal const val OWN_DRAWING = "own drawing"
@@ -104,25 +114,21 @@ internal val toolList: JsonArray = buildJsonArray {
     }
 }
 
-/** What a run of the app sees: its one wish is taken already. */
-internal val runToolList = JsonArray(toolList.filter { (it as JsonObject).string("name") != WISHES_TOOL })
+/** What a run of the app sees: its one wish is taken already, and the app shows a sketch of its tile. */
+internal val runToolList = JsonArray(toolList.filter { (it as JsonObject).string("name") != WISHES_TOOL } + buildJsonArray { sketchTool() })
 
 internal val runToolNames = runToolList.mapNotNull { (it as JsonObject).string("name") }
 
-internal fun kotlinx.serialization.json.JsonArrayBuilder.tool(
-    name: String,
-    description: String,
-    required: List<String> = emptyList(),
-    fields: JsonObjectBuilder.() -> Unit,
-) = addJsonObject {
-    put("name", name)
-    put("description", description)
-    putJsonObject("inputSchema") {
-        put("type", "object")
-        putJsonObject("properties", fields)
-        if (required.isNotEmpty()) putJsonArray("required") { required.forEach(::add) }
+internal fun JsonArrayBuilder.tool(name: String, description: String, required: List<String> = emptyList(), fields: JsonObjectBuilder.() -> Unit) =
+    addJsonObject {
+        put("name", name)
+        put("description", description)
+        putJsonObject("inputSchema") {
+            put("type", "object")
+            putJsonObject("properties", fields)
+            if (required.isNotEmpty()) putJsonArray("required") { required.forEach(::add) }
+        }
     }
-}
 
 internal fun JsonObjectBuilder.field(name: String, type: String, description: String) {
     putJsonObject(name) {
@@ -134,6 +140,61 @@ internal fun JsonObjectBuilder.field(name: String, type: String, description: St
 internal fun JsonObject.string(name: String): String? = (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 internal fun JsonObject.waits(): Boolean = (get("wait") as? JsonPrimitive)?.booleanOrNull == true
+
+private fun JsonArrayBuilder.sketchTool() = tool(
+    SKETCH_TOOL,
+    "Optional. Tells the user's screen the rough look of the tile while you still make it: call it once, first, before you write the tile.",
+    required = listOf("background", "accent"),
+) {
+    field("background", "string", "The colour of the tile as #RRGGBB")
+    field("accent", "string", "The colour of what stands on it as #RRGGBB")
+    putJsonObject("shapes") {
+        put("type", "array")
+        put("description", "Up to $SKETCH_SHAPES_MAX big shapes, the back one first")
+        putJsonObject("items") {
+            put("type", "object")
+            putJsonObject("properties") {
+                field("shape", "string", "\"rect\", or \"circle\" for the largest circle in the box")
+                field("x", "number", "Left of the box, 0 to 1 of the tile")
+                field("y", "number", "Top of the box, 0 to 1")
+                field("w", "number", "Width of the box, 0 to 1")
+                field("h", "number", "Height of the box, 0 to 1")
+                field("color", "string", "#RRGGBB")
+            }
+            putJsonArray("required") { listOf("shape", "x", "y", "w", "h", "color").forEach(::add) }
+        }
+    }
+}
+
+/** Throws [IllegalArgumentException] with the reason the agent is told. */
+private fun sketchOf(arguments: JsonObject): TileSketch {
+    val shapes = arguments["shapes"] ?: JsonArray(emptyList())
+    require(shapes is JsonArray) { "`shapes` is a list" }
+    require(shapes.size <= SKETCH_SHAPES_MAX) { "at most $SKETCH_SHAPES_MAX shapes" }
+    return TileSketch(arguments.colour("background"), arguments.colour("accent"), shapes.map(::shapeOf))
+}
+
+private fun shapeOf(given: JsonElement): TileSketchShape {
+    require(given is JsonObject) { "each shape is an object" }
+    val kind = given.string("shape")
+    require(kind == "rect" || kind == "circle") { "`shape` is \"rect\" or \"circle\"" }
+    val width = given.fraction("w")
+    val height = given.fraction("h")
+    require(width > 0 && height > 0) { "`w` and `h` are above 0" }
+    return TileSketchShape(kind == "circle", given.fraction("x"), given.fraction("y"), width, height, given.colour("color"))
+}
+
+private fun JsonObject.colour(key: String): Int {
+    val given = string(key)
+    require(given != null && COLOUR.matches(given)) { "`$key` is a colour as #RRGGBB" }
+    return OPAQUE or given.drop(1).toInt(HEX)
+}
+
+private fun JsonObject.fraction(key: String): Float {
+    val given = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.floatOrNull
+    require(given != null && given in 0f..1f) { "`$key` is a number from 0 to 1" }
+    return given
+}
 
 internal fun layoutOf(code: String): String {
     if (!WIDGET.containsMatchIn(code)) return OWN_DRAWING
@@ -163,7 +224,7 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
 private fun kindNext(id: String) = "$KIND_TOOL with id $id and kind tile (a new tile), card (a new card) or change (the card " +
     "the user was looking at). It was typed where tiles are added, so words that do not say which mean tile."
 
-private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
+private val UNGATED_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL, SKETCH_TOOL)
 
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
 
@@ -183,7 +244,7 @@ internal class TileAgentTools(
         val card = arguments.string("card")
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
         return when {
-            name in READING_TOOLS -> read(name, arguments)
+            name in UNGATED_TOOLS -> ungated(name, arguments, run)
 
             name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in CARD_TOOLS -> null
 
@@ -203,10 +264,26 @@ internal class TileAgentTools(
         }
     }
 
-    private suspend fun read(name: String, arguments: JsonObject): ToolResult =
-        if (name == CARD_LOOK_TOOL) cardLook.look() else guide(arguments.string("example"))
+    private suspend fun ungated(name: String, arguments: JsonObject, run: RunPass?): ToolResult? = when (name) {
+        CARD_LOOK_TOOL -> cardLook.look()
+        SKETCH_TOOL -> run?.let { sketch(arguments, it) }
+        else -> guide(arguments.string("example"))
+    }
 
     private fun forCard(run: RunPass) = bench.asked(run.taken)?.card != null
+
+    private fun sketch(arguments: JsonObject, run: RunPass): ToolResult {
+        val wish = bench.asked(run.taken)
+        if (wish == null || wish.open || wish.card != null) {
+            return ToolResult("Not taken: only a request for one tile has a sketch. Go on without it.", failed = true)
+        }
+        run.sketch = try {
+            sketchOf(arguments)
+        } catch (e: IllegalArgumentException) {
+            return ToolResult("Not taken: ${e.message}.", failed = true)
+        }
+        return ToolResult("Shown. Now write the tile.")
+    }
 
     /** Whether a run may call `name` with these ids: what it took, and the tiles of a card it took. */
     private fun opens(run: RunPass, name: String, id: String?, card: String?): Boolean {
