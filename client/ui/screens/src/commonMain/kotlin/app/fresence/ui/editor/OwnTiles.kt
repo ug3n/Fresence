@@ -192,7 +192,7 @@ internal fun rememberShownGallery(
     val yours = tiles?.let {
         val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
         YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace, slots = slots, onAdd = { one ->
-            runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLine = null) })
+            runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLines = emptyList()) })
         })
     }
     val made = yours?.made.orEmpty()
@@ -238,7 +238,7 @@ private fun PlaceWidgets(ready: List<Remade.Widget>, field: AskState, card: Card
                 runner.runOnce("tile-place-${one.tile}", {
                     card.place(
                         MadeTile(tile.name, tile.look.copy(size = widget.tileSize), tile.drawings),
-                        approvedLine = null,
+                        approvedLines = emptyList(),
                         from = widget.id,
                         undoable = true,
                     )

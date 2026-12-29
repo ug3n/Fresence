@@ -104,7 +104,7 @@ internal class Factory(scope: TestScope, hasShell: Boolean = true, drawsOn: Coro
     private val bench = TileBench(
         env,
         account,
-        { config.value.tile_shells },
+        { config.value.approvedLines(it) },
         { here },
         { block -> account.update { block(it!!) } },
         engine,
@@ -214,7 +214,7 @@ class CustomTileFacadeTest {
         val named = held.tiles.tileRef(look("cpu"))
         assertTrue(held.account.value!!.tiles.isEmpty())
 
-        assertEquals(held.tiles.placeTile(look("cpu"), null), named)
+        assertEquals(held.tiles.placeTile(look("cpu"), emptyList()), named)
     }
 
     @Test
@@ -229,14 +229,14 @@ class CustomTileFacadeTest {
         )
         held.pasted("day", "```js\n$PLAIN\n```\n```js\nsource({ app: ['battery', 'steps'] });\n```")
 
-        assertEquals(phone, held.tiles.placeTile(look("day"), null).device)
+        assertEquals(phone, held.tiles.placeTile(look("day"), emptyList()).device)
     }
 
     @Test
     fun aKnobTurnedOnThePlacedTileKeepsItsLiveDataAndDoesNotFallBackToTheSample() = runTest {
         val held = Factory(this)
         held.pasted("cups", DRUNK)
-        held.tiles.placeTile(look("cups"), null)
+        held.tiles.placeTile(look("cups"), emptyList())
         held.live.value = LiveTiles(
             data = mapOf("cups" to JsonObject(mapOf("hot" to JsonPrimitive(true)))),
             states = mapOf("cups" to TileState(keys = mapOf("cups" to 5.0))),
@@ -251,7 +251,7 @@ class CustomTileFacadeTest {
         held.pasted("cups", DRUNK)
         assertEquals("2", held.textOf(look("cups")))
 
-        held.tiles.placeTile(look("cups"), null)
+        held.tiles.placeTile(look("cups"), emptyList())
         held.live.value = LiveTiles(
             data = mapOf("cups" to JsonObject(mapOf("hot" to JsonPrimitive(true)))),
             states = mapOf("cups" to TileState(keys = mapOf("cups" to 5.0))),
@@ -264,7 +264,7 @@ class CustomTileFacadeTest {
     fun aTileChangedByHandIsChangedInTheSetThatHoldsItsProgram() = runTest {
         val held = Factory(this)
         held.pasted("cups", DRUNK)
-        held.tiles.placeTile(look("cups"), null)
+        held.tiles.placeTile(look("cups"), emptyList())
         val placed = held.account.value!!.tiles.getValue("cups")
         val set = SavedCard(tiles = mapOf("cups" to placed))
         held.account.update {
@@ -282,7 +282,7 @@ class CustomTileFacadeTest {
     fun aRemovedTileThatASetHoldsKeepsWhatItCountedAndACardRequestIsNoTile() = runTest {
         val held = Factory(this)
         held.pasted("cups", DRUNK)
-        held.tiles.placeTile(look("cups"), null)
+        held.tiles.placeTile(look("cups"), emptyList())
         val counted = TileState(keys = mapOf("cups" to 5.0))
         held.account.update {
             it!!.copy(
@@ -303,7 +303,7 @@ class CustomTileFacadeTest {
     fun aVersionThatReadsSomethingElseDoesNotGetTheDataOfTheOneOnTheCard() = runTest {
         val held = Factory(this)
         held.pasted("cpu", DRUNK)
-        held.tiles.placeTile(look("cpu"), null)
+        held.tiles.placeTile(look("cpu"), emptyList())
         held.pasted("cpu", LOAD)
         held.live.value = LiveTiles(data = mapOf("cpu" to JsonObject(mapOf("hot" to JsonPrimitive(true)))))
 
@@ -414,14 +414,14 @@ class CustomTileFacadeTest {
     fun aReopenedPageStartsWholeAndNeverWithTheCardsFormerProgram() = runTest {
         val held = Factory(this)
         held.pasted("turn", TURNED)
-        held.tiles.placeTile(look("turn"), null)
+        held.tiles.placeTile(look("turn"), emptyList())
         val page = held.preview(look("turn", version = null))
         val former = page.first()
         assertEquals(former, page.first())
         assertEquals(1, former.knobs.size)
 
         held.pasted("turn", WHITE)
-        held.tiles.placeTile(look("turn", version = 2), null)
+        held.tiles.placeTile(look("turn", version = 2), emptyList())
         val reopened = watch(page)
 
         assertEquals(1, reopened.map { it.scene }.distinct().size)
@@ -455,10 +455,34 @@ class CustomTileFacadeTest {
         val held = Factory(this)
         held.pasted("gpu", LINE)
 
-        assertEquals(held.here, held.tiles.placeTile(look("gpu"), "another line").device)
+        assertEquals(held.here, held.tiles.placeTile(look("gpu"), listOf("another line")).device)
         assertEquals(emptyMap(), held.config.value.tile_shells)
-        held.tiles.placeTile(look("gpu"), "nvidia-smi")
+        held.tiles.placeTile(look("gpu"), listOf("nvidia-smi"))
         assertEquals(mapOf("gpu" to "nvidia-smi"), held.config.value.tile_shells)
+    }
+
+    @Test
+    fun aLineApprovedBeforeTheListStaysApprovedBesideASecondOne() = runTest {
+        val held = Factory(this)
+        held.pasted("gpu", LINE)
+        held.config.value = Config(tile_shells = mapOf("gpu" to "nvidia-smi"))
+        assertEquals(emptyList(), held.preview(look("gpu")).first().unapproved)
+
+        held.tiles.approveTileLine("gpu", "sensors")
+        assertEquals(setOf("nvidia-smi", "sensors"), held.config.value.approvedLines("gpu"))
+        assertEquals("sensors", held.config.value.tile_shells["gpu"])
+
+        held.tiles.removeCustomTile("gpu")
+        assertEquals(emptySet(), held.config.value.approvedLines("gpu"))
+    }
+
+    @Test
+    fun aTileAnOlderAppRemovedHasNoApprovedLines() {
+        val both = Config().approving("gpu", "nvidia-smi").approving("gpu", "sensors")
+        assertEquals(setOf("nvidia-smi", "sensors"), both.approvedLines("gpu"))
+        assertEquals(emptySet(), both.approvedLines("cpu"))
+
+        assertEquals(emptySet(), both.copy(tile_shells = emptyMap()).approvedLines("gpu"))
     }
 
     @Test
@@ -513,7 +537,7 @@ class CustomTileFacadeTest {
         val held = Factory(this, hasShell = false)
         held.pasted("gpu", LINE)
 
-        assertEquals(ByteString.EMPTY, held.tiles.placeTile(look("gpu"), "nvidia-smi").device)
+        assertEquals(ByteString.EMPTY, held.tiles.placeTile(look("gpu"), listOf("nvidia-smi")).device)
         assertEquals(emptyMap(), held.config.value.tile_shells)
     }
 
@@ -546,9 +570,9 @@ class CustomTileFacadeTest {
 
     private suspend fun Factory.replaces(tile: String, first: String, next: String, vararg cards: ByteString) {
         pasted(tile, first)
-        tiles.placeTile(look(tile), null)
+        tiles.placeTile(look(tile), emptyList())
         holds(tile, *cards)
-        tiles.placeTile(look(tile, version = pasted(tile, next)), null)
+        tiles.placeTile(look(tile, version = pasted(tile, next)), emptyList())
     }
 
     @Test
@@ -565,7 +589,7 @@ class CustomTileFacadeTest {
         held.replaces("cpu", LOAD, "```js\n$PLAIN\n```\n```js\nsource({});\n```", computer, phone)
         assertEquals(listOf(ByteString.EMPTY, ByteString.EMPTY, ByteString.EMPTY), held.bound())
 
-        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LOAD)), null)
+        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LOAD)), emptyList())
         assertEquals(listOf(otherComputer, otherComputer, otherComputer), held.bound(), "a phone reads no cpu")
     }
 
@@ -573,14 +597,14 @@ class CustomTileFacadeTest {
     fun aSetHoldingAnotherVersionKeepsItsDevice() = runTest {
         val held = Factory(this, hasShell = false)
         held.pasted("cpu", LOAD)
-        held.tiles.placeTile(look("cpu"), null)
+        held.tiles.placeTile(look("cpu"), emptyList())
         held.holds("cpu", phone, phone)
         held.account.update {
             val saved = it!!.saved_cards.getValue("saved").copy(tiles = mapOf("cpu" to TileProgram(code = "another")))
             it.copy(saved_cards = mapOf("saved" to saved))
         }
 
-        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LINE)), null)
+        held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LINE)), emptyList())
 
         assertEquals(listOf(computer, computer, phone), held.bound())
     }
@@ -589,10 +613,10 @@ class CustomTileFacadeTest {
     fun placingTheSameVersionLeavesTheDevicesOfOtherCards() = runTest {
         val held = Factory(this, hasShell = false)
         held.pasted("cpu", LOAD)
-        held.tiles.placeTile(look("cpu"), null)
+        held.tiles.placeTile(look("cpu"), emptyList())
         held.holds("cpu", computer, computer)
 
-        held.tiles.placeTile(look("cpu"), null)
+        held.tiles.placeTile(look("cpu"), emptyList())
 
         assertEquals(listOf(computer, computer, computer), held.bound())
     }
@@ -604,7 +628,7 @@ class CustomTileFacadeTest {
         assertEquals(listOf(computer, otherComputer, computer), held.bound())
 
         held.account.update { it!!.copy(tiles = it.tiles + ("cpu" to TileProgram(code = "tile({"))) }
-        held.tiles.placeTile(look("cpu"), null)
+        held.tiles.placeTile(look("cpu"), emptyList())
         assertEquals(listOf(computer, otherComputer, computer), held.bound())
     }
 
@@ -614,8 +638,8 @@ class CustomTileFacadeTest {
         held.pasted("cpu", LOAD)
         held.pasted("cups", PLAIN)
 
-        assertEquals(held.here, held.tiles.placeTile(look("cpu"), null).device)
-        val ref = held.tiles.placeTile(look("cups", tone = TileTone.Hue(285)), null)
+        assertEquals(held.here, held.tiles.placeTile(look("cpu"), emptyList()).device)
+        val ref = held.tiles.placeTile(look("cups", tone = TileTone.Hue(285)), emptyList())
         assertEquals("tile_cups" to ByteString.EMPTY, ref.element to ref.device)
         assertEquals("hue285", held.account.value!!.tiles.getValue("cups").tone)
         held.tiles.tuneTile(look("cups").copy(setup = TileSetup(knobs = mapOf("a" to KnobValue.Flag(true)))))

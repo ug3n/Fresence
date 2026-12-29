@@ -638,7 +638,7 @@ class TileFactorySnapshotTest {
     fun ownTilePanel() = panel(null)
 
     @Test
-    fun ownTilePanelAwaitsApproval() = panel(TileTrouble.AwaitsApproval("curl -s https://example.com/steps.json | jq .today"))
+    fun ownTilePanelAwaitsApproval() = panel(TileTrouble.AwaitsApproval(listOf("curl -s https://example.com/steps.json | jq .today")))
 
     @Test
     fun ownTilePanelWithNoData() = panel(TileTrouble.NoData("the command answered with nothing"))

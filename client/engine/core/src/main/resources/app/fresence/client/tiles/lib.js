@@ -377,10 +377,8 @@ function __describeNeeds(needs) {
   if (Object.keys(__src).length > 1) throw new Error("source: needs stands alone, every and read go inside each input");
   const entries = Object.entries(needs || {}).map(([name, need]) => [name, __need(name, need)]);
   if (!entries.length || entries.length > __MAX_NEEDS) throw new Error(`needs: takes 1 to ${__MAX_NEEDS} inputs`);
-  const lines = entries.map(([, need]) => need.shell).filter(Boolean);
-  if (lines.length > 1) throw new Error("needs: one shell line for a tile, let it print everything the tile takes from the computer");
   const app = entries.filter(([, need]) => need.app && !need.optional).map(([, need]) => need.app);
-  return { shell: lines[0], app: [...new Set(app)], needs: Object.fromEntries(entries) };
+  return { app: [...new Set(app)], needs: Object.fromEntries(entries) };
 }
 
 function __describeSource() {

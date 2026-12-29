@@ -196,6 +196,8 @@ internal data class FactoryChoices(
     /** The last pasted version, kept for what the check found in it. */
     val added: TilePasted.Added? = null,
     val approving: String? = null,
+    /** The lines allowed on the sheets before the one on show. */
+    val allowed: List<String> = emptyList(),
     val choosing: Boolean = false,
     /** The agent named by a tap, until its run is on. */
     val starting: String? = null,

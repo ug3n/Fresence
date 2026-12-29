@@ -67,7 +67,7 @@ private class RuledAgent(val sample: SampleAgent, override val customTiles: Cust
 
 private class WaitingTiles(inner: CustomTiles, tile: String, line: String) : CustomTiles by inner {
     override val view = MutableStateFlow(
-        CustomTilesView(listOf(CustomTile(tile, "Tower", TileSetup(), emptyList(), null, TileTrouble.AwaitsApproval(line)))),
+        CustomTilesView(listOf(CustomTile(tile, "Tower", TileSetup(), emptyList(), null, TileTrouble.AwaitsApproval(listOf(line))))),
     )
     val approved = mutableListOf<Pair<String, String>>()
 

@@ -64,8 +64,8 @@ data class TileNeed(val app: String? = null, val shell: String? = null, val url:
 
 /**
  * What a program says about itself; `every` is in seconds, `app` names readings, `flat` asks for one without its name
- * and `keys` are those of the view's sample, `partKeys` those of each object in it. With `needs`, `shell` is the one
- * line among them and `app` the readings the tile is not drawn without.
+ * and `keys` are those of the view's sample, `partKeys` those of each object in it. With `needs`, `shell` and `url` are
+ * null and `app` holds the readings the tile is not drawn without.
  */
 @Serializable
 class TileDeclaration(
@@ -90,6 +90,9 @@ class TileDeclaration(
     /** Every reading the program may draw, the optional ones too. */
     val readings: Set<String> get() = app.toSet() + needs.values.mapNotNull { it.app }
 
+    /** Every shell line of the program, each once. */
+    val lines: List<String> get() = (listOfNotNull(shell) + needs.values.mapNotNull { it.shell }).distinct()
+
     /** The inputs from outside Fresence. */
     val outsideNeeds: Set<String> get() = needs.filterValues { it.app == null }.keys
 
@@ -99,8 +102,9 @@ class TileDeclaration(
     fun keysOf(need: String?): List<String> = if (need == null) keys else partKeys[need].orEmpty()
 
     /** Whether data collected for one draws the other. */
-    fun readsLike(other: TileDeclaration) =
-        shell == other.shell && app == other.app && needs.mapValues { it.value.app } == other.needs.mapValues { it.value.app }
+    fun readsLike(other: TileDeclaration) = reads == other.reads
+
+    private val reads get() = Triple(shell, app, needs.mapValues { it.value.app to it.value.shell })
 }
 
 sealed interface TileProblem {
@@ -166,16 +170,29 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
         return decoded(output)
     }
 
-    /** What the program makes of the printed output of its line, or of its one address, as it stands in the data. */
+    /** What the program makes of the printed output of its one line, or of its one address, as it stands in the data. */
     suspend fun readPrinted(printed: String, declared: TileDeclaration, now: Long): TileResult<JsonObject> {
         if (declared.needs.isEmpty()) return read(printed, declared.keys, now)
         val outside = declared.outsideNeeds
-        val need = outside.firstOrNull { declared.needs.getValue(it).shell != null } ?: outside.singleOrNull()
-            ?: return TileResult.Failed(TileProblem.Thrown("printed: the program has no shell line and not exactly one address", null, SOURCE_FILE))
-        return when (val read = read(printed, declared.keysOf(need), now, need)) {
-            is TileResult.Failed -> read
-            is TileResult.Ok -> TileResult.Ok(JsonObject(mapOf(need to read.value)))
+        val need = outside.filter { declared.needs.getValue(it).shell != null }.ifEmpty { outside }.singleOrNull()
+            ?: return TileResult.Failed(TileProblem.Thrown("printed: the program has not exactly one shell line or one address", null, SOURCE_FILE))
+        return readInputs(printed, declared, listOf(need), now)
+    }
+
+    /** What the program makes of the printed output of `line`, one of its lines, as it stands in the data. */
+    suspend fun readLine(printed: String, line: String, declared: TileDeclaration, now: Long): TileResult<JsonObject> {
+        if (declared.needs.isEmpty()) return read(printed, declared.keys, now)
+        return readInputs(printed, declared, declared.needs.filterValues { it.shell == line }.keys, now)
+    }
+
+    private suspend fun readInputs(printed: String, declared: TileDeclaration, needs: Collection<String>, now: Long): TileResult<JsonObject> {
+        val data = needs.associateWith { need ->
+            when (val read = read(printed, declared.keysOf(need), now, need)) {
+                is TileResult.Failed -> return read
+                is TileResult.Ok -> read.value
+            }
         }
+        return TileResult.Ok(JsonObject(data))
     }
 
     suspend fun sample(now: Long): TileResult<JsonObject> = decoded(run(now, "JSON.stringify(__sample())"))

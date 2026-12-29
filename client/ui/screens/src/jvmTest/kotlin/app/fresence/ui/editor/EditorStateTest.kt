@@ -164,7 +164,7 @@ class EditorStateTest : MainClockTest() {
     private fun coffeeOnCard() = agent.customTiles.view.value.tiles.first { it.id == "coffee" }.onCard
 
     private suspend fun TestScope.newestCoffeePut(): EditorState {
-        agent.customTiles.placeTile(coffeeLook(version = 1), approvedLine = null)
+        agent.customTiles.placeTile(coffeeLook(version = 1), approvedLines = emptyList())
         val editor = state(null)
         val put = assertNotNull(editor.cardTiles.putNewest("coffee"))
         editor.submit(EditorEdit.Version(put))
@@ -189,7 +189,7 @@ class EditorStateTest : MainClockTest() {
         val editor = newestCoffeePut()
 
         agent.customTiles.pasteTile("coffee", "tile({})")
-        agent.customTiles.placeTile(coffeeLook(version = 3), approvedLine = null)
+        agent.customTiles.placeTile(coffeeLook(version = 3), approvedLines = emptyList())
         runCurrent()
         assertNull(editor.pill)
         editor.undo()

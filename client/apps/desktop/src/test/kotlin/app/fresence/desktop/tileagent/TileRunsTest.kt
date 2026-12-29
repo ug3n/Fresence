@@ -101,7 +101,7 @@ class TileRunsTest {
     private val bench = TileBench(
         env,
         account,
-        { emptyMap() },
+        { emptySet() },
         { "device".encodeUtf8() },
         { block -> if (offline) throw ClientError.Offline else account.update { block(it!!) } },
         shell = TileShell { _, _ -> "5" },

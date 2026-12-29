@@ -36,7 +36,7 @@ private fun drawings(code: String): List<TileDrawing> = runBlocking {
     val bench = TileBench(
         CoreEnv(CoroutineScope(SupervisorJob()), CoreDispatchers.of(Dispatchers.Default), TestClock(TestCoroutineScheduler()), SilentLog),
         account,
-        { emptyMap() },
+        { emptySet() },
         { null },
         { block -> account.update { block(it!!) } },
     )

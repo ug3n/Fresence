@@ -83,7 +83,7 @@ class TileProgramScenarioTest {
             bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
 
             ann.putTile("gpu", GPU, GPU_SOURCE)
-            ann.core.tiles.status.first { it["gpu"] == TileStatus.AwaitsApproval("gpu-load") }
+            ann.core.tiles.status.first { it["gpu"] == TileStatus.AwaitsApproval(listOf("gpu-load")) }
             assertEquals(emptyList(), ran.toList())
 
             ann.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
@@ -147,7 +147,7 @@ class TileProgramScenarioTest {
             ann.core.customTiles.askForTile(tile, "my goal for the day")
             assertIs<TilePasted.Added>(ann.core.customTiles.pasteTile(tile, GOAL))
             val look = TileLook(tile, 1, TileSize(2, 1), null, TileSetup())
-            val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ann.core.customTiles.placeTile(look, approvedLine = null)))
+            val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ann.core.customTiles.placeTile(look, approvedLines = emptyList())))
             ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget)))) }
             bob.seesOn(room, annId, "goal 3")
 
@@ -173,11 +173,11 @@ class TileProgramScenarioTest {
             val first = TileLook(tile, 1, TileSize(2, 1), null, TileSetup())
 
             onCard(null)
-            ann.core.customTiles.placeTile(first, approvedLine = null)
+            ann.core.customTiles.placeTile(first, approvedLines = emptyList())
             onCard(1)
             ann.core.customTiles.tuneTile(first.copy(setup = TileSetup(knobs = mapOf("goal" to KnobValue.Amount(7.0)))))
             onCard(1)
-            ann.core.customTiles.placeTile(first.copy(version = 2), approvedLine = null)
+            ann.core.customTiles.placeTile(first.copy(version = 2), approvedLines = emptyList())
             onCard(2)
         } finally {
             harness.stopDevices()

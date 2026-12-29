@@ -184,7 +184,7 @@ class EditorSavingTest : MainClockTest() {
         private var placed = false
 
         override val customTiles = object : CustomTiles by sample.customTiles {
-            override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+            override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
                 placed = true
                 sample.editAccount(null) {
                     val next = it.writtenToSets("water", before, after).copy(tiles = it.tiles + ("water" to after))

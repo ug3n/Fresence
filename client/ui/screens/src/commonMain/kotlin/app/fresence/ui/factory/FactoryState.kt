@@ -578,18 +578,21 @@ class FactoryState(
         task()
     }
 
-    /** Asks about an unapproved shell line first; the second call, from the sheet, passes it on. */
-    fun place(onPlace: (MadeTile, String?) -> Unit) {
+    /** Asks about the unapproved shell lines first, one by one; a call from the sheet allows the line on it, the last passes them on. */
+    fun place(onPlace: (MadeTile, List<String>) -> Unit) {
         val stage = page.value as? FactoryPage.Stage ?: return
         val look = lookOf(id, tiles.view.value.tiles.firstOrNull { it.id == id }, choices.value) ?: return
-        val line = stage.preview.approval
-        if (line != null && choices.value.approving != line) {
-            choose { it.copy(approving = line) }
+        val lines = stage.preview.unapproved
+        val read = choices.value.approving?.takeIf { it in lines }
+        val allowed = if (read == null) emptyList() else choices.value.allowed + read
+        val unread = lines.firstOrNull { it !in allowed }
+        if (unread != null) {
+            choose { it.copy(approving = unread, allowed = allowed) }
             return
         }
-        choose { it.copy(approving = null) }
-        onPlace(MadeTile("", look, stage.preview.scene?.let { mapOf(look.size to it) }.orEmpty()), line)
+        dismissApproval()
+        onPlace(MadeTile("", look, stage.preview.scene?.let { mapOf(look.size to it) }.orEmpty()), allowed.filter { it in lines })
     }
 
-    fun dismissApproval() = choose { it.copy(approving = null) }
+    fun dismissApproval() = choose { it.copy(approving = null, allowed = emptyList()) }
 }

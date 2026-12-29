@@ -95,17 +95,17 @@ data class TileDrawing(val place: TilePlace, val scene: Scene)
 
 sealed interface TilePut {
     /**
-     * `line` is the shell line of the program, `approval` the same line while the user has not approved it here;
+     * `lines` are the shell lines of the program, `unapproved` those the user has not approved here;
      * `read` is what the program makes of the printed output.
      */
     data class Added(
         val tile: String,
         val version: Int,
         val findings: List<TileFinding>,
-        val approval: String?,
+        val unapproved: List<String>,
         val read: TileResult<JsonObject>?,
         val drawings: List<TileDrawing>,
-        val line: String? = null,
+        val lines: List<String> = emptyList(),
         val program: TileProgram? = null,
     ) : TilePut
 
@@ -145,7 +145,7 @@ private fun AccountContent.requestIds() = RequestIds(
 class TileBench(
     private val env: CoreEnv,
     private val content: StateFlow<AccountContent?>,
-    private val approvedLines: () -> Map<String, String>,
+    private val approvedLines: (tile: String) -> Set<String>,
     private val device: () -> ByteString?,
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
@@ -521,38 +521,56 @@ class TileBench(
         } catch (e: ClientError.Limit) {
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
         } ?: return takenBack(tile)
-        val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
+        val unapproved = declared.lines - approvedLines(tile)
         val read = offer.printed?.let { runner.readPrinted(it, declared, now) }
-        return TilePut.Added(tile, version, check.findings, approval, read, check.drawings, declared.shell, program)
+        return TilePut.Added(tile, version, check.findings, unapproved, read, check.drawings, declared.lines, program)
     }
 
     /**
-     * Runs the shell line of a put program once the user lets the agent see what it prints, waiting up to `patience`
-     * for that, and checks the tile on it. Null when the program has no line or this device runs none.
+     * Runs each shell line of a put program that the user lets the agent see the output of, waiting up to `patience` for
+     * the answers, and checks the tile on what they print. Null when the program has no line or this device runs none.
      */
-    suspend fun tryLine(put: TilePut.Added, patience: Duration, schemes: Map<String, TilePalette> = emptyMap(), sizes: List<TileSize> = TILE_SIZES): LineTry? {
-        val line = put.line ?: return null
+    suspend fun tryLines(
+        put: TilePut.Added,
+        patience: Duration,
+        schemes: Map<String, TilePalette> = emptyMap(),
+        sizes: List<TileSize> = TILE_SIZES,
+    ): LinesTried? {
+        if (put.lines.isEmpty()) return null
         val program = put.program ?: return null
         val runs = shell ?: return null
-        val allowed = lines.ask(put.tile, line, patience) ?: return LineTry.Unanswered
-        if (!allowed) return LineTry.Left
-        val printed = catchNonCancel({ return LineTry.Broke(it.message.orEmpty()) }) { runs.run(line, SHELL_TIMEOUT) }
         val runner = TileRunner(put.tile, program.code, program.source, engine)
         val now = env.clock.now().toEpochMilliseconds()
         val declared = when (val described = runner.describe(now)) {
-            is TileResult.Failed -> return LineTry.Broke(described.problem.describe())
+            is TileResult.Failed -> return LinesTried(put.lines.associateWith { LineTry.Broke(described.problem.describe()) })
             is TileResult.Ok -> described.value
         }
-        val data = when (val read = runner.readPrinted(printed, declared, now)) {
-            is TileResult.Failed -> return LineTry.Broke(read.problem.describe())
-            is TileResult.Ok -> read.value
+        val allowed = lines.ask(put.tile, put.lines, patience)
+        val each = put.lines.associateWith { line ->
+            when (allowed[line]) {
+                null -> LineTry.Unanswered
+                false -> LineTry.Left
+                true -> runs.tried(line, runner, declared)
+            }
         }
-        val whole = if (declared.needs.isEmpty()) data else JsonObject(sampleOf(runner, now) + data)
-        val drawings = Drawings(now, runner, schemes, sizes)
+        val ran = each.values.filterIsInstance<LineTry.Ran>()
+        if (ran.isEmpty()) return LinesTried(each)
+        val missed = declared.needs.filterValues { it.shell != null }.mapValues { failedInput() }
+        val sample = if (declared.needs.isEmpty()) emptyMap() else sampleOf(runner, now)
+        val whole = JsonObject(ran.fold(sample + missed) { data, one -> data + one.data })
+        val drawings = Drawings(env.clock.now().toEpochMilliseconds(), runner, schemes, sizes)
         for (place in places(PRINTED_STATE, drawings.sizes)) {
             drawings.draw(place, data = whole)?.let { drawings.look(place, it, declared.own) }
         }
-        return LineTry.Ran(data, drawings.found.list(), drawings.drawn)
+        return LinesTried(each, drawings.found.list(), drawings.drawn)
+    }
+
+    private suspend fun TileShell.tried(line: String, runner: TileRunner, declared: TileDeclaration): LineTry {
+        val printed = catchNonCancel({ return LineTry.Broke(it.message.orEmpty()) }) { run(line, SHELL_TIMEOUT) }
+        return when (val read = runner.readLine(printed, line, declared, env.clock.now().toEpochMilliseconds())) {
+            is TileResult.Failed -> LineTry.Broke(read.problem.describe())
+            is TileResult.Ok -> LineTry.Ran(read.value)
+        }
     }
 
     /** Null when nothing was added: the request the draft was made for no longer stands. */
@@ -601,11 +619,11 @@ class TileBench(
 
     private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
         val here = device() ?: return null
-        if (declared.app.isEmpty() || devices.drawingDevice(here, declared.shell != null, declared.app) != null) return null
+        if (declared.app.isEmpty() || devices.drawingDevice(here, declared.lines.isNotEmpty(), declared.app) != null) return null
         val missing = declared.app.filter { devices.drawingDevice(here, false, listOf(it)) == null }
         val named = missing.ifEmpty { declared.app.filter { it in READ_BY } }
         val where = named.joinToString { "`$it` is read by ${READ_BY[it].orEmpty().words()}" }
-        val line = if (declared.shell != null) ", and the shell line runs on a computer only" else ""
+        val line = if (declared.lines.isNotEmpty()) ", and the shell line runs on a computer only" else ""
         val together = if (missing.isEmpty()) " at once" else ""
         return "no device of the user reads ${named.joinToString { "`$it`" }}$together: $where$line"
     }
@@ -688,7 +706,7 @@ class TileBench(
             }
         }
         if (!declared.own) weak(drawings)
-        declared.shell?.let(::readByTools)?.forEach { drawings.found.add(it) }
+        declared.lines.flatMap(::readByTools).distinct().forEach { drawings.found.add(it) }
         return Check(drawings.found.list(), drawings.drawn)
     }
 

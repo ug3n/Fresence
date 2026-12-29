@@ -71,9 +71,9 @@ internal class EngineTiles(
 
     override suspend fun tileRef(look: TileLook): ElementRef = of(look.tile).tileRef(look)
 
-    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
-        if (look.tile !in pasted.value) return samples.placeTile(look, approvedLine)
-        val ref = engine.placeTile(look, approvedLine)
+    override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
+        if (look.tile !in pasted.value) return samples.placeTile(look, approvedLines)
+        val ref = engine.placeTile(look, approvedLines)
         val name = engine.view.value.tiles.firstOrNull { it.id == look.tile }?.name.orEmpty()
         keepTile(look.tile, name)
         keepDrawing(look)

@@ -156,7 +156,7 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
 
     override suspend fun tileRef(look: TileLook): ElementRef = error("the page calls back")
 
-    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef = error("the page calls back")
+    override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef = error("the page calls back")
 
     override suspend fun tuneTile(look: TileLook) = Unit
 
@@ -1467,10 +1467,10 @@ class FactoryStateTest : MainClockTest() {
     fun aShellLineIsAskedAboutBeforeTheTileIsPlaced() = runTestOnMain {
         val tiles = Tiles()
         tiles.hold("one")
-        tiles.drawn.value = TilePreview(approval = LINE)
+        tiles.drawn.value = TilePreview(unapproved = listOf(LINE))
         val state = factory(tiles)
-        val placed = mutableListOf<Pair<Int?, String?>>()
-        fun place() = state.place { tile, line -> placed += tile.look.version to line }
+        val placed = mutableListOf<Pair<Int?, List<String>>>()
+        fun place() = state.place { tile, lines -> placed += tile.look.version to lines }
 
         place()
         assertEquals(LINE, stage(state).approving)
@@ -1481,6 +1481,29 @@ class FactoryStateTest : MainClockTest() {
         place()
         stage(state)
         place()
-        assertEquals(listOf<Pair<Int?, String?>>(1 to LINE), placed)
+        assertEquals(listOf<Pair<Int?, List<String>>>(1 to listOf(LINE)), placed)
+    }
+
+    @Test
+    fun twoShellLinesAreReadOneByOneAndACancelForgetsBoth() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.hold("one")
+        tiles.drawn.value = TilePreview(unapproved = listOf(LINE, "sensors"))
+        val state = factory(tiles)
+        val placed = mutableListOf<List<String>>()
+        fun shownAfterPlace(): String? {
+            state.place { _, lines -> placed += lines }
+            return stage(state).approving
+        }
+
+        assertEquals(LINE, shownAfterPlace())
+        assertEquals("sensors", shownAfterPlace())
+        state.dismissApproval()
+
+        assertEquals(LINE, shownAfterPlace())
+        assertEquals("sensors", shownAfterPlace())
+        assertEquals(emptyList(), placed)
+        assertEquals(null, shownAfterPlace())
+        assertEquals(listOf(listOf(LINE, "sensors")), placed)
     }
 }

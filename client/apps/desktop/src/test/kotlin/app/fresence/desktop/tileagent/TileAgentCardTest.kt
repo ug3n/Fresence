@@ -73,6 +73,15 @@ internal class TileAgentCardTest : ServedAgent() {
     }
 
     @Test
+    fun theAgentIsToldAboutEveryLineTheUserDidNotAllow() {
+        val source = JsonPrimitive("source({ needs: { gpu: { shell: 'gpu-load' }, fan: { shell: 'fan-speed' } } });")
+
+        val put = answer("tile_put", """{"id":"main","card":"c1","size":"4x2","code":$code,"source":$source}""")
+
+        for (line in listOf("gpu-load", "fan-speed")) assertTrue("The user did not allow the shell line `$line`" in put.text, put.text)
+    }
+
+    @Test
     fun theLayoutOfAStoredCardGoesBackIntoCardPutUnchanged() {
         putMain()
         val stored = putCard(otherClock(), MAIN)

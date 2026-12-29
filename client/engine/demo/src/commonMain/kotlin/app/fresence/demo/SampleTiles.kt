@@ -227,15 +227,15 @@ abstract class SampleTiles internal constructor(
             knobs = program.knobs.map { it.at(look.setup.knobs[it.id]) },
             states = program.states,
             moves = program.moves,
-            approval = program.line?.takeIf { it != approved[look.tile] },
+            unapproved = listOfNotNull(program.line?.takeIf { it != approved[look.tile] }),
         )
     }
 
     override suspend fun tileRef(look: TileLook): ElementRef = ref(TILE_PREFIX + look.tile)
 
-    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+    override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         val tile = checkNotNull(held.value[look.tile]) { "no tile ${look.tile}" }
-        if (approvedLine != null && approvedLine == tile.program.shell) approved.update { it + (look.tile to approvedLine) }
+        tile.program.shell?.takeIf { it in approvedLines }?.let { line -> approved.update { it + (look.tile to line) } }
         change(look.tile, tile.program) { it.copy(setup = look.setup, onCard = look.version ?: it.onCard) }
         keepTile(look.tile, tile.tile.name)
         draw(look.tile)
@@ -318,7 +318,7 @@ abstract class SampleTiles internal constructor(
             val edited = edit(old.tile)
             val awaits = program.line?.takeIf { edited.setup != null && it != approved.value[tile] }
             val onCard = edited.setup?.let { edited.onCard ?: edited.versions.lastOrNull()?.number }
-            all + (tile to Held(program, edited.copy(trouble = awaits?.let(TileTrouble::AwaitsApproval), onCard = onCard), old.shown))
+            all + (tile to Held(program, edited.copy(trouble = awaits?.let { TileTrouble.AwaitsApproval(listOf(it)) }, onCard = onCard), old.shown))
         }
         publish()
     }

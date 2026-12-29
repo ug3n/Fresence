@@ -217,7 +217,7 @@ class OwnTileActsTest {
         backgroundScope.launch { acts.follow() }
         assertTrue(acts.allows("cup"))
         tiles.view.value = CustomTilesView(
-            listOf(placedTile("cup", setup = null), placedTile("water", trouble = TileTrouble.AwaitsApproval("date"))),
+            listOf(placedTile("cup", setup = null), placedTile("water", trouble = TileTrouble.AwaitsApproval(listOf("date")))),
         )
         runCurrent()
         assertFalse(acts.allows("cup"))

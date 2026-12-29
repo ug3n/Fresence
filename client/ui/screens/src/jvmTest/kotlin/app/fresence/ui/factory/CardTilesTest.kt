@@ -53,7 +53,7 @@ private class Account : CustomTiles by SampleAgent(DemoClock()).customTiles {
         written += look
     }
 
-    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+    override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         slowly()
         refusal?.let { throw it }
         return ElementRef(element = look.tile)
@@ -167,14 +167,14 @@ class CardTilesTest {
         val card = card()
         val held = CompletableDeferred<Unit>()
         account.slowly = { held.await() }
-        launch { card.place(MadeTile("", look("cup"), emptyMap()), approvedLine = null) }
+        launch { card.place(MadeTile("", look("cup"), emptyMap()), approvedLines = emptyList()) }
         runCurrent()
         open = "room"
         held.complete(Unit)
         runCurrent()
         assertNull(card.arrival)
 
-        card.place(MadeTile("", look("water"), emptyMap()), approvedLine = null)
+        card.place(MadeTile("", look("water"), emptyMap()), approvedLines = emptyList())
         val here = assertNotNull(card.arrival)
         assertEquals("water", here.ref.element)
         card.arrived(here)
@@ -190,7 +190,7 @@ class CardTilesTest {
         val full = ClientError.Limit("tiles_full", retryAfter = null)
         account.refusal = full
 
-        val placed = attempt { card.place(MadeTile("", look("cup"), emptyMap()), approvedLine = null) }
+        val placed = attempt { card.place(MadeTile("", look("cup"), emptyMap()), approvedLines = emptyList()) }
 
         assertEquals(full, placed.exceptionOrNull())
         assertNull(card.arrival)

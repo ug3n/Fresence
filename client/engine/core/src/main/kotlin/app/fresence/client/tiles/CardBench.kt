@@ -51,7 +51,7 @@ class CardBench internal constructor(
     private val bench: TileBench,
     private val env: CoreEnv,
     private val content: StateFlow<AccountContent?>,
-    private val approvedLines: () -> Map<String, String>,
+    private val approvedLines: (tile: String) -> Set<String>,
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val engine: CoroutineDispatcher,
 ) {
@@ -172,9 +172,9 @@ class CardBench internal constructor(
         val key = Put(requestNow(card), session)
         put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene))) }
         if (wish != null) renew(card, wish, session)
-        val approval = declared.shell?.takeIf { approvedLines()[tile] != it }
+        val unapproved = declared.lines - approvedLines(tile)
         val read = printed?.let { runner.readPrinted(it, declared, now) }
-        return TilePut.Added(tile, 0, check.findings, approval, read, check.drawings, declared.shell, program)
+        return TilePut.Added(tile, 0, check.findings, unapproved, read, check.drawings, declared.lines, program)
     }
 
     private fun unfit(tile: String, code: String, source: String): String? = when {

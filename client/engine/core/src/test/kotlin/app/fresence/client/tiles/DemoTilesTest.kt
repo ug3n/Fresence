@@ -33,7 +33,7 @@ class DemoTilesTest {
 
         val version = assertIs<TilePasted.Added>(tiles.pasteTile(id, COUNTER)).version
         val look = TileLook(id, version, TileSize(2, 2), null, TileSetup())
-        tiles.placeTile(look, null)
+        tiles.placeTile(look, emptyList())
 
         suspend fun onCard(text: String) = agent.model.first { model ->
             model.roomlessReadings.values.any { elements ->

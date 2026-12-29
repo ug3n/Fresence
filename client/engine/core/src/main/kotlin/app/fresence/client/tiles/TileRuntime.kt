@@ -67,8 +67,8 @@ private val MIDNIGHT_CHECK = 10.minutes
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
 
-/** A program this device draws: in the sizes its cards have, with the shell line the user approved here. */
-internal data class OwnTile(val program: TileProgram, val sizes: Set<TileSize>, val approvedLine: String?)
+/** A program this device draws: in the sizes its cards have, with the shell lines the user approved here. */
+internal data class OwnTile(val program: TileProgram, val sizes: Set<TileSize>, val approvedLines: Set<String>)
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val ready = id as? IdentityState.Ready ?: return emptyMap()
@@ -77,15 +77,15 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         .flatMap { Elements.sceneSizes(it, ready.device).entries }
         .groupBy({ it.key.removePrefix(TILE_PREFIX) }, { it.value })
     return content.tiles.filterKeys { it in sizes }.mapValues { (tile, program) ->
-        OwnTile(program, sizes.getValue(tile).flatten().toSet(), config.tile_shells[tile])
+        OwnTile(program, sizes.getValue(tile).flatten().toSet(), config.approvedLines(tile))
     }
 }
 
 sealed interface TileStatus {
     data object Drawn : TileStatus
 
-    /** The program names a shell line the user has not approved on this device. */
-    data class AwaitsApproval(val line: String) : TileStatus
+    /** The program names shell lines the user has not approved on this device; its other inputs are drawn. */
+    data class AwaitsApproval(val lines: List<String>) : TileStatus
 
     /** The program names a shell line and this device runs none: another device of the account draws the tile. */
     data object Elsewhere : TileStatus
@@ -180,32 +180,45 @@ internal class TileRuntime(
         private var drawn = emptyMap<RoomId?, Picture>()
         private var shown: Frame? = null
         private var sourceFailures = emptyMap<String?, String>()
+        private var unapproved = emptyMap<String?, String>()
         private var fitting: JsonObject? = null
 
-        private val texts get() = tile.map { Triple(it.program.code, it.program.source, it.approvedLine) }.distinctUntilChanged()
+        private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
 
-        suspend fun run() = texts.collectLatest { (code, part, line) ->
+        suspend fun run() = texts.collectLatest { (code, part) ->
             held.update { it - id }
             val runner = TileRunner(id, code, part, engine)
             when (val described = runner.describe(env.clock.now().toEpochMilliseconds())) {
                 is TileResult.Failed -> failed(described.problem)
-                is TileResult.Ok -> start(runner, described.value, line)
+                is TileResult.Ok -> start(runner, described.value)
             }
         }
 
-        private suspend fun start(runner: TileRunner, declared: TileDeclaration, line: String?) {
+        private suspend fun start(runner: TileRunner, declared: TileDeclaration) {
             named.update { it + (id to declared.readings) }
             sourceFailures = emptyMap()
+            unapproved = emptyMap()
             if (!declared.isShared()) sharing?.offer(id, null)
-            when {
-                declared.shell == null || declared.shell == line && shell != null -> {
-                    statuses.update { it - id }
-                    play(runner, declared)
-                }
+            if (shell == null && declared.lines.isNotEmpty()) return report(TileStatus.Elsewhere)
+            statuses.update { it - id }
+            play(runner, declared)
+        }
 
-                shell == null -> report(TileStatus.Elsewhere)
-                else -> report(TileStatus.AwaitsApproval(declared.shell))
-            }
+        private fun sourceStatus(): TileStatus = when {
+            unapproved.isNotEmpty() -> TileStatus.AwaitsApproval(unapproved.values.distinct())
+            else -> sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn
+        }
+
+        private fun mayRun(source: Source) = source.line == null || source.line in tile.value.approvedLines
+
+        private suspend fun awaitApproval(source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
+            if (source.line == null || mayRun(source)) return
+            unapproved += source.need to source.line
+            report(sourceStatus())
+            if (source.need != null) outside.update { it.failing(source.need) }
+            tile.first { source.line in it.approvedLines }
+            unapproved -= source.need
+            if (unapproved.isEmpty()) statuses.update { it - id } else report(sourceStatus())
         }
 
         private suspend fun play(runner: TileRunner, declared: TileDeclaration) = coroutineScope {
@@ -265,7 +278,9 @@ internal class TileRuntime(
         private suspend fun follow(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
             val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
             while (true) {
+                awaitApproval(source, outside)
                 attention.first { source.runsAt(it) }
+                if (!mayRun(source)) continue
                 val since = env.clock.now()
                 val read = outsideIncognito {
                     catchNonCancel({ e -> TileResult.Failed(TileProblem.Thrown(e.message ?: e::class.simpleName.orEmpty(), null)) }) {
@@ -285,7 +300,7 @@ internal class TileRuntime(
                         val why = (read.problem as? TileProblem.Thrown)?.message ?: read.problem.toString()
                         val message = if (source.need == null) why else "${source.need}: $why"
                         sourceFailures += source.need to message
-                        report(TileStatus.NoData(message))
+                        report(sourceStatus())
                         if (source.need != null) outside.update { it.failing(source.need) }
                         pause(maxOf(pace, backoff.next()), since, source)
                     }
@@ -335,7 +350,7 @@ internal class TileRuntime(
 
         private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean) {
             val problem = results.values.firstNotNullOfOrNull { sizes -> sizes.values.firstNotNullOfOrNull { (it as? TileResult.Failed)?.problem } }
-            if (problem == null) report(sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn) else failed(problem)
+            if (problem == null) report(sourceStatus()) else failed(problem)
             val last = shown
             shown = frame
             drawn = frame.rooms.mapValues { (room, tile) ->
@@ -364,7 +379,14 @@ internal class TileRuntime(
     }
 
     /** `need` is the input it fills, null for the one source of a program without named inputs; `every` is in seconds. */
-    private class Source(val need: String?, val every: Long?, val least: Duration, val asksNetwork: Boolean, val read: suspend () -> String) {
+    private class Source(
+        val need: String?,
+        val line: String?,
+        val every: Long?,
+        val least: Duration,
+        val asksNetwork: Boolean,
+        val read: suspend () -> String,
+    ) {
         fun runsAt(attention: TileAttention) = when (attention) {
             TileAttention.PRESENT -> true
             TileAttention.AWAY -> !asksNetwork
@@ -378,8 +400,8 @@ internal class TileRuntime(
     }
 
     private fun sourceOf(need: String?, line: String?, url: String?, every: Long?): Source? = when {
-        line != null -> Source(need, every, LEAST_EVERY, asksNetwork = false) { shell?.run(line, SHELL_TIMEOUT) ?: awaitCancellation() }
-        url != null -> Source(need, every, LEAST_FETCH, asksNetwork = true) { fetch(url) }
+        line != null -> Source(need, line, every, LEAST_EVERY, asksNetwork = false) { shell?.run(line, SHELL_TIMEOUT) ?: awaitCancellation() }
+        url != null -> Source(need, null, every, LEAST_FETCH, asksNetwork = true) { fetch(url) }
         else -> null
     }
 

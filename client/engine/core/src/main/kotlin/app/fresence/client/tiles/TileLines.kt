@@ -1,6 +1,8 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.scene.TileLineAsk
+import fresence.local.v1.ApprovedLines
+import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,10 +13,31 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Duration
 
-/** What became of the shell line of a program an agent put. */
+private const val MAX_KEPT_LINES = 16
+
+/** The shell lines the user approved for `tile` on this device, by their exact text. */
+internal fun Config.approvedLines(tile: String): Set<String> {
+    val last = tile_shells[tile] ?: return emptySet()
+    return tile_lines[tile]?.lines.orEmpty().toSet() + last
+}
+
+internal fun Config.approving(tile: String, line: String): Config {
+    val lines = (approvedLines(tile) - line + line).toList().takeLast(MAX_KEPT_LINES)
+    return copy(tile_shells = tile_shells + (tile to line), tile_lines = tile_lines + (tile to ApprovedLines(lines = lines)))
+}
+
+internal fun Config.forgettingLines(tile: String): Config = copy(tile_shells = tile_shells - tile, tile_lines = tile_lines - tile)
+
+/** What became of the shell lines of a program an agent put; `drawings` show what the lines that ran gave in place of the sample. */
+class LinesTried(val each: Map<String, LineTry>, val findings: List<TileFinding> = emptyList(), val drawings: List<TileDrawing> = emptyList()) {
+    val allRan: Boolean get() = each.values.all { it is LineTry.Ran }
+
+    val anyBroke: Boolean get() = each.values.any { it is LineTry.Broke }
+}
+
 sealed interface LineTry {
-    /** `data` is what the program makes of what the line printed here, `drawings` show it in place of the sample. */
-    data class Ran(val data: JsonObject, val findings: List<TileFinding>, val drawings: List<TileDrawing>) : LineTry
+    /** `data` is what the program makes of what the line printed here. */
+    data class Ran(val data: JsonObject) : LineTry
 
     /** The line or the reading of its output failed; `problem` is for the agent. */
     data class Broke(val problem: String) : LineTry
@@ -44,13 +67,19 @@ class TileLines {
         calls.forEach { it.answer.complete(allowed) }
     }
 
-    /** Whether the user lets the agent see what the line prints, null when nothing was said within `patience`. */
-    internal suspend fun ask(tile: String, line: String, patience: Duration): Boolean? {
+    /** Asks about `lines` one by one: whether the user lets the agent see what each prints, without those not answered within `patience`. */
+    internal suspend fun ask(tile: String, lines: List<String>, patience: Duration): Map<String, Boolean> {
+        val answers = mutableMapOf<String, Boolean>()
+        withTimeoutOrNull(patience) { lines.forEach { answers[it] = ask(tile, it) } }
+        return answers
+    }
+
+    private suspend fun ask(tile: String, line: String): Boolean {
         val mine = Waiting(TileLineAsk(tile, line))
         if (mine.ask in shown.value) return true
         waiting.update { it + mine }
         return try {
-            withTimeoutOrNull(patience) { mine.answer.await() }
+            mine.answer.await()
         } finally {
             waiting.update { it - mine }
         }

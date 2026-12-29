@@ -53,6 +53,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val readings = MutableStateFlow<Map<String, Element>?>(null)
     val attention = MutableStateFlow(TileAttention.PRESENT)
     val asked = mutableListOf<Duration>()
+    val ran = mutableListOf<String>()
     val drawings = mutableListOf<Map<TileSize, Scene>>()
     val settles = mutableListOf<Duration>()
     val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
@@ -60,7 +61,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     var answer: suspend () -> String = { "${asked.size}" }
 
     private suspend fun source(name: String): String {
-        assertEquals("gpu", name.removePrefix("https://"))
+        ran += name
         asked += env.clock.monotonic()
         return answer()
     }
@@ -98,7 +99,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
 }
 
 private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null) =
-    Bench(this, OwnTile(program, setOf(small), line), sharing)
+    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line)), sharing)
 
 private const val FEEDER =
     "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
@@ -194,12 +195,57 @@ class TileRuntimeTest {
         assertEquals("1 - 50 -", bench.also { runCurrent() }.texts.last())
 
         val broken = bench(mixed("gpu: { shell: 'gpu' }, power: { app: 'battery' }"), line = null)
-        assertEquals(TileStatus.AwaitsApproval("gpu"), broken.status)
+        assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), broken.status)
         broken.answer = { error("no driver") }
-        broken.edit { it.copy(approvedLine = "gpu") }
+        broken.edit { it.copy(approvedLines = setOf("gpu")) }
         broken.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
         runCurrent()
         assertEquals(listOf("- failed 50 -"), broken.texts)
+    }
+
+    @Test
+    fun aSecondLineIsAskedAboutWhileTheFirstKeepsRunning() = runTest {
+        val bench = bench(mixed("gpu: { shell: 'gpu', every: '1m' }"))
+        bench.edit { it.copy(program = mixed("gpu: { shell: 'gpu', every: '1m' }, power: { shell: 'power', every: '1m' }")) }
+        advanceTimeBy(1.minutes + 1.seconds)
+
+        assertEquals(TileStatus.AwaitsApproval(listOf("power")), bench.status)
+        assertEquals(listOf("gpu", "gpu", "gpu"), bench.ran)
+        assertEquals("3 - - -", bench.texts.last())
+
+        bench.edit { it.copy(approvedLines = setOf("gpu", "power")) }
+        runCurrent()
+        assertEquals(listOf("gpu", "gpu", "gpu", "power"), bench.ran)
+        assertEquals("3 - 4 -", bench.texts.last())
+        assertEquals(TileStatus.Drawn, bench.status)
+    }
+
+    @Test
+    fun aLineNoLongerApprovedStopsAndTheOthersGoOn() = runTest {
+        val bench = bench(mixed("gpu: { shell: 'gpu', every: '1m' }, rate: { url: 'https://rate', every: '1m' }"))
+        bench.edit { it.copy(approvedLines = emptySet()) }
+        advanceTimeBy(1.minutes + 1.seconds)
+
+        assertEquals(listOf("gpu", "https://rate", "https://rate"), bench.ran.sorted())
+        assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), bench.status)
+        assertEquals("1 failed - -", bench.texts.last())
+    }
+
+    @Test
+    fun noSettingAndNoReadingReachesALineOrAnAddress() = runTest {
+        val spy = "[typeof knobs, typeof data, typeof tone].join()"
+        val rewrite = "read: printed => { __src.needs.gpu.shell = 'rm ' + printed; return { load: 1 }; }"
+        val needs = "gpu: { shell: 'gpu ' + $spy, every: '1m', $rewrite }, rate: { url: 'https://rate/' + $spy, every: '1m' }, power: { app: 'battery' }"
+        val line = "gpu undefined,undefined,undefined"
+        val bench = bench(mixed(needs), line)
+        for (level in 1..3) {
+            bench.readings.value = mapOf("battery" to Element(battery = Battery(level = level / 10f)))
+            bench.edit { it.copy(program = it.program.copy(knobs = mapOf("unit" to "; rm $level"), tone = "$level")) }
+            advanceTimeBy(1.minutes + 1.seconds)
+        }
+
+        assertEquals("1 - 30 -", bench.texts.last())
+        assertEquals(setOf(line, "https://rate/undefined,undefined,undefined"), bench.ran.toSet())
     }
 
     @Test
@@ -234,7 +280,7 @@ class TileRuntimeTest {
         bench.edit { it.copy(program = gauge("every: '1m', shell: 'rm'")) }
         advanceTimeBy(1.hours)
 
-        assertEquals(TileStatus.AwaitsApproval("rm"), bench.status)
+        assertEquals(TileStatus.AwaitsApproval(listOf("rm")), bench.status)
         assertEquals(1, bench.asked.size)
         assertEquals(listOf("1 pct 2"), bench.texts)
     }
@@ -244,13 +290,13 @@ class TileRuntimeTest {
         val bench = bench()
         bench.edit { it.copy(program = gauge("every: '1m', shell: 'https://gpu'")) }
         runCurrent()
-        assertEquals(TileStatus.AwaitsApproval("https://gpu"), bench.status)
+        assertEquals(TileStatus.AwaitsApproval(listOf("https://gpu")), bench.status)
 
         bench.answer = {
             delay(5.seconds)
             "3"
         }
-        bench.edit { it.copy(approvedLine = "https://gpu") }
+        bench.edit { it.copy(approvedLines = setOf("https://gpu")) }
         advanceTimeBy(1.seconds)
         assertEquals(null, bench.status)
 

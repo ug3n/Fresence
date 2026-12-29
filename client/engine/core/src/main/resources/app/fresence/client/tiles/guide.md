@@ -152,8 +152,8 @@ source({ needs: {
 } });
 ```
 
-- Each input is exactly one of `app` (one reading), `shell` and `url`, with its own `every` and `read`. `needs` stands alone in `source`, with at most 8 inputs and one shell line among them.
-- A line or an address that fails stops only its own input: `data.gpu` keeps its last values with `failed: true`, or is `{ failed: true }` when there were none. Draw the rest and a quiet mark in its place.
+- Each input is exactly one of `app` (one reading), `shell` and `url`, with its own `every` and `read`. `needs` stands alone in `source`, with at most 8 inputs.
+- A line or an address that fails stops only its own input: `data.gpu` keeps its last values with `failed: true`, or is `{ failed: true }` when there were none. A line the user has not allowed is the same. Draw the rest and a quiet mark in its place. The user is asked about every line apart, so take one line when one prints it all.
 - The tile is not drawn until every input came or failed. An `optional` reading the device does not have is `undefined` and holds nothing back.
 
 ### What a friend can read

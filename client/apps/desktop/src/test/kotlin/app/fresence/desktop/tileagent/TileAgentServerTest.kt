@@ -114,7 +114,7 @@ internal abstract class ServedAgent {
     protected val bench = TileBench(
         env,
         account,
-        { emptyMap() },
+        { emptySet() },
         { "device".encodeUtf8() },
         { block -> account.update { block(it!!) } },
         shell = TileShell { _, _ -> "5" },

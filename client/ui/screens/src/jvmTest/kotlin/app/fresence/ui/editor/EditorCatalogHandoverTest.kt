@@ -505,10 +505,10 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
         val held = object : CustomTiles by agent.customTiles {
             override fun tilePreviews(looks: Flow<TileLook>) = agent.customTiles.tilePreviews(looks).onStart { renders.first { it } }
 
-            override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+            override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
                 placed++
                 written.await()
-                return agent.customTiles.placeTile(look, approvedLine)
+                return agent.customTiles.placeTile(look, approvedLines)
             }
         }
         mainClock.autoAdvance = false

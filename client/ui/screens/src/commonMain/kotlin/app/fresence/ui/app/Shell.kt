@@ -890,9 +890,9 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
                 if (pages.top == HomeRoute.Packs) pages.pop()
             }
         },
-        onPlace = { tile, line ->
+        onPlace = { tile, lines ->
             if (pages.top == route && card != null) {
-                runner.runOnce("tile-place-${tile.look.tile}", { card.place(tile, line, from = route.from) }) { leave() }
+                runner.runOnce("tile-place-${tile.look.tile}", { card.place(tile, lines, from = route.from) }) { leave() }
             }
         },
         onRemove = {

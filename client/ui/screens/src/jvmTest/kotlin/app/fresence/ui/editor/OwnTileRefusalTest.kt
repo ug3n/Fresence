@@ -56,10 +56,10 @@ private class OwnTileAccount(val sample: SampleAgent = SampleAgent(DemoClock()))
     var tunes = 0
 
     private val tiles = object : CustomTiles by sample.customTiles {
-        override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+        override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
             places++
             answer.await()
-            return sample.customTiles.placeTile(look, approvedLine)
+            return sample.customTiles.placeTile(look, approvedLines)
         }
 
         override suspend fun removeCustomTile(tile: String) {
@@ -91,7 +91,7 @@ private class OwnTileAccount(val sample: SampleAgent = SampleAgent(DemoClock()))
     }
 
     fun putWaterOnTheCard() = runBlocking {
-        val ref = sample.customTiles.placeTile(TileLook("water", version = null, size = TileSize(2, 1), state = null, setup = TileSetup()), null)
+        val ref = sample.customTiles.placeTile(TileLook("water", version = null, size = TileSize(2, 1), state = null, setup = TileSetup()), emptyList())
         val me = checkNotNull(sample.model.value.me)
         val water = WireWidget(id = "water", scene = SceneTile(ref = ref.copy(device = me.device.bytes))).at(2, 0, 2, 1)
         sample.setLayout(row = listOf(water), detail = emptyList(), commands = emptyList())

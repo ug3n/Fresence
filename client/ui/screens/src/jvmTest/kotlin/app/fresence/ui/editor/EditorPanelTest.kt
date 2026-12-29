@@ -298,7 +298,7 @@ private fun sampleWithNote(agent: SampleAgent): SampleAgent {
 
 private fun sampleWithCup(agent: SampleAgent): SampleAgent {
     runBlocking {
-        val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+        val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLines = emptyList())
         val cup = WireWidget(id = "cup", scene = SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
         agent.setLayout(row = emptyList(), detail = listOf(cup))
     }
@@ -1021,7 +1021,7 @@ class EditorPanelTest : MainClockTest() {
     private fun withATileOfAWholeCard(): Agent {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         runBlocking {
-            val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+            val ref = agent.customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLines = emptyList())
             val cup = WireWidget(id = "cup", scene = fresence.content.v1.SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
             agent.setLayout(row = emptyList(), detail = listOf(cup))
         }
@@ -1249,7 +1249,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runBlocking {
             val look = app.fresence.model.scene.TileLook("coffee", null, app.fresence.model.scene.TileSize(2, 2), null, app.fresence.model.scene.TileSetup())
-            val ref = agent.customTiles.placeTile(look, approvedLine = null)
+            val ref = agent.customTiles.placeTile(look, approvedLines = emptyList())
             val cup = WireWidget(id = "cup", scene = fresence.content.v1.SceneTile(ref = ref)).at(col = 0, row = 0, cols = 2, rows = 2)
             agent.setLayout(row = emptyList(), detail = listOf(cup))
         }

@@ -32,7 +32,7 @@ class TileLayoutsTest {
             SilentLog,
         )
         val account = MutableStateFlow<AccountContent?>(AccountContent())
-        val bench = TileBench(env, account, { emptyMap() }, { null }, { block -> account.update { block(it!!) } })
+        val bench = TileBench(env, account, { emptySet() }, { null }, { block -> account.update { block(it!!) } })
         val told = listOf("side", "poster", "cut", "center", "split").associateWith { layout ->
             val code = """const s = $SUBJECTS;
                 tile({ sample: s.coffee, states: { weather: s.weather, trip: s.trip, cat: s.cat },

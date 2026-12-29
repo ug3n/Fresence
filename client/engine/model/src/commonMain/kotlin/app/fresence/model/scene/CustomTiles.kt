@@ -69,7 +69,7 @@ sealed interface TileWishView {
 
 /** What stops a placed tile on this device; a tile that another device draws is not in trouble. */
 sealed interface TileTrouble {
-    data class AwaitsApproval(val line: String) : TileTrouble
+    data class AwaitsApproval(val lines: List<String>) : TileTrouble
 
     data class NoData(val message: String) : TileTrouble
 
@@ -121,8 +121,8 @@ data class TilePreview(
     val toned: Boolean = false,
     /** The program moves by itself, so there is a Motion switch. */
     val moves: Boolean = false,
-    /** The shell line the user has not approved on this device. */
-    val approval: String? = null,
+    /** The shell lines the user has not approved on this device. */
+    val unapproved: List<String> = emptyList(),
     val problem: String? = null,
 )
 
@@ -308,8 +308,8 @@ interface CustomTiles {
     /** The ref [placeTile] of the same look returns, without writing anything. */
     suspend fun tileRef(look: TileLook): ElementRef
 
-    /** `approvedLine` approves the shell line here only when it is the program's line. */
-    suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef
+    /** `approvedLines` approves here only the lines among them that are the program's. */
+    suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef
 
     /** How the last [placeTile] here that changed what `tile` reads moved its widgets, for layouts held outside the account. */
     fun rebinding(tile: String): TileRebinding? = null

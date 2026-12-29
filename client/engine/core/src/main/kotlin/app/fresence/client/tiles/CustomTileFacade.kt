@@ -101,7 +101,7 @@ private data class Live(val data: JsonObject?, val state: TileState?, val placed
 
 private data class Held(val content: AccountContent?, val status: TileAgentStatus, val statuses: Map<String, TileStatus>, val asks: TileLineAsk?)
 
-private data class Asked(val look: TileLook, val program: TileProgram?, val approved: String?) {
+private data class Asked(val look: TileLook, val program: TileProgram?, val approved: Set<String>) {
     fun at(size: TileSize) = copy(look = look.copy(size = size))
 
     fun drawsAs(other: Asked?) = other != null && other.at(look.size) == this
@@ -132,7 +132,7 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
 
 private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean)
 
-private class Placement(val program: TileProgram, val line: String?, val ref: ElementRef)
+private class Placement(val program: TileProgram, val lines: List<String>, val ref: ElementRef)
 
 /** The custom tiles as the screens see them, over the bench, the programs this device draws and the account. */
 internal class CustomTileFacade(
@@ -204,7 +204,7 @@ internal class CustomTileFacade(
 
     private fun TileStatus.trouble(): TileTrouble? = when (this) {
         TileStatus.Drawn, TileStatus.Elsewhere -> null
-        is TileStatus.AwaitsApproval -> TileTrouble.AwaitsApproval(line)
+        is TileStatus.AwaitsApproval -> TileTrouble.AwaitsApproval(lines)
         is TileStatus.NoData -> TileTrouble.NoData(message)
         is TileStatus.Failed -> TileTrouble.Failed(problem.describe())
     }
@@ -237,7 +237,7 @@ internal class CustomTileFacade(
         val newest = MutableStateFlow<Asked?>(null)
         val drawing = MutableStateFlow<TileDeclaration?>(null)
         combine(looks, content, config, live, drawing.flatMapLatest(::readNow)) { look, content, config, live, read ->
-            val asked = Asked(look, content.program(look.tile, look.version), config.tile_shells[look.tile])
+            val asked = Asked(look, content.program(look.tile, look.version), config.approvedLines(look.tile))
             Triple(asked, live.of(look, content.program(look.tile, null)), read)
         }
             .distinctUntilChanged()
@@ -332,7 +332,7 @@ internal class CustomTileFacade(
             states = known.states.keys.toList(),
             toned = known.toned,
             moves = known.declared.moves,
-            approval = known.declared.shell?.takeIf { it != approved },
+            unapproved = known.declared.lines - approved,
             problem = (rendered as? TileResult.Failed)?.problem?.describe(),
         )
     }
@@ -354,7 +354,7 @@ internal class CustomTileFacade(
 
     override suspend fun tileRef(look: TileLook): ElementRef = placement(look).ref
 
-    override suspend fun placeTile(look: TileLook, approvedLine: String?): ElementRef {
+    override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         val placement = placement(look)
         val before = content.value?.tiles?.get(look.tile)
         val rebinding = before?.let { rebinding(look.tile, it, placement) }
@@ -364,8 +364,7 @@ internal class CustomTileFacade(
             val old = held.tiles[look.tile]
             if (rebinding != null && old?.code == before.code && old.source == before.source) rebinding.onEveryCard(next) else next
         }
-        val line = placement.line
-        if (line != null && line == approvedLine && hasShell) approveTileLine(look.tile, line)
+        if (hasShell) placement.lines.filter { it in approvedLines }.forEach { approveTileLine(look.tile, it) }
         return placement.ref
     }
 
@@ -374,14 +373,14 @@ internal class CustomTileFacade(
         val program = stored.with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
-        val preferred = when (declared?.let { tileReads(it.shell, it.app) }) {
+        val preferred = when (declared?.let { tileReads(it.lines.firstOrNull(), it.app) }) {
             null, TileReads.ANY -> null
             TileReads.SHELL -> shellDevice(here)
             TileReads.PER_DEVICE -> here
         }
         val devices = content.value?.devices.orEmpty()
-        val bound = preferred?.let { devices.drawingDevice(it, declared?.shell != null, declared?.app.orEmpty()) ?: it }
-        return Placement(program, declared?.shell, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
+        val bound = preferred?.let { devices.drawingDevice(it, declared?.lines.orEmpty().isNotEmpty(), declared?.app.orEmpty()) ?: it }
+        return Placement(program, declared?.lines.orEmpty(), ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
     }
 
     private fun shellDevice(here: ByteString) = if (hasShell) here else content.value?.tile_agent?.device
@@ -391,8 +390,8 @@ internal class CustomTileFacade(
         if (before.code == after.code && before.source == after.source) return null
         val old = declared(tile, before) ?: return null
         val new = declared(tile, after) ?: return null
-        val reads = tileReads(new.shell, new.app)
-        if (reads == tileReads(old.shell, old.app) && new.app == old.app) return null
+        val reads = tileReads(new.lines.firstOrNull(), new.app)
+        if (reads == tileReads(old.lines.firstOrNull(), old.app) && new.app == old.app) return null
         val here = checkNotNull(device()) { "no account" }
         return TileRebinding(tile, after, reads, here, placement.ref.device.takeIf { it.size > 0 }, new.app)
     }
@@ -405,7 +404,7 @@ internal class CustomTileFacade(
     }
 
     override suspend fun approveTileLine(tile: String, line: String) {
-        editConfig { it.copy(tile_shells = it.tile_shells + (tile to line)) }
+        editConfig { it.approving(tile, line) }
         bench.lines.answer(tile, line, allowed = true)
     }
 
@@ -420,7 +419,7 @@ internal class CustomTileFacade(
                 tile_wishes = held.tile_wishes - tile,
             )
         }
-        editConfig { it.copy(tile_shells = it.tile_shells - tile) }
+        editConfig { it.forgettingLines(tile) }
     }
 
     override suspend fun tileTask(tile: String, text: String): String {

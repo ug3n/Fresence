@@ -278,7 +278,7 @@ class EditorState(
         val brought = lastUse?.tilesInAccount.orEmpty()
         val waiting = listOfNotNull(asked?.let { LineApproval(it.tile, it.line, forAgent = true) })
         val ofSet = ownTiles.filter { it.id in brought }
-            .mapNotNull { tile -> (tile.trouble as? TileTrouble.AwaitsApproval)?.let { LineApproval(tile.id, it.line) } }
+            .flatMap { tile -> (tile.trouble as? TileTrouble.AwaitsApproval)?.lines.orEmpty().map { LineApproval(tile.id, it) } }
         (waiting + ofSet).firstOrNull { it !in answered }
     }
     val ui: EditorUi by derivedStateOf(structuralEqualityPolicy()) { project(saves.model) }

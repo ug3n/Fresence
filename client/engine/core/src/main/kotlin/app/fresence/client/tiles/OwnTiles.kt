@@ -103,7 +103,7 @@ internal class OwnTiles(
     val bench = TileBench(
         env,
         content,
-        { config.value.tile_shells },
+        { config.value.approvedLines(it) },
         { (shown.value as? IdentityState.Ready)?.device?.bytes },
         { accountData.edit(it) },
         shell = shell,

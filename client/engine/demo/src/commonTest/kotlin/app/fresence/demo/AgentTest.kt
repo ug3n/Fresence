@@ -107,7 +107,7 @@ class AgentTest {
             testScheduler.advanceTimeBy(6.seconds)
             val tile = tiles.view.value.tiles.single { it.id == id }
             assertTrue(tile.versions.single().note != READY_TILE_NOTE, idea.name)
-            tiles.placeTile(TileLook(id, 1, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+            tiles.placeTile(TileLook(id, 1, TileSize(2, 2), null, TileSetup()), approvedLines = emptyList())
             assertNull(tiles.view.value.tiles.single { it.id == id }.trouble, idea.name)
             tile.name
         }
@@ -132,21 +132,21 @@ class AgentTest {
         fun shown() = agent.customTiles.view.value.tiles.single { it.id == "coffee" }.onCard
 
         assertNull(shown())
-        agent.customTiles.placeTile(look, approvedLine = null)
+        agent.customTiles.placeTile(look, approvedLines = emptyList())
         assertEquals(2, shown())
-        agent.customTiles.placeTile(look.copy(version = 1), approvedLine = null)
+        agent.customTiles.placeTile(look.copy(version = 1), approvedLines = emptyList())
         assertEquals(1, shown())
-        agent.customTiles.placeTile(look, approvedLine = null)
+        agent.customTiles.placeTile(look, approvedLines = emptyList())
         assertEquals(1, shown())
     }
 
     @Test
     fun aPlacedShellTileDrawsOnlyAfterItsLineIsApproved() = runTest {
         val look = TileLook("gpu", null, TileSize(4, 2), null, TileSetup())
-        val line = checkNotNull(agent.customTiles.tilePreview(flowOf(look.copy(version = 1))).first().approval)
+        val line = agent.customTiles.tilePreview(flowOf(look.copy(version = 1))).first().unapproved.single()
         fun drawn() = model.cards.getValue(Sample.friends).getValue(Sample.me).elements.values.any { ElementId("tile_gpu") in it }
 
-        agent.customTiles.placeTile(look.copy(version = 1), approvedLine = null)
+        agent.customTiles.placeTile(look.copy(version = 1), approvedLines = emptyList())
         assertIs<TileTrouble.AwaitsApproval>(agent.customTiles.view.value.tiles.single { it.id == "gpu" }.trouble)
         assertTrue(!drawn())
 

@@ -280,7 +280,7 @@ class TileRunnerTest {
             ),
             declared.needs,
         )
-        assertEquals("gpu", declared.shell)
+        assertEquals(listOf("gpu"), declared.lines)
         assertEquals(listOf("battery"), declared.app)
         assertEquals(setOf("battery", "steps"), declared.readings)
         val read = assertIs<TileResult.Ok<JsonObject>>(runner.readPrinted("34, 48", declared, NOW)).value
@@ -295,7 +295,7 @@ class TileRunnerTest {
             "needs: { a: { url: 'http://a.example' } }" to "needs.a.url: only https://",
             "needs: { a: { app: 'battery', from: 'many' } }" to "needs.a: no \"from\"",
             "needs: { a: { shell: 'x', optional: true } }" to "needs.a.optional",
-            "needs: { a: { shell: 'x' }, b: { shell: 'y' } }" to "needs: one shell line",
+
             "needs: { a: { app: 'tides' } }" to "no tides",
             "needs: { a: { app: 'battery' } }, every: '1m'" to "needs stands alone",
             "needs: {}" to "needs: takes 1 to 8",

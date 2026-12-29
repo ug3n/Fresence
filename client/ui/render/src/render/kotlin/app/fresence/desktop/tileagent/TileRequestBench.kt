@@ -105,7 +105,7 @@ private class Clock : CoreClock {
 private class Desk(scope: CoroutineScope) {
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val env = CoreEnv(scope, CoreDispatchers.Default, Clock(), Quiet)
-    val bench = TileBench(env, account, { emptyMap() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
+    val bench = TileBench(env, account, { emptySet() }, { "device".encodeUtf8() }, { block -> account.update { block(it!!) } })
 }
 
 private fun BenchRequest.cardMakeup() = if (makeup == "mix") CardMakeup.MIX else CardMakeup.OWN

@@ -3,7 +3,6 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.CardRequest
 import app.fresence.client.tiles.CardStored
-import app.fresence.client.tiles.LineTry
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileGuide
@@ -223,19 +222,18 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
 
     private suspend fun added(put: TilePut.Added, card: String, name: String, size: TileSize, run: RunPass?, patience: Duration): ToolResult {
         run?.leftAt(put.tile, put.lineLeft(null))
-        val tried = run.whileAsking { bench.tryLine(put, patience, tilePalettes, listOf(size)) }
+        val tried = run.whileAsking { bench.tryLines(put, patience, tilePalettes, listOf(size)) }
         run?.leftAt(put.tile, put.lineLeft(tried))
-        val ran = tried as? LineTry.Ran
-        val findings = (put.findings + ran?.findings.orEmpty()).distinct()
+        val findings = (put.findings + tried?.findings.orEmpty()).distinct()
         val then = "put your other tiles and call $CARD_PUT_TOOL, where this one is kind \"own\" with id \"$name\"."
-        val next = when (tried) {
-            is LineTry.Broke -> "fix the line or how its output is read with tile_put again, at most three times, then $then"
-            LineTry.Left, LineTry.Unanswered -> "do not guess what the line prints. ${then.replaceFirstChar { it.uppercase() }}"
+        val next = when {
+            tried?.anyBroke == true -> "fix the line or how its output is read with tile_put again, at most three times, then $then"
+            tried?.allRan == false -> "do not guess what the line prints. ${then.replaceFirstChar { it.uppercase() }}"
             else -> "fix the faults with tile_put again, or $then"
         }
         return pictured(
             ToolResult("Put tile ${put.tile} for card $card, ${size.word()}.${problems(findings)}${put.reading(tried)}\nNext: $next"),
-            ran?.drawings?.ifEmpty { null } ?: put.drawings,
+            tried?.drawings?.ifEmpty { null } ?: put.drawings,
         )
     }
 

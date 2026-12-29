@@ -95,7 +95,7 @@ private class OwnTileBoard(row: List<WireWidget> = emptyList(), detail: List<Wir
 
     init {
         runBlocking {
-            val ref = sample.customTiles.placeTile(TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup()), null)
+            val ref = sample.customTiles.placeTile(TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup()), emptyList())
             val me = checkNotNull(sample.model.value.me)
             val other = sample.model.value.cards.values.firstNotNullOf { it[me.account] }.elements.keys.first { it != me.device }
             val drawer = if (drawnElsewhere) other else me.device
@@ -330,7 +330,8 @@ class KeptTileTest : MainClockTest() {
                 .map { everySizeSaid() }
                 .onStart { if (written) awaitCancellation() }
 
-            override suspend fun placeTile(look: TileLook, approvedLine: String?) = sample.customTiles.placeTile(look, approvedLine).also { written = true }
+            override suspend fun placeTile(look: TileLook, approvedLines: List<String>) =
+                sample.customTiles.placeTile(look, approvedLines).also { written = true }
         }
         val agent = object : Agent by sample {
             override val customTiles = sized
@@ -417,7 +418,7 @@ class KeptTileTest : MainClockTest() {
     fun theSettingsOfATappedOwnTileNeverShowWithoutItsKnobs() {
         val sample = SampleAgent(DemoClock())
         runBlocking {
-            val ref = sample.customTiles.placeTile(TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup()), null)
+            val ref = sample.customTiles.placeTile(TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup()), emptyList())
             val me = checkNotNull(sample.model.value.me)
             val cup = WireWidget(id = "cup", scene = SceneTile(ref = ref.copy(device = me.device.bytes))).at(0, 0, 2, 1)
             val note = WireWidget(id = "note", text = TextTile(text = "Hi")).at(2, 0, 2, 1)

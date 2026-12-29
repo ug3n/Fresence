@@ -3,6 +3,7 @@ package app.fresence.desktop.tileagent
 import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.KindNamed
 import app.fresence.client.tiles.LineTry
+import app.fresence.client.tiles.LinesTried
 import app.fresence.client.tiles.PRINTED_STATE
 import app.fresence.client.tiles.RequestKind
 import app.fresence.client.tiles.TileBench
@@ -426,25 +427,24 @@ internal class TileAgentTools(
 
     private suspend fun answered(put: TilePut.Added, request: TileRequest?, run: RunPass?, patience: Duration, look: Looker): ToolResult {
         run?.leftAt(put.tile, put.lineLeft(null))
-        val tried = run.whileAsking { bench.tryLine(put, patience, tilePalettes) }
+        val tried = run.whileAsking { bench.tryLines(put, patience, tilePalettes) }
         run?.leftAt(put.tile, put.lineLeft(tried))
-        val ran = tried as? LineTry.Ran
-        val findings = (put.findings + ran?.findings.orEmpty()).distinct()
-        val drawn = pictured(ToolResult(""), ran?.drawings?.ifEmpty { null } ?: put.drawings)
-        val png = drawn.image?.takeIf { findings.none { it.fault } && (tried == null || ran != null) }
+        val findings = (put.findings + tried?.findings.orEmpty()).distinct()
+        val drawn = pictured(ToolResult(""), tried?.drawings?.ifEmpty { null } ?: put.drawings)
+        val png = drawn.image?.takeIf { findings.none { it.fault } && tried?.allRan != false }
         val bothers = if (png == null || request == null) null else look(Shown(request, card = false, png))
         return ToolResult(added(put, findings, tried, last = run != null, bothers) + drawn.text, image = drawn.image)
     }
 
     /** `last` is a wish after which there is no other to ask for. */
-    private fun added(put: TilePut.Added, findings: List<TileFinding>, tried: LineTry?, last: Boolean, bothers: String?): String {
+    private fun added(put: TilePut.Added, findings: List<TileFinding>, tried: LinesTried?, last: Boolean, bothers: String?): String {
         val done = if (last) "stop" else "call $WISHES_TOOL with wait true"
         val thenDone = "at most three times, then ${if (last) "stop" else "call $WISHES_TOOL"}."
         val next = when {
             bothers != null -> fixOnce("tile", bothers, "tile_put", done)
             findings.any { it.fault } -> "fix the problems and call tile_put again, $thenDone"
-            tried is LineTry.Broke -> "fix the line or how its output is read and call tile_put again, $thenDone"
-            tried is LineTry.Left || tried is LineTry.Unanswered -> "do not guess what the line prints. $done."
+            tried?.anyBroke == true -> "fix the line or how its output is read and call tile_put again, $thenDone"
+            tried?.allRan == false -> "do not guess what the line prints. $done."
             else -> "if you can make it better, call tile_put again, the user keeps one version for one wish. When you are done, $done."
         }
         return "Added version ${put.version} of tile ${put.tile}.${problems(findings)}${put.reading(tried)}\nNext: $next"
@@ -452,45 +452,48 @@ internal class TileAgentTools(
 }
 
 /** A line allowed before runs on the tile whatever the user lets the agent see. */
-internal fun TilePut.Added.lineLeft(tried: LineTry?): TileLineLeft? = if (tried == null) {
-    approval?.let { TileLineLeft.UNALLOWED }
-} else {
-    tried.left().takeUnless { it == TileLineLeft.UNALLOWED && approval == null }
+internal fun TilePut.Added.lineLeft(tried: LinesTried?): TileLineLeft? = when {
+    tried == null -> TileLineLeft.UNALLOWED.takeIf { unapproved.isNotEmpty() }
+    tried.broken() -> TileLineLeft.BROKEN
+    else -> TileLineLeft.UNALLOWED.takeIf { tried.each.any { (line, end) -> end !is LineTry.Ran && line in unapproved } }
 }
 
-private fun LineTry.left(): TileLineLeft? = when (this) {
-    is LineTry.Ran -> TileLineLeft.BROKEN.takeIf { drawings.isEmpty() || findings.any { it.problem !is TileLook } }
-    is LineTry.Broke -> TileLineLeft.BROKEN
-    LineTry.Left, LineTry.Unanswered -> TileLineLeft.UNALLOWED
+private fun LinesTried.broken(): Boolean {
+    if (anyBroke) return true
+    return each.values.any { it is LineTry.Ran } && (drawings.isEmpty() || findings.any { it.problem !is TileLook })
 }
 
 private const val MAX_TOLD_DATA_CHARS = 500
-private const val EMPTY_UNTIL_ALLOWED = "so it never ran and nothing it prints is known. The tile stays empty until they allow it."
+private const val EMPTY_UNTIL_ALLOWED = "so it never ran and nothing it prints is known. The tile has no data of it until they allow it."
 private const val SEEN_BY_THE_TILE_ONLY = "so what it prints is not shown to you. The tile still runs it on their computer."
 
 /** What the printed output reads as and what became of the shell line, when a put has them. */
-internal fun TilePut.Added.reading(tried: LineTry? = null): String {
-    val printed = when (val result = read.takeIf { tried !is LineTry.Ran }) {
+internal fun TilePut.Added.reading(tried: LinesTried? = null): String {
+    val ends = tried?.each.orEmpty()
+    val printed = when (val result = read.takeIf { ends.values.none { it is LineTry.Ran } }) {
         null -> ""
         is TileResult.Ok -> "\nThe printed output reads as ${result.value}"
         is TileResult.Failed -> "\nThe printed output cannot be read: ${result.problem.describe()}"
     }
-    return printed + when (tried) {
-        null -> approval?.let { "\nThis shell line runs only after the user approves it in the app: $it" }.orEmpty()
-
-        is LineTry.Ran ->
-            "\nThe shell line ran on the user's computer and the program reads its output as " +
-                "${tried.data.toString().take(MAX_TOLD_DATA_CHARS)}\nThe picture shows this, not the sample: check that it is what the user asked for."
-
-        is LineTry.Broke -> "\nThe shell line ran on the user's computer and gave nothing the tile can show: ${tried.problem}"
-
-        LineTry.Left -> "\nThe user did not allow the shell line, ${unseen()}"
-
-        LineTry.Unanswered -> "\nThe user has not said whether the shell line may run, ${unseen()}"
-    }
+    if (tried == null) return printed + unapproved.joinToString("") { "\nThis shell line runs only after the user approves it in the app: $it" }
+    return printed + ends.entries.joinToString("") { (line, end) -> "\n" + told(line, end) }
 }
 
-private fun TilePut.Added.unseen(): String = if (approval == null) SEEN_BY_THE_TILE_ONLY else EMPTY_UNTIL_ALLOWED
+private fun TilePut.Added.told(line: String, end: LineTry): String {
+    val named = if (lines.size == 1) "shell line" else "shell line `$line`"
+    val unseen = if (line in unapproved) EMPTY_UNTIL_ALLOWED else SEEN_BY_THE_TILE_ONLY
+    return when (end) {
+        is LineTry.Ran ->
+            "The $named ran on the user's computer and the program reads its output as " +
+                "${end.data.toString().take(MAX_TOLD_DATA_CHARS)}\nThe picture shows this, not the sample: check that it is what the user asked for."
+
+        is LineTry.Broke -> "The $named ran on the user's computer and gave nothing the tile can show: ${end.problem}"
+
+        LineTry.Left -> "The user did not allow the $named, $unseen"
+
+        LineTry.Unanswered -> "The user has not said whether the $named may run, $unseen"
+    }
+}
 
 internal fun problems(findings: List<TileFinding>): String {
     val (faults, notes) = findings.partition { it.fault }

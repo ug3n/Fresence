@@ -768,7 +768,7 @@ private class AskedEditor(agent: Agent, platform: SnapshotPlatform, room: RoomId
 
 private fun SampleAgent.withOwnCup() = apply {
     runBlocking {
-        val ref = customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLine = null)
+        val ref = customTiles.placeTile(TileLook("coffee", null, TileSize(2, 2), null, TileSetup()), approvedLines = emptyList())
         val cup = Widget(id = "cup", scene = SceneTile(ref = ref), place = Place(col = 0, row = 0, cols = 2, rows = 2))
         editAccount(null) { it.copy(main_card = Card(layout = Layout(detail = listOf(cup)))) }
     }

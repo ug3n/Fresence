@@ -44,6 +44,11 @@ message Config {
   int64 asks_since_ms = 40; // an older result is not offered; 0 until this device first looks for one
   string tile_agent_client = 41; // the last program that connected with tile_agent_token, by its own word; empty = none
   int32 chosen_set = 42; // the ready set picked on the first home, by its place in the list; read when the account card is made
+  map<string, ApprovedLines> tile_lines = 43; // tile id to every line approved for it here; counts only beside an entry of tile_shells, which holds the last one
+}
+
+message ApprovedLines {
+  repeated string lines = 1; // the exact texts, the last approved at the end
 }
 
 // The one-tap buttons in the headers of the cards. They are chosen per device.

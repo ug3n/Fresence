@@ -13,6 +13,7 @@ import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -40,7 +41,7 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
     val bench = TileBench(
         env,
         account,
-        { approved },
+        { setOfNotNull(approved[it]) },
         { "device".encodeUtf8() },
         { block -> account.update { block(it!!) } },
         StandardTestDispatcher(scope.testScheduler),
@@ -48,6 +49,8 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
     )
 
     val wishes get() = account.value!!.tile_wishes
+
+    suspend fun tryLine(put: TilePut.Added): LineTry? = bench.tryLines(put, 4.minutes)?.each?.values?.single()
 
     fun stage(tile: String) = wishes[tile]?.stage(env.clock.now())
 }
@@ -123,14 +126,38 @@ class TileBenchTest {
         val code = "tile({ sample: { gpu: { load: 1 }, power: { level: 3 } }, " +
             "render: ({ data }) => [text(data.gpu.load + '/' + data.power.level, 16, 16, 24)] });"
         val put = assertIs<TilePut.Added>(held.bench.put("cups", code, source = source))
-        assertEquals("gpu", put.approval)
+        assertEquals(listOf("gpu"), put.unapproved)
 
-        val tried = async { held.bench.tryLine(put, 4.minutes) }
+        val tried = async { held.bench.tryLines(put, 4.minutes)!! }
         runCurrent()
         held.bench.lines.answer(put.tile, "gpu", allowed = true)
-        val ran = assertIs<LineTry.Ran>(tried.await())
-        assertEquals("""{"gpu":{"load":5}}""", ran.data.toString())
-        assertEquals(setOf("5/3"), ran.drawings.map { it.scene.nodes.single().text!!.text }.toSet())
+        assertEquals("""{"gpu":{"load":5}}""", assertIs<LineTry.Ran>(tried.await().each.getValue("gpu")).data.toString())
+        assertEquals(setOf("5/3"), tried.await().drawings.map { it.scene.nodes.single().text!!.text }.toSet())
+    }
+
+    @Test
+    fun everyLineIsAskedAboutApartAndOnlyTheAllowedOnesRun() = runTest {
+        val ran = mutableListOf<String>()
+        val held = Workbench(this, mapOf("cups" to "gpu"), TileShell { line, _ -> "5".also { ran += line } })
+        val source = "source({ needs: { gpu: { shell: 'gpu' }, cpu: { shell: 'cpu' }, fan: { shell: 'fan' } } });"
+        val code = "tile({ sample: { gpu: { load: 1 }, cpu: { load: 2 }, fan: { load: 3 } }, " +
+            "render: ({ data }) => [text([data.gpu, data.cpu, data.fan].map(one => one.load ?? 'failed').join('/'), 16, 16, 24)] });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", code, source = source))
+        assertEquals(listOf("cpu", "fan"), put.unapproved)
+
+        val tried = async { held.bench.tryLines(put, 4.minutes)!! }
+        for ((line, allowed) in listOf("gpu" to true, "cpu" to false)) {
+            assertEquals(line, held.bench.lines.asked.first { it != null }?.line)
+            held.bench.lines.answer(put.tile, line, allowed)
+            runCurrent()
+        }
+        val ends = tried.await()
+
+        assertEquals(listOf("gpu"), ran)
+        assertIs<LineTry.Ran>(ends.each.getValue("gpu"))
+        assertEquals(LineTry.Left, ends.each["cpu"])
+        assertEquals(LineTry.Unanswered, ends.each["fan"])
+        assertEquals(setOf("5/failed/failed"), ends.drawings.map { it.scene.nodes.single().text!!.text }.toSet())
     }
 
     @Test
@@ -140,7 +167,7 @@ class TileBenchTest {
         val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
         val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
 
-        val tried = async { held.bench.tryLine(put, 4.minutes) }
+        val tried = async { held.tryLine(put) }
         runCurrent()
         held.bench.lines.answer(put.tile, "cups-today", allowed = true)
         assertEquals(LineTry.Broke("exit status 1"), tried.await())
@@ -152,13 +179,13 @@ class TileBenchTest {
         val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
         val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
 
-        assertEquals(LineTry.Unanswered, held.bench.tryLine(put, 4.minutes))
+        assertEquals(LineTry.Unanswered, held.tryLine(put))
 
-        val first = async { held.bench.tryLine(put, 4.minutes) }
+        val first = async { held.tryLine(put) }
         runCurrent()
         held.bench.lines.answer(put.tile, "cups-today", allowed = true)
         assertIs<LineTry.Ran>(first.await())
-        assertIs<LineTry.Ran>(held.bench.tryLine(put, 4.minutes))
+        assertIs<LineTry.Ran>(held.tryLine(put))
     }
 
     @Test
@@ -167,8 +194,8 @@ class TileBenchTest {
         val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
         val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
 
-        val first = async { held.bench.tryLine(put, 4.minutes) }
-        val second = async { held.bench.tryLine(put, 4.minutes) }
+        val first = async { held.tryLine(put) }
+        val second = async { held.tryLine(put) }
         runCurrent()
         held.bench.lines.answer(put.tile, "cups-today", allowed = false)
 
@@ -189,9 +216,9 @@ class TileBenchTest {
         val source = "source({ shell: 'cups-today', read: printed => ({ cups: +printed }) });"
         val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = source))
 
-        assertEquals(LineTry.Unanswered, held.bench.tryLine(put, 4.minutes))
+        assertEquals(LineTry.Unanswered, held.tryLine(put))
 
-        val asked = async { held.bench.tryLine(put, 4.minutes) }
+        val asked = async { held.tryLine(put) }
         runCurrent()
         held.bench.lines.answer(put.tile, "cups-today", allowed = false)
         assertEquals(LineTry.Left, asked.await())
@@ -251,7 +278,7 @@ class TileBenchTest {
 
         val left = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS))
         assertTrue("source.js" in left.reason, left.reason)
-        assertNull(assertIs<TilePut.Added>(held.bench.put("cups", DRAWS.replace("#000000", "#ffffff"), source = source)).approval)
+        assertEquals(emptyList(), assertIs<TilePut.Added>(held.bench.put("cups", DRAWS.replace("#000000", "#ffffff"), source = source)).unapproved)
         assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = ""))
 
         assertEquals(listOf(source, source, ""), held.account.value!!.tileVersions("cups").map { it.second.program?.source })

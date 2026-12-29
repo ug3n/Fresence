@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +36,7 @@ fun FactoryScreen(
     state: FactoryState,
     share: ((String) -> Unit)?,
     onBack: () -> Unit,
-    onPlace: (MadeTile, String?) -> Unit,
+    onPlace: (MadeTile, List<String>) -> Unit,
     onRemove: () -> Unit,
     hover: Boolean,
     modifier: Modifier = Modifier,
@@ -125,7 +126,7 @@ fun FactoryPages(
 
                 is FactoryPage.Stage -> {
                     if (wide) WideStagePage(shown, text, landing, events) else FactoryStagePage(shown, text, landing, events)
-                    shown.approving?.let { ApprovalSheet(it, events) }
+                    shown.approving?.let { key(it) { ApprovalSheet(it, events) } }
                 }
 
                 is FactoryPage.CardAsk -> CardAsked(shown, text, wide, handover, events)

@@ -276,7 +276,7 @@ class EditorSavingChaosTest : MainClockTest() {
                 }
                 9, 10 -> undoes("step $step")
                 11 -> {
-                    agent.customTiles.placeTile(TileLook("coffee", 1, TileSize(2, 2), state = null, setup = TileSetup()), approvedLine = null)
+                    agent.customTiles.placeTile(TileLook("coffee", 1, TileSize(2, 2), state = null, setup = TileSetup()), approvedLines = emptyList())
                     editor.cardTiles.putNewest("coffee")?.let {
                         editor.submit(EditorEdit.Version(it))
                         versions++

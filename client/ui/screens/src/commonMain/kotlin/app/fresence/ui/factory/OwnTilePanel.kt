@@ -132,7 +132,7 @@ internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modif
         Text(troubleText(own, trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         if (trouble !is TileTrouble.AwaitsApproval) return@Column
         when (own) {
-            is EditorTiles.InField -> TextButton({ own.card.reviewLine(tile.id, trouble.line) }) {
+            is EditorTiles.InField -> TextButton({ own.card.reviewLines(tile.id, trouble.lines) }) {
                 Text(stringResource(Res.string.tile_review_line))
             }
 

@@ -22,7 +22,7 @@ fun localTiles(scope: CoroutineScope, device: ByteString, engine: CoroutineDispa
     val config = MutableStateFlow(Config())
     val live = MutableStateFlow(LiveTiles())
     val edit: suspend ((AccountContent) -> AccountContent) -> Unit = { change -> account.update { change(checkNotNull(it)) } }
-    val bench = TileBench(env, account, { config.value.tile_shells }, { device }, edit, engine)
+    val bench = TileBench(env, account, { config.value.approvedLines(it) }, { device }, edit, engine)
 
     fun keep(tile: String, state: TileState) = live.update { LiveTiles(it.data, it.states + (tile to state)) }
 
