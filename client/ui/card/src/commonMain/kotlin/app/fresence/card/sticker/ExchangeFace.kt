@@ -44,6 +44,7 @@ data class ExchangeFace(
     val asked: Boolean = false,
     val answered: Boolean = false,
     val waiting: Boolean = false,
+    val toShoot: Boolean = false,
 )
 
 // The question is laid out once on a die cut this wide and scaled with the sticker, so it never rewraps as it grows.
@@ -98,14 +99,16 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace, open: () -> Float)
     val mark = remember(pen) { lobeText(pen.measurer, pen.font, "?", MARK_TEXT * SHEET) }
     return {
         val opened = open()
-        pane(ExchangeSenderPane, exchangeSenderCut(), face.sender, if (face.mine) 1f else opened) { hole, area ->
-            drawPath(hole, ink)
-            padlock(area.center, area.minDimension * GLYPH, paper)
-        }
-        pane(ExchangeFriendPane, exchangeFriendCut(), face.friend, if (face.asked) 1f else opened) { hole, area ->
+        val unshot: DrawScope.(Path, Rect) -> Unit = { hole, area ->
             drawPath(hole, waiting(paper, ink))
             camera(area.center, area.minDimension * GLYPH, ink)
         }
+        val locked: DrawScope.(Path, Rect) -> Unit = { hole, area ->
+            drawPath(hole, ink)
+            padlock(area.center, area.minDimension * GLYPH, paper)
+        }
+        pane(ExchangeSenderPane, exchangeSenderCut(), face.sender, if (face.mine) 1f else opened, if (face.toShoot) unshot else locked)
+        pane(ExchangeFriendPane, exchangeFriendCut(), face.friend, if (face.asked) 1f else opened, unshot)
         val words = ((size.width / density - WORDS_FROM_DP) / WORDS_OVER_DP).coerceIn(0f, 1f)
         if (words > 0f) inLobe(question, ink, words)
         if (words < 1f) inLobe(mark, ink, 1f - words)

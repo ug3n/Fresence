@@ -28,6 +28,7 @@ import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.model.ownElements
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.Mechanic
 import app.fresence.ui.room.sticker.StickerDraft
@@ -164,6 +165,7 @@ class RoomsState(
     private val confirmed: ConfirmedActions = InPlace,
     private val awaitedJoin: AwaitedJoin,
     private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+    private val stillCamera: StillCamera? = null,
     logWarn: LogError = { _, _, _ -> },
 ) : UiViewModel(),
     HomeActions {
@@ -221,7 +223,7 @@ class RoomsState(
 
     override fun keptSticker(room: RoomId, owner: AccountId, over: ByteString?): KeptSticker? = keptStickers[DraftKey(room, owner, over)]
 
-    override fun openDraft(draft: StickerDraft) = overlay { copy(draft = draft) }
+    override fun openDraft(draft: StickerDraft) = draft.filmedBy(stillCamera.takeUnless { isSample(draft.room) }).let { overlay { copy(draft = it) } }
 
     override fun closeSticker(closed: StickerDraft) {
         val key = DraftKey(closed.room, closed.owner, closed.continued?.sticker?.id)

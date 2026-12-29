@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.card.sticker.StickerArt
 import app.fresence.card.sticker.stickerMark
 import app.fresence.model.AccountId
@@ -20,6 +21,7 @@ import app.fresence.model.packStrokes
 import app.fresence.model.stickerSize
 import app.fresence.model.toWire
 import app.fresence.model.unpackStrokes
+import app.fresence.ui.platform.StillCamera
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
@@ -73,7 +75,7 @@ class StickerDraft(
     val inPlace: Boolean = false,
     kept: KeptSticker? = null,
     tool: StickerTool = StickerTool.PEN,
-    shots: ShotFiles = deviceShots,
+    internal val shots: ShotFiles = deviceShots,
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     private val history = mutableStateListOf<UndoStep>()
@@ -97,6 +99,7 @@ class StickerDraft(
     var mechanic by mutableStateOf(Mechanic.PLAIN)
         private set
     internal val ask = ExchangeAsk({ paper }, { words.layout }, shots)
+    internal var camera: StillCamera? = null
     internal val field = FocusRequester()
     internal var arrival by mutableStateOf({ 0f })
     var flying by mutableStateOf(false)
@@ -117,6 +120,8 @@ class StickerDraft(
             Mechanic.PLAIN -> hasContent
             Mechanic.EXCHANGE -> ask.ready
         }
+
+    internal fun filmedBy(camera: StillCamera?) = also { it.camera = camera }
 
     internal fun mechanics(camera: Boolean): List<Mechanic> = if (camera && continued == null && !inPlace) Mechanic.entries else listOf(Mechanic.PLAIN)
 
@@ -300,5 +305,11 @@ class StickerDraft(
         full = false
     }
 
-    internal fun art(): StickerArt = StickerArt(paper, sticker().items.mapNotNull(::stickerMark), shape, under.size)
+    internal fun art(): StickerArt = when (mechanic) {
+        Mechanic.PLAIN -> StickerArt(paper, sticker().items.mapNotNull(::stickerMark), shape, under.size)
+        Mechanic.EXCHANGE -> {
+            val face = ExchangeFace(sender = ask.shot?.picture, mine = true, toShoot = ask.shot == null)
+            StickerArt(paper, ask.items.mapNotNull(::stickerMark), exchange = face)
+        }
+    }
 }

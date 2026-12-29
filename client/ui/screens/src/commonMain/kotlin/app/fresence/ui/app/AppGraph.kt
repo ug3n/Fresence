@@ -29,6 +29,7 @@ import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.report.SentReports
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.InviteShelf
@@ -59,8 +60,8 @@ import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Clock
 
-internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions) =
-    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges)
+internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, stillCamera: StillCamera?) =
+    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges, stillCamera)
 
 class AppGraph(
     val agent: Agent,
@@ -70,6 +71,7 @@ class AppGraph(
     val confirmed: ConfirmedActions,
     val awaitedJoin: AwaitedJoin,
     private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+    private val stillCamera: StillCamera? = null,
 ) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock) }
@@ -101,7 +103,15 @@ class AppGraph(
     fun feedback(sent: SentReports?) = factory { FeedbackState(agent, sent, version) }
 
     fun rooms(logWarn: LogError) = factory {
-        RoomsState(agent, clock, confirmed = confirmed, awaitedJoin = awaitedJoin, exchanges = exchanges, logWarn = logWarn)
+        RoomsState(
+            agent,
+            clock,
+            confirmed = confirmed,
+            awaitedJoin = awaitedJoin,
+            exchanges = exchanges,
+            stillCamera = stillCamera,
+            logWarn = logWarn,
+        )
     }
 
     fun join(link: String) = linkSheet { JoinState(agent, link) }

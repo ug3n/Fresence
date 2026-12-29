@@ -106,6 +106,7 @@ internal fun BoxScope.ExchangeAnswerOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val question = remember(asked.sticker) { questionOf(asked.sticker.items.mapNotNull { it.text }) }
     val session = camera.rememberSession()
     val sending by rememberUpdatedState(send)
     val close by rememberUpdatedState(onClose)
@@ -144,7 +145,7 @@ internal fun BoxScope.ExchangeAnswerOverlay(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AskedWords(asked, Modifier.graphicsLayer { alpha = share() })
+            AskedWords(question, asked.by?.let { stringResource(Res.string.exchange_photo_ready, it) }, Modifier.graphicsLayer { alpha = share() })
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp), Alignment.Center) {
                 Box(
                     Modifier.aspectRatio(1f).onPlaced { slot ->
@@ -173,8 +174,7 @@ private fun Modifier.flying(from: () -> Pose, to: () -> Pose?, out: SettleValue,
 }
 
 @Composable
-private fun AskedWords(asked: StickerUi, modifier: Modifier = Modifier) {
-    val question = remember(asked.sticker) { questionOf(asked.sticker.items.mapNotNull { it.text }) }
+internal fun AskedWords(question: String, note: String?, modifier: Modifier = Modifier) {
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text(
             question,
@@ -184,9 +184,9 @@ private fun AskedWords(asked: StickerUi, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.headlineMedium,
         )
-        asked.by?.let {
+        if (note != null) {
             Text(
-                stringResource(Res.string.exchange_photo_ready, it),
+                note,
                 color = OnVeil.copy(alpha = QUIET),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
@@ -235,7 +235,13 @@ private fun AnswerControls(answer: ExchangeAnswer, out: SettleValue, held: Boole
             Alignment.CenterVertically,
         ) {
             SideButton("close", stringResource(Res.string.join_not_now), enabled = !returning, onClick = answer::notNow)
-            Shutter(answer, held, enabled = !returning)
+            Shutter(
+                stringResource(if (held) Res.string.exchange_retake else Res.string.exchange_shoot),
+                held,
+                ring = { answer.ring },
+                enabled = !returning,
+                onPress = { if (held) answer.retakeUnlessDoublePress() else answer.shoot() },
+            )
             if (held) {
                 Spacer(Modifier.size(SideButtonSide))
             } else {
@@ -246,7 +252,7 @@ private fun AnswerControls(answer: ExchangeAnswer, out: SettleValue, held: Boole
 }
 
 @Composable
-private fun SideButton(icon: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun SideButton(icon: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(SideButtonSide)
             .clip(RoundedCornerShape(16.dp))
@@ -258,17 +264,15 @@ private fun SideButton(icon: String, label: String, enabled: Boolean, onClick: (
 }
 
 @Composable
-private fun Shutter(answer: ExchangeAnswer, held: Boolean, enabled: Boolean) {
-    val label = stringResource(if (held) Res.string.exchange_retake else Res.string.exchange_shoot)
+internal fun Shutter(label: String, held: Boolean, ring: () -> Float, enabled: Boolean, onPress: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val rim = if (colors.surface.luminance() < HALF) colors.primary else colors.inversePrimary
-    val press = { if (held) answer.retakeUnlessDoublePress() else answer.shoot() }
     Box(
         Modifier.size(ShutterSide)
             .clip(CircleShape)
-            .pressable(enabled, onClick = press)
+            .pressable(enabled, onClick = onPress)
             .semantics { contentDescription = label }
-            .drawBehind { rim(rim, if (held) 1f - answer.ring else 1f) },
+            .drawBehind { rim(rim, if (held) 1f - ring() else 1f) },
         Alignment.Center,
     ) {
         Box(
@@ -299,4 +303,4 @@ private val ShutterSide = 76.dp
 private val ShutterGap = 7.dp
 private val ShutterRim = 3.dp
 private val SideButtonSide = 56.dp
-private val ControlGap = 36.dp
+internal val ControlGap = 36.dp

@@ -125,16 +125,17 @@ fun BoxScope.StickerDraftLayers(draft: StickerDraft, onStick: suspend (StickerDr
 @Composable
 internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
     val drawn = remember { flight.slot.size }
+    val art = draft.art()
     val shadow = paperShadowAlpha()
     NotePaper(
-        draft.art(),
+        art,
         Modifier.offset { flight.rect.topLeft.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
             .graphicsLayer {
                 alpha = if (flight.fading) flight.chrome.value else 1f
                 rotationZ = flight.tilt.value
                 scaleX = flight.lift.value
                 scaleY = flight.lift.value
-            }.paperShadow(stickerShape(draft.shape)) { shadow }
+            }.paperShadow(stickerShape(art.shape, art.mechanic)) { shadow }
             .layout { measurable, _ ->
                 val shown = flight.rect.size
                 val placeable = measurable.measure(Constraints.fixed(drawn.width.roundToInt().coerceAtLeast(1), drawn.height.roundToInt().coerceAtLeast(1)))

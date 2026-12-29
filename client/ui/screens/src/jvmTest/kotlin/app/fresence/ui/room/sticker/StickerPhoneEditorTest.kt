@@ -19,6 +19,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -33,10 +34,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.model.GridPoint
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.room.CountingResources
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.HoldTarget
@@ -50,6 +53,7 @@ import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.runComposeUiTest
 import fresence.content.v1.Paper
+import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -218,4 +222,127 @@ class StickerPhoneEditorTest {
 
     @Test
     fun onceWarmedTheEditorReadsNoStringWhileItMounts() = runComposeUiTest { assertEquals(emptyList(), readsOfTheMount(warm = true)) }
+
+    private val lens = AskLens()
+    private var stuck: Sticker? = null
+
+    private fun ComposeUiTest.editor(camera: StillCamera? = lens) {
+        mainClock.autoAdvance = false
+        draft = StickerDraft(Sample.friends, Sample.theo, "Theo", shots = AskFiles()).also { it.camera = camera }
+        setContent {
+            MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
+                DisposableEffect(dispatcher) {
+                    dispatcher.addInput(input)
+                    onDispose { dispatcher.removeInput(input) }
+                }
+                WithRunner {
+                    Box(Modifier.size(360.dp, 760.dp)) {
+                        draft?.let { open ->
+                            StickerDraftLayers(open, onStick = { _, sticker -> true.also { stuck = sticker } }, onClose = { draft = null })
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+    }
+
+    private fun ComposeUiTest.settle() = repeat(3) {
+        mainClock.advanceTimeBy(700)
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.press(text: String) {
+        onNodeWithText(text).performClick()
+        settle()
+    }
+
+    private fun ComposeUiTest.pressIcon(label: String) {
+        onNodeWithContentDescription(label).performClick()
+        settle()
+    }
+
+    private fun ComposeUiTest.ask(question: String) {
+        pressIcon(STEP)
+        press(question)
+    }
+
+    @Test
+    fun aReadyQuestionAndAPhotoAreStuckTogether() = runComposeUiTest {
+        editor()
+        ask("what's for dinner?")
+        onNodeWithText("Stick").assertIsNotEnabled()
+        press("Take your photo")
+        onNodeWithTag(ASK_CAMERA_TAG).assertExists()
+        pressIcon("Take the photo")
+        onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
+        onNodeWithText("Retake").assertExists()
+        press("Stick")
+        assertEquals("what's for dinner?", stuck?.items?.joinToString(" ") { it.text?.text.orEmpty().trim() })
+        assertEquals(1, lens.shots)
+    }
+
+    @Test
+    fun backInTheCameraClosesOnlyTheCameraAndKeepsTheQuestion() = runComposeUiTest {
+        editor()
+        ask("where are you now?")
+        press("Take your photo")
+        runOnUiThread { input.back() }
+        settle()
+        onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
+        assertEquals("where are you now?", draft?.ask?.question)
+        assertNull(draft?.ask?.shot)
+    }
+
+    @Test
+    fun aRefusedCameraIsNamedAndKeepsTheQuestion() = runComposeUiTest {
+        lens.grants = false
+        editor()
+        ask("what's on the table?")
+        press("Take your photo")
+        onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
+        onNodeWithText("The exchange needs the camera").assertExists()
+        assertEquals("what's on the table?", draft?.ask?.question)
+    }
+
+    @Test
+    fun anOwnQuestionReplacesTheReadyOneAndStopsAtItsLobe() = runComposeUiTest {
+        editor()
+        ask("what's for dinner?")
+        press("your own question")
+        onNodeWithTag(ASK_FIELD_TAG).performTextInput("tea?")
+        settle()
+        assertEquals("tea?", draft?.ask?.question)
+        repeat(60) {
+            onNodeWithTag(ASK_FIELD_TAG).performTextInput(" word")
+            mainClock.advanceTimeByFrame()
+        }
+        val held = checkNotNull(draft).ask.question
+        assertTrue(held.startsWith("tea? word") && held.length < "tea?".length + 60 * " word".length, held)
+    }
+
+    @Test
+    fun aQuickStepToTheExchangeAndBackStillSticksThePlainSticker() = runComposeUiTest {
+        editor()
+        draft?.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+        settle()
+        repeat(2) {
+            onNodeWithContentDescription(STEP).performClick()
+            mainClock.advanceTimeByFrame()
+        }
+        settle()
+        press("Stick")
+        assertNotNull(stuck?.items?.single()?.strokes)
+    }
+
+    @Test
+    fun withoutACameraThereIsNoStepToTheExchange() = runComposeUiTest {
+        editor(camera = null)
+        onNodeWithContentDescription(STEP).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val STEP = "Change the kind of sticker"
+    }
 }

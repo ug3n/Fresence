@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 private const val QUESTION = "what is outside the window?"
 private const val LOBE_ROOM = 40
 
-private class AskFiles : ShotFiles {
+internal class AskFiles : ShotFiles {
     val deleted = mutableListOf<String>()
 
     override suspend fun picture(file: String): ImageBitmap = ImageBitmap(1, 1)
@@ -33,7 +33,7 @@ private class AskFiles : ShotFiles {
     }
 }
 
-private class AskLens(var grants: Boolean = true) :
+internal class AskLens(var grants: Boolean = true) :
     StillCamera,
     StillSession {
     override val permitted get() = grants
