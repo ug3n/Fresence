@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.IntSize
+import app.fresence.model.scene.TileSketch
 import app.fresence.uikit.nextFrame
 import app.fresence.uikit.onMouseHover
 import kotlin.math.cos
@@ -114,14 +115,15 @@ internal fun smooth(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3f - 2f * it
 
 private fun smoother(t: Float) = t * t * t * (t * (6f * t - 15f) + 10f)
 
-private fun tone(colors: ColorScheme, u: Float, v: Float, time: Float): Color {
+private fun heat(u: Float, v: Float, time: Float): Float {
     val wave = sin(u * 5f + time * 1.3f) * cos(v * 4f - time) + cos(hypot(u - 0.5f, v - 0.5f) * 11f - time * 2.4f)
-    val heat = ((wave + 2f) / 4f).coerceIn(0f, 1f)
-    return if (heat < 0.5f) {
-        lerp(colors.surfaceContainerHighest, colors.secondaryContainer, heat * 2)
-    } else {
-        lerp(colors.secondaryContainer, colors.primary, heat * 2 - 1)
-    }
+    return ((wave + 2f) / 4f).coerceIn(0f, 1f)
+}
+
+private fun tone(colors: ColorScheme, heat: Float) = if (heat < 0.5f) {
+    lerp(colors.surfaceContainerHighest, colors.secondaryContainer, heat * 2)
+} else {
+    lerp(colors.secondaryContainer, colors.primary, heat * 2 - 1)
 }
 
 /**
@@ -129,26 +131,43 @@ private fun tone(colors: ColorScheme, u: Float, v: Float, time: Float): Color {
  * take its colours and close into it.
  */
 @Composable
-internal fun TileMosaic(clock: () -> Int, modifier: Modifier = Modifier, done: () -> Int? = { null }, picture: ImageBitmap? = null, push: MosaicPush? = null) {
+internal fun TileMosaic(
+    clock: () -> Int,
+    modifier: Modifier = Modifier,
+    done: () -> Int? = { null },
+    sketch: () -> TileSketch? = { null },
+    picture: ImageBitmap? = null,
+    push: MosaicPush? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val pixels = remember(picture) { picture?.toPixelMap() }
+    val tint = remember { SketchTint() }
     Canvas(modifier) {
         val ms = clock()
         push?.tick(ms)
+        tint.tell(sketch(), ms)
         val end = done()
         drawRect(colors.surfaceContainerHigh)
-        divide(Field(colors, pixels, ms, end, size.width), push)
+        divide(Field(colors, pixels, tint, ms, end, size.width), push)
         val sharp = if (end == null) 0f else smoother(part(ms, end + 1250, 600))
         if (picture != null && sharp > 0f) drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = sharp)
     }
 }
 
 /** The blocks of one frame: where each stands and which colour it has by now. */
-private class Field(private val colors: ColorScheme, private val pixels: PixelMap?, val ms: Int, val end: Int?, private val width: Float) {
+private class Field(
+    private val colors: ColorScheme,
+    private val pixels: PixelMap?,
+    private val tint: SketchTint,
+    val ms: Int,
+    val end: Int?,
+    private val width: Float,
+) {
     private val closed = if (end == null) 0f else smoother(part(ms, end + 200, 1100))
 
     private fun colour(u: Float, v: Float): Color {
-        val tone = tone(colors, u, v, ms / 1000f)
+        val heat = heat(u, v, ms / 1000f)
+        val tone = tint.over(tone(colors, heat), u, v, heat, ms)
         if (end == null || pixels == null) return tone
         val turned = smooth(part(ms, end + (hypot(u - 0.5f, v - 0.5f) * 900).toInt(), 450))
         if (turned <= 0f) return tone
@@ -156,7 +175,8 @@ private class Field(private val colors: ColorScheme, private val pixels: PixelMa
     }
 
     fun block(u: Float, v: Float, cells: Int): Block {
-        val side = width / cells * (0.9f + 0.13f * closed)
+        val full = 0.9f * tint.swell(u, v, ms)
+        val side = width / cells * (full + (1.03f - full) * closed)
         return Block(u * width, v * width, side, colour(u, v), side * 0.3f * (1f - closed))
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
+import app.fresence.model.scene.TileSketch
 
 /** Where the cells of asked and drawn tiles stand, for the wait canvas to fly to. */
 @Stable
@@ -20,6 +21,8 @@ internal class TileSlots(private val unfold: () -> Unit) {
 
     /** The tile still being drawn: its cell shows the wait and leads back to the canvas. */
     var drawing by mutableStateOf<String?>(null)
+
+    var sketch by mutableStateOf<TileSketch?>(null)
 
     /** The tile whose cell the canvas stands in for. */
     var covered by mutableStateOf<String?>(null)

@@ -3,6 +3,7 @@ package app.fresence.ui.factory
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSketch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,14 @@ enum class DrawStage { READING, DRAWING, LOOKING }
 sealed interface TileWait {
     data object Quiet : TileWait
 
-    data class Drawing(val tile: String, val agent: String, val startedAt: Instant, val stage: DrawStage, val folded: Boolean = false) : TileWait
+    data class Drawing(
+        val tile: String,
+        val agent: String,
+        val startedAt: Instant,
+        val stage: DrawStage,
+        val folded: Boolean = false,
+        val sketch: TileSketch? = null,
+    ) : TileWait
 
     /** Drawn and not yet shown to the user. */
     data class Made(val tile: String, val name: String, val folded: Boolean) : TileWait
@@ -63,7 +71,7 @@ private val TileRun.Drawing.stage
 
 private fun TileWait.ran(event: TileWaitEvent.Ran): TileWait = when (val run = event.run.takeUnless { event.card }) {
     is TileRun.Drawing ->
-        TileWait.Drawing(run.tile, run.agent, run.startedAt, run.stage, this is TileWait.Drawing && tile == run.tile && folded)
+        TileWait.Drawing(run.tile, run.agent, run.startedAt, run.stage, this is TileWait.Drawing && tile == run.tile && folded, run.sketch)
 
     is TileRun.Made -> if (run.card) {
         TileWait.Quiet

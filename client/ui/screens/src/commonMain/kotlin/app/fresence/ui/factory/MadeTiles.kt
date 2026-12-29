@@ -127,7 +127,7 @@ internal fun AskedCell(asked: AskedTile, size: DpSize, onClick: () -> Unit, onRe
     OwnCell(asked.wish.text, size, colors.surfaceContainerHighest, open, modifier.testTag(ASKED_TILE_TAG), OfferActions(onRemove), slot) { cookie ->
         if (drawing) {
             val clock = rememberMosaicClock(asked.tile) { 0 }
-            TileMosaic({ clock.value }, Modifier.matchParentSize())
+            TileMosaic({ clock.value }, Modifier.matchParentSize(), sketch = { slots.sketch })
             return@OwnCell
         }
         WorkShape(working, cookie)

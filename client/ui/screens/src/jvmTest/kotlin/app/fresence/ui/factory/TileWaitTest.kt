@@ -1,6 +1,7 @@
 package app.fresence.ui.factory
 
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileSketch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -52,6 +53,9 @@ class TileWaitTest {
             Triple(ready, TileWaitEvent.Seen, TileWait.Quiet),
             Triple(ready, drawing("b"), wait.copy(tile = "b")),
         )
+        val sketch = TileSketch(-1, -1, emptyList())
+        val sketched = TileWaitEvent.Ran(TileRun.Drawing("a", "Helper", start, sketch = sketch), card = false)
+        assertEquals(wait.copy(folded = true, sketch = sketch), folded.on(sketched))
         edges.forEach { (from, event, to) -> assertEquals(to, from.on(event), "$from on $event") }
     }
 }

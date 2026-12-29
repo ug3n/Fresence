@@ -67,6 +67,7 @@ import app.fresence.card.scene.Scene
 import app.fresence.card.scene.SceneTile
 import app.fresence.card.scene.sceneOf
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TileSketch
 import app.fresence.ui.factory.DrawStage
 import app.fresence.ui.factory.MOSAIC_WHOLE_AT
 import app.fresence.ui.factory.MadeTileSize
@@ -162,6 +163,7 @@ internal fun TileCanvasLayer(waiting: TileWaiting) {
     SideEffect {
         if (wait is TileWait.Drawing) drawing = wait
         waiting.slots.drawing = (wait as? TileWait.Drawing)?.tile
+        waiting.slots.sketch = (wait as? TileWait.Drawing)?.sketch
         waiting.slots.covered = held.takeIf { waiting.up }
     }
     LaunchedEffect(waiting, wait) {
@@ -221,6 +223,7 @@ private fun CanvasStage(
     val turn = remember(tile) { Turn(tile) }
     val clock = rememberMosaicClock(tile, turn.done?.plus(FLY_AT)) { (now.value - drawing.startedAt).inWholeMilliseconds.toInt() }
     turn.clock = clock
+    SideEffect { turn.sketch = drawing.sketch }
     val scene = rememberDrawnScene(waiting, tile)
     val layer = rememberGraphicsLayer()
     TurnsIntoTile(waiting, turn, scene != null, layer, onLand)
@@ -237,6 +240,7 @@ private fun CanvasStage(
 private class Turn(val tile: String) {
     lateinit var clock: State<Int>
     var done by mutableStateOf<Int?>(null)
+    var sketch by mutableStateOf<TileSketch?>(null)
     var picture by mutableStateOf<ImageBitmap?>(null)
     val whole by derivedStateOf { done?.let { clock.value >= it + MOSAIC_WHOLE_AT } == true }
 }
@@ -295,7 +299,7 @@ private fun CanvasField(waiting: TileWaiting, turn: Turn, home: Rect, origin: ()
     val side = with(LocalDensity.current) { home.width.toDp() }
     Box(Modifier.requiredSize(side).graphicsLayer { flies(waiting, turn.tile, home, origin()) }.testTag(TILE_CANVAS_TAG)) {
         val pushes = if (turn.done == null) Modifier.pushesMosaic(push) else Modifier
-        TileMosaic({ turn.clock.value }, Modifier.fillMaxSize().then(pushes), { turn.done }, turn.picture, push)
+        TileMosaic({ turn.clock.value }, Modifier.fillMaxSize().then(pushes), { turn.done }, { turn.sketch }, turn.picture, push)
         if (scene != null) {
             Box(
                 Modifier.fillMaxSize().drawWithContent {
