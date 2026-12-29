@@ -21,7 +21,9 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
+import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -41,8 +44,15 @@ import kotlin.time.Instant
 /** [OPEN] while the agent has not named what it will be. */
 enum class AskKind { OPEN, TILE, CARD }
 
-/** With no `drawing` the request can be given to an agent again. */
-data class AskRequest(val id: String, val kind: AskKind, val wish: TileWishView, val drawing: TileRun.Drawing? = null, val gaveUp: TileRun.Failed? = null)
+/** With no `drawing` the request can be given to an agent again, unless one is `starting` on it. */
+data class AskRequest(
+    val id: String,
+    val kind: AskKind,
+    val wish: TileWishView,
+    val drawing: TileRun.Drawing? = null,
+    val gaveUp: TileRun.Failed? = null,
+    val starting: Boolean = false,
+)
 
 sealed interface AskResult {
     val id: String
@@ -231,6 +241,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     val agents = AskAgents(host, work)
 
     private val opened = MutableStateFlow<String?>(null)
+    private val starting = MutableStateFlow(emptySet<String>())
 
     var call by mutableStateOf<FieldCall?>(null)
         private set
@@ -256,10 +267,13 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         tiles.view,
         cards.cards,
         host?.run ?: flowOf(null),
-        store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(),
-        opened,
-    ) { view, all, run, (answered, since), set -> middleOf(view.tiles, all, run, answered, since, set) }
+        combine(store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(), opened, ::Pair),
+        starting,
+    ) { view, all, run, (asks, set), ids -> middleOf(view.tiles, all, run, asks.first, asks.second, set).startingOn(ids) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
+
+    private fun AskMiddle.startingOn(ids: Set<String>) =
+        if (this is AskMiddle.InWork && request.id in ids) AskMiddle.InWork(request.copy(starting = true)) else this
 
     private fun writeWhatIsTyped() = work.launch {
         words.stored.collect { drafts -> attempt { store.editConfig { it.copy(ask_drafts = drafts) } } }
@@ -370,7 +384,16 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (complaint === done) complaint = null
     }
 
+    val storedCards get() = cards.cards
+
     fun drawings(card: String) = cards.cardDrawings(card)
+
+    /** Null until the card is stored and its tiles are drawn, which takes longer than the storing. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun drawnCard(card: String): Flow<Map<String, SceneDrawing>?> = cards.cards
+        .map { all -> all.any { it.id == card && it.layout != null } }
+        .distinctUntilChanged()
+        .flatMapLatest { stored -> if (stored) cards.cardDrawings(card) else flowOf(null) }
 
     fun inWork(card: String) = cards.cardInWork(card)
 
@@ -400,6 +423,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             val id = about?.id ?: tiles.newCustomTile()
             outgoing.link = if (from != null) Remade.Widget(card, id, from) else (about as? AskResult.Tile)?.correction(card)
             val at = nextMadeAt()
+            if (agent != null) starting.update { it + id }
             val kept = keep(id, at, outgoing.pictures)
             val sent = kept && attempt { post(about, id, text.trim(), over, keepAs, makeup, at) }.isSuccess
             if (sent) {
@@ -415,6 +439,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
                 words.refused(card)
             }
             if (sent && agent != null) attempt { host?.start(id, agent) }
+            starting.update { it - id }
         }
     }
 
@@ -450,7 +475,11 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     var versionsOf by mutableStateOf<String?>(null)
 
     fun goOn(request: String, agent: String) {
-        work.launch { attempt { host?.start(request, agent) } }
+        starting.update { it + request }
+        work.launch {
+            attempt { host?.start(request, agent) }
+            starting.update { it - request }
+        }
     }
 
     /** The words of a request taken back return to the field of `card`. */

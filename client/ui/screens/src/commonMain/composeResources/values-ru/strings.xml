@@ -1574,7 +1574,6 @@
     <string name="tile_wait_reading">Читает просьбу</string>
     <string name="tile_wait_drawing">Рисует</string>
     <string name="tile_wait_looking">Смотрит, что вышло</string>
-    <string name="tile_wait_fold">Свернуть, дорисует сам</string>
     <string name="tile_wait_sign">Рисуется тайл</string>
     <string name="tile_wait_ready">%1$s готов</string>
     <string name="tile_wait_open">Открыть</string>
@@ -1691,7 +1690,6 @@
     <string name="ask_photo_not_a_picture">К запросу можно приложить только фото</string>
     <string name="ask_keep_mine">Вернуть мою</string>
     <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
-    <string name="ask_drawing_tile">%1$s рисует тайл, %2$d мин</string>
     <string name="tile_remade">Плитка заменена</string>
     <string name="tile_review_line">Посмотреть команду</string>
 </resources>

@@ -59,12 +59,8 @@ internal fun TileSign(waits: TileWaitState, tiles: CustomTiles, onOpen: () -> Un
         exit = fadeOut(Motion.swapOut) + shrinkHorizontally(Motion.disclose(), shrinkTowards = Alignment.End),
     ) {
         val shown = wait.takeUnless { it == TileWait.Quiet } ?: last
-        val open = {
-            waits.send(TileWaitEvent.Unfold)
-            onOpen()
-        }
         Surface(
-            open,
+            onOpen,
             Modifier.padding(horizontal = 4.dp).height(SignHeight).testTag(TILE_SIGN_TAG),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,

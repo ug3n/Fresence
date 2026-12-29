@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.AnimationVector3D
 import androidx.compose.animation.core.AnimationVector4D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.DurationBasedAnimationSpec
 import androidx.compose.animation.core.EaseInQuad
 import androidx.compose.animation.core.EaseOutQuad
@@ -77,15 +78,8 @@ object Motion {
 
     val noticeRise: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 220f, visibilityThreshold = 0.001f)
 
-    val tileFlight: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 120f, visibilityThreshold = 0.001f)
-
-    val tileSheen: FiniteAnimationSpec<Float> = tween(700, easing = LinearEasing)
-
-    val tileRing: KeyframesSpec<Float> = keyframes {
-        durationMillis = 1700
-        1f at 300
-        1f at 1100
-    }
+    val tileBirth: FiniteAnimationSpec<Float> = tween(350, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
+    val tileLanding: FiniteAnimationSpec<Float> = tween(750, easing = CubicBezierEasing(0.35f, 0f, 0.15f, 1f))
 
     val drawer: FiniteAnimationSpec<Dp> = spring(dampingRatio = 0.92f, stiffness = 380f, visibilityThreshold = Dp.VisibilityThreshold)
 

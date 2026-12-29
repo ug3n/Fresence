@@ -1,6 +1,9 @@
 package app.fresence.ui.editor
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateValueAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,8 +55,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import app.fresence.card.geometry.GRID_COLUMNS
 import app.fresence.card.geometry.GridSize
@@ -60,6 +67,7 @@ import app.fresence.card.geometry.TileGap
 import app.fresence.card.geometry.size
 import app.fresence.card.geometry.span
 import app.fresence.card.tile.RoundedTile
+import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.ValueShape
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.WidgetTile
@@ -72,6 +80,7 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.ui.factory.CaptionGap
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.MadeTile
+import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.OfferActions
 import app.fresence.ui.factory.OfferCaption
 import app.fresence.ui.factory.TileDrop
@@ -324,7 +333,7 @@ fun LazyListScope.widgetGallery(
     fun List<PushedEntry>.arrangedScripts() = zip(map { it.entry }.arranged()) { script, entry -> script.copy(entry = entry) }
 
     @Composable
-    fun Group(title: String, icon: String, offers: List<Offer>, lead: List<@Composable (DpSize, Modifier) -> Unit> = emptyList()) =
+    fun Group(title: String, icon: String, offers: List<Offer>, lead: List<LeadCell> = emptyList()) =
         OfferGrid(title.takeIf { shown.section == null }, icon, offers, shown.samples, shown.lift, desktop, inPane, shown.cardCell, lead, shown.queue)
 
     shown.yours?.let { yours ->
@@ -371,7 +380,8 @@ private fun YourTiles.offers(): List<Offer> = made.mapNotNull { one ->
     val tile = newTile(WidgetKind.SCENE, TILE_PREFIX + one.look.tile)?.sized(one.variant()) ?: return@mapNotNull null
     val actions =
         OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) }, onOpen = { own.open(one.look.tile) }.takeIf { own is EditorTiles.OnPage })
-    Offer(tile, one.name, actions, liftable = one.ref != null, slot = slots?.let { TileSlot(it, one.look.tile) }) { at ->
+    val slot = slots?.let { TileSlot(it, one.look.tile, drawn = MadeTileSize in one.drawings) }
+    Offer(tile, one.name, actions, liftable = one.ref != null, slot = slot) { at ->
         if (at == null) onAdd(one) else onPlace(one, at)
     }
 }
@@ -386,7 +396,7 @@ private fun OfferGrid(
     desktop: Boolean,
     inPane: Boolean,
     cardCell: Dp?,
-    lead: List<@Composable (DpSize, Modifier) -> Unit> = emptyList(),
+    lead: List<LeadCell> = emptyList(),
     queue: ThumbnailQueue? = null,
 ) {
     if (offers.isEmpty() && lead.isEmpty()) return
@@ -413,27 +423,40 @@ private fun OfferGrid(
         Column(plate.width(span(columns, cell))) {
             title?.let { GroupTitle(it, icon) }
             Box(Modifier.fillMaxWidth().height(track * places.maxOf { it.row + it.rows } - RowGap)) {
-                lead.zip(places).forEach { (draw, place) ->
-                    draw(
-                        DpSize(span(place.cols, cell), track * place.rows - RowGap - caption),
-                        Modifier.offset((cell + TileGap) * place.col, track * place.row),
-                    )
+                lead.zip(places).forEach { (one, place) ->
+                    key(one.key) {
+                        val room = DpSize(span(place.cols, cell), track * place.rows - RowGap - caption)
+                        one.draw(
+                            room,
+                            cornerAt(min(room.width, room.height), span(MadeTileSize.cols, cardCell ?: PhoneCell)),
+                            Modifier.movingTo(DpOffset((cell + TileGap) * place.col, track * place.row)),
+                        )
+                    }
                 }
                 offers.zip(places.takeLast(offers.size)).forEach { (offer, place) ->
-                    OfferCell(
-                        offer,
-                        samples,
-                        DpSize(span(place.cols, cell), track * place.rows - RowGap - caption),
-                        cardCell ?: PhoneCell,
-                        Modifier.offset((cell + TileGap) * place.col, track * place.row),
-                        lift,
-                        desktop,
-                        queue,
-                    )
+                    key(offer.widget.kind, offer.widget.scene?.ref?.element, offer.widget.forms, offer.widget.gridPlace.size, offer.name) {
+                        OfferCell(
+                            offer,
+                            samples,
+                            DpSize(span(place.cols, cell), track * place.rows - RowGap - caption),
+                            cardCell ?: PhoneCell,
+                            Modifier.movingTo(DpOffset((cell + TileGap) * place.col, track * place.row)),
+                            lift,
+                            desktop,
+                            queue,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** A cell that other cells push out of its place glides to the next one. */
+@Composable
+private fun Modifier.movingTo(place: DpOffset): Modifier {
+    val at by animateValueAsState(place, DpOffset.VectorConverter, Motion.disclose(DpOffset.VisibilityThreshold))
+    return offset { IntOffset(at.x.roundToPx(), at.y.roundToPx()) }
 }
 
 @Composable
@@ -492,7 +515,10 @@ private fun OfferCell(
     Column(modifier.then(cursor).clickable(touches, indication = null) { offer.onPick(null) }) {
         Box(Modifier.lifting(offer, slot, retake, lift, desktop), contentAlignment = Alignment.Center) {
             val offered = if (offer.connect == null) 1f else LOCKED_ALPHA
-            Box(Modifier.testTag("$OFFER_TILE_TAG:${offer.name}").tileSlot(offer.slot).refilled(refill, lifted).fadedAlpha(offered)) {
+            val corner = cornerAt(thumbnailSize(view, tile, cardCell).width, naturalSize(view, cardCell).width)
+            val landed = Modifier.testTag("$OFFER_TILE_TAG:${offer.name}")
+                .tileSlot(offer.slot, corner) { TileThumbnail(view, tile, RoundedTile, cell = cardCell) }
+            Box(landed.refilled(refill, lifted).fadedAlpha(offered)) {
                 if (drawn) {
                     Box(Modifier.fadesIn(arrives)) {
                         TileThumbnail(view, tile, RoundedTile, touches = touches.takeUnless { desktop }, cell = cardCell)
@@ -506,6 +532,9 @@ private fun OfferCell(
         if (offer.captioned) OfferCaption(offer.title, tile.width, offer.actions)
     }
 }
+
+/** A thumbnail is drawn at its size on the card and scaled down or up, its corners with it. */
+private fun cornerAt(shown: Dp, natural: Dp) = RoundedTileRadius * (shown / natural)
 
 internal fun SampleElements.thumbnail(widget: WireWidget, now: Instant): WidgetView {
     val view = editorTileView(widget, this, now)

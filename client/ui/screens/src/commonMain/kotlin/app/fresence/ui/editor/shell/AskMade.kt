@@ -2,6 +2,7 @@ package app.fresence.ui.editor.shell
 
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -25,6 +27,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
@@ -34,13 +38,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.geometry.TileGap
+import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.WorkTile
 import app.fresence.ui.editor.CardPreview
 import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorFrame
@@ -52,19 +60,24 @@ import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Plate
 import app.fresence.ui.factory.PlateTiles
+import app.fresence.ui.factory.waitingPlate
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_keep_mine
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Widget
+import kotlinx.coroutines.flow.runningFold
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 internal const val ASK_MADE_TAG = "ask-made"
 internal const val ASK_SUBJECT_TAG = "ask-subject"
 
 private val PictureSide = 44.dp
 private val PictureWidth = 382.dp
+private const val EMPTY_PLACE = 2f
+private const val NEXT_PLACE = 4f
 
 /** The card that stands in the middle in place of the user's own: in work, or finished with a `result` to answer. */
 private class MadeCard(val id: String, val result: AskResult.Card?)
@@ -121,12 +134,9 @@ internal fun AskedGrids(work: EditorWork, modifier: Modifier = Modifier, below: 
 @Composable
 private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
     val state = ask.state
-    val drawings by remember(state, made.id) { state.drawings(made.id) }.collectAsStateWithLifecycle(emptyMap())
-    val inWork by remember(state, made.id) { state.inWork(made.id) }.collectAsStateWithLifecycle(emptyList())
     val result = made.result
-    if (result == null && inWork.isEmpty()) return
     Plate(Modifier.widthIn(max = AskFieldMaxWidth - 32.dp).fillMaxWidth().testTag(ASK_MADE_TAG)) {
-        PlateTiles(result?.card, drawings, if (result == null) inWork else emptyList(), { 1f }, EditorCardPictures)
+        MadePicture(state, made)
     }
     if (result != null) {
         Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp)) {
@@ -134,6 +144,32 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
             Button({ ask.use(result) }) { Text(stringResource(Res.string.factory_card_use)) }
         }
     }
+}
+
+/** Tiles stand over a waiting place until the card is stored, then fly to where it has them. */
+@Composable
+private fun MadePicture(state: AskState, made: MadeCard) {
+    val drawn by remember(state, made.id) { state.drawnCard(made.id) }.collectAsStateWithLifecycle(null)
+    val tiles by remember(state, made.id) {
+        state.inWork(made.id).runningFold(emptyList<WorkTile>()) { last, now -> now.ifEmpty { last } }
+    }.collectAsStateWithLifecycle(emptyList())
+    val stored by state.storedCards.collectAsStateWithLifecycle()
+    val card = made.result?.card ?: stored.firstOrNull { it.id == made.id && drawn != null }
+    val drawings = drawn.orEmpty()
+    val landed = remember { Animatable(if (card == null) 0f else 1f) }
+    LaunchedEffect(card == null) { if (card != null) landed.animateTo(1f, Motion.settle) }
+    if (card != null || tiles.isNotEmpty()) PlateTiles(card, drawings, tiles, { landed.value }, EditorCardPictures)
+    val waiting by remember { derivedStateOf { landed.value < 1f } }
+    if (waiting) {
+        val place = if (tiles.isEmpty()) Modifier.aspectRatio(EMPTY_PLACE) else Modifier.padding(top = TileGap).aspectRatio(NEXT_PLACE)
+        Box(Modifier.givesWayTo { landed.value }.fillMaxWidth().then(place).waitingPlate(RoundedTileRadius))
+    }
+}
+
+private fun Modifier.givesWayTo(arrived: () -> Float) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val left = (1f - arrived()).coerceIn(0f, 1f)
+    layout(placeable.width, (placeable.height * left).roundToInt()) { placeable.placeRelativeWithLayer(0, 0) { alpha = left } }
 }
 
 /** The picture of what a correction is about: the tile chosen on the card or the card on show. */

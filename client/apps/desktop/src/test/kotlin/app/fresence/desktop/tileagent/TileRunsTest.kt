@@ -15,8 +15,6 @@ import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
-import app.fresence.model.scene.TileSketch
-import app.fresence.model.scene.TileSketchShape
 import app.fresence.model.tileVersions
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
@@ -349,78 +347,6 @@ class TileRunsTest {
         assertEquals("", config.value.tile_agent_client)
         go()
         ended()
-    }
-
-    private val sketch get() = assertIs<TileRun.Drawing>(server.run.value).sketch
-
-    private fun sketching(shapes: String, background: String = "#102030") =
-        call("tile_sketch", """{"background":"$background","accent":"#FFaa00","shapes":$shapes}""")
-
-    @Test
-    fun aRunCarriesTheLatestSketchOfItsTile() {
-        helperThatWaits()
-        wishAndStart()
-
-        assertTrue("tile_sketch" in dir.resolve("prompt").readText())
-        assertTrue("tile_sketch" in ask("tools/list").body())
-        assertNull(sketch)
-        val shown = sketching("""[{"shape":"circle","x":0.5,"y":0,"w":0.75,"h":1,"color":"#000000"}]""")
-        assertTrue("Shown" in shown, shown)
-        val circle = TileSketchShape(circle = true, x = 0.5f, y = 0f, width = 0.75f, height = 1f, color = 0xFF000000.toInt())
-        assertEquals(TileSketch(0xFF102030.toInt(), 0xFFFFAA00.toInt(), listOf(circle)), sketch)
-        call("tile_list")
-        assertEquals(listOf(circle), sketch?.shapes)
-        call("tile_sketch", """{"background":"#000000","accent":"#ffffff"}""")
-        assertEquals(TileSketch(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), emptyList()), sketch)
-    }
-
-    @Test
-    fun aSketchThatCannotBeDrawnIsRefusedWithTheReason() {
-        helperThatWaits()
-        wishAndStart()
-        val box = """"x":0,"y":0,"w":1,"h":1,"color":"#000000""""
-        val rect = """{"shape":"rect",$box}"""
-
-        val refused = mapOf(
-            sketching("[]", background = "teal") to "`background` is a colour",
-            call("tile_sketch", """{"background":"#000000"}""") to "`accent` is a colour",
-            sketching(rect) to "`shapes` is a list",
-            sketching(List(7) { rect }.joinToString(",", "[", "]")) to "at most 6 shapes",
-            sketching("[1]") to "each shape is an object",
-            sketching("""[{"shape":"star",$box}]""") to "`shape` is",
-            sketching("""[${rect.replace("\"x\":0", "\"x\":1.5")}]""") to "`x` is a number from 0 to 1",
-            sketching("""[${rect.replace("\"y\":0", "\"y\":\"0\"")}]""") to "`y` is a number from 0 to 1",
-            sketching("""[${rect.replace("\"w\":1", "\"w\":0")}]""") to "`w` and `h` are above 0",
-            sketching("""[${rect.replace("#000000", "#000")}]""") to "`color` is a colour",
-        )
-
-        refused.forEach { (answer, reason) -> assertTrue("Not taken" in answer && reason in answer, "$reason: $answer") }
-        assertNull(sketch)
-    }
-
-    @Test
-    fun aRunOfACardTakesNoSketch() {
-        helperThatWaits()
-        wishCardAndStart()
-
-        val refused = sketching("[]")
-
-        assertTrue("only a request for one tile" in refused, refused)
-        assertNull(sketch)
-    }
-
-    @Test
-    fun aRunOfARequestWithNoKindSketchesOnceItIsATile() {
-        helperThatWaits()
-        askAndStart()
-
-        val early = sketching("[]")
-        assertTrue("Not taken" in early, early)
-        kind("tile")
-        val named = sketching("[]")
-
-        assertTrue("Shown" in named, named)
-        assertEquals(emptyList(), sketch?.shapes)
     }
 
     @Test

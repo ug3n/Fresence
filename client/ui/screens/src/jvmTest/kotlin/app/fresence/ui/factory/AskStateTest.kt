@@ -5,6 +5,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -26,10 +27,13 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import fresence.content.v1.Layout
+import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -393,6 +397,29 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aStoredCardIsNotShownBeforeItsTilesAreDrawn() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val stored = MutableStateFlow(listOf(card("c", 1, laidOut = false)))
+        val drawings = MutableSharedFlow<Map<String, SceneDrawing>>()
+        val cards = object : CustomCards by CustomCards.None {
+            override val cards = stored
+            override fun cardDrawings(card: String) = drawings
+        }
+        val state = closing(AskState(agent, agent.customTiles, cards, DemoClock()))
+        val shown = mutableListOf<Map<String, SceneDrawing>?>()
+        backgroundScope.launch { state.drawnCard("c").collect(shown::add) }
+        runCurrent()
+
+        stored.value = listOf(card("c", 1))
+        runCurrent()
+        assertEquals(listOf<Map<String, SceneDrawing>?>(null), shown, "the card is stored and not drawn yet")
+
+        drawings.emit(mapOf("t" to SceneDrawing()))
+        runCurrent()
+        assertEquals(listOf(null, mapOf("t" to SceneDrawing())), shown)
+    }
+
+    @Test
     fun aChangedTileOfTheCardGetsOnTheCardOnceItsWorkIsOver() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val asked = tile("t", 70).copy(setup = TileSetup(), onCard = 1)
@@ -639,6 +666,40 @@ class AskStateTest : MainClockTest() {
         assertEquals("", state.draft("0a"))
         assertEquals(null, state.remaking("0a"))
         assertEquals("like greener", agent.model.value.config.ask_drafts[""])
+    }
+
+    @Test
+    fun aRequestOnItsWayToAnAgentOffersNoRetry() = runTestOnMain {
+        val sample = SampleAgent(DemoClock())
+        val taken = CompletableDeferred<Unit>()
+        val tiles = object : CustomTiles by sample.customTiles {
+            override val tileAgentHost = object : TileAgentHost by checkNotNull(sample.customTiles.tileAgentHost) {
+                override suspend fun start(tile: String, agent: String): Boolean {
+                    taken.await()
+                    return true
+                }
+            }
+        }
+        val state = closing(AskState(sample, tiles, sample.customCards, DemoClock()))
+        state.type("", "a clock")
+
+        state.send("", null, "Mine", CardMakeup.MIX, agent = "claude")
+        runCurrent()
+        assertEquals(true, state.middle.value.atWork?.starting)
+
+        taken.complete(Unit)
+        runCurrent()
+        assertEquals(false, state.middle.value.atWork?.starting)
+    }
+
+    @Test
+    fun aTileStillBeingDrawnForTheFirstTimeIsNotMadeYet() {
+        val run = TileRun.Drawing("t", "agent", at(60))
+        assertEquals(true, tile("t", null).firstDrawnBy(run))
+        assertEquals(true, tile("t", 70).firstDrawnBy(run))
+        assertEquals(false, tile("t", 50).firstDrawnBy(run))
+        assertEquals(false, tile("other", 70).firstDrawnBy(run))
+        assertEquals(false, tile("t", 70).firstDrawnBy(null))
     }
 
     @Test

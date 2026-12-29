@@ -44,6 +44,14 @@ class ZonesPanelTest {
     }
 
     @Test
+    fun theTileBeingDrawnKeepsItsCellInYours() {
+        val wish = TileWishView.Working("a clock")
+        val asked = listOf(AskedTile("shown", wish, drawing = true))
+
+        assertEquals(listOf("shown"), asked.besides(AskMiddle.InWork(AskRequest("shown", AskKind.TILE, wish))).map { it.tile })
+    }
+
+    @Test
     fun closingTheTileReturnsToTheTabThatWasOpen() {
         for (tab in PanelTab.entries) assertEquals(PanelView.Tab(tab), panelView(null, tab))
     }

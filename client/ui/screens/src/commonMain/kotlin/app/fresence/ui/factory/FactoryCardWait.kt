@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import app.fresence.card.geometry.cellSize
 import app.fresence.card.geometry.span
 import app.fresence.card.scene.SceneTile
 import app.fresence.card.scene.sceneOf
+import app.fresence.card.tile.RoundedTile
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
@@ -69,7 +69,6 @@ import org.jetbrains.compose.resources.stringResource
 
 private val LINE_FIGURE = 32.dp
 private val BETWEEN_GRIDS = 25.dp
-private const val TILE_CORNER_SHARE = 0.3f
 private const val ROW_THRESHOLD = 0.01f
 private const val TILE_ARRIVES_FROM = 0.7f
 
@@ -325,7 +324,7 @@ private fun FlyingTile(tile: WorkTile, cell: Dp, stood: Boolean, modifier: Modif
             alpha = shown.value.coerceIn(0f, 1f)
             scaleX = lerp(TILE_ARRIVES_FROM, 1f, shown.value)
             scaleY = scaleX
-        }.clip(RoundedCornerShape(cell * TILE_CORNER_SHARE)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        }.clip(RoundedTile).background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         if (scene != null) SceneTile(scene, Modifier.fillMaxSize(), turnable = false)
     }

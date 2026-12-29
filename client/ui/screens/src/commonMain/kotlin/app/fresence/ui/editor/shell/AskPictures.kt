@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -82,6 +83,7 @@ internal fun AskPictures(
     onRemove: (RequestPicture) -> Unit,
     modifier: Modifier = Modifier,
     buttonTop: Dp = PicturesButtonTop,
+    plain: Boolean = false,
 ) {
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -106,6 +108,7 @@ internal fun AskPictures(
                 Modifier.focusRequester(addFocus).align(Alignment.TopEnd)
                     .offset { IntOffset(-(PicturesEndInset + PictureStep * count * spread).roundToPx(), buttonTop.roundToPx()) }
                     .graphicsLayer { alpha = if (count == 0) 1f else spread.coerceIn(0f, 1f) },
+                plain,
             )
         }
         pictures.forEachIndexed { index, picture ->
@@ -144,7 +147,7 @@ private fun BoxScope.SpreadBacking(span: () -> Dp, shown: () -> Float) {
 }
 
 @Composable
-private fun AddPicture(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AddPicture(onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val named = stringResource(Res.string.ask_photo_add)
     Box(modifier) {
@@ -153,8 +156,9 @@ private fun AddPicture(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Modifier.size(ButtonBox).clip(RoundedCornerShape(14.dp)).pressable(onClick = onClick).semantics { contentDescription = named },
                 Alignment.Center,
             ) {
-                Box(Modifier.size(ButtonFace).background(colors.secondaryContainer, RoundedCornerShape(12.dp)), Alignment.Center) {
-                    Symbol("add_photo_alternate", size = 20.dp, tint = colors.onSecondaryContainer)
+                val face = if (plain) Color.Transparent else colors.secondaryContainer
+                Box(Modifier.size(ButtonFace).background(face, RoundedCornerShape(12.dp)), Alignment.Center) {
+                    Symbol("add_photo_alternate", size = 20.dp, tint = if (plain) colors.onSurfaceVariant else colors.onSecondaryContainer)
                 }
             }
         }

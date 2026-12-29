@@ -71,6 +71,7 @@ import app.fresence.ui.factory.AgentIcon
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.SeenOnceInItsCell
 import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.modelsOfChosen
@@ -102,6 +103,7 @@ internal fun askStrip(work: EditorWork, ask: EditorAsk, sheet: SheetAsk): SheetS
     val density = LocalDensity.current
     val height = remember { mutableStateOf(LineHeight) }
     val below = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    SeenOnceInItsCell(ask.state.waits)
     return SheetStrip(height, below, compact = false, progress = { 0f }, ownsUndo = false) {
         Column(Modifier.fillMaxWidth().onSizeChanged { height.value = with(density) { it.height.toDp() } }) {
             AboveLine(work)

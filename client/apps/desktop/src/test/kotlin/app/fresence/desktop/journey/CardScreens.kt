@@ -160,6 +160,10 @@ internal fun Device.seesInTheAskField(text: String) = step("sees \"$text\" in th
     await("\"$text\" in the field") { count(hasText(text, substring = true) and InAskField) > 0 }
 }
 
+internal fun Device.seesThePlaceOfTheCard() = step("sees the place of the card") {
+    await("a place for the card") { count(hasTestTag("ask-made")) > 0 }
+}
+
 internal fun Device.isOfferedTheMadeCard() = step("is offered the made card") {
     await("offer") { shows(KeepMine) && shows(Use) }
 }

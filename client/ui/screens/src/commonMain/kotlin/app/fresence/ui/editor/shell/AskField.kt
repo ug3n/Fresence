@@ -7,6 +7,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +57,8 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,13 +81,14 @@ import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.PictureFault
+import app.fresence.ui.factory.WorkShape
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.gaveUpReason
 import app.fresence.ui.factory.starter
+import app.fresence.ui.factory.workingBlocks
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_drawing_card
-import app.fresence.ui.resources.ask_drawing_tile
 import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
 import app.fresence.ui.resources.ask_hint
@@ -97,6 +102,8 @@ import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
+import app.fresence.ui.resources.tile_wait_drawing
+import app.fresence.ui.resources.tile_wait_reading
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeKind
@@ -116,6 +123,8 @@ internal val FieldWidth = 382.dp
 private val FieldFoot = 14.dp
 private val RestHeight = 64.dp
 private val OpenHeight = 108.dp
+private val AddBesideSend = 48.dp
+private val AddFoot = 6.dp
 private const val CHIP_FROM = 0.4f
 private const val QUARTER = 90f
 
@@ -212,7 +221,8 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val open = writing.open()
     val near = open.coerceIn(0f, 1f)
     val pictures = state.pictures(ask.card)
-    val textEnd = if (state.takesPictures) askPicturesRoom(pictures.size) else 22.dp
+    val textEnd = if (pictures.isEmpty()) 22.dp else askPicturesRoom(pictures.size)
+    val addsBesideSend = state.takesPictures && pictures.isEmpty()
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val typed = remember { TypedText(text) }
@@ -239,15 +249,14 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             )
         }
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
-        if (show > 0f && state.takesPictures) {
-            AskReferences(ask, work, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = show })
-        }
+        if (show > 0f && state.takesPictures) FieldPictures(ask, work, addsBesideSend, show)
         if (show > 0f && drawers.starter() != null) {
             AskChip(
                 drawers,
                 choosing.on,
                 { choosing.on = true },
-                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 66.dp, bottom = 10.dp).graphicsLayer { alpha = show },
+                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = if (addsBesideSend) 110.dp else 66.dp, bottom = 10.dp)
+                    .graphicsLayer { alpha = show },
             )
         }
         AskMenu(choosing.on, drawers, width, state.agents::pick) {
@@ -257,6 +266,18 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
         AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
     }
+}
+
+/** With no picture yet the button to add one is in the foot of the field beside send, a fan of pictures takes its top. */
+@Composable
+private fun BoxScope.FieldPictures(ask: EditorAsk, work: EditorWork, besideSend: Boolean, show: Float) {
+    val place = if (besideSend) {
+        Modifier.align(Alignment.BottomEnd).padding(end = AddBesideSend, bottom = AddFoot)
+    } else {
+        Modifier.align(Alignment.TopEnd)
+    }
+    val buttonTop = if (besideSend) PicturesTopInset else PicturesButtonTop
+    AskReferences(ask, work, place.graphicsLayer { alpha = show }, buttonTop, plain = besideSend)
 }
 
 @Composable
@@ -278,11 +299,11 @@ private val KeyEvent.asksToPaste
     get() = type == KeyEventType.KeyDown && key == Key.V && (isCtrlPressed || isMetaPressed) && !isAltPressed
 
 @Composable
-internal fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier, buttonTop: Dp = PicturesButtonTop) {
+internal fun AskReferences(ask: EditorAsk, work: EditorWork, modifier: Modifier = Modifier, buttonTop: Dp = PicturesButtonTop, plain: Boolean = false) {
     val state = ask.state
     val picker = work.env.platform.mediaPicker
     val add: () -> Unit = { picker?.let { state.choosePicture(ask.card, it) } }
-    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, modifier, buttonTop)
+    AskPictures(state.pictures(ask.card), add, onRemove = { state.removePicture(ask.card, it) }, modifier, buttonTop, plain)
 }
 
 @Composable
@@ -358,10 +379,15 @@ private fun AskRequest.line(): String {
     return when {
         drawing?.looking == true -> stringResource(Res.string.factory_looked_over)
 
-        drawing != null -> {
+        drawing != null && kind == AskKind.CARD -> {
             val minutes = (LocalNow.current.value - drawing.startedAt).inWholeMinutes.toInt().coerceAtLeast(1)
-            stringResource(if (kind == AskKind.CARD) Res.string.ask_drawing_card else Res.string.ask_drawing_tile, drawing.agent, minutes)
+            stringResource(Res.string.ask_drawing_card, drawing.agent, minutes)
         }
+
+        drawing != null -> stringResource(
+            if (drawing.calledAt == null) Res.string.tile_wait_reading else Res.string.tile_wait_drawing,
+            drawing.agent,
+        )
 
         gaveUp != null -> gaveUpReason(gaveUp.agent, gaveUp.signedOut, gaveUp.outOfTime)
             ?: stringResource(Res.string.factory_agent_failed, gaveUp.agent)
@@ -374,18 +400,31 @@ private fun AskRequest.line(): String {
 internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier, rest: Dp = RestHeight) {
     val colors = MaterialTheme.colorScheme
     val drawing: TileRun.Drawing? = request.drawing
+    val working = if (drawing == null) Modifier else Modifier.clip(RoundedCornerShape(rest / 2)).workingBlocks(drawing.startedAt)
+    val born: Modifier =
+        if (request.kind == AskKind.CARD) {
+            Modifier
+        } else {
+            Modifier.onPlaced { placed -> placed.boundsInRoot().takeUnless { it.isEmpty }?.let { ask.state.waits.slots.figure = it } }
+        }
     Row(
-        modifier.heightIn(min = rest).padding(start = 22.dp, end = 12.dp),
+        modifier.heightIn(min = rest).then(working).padding(start = 22.dp, end = 12.dp),
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-        Box(Modifier.size(20.dp).background(colors.primary, MaterialShapes.Cookie4Sided.toShape()))
+        Box(born.size(FigureSize), Alignment.Center) {
+            if (drawing != null) {
+                WorkShape(true, FigureSize)
+            } else {
+                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                Box(Modifier.size(20.dp).background(colors.primary, MaterialShapes.Cookie4Sided.toShape()))
+            }
+        }
         Column(Modifier.weight(1f)) {
             Text(request.wish.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(request.line(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
-        if (drawing == null && agent != null) {
+        if (drawing == null && !request.starting && agent != null) {
             val again = stringResource(Res.string.factory_try_again)
             Tooltip(again) {
                 FilledIconButton({ ask.state.goOn(request.id, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
@@ -401,3 +440,5 @@ internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modi
 }
 
 internal val AskFieldMaxWidth = FieldWidth + 32.dp
+
+private val FigureSize = 22.dp
