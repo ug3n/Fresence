@@ -539,10 +539,10 @@ class Media internal constructor(
             failures.update { it - id }
             return SendOutcome.Retry(failed.retryAfter?.coerceIn(UPLOAD_FIRST_WAIT, UPLOAD_MAX_WAIT), reconnectCuts = false)
         }
-        if (failed is ClientError.Offline) {
+        if (failed is ClientError.Offline || failed is ClientError.Gone) {
             failures.update { it - id }
             progress.update { it - id }
-            env.log.info("media_upload_offline", "upload_id" to id.value)
+            env.log.info("media_upload_offline", "upload_id" to id.value, cause = failed)
             return SendOutcome.Retry()
         }
         failures.update { it + (id to failed) }

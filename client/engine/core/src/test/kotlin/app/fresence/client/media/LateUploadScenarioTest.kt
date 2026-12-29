@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import org.junit.ClassRule
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -63,6 +64,26 @@ class LateUploadScenarioTest {
 
         again.awaitModel { m -> m.media.items[room].orEmpty().size == 1 }
         assertEquals(1, again.core.stores.outbox.state.value.media.size)
+    }
+
+    @Test
+    fun aPhotoPostedWhileTheServerRefusesTheDeviceIsSentOnceItIsAcceptedAgain() = scenario {
+        val refusing = MutableStateFlow(true)
+        val ann = harness.device("Ann", wrapMediaHttp = { media ->
+            media.newBuilder().addInterceptor { chain ->
+                val answer = chain.proceed(chain.request())
+                if (refusing.value) answer.newBuilder().code(HTTP_UNAUTHORIZED).build() else answer
+            }.build()
+        })
+        ann.createAccount("Ann")
+        val room = ann.createRoom("Home")
+
+        ann.post(LocalFile(photo().path), MediaKind.KIND_PHOTO, setOf(room), 1.days, notify = false)
+        ann.log.awaitCount(1, "warn:identity_server_refused")
+        refusing.value = false
+
+        ann.awaitModel { m -> m.media.items[room].orEmpty().size == 1 && m.media.uploads.isEmpty() }
+        assertEquals(emptyList(), ann.log.fields("warn:media_upload_failed"))
     }
 
     private fun photo(): File {
