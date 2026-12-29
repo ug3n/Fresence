@@ -1,5 +1,6 @@
 package app.fresence.client.runtime
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,12 +47,20 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
     val offsets: Flow<Duration> = samples.map(::highest).distinctUntilChanged()
 
     private val mutableSampled = MutableStateFlow(initialOffset != null)
+    private val mutableHeard = MutableStateFlow(false)
 
     val sampled: StateFlow<Boolean> = mutableSampled.asStateFlow()
+
+    // `sampled` without the stored offset, which the local clock may have moved away from since.
+    val heard: StateFlow<Boolean> = mutableHeard.asStateFlow()
 
     fun now(): Instant = local() + offset
 
     fun at(monotonic: Duration): Instant = now() - (clock.monotonic() - monotonic)
+
+    suspend fun awaitPast(moment: Instant) {
+        while (moment > now()) delay(moment - now())
+    }
 
     fun learn(serverTime: Instant) {
         val at = clock.monotonic()
@@ -63,6 +72,7 @@ class ServerClock(private val clock: CoreClock, initialOffset: Duration? = null)
         }
         // After the sample: whoever sees it reads server time.
         mutableSampled.value = true
+        mutableHeard.value = true
     }
 
     private fun highest(all: List<Sample>): Duration = all.maxOfOrNull { it.offset } ?: Duration.ZERO

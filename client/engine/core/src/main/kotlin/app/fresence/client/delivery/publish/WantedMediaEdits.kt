@@ -33,11 +33,13 @@ internal fun Outbox.withPostsWithdrawn(posts: Set<String>, expired: (Element) ->
 }
 
 internal fun Outbox.withoutExpiredMedia(now: Instant): Outbox {
+    val droppable = droppableMedia().filterNot { it.element?.liveAt(now) == true }.toSet()
+    return copy(media = media.filterNot { it in droppable })
+}
+
+internal fun Outbox.nextMediaExpiry(): Instant? = droppableMedia().minOfOrNull { it.element?.expiry ?: Instant.DISTANT_PAST }
+
+private fun Outbox.droppableMedia(): List<WantedMedia> {
     val pending = media_ops.map { it.media_id }.toSet()
-    return copy(
-        media = media.filter { wanted ->
-            val element = wanted.element
-            element?.liveAt(now) == true || (element?.photo?.media_id ?: element?.clip?.media_id) in pending
-        },
-    )
+    return media.filterNot { (it.element?.photo?.media_id ?: it.element?.clip?.media_id) in pending }
 }

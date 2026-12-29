@@ -17,6 +17,7 @@ import app.fresence.client.delivery.isWithdrawn
 import app.fresence.client.delivery.publish.Publisher
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.liveAt
+import app.fresence.client.delivery.publish.nextMediaExpiry
 import app.fresence.client.delivery.publish.replacingMedia
 import app.fresence.client.delivery.publish.withPostsWithdrawn
 import app.fresence.client.delivery.publish.withdrawnKey
@@ -230,7 +231,8 @@ class Media internal constructor(
         publisher.posted,
         identity.state.map { (it as? IdentityState.Ready)?.account }.distinctUntilChanged(),
         expiryTicks,
-    ) { elements, posted, account, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
+        serverClock.heard,
+    ) { elements, posted, account, _, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
 
     private val uploadRows = outbox.state.map { it.uploads }.distinctUntilChanged()
 
@@ -249,6 +251,7 @@ class Media internal constructor(
         launch { refused.wakeWhenDue(uploads::wake) }
         launch { mediaOps.run() }
         launch { expiryLoop() }
+        launch { dropLoop() }
         launch { downloadLoop() }
         launch { sizeLoop() }
         launch { reconnect.count.drop(1).collect { wake() } }
@@ -937,12 +940,21 @@ class Media internal constructor(
     }
 
     private suspend fun expiryLoop() {
-        state.map { s -> s.items.values.flatten().minOfOrNull { it.expiresAt } }.distinctUntilChanged().collectLatest { next ->
+        val shown = state.map { s -> s.items.values.flatten().minOfOrNull { it.expiresAt } }
+        combine(shown, serverClock.offsets, ::Pair).distinctUntilChanged().collectLatest { (next, _) ->
             if (next == null) return@collectLatest
-            val wait = next - serverClock.now()
-            if (wait > Duration.ZERO) delay(wait)
-            publisher.dropExpiredMedia()
+            serverClock.awaitPast(next)
             expiryTicks.update { it + 1 }
+        }
+    }
+
+    // A local clock that is ahead at start would drop posts that still live, for good.
+    private suspend fun dropLoop() {
+        serverClock.heard.first { it }
+        combine(outbox.state.map { it.nextMediaExpiry() }, serverClock.offsets, ::Pair).distinctUntilChanged().collectLatest { (next, _) ->
+            if (next == null) return@collectLatest
+            serverClock.awaitPast(next)
+            catchNonCancel({ e -> env.log.info("media_expired_not_dropped", cause = e) }) { publisher.dropExpiredMedia() }
         }
     }
 
