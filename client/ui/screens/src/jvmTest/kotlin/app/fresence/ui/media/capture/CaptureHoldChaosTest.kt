@@ -51,6 +51,7 @@ private const val HOST = "capture-host"
 private val Screen = DpSize(360.dp, 760.dp)
 private val armed = Haptic.SWIPE_ARMED.token.compose
 private val disarmed = Haptic.SWIPE_DISARMED.token.compose
+private val sent = Haptic.SENT.token.compose
 
 @OptIn(ExperimentalTestApi::class)
 class CaptureHoldChaosTest : MainClockTest() {
@@ -59,7 +60,6 @@ class CaptureHoldChaosTest : MainClockTest() {
     private lateinit var control: CaptureControl
     private lateinit var session: FakeClipSession
     private lateinit var shots: CaptureShots
-    private var added = 0
     private var ready by mutableStateOf(false)
 
     private fun ComposeUiTest.host() {
@@ -83,10 +83,6 @@ class CaptureHoldChaosTest : MainClockTest() {
                     shots,
                     haptics,
                     scope,
-                    cover = {
-                        added++
-                        null
-                    },
                     deleteFile = {},
                 )
                 ready = true
@@ -177,7 +173,7 @@ class CaptureHoldChaosTest : MainClockTest() {
     private fun checkRest(what: String) {
         val running = if (control.state.recording) 1 else 0
         assertEquals(session.started, session.detached + session.discarded + running, "$what: every recording ends once")
-        assertEquals(added, session.detached + session.photographed, "$what: every order to send brings one shot")
+        assertEquals(felt.count { it == sent }, session.detached + session.photographed, "$what: every order to send brings one shot")
     }
 
     private fun checkTicks(what: String) {

@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.DpOffset
@@ -46,7 +47,7 @@ class CaptureControlTest : MainClockTest() {
 
     private fun TestScope.camera(): CaptureControl {
         shots = closing(CaptureShots(agent, clock))
-        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, backgroundScope, { null }, {}).also {
+        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, backgroundScope, {}).also {
             it.attach(session, 64.dp)
             backgroundScope.launch { it.watch() }
             runCurrent()
@@ -75,6 +76,26 @@ class CaptureControlTest : MainClockTest() {
         runCurrent()
         assertEquals(1, session.detached)
         assertEquals(1, shots.ui.shots.size)
+    }
+
+    @Test
+    fun aShotTileKeepsTheFrameTheShotBeganWithWhileItsFileIsNotFinished() = runTestOnMain {
+        val control = camera()
+        session.onFinish = { awaitCancellation() }
+        val photoFrame = ImageBitmap(1, 1)
+        val firstClipFrame = ImageBitmap(1, 1)
+
+        session.shown = photoFrame
+        control.press()
+        control.release()
+        session.shown = firstClipFrame
+        control.hold()
+        runCurrent()
+        session.shown = ImageBitmap(1, 1)
+        control.release()
+        runCurrent()
+
+        assertEquals(setOf(photoFrame, firstClipFrame), shots.ui.shots.map { it.cover }.toSet())
     }
 
     @Test
@@ -394,7 +415,7 @@ class CaptureControlTest : MainClockTest() {
 
     private fun TestScope.unattached(stage: CaptureStage = CaptureStage.Rest): CaptureControl {
         shots = closing(CaptureShots(agent, clock))
-        return CaptureControl(CaptureState(Sample.friends, stage), shots, haptics, backgroundScope, { null }, {})
+        return CaptureControl(CaptureState(Sample.friends, stage), shots, haptics, backgroundScope, {})
     }
 
     private fun CaptureControl.reopenAndAttach() {

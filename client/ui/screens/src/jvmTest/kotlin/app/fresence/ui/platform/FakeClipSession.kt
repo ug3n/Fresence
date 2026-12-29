@@ -31,6 +31,8 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var onStart: suspend () -> Unit = {}
     var onShoot: suspend () -> Unit = {}
     var still: ImageBitmap? = null
+    var shown: ImageBitmap? = null
+    var photoFile = "still.jpg"
     var viewfinder: @Composable (Modifier) -> Unit = { Box(it) }
     var onFocus: (Offset) -> Unit = {}
 
@@ -56,6 +58,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     private var carried = Duration.ZERO
     private var since: Duration? = null
     private var parts = 0
+    private var firstFrame: ImageBitmap? = null
 
     override var maxZoom = 1f
     override var torch: Boolean? by mutableStateOf(null)
@@ -65,6 +68,8 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     }
 
     override fun focus(fraction: Offset) = onFocus(fraction)
+
+    override fun shownFrame(): ImageBitmap? = shown
 
     override val capture: ClipCapture
         get() = when {
@@ -85,7 +90,10 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
         started++
         onStart()
         if (!starts) return ClipOutcome.FAILED
-        if (records && since == null) since = clock()
+        if (records && since == null) {
+            since = clock()
+            firstFrame = firstFrame ?: shown
+        }
         return ClipOutcome.DONE
     }
 
@@ -127,18 +135,19 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     override suspend fun shoot(): StillShot? {
         photographed++
         onShoot()
-        return StillShot("still.jpg")
+        return StillShot(photoFile)
     }
 
     override suspend fun detach(): DetachedClip? {
         close()
         if (parts == 0) return null
+        val cover = firstFrame
         clear()
         detached++
-        return FakeDetachedClip()
+        return FakeDetachedClip(cover)
     }
 
-    private inner class FakeDetachedClip : DetachedClip {
+    private inner class FakeDetachedClip(override val cover: ImageBitmap?) : DetachedClip {
         override suspend fun finish(): ClipResult<String> {
             onFinish()
             return ClipResult.Done(sentFile(finished++))
@@ -162,5 +171,6 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
         since = null
         carried = Duration.ZERO
         parts = 0
+        firstFrame = null
     }
 }

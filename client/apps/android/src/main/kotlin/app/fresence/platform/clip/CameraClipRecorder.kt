@@ -400,11 +400,12 @@ private class CameraClipSession(private val context: Context, private val export
         if (part != null) return@withLock ClipOutcome.DONE
         capture = ClipCapture.Starting
         val next = Part(newTarget(), log)
+        val into = take
         try {
             next.recording = video.output.prepareRecording(context, FileOutputOptions.Builder(next.file).build())
                 .withAudioEnabled()
                 .asPersistentRecording()
-                .start(ContextCompat.getMainExecutor(context)) { event -> onEvent(next, event) }
+                .start(ContextCompat.getMainExecutor(context)) { event -> onEvent(next, into, event) }
         } catch (e: Exception) {
             log.warn("clip_recording_start_failed", cause = e)
             next.file.delete()
@@ -415,9 +416,12 @@ private class CameraClipSession(private val context: Context, private val export
         ClipOutcome.DONE
     }
 
-    private fun onEvent(source: Part, event: VideoRecordEvent) {
+    private fun onEvent(source: Part, into: Take, event: VideoRecordEvent) {
         when (event) {
-            is VideoRecordEvent.Status -> onStatus(source, event.recordingStats)
+            is VideoRecordEvent.Status -> {
+                if (event.recordingStats.numBytesRecorded > 0) into.coverWith(::shownFrame)
+                onStatus(source, event.recordingStats)
+            }
 
             is VideoRecordEvent.Finalize -> {
                 source.finalized(PartEnd(event.error, event.recordingStats.recordedDurationNanos.nanoseconds, event.cause))
@@ -453,6 +457,10 @@ private class CameraClipSession(private val context: Context, private val export
         quiet()
         DetachedTake(last, take).also { take = newTake() }
     }
+
+    override fun shownFrame(): ImageBitmap? = view?.takeIf {
+        binding.camera != null && !binding.switching && it.previewStreamState.value == PreviewView.StreamState.STREAMING
+    }?.coverFrame()
 
     // Outside the session's mutex: the next clip starts while a shot is still being written.
     override suspend fun shoot(): StillShot? = still.shoot {

@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -50,7 +49,6 @@ class CaptureControl(
     private val shots: CaptureShots,
     private val haptics: Haptics,
     private val scope: CoroutineScope,
-    private val cover: () -> ImageBitmap?,
     private val deleteFile: suspend (String) -> Unit,
 ) {
     var state by mutableStateOf(initial)
@@ -298,12 +296,11 @@ class CaptureControl(
 
     private fun send() {
         val room = state.room
-        val picture = cover()
         val visit = shots.visit
         val takenAt = shots.now()
         onCamera(dropped = { haptics.play(Haptic.SEND_FAILED) }) { session ->
             val clip = session.detach()
-            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture, visit, takenAt)
+            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, clip.cover, visit, takenAt)
         }
     }
 
@@ -315,7 +312,7 @@ class CaptureControl(
     // Waits for the camera to open but not in its turn: the next shot starts while this photo is still being written.
     private fun photo() {
         val room = state.room
-        val picture = cover()
+        val picture = attached?.shownFrame()
         val given = attached
         val next = attaching
         val visit = shots.visit

@@ -102,7 +102,7 @@ class CaptureCameraState(val recorder: ClipRecorder, shapes: Flow<ViewfinderShap
     }
 
     fun control(shots: CaptureShots, haptics: Haptics, post: PostState): CaptureControl =
-        held ?: CaptureControl(CaptureState(post.room, camera = recorder.camera), shots, haptics, work, { null }, ::deleteShotFile)
+        held ?: CaptureControl(CaptureState(post.room, camera = recorder.camera), shots, haptics, work, ::deleteShotFile)
             .also { held = it }
 }
 
@@ -303,12 +303,15 @@ private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = M
     val file = shot?.file
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         val fill = Modifier.fillMaxSize()
+        if (cover != null) {
+            Image(cover, null, fill, contentScale = ContentScale.Crop)
+        } else if (row == null && file == null) {
+            Symbol("photo_camera", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         when {
-            cover != null -> Image(cover, null, fill, contentScale = ContentScale.Crop)
             row != null -> PostPicture(post, row, fill)
             file != null && shot.kind == Kind.KIND_PHOTO -> AsyncImage(file, null, fill, contentScale = ContentScale.Crop)
             file != null -> ClipPicture(file, fill)
-            else -> Symbol("photo_camera", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

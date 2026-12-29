@@ -118,6 +118,8 @@ interface ClipSession : ClipFrames {
 
     suspend fun use(camera: ClipCamera): ClipOutcome
 
+    fun shownFrame(): ImageBitmap? = null
+
     val zoomRatio: Float get() = 1f
 
     val minZoom: Float get() = 1f
@@ -158,6 +160,8 @@ interface ClipSession : ClipFrames {
 }
 
 interface DetachedClip {
+    val cover: ImageBitmap? get() = null
+
     // Failed keeps the recorded parts, so it can be called again.
     suspend fun finish(): ClipResult<String>
 

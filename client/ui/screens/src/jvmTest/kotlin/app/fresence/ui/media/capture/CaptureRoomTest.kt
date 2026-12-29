@@ -1,7 +1,15 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,6 +20,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
@@ -28,8 +37,12 @@ import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
+import app.fresence.uikit.captureToImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -151,6 +164,51 @@ class CaptureRoomTest : MainClockTest() {
         waitForIdle()
 
         assertEquals(listOf("still.jpg" to "image/jpeg"), shared)
+    }
+
+    private fun solid(color: Color) = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { this.color = color }) }
+
+    private fun solidFile(color: Color): String {
+        val file = File.createTempFile("shot", ".png").apply { deleteOnExit() }
+        val pixels = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until 8) for (y in 0 until 8) pixels.setRGB(x, y, color.toArgb())
+        ImageIO.write(pixels, "png", file)
+        return file.path
+    }
+
+    private fun ComposeUiTest.openTheShot() {
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.colorAtTheShotCentre(): Color {
+        val shot = onNodeWithTag(CAPTURE_SHOT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        return onRoot().captureToImage().toPixelMap()[shot.x.toInt(), shot.y.toInt()]
+    }
+
+    @Test
+    fun aFinishedPictureReplacesTheFrameTheShotWasCoveredWith() = runSkikoOnMainClock {
+        agent.uploadsHeld = true
+        session.shown = solid(Color.Green)
+        session.photoFile = solidFile(Color.Blue)
+        openTheShot()
+
+        waitUntil { colorAtTheShotCentre().run { blue > green } }
+    }
+
+    @Test
+    fun anOpenedShotIsShownOverTheLivePreview() = runSkikoOnMainClock {
+        agent.uploadsHeld = true
+        session.viewfinder = { Box(it.background(Color.Red).testTag(PREVIEW)) }
+        session.shown = solid(Color.Green)
+        openTheShot()
+
+        waitUntil { colorAtTheShotCentre().run { green > red } }
     }
 
     @Test

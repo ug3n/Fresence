@@ -1,5 +1,6 @@
 package app.fresence.platform.clip
 
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipTake
@@ -14,8 +15,17 @@ internal class Take(private val parts: ClipParts, private val fit: suspend (File
     private var sent: File? = null
     val isEmpty: Boolean get() = parts.isEmpty
     val length: Duration get() = parts.length
+    var cover: ImageBitmap? = null
+        private set
 
-    suspend fun close(part: Part) = parts.close(part)
+    fun coverWith(frame: () -> ImageBitmap?) {
+        if (cover == null) cover = frame()
+    }
+
+    suspend fun close(part: Part) {
+        parts.close(part)
+        if (parts.isEmpty) cover = null
+    }
 
     suspend fun whole(): ClipResult<ClipTake> = parts.take()?.let { ClipResult.Done(it) } ?: lost()
 
@@ -30,12 +40,14 @@ internal class Take(private val parts: ClipParts, private val fit: suspend (File
     fun delivered() {
         parts.clear(keep = sent)
         sent = null
+        cover = null
     }
 
     fun discard() {
         parts.clear()
         sent?.delete()
         sent = null
+        cover = null
     }
 
     private fun lost(): ClipResult<Nothing> = if (parts.isEmpty) ClipResult.Empty else ClipResult.Failed
@@ -44,6 +56,7 @@ internal class Take(private val parts: ClipParts, private val fit: suspend (File
 internal class DetachedTake(private var closing: Part?, private val take: Take) : DetachedClip {
     private val mutex = Mutex()
     private var finished: File? = null
+    override val cover: ImageBitmap? get() = take.cover
 
     override suspend fun finish(): ClipResult<String> = mutex.withLock {
         closing?.let {
