@@ -85,7 +85,7 @@ fun CaptureTiles(
     val thrown = remember { ThrownClip() }
     val frame = rememberGraphicsLayer()
     val discard = {
-        if (state.recording) thrown.discarded()
+        if (state.deletable) thrown.discarded()
         actions.discard()
     }
     val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state), actions.copy(discard = discard))

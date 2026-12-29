@@ -39,6 +39,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
 
 private const val HOLD_MS = 1000L
+private const val THROW_UNDER_WAY_MS = 64L
 private const val HOLDER = 0
 private const val SECOND = 1
 private val FarLeft = Offset(-300f, 0f)
@@ -147,6 +148,20 @@ class CaptureRoomHoldTest : MainClockTest() {
         lift(HOLDER)
         assertEquals(1, session.detached)
         assertEquals(0, session.discarded)
+    }
+
+    @Test
+    fun aSecondFingerOnDeleteDoesNotPlayTheThrowUnderAHold() = runSkikoOnMainClock {
+        holdTheRoomButton()
+        val delete = onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+
+        onRoot().performTouchInput {
+            down(SECOND, delete)
+            up(SECOND)
+        }
+        mainClock.advanceTimeBy(THROW_UNDER_WAY_MS)
+
+        onNodeWithTag(CAPTURE_THROWN_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -164,7 +164,7 @@ class CaptureControl(
         },
         flip = { go(CaptureStep(state.flip())) },
         gallery = { if (!state.fingerDown && !shots.ui.full) outside.gallery() },
-        discard = { if (!state.fingerDown) go(state.discard()) },
+        discard = { if (state.deletable) go(state.discard()) },
         select = { chosen = it.id },
         toggleRoom = { item, room ->
             if (item is StripItem.Shot) shots.setRooms(item.shot.key, item.rooms.toggled(room)) else outside.toggleRoom(item, room)
