@@ -112,7 +112,8 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
     val mount = viewer.chrome
     RunsChromeMount(viewer)
-    val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
+    val listed = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
+    val pages = remember(listed) { listed }
     val density = LocalDensity.current
     val statusBar = WindowInsets.safeDrawingWithoutKeyboard
     val header = Modifier.shadesDown({ viewer.shades }) { statusBar.getTop(density).toFloat() }
@@ -170,17 +171,8 @@ private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition,
             position.composed.forEach { friend ->
                 key(viewer, friend) {
                     val nearest by remember(position, friend) { derivedStateOf { position.seen(friend) > 0f } }
-                    val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
                     CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
-                        FriendHeader(
-                            screen,
-                            position,
-                            viewer,
-                            friend,
-                            pages.firstOrNull { it.friend === friend },
-                            nearest,
-                            spoken.placedWhile { position.avatarSeen(friend) > 0f },
-                        )
+                        FriendHeader(screen, position, viewer, friend, pages.firstOrNull { it.friend === friend }, nearest)
                     }
                 }
             }
@@ -194,17 +186,10 @@ private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition,
 }
 
 @Composable
-private fun FriendHeader(
-    screen: MediaScreen,
-    position: FriendPosition,
-    viewer: MediaViewerState,
-    friend: TileSite,
-    page: ChromePage?,
-    nearest: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun FriendHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?, nearest: Boolean) {
     val owner = friend.owner
-    Row(modifier) {
+    val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
+    Row(spoken.placedWhile { position.avatarSeen(friend) > 0f }) {
         if (owner != null) {
             Box(Modifier.holdsTouches().padding(top = AvatarTop).graphicsLayer { alpha = position.avatarSeen(friend) }) {
                 owner.avatar(HeaderAvatar)

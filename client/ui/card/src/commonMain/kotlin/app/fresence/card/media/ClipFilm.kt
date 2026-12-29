@@ -35,7 +35,9 @@ import app.fresence.card.resources.clip_preview_play
 import app.fresence.card.tile.SeekHandle
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
+import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.meterSeek
+import app.fresence.card.tile.rememberClipStill
 import app.fresence.media.strip.FilmStripSize
 import app.fresence.media.strip.rememberFilmStrip
 import app.fresence.uikit.Haptic
@@ -57,18 +59,19 @@ internal fun Film(item: SeriesItem.Reel, opened: () -> Float) {
     val drawn by remember(item.id) { derivedStateOf { opened() > 0f } }
     val frames = rememberFilmStrip(item.file.takeIf { drawn })
     if (!drawn) return
+    val side = with(LocalDensity.current) { FilmStripSize.height.roundToPx() }
+    val still = rememberClipStill(item.post, item.file, side) ?: remember(item.clip.thumbhash) { clipPreview(item.clip.thumbhash) }
     Row(Modifier.requiredSize(FilmStripSize.width, FilmStripSize.height).graphicsLayer { alpha = (opened() / FILM_COVERS_BY).coerceIn(0f, 1f) }) {
-        frames.forEach { frame -> FilmFrame(item, frame, Modifier.weight(1f).fillMaxHeight()) }
+        frames.forEach { frame -> FilmFrame(still, frame, Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 
 @Composable
-private fun FilmFrame(item: SeriesItem.Reel, frame: ImageBitmap?, modifier: Modifier = Modifier) {
+private fun FilmFrame(still: ImageBitmap?, frame: ImageBitmap?, modifier: Modifier = Modifier) {
     val arrived = animateFloatAsState(if (frame != null) 1f else 0f, Motion.swapInOverlap)
     val covered by remember { derivedStateOf { arrived.value < 1f } }
-    val side = with(LocalDensity.current) { FilmStripSize.height.roundToPx() }
     Box(modifier.clipToBounds()) {
-        if (covered) SeriesStill(item, cropped = true, side, Modifier.fillMaxSize(), live = false)
+        if (covered && still != null) Image(still, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         if (frame != null) Image(frame, null, Modifier.fillMaxSize().graphicsLayer { alpha = arrived.value }, contentScale = ContentScale.Crop)
     }
 }
