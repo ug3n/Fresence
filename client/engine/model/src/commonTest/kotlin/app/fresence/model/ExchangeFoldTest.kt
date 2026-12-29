@@ -116,6 +116,18 @@ class ExchangeFoldTest {
     }
 
     @Test
+    fun `a sticker of a later mechanic shows its text until its end`() {
+        val later = note(1) { it.copy(ends_at = (start + 1.hours).toWire(), unknownFields = "aa0600".decodeHex()) }
+
+        fun shown(at: Instant) = foldStickers(listOf(later, answer(1)).standingAt(at), members)[lesha]?.shown.orEmpty()
+
+        val stuck = shown(start + 1.hours - 1.seconds).single()
+        assertEquals("hi", stuck.sticker.items.single().text?.text)
+        assertNull(stuck.exchange)
+        assertEquals(emptyList(), shown(start + 1.hours))
+    }
+
+    @Test
     fun `a note with no ask or an unknown one ends at its own time alone`() {
         val month = start + 30.days
         val unknown = note(1) { it.copy(ends_at = month.toWire(), unknownFields = "aa0600".decodeHex()) }

@@ -35,6 +35,7 @@ import app.fresence.model.noteEndsAt
 import app.fresence.model.pruned
 import app.fresence.model.standingAt
 import app.fresence.model.with
+import fresence.content.v1.Answer
 import fresence.content.v1.Content
 import fresence.content.v1.Hidden
 import fresence.content.v1.Tombstone
@@ -90,6 +91,35 @@ private fun readElsewhere(key: String) = key == "card" || perDevice(key) || tile
 
 // A sticker is addressed by its id; every other object by its key.
 private fun slotOf(key: String): ByteString = if (key.startsWith("note/")) key.substringAfter('/').decodeHex() else key.encodeUtf8()
+
+private fun entryOf(w: Written) = FeedEntry(
+    author = w.author,
+    slot = slotOf(w.key),
+    seq = w.seq,
+    firstSeq = w.firstSeq,
+    receivedAt = w.receivedAt,
+    firstReceivedAt = w.firstReceivedAt,
+    content = w.content,
+    pending = false,
+    forwarded = w.forwarded,
+)
+
+// The caller removes this account's answer for good on true, so a note missing from `held` proves nothing by itself.
+// `policy` must be read after `held`: an older one lacks an author who has just joined. `heardNow` is null until the
+// server's time was heard in this run.
+internal fun answeredNoteIsOver(answer: Answer, me: AccountId, held: List<Written>, policy: RoomPolicy, heardNow: Instant?): Boolean {
+    val peeled = held.any { w ->
+        w.author == me && w.content.hidden?.authors.orEmpty().any { it.author == answer.author && answer.sticker in it.ids }
+    }
+    if (peeled) return true
+    val stored = held.firstOrNull { it.author.bytes == answer.author && it.key == "note/${answer.sticker.hex()}" }
+        ?: return policy.members.none { it.account == answer.author }
+    val note = stored.content.note ?: return stored.content.tombstone != null
+    val targetSince = policy.members.firstOrNull { it.account == note.target }?.sinceEpoch
+    val targetRejoined = targetSince != null && note.target_since_epoch < targetSince
+    val endsAt = entryOf(stored).noteEndsAt()
+    return targetRejoined || (heardNow != null && endsAt != null && endsAt <= heardNow)
+}
 
 // The room view of the content store: the last write of every object of a member, shown in log order, and the writes
 // this device has queued, plus the notes the server refused; the caller of a refused write also sees its error.
@@ -270,16 +300,4 @@ internal class RoomFeed(
         val at = serverClock.now()
         return FeedEntry(me, slotOf(key), 0, 0, at, at, content, pending = true)
     }
-
-    private fun entryOf(w: Written) = FeedEntry(
-        author = w.author,
-        slot = slotOf(w.key),
-        seq = w.seq,
-        firstSeq = w.firstSeq,
-        receivedAt = w.receivedAt,
-        firstReceivedAt = w.firstReceivedAt,
-        content = w.content,
-        pending = false,
-        forwarded = w.forwarded,
-    )
 }
