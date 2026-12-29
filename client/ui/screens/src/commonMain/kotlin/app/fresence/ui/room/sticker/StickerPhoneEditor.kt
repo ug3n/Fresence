@@ -18,12 +18,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusManager
@@ -87,15 +87,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import app.fresence.card.sticker.STICKER_INSET
-import app.fresence.card.sticker.StickerArt
-import app.fresence.card.sticker.StickerPaper
+import app.fresence.card.sticker.StickerPapers
 import app.fresence.card.sticker.inkColor
 import app.fresence.card.sticker.paperInk
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.input.excludeSystemGestures
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.sticker_full
-import app.fresence.ui.resources.sticker_next_paper
 import app.fresence.ui.resources.sticker_on_title
 import app.fresence.ui.resources.sticker_pen
 import app.fresence.ui.resources.sticker_remove_text
@@ -120,6 +118,7 @@ import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.PaperKnob
 import app.fresence.uikit.theme.Settle
 import app.fresence.uikit.theme.SettleValue
+import app.fresence.uikit.theme.cardSurface
 import fresence.content.v1.Ink
 import fresence.content.v1.Sticker
 import org.jetbrains.compose.resources.StringResource
@@ -142,6 +141,9 @@ private val FrameLine = 1.5.dp
 private val FrameCorner = 12.dp
 private val FrameDash = 6.dp
 private val FrameGap = 4.dp
+private val SwatchesShape = RoundedCornerShape(28.dp)
+private val SwatchHeight = 48.dp
+private val SwatchPaper = 32.dp
 
 private class EditorFocus(private val field: FocusRequester, private val focus: FocusManager, private val keyboard: SoftwareKeyboardController?) {
     fun type() {
@@ -309,6 +311,7 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
             Modifier.weight(1f).fillMaxWidth(),
         )
         PanelSlot(draft, stage.chrome)
+        if (draft.continued == null) PaperSwatches(draft)
         EditorButtons(draft, stage.chrome) { stage.send(focus, { haptics.play(Haptic.STICKER_LANDED) }) { sent, sticker -> stick(sent, sticker) } }
     }
     if (stage.flight.lifted) FlyingPaper(draft, stage.flight)
@@ -366,10 +369,6 @@ private fun EditorButtons(draft: StickerDraft, modifier: Modifier = Modifier, se
     modifier.widthIn(max = EditorMaxWidth).fillMaxWidth().padding(horizontal = PaperMargin, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (draft.continued == null) {
-        PaperButton(draft)
-        Spacer(Modifier.size(8.dp))
-    }
     if (draft.tool == StickerTool.TEXT) {
         RoundButton("draw", Res.string.sticker_pen, { draft.pickTool(StickerTool.PEN) })
     } else {
@@ -575,20 +574,23 @@ internal fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PaperButton(draft: StickerDraft) {
+private fun PaperSwatches(draft: StickerDraft) {
     val shapes = LocalSeason.current?.shapes.orEmpty()
     val sheets = remember(shapes) { paperKinds(shapes) }
-    val now = sheets.indexOfFirst { it.paper == draft.paper && it.shape == draft.shape }.coerceAtLeast(0)
-    val next = sheets[(now + 1) % sheets.size]
-    val name = stringResource(Res.string.sticker_next_paper)
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).pressable {
-            draft.paper = next.paper
-            draft.shape = next.shape
-        }.semantics { contentDescription = name }.testTag("sticker-next-paper"),
-        Alignment.Center,
+    Surface(
+        Modifier.widthIn(max = EditorMaxWidth).padding(start = PaperMargin, top = 8.dp, end = PaperMargin),
+        shape = SwatchesShape,
+        color = MaterialTheme.colorScheme.cardSurface,
     ) {
-        StickerPaper(StickerArt(next.paper, emptyList(), next.shape), Modifier.offset(5.dp, (-4).dp).size(27.dp), described = false)
-        StickerPaper(StickerArt(draft.paper, emptyList(), draft.shape), Modifier.offset((-3).dp, 3.dp).size(32.dp), described = false)
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            sheets.forEachIndexed { i, sheet ->
+                if (i == StickerPapers.size) StripDivider()
+                val pick = {
+                    draft.paper = sheet.paper
+                    draft.shape = sheet.shape
+                }
+                KindSwatch(sheet, sheet.paper == draft.paper && sheet.shape == draft.shape, SwatchPaper, pick, Modifier.weight(1f).height(SwatchHeight))
+            }
+        }
     }
 }

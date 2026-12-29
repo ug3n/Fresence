@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,10 +20,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -39,9 +44,13 @@ import app.fresence.ui.room.ReadLog
 import app.fresence.ui.room.coldResources
 import app.fresence.ui.room.holdMenu
 import app.fresence.ui.room.shakesWhenFull
+import app.fresence.ui.season.LocalSeason
+import app.fresence.ui.season.Season
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.runComposeUiTest
+import fresence.content.v1.Paper
+import fresence.content.v1.StickerShape
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,6 +65,7 @@ class StickerPhoneEditorTest {
     private val input = TestBack()
     private var refusals = 0
     private val menu = HoldMenu()
+    private var season by mutableStateOf<Season?>(null)
 
     private fun ComposeUiTest.card(stickers: Int) {
         val friend = HoldTarget.Friend(Sample.theo, "Theo", stickers)
@@ -71,7 +81,11 @@ class StickerPhoneEditorTest {
                     Box(Modifier.size(360.dp, 760.dp)) {
                         val held = Modifier.holdMenu(menu, Haptics(null, LocalHapticFeedback.current), friend)
                         Box(Modifier.offset(20.dp, 40.dp).shakesWhenFull(menu, friend).testTag("card").size(320.dp, 200.dp).then(held))
-                        draft?.let { open -> StickerDraftLayers(open, onStick = { _, _ -> true }, onClose = { draft = null }) }
+                        draft?.let { open ->
+                            CompositionLocalProvider(LocalSeason provides season) {
+                                StickerDraftLayers(open, onStick = { _, _ -> true }, onClose = { draft = null })
+                            }
+                        }
                     }
                 }
             }
@@ -114,6 +128,25 @@ class StickerPhoneEditorTest {
         mainClock.advanceTimeBy(500)
         onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
         onAllNodesWithTag(CARET_TAG).assertCountEquals(1)
+    }
+
+    @Test
+    fun aSwatchColoursThePaperAndTheSeasonAddsItsShapes() = runComposeUiTest {
+        card(stickers = 0)
+        hold()
+        onNodeWithTag("card").performTouchInput { up() }
+        mainClock.advanceTimeBy(1000)
+        onAllNodesWithContentDescription("Star shape").assertCountEquals(0)
+        onNodeWithContentDescription("Green paper").performClick()
+        mainClock.advanceTimeBy(100)
+        onNodeWithContentDescription("Green paper").assertIsSelected()
+        assertEquals(Paper.PAPER_GREEN, draft?.paper)
+        season = Season.NEW_YEAR
+        mainClock.advanceTimeBy(100)
+        onNodeWithContentDescription("Star shape").performClick()
+        mainClock.advanceTimeBy(100)
+        onNodeWithContentDescription("Star shape").assertIsSelected()
+        assertEquals(StickerShape.STICKER_SHAPE_STAR, draft?.shape)
     }
 
     @Test

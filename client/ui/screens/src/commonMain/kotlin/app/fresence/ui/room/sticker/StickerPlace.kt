@@ -135,6 +135,7 @@ private val KindSide = 40.dp
 private val KindSheet = 28.dp
 private val KindPicked = 30.dp
 private val KindRing = 2.dp
+private val KindRingMax = 44.dp
 private val TouchAround = 24.dp
 
 private enum class PlacePhase { OPENING, OPEN, STICKING, CANCELLING }
@@ -461,29 +462,35 @@ private fun BoxScope.WordsArea(draft: StickerDraft, paper: Dp, onOutside: () -> 
 
 @Composable
 private fun KindStrip(sheets: List<PaperKind>, picked: PaperKind?, onPick: (PaperKind) -> Unit, inks: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
     ToolPill {
         sheets.forEachIndexed { i, sheet ->
             if (i == StickerPapers.size) StripDivider()
             val chosen = sheet === picked
-            val name = stringResource(sheet.name)
-            Tooltip(name) {
-                Box(
-                    Modifier.size(KindSide).drawBehind {
-                        if (chosen) drawCircle(colors.primary, (size.minDimension - KindRing.toPx()) / 2, style = Stroke(KindRing.toPx()))
-                    }.clip(CircleShape).handCursor().clickable(role = Role.RadioButton) { onPick(sheet) }
-                        .semantics {
-                            contentDescription = name
-                            selected = chosen
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    StickerPaper(StickerArt(sheet.paper, emptyList(), sheet.shape), Modifier.size(if (chosen) KindPicked else KindSheet), described = false)
-                }
+            Tooltip(stringResource(sheet.name)) {
+                KindSwatch(sheet, chosen, if (chosen) KindPicked else KindSheet, { onPick(sheet) }, Modifier.size(KindSide))
             }
         }
         StripDivider()
         inks()
+    }
+}
+
+@Composable
+internal fun KindSwatch(sheet: PaperKind, chosen: Boolean, paper: Dp, onPick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val name = stringResource(sheet.name)
+    Box(
+        modifier.drawBehind {
+            val ring = minOf(size.minDimension, KindRingMax.toPx())
+            if (chosen) drawCircle(colors.primary, (ring - KindRing.toPx()) / 2, style = Stroke(KindRing.toPx()))
+        }.clip(CircleShape).handCursor().clickable(role = Role.RadioButton, onClick = onPick)
+            .semantics {
+                contentDescription = name
+                selected = chosen
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        StickerPaper(StickerArt(sheet.paper, emptyList(), sheet.shape), Modifier.size(paper), described = false)
     }
 }
 
@@ -495,7 +502,7 @@ private fun ToolPill(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StripDivider() = Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+internal fun StripDivider() = Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
 @Composable
 private fun InkStrip(draft: StickerDraft) {
