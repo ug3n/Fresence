@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import fresence.media.v1.Kind
@@ -19,10 +20,16 @@ private val Shutter = hasTestTag("capture-shutter")
 private val DeleteTile = hasTestTag("capture-left")
 private val Undo = hasText("Undo") and hasClickAction()
 private val YourPosts = hasContentDescription("Your posts") and hasClickAction()
+private val VideoMode = hasText("Video") and hasClickAction()
+private val PhotoMode = hasText("Photo") and hasClickAction()
+private val FullCamera = RoomButton and hasStateDescription("Delete a post to add a new one")
 private val VideoCell = hasContentDescription("Video") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
 private val HOLD = 1.seconds
 private val TAP = 50.milliseconds
 private val AFTER_THE_FINGER = 1.seconds
+private val MID_MOVE = 100.milliseconds
+private val BETWEEN_FAST_TAPS = 100.milliseconds
+private val A_LONG_CLIP = 5.seconds
 
 private fun Device.touchesFor(target: SemanticsMatcher, length: Duration, unmerged: Boolean) = onFrames {
     putsAFingerOn(target, unmerged)
@@ -41,6 +48,55 @@ internal fun opensWithAFriend(device: Device, friend: Device) {
 internal fun Device.closesTheCamera() = step("closes the camera") {
     goesBack()
     await("no camera") { count(Shutter, unmerged = true) == 0 }
+}
+
+internal fun Device.opensTheCamera() = step("opens the camera") {
+    press(RoomButton)
+    await("the camera") { count(Shutter, unmerged = true) == 1 }
+}
+
+internal fun Device.goesBackAsTheCameraOpens() = step("goes back while the camera is still opening") {
+    onFrames {
+        press(RoomButton)
+        passes(MID_MOVE)
+        await("the camera on its way") { count(Shutter, unmerged = true) == 1 }
+        goesBack()
+        passes(AFTER_THE_FINGER)
+    }
+    await("no camera") { count(Shutter, unmerged = true) == 0 }
+}
+
+internal fun Device.choosesVideo() = step("chooses video") { press(VideoMode) }
+
+internal fun Device.choosesPhoto() = step("chooses photo") { press(PhotoMode) }
+
+internal fun Device.recordsForAWhile() = step("goes on recording") { passes(A_LONG_CLIP) }
+
+internal fun Device.goesBackWhileHoldingTheShutter() = step("goes back while it holds the shutter") {
+    onFrames {
+        putsAFingerOn(Shutter, unmerged = true)
+        passes(HOLD)
+        goesBack()
+        passes(AFTER_THE_FINGER)
+        liftsTheFinger()
+        passes(AFTER_THE_FINGER)
+    }
+}
+
+internal fun Device.tapsTheShutterFast(times: Int) = step("taps the shutter $times times in a row") {
+    onFrames {
+        repeat(times) {
+            putsAFingerOn(Shutter, unmerged = true)
+            passes(TAP)
+            liftsTheFinger()
+            passes(BETWEEN_FAST_TAPS)
+        }
+        passes(AFTER_THE_FINGER)
+    }
+}
+
+internal fun Device.seesTheRoomButtonFull() = step("sees that the camera button asks to delete a post") {
+    await("a full camera button") { count(FullCamera) == 1 }
 }
 
 internal fun Device.holdsTheRoomButton() = step("holds the camera button of the room and lets go") {

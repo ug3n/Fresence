@@ -22,6 +22,7 @@ import okio.ByteString.Companion.toByteString
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 
@@ -38,6 +39,7 @@ private fun ByteArray.paddedTo(size: Int, number: Int): ByteArray {
 internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     var elapsed: () -> Duration = { ZERO }
     val clips = CopyOnWriteArrayList<ByteString>()
+    val stills = AtomicInteger()
     private var written = CompletableDeferred(Unit)
     private val template by lazy { File(someVideo()).readBytes() }
     private val folder = tempDir("fresence-camera")
@@ -92,7 +94,7 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
             since = null
         }
 
-        override suspend fun shoot() = StillShot(somePhoto())
+        override suspend fun shoot() = StillShot(somePhoto()).also { stills.incrementAndGet() }
 
         override suspend fun detach(): DetachedClip? {
             since ?: return null
