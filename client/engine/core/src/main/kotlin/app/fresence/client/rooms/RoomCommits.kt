@@ -46,14 +46,16 @@ class RoomCommits(private val rooms: GatedRoomService, private val session: Sess
         val request = SendCommitRequest.ADAPTER.decode(checkNotNull(store.row(PENDING, id)) { "no staged commit" })
         var attempt = 0
         var offline = 0
+        var inDoubt = false
         while (true) {
             try {
                 session.write { rooms.SendCommit().execute(request) }
                 return true
             } catch (e: ClientError.Offline) {
+                inDoubt = true
                 if (++offline >= OFFLINE_ATTEMPTS) throw e
             } catch (e: ClientError.NotSent) {
-                if (++offline >= OFFLINE_ATTEMPTS) throw e
+                if (++offline >= OFFLINE_ATTEMPTS) throw if (inDoubt) ClientError.Offline else e
             } catch (e: ClientError) {
                 when {
                     e.waitsOut() -> {

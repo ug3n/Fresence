@@ -70,34 +70,37 @@ class Session(
 
     val halted: StateFlow<ClientError?> = mutableHalted.asStateFlow()
 
-    suspend fun <T> call(block: suspend () -> T): T = signedIn(ClientError.Offline, { it.toClientError(env.log) }, block)
+    suspend fun <T> call(block: suspend () -> T): T = signedIn(ClientError.Offline, { it.toClientError(env.log) }, block = block)
 
-    // A write that may have reached the server fails with Offline; one whose request never left, NotSent.
-    suspend fun <T> write(block: suspend () -> T): T = signedIn(ClientError.NotSent, { it.toWriteError(env.log) }, block)
+    // A write that may have reached the server fails with Offline; one whose request never left, NotSent. An unauthenticated
+    // answer may be for a copy OkHttp sent again after the server took the first one, so past it nothing proves NotSent.
+    suspend fun <T> write(block: suspend () -> T): T =
+        signedIn(ClientError.NotSent, { it.toWriteError(env.log) }, unsentAgain = ClientError.Offline, block = block)
 
     // As call, but a request that never left fails with NotSent.
     suspend fun <T> callOrNotSent(block: suspend () -> T): T = signedIn(
         ClientError.NotSent,
         { e -> e.toWriteError(env.log).takeIf { it == ClientError.NotSent } ?: e.toClientError() },
-        block,
+        block = block,
     )
 
-    private suspend fun <T> signedIn(unsent: ClientError, map: (Throwable) -> ClientError, block: suspend () -> T): T = halting({ true }) {
-        signIn(unsent)
-        catchNonCancel({ e ->
-            if (e is GrpcException && e.grpcStatus == GrpcStatus.UNAUTHENTICATED) {
-                tokens.clear()
-                signIn(unsent)
-                catchNonCancel({
-                    noteServerAnswer(it)
-                    throw map(it)
-                }) { block() }
-            } else {
-                noteServerAnswer(e)
-                throw map(e)
-            }
-        }) { block() }
-    }
+    private suspend fun <T> signedIn(unsent: ClientError, map: (Throwable) -> ClientError, unsentAgain: ClientError = unsent, block: suspend () -> T): T =
+        halting({ true }) {
+            signIn(unsent)
+            catchNonCancel({ e ->
+                if (e is GrpcException && e.grpcStatus == GrpcStatus.UNAUTHENTICATED) {
+                    tokens.clear()
+                    signIn(unsentAgain)
+                    catchNonCancel({
+                        noteServerAnswer(it)
+                        throw map(it).let { mapped -> if (mapped == ClientError.NotSent) unsentAgain else mapped }
+                    }) { block() }
+                } else {
+                    noteServerAnswer(e)
+                    throw map(e)
+                }
+            }) { block() }
+        }
 
     private suspend fun signIn(unsent: ClientError) {
         try {

@@ -35,6 +35,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -224,6 +225,29 @@ class SessionTest {
         assertEquals(ClientError.Gone(GoneReason.DeviceRevoked), error)
         assertEquals(2, attempts)
         assertEquals(2, f.sessions.signIns)
+    }
+
+    @Test
+    fun `a write answered as unauthenticated is in doubt when the network goes before its repeat`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+
+        val noSignIn = assertFailsWith<ClientError> {
+            f.session.write<Unit> {
+                f.sessions.signInFailure = GrpcException(GrpcStatus.UNAVAILABLE, "unreachable", null, null)
+                throw unauthenticated()
+            }
+        }
+        f.sessions.signInFailure = null
+        var attempts = 0
+        val unsentRepeat = assertFailsWith<ClientError> {
+            f.session.write<Unit> {
+                attempts++
+                throw if (attempts == 1) unauthenticated() else IOException("unreachable").apply { addSuppressed(RequestNotSent()) }
+            }
+        }
+
+        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), listOf(noSignIn, unsentRepeat))
     }
 
     @Test

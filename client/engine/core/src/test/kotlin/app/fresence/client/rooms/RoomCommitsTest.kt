@@ -8,6 +8,7 @@ import app.fresence.client.aesKey
 import app.fresence.client.crypto.Committed
 import app.fresence.client.identity.Addressed
 import app.fresence.client.rpc.KeyStoreSigner
+import app.fresence.client.rpc.RequestNotSent
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.TokenCache
 import app.fresence.client.rpc.fromHttp
@@ -38,6 +39,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.runner.RunWith
+import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -76,9 +78,11 @@ private fun TestScope.staging(rooms: RoomServiceClient = unused<RoomServiceClien
 
 private typealias CommitCall = GrpcCall<SendCommitRequest, SendCommitResponse>
 
-private fun answering(error: Throwable): RoomServiceClient = object : RoomServiceClient by unused<RoomServiceClient>() {
+private fun answering(error: Throwable) = answering { error }
+
+private fun answering(next: () -> Throwable): RoomServiceClient = object : RoomServiceClient by unused<RoomServiceClient>() {
     override fun SendCommit(): CommitCall = object : CommitCall by unused<CommitCall>() {
-        override suspend fun execute(request: SendCommitRequest): SendCommitResponse = throw error
+        override suspend fun execute(request: SendCommitRequest): SendCommitResponse = throw next()
     }
 }
 
@@ -158,6 +162,15 @@ class RoomCommitsTest {
     @Test
     fun anInternalAnswerWithAReasonKeepsTheStagedCommit() = runTest {
         sendAfter(answer(GrpcStatus.INTERNAL, "database_down"), ClientError.Failed("internal"))
+    }
+
+    @Test
+    fun aRepeatThatNeverLeftDoesNotHideThatTheFirstCopyMayHaveArrived() = runTest {
+        val failures = ArrayDeque(listOf(IOException("answer lost"), IOException("unreachable").apply { addSuppressed(RequestNotSent()) }))
+        val staging = staging(answering { failures.removeFirst() })
+        staging.requestOf(emptyList())
+
+        assertEquals(ClientError.Offline, assertFailsWith<ClientError> { staging.commits.send(GROUP) })
     }
 
     @Test

@@ -32,6 +32,7 @@ import fresence.identity.v1.ReceiveProvisionRequest
 import fresence.identity.v1.ReceiveProvisionResponse
 import fresence.local.v1.RemovalReason
 import fresence.rooms.v1.RoomServiceClient
+import fresence.rooms.v1.SendCommitRequest
 import fresence.rooms.v1.SendMessageRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -82,6 +83,7 @@ private class Line {
     @Volatile
     var timeOfTheRelay: (WireInstant?) -> WireInstant? = { it }
     val sent = CopyOnWriteArrayList<Request>()
+    val takenOut = CopyOnWriteArrayList<ByteString>()
     val closeStored = CompletableDeferred<Unit>()
 
     fun accounts(real: AccountServiceClient) = object : AccountServiceClient by real {
@@ -125,6 +127,7 @@ private class Line {
                 throw refusedWith(GrpcStatus.UNAVAILABLE, "")
             }
             sent += name
+            if (request is SendCommitRequest) takenOut += request.meta?.removed.orEmpty().map { it.device_id }
             return call.execute(request).also {
                 if (cutOnceARoomIsLeft && name == Request.RoomLeave) down = Request.entries.toSet()
                 if (loseTheAnswerOfTheClose && name == Request.Close) {
@@ -392,13 +395,15 @@ class WaitingDeletionScenarioTest {
         line.failTheCodeCheck = true
         val deleting = async { runCatching { at.ann.deleteAccountOnceOnline(code.toText()) } }
 
-        at.ann.log.awaitCount(12, "info:account_deletion_waits")
+        at.ann.log.awaitCount(9, "info:account_deletion_waits")
 
         assertTrue("info:rooms_leave_failed" !in at.ann.log.events, "a room was left behind over the check of the code")
         assertEquals(emptyList(), line.leavingSent())
-        at.ann.awaitLeaving(AccountLeaving.WAITING)
-        at.ann.cancelAccountDeletion()
-        assertEquals(CANCELLED, deleting.await().exceptionOrNull())
+        pace.held {
+            at.ann.awaitLeaving(AccountLeaving.WAITING)
+            at.ann.cancelAccountDeletion()
+            assertEquals(CANCELLED, deleting.await().exceptionOrNull())
+        }
     }
 
     @Test
@@ -423,6 +428,33 @@ class WaitingDeletionScenarioTest {
         line.down = emptySet()
         assertEquals(emptyList(), line.leavingSent())
         assertTrue(ann.awaitModel { it.accountLeaving == null }.rooms.single().joining, "the request to join went with the cancelled deletion")
+    }
+
+    @Test
+    fun aCancelledDeletionNeverTakesTheOtherOwnDeviceOutOfARoom() = scenario {
+        val line = Line()
+        val ann = harness.ann(line).also { it.createAccount("Ann") }
+        val laptop = harness.device("laptop").also { it.joinAccountOf(ann) }
+        val room = ann.createRoom("Home")
+        val bob = harness.device("bob").also { it.createAccount("Bob") }
+        bob.joinAndWait(ann.invite(room, 1, 1.days))
+        val bobAccount = checkNotNull(bob.awaitModel { it.me != null }.me).account
+        laptop.awaitModel { m -> m.rooms.any { it.id == room && !it.joining && it.members.size == 2 } }
+        line.down = setOf(Request.RoomCommit)
+        val deleting = async { runCatching { ann.deleteAccountOnceOnline() } }
+        pace.held {
+            ann.awaitDeletionPutOff()
+            ann.awaitLeaving(AccountLeaving.WAITING)
+            ann.cancelAccountDeletion()
+            assertEquals(CANCELLED, deleting.await().exceptionOrNull())
+        }
+        line.down = emptySet()
+
+        ann.core.kick(room, bobAccount)
+
+        laptop.awaitModel { m -> m.rooms.single { it.id == room }.members.size == 1 }
+        val bobDevice = checkNotNull(bob.model.value.me).device.bytes
+        assertEquals(setOf(bobDevice), line.takenOut.toSet())
     }
 
     @Test

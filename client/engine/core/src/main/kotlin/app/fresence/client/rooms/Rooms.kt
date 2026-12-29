@@ -676,12 +676,17 @@ class Rooms(
         val own = crypto.ownLeaf(id.toByteArray())
         fun siblingsIn(members: List<Leaf>) = members.filter { it.account.toByteString() == me.bytes && it.index != own }.map { it.index }
         if (siblingsIn(crypto.members(id.toByteArray())).isEmpty()) return true
+        var staged = false
         return try {
             commit(id) { _, members ->
                 guard?.pass()
-                Plan(remove = siblingsIn(members))
+                Plan(remove = siblingsIn(members)).also { staged = true }
             }
             true
+        } catch (e: ClientError.NotSent) {
+            // Not a commit staged earlier: the server may have that one.
+            if (guard != null && staged) crypto.clearPendingCommit(id.toByteArray(), transport.unstage(id.toByteArray()))
+            throw e
         } catch (e: ClientError.Failed) {
             if (e.reason != RoomReason.COMMIT_REFUSED) throw e
             false
