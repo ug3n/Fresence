@@ -1241,6 +1241,7 @@
     <string name="sticker_stick">Stick</string>
     <string name="sticker_stick_back">Stick back</string>
     <string name="sticker_draw_on">Draw on it</string>
+    <string name="sticker_answer_from_phone">Update or answer from a phone</string>
     <string name="sticker_on_title">On %1$s's sticker</string>
     <string name="sticker_by_on_theirs">%1$s on %2$s's</string>
     <string name="sticker_by_on_yours">%1$s on your sticker</string>

@@ -498,7 +498,7 @@ fun RoomsContent(
                 }
             },
         )
-        StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover)
+        StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover, viewfinder = platform.stillCamera != null)
         draft?.let { open ->
             StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) })
         }
@@ -521,6 +521,7 @@ private fun BoxScope.StickerLayer(
     pages: @Composable (RoomId) -> State<RoomUiState?>?,
     hold: HoldMenu,
     underThumb: Boolean,
+    viewfinder: Boolean,
 ) {
     overlay().stickers?.let { open ->
         val roomUi = if (open.room == SamplesRoom) null else pages(open.room)?.value
@@ -542,7 +543,9 @@ private fun BoxScope.StickerLayer(
                 savedOrder = SavedOrder(stickers.stickerOrder(open.room, open.owner)) { stickers.orderStickers(open.room, open.owner, it) },
                 onNotesMount = stickers::stickerNotesDrawn,
                 underThumb = underThumb,
-                actions = FrontActions(stickBack) { RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) }) },
+                actions = FrontActions(stickBack, viewfinder) {
+                    RefusedActions(onResend = { stickers.resendSticker(it) }, onDiscard = { stickers.discardSticker(it) })
+                },
             )
         }
     }

@@ -1278,6 +1278,7 @@
     <string name="sticker_stick">Приклеить</string>
     <string name="sticker_stick_back">Приклеить обратно</string>
     <string name="sticker_draw_on">Дорисовать</string>
+    <string name="sticker_answer_from_phone">Обнови или ответь с телефона</string>
     <string name="sticker_on_title">На стикере %1$s</string>
     <string name="sticker_by_on_theirs">%1$s на стикере %2$s</string>
     <string name="sticker_by_on_yours">%1$s на вашем стикере</string>

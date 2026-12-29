@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.card.sticker.STICKER_INSET
 import app.fresence.card.sticker.StickerView
 import app.fresence.card.sticker.paperShadow
@@ -123,6 +124,7 @@ import app.fresence.ui.room.sticker.PileNote
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.RowEnd
 import app.fresence.ui.room.sticker.SavedOrder
+import app.fresence.ui.room.sticker.StickBack
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerEdges
@@ -868,6 +870,7 @@ class StickerTest {
         onNotesMount: () -> Unit = {},
         open: () -> Boolean = { true },
         onPink: (Color) -> Unit = {},
+        actions: () -> FrontActions = { FrontActions() },
     ) {
         setContent {
             val pink = tonedPaper(Paper.PAPER_PINK)
@@ -890,11 +893,52 @@ class StickerTest {
                             onClose = onClose,
                             savedOrder = SavedOrder(initialOrder, onOrder),
                             onNotesMount = onNotesMount,
+                            actions = actions(),
                         )
                     }
                 }
             }
         }
+    }
+
+    @Test
+    fun aClosedExchangeOpensAndPeelsAndSaysToAnswerFromAPhoneOnlyWithoutAViewfinder() = runBare {
+        val line = "Update or answer from a phone"
+        var viewfinder by mutableStateOf(false)
+        val torn = mutableListOf<StickerId>()
+        val pile = listOf(stickers[0], stickers[1].copy(exchange = ExchangeFace()))
+        viewer(
+            shown = { pile },
+            onTear = {
+                torn += it
+                true
+            },
+            actions = { FrontActions(viewfinder = viewfinder) },
+        )
+        mainClock.advanceTimeBy(2000)
+        onNodeWithText(line).assertExists()
+        viewfinder = true
+        mainClock.advanceTimeBy(2000)
+        onNodeWithText(line).assertDoesNotExist()
+        viewfinder = false
+        mainClock.advanceTimeBy(2000)
+        pullTip(Offset(-170f, 240f))
+        mainClock.advanceTimeBy(2000)
+        assertEquals(listOf(StickerId(note(2).id)), torn)
+        onNodeWithText(line).assertDoesNotExist()
+    }
+
+    @Test
+    fun onlyTheOwnerOfAClosedExchangeAnswersItAndNobodyDrawsOnAnExchange() {
+        val plain = stickers.first()
+        val closed = plain.copy(exchange = ExchangeFace())
+        val elsewhere = FrontActions(viewfinder = false)
+        assertTrue(elsewhere.on(closed))
+        assertFalse(elsewhere.on(closed.copy(owner = "Theo")))
+        assertFalse(elsewhere.on(plain))
+        val drawing = FrontActions(StickBack(taken = false, offered = { true }, onOpen = { _, _, _ -> }))
+        assertTrue(drawing.on(plain))
+        assertFalse(drawing.on(closed))
     }
 
     @Test

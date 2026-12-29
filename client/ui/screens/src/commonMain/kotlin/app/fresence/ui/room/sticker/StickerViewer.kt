@@ -81,6 +81,7 @@ import app.fresence.card.resources.Res as CardRes
 private val FrontSide = 250.dp
 private const val ROW_VISIBLE = 4
 internal const val VEIL_ALPHA = 0.88f
+internal val OnVeil = Color.White
 private const val LABEL_FROM = 0.6f
 private const val ROW_HANDOVER = 0.12f
 private const val WRITING_FROM = 0.9f
@@ -340,7 +341,7 @@ private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offse
         Text(
             name,
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            Color.White,
+            OnVeil,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
             textAlign = TextAlign.Center,
@@ -351,6 +352,8 @@ private fun FrontWords(pile: StickerPile, front: StickerUi?, origin: () -> Offse
         Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             if (note?.refused != null) {
                 actions.refused(note.refused)
+            } else if (note != null && actions.answersFromPhone(note)) {
+                AnswerFromPhoneLine()
             } else if (note != null) {
                 DrawOnButton {
                     val shown = pile.target(note.sticker.id).first
