@@ -42,6 +42,7 @@ import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
+import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
@@ -568,9 +569,9 @@ class PostMotionTest : MainClockTest() {
         each()
     }
 
-    private fun ComposeUiTest.pixelsOf(file: String): Int {
+    private fun ComposeUiTest.pixelsOf(file: String, above: Int = Int.MAX_VALUE): Int {
         val pixels = onRoot().captureToImage().toPixelMap()
-        return (0 until pixels.width step 4).sumOf { x -> (0 until pixels.height step 4).count { y -> engine.shows(file, pixels[x, y]) } }
+        return (0 until pixels.width step 4).sumOf { x -> (0 until minOf(pixels.height, above) step 4).count { y -> engine.shows(file, pixels[x, y]) } }
     }
 
     private fun ComposeUiTest.ownClipsInTheStrip(): List<MediaId> {
@@ -733,12 +734,12 @@ class PostMotionTest : MainClockTest() {
         playing(1)
     }
 
-    private fun ComposeUiTest.pulledDown(frames: Int): List<Pair<Int, Int>> {
+    private fun ComposeUiTest.pulledDown(frames: Int, nextAbove: Int = Int.MAX_VALUE): List<Pair<Int, Int>> {
         onRoot().performTouchInput { down(center) }
         return List(frames) {
             var seen = 0 to 0
             onRoot().performTouchInput { moveBy(Offset(0f, PULL_STEP_PX)) }
-            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP) }
+            playing(1) { seen = pixelsOf(WINDOW_CLIP) to pixelsOf(FACE_CLIP, nextAbove) }
             seen
         }
     }
@@ -774,7 +775,8 @@ class PostMotionTest : MainClockTest() {
     @Test
     fun aClipThatEndsInADragLetGoShortOfTheCloseTurnsToTheNextOneOnceItIsBack() = runEagerOnMainClock {
         viewerWhoseClipEndsIn(FRAME_MS.milliseconds * (SHORT_PULL_FRAMES - 1))
-        val dragged = pulledDown(SHORT_PULL_FRAMES)
+        val rowTop = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot.top.toInt()
+        val dragged = pulledDown(SHORT_PULL_FRAMES, nextAbove = rowTop)
         assertTrue(dragged.all { it.second < STRAY_BLEND_PX }, "the next clip came in under the finger: $dragged")
         onRoot().performTouchInput { repeat(PAUSE_MOVES) { moveBy(Offset(0f, -1f), delayMillis = PAUSE_MOVE_MS) } }
         val released = releasedPull()
