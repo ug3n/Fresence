@@ -112,13 +112,12 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
     val mount = viewer.chrome
     RunsChromeMount(viewer)
-    val listed = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
-    val pages = remember(listed) { listed }
+    val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
     val density = LocalDensity.current
     val statusBar = WindowInsets.safeDrawingWithoutKeyboard
     val header = Modifier.shadesDown({ viewer.shades }) { statusBar.getTop(density).toFloat() }
     Box(modifier.fillMaxSize()) {
-        if (mount.has(ChromePart.HEADER)) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.then(header))
+        if (mount.has(ChromePart.HEADER)) Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }.then(header)) {}
         position.pages.forEach { page ->
             val item = viewer.itemAt(page) ?: return@forEach
             key(viewer.keyAt(page)) {
@@ -133,18 +132,7 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
             Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
                 if (mount.has(ChromePart.HEADER)) ScreenHeader(screen, position, viewer, pages)
                 val panels = if (mount.has(ChromePart.CONTROLS)) pages.filter { it.friend in position.withControls } else emptyList()
-                panels.forEach { page ->
-                    key(viewer, page.friend) {
-                        CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
-                            val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
-                            Box(spoken.align(Alignment.BottomCenter)) {
-                                ScreenPanel(viewer, page.friend, page.opening, page.shown, page.opening.ownActions.takeIf { mount.has(ChromePart.FLOOR) }) {
-                                    position.seen(page.friend)
-                                }
-                            }
-                        }
-                    }
-                }
+                panels.forEach { page -> key(viewer, page.friend) { FriendPanel(screen, position, viewer, page) } }
             }
         }
     }
@@ -169,24 +157,45 @@ private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition,
     ) {
         Box(Modifier.padding(end = CloseButton).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {
             position.composed.forEach { friend ->
-                key(viewer, friend) {
-                    val nearest by remember(position, friend) { derivedStateOf { position.seen(friend) > 0f } }
-                    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
-                        FriendHeader(screen, position, viewer, friend, pages.firstOrNull { it.friend === friend }, nearest)
-                    }
-                }
+                key(viewer, friend) { FriendHeader(screen, position, viewer, friend, pages.firstOrNull { it.friend === friend }) }
             }
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(top = CloseTop)) {
-            CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) {
-                ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton) { viewer.showFullScreen(false) }
+        CloseViewer(screen, viewer, Modifier.align(Alignment.TopEnd).padding(top = CloseTop))
+    }
+}
+
+// A provider's content reruns with every run of the function around it, so each one lives in a function that can skip.
+@Composable
+private fun CloseViewer(screen: MediaScreen, viewer: MediaViewerState, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) {
+            ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton) { viewer.showFullScreen(false) }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FriendPanel(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, page: ChromePage) {
+    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
+        val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
+        Box(spoken.align(Alignment.BottomCenter)) {
+            ScreenPanel(viewer, page.friend, page.opening, page.shown, page.opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) {
+                position.seen(page.friend)
             }
         }
     }
 }
 
 @Composable
-private fun FriendHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?, nearest: Boolean) {
+private fun FriendHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?) {
+    val nearest by remember(position, friend) { derivedStateOf { position.seen(friend) > 0f } }
+    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
+        FriendRow(screen, position, viewer, friend, page, nearest)
+    }
+}
+
+@Composable
+private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?, nearest: Boolean) {
     val owner = friend.owner
     val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
     Row(spoken.placedWhile { position.avatarSeen(friend) > 0f }) {

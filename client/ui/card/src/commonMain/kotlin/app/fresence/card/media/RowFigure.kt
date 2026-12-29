@@ -3,7 +3,6 @@
 package app.fresence.card.media
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -21,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -195,12 +195,13 @@ private fun FigureMark(pose: () -> FigurePose, lift: () -> Float, paused: () -> 
 @Composable
 private fun FilmBar(at: () -> Pair<Float, Float>) {
     val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxSize()) {
+    val bar = Modifier.fillMaxSize().drawBehind {
         val (x, seen) = at()
-        if (seen <= 0f) return@Canvas
+        if (seen <= 0f) return@drawBehind
         val over = BarOver.toPx() - BarWidth.toPx() / 2
         drawLine(color, Offset(x, -over), Offset(x, size.height + over), BarWidth.toPx(), StrokeCap.Round, alpha = seen)
     }
+    Box(bar) {}
 }
 
 private fun Morph.unitPath(progress: Float): Path = Path().apply {

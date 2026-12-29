@@ -282,7 +282,7 @@ private fun ViewerBackdrop(screen: MediaScreen, viewer: MediaViewerState, stage:
                     )
                 }
             },
-    )
+    ) {}
 }
 
 internal class MediaRest(val corner: Dp, val fillsItsBox: Boolean, val onScreen: ScreenMediaRest? = null, val zoomRoom: (LayoutCoordinates) -> Rect)

@@ -40,11 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -374,7 +377,10 @@ private fun ReelStill(
     val aspect = item.post.aspect(still)
     val file = item.file
     Box(if (cropped) modifier else Modifier) {
-        if (cropped && blur != null) Image(blur, null, Modifier.fillMaxSize(), alignment, ContentScale.Crop)
+        if (cropped && blur != null) {
+            val under = remember(blur) { BitmapPainter(blur) }
+            Box(Modifier.fillMaxSize().clipToBounds().paint(under, alignment = alignment, contentScale = ContentScale.Crop)) {}
+        }
         Box((if (cropped) Modifier.fillMaxSize() else Modifier.aspectRatio(aspect).then(modifier)).mediaSlot(null, shape)) {
             if (!cropped && still == null && blur != null) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (live && file != null) {

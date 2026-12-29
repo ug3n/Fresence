@@ -154,6 +154,6 @@ private fun Preview(item: SeriesItem, room: Float, unrolled: () -> Float, onClic
                 Box(Modifier.graphicsLayer { alpha = 1f - (cell()?.weight ?: 0f) }) { Symbol("play_arrow", size = PreviewGlyph, tint = OnMedia) }
             }
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = cell()?.weight ?: 0f }.border(PreviewRing, colors.primary, PreviewShape))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = cell()?.weight ?: 0f }.border(PreviewRing, colors.primary, PreviewShape)) {}
     }
 }
