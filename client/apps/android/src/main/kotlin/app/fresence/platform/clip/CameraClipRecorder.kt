@@ -2,25 +2,24 @@ package app.fresence.platform.clip
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.RectF
 import android.hardware.camera2.CameraCharacteristics
 import android.media.MediaMetadataRetriever
 import android.util.Rational
-import android.view.TextureView
 import androidx.activity.ComponentActivity
 import androidx.camera.camera2.interop.cameraCharacteristics
 import androidx.camera.camera2.interop.cameraId
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.core.ViewPort
+import androidx.camera.core.impl.CameraInfoInternal
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.AudioStats
@@ -52,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -78,6 +76,7 @@ import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipSlot
 import app.fresence.ui.platform.ClipTake
 import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.room.clip.CLIP_AUDIO_BITRATE
 import app.fresence.ui.room.clip.CLIP_VIDEO_BITRATE
 import kotlinx.coroutines.CancellationException
@@ -102,7 +101,6 @@ private const val CLIP_SUFFIX = ".mp4"
 private const val DEFAULT_ZOOM = 1f
 internal val SQUARE = Rational(1, 1)
 private val SwitchBlur = 24.dp
-private const val COVER_DOWNSCALE = 4
 
 // CameraX puts a keyframe every second, so frames this far apart need no decoding past their keyframe.
 private val KEYFRAME_SPACING = 1.seconds
@@ -175,26 +173,8 @@ private fun ProcessCameraProvider.describe(camera: ClipCamera): Array<Pair<Strin
     fields
 }.getOrDefault(emptyArray())
 
-// PreviewView.getBitmap reads the layer back at full size and redraws it on the CPU, tens of ms on the main thread;
-// the child TextureView holds the raw frame, PreviewView sets its scale and mirror as view properties and the rotation fix as its transform.
-private fun PreviewView.coverFrame(): ImageBitmap? {
-    val texture = getChildAt(0) as? TextureView ?: return null
-    val coverWidth = width / COVER_DOWNSCALE
-    val coverHeight = height / COVER_DOWNSCALE
-    if (!texture.isAvailable || coverWidth == 0 || coverHeight == 0) return null
-    val raw = texture.getBitmap(texture.width / COVER_DOWNSCALE, texture.height / COVER_DOWNSCALE) ?: return null
-    val cover = Bitmap.createBitmap(coverWidth, coverHeight, Bitmap.Config.ARGB_8888)
-    Canvas(cover).apply {
-        scale(1f / COVER_DOWNSCALE, 1f / COVER_DOWNSCALE)
-        translate(texture.left.toFloat(), texture.top.toFloat())
-        concat(texture.matrix)
-        concat(texture.getTransform(null))
-        drawBitmap(raw, null, RectF(0f, 0f, texture.width.toFloat(), texture.height.toFloat()), null)
-    }
-    return cover.asImageBitmap()
-}
-
-private fun clipPreview(steady: Boolean): Preview = Preview.Builder().setPreviewStabilizationEnabled(steady).build()
+// CameraX takes an explicit `false` of the preview or of the video as off for both, so neither is ever set to it.
+private fun clipPreview(steady: Boolean): Preview = Preview.Builder().apply { if (steady) setPreviewStabilizationEnabled(true) }.build()
 
 // A persistent recording keeps its VideoCapture across a camera switch, so it asks for stabilization only when every
 // camera supports it; preview stabilization, rebuilt per camera, stabilizes the recording as well.
@@ -210,7 +190,13 @@ private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Record
         .setTargetAudioChannelCount(1)
         .setTargetAudioEncodingBitRate(CLIP_AUDIO_BITRATE)
         .build(),
-).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).setVideoStabilizationEnabled(steady).build()
+).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).apply { if (steady) setVideoStabilizationEnabled(true) }.build()
+
+// CameraX 1.7.0 squeezes a refused combination into one shared stream, where the video of a persistent recording never
+// comes back after a camera switch: its surface is already closed.
+@SuppressLint("RestrictedApi")
+private fun CameraInfo.requireOwnStreams(vararg useCases: UseCase) =
+    require((this as CameraInfoInternal).isUseCaseCombinationSupported(useCases.toList())) { "the camera has no stream for each use case" }
 
 // CameraX closes the camera on its owner's ON_STOP, ahead of observers added before the first bind, and a persistent
 // recording stopped after that may never finalize: the camera is not bound to the screen, only the session releases it.
@@ -232,12 +218,13 @@ private class CameraClipSession(private val context: Context, private val export
     private var previewSteady = false
     private var video: VideoCapture<Recorder>? = null
     private var cameras: ProcessCameraProvider? = null
+    private val still = ClipStill(context, log)
     private val centered = CenteredRecording(ContextCompat.getMainExecutor(context), log)
 
     // CameraX 1.7.0: a Recorder that recorded once and is unbound before it takes the next camera's surface can leave the
     // next recording pending with no error, so only a running recording keeps its Recorder (fixed in 1.8.0-alpha01).
     private val binding = ClipBinding<CameraSelector, Camera>(
-        release = { cameras?.unbind(*listOfNotNull(preview, video).toTypedArray()) },
+        release = { cameras?.unbind(*listOfNotNull(preview, video, still.useCase).toTypedArray()) },
         renewRecorder = { video = cameras?.let { clipVideoCapture(it.videoSteady(), clipVideoMime(log)) } },
     )
     override var zoomRatio by mutableFloatStateOf(DEFAULT_ZOOM)
@@ -324,30 +311,29 @@ private class CameraClipSession(private val context: Context, private val export
         try {
             val provider = cameras ?: ProcessCameraProvider.awaitInstance(context).also { cameras = it }
             awaitDetached()
+            still.awaitShots()
             if (screen?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true) return@withLock ClipOutcome.FAILED
             val selector = provider.selectorFor(camera)
             centered.open()
             val running = part
             running?.switchCamera()
             binding.bind(selector, cover = { lastFrame = view?.coverFrame() }, recording = running != null) { facing ->
-                val steady = Preview.getPreviewCapabilities(provider.getCameraInfo(facing)).isStabilizationSupported
-                if (steady != previewSteady) {
-                    preview.setSurfaceProvider(null)
-                    preview = clipPreview(steady)
-                    previewSteady = steady
-                    view?.let { preview.setSurfaceProvider(it.surfaceProvider) }
-                }
+                val info = provider.getCameraInfo(facing)
                 val video = checkNotNull(video)
                 val rotation = ContextCompat.getDisplayOrDefault(context).rotation
-                preview.targetRotation = rotation
                 video.targetRotation = rotation
-                val group = UseCaseGroup.Builder()
-                    .setViewPort(ViewPort.Builder(SQUARE, rotation).build())
-                    .addUseCase(preview)
-                    .addUseCase(video)
-                    .addEffect(centered)
-                    .build()
-                provider.bindToLifecycle(ClipCameraOwner, facing, group).also(::adopt)
+                still.join(facing) { photo ->
+                    steadyPreview(photo == null && Preview.getPreviewCapabilities(info).isStabilizationSupported)
+                    preview.targetRotation = rotation
+                    if (photo != null) info.requireOwnStreams(preview, video, photo)
+                    val group = UseCaseGroup.Builder()
+                        .setViewPort(ViewPort.Builder(SQUARE, rotation).build())
+                        .addUseCase(preview)
+                        .addUseCase(video)
+                        .addEffect(centered)
+                    photo?.let(group::addUseCase)
+                    provider.bindToLifecycle(ClipCameraOwner, facing, group.build())
+                }.also(::adopt)
             }
             video?.resolutionInfo?.let { log.info("clip_camera_bound", "camera" to camera, "size" to it.resolution, "crop" to it.cropRect) }
             ClipOutcome.DONE
@@ -361,6 +347,15 @@ private class CameraClipSession(private val context: Context, private val export
             log.warn("clip_camera_bind_failed", "camera" to camera, *cameras?.describe(camera).orEmpty(), cause = e)
             ClipOutcome.FAILED
         }
+    }
+
+    // The photo has no guaranteed streams beside a stabilized preview, there only the recording is stabilized.
+    private fun steadyPreview(steady: Boolean) {
+        if (steady == previewSteady) return
+        preview.setSurfaceProvider(null)
+        preview = clipPreview(steady)
+        previewSteady = steady
+        view?.let { preview.setSurfaceProvider(it.surfaceProvider) }
     }
 
     // The front camera has no torch: the overlay lights the screen instead, so only the back one goes to CameraX.
@@ -459,6 +454,16 @@ private class CameraClipSession(private val context: Context, private val export
         DetachedTake(last, take).also { take = newTake() }
     }
 
+    // Outside the session's mutex: the next clip starts while a shot is still being written.
+    override suspend fun shoot(): StillShot? = still.shoot {
+        binding.camera?.let { camera ->
+            ShotSource(
+                mirrored = camera.cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT,
+                shown = view.takeUnless { binding.switching },
+            )
+        }
+    }
+
     override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> =
         retrievedFrames(times, side, KEYFRAME_SPACING) { setDataSource(file) }
 
@@ -485,6 +490,7 @@ private class CameraClipSession(private val context: Context, private val export
         try {
             closePart()
             awaitDetached()
+            still.awaitShots()
             if (binding.camera != null) lastFrame = view?.coverFrame()
         } finally {
             binding.unbind()

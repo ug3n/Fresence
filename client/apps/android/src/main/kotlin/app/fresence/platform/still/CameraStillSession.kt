@@ -26,14 +26,17 @@ import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.StillSession
 import app.fresence.ui.platform.StillShot
 import kotlinx.coroutines.CancellationException
+import java.io.File
 
 private const val STILL_PREFIX = "still-"
 private const val STILL_SUFFIX = ".jpg"
 
+internal fun newStillFile(context: Context): File = newOutgoingFile(context, STILL_PREFIX, STILL_SUFFIX)
+
 internal class CameraStillSession(private val context: Context, private val screen: LifecycleOwner, private val log: Logger) : StillSession {
     private val preview = Preview.Builder().build()
     private val capture = StillCapture()
-    private val shutter = StillShutter({ newOutgoingFile(context, STILL_PREFIX, STILL_SUFFIX) }, log)
+    private val shutter = StillShutter({ newStillFile(context) }, log)
     private var cameras: ProcessCameraProvider? = null
     private var view: PreviewView? = null
     private var closed = false
