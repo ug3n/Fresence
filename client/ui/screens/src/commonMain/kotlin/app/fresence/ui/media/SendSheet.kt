@@ -102,11 +102,17 @@ private const val SEND_LABEL_GONE_AT = 0.3f
 private const val SEND_TINT_DONE_AT = 0.5f
 const val SEND_PREVIEW_TAG = "send_preview"
 
+sealed interface SendPlace {
+    data class Home(val fab: Rect?) : SendPlace
+
+    data object OwnLayer : SendPlace
+}
+
 @Composable
 fun BoxScope.SendStep(
     post: PostState,
     ui: PostUiState,
-    fab: Rect?,
+    place: SendPlace,
     controlsBottom: Dp,
     modifier: Modifier = Modifier,
     onDismiss: () -> Unit = post::dismissPending,
@@ -116,7 +122,7 @@ fun BoxScope.SendStep(
     val dismissed = ui.send is SendPhase.Dismissed
     val pending = ui.send.drawn
     if (pending == null && ui.preparing == null) return
-    val colors = MaterialTheme.colorScheme
+    val fab = (place as? SendPlace.Home)?.fab
     val density = LocalDensity.current
     val send = rememberSettle(0f, Motion.panel(SEND_REST))
     val close by rememberUpdatedState(onClose)
@@ -150,12 +156,13 @@ fun BoxScope.SendStep(
     val appear = { send.value.coerceIn(0f, SHOWN) }
     val fade = { 1f - ((send.value - SHOWN) / CHROME_GONE_AT).coerceIn(0f, 1f) }
     val flight = { (send.value - SHOWN).coerceIn(0f, 1f) }
+    val unflownFade = if (fab != null) ({ 1f }) else fade
     Box(
         modifier
             .matchParentSize()
             .onSizeChanged { travel = it.height }
             .graphicsLayer { alpha = fade() * appear() * (1f - dismissTranslation.value / travel.coerceAtLeast(1)).coerceIn(0f, 1f) }
-            .background(colors.surface.copy(alpha = OVERLAY_ALPHA))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA))
             .blockTouches(!closing && !dismissed),
     )
     Box(Modifier.matchParentSize().graphicsLayer { translationY = dismissTranslation.value }.testTag(SEND_DISMISS_TAG)) {
@@ -171,9 +178,8 @@ fun BoxScope.SendStep(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             RoomToggles(ui.targets, ui.chosen, post::toggle, rising, enabled = !closing && !dismissed)
-            val sendFade = if (fab != null) ({ 1f }) else fade
             val sendRising = Modifier.graphicsLayer {
-                alpha = appear() * sendFade()
+                alpha = appear() * unflownFade()
                 translationY = (1f - appear()) * ControlsRise.toPx()
             }
             val sendModifier = fab?.let { Modifier.flownTo(it, flight).then(sendRising) } ?: sendRising
@@ -188,20 +194,20 @@ fun BoxScope.SendStep(
         }
         val target = fab?.let { with(density) { Rect(it.center, ClipFabSize.toPx() / 2 - PictureInset.toPx()) } }
         val above = with(density) { controlsHeight.toDp() } + controlsBottom + 24.dp
-        NoticeSlot(Modifier.align(Alignment.TopCenter).statusBarsPadding(), notice)
+        NoticeSlot(Modifier.align(Alignment.TopCenter).statusBarsPadding(), notice, ownWindow = place == SendPlace.OwnLayer)
         Box(
             Modifier.matchParentSize().statusBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = above).clearOf(notice, 56.dp),
             contentAlignment = Alignment.Center,
         ) {
             SendPreview(
                 pending,
-                flight,
+                if (target != null) flight else ({ 0f }),
                 target,
                 Modifier
                     .heightIn(max = PreviewMaxHeight)
                     .aspectRatio(PREVIEW_ASPECT, matchHeightConstraintsFirst = true)
                     .graphicsLayer {
-                        alpha = appear()
+                        alpha = appear() * unflownFade()
                         val scale = PREVIEW_ENTER_SCALE + (1f - PREVIEW_ENTER_SCALE) * appear()
                         scaleX = scale
                         scaleY = scale

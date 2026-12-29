@@ -67,7 +67,7 @@ fun ClipFromVideoScreen(
     val editor = remember(video) { ClipEditor(ClipTake(video.file, video.length)) }
     BackHandler(enabled = !leaving, onBack = onDismiss)
     val notice = rememberNoticeSlot()
-    CutLayer(ownLayer, onDismiss) {
+    StepLayer(ownLayer, onDismiss) {
         Box(
             modifier.fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = OVERLAY_ALPHA))

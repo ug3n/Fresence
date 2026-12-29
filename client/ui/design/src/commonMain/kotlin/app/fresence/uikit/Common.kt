@@ -219,14 +219,19 @@ fun rememberFocusOnShow(shown: Boolean = true, delayMillis: Long = 0): FocusRequ
 }
 
 @Stable
-class OpenLayers(private val under: OpenLayers? = null) {
+class OpenLayers(private val under: OpenLayers? = null, private val within: OpenLayers? = null) {
     private var count by mutableIntStateOf(0)
 
     val any: Boolean get() = count > 0 || under?.any == true
+    val anyAround: Boolean get() = within != null && (within.count > count || within.under?.any == true)
 
     internal fun opened(): () -> Unit {
         count++
-        return { count-- }
+        val closedAround = within?.opened()
+        return {
+            count--
+            closedAround?.invoke()
+        }
     }
 }
 

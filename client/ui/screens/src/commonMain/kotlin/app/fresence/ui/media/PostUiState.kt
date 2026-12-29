@@ -74,6 +74,7 @@ data class PostUiState(
     val screen: PostScreen = PostScreen(),
     val events: List<MediaEvent> = emptyList(),
     val session: Int = 0,
+    val overLayers: Boolean = false,
     val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),

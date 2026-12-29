@@ -210,7 +210,7 @@ class PostMotionTest : MainClockTest() {
                     val ui = post.ui
                     val media = ui.pending
                     val shown = if (closing && media != null) ui.copy(flow = ui.flow.copy(send = SendPhase.Closing(ui, media))) else ui
-                    SendStep(post, shown, fab, 16.dp, onClose = { closed++ })
+                    SendStep(post, shown, SendPlace.Home(fab), 16.dp, onClose = { closed++ })
                 }
             }
         }
@@ -237,7 +237,7 @@ class PostMotionTest : MainClockTest() {
                 WithRunner {
                     Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
                         val ui by post.uiState.collectAsState()
-                        SendStep(post, ui, fab, 16.dp)
+                        SendStep(post, ui, SendPlace.Home(fab), 16.dp)
                     }
                 }
             }
@@ -286,7 +286,7 @@ class PostMotionTest : MainClockTest() {
             runner = rememberRunner(rememberCoroutineScope())
             CompositionLocalProvider(LocalRunner provides runner) {
                 Box(Modifier.size(WINDOW_WIDTH.dp, WINDOW_HEIGHT.dp)) {
-                    SendStep(post, post.ui, fab, 16.dp)
+                    SendStep(post, post.ui, SendPlace.Home(fab), 16.dp)
                     NoticeHost(runner.notices)
                 }
             }

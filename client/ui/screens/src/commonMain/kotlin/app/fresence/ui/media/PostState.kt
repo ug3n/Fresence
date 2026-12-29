@@ -106,6 +106,7 @@ class PostState(
     var moved: ((event: FlowEvent, old: PostFlow, new: PostFlow) -> Unit)? = null
     private var arrival: Job? = null
     private var session = 0
+    private var overLayers = false
     private var roomChanges by published(emptyMap<MediaId, RoomsChange>())
     val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
     val quickSends = PostQuickSends(::publish, work, agent) { events += MediaEvent.SendFailed(it) }
@@ -150,6 +151,7 @@ class PostState(
         screen = screen.shownOver(projected.posts),
         events = events,
         session = session,
+        overLayers = overLayers,
         changingRooms = roomChanges.mapValues { it.value.rooms },
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
@@ -185,9 +187,9 @@ class PostState(
         chosen = if (choice.id in chosen) chosen - choice.id else chosen + choice.id
     }
 
-    fun pick(source: PhotoSource) {
+    fun pick(source: PhotoSource, overLayers: Boolean = false) {
         if (!ui.canCapture) return
-        expect(Kind.KIND_PHOTO)
+        expect(Kind.KIND_PHOTO, overLayers)
         work.launch {
             val path = attempt { sources.pick(source) }.fold({ it }, {
                 events += MediaEvent.PickFailed
@@ -208,7 +210,7 @@ class PostState(
 
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
     // Arrived media needs no ready room to be shown: its send step only has Send disabled.
-    fun accept(request: PostRequest, maker: ClipMaker?, record: () -> Unit): Boolean {
+    fun accept(request: PostRequest, maker: ClipMaker?, overLayers: Boolean = false, record: () -> Unit): Boolean {
         if (ui.stepUp && request.waitsItsTurn()) return false
         if (request is PostRequest.Share && request.media !is TakenMedia.Rejected && !isNewest(request)) return true
         if (request.waitsForAPost()) {
@@ -216,10 +218,10 @@ class PostState(
             return false
         }
         when (request) {
-            PostRequest.TakePhoto -> pick(PhotoSource.CAMERA)
+            PostRequest.TakePhoto -> pick(PhotoSource.CAMERA, overLayers)
             PostRequest.RecordClip -> record()
             is PostRequest.Share -> {
-                take(request.media, maker)
+                take(request.media, maker, overLayers)
                 if (request.inTurn) turnArrival = arrivals
             }
         }
@@ -246,9 +248,9 @@ class PostState(
         PostRequest.TakePhoto, PostRequest.RecordClip -> turnArrival == arrivals
     }
 
-    private fun take(media: TakenMedia, maker: ClipMaker?) {
+    private fun take(media: TakenMedia, maker: ClipMaker?, overLayers: Boolean = false) {
         when (media) {
-            is TakenMedia.Photo -> openNewest { { prepare(LocalFile(media.path), Kind.KIND_PHOTO) } }
+            is TakenMedia.Photo -> openNewest { { prepare(LocalFile(media.path), Kind.KIND_PHOTO, overLayers) } }
             is TakenMedia.Video -> if (maker != null) openNewest { openVideo(media.path, maker) }
             is TakenMedia.Rejected -> refuse(ClipAnswer.refused(media.notice))
         }
@@ -298,22 +300,23 @@ class PostState(
         events += MediaEvent.Refused(answer)
     }
 
-    fun expect(kind: MediaKind) {
+    fun expect(kind: MediaKind, overLayers: Boolean = false) {
         if (!ui.canCapture) return
-        startSend()
+        startSend(overLayers)
         move(SendEvent.Expected(kind))
     }
 
-    fun prepare(file: LocalFile, kind: MediaKind) {
+    fun prepare(file: LocalFile, kind: MediaKind, overLayers: Boolean = false) {
         if (ui.submitting) return
-        if (flow.send !is SendPhase.Preparing) startSend()
+        if (flow.send !is SendPhase.Preparing) startSend(overLayers)
         move(SendEvent.Picked(PendingMedia(file, kind)))
     }
 
     fun abandonExpected() = move(SendEvent.Abandoned)
 
-    private fun startSend() {
+    private fun startSend(overLayers: Boolean) {
         session++
+        this.overLayers = overLayers
         keepSendFailure()
         resetChoice()
     }

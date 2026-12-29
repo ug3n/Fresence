@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -83,6 +85,7 @@ import app.fresence.ui.room.clip.ClipOverlay
 import app.fresence.ui.room.clip.ClipStage
 import app.fresence.ui.room.clip.DirectSend
 import app.fresence.ui.room.clip.FabMargin
+import app.fresence.ui.room.clip.StepLayer
 import app.fresence.ui.room.hiddenWhileHinting
 import app.fresence.ui.rooms.rememberMediaShare
 import app.fresence.ui.rooms.rememberOwnerEntry
@@ -96,6 +99,8 @@ import app.fresence.uikit.Notice
 import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.NoticeResult
+import app.fresence.uikit.OpenLayers
+import app.fresence.uikit.PageBack
 import app.fresence.uikit.Runner
 import app.fresence.uikit.describe
 import app.fresence.uikit.rememberHaptics
@@ -125,7 +130,7 @@ fun BoxScope.PostLayer(
     connection: ConnectionPanelHost? = null,
 ) {
     val runner = LocalRunner.current
-    val share = rememberMediaShare(platform.mediaShare)
+    val own = rememberOwnLayers()
     val ownerEntry = owner?.let { rememberOwnerEntry(it) }
     fun send(event: PostEvent) = post.on(event)
     DisposableEffect(post) { onDispose(post::closeSend) }
@@ -136,7 +141,7 @@ fun BoxScope.PostLayer(
     val posted = post.uiState.collectAsStateWithLifecycle()
     val ui by remember(post) { derivedStateOf(SamePending) { posted.value.let { if (it.pending == null) it.copy(chosen = emptySet()) else it } } }
     val phase = ui.flow.post
-    val viewing = rememberPostViewing(post, ui, share, ownerEntry, MenuScale.of(desktop).thumb)
+    val viewing = rememberPostViewing(post, ui, rememberMediaShare(platform.mediaShare), ownerEntry, MenuScale.of(desktop).thumb)
     LaunchedEffect(ui.deleteAfterViewer != null, viewing) { if (ui.deleteAfterViewer != null) viewing?.close() }
     val fabAnswer = clips?.control?.answer ?: remember { Answer<ClipAnswer> { it.hold } }
 
@@ -148,9 +153,8 @@ fun BoxScope.PostLayer(
     }
 
     val request = posts?.head
-    val cutting = phase.cutting
-    LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, cutting) {
-        if (request != null && post.accept(request, maker) { clips?.start() }) posts.handled(request)
+    LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, phase.cutting) {
+        if (request != null && post.accept(request, maker, own.layers?.anyAround == true) { clips?.start() }) posts.handled(request)
     }
     PostEvents(post, outbox, clips, fabAnswer)
 
@@ -180,8 +184,7 @@ fun BoxScope.PostLayer(
                         PhotoFab(fabAnswer, onClick = { toggleMenu() })
                     }
                     val clipLanding = clips?.control?.gesture?.stage == ClipStage.SENT
-                    val flying = phase.arrival as? ArrivalPhase.Flying
-                    flying?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
+                    (phase.arrival as? ArrivalPhase.Flying)?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
                         key(it.sent) {
                             ArrivalFab(
                                 it.sent,
@@ -201,38 +204,47 @@ fun BoxScope.PostLayer(
         }
     }
     val density = LocalDensity.current
-    MediaMenuShell(
-        phase.menuOpen,
-        fabTop = { bottom + FabMargin + lift + ClipFabSize - with(density) { (dip?.value ?: 0f).toDp() } },
-        onDismiss = { toggleMenu() },
-    ) {
-        PostMenuContent(
-            post,
-            outbox,
-            viewing = viewing,
-            desktop = desktop,
-            onSource = { source ->
-                val picker = platform.mediaPicker.takeIf { source != PhotoSource.CAMERA && maker != null }
-                if (picker != null) pickMedia(picker) else post.pick(source)
-            },
-            onOpenConnection = connection?.let { host ->
-                {
-                    send(PostEvent.MenuClosed)
-                    host.open = true
-                }
-            },
-        )
+    CompositionLocalProvider(LocalPageBack provides own) {
+        MediaMenuShell(
+            phase.menuOpen,
+            fabTop = { bottom + FabMargin + lift + ClipFabSize - with(density) { (dip?.value ?: 0f).toDp() } },
+            onDismiss = { toggleMenu() },
+        ) {
+            PostMenuContent(
+                post,
+                outbox,
+                viewing = viewing,
+                desktop = desktop,
+                onSource = { source ->
+                    val picker = platform.mediaPicker.takeIf { source != PhotoSource.CAMERA && maker != null }
+                    if (picker != null) pickMedia(picker) else post.pick(source)
+                },
+                onOpenConnection = connection?.let { host ->
+                    {
+                        send(PostEvent.MenuClosed)
+                        host.open = true
+                    }
+                },
+            )
+        }
     }
     LastRoomConfirm(post)
     viewing?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
-    SendLayer(post, ui, desktop, { fabBounds }, controlsBottom = bottom + FabMargin + lift)
-    maker?.let { CutEditor(post, outbox, cutting, it, desktop, onPickAgain = { pickMedia(platform.mediaPicker) }) }
+    CompositionLocalProvider(LocalPageBack provides own) { SendLayer(post, ui, desktop, { fabBounds }, controlsBottom = bottom + FabMargin + lift) }
+    maker?.let { CutEditor(post, outbox, phase.cutting, it, desktop, onPickAgain = { pickMedia(platform.mediaPicker) }) }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->
         key(flying.sent) {
             PostArrival(flying.sent, { fabBounds }, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
         }
     }
+}
+
+// The menu and the send step count as open for the rest of the page, not as something the send step has to cover.
+@Composable
+private fun rememberOwnLayers(): PageBack {
+    val page = LocalPageBack.current
+    return page.copy(layers = remember(page.layers) { OpenLayers(within = page.layers) })
 }
 
 @Composable
@@ -293,15 +305,20 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
     if (desktop) {
         SendSheet(post, shown, desktop, onClose = post::closeSend)
     } else {
+        val dismiss = { shown.pending?.let(post::dismissSend) ?: Unit }
         key(shown.session) {
-            SendStep(
-                post,
-                shown,
-                fabBounds(),
-                controlsBottom = controlsBottom,
-                onDismiss = { shown.pending?.let(post::dismissSend) },
-                onClose = post::closeSend,
-            )
+            StepLayer(shown.overLayers, dismiss) {
+                Box(Modifier.fillMaxSize()) {
+                    SendStep(
+                        post,
+                        shown,
+                        if (shown.overLayers) SendPlace.OwnLayer else SendPlace.Home(fabBounds()),
+                        controlsBottom = controlsBottom,
+                        onDismiss = dismiss,
+                        onClose = post::closeSend,
+                    )
+                }
+            }
         }
     }
 }

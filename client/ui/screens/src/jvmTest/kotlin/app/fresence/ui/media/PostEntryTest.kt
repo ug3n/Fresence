@@ -905,6 +905,80 @@ class PostEntryTest : MainClockTest() {
         onNodeWithText("Card stuck").assertExists()
     }
 
+    private fun ComposeUiTest.photoSharedOverTheRoomList(back: TestBack) {
+        val drops = Drops()
+        setContent {
+            Heard(back)
+            TestShell(state, Posting(Camera(), drops), actions, computer = false, clock = clock)
+        }
+        waitForIdle()
+        onNodeWithText("Friends").performClick()
+        waitForIdle()
+        onNodeWithText("New room").assertExists()
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+    }
+
+    @Test
+    fun aPhotoSharedOverTheOpenRoomListOfAPhoneOpensOnTopOfIt() = runBare {
+        photoSharedOverTheRoomList(TestBack())
+
+        onNode(hasText("Send") and hasAnyAncestor(isDialog())).assertExists()
+    }
+
+    @Test
+    fun backOnAPhotoSharedOverTheOpenRoomListClosesThePhotoOnly() = runBare {
+        val back = TestBack()
+        photoSharedOverTheRoomList(back)
+        onNode(hasText("Send") and hasAnyAncestor(isDialog())).assertExists()
+
+        runOnIdle { back.back() }
+        waitForIdle()
+
+        onNodeWithText("Send").assertDoesNotExist()
+        onNodeWithText("New room").assertExists()
+    }
+
+    @Test
+    fun aPhotoOfTheWidgetTakenOverTheOpenRoomListOpensOnTopOfIt() = runBare {
+        val requests = Channel<PostRequest>(Channel.UNLIMITED)
+        home(Posting(Camera()), requests.receiveAsFlow())
+        onNodeWithText("Friends").performClick()
+        waitForIdle()
+        onNodeWithText("New room").assertExists()
+
+        requests.trySend(PostRequest.TakePhoto)
+        waitForIdle()
+
+        onNode(hasText("Send") and hasAnyAncestor(isDialog())).assertExists()
+    }
+
+    @Test
+    fun aSecondPhotoSharedOnTheBareHomeOfAPhoneStaysInItsWindow() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops))
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+        onNodeWithText("Send").assertExists()
+
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/another.jpg"))
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
+        onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPhotoSharedOverTheBareHomeOfAPhoneStaysInItsWindow() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops))
+        drops.dropped.tryEmit(TakenMedia.Photo("/tmp/shared.jpg"))
+        waitForIdle()
+
+        onNodeWithText("Send").assertExists()
+        onNode(isDialog()).assertDoesNotExist()
+    }
+
     private fun ComposeUiTest.homeAfterARoomSwitch(platform: BarePlatform, back: TestBack? = null) {
         val opens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
         setContent {

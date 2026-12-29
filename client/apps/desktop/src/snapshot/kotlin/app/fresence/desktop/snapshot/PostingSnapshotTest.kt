@@ -12,6 +12,7 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.LocalFile
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.PostState
+import app.fresence.ui.media.SendPlace
 import app.fresence.ui.media.SendSheet
 import app.fresence.ui.media.SendStep
 import app.fresence.ui.onboarding.sample.Sample
@@ -137,7 +138,7 @@ class PostingSnapshotTest {
         if (desktop) {
             SendSheet(post, post.uiState.collectAsState().value, desktop = true)
         } else {
-            Box(Modifier.fillMaxSize()) { SendStep(post, post.uiState.collectAsState().value, null, PhoneControlsBottom) }
+            Box(Modifier.fillMaxSize()) { SendStep(post, post.uiState.collectAsState().value, SendPlace.Home(null), PhoneControlsBottom) }
         }
     }
 }
