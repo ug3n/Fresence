@@ -83,6 +83,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -99,6 +100,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -638,7 +640,8 @@ class Publisher internal constructor(
         }
     }
 
-    private suspend fun collectLoop(collector: Collector) {
+    private suspend fun collectLoop(collector: Collector) = coroutineScope {
+        val changed = merge(collector.changes, flow { awaitCancellation() }).conflate().produceIn(this)
         var wasIncognito = false
         val hide = shown.map { (it as? IdentityState.Ready)?.content?.hide }.distinctUntilChanged()
         val accountData = combine(synced, hide) { _, _ -> }
@@ -664,7 +667,7 @@ class Publisher internal constructor(
                     }
                     if (view.ready != null && syncedBefore && view.shownHide == shownHide()) firstCollect.over()
                 }
-                withTimeoutOrNull(collectInterval(cfg, here)) { merge(collector.changes, flow { awaitCancellation() }).first() }
+                withTimeoutOrNull(collectInterval(cfg, here)) { changed.receive() }
             }
         }
     }

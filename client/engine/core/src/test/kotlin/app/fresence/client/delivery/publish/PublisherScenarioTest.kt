@@ -32,6 +32,7 @@ import fresence.content.v1.Widget
 import fresence.rooms.v1.RoomServiceClient
 import fresence.rooms.v1.SendMessageRequest
 import fresence.rooms.v1.SendMessageResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -59,16 +60,20 @@ private fun offsetIn(model: AppModel, room: RoomId, author: AccountId): Int? =
 private fun elementIn(model: AppModel, room: RoomId, author: AccountId, id: String): Element? =
     model.cards[room]?.get(author)?.elements.orEmpty().values.firstNotNullOfOrNull { it[app.fresence.model.ElementId(id)] }
 
-private class AwayCollector(val title: AtomicReference<String?>) : Collector {
+private class AwayCollector(val title: AtomicReference<String?>, private val afterRead: suspend (String?) -> Unit = {}) : Collector {
     val changed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val changes = changed
 
-    override suspend fun collect(request: CollectRequest): Readings = Readings.of(
-        *listOfNotNull(
-            Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = 21600)).takeIf { request.present },
-            Element(id = "media", media = Media(title = title.get().orEmpty(), playing = title.get() != null)),
-        ).toTypedArray(),
-    )
+    override suspend fun collect(request: CollectRequest): Readings {
+        val read = title.get()
+        afterRead(read)
+        return Readings.of(
+            *listOfNotNull(
+                Element(id = "time_zone", time_zone = TimeZone(utc_offset_s = 21600)).takeIf { request.present },
+                Element(id = "media", media = Media(title = read.orEmpty(), playing = read != null)),
+            ).toTypedArray(),
+        )
+    }
 
     override fun incognitoStarted(at: Instant) = Unit
 }
@@ -108,6 +113,37 @@ class PublisherScenarioTest {
         val mediaOnly = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), media = MediaTile(ref = ElementRef(element = "media")))))
         ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = mediaOnly)) }
         bob.awaitModel { offsetIn(it, room, annId) == null }
+    }
+
+    @Test
+    fun aTrackThatChangesWhileThePreviousReadRunsIsReadAtOnce() = scenario {
+        val title = AtomicReference<String?>("first")
+        val reading = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val collector = AwayCollector(title) { read ->
+            if (read == "loading") {
+                reading.complete(Unit)
+                finish.await()
+            }
+        }
+        val ann = harness.device("ann", collector = collector, starterLayout = { clockAndMedia }, start = false).also {
+            it.core.setPresent(true)
+            it.core.start()
+            it.createAccount("Ann")
+        }
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = clockAndMedia)) }
+        val room = ann.createRoom("Friends")
+        val annId = ann.account()
+        ann.awaitModel { elementIn(it, room, annId, "media")?.media?.title == "first" }
+
+        title.set("loading")
+        collector.changed.emit(Unit)
+        reading.await()
+        title.set("second")
+        collector.changed.emit(Unit)
+        finish.complete(Unit)
+
+        ann.awaitModel(20.seconds) { elementIn(it, room, annId, "media")?.media?.title == "second" }
     }
 
     @Test
