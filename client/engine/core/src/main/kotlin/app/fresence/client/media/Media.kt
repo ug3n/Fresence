@@ -181,6 +181,7 @@ class Media internal constructor(
     private val random: RandomSource,
     private val elements: StateFlow<RoomElements?>,
     exchangePhotos: Flow<List<MediaRef>?>,
+    private val peeled: (RoomId, Answer) -> Boolean,
     private val dir: File,
     private val mediaDir: File,
     private val thumbnails: ClipThumbnails? = null,
@@ -636,8 +637,15 @@ class Media internal constructor(
     private suspend fun nextUpload(): List<UploadId> {
         synced.first { it }
         val box = outbox.state.value
-        val head = (box.standingExchanges() + box.uploads).firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
+        val standing = box.standingExchanges().filterNot { box.answersPeeled(it) }
+        val head = (standing + box.uploads).firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
         return listOfNotNull(head?.let { UploadId(it.id) })
+    }
+
+    // ExchangeEnds drops such an answer, and this loop may reach it first.
+    private fun Outbox.answersPeeled(upload: PendingUpload): Boolean {
+        val answer = exchange(upload.id)?.content?.answer ?: return false
+        return upload.rooms.singleOrNull()?.let { peeled(RoomId(it), answer) } == true
     }
 
     private fun sendable(id: UploadId): Boolean {

@@ -228,6 +228,10 @@ internal class RoomFeed(
         return newestOwn(writer.queued(room.bytes.toByteArray()), store.all(room.bytes), me, key)
     }
 
+    // A peel made on this device counts before the store holds it.
+    fun peeled(room: RoomId, answer: Answer): Boolean =
+        own(room, "hidden")?.hidden?.authors.orEmpty().any { it.author == answer.author && answer.sticker in it.ids }
+
     fun tombstoned(room: RoomId, author: AccountId, id: ByteString): Boolean =
         store.all(room.bytes).any { it.author == author && it.key == "note/${id.hex()}" && it.content.tombstone != null }
 

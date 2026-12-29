@@ -121,7 +121,8 @@ internal class PublishGraph(
 
     val media = Media(
         env, base.wrappedMediaHttp, base.origin, base.mediaService, base.session, identity, rooms.synced, rooms, publisher, stores.outbox,
-        serverClock, base.random, data.intake.stored, data.feed.view.map { it.exchangePhotos }, stores.dir, platform.mediaDir, thumbnails, photos,
+        serverClock, base.random, data.intake.stored, data.feed.view.map { it.exchangePhotos }, data.feed::peeled, stores.dir, platform.mediaDir,
+        thumbnails, photos,
         reconnect = base.reconnect,
     )
 

@@ -142,8 +142,7 @@ internal class ExchangeEnds(
             read.stored.filter { it.author == read.me }.mapNotNull { it.content.answer }
         for (answer in named.distinctBy { it.author to it.sticker }) {
             val heardNow = serverClock.now().takeIf { serverClock.heard.value }
-            // A peel made here counts before the store holds it.
-            val peeled = peeledHere(read.room, answer)
+            val peeled = feed.peeled(read.room, answer)
             if (!peeled && !answeredNoteIsOver(answer, read.me, read.stored, read.policy, heardNow)) continue
             val queued = read.waiting.filter { it.content?.answer?.sameNote(answer) == true }
             // A note this account peeled is no news to it.
@@ -162,9 +161,6 @@ internal class ExchangeEnds(
         versions.mapNotNull<Content, Photo> { it.answer?.photo?.photo }.forEach { media.release(it.media_id) }
         takeDown(room, key, named)
     }
-
-    private fun peeledHere(room: RoomId, answer: Answer): Boolean =
-        feed.own(room, "hidden")?.hidden?.authors.orEmpty().any { it.author == answer.author && answer.sticker in it.ids }
 
     private suspend fun cancel(exchange: PendingExchange) {
         val upload = exchange.upload ?: return
