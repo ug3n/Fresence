@@ -96,17 +96,65 @@ class PostRowTest {
         cells.map { it.squeezed(ROOM) }.forEach { assertTrue(it.left >= 0f && it.right <= ROOM && it.width > 0f) }
     }
 
+    private fun row(position: Float, count: Int, film: Float = 68f) = sharesAt(position, count).let { shares ->
+        laidCells(shares, Sizes, { film }) { it.leftAtRest(ROOM) }
+    }
+
+    private fun RowScrub.row(count: Int, film: Float = 68f) = laidCells(sharesAt(position, count), Sizes, { film }, ::startOf)
+
+    private fun RowScrub.to(x: Float) = copy(finger = x)
+
     @Test
-    fun theRowFollowsTheFingerOnePostPer48Dp() {
-        assertEquals(6f, scrubbedTo(4f, dragged = -96f, count = 10, Sizes))
-        assertEquals(3.5f, scrubbedTo(4f, dragged = 24f, count = 10, Sizes))
+    fun thePreviewUnderTheFingerIsTheOneThatOpensAndTheRowStandsStill() = listOf(4, 10).forEach { count ->
+        val scrub = RowScrub.on(row(1f, count), finger = 150f, ROOM, Sizes)
+        (0..ROOM.toInt()).forEach { x ->
+            val held = scrub.to(x.toFloat())
+            val cells = held.row(count)
+            assertEquals(scrub.left, cells.first().left, SLACK, "the row of $count moved with the finger at $x")
+            val open = cells[scrubbedPost(held.position, count)]
+            if (held.position in 0f..count - 1f) {
+                assertTrue(x.toFloat() in open.left - 2f..open.right + 2f, "post ${open.at} is open at ${open.left}, the finger is at $x")
+            }
+        }
     }
 
     @Test
-    fun aScrubStopsAtTheFirstAndTheLastPost() {
-        assertEquals(0f, scrubbedTo(1f, dragged = 900f, count = 10, Sizes))
-        assertEquals(9f, scrubbedTo(8f, dragged = -900f, count = 10, Sizes))
-        assertEquals(0f, scrubbedTo(0f, dragged = -900f, count = 1, Sizes))
+    fun aGrabKeepsThePreviewItLandsOnUnderTheFinger() {
+        val before = row(0f, count = 6, film = 196f)
+        before.drop(1).filter { it.centre < ROOM }.forEach { touched ->
+            val scrub = RowScrub.on(before, touched.centre, ROOM, Sizes)
+            assertEquals(touched.at.toFloat(), scrub.position, SLACK)
+            listOf(196f, 130f, 68f).forEach { film ->
+                val cells = laidCells(sharesAt(0f, 6), Sizes, { film }, scrub::startOf)
+                assertEquals(touched.centre, cells[touched.at].centre, SLACK, "post ${touched.at} left the finger with a film of $film")
+            }
+        }
+    }
+
+    @Test
+    fun aFingerAtTheEdgeRunsTheRowToItsEndAndNoFurther() {
+        val count = 20
+        var scrub = RowScrub.on(row(5f, count), finger = 200f, ROOM, Sizes).to(ROOM - 1f)
+        assertTrue(scrub.runs(count))
+        repeat(600) { scrub = scrub.ran(1f / 60, count) }
+        assertEquals(ROOM, scrub.row(count).last().right, SLACK)
+        assertEquals(19, scrubbedPost(scrub.position, count))
+        scrub = scrub.to(1f)
+        repeat(600) { scrub = scrub.ran(1f / 60, count) }
+        assertEquals(0f, scrub.left, SLACK)
+        assertEquals(0, scrubbedPost(scrub.position, count))
+    }
+
+    @Test
+    fun aGrabAtTheEdgeRunsTheRowOnlyWhenTheFingerGoesOnTowardsTheEdge() {
+        val scrub = RowScrub.on(row(5f, 20), finger = ROOM - 20f, ROOM, Sizes)
+        assertTrue(!scrub.runs(20) && !scrub.to(ROOM - 30f).runs(20))
+        assertTrue(scrub.to(ROOM - 10f).runs(20))
+    }
+
+    @Test
+    fun aRowThatFitsDoesNotRun() = listOf(0f, ROOM).forEach { x ->
+        assertTrue(!RowScrub.on(row(1f, 3), finger = 150f, ROOM, Sizes).to(x).runs(3))
     }
 
     @Test

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,8 +46,11 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMedia
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlin.math.roundToInt
 
 private val SlimPreview = 44.dp
@@ -66,24 +70,25 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
     val density = LocalDensity.current
     val sizes = remember(density) { with(density) { PreviewSizes(SlimPreview.toPx(), WidePreview.toPx(), PreviewGap.toPx()) } }
     val unrolled = animateFloatAsState(if (viewer.row.scrubs(friend)) 0f else 1f, Motion.panel(Motion.RestFraction))
-    BoxWithConstraints(modifier.height(ScreenRowHeight).then(if (alone) Modifier else Modifier.steps(viewer.row, friend, posts.size))) {
+    BoxWithConstraints(modifier.height(ScreenRowHeight)) {
         val room = constraints.maxWidth.toFloat()
         val film = with(density) { FilmStripSize.width.toPx() }.coerceAtMost(room)
         val laid = remember(viewer, friend, room, sizes, film) {
             derivedStateOf {
                 val shown = viewer.postsOf(friend)
-                laidCells(viewer.row.shares(friend), room, sizes) { at ->
-                    if (shown.getOrNull(at)?.hasFilm == true) lerp(sizes.wide, film, unrolled.value) else sizes.wide
-                }
+                val opened = { at: Int -> if (shown.getOrNull(at)?.hasFilm == true) lerp(sizes.wide, film, unrolled.value) else sizes.wide }
+                laidCells(viewer.row.shares(friend), sizes, opened) { viewer.row.startOf(friend, it, room) }
             }
         }
         val cells = remember(laid) { derivedStateOf { laid.value.onScreen(room) } }
         val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
-        Box(Modifier.fillMaxSize().then(if (alone) Modifier else Modifier.scrubs(viewer.row, friend, sizes))) {
+        val pick = { at: Int -> viewer.row.pick(friend, at, laid.value, room) }
+        val touches = if (alone) Modifier else Modifier.steps(viewer.row, friend, posts.size, pick).scrubs(viewer.row, friend, sizes, room) { laid.value }
+        Box(Modifier.fillMaxSize().then(touches)) {
             onScreen.forEach { at ->
                 val item = posts.getOrNull(at) ?: return@forEach
                 key(item.id) {
-                    Preview(item, room, { unrolled.value }, onClick = { viewer.row.pick(friend, at) }) { cells.value.firstOrNull { it.at == at } }
+                    Preview(item, room, { unrolled.value }, onClick = { pick(at) }) { cells.value.firstOrNull { it.at == at } }
                 }
             }
             val playback = opening.series
@@ -100,31 +105,30 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
     }
 }
 
-private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int) = testTag(VIEWER_DOTS).semantics {
+private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int, pick: (Int) -> Unit) = testTag(VIEWER_DOTS).semantics {
     val near = row.near(friend)
     stateDescription = "${near + 1} / $count"
     progressBarRangeInfo = ProgressBarRangeInfo(near.toFloat(), 0f..(count - 1).toFloat(), count - 2)
     setProgress { value ->
-        row.pick(friend, value.roundToInt())
+        pick(value.roundToInt())
         true
     }
 }
 
 @Composable
-private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes): Modifier {
+private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes, room: Float, cells: () -> List<PreviewCell>): Modifier {
     val haptics = rememberHaptics()
-    val reachable = LocalStageReach.current
-    val dragged = rememberDraggableState { by ->
-        val was = row.near(friend)
-        row.drag(by, sizes)
-        if (row.near(friend) != was) haptics.play(Haptic.SCRUB_STEP)
+    LaunchedEffect(row, friend, haptics) {
+        snapshotFlow { row.scrubs(friend) }.collectLatest { scrubs ->
+            if (scrubs) snapshotFlow { row.near(friend) }.drop(1).collect { haptics.play(Haptic.SCRUB_STEP) }
+        }
     }
     return draggable(
-        dragged,
+        rememberDraggableState(row::drag),
         Orientation.Horizontal,
-        enabled = reachable,
-        onDragStarted = { row.grab(friend) },
-        onDragStopped = { row.release() },
+        enabled = LocalStageReach.current,
+        onDragStarted = { from -> cells().takeIf { it.isNotEmpty() }?.let { row.grab(friend, RowScrub.on(it, from.x, room, sizes)) } },
+        onDragStopped = { row.release(cells(), room) },
     )
 }
 

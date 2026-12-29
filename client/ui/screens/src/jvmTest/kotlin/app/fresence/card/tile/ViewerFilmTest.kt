@@ -77,17 +77,63 @@ class ViewerFilmTest {
     fun aDragFromAnotherPreviewScrubsTheRowAndLeavesTheClipWhereItWas() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start)) + List(5) { shot("p$it", 8 - it, start) })
         val film = film()
+        val touched = film.right + 20f
         onRoot().performTouchInput {
-            down(Offset(film.right + 20f, film.center.y))
+            down(Offset(touched, film.center.y))
             moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
-            repeat(4) { moveBy(Offset(-24f, 0f), delayMillis = 16) }
+            moveBy(Offset(-2f, 0f))
         }
-        assertEquals("3 / 6", post())
+        settle(32.milliseconds)
+        assertEquals("2 / 6", post(), "the preview the finger landed on is not the chosen one")
+        settle(1.seconds)
+        assertEquals("2 / 6", post(), "the film rolled up and the preview left the finger")
         assertNull(clip.pauses.getValue("a.mp4").value, "a scrub of the row sought the clip")
         onRoot().performTouchInput { up() }
         settle(1.seconds)
-        assertEquals("3 / 6", post())
+        assertEquals("2 / 6", post())
         onNodeWithTag(VIEWER_METER).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDragToTheRightGoesToLaterPostsAndTheFigureStaysUnderTheFinger() = runSkikoComposeUiTest(PhoneWindow) {
+        open(List(12) { shot("p$it", 12 - it, start) }, page = 4)
+        val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
+        var finger = row.center.x - 60f
+        onRoot().performTouchInput {
+            down(Offset(finger, row.center.y))
+            repeat(2) { moveBy(Offset(viewConfiguration.touchSlop, 0f)) }
+            finger += 2 * viewConfiguration.touchSlop
+        }
+        settle(1.seconds)
+        val from = number()
+        repeat(6) {
+            onRoot().performTouchInput { moveBy(Offset(16f, 0f), delayMillis = 16) }
+            finger += 16f
+            settle(16.milliseconds)
+            assertEquals(finger, figure().fetchSemanticsNode().boundsInRoot.center.x, 1.5f, "the figure left the finger")
+        }
+        assertEquals(from + 2, number())
+        settle(1.seconds)
+        assertEquals(finger, figure().fetchSemanticsNode().boundsInRoot.center.x, 1.5f, "the row moved under a still finger")
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals(from + 2, number())
+        assertEquals(row.center.x, figure().fetchSemanticsNode().boundsInRoot.center.x, 1.5f, "the row did not settle in the middle")
+    }
+
+    @Test
+    fun aFingerHeldAtTheEdgeOfTheRowReachesTheLastPost() = runSkikoComposeUiTest(PhoneWindow) {
+        open(List(20) { shot("p$it", 20 - it, start) }, page = 2)
+        val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
+        onRoot().performTouchInput {
+            down(row.center)
+            repeat(8) { moveBy(Offset((row.width / 2 - 4f) / 8, 0f), delayMillis = 16) }
+        }
+        settle(5.seconds)
+        assertEquals("20 / 20", post())
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals("20 / 20", post())
     }
 
     @Test
@@ -200,8 +246,8 @@ class ViewerFilmTest {
         val resting = figure().fetchSemanticsNode().boundsInRoot.center
         onRoot().performTouchInput {
             down(Offset(resting.x, resting.y - 28f))
-            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
-            repeat(4) { moveBy(Offset(-24f, 0f), delayMillis = 16) }
+            moveBy(Offset(viewConfiguration.touchSlop + 1f, 0f))
+            repeat(4) { moveBy(Offset(20f, 0f), delayMillis = 16) }
         }
         settle(1.seconds)
         figure().assertTextEquals("3")
@@ -257,6 +303,8 @@ class ViewerFilmTest {
     private fun ComposeUiTest.film(): Rect = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
 
     private fun ComposeUiTest.post(): String = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+    private fun ComposeUiTest.number(): Int = post().substringBefore(" /").toInt()
 
     private fun ComposeUiTest.open(items: List<SeriesItem>, page: Int = 0) {
         mainClock.autoAdvance = false
