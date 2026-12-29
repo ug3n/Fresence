@@ -36,6 +36,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -79,6 +80,7 @@ import app.fresence.ui.app.Shell
 import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.feedback.LogReports
 import app.fresence.ui.platform.Accessories
+import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -104,6 +106,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.image.BufferedImage
 import java.io.File
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 internal val ComputerWindow = IntSize(1280, 800)
@@ -141,8 +145,21 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     private fun platformOver(desktop: DesktopPlatform): Platform {
         val computer = ChooserPlatform(desktop, { shell }) { chosenFile }
-        return if (spec.phone) PhonePlatform(computer, camera, spec.headphones) else computer
+        spec.camera?.elapsed = { window.mainClock.currentTime.milliseconds }
+        return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera) else computer
     }
+
+    fun putsAFingerOn(target: SemanticsMatcher, unmerged: Boolean) {
+        awaitSettled(target.description, target, unmerged)
+        val at = window.onNode(target, unmerged).fetchSemanticsNode().boundsInRoot.center
+        window.onNode(isRoot()).performTouchInput { down(at) }
+    }
+
+    fun liftsTheFinger() {
+        window.onNode(isRoot()).performTouchInput { up() }
+    }
+
+    fun passes(time: Duration) = window.mainClock.advanceTimeBy(time.inWholeMilliseconds)
 
     fun drops(vararg files: String) = step("drops ${files.size} files on the window") {
         val contents = droppedFiles(files.map(::File))
@@ -335,11 +352,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     }
 
     // With the clock frozen a node may still be on its way, where a click is lost and an action sees the frame before.
-    private fun awaitSettled(what: String, target: SemanticsMatcher) {
+    private fun awaitSettled(what: String, target: SemanticsMatcher, unmerged: Boolean = false) {
         var last: Rect? = null
         var still = 0
         await(what) {
-            val at = window.onAllNodes(target).fetchSemanticsNodes().singleOrNull()?.boundsInWindow
+            val at = window.onAllNodes(target, unmerged).fetchSemanticsNodes().singleOrNull()?.boundsInWindow
             still = if (at != null && at == last) still + 1 else 0
             last = at
             still >= SETTLED_FRAMES
@@ -443,7 +460,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     override fun toString() = spec.name
 
-    fun count(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().size
+    fun count(matcher: SemanticsMatcher, unmerged: Boolean = false) = window.onAllNodes(matcher, unmerged).fetchSemanticsNodes().size
 
     fun tops(matcher: SemanticsMatcher) = window.onAllNodes(matcher).fetchSemanticsNodes().map { it.positionInRoot.y }
 
@@ -458,7 +475,9 @@ private fun showing(text: String) = hasText(text, substring = true) or hasConten
 
 private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
 
-private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner, override val accessories: Accessories?) : Platform by desktop {
+private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner, override val accessories: Accessories?, recorder: ClipRecorder?) :
+    Platform by desktop {
+    override val clipRecorder = recorder ?: desktop.clipRecorder
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
     override val hasShortcuts = false
