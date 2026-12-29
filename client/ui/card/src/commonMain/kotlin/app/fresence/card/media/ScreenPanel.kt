@@ -30,6 +30,7 @@ import app.fresence.uikit.theme.Motion
 private val RoundButton = 48.dp
 private val PanelSides = 12.dp
 private val BesideButton = RoundButton + 8.dp
+private val AnswerOverRow = 8.dp
 private val HeaderFade = 120.dp
 private val PanelFade = 48.dp
 
@@ -37,17 +38,19 @@ private val PanelFade = 48.dp
 @Composable
 internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, own: OwnPostActions?, seen: () -> Float) {
     val crosses = Modifier.crossesOver(seen)
-    Column(
-        Modifier.fillMaxWidth().shadesUp { viewer.shades * seen() }.padding(bottom = ScreenRowBottom).testTag(VIEWER_PANEL),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ClipEdge(viewer, opening, seen)
-        Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
-            val row = Modifier.reachesOut(FigureReachAbove, FigureReachBelow).then(crosses).padding(top = FigureReachAbove, bottom = FigureReachBelow)
-            PostPreviews(viewer, friend, opening, row.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
-            if (own != null && item != null) Box(crosses.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
-            opening.share?.let { share ->
-                Box(Modifier.align(Alignment.CenterEnd).placedWhile { friend === viewer.tile }) { ViewerShare(share, item, RoundButton) }
+    val current = Modifier.placedWhile { friend === viewer.tile }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        opening.share?.let { ViewerShareAnswer(it, item, RoundButton, current.padding(bottom = AnswerOverRow)) }
+        Column(
+            Modifier.fillMaxWidth().shadesUp { viewer.shades * seen() }.padding(bottom = ScreenRowBottom).testTag(VIEWER_PANEL),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ClipEdge(viewer, opening, seen)
+            Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
+                val row = Modifier.reachesOut(FigureReachAbove, FigureReachBelow).then(crosses).padding(top = FigureReachAbove, bottom = FigureReachBelow)
+                PostPreviews(viewer, friend, opening, row.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
+                if (own != null && item != null) Box(crosses.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
+                opening.share?.let { Box(current.align(Alignment.CenterEnd)) { ViewerShareButton(it, item, RoundButton) } }
             }
         }
     }

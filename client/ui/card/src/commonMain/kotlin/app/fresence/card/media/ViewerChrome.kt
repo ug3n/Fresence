@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButtonDefaults
@@ -328,34 +329,45 @@ internal fun ViewerAge(
 
 @Composable
 internal fun ViewerShare(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp, ground: ButtonGround = ButtonGround.PAGE) {
-    val reply = (share as? ShareAction)?.reply?.value
-    AnimatedContent(
-        reply,
-        Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-        },
-        transitionSpec = { swapInPlace(clip = false) },
-        contentAlignment = Alignment.Center,
-    ) { face ->
-        if (face == null) {
-            val copies = (share as? ShareAction)?.copies == true
-            ViewerButton(
-                if (copies) "content_copy" else "share",
-                stringResource(if (copies) Res.string.media_copy else Res.string.media_share),
-                VIEWER_SHARE,
-                size,
-                enabled = item?.file != null,
-                ground = ground,
-            ) {
-                item?.let(share)
-            }
+    ShareReplySwap(share) { reply ->
+        if (reply == null) {
+            ViewerShareButton(share, item, size, ground)
         } else {
-            ViewerAnswer(
-                stringResource(if (face == ShareReply.COPIED) Res.string.media_share_copied else Res.string.media_share_saved),
-                if (ground == ButtonGround.PHOTO) PhotoAnswerHeight else size,
-            ) { item?.let(share) }
+            ViewerAnswer(share, item, reply, if (ground == ButtonGround.PHOTO) PhotoAnswerHeight else size)
         }
     }
+}
+
+@Composable
+internal fun ViewerShareAnswer(share: (SeriesItem) -> Unit, item: SeriesItem?, height: Dp, modifier: Modifier = Modifier) {
+    ShareReplySwap(share, modifier.fillMaxWidth().height(height)) { reply ->
+        if (reply != null) ViewerAnswer(share, item, reply, height, Modifier.wrapContentWidth())
+    }
+}
+
+@Composable
+internal fun ViewerShareButton(share: (SeriesItem) -> Unit, item: SeriesItem?, size: Dp, ground: ButtonGround = ButtonGround.PAGE) {
+    val copies = (share as? ShareAction)?.copies == true
+    ViewerButton(
+        if (copies) "content_copy" else "share",
+        stringResource(if (copies) Res.string.media_copy else Res.string.media_share),
+        VIEWER_SHARE,
+        size,
+        enabled = item?.file != null,
+        ground = ground,
+    ) {
+        item?.let(share)
+    }
+}
+
+@Composable
+private fun ShareReplySwap(share: (SeriesItem) -> Unit, modifier: Modifier = Modifier, face: @Composable (ShareReply?) -> Unit) {
+    AnimatedContent(
+        (share as? ShareAction)?.reply?.value,
+        modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        transitionSpec = { swapInPlace(clip = false) },
+        contentAlignment = Alignment.Center,
+    ) { reply -> face(reply) }
 }
 
 @Composable
@@ -482,12 +494,12 @@ internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = Button
 }
 
 @Composable
-private fun ViewerAnswer(text: String, size: Dp, onClick: () -> Unit) {
+private fun ViewerAnswer(share: (SeriesItem) -> Unit, item: SeriesItem?, reply: ShareReply, height: Dp, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val text = stringResource(if (reply == ShareReply.COPIED) Res.string.media_share_copied else Res.string.media_share_saved)
     Row(
-        Modifier.height(
-            size,
-        ).testTag(VIEWER_SHARE_ANSWER).clip(CircleShape).background(colors.primaryContainer).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        modifier.height(height).testTag(VIEWER_SHARE_ANSWER).clip(CircleShape).background(colors.primaryContainer)
+            .clickable { item?.let(share) }.padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

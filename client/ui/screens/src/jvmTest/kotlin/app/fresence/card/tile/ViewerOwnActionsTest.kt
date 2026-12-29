@@ -159,9 +159,10 @@ class ViewerOwnActionsTest {
         val tags = listOfNotNull(
             VIEWER_DELETE,
             VIEWER_CLOSE,
-            VIEWER_METER.takeIf { lightbox || !case.answered },
-            ROOMS.takeIf { lightbox || !case.answered },
-            if (case.answered) VIEWER_SHARE_ANSWER else VIEWER_SHARE,
+            VIEWER_METER,
+            ROOMS,
+            VIEWER_SHARE.takeIf { !lightbox || !case.answered },
+            VIEWER_SHARE_ANSWER.takeIf { case.answered },
         )
         if (case.answered) onNodeWithText(copied, useUnmergedTree = true).assertExists()
         val matchers = tags.map { hasTestTag(it) }.toTypedArray()

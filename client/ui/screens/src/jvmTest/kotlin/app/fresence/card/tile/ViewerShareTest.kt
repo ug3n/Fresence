@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -47,6 +48,7 @@ import app.fresence.uikit.runSkikoComposeUiTest
 import fresence.content.v1.PhotoMime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
@@ -103,12 +105,11 @@ class ViewerShareTest {
     }
 
     @Test
-    fun aCopiedPhotoTurnsTheShareButtonIntoCopiedForTwoSeconds() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aCopiedPhotoIsAnsweredWithCopiedForTwoSeconds() = runSkikoComposeUiTest(PhoneWindow) {
         result = MediaShared.COPIED
         show(listOf(jpeg), platform)
         share()
         onNodeWithTag(VIEWER_SHARE_ANSWER).assertTextContains("Copied")
-        onAllNodesWithContentDescription("Share").assertCountEquals(0)
         onAllNodesWithText("paste it into the chat", substring = true).assertCountEquals(0)
         mainClock.advanceTimeBy(ANSWER_MS + SETTLE_MS)
         onNodeWithTag(VIEWER_SHARE).assertExists()
@@ -133,6 +134,23 @@ class ViewerShareTest {
         assertEquals(before, fixed())
         mainClock.advanceTimeBy(ANSWER_MS + SETTLE_MS)
         assertEquals(before, fixed())
+    }
+
+    @Test
+    fun theAnswerStandsAboveTheRowAndCoversNeitherThePreviewsNorTheClipControls() = runSkikoComposeUiTest(PhoneWindow) {
+        result = MediaShared.COPIED
+        show(listOf(clip, jpeg, webp), platform)
+        fun bounds(node: SemanticsNodeInteraction) = node.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val row = bounds(onNodeWithTag(VIEWER_DOTS))
+        val button = bounds(onNodeWithTag(VIEWER_SHARE))
+        val window = onRoot().fetchSemanticsNode().boundsInRoot
+        share()
+        val answer = bounds(onNodeWithTag(VIEWER_SHARE_ANSWER))
+        assertTrue(answer.bottom <= row.top, "the answer $answer covers the row $row")
+        assertTrue(answer.left >= CLIP_TIME_END, "the answer $answer covers the time of the clip")
+        assertTrue(answer.right <= window.right - CLIP_SOUND_WIDTH, "the answer $answer covers the sound toggle of the clip")
+        assertEquals(row, bounds(onNodeWithTag(VIEWER_DOTS)))
+        assertEquals(button, bounds(onNodeWithTag(VIEWER_SHARE)))
     }
 
     @Test
@@ -213,5 +231,7 @@ class ViewerShareTest {
         const val ANSWER_MS = 2000L
         const val SETTLE_MS = 1000L
         const val RESTART_BEFORE_END_MS = 600L
+        const val CLIP_TIME_END = 100f
+        const val CLIP_SOUND_WIDTH = 60f
     }
 }
