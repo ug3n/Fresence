@@ -4,10 +4,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.milliseconds
 
 private const val CLIP_OF_MANY_CHUNKS = 400_000
-private val SLOW_CHUNK = 40.milliseconds
 
 private const val CLIP_OVER_HALF_THE_QUOTA = 250 * 1024
 private val ROOM_FOR_ONE_CLIP = mapOf("FRESENCE_MEDIA_ACCOUNT_QUOTA" to "${400 * 1024}")
@@ -16,17 +14,18 @@ private val SendingButton = hasContentDescription("Connection and sending") and 
 
 class CaptureClosedCameraJourneyTest {
     @Test
-    fun aClipOnASlowNetworkArrivesWholeWhenTheCameraClosesBeforeItsFileIsWritten() {
+    fun aClipOnAStallingNetworkArrivesWholeWhenTheCameraClosesBeforeItsFileIsWritten() {
         val camera = ShootingCamera(CLIP_OF_MANY_CHUNKS)
         journey("a clip outlives the camera", phone("ann", camera = camera), computer("bob")) { (ann, bob) ->
             opensWithAFriend(ann, bob)
-            ann.getsASlowNetwork(SLOW_CHUNK)
+            ann.itsNetworkStallsAfter(CLIP_OF_MANY_CHUNKS / 2)
             camera.holdsBackItsFiles()
 
             ann.holdsTheRoomButton()
             ann.closesTheCamera()
             ann.step("closed before the file was written") { assertEquals(emptyList(), camera.clips.toList()) }
             camera.writesItsFiles()
+            ann.itsStalledNetworkFlowsAgain()
 
             bob.hasPhotosOf(ann, 1)
             bob.step("got the clip whole") { assertEquals(camera.clips.toList(), bob.clipsOf(ann)) }

@@ -19,10 +19,11 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.text.Charsets.ISO_8859_1
-import kotlin.time.Duration
 
 internal class DeviceNetwork : AutoCloseable {
     private val tunnels = ConnectProxy()
@@ -41,8 +42,12 @@ internal class DeviceNetwork : AutoCloseable {
         }
     }
 
-    fun slows(perChunk: Duration) {
-        tunnels.perChunk = perChunk
+    fun stallsAfter(bytes: Int) = tunnels.stall.set(Stall(bytes))
+
+    val stalled: Boolean get() = tunnels.stall.get()?.reached == true
+
+    fun flows() {
+        tunnels.stall.getAndSet(null)?.lift()
     }
 
     val waitsToCut: Boolean get() = tunnels.trap.get() != null
@@ -75,6 +80,18 @@ private class Through(private val proxy: SocketAddress) : ProxySelector() {
 
 private class Trap(val bytes: String, val spring: () -> Unit)
 
+private class Stall(bytes: Int) {
+    private val left = AtomicInteger(bytes)
+    private val lifted = CountDownLatch(1)
+    val reached: Boolean get() = left.get() < 0
+
+    fun holds(size: Int) {
+        if (left.addAndGet(-size) < 0) lifted.await()
+    }
+
+    fun lift() = lifted.countDown()
+}
+
 // HPACK sends a path Huffman coded, and OkHttp keeps its coder internal.
 private fun onTheWire(path: String): String {
     val huffman = Class.forName("okhttp3.internal.http2.Huffman")
@@ -93,8 +110,7 @@ private class ConnectProxy : AutoCloseable {
     var used = false
         private set
 
-    @Volatile
-    var perChunk = Duration.ZERO
+    val stall = AtomicReference<Stall?>()
 
     init {
         thread(isDaemon = true, name = "journey-proxy") {
@@ -129,7 +145,7 @@ private class ConnectProxy : AutoCloseable {
                 recent = recent.takeLast(armed.bytes.length - 1) + String(chunk, 0, size, ISO_8859_1)
                 if (armed.bytes in recent && trap.compareAndSet(armed, null)) return armed.spring()
             }
-            Thread.sleep(perChunk.inWholeMilliseconds)
+            stall.get()?.holds(size)
             to.write(chunk, 0, size)
         }
     }
