@@ -6,8 +6,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import fresence.content.v1.Paper
-import fresence.content.v1.StickerShape
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -15,7 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 class ExchangeCutTest {
-    private val outline = stickerRim(Paper.PAPER_YELLOW, mechanic = StickerMechanic.EXCHANGE)
+    private val outline = stickerRim(mechanic = StickerMechanic.EXCHANGE)
 
     private fun holds(p: Offset): Boolean {
         var inside = false
@@ -42,7 +40,7 @@ class ExchangeCutTest {
 
     @Test
     fun thePaperStaysInsideItsSquare() {
-        val shape = stickerShape(Paper.PAPER_YELLOW, StickerShape.STICKER_SHAPE_UNSPECIFIED, StickerMechanic.EXCHANGE)
+        val shape = stickerShape(mechanic = StickerMechanic.EXCHANGE)
         val bounds = (shape.createOutline(Size(1000f, 1000f), LayoutDirection.Ltr, Density(1f)) as Outline.Generic).path.getBounds()
         assertTrue(bounds.left >= -1f && bounds.top >= -1f && bounds.right <= 1001f && bounds.bottom <= 1001f, "$bounds")
         assertTrue(bounds.width > 900f && bounds.height > 900f, "$bounds")

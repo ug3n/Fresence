@@ -105,34 +105,27 @@ internal fun RoundedPolygon.rim(perCubic: Int): List<Offset> = cubics.flatMap { 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val StickerCuts: Map<StickerLook, StickerCut> = mapOf(
-    StickerLook(Paper.PAPER_YELLOW) to polygonCut { MaterialShapes.Cookie9Sided },
-    StickerLook(Paper.PAPER_PINK) to polygonCut { MaterialShapes.Clover4Leaf },
-    StickerLook(Paper.PAPER_BLUE) to polygonCut { MaterialShapes.SoftBurst },
-    StickerLook(Paper.PAPER_GREEN) to polygonCut { MaterialShapes.Arch },
-    StickerLook(shape = StickerShape.STICKER_SHAPE_SNOWFLAKE) to
+    StickerLook() to polygonCut { MaterialShapes.Cookie9Sided },
+    StickerLook(StickerShape.STICKER_SHAPE_SNOWFLAKE) to
         polygonCut { upright(6, SNOWFLAKE_INNER, CornerRounding(SNOWFLAKE_OUTER_ROUNDING), CornerRounding(SNOWFLAKE_INNER_ROUNDING)) },
-    StickerLook(shape = StickerShape.STICKER_SHAPE_STAR) to
+    StickerLook(StickerShape.STICKER_SHAPE_STAR) to
         polygonCut { upright(5, STAR_INNER, CornerRounding(STAR_OUTER_ROUNDING), CornerRounding(STAR_INNER_ROUNDING)) },
-    StickerLook(shape = StickerShape.STICKER_SHAPE_BAUBLE) to polygonCut { bauble() },
+    StickerLook(StickerShape.STICKER_SHAPE_BAUBLE) to polygonCut { bauble() },
     StickerLook(mechanic = StickerMechanic.EXCHANGE) to tracedCut(::exchangeOutline),
 )
 
 enum class StickerMechanic { EXCHANGE }
 
-data class StickerLook(
-    val paper: Paper = Paper.PAPER_UNSPECIFIED,
-    val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED,
-    val mechanic: StickerMechanic? = null,
-)
+data class StickerLook(val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, val mechanic: StickerMechanic? = null)
 
 val StickerLooks: List<StickerLook> = StickerCuts.keys.toList()
 
-fun stickerLook(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): StickerLook = when {
+fun stickerLook(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): StickerLook = when {
     mechanic != null -> StickerLook(mechanic = mechanic)
-    else -> StickerLook(shape = shape).takeIf { it in StickerCuts } ?: StickerLook(paper)
+    else -> StickerLook(shape).takeIf { it in StickerCuts } ?: StickerLook()
 }
 
-fun stickerSafe(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerSafe? = StickerCuts[stickerLook(paper, shape)]?.safe
+fun stickerSafe(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerSafe = StickerCuts.getValue(stickerLook(shape)).safe
 
 private fun upright(points: Int, inner: Float, outer: CornerRounding, notch: CornerRounding): RoundedPolygon {
     val vertices = FloatArray(points * 4)
@@ -155,15 +148,11 @@ private fun bauble(): RoundedPolygon {
     return RoundedPolygon((ball + cap).flatMap { listOf(it.first, it.second) }.toFloatArray(), perVertexRounding = roundings)
 }
 
-fun stickerShape(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): Shape =
-    StickerCuts.getValue(stickerLook(paper, shape, mechanic)).silhouette
+fun stickerShape(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): Shape =
+    StickerCuts.getValue(stickerLook(shape, mechanic)).silhouette
 
-fun stickerRim(
-    paper: Paper,
-    shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED,
-    perCubic: Int = RIM_SAMPLES,
-    mechanic: StickerMechanic? = null,
-): List<Offset> = StickerCuts.getValue(stickerLook(paper, shape, mechanic)).rim(perCubic)
+fun stickerRim(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, perCubic: Int = RIM_SAMPLES, mechanic: StickerMechanic? = null): List<Offset> =
+    StickerCuts.getValue(stickerLook(shape, mechanic)).rim(perCubic)
 
 val StickerTilts = listOf(-4.5f, 3.5f, -2.5f, 5f)
 
@@ -322,7 +311,7 @@ fun StickerPaper(
     extra: DrawScope.(Rect) -> Unit = {},
 ) {
     val paper = tonedPaper(art.paper)
-    val shape = stickerShape(art.paper, art.shape, art.mechanic)
+    val shape = stickerShape(art.shape, art.mechanic)
     val shadow = paperShadowAlpha()
     val face = art.exchange?.let { exchangeArt(art, it, drawn) }
     val marks = if (face == null) artMarks(art, drawn) else null
@@ -389,10 +378,10 @@ fun artMarks(art: StickerArt, drawn: () -> Float = { 1f }): DrawScope.(Rect) -> 
 }
 
 internal fun DrawScope.drawArt(art: StickerArt, square: Rect, pen: MarkPen, shareOf: (Int) -> Float = { 1f }, inkOf: (Ink) -> Color = ::inkColor) {
-    val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.paper, art.shape), shareOf, inkOf) }
+    val draw: DrawScope.() -> Unit = { drawMarks(art.marks, square, pen, stickerSafe(art.shape), shareOf, inkOf) }
     if (art.marks.none { it is StickerMark.Lines || it is StickerMark.Words && it.text.laidByWriter }) return draw()
     val edge = Path()
-    edge.addOutline(stickerShape(art.paper, art.shape).createOutline(size, layoutDirection, this))
+    edge.addOutline(stickerShape(art.shape).createOutline(size, layoutDirection, this))
     clipPath(edge, block = draw)
 }
 

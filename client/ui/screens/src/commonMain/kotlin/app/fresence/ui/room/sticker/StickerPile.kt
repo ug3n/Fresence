@@ -15,7 +15,6 @@ import app.fresence.card.sticker.StickerMechanic
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.theme.Motion
-import fresence.content.v1.Paper
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -178,16 +177,11 @@ internal class StickerPile(
     val poking: Boolean get() = poke.busy
     val deskBusy: Boolean get() = desk.busy
 
-    fun note(
-        id: ByteString,
-        tilt: Float,
-        paper: Paper,
-        shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED,
-        mechanic: StickerMechanic? = null,
-    ): PileNote = notes.getOrPut(id) {
-        val (pose, listed) = target(id, tilt)
-        PileNote(id, tilt, stickerEdge(paper, shape, mechanic), pose, listed, revealed) { state.tears }
-    }
+    fun note(id: ByteString, tilt: Float, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): PileNote =
+        notes.getOrPut(id) {
+            val (pose, listed) = target(id, tilt)
+            PileNote(id, tilt, stickerEdge(shape, mechanic), pose, listed, revealed) { state.tears }
+        }
 
     fun send(event: PileEvent) {
         val old = state

@@ -52,7 +52,7 @@ fun rememberWordsLayout(): WordsLayout {
 internal class PaperWords(private val pen: MarkPen) : WordsLayout {
     override fun fit(typed: String, paper: Paper, shape: StickerShape): FittedWords {
         val words = typed.split(Whitespace).filter { it.isNotEmpty() }
-        val safe = checkNotNull(stickerSafe(paper, shape)) { "no silhouette for $paper $shape" }
+        val safe = stickerSafe(shape)
         val side = stickerCanvas(PlainSquare).width
         val line = placed(StickerText(words.joinToString(" ") + "\n", 0, 0, WORDS_SIZE)).layout
         val pieces = pieces(words, line, side)

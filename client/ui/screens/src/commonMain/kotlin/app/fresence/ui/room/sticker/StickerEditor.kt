@@ -134,7 +134,7 @@ internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
                 rotationZ = flight.tilt.value
                 scaleX = flight.lift.value
                 scaleY = flight.lift.value
-            }.paperShadow(stickerShape(draft.paper, draft.shape)) { shadow }
+            }.paperShadow(stickerShape(draft.shape)) { shadow }
             .layout { measurable, _ ->
                 val shown = flight.rect.size
                 val placeable = measurable.measure(Constraints.fixed(drawn.width.roundToInt().coerceAtLeast(1), drawn.height.roundToInt().coerceAtLeast(1)))
@@ -173,7 +173,7 @@ internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: H
 internal fun DraftPaper(draft: StickerDraft, modifier: Modifier = Modifier, drawn: () -> Float = { 1f }) {
     val line = draft.line
     val ink = paperInk(draft.ink, draft.paper)
-    val shape = stickerShape(draft.paper, draft.shape)
+    val shape = stickerShape(draft.shape)
     StickerPaper(draft.art(), modifier, drawn = drawn) { square ->
         if (line != null) {
             clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@StickerPaper)) }) {

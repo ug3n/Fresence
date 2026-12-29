@@ -7,14 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import app.fresence.card.sticker.MarkFrame
-import app.fresence.card.sticker.StickerLook
 import app.fresence.card.sticker.WordsCaret
 import app.fresence.card.sticker.WordsLayout
 import app.fresence.card.sticker.WordsSizes
 import app.fresence.card.sticker.turned
 import app.fresence.model.STICKER_GRID
 import fresence.content.v1.Ink
+import fresence.content.v1.Paper
 import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerShape
 import fresence.content.v1.StickerText
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -46,7 +47,7 @@ private fun snapped(degrees: Float): Float {
 }
 
 @Stable
-class DraftWords internal constructor(private val look: () -> StickerLook) {
+class DraftWords internal constructor(private val paper: () -> Paper, private val shape: () -> StickerShape) {
     var layout by mutableStateOf<WordsLayout?>(null)
     var picked by mutableStateOf(false)
     var typed by mutableStateOf("")
@@ -65,7 +66,7 @@ class DraftWords internal constructor(private val look: () -> StickerLook) {
 
     internal val item: StickerItem? get() = laid?.let { StickerItem(ink = Ink.INK_BLACK, text = it) }
 
-    private fun fit(text: String) = layout?.takeIf { text.isNotBlank() }?.fit(text, look().paper, look().shape)
+    private fun fit(text: String) = layout?.takeIf { text.isNotBlank() }?.fit(text, paper(), shape())
 
     internal fun hasRoomFor(text: String): Boolean = text.length < typed.length || fit(text)?.whole != false
 

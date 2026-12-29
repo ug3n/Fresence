@@ -272,7 +272,7 @@ class StickerChaosTest {
         val before = look()
         val front = checkNotNull(before.front)
         val tilt = stickerTilt(before.centres.keys.sorted().indexOf(front)) * FRONT_TILT_SHARE
-        var finger = before.centres.getValue(front) + turned(stickerEdge(Paper.PAPER_YELLOW).restTip(grid.frontSide), tilt)
+        var finger = before.centres.getValue(front) + turned(stickerEdge().restTip(grid.frontSide), tilt)
         fun drag(by: Offset, ms: Long, steps: Int = 1) {
             val from = finger
             for (step in 1..steps) {
@@ -414,7 +414,7 @@ class StickerChaosTest {
             val aim = before.centres.entries.elementAt(random.nextInt(before.centres.size))
             val reach = (if (aim.key == front) grid.frontSide else grid.cellSide) / 2f * AIM_SHARE
             val tilt = stickerTilt(before.centres.keys.sorted().indexOf(front)) * FRONT_TILT_SHARE
-            val tip = before.centres.getValue(front) + turned(stickerEdge(Paper.PAPER_YELLOW).restTip(grid.frontSide), tilt)
+            val tip = before.centres.getValue(front) + turned(stickerEdge().restTip(grid.frontSide), tilt)
             val origin = when (random.nextInt(NOTE_ORIGIN_ONE_IN)) {
                 0 -> null
                 1 -> Rect(tip, tip).inflate(TIP_AIM_DP * dp)

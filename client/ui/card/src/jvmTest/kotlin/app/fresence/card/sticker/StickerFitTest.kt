@@ -3,7 +3,6 @@ package app.fresence.card.sticker
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import app.fresence.card.sky.at
-import fresence.content.v1.Paper
 import fresence.content.v1.StickerShape
 import kotlin.math.PI
 import kotlin.math.cos
@@ -25,34 +24,25 @@ private const val INK_BASELINE = 0.097f
 private const val INK_DESCENDER = 0.118f
 
 class StickerFitTest {
-    private val Looks = StickerPapers.flatMap { paper -> StickerShape.entries.map { paper to it } }
+    private val Looks = StickerShape.entries
 
     private fun line(width: Float) = listOf(Rect(0f, 0f, width, LINE_HEIGHT))
 
     @Test
-    fun aStickerWithoutAShapeKeepsItsPaperSilhouette() {
-        StickerPapers.forEach { paper ->
-            val bare = stickerRim(paper)
-            assertEquals(bare, stickerRim(paper, StickerShape.STICKER_SHAPE_UNSPECIFIED), "$paper")
-            assertEquals(bare, stickerRim(paper, StickerShape.fromValue(99) ?: StickerShape.STICKER_SHAPE_UNSPECIFIED), "$paper unknown")
-            assertTrue(stickerSafe(paper) === stickerSafe(paper, StickerShape.STICKER_SHAPE_UNSPECIFIED), "$paper")
-        }
+    fun anUnknownShapeIsThePlainSticker() {
+        val unknown = StickerShape.fromValue(99) ?: StickerShape.STICKER_SHAPE_UNSPECIFIED
+        assertEquals(stickerRim(), stickerRim(unknown))
     }
 
     @Test
-    fun aShapeReplacesThePaperSilhouetteAndAnyPaperCarriesIt() {
-        StickerShape.entries.filter { it != StickerShape.STICKER_SHAPE_UNSPECIFIED }.forEach { shape ->
-            val rims = StickerPapers.map { stickerRim(it, shape) }
-            assertEquals(1, rims.distinct().size, "$shape differs by paper")
-            StickerPapers.forEach { paper -> assertTrue(rims.first() != stickerRim(paper), "$shape equals the silhouette of $paper") }
-        }
-        val rims = StickerShape.entries.filter { it != StickerShape.STICKER_SHAPE_UNSPECIFIED }.map { stickerRim(Paper.PAPER_YELLOW, it) }
+    fun everySeasonalShapeHasItsOwnSilhouette() {
+        val rims = StickerShape.entries.map { stickerRim(it) }
         assertEquals(rims.size, rims.distinct().size, "shapes share a silhouette")
     }
 
     @Test
     fun theRoomInsideASilhouetteWalksItsRimOnce() {
-        val rim = stickerRim(Paper.PAPER_BLUE, perCubic = 24)
+        val rim = stickerRim(perCubic = 24)
         var reads = 0
         val counted = object : AbstractList<Offset>() {
             override val size = rim.size
@@ -86,9 +76,9 @@ class StickerFitTest {
 
     @Test
     fun theLongestLinesFitInsideEverySilhouetteWhereverTheyAreTyped() {
-        Looks.forEach { (paper, shape) ->
-            val rim = stickerRim(paper, shape, 24)
-            val safe = stickerSafe(paper, shape)!!
+        Looks.forEach { shape ->
+            val rim = stickerRim(shape, 24)
+            val safe = stickerSafe(shape)
             listOf("see you at 8?", "running late, sorry").forEach { text ->
                 val width = text.length * CHAR_WIDTH
                 for (x in listOf(0.13f, 0.3f, 0.5f)) {
@@ -96,7 +86,7 @@ class StickerFitTest {
                         for (tilt in listOf(-2f, 0f, 2f)) {
                             val fit = safe.fit(Offset(x, y), line(width), tilt, MARGIN)
                             val outside = box(fit.topLeft, width * fit.scale, LINE_HEIGHT * fit.scale, tilt).filterNot { inside(rim, it) }
-                            assertTrue(outside.isEmpty(), "$paper $shape \"$text\" at $x,$y tilt $tilt: $outside outside, fit ${fit.topLeft} x${fit.scale}")
+                            assertTrue(outside.isEmpty(), "$shape \"$text\" at $x,$y tilt $tilt: $outside outside, fit ${fit.topLeft} x${fit.scale}")
                         }
                     }
                 }
@@ -106,15 +96,15 @@ class StickerFitTest {
 
     @Test
     fun aLineMovesUpOrDownOnlyAfterShrinkingAtItsOwnHeight() {
-        Looks.forEach { (paper, shape) ->
-            val safe = stickerSafe(paper, shape)!!
+        Looks.forEach { shape ->
+            val safe = stickerSafe(shape)
             listOf("see you at 8?", "running late, sorry").forEach { text ->
                 for (x in listOf(0.13f, 0.3f, 0.5f)) {
                     for (y in listOf(0.13f, 0.45f, 0.75f)) {
                         for (tilt in listOf(-4f, 0f, 4f)) {
                             val fit = safe.fit(Offset(x, y), line(text.length * CHAR_WIDTH), tilt, MARGIN)
                             if (fit.topLeft.y != y) {
-                                assertTrue(fit.scale <= FIT_SHRINK + 1e-4f, "$paper $shape \"$text\" at $x,$y moved to ${fit.topLeft} at x${fit.scale}")
+                                assertTrue(fit.scale <= FIT_SHRINK + 1e-4f, "$shape \"$text\" at $x,$y moved to ${fit.topLeft} at x${fit.scale}")
                             }
                         }
                     }
@@ -131,32 +121,32 @@ class StickerFitTest {
             val width = text.length * CHAR_WIDTH
             Rect((wide - width) / 2, i * LINE_HEIGHT, (wide + width) / 2, (i + 1) * LINE_HEIGHT)
         }
-        Looks.forEach { (paper, shape) ->
-            val rim = stickerRim(paper, shape, 24)
-            val safe = stickerSafe(paper, shape)!!
+        Looks.forEach { shape ->
+            val rim = stickerRim(shape, 24)
+            val safe = stickerSafe(shape)
             for (x in listOf(0.13f, 0.5f)) {
                 for (y in listOf(0.13f, 0.45f, 0.75f)) {
                     val at = Offset(x, y)
                     assertEquals(
                         null,
                         safe.moved(at, line(sentence.joinToString(" ").length * CHAR_WIDTH), 0f, MARGIN, FIT_SHRINK, 24),
-                        "$paper $shape one line",
+                        "$shape one line",
                     )
                     val fit = safe.moved(at, block, 0f, MARGIN, 1f, 80)
-                    assertTrue(fit != null && fit.scale >= 0.5f, "$paper $shape at $x,$y: x${fit?.scale}")
+                    assertTrue(fit != null && fit.scale >= 0.5f, "$shape at $x,$y: x${fit?.scale}")
                     val outside = block
                         .flatMap { box(fit.topLeft + it.topLeft * fit.scale, it.width * fit.scale, it.height * fit.scale, 0f) }
                         .filterNot { inside(rim, it) }
-                    assertTrue(outside.isEmpty(), "$paper $shape at $x,$y: $outside outside")
+                    assertTrue(outside.isEmpty(), "$shape at $x,$y: $outside outside")
                 }
             }
         }
     }
 
     @Test
-    fun theBurstShrinksAClippedLineInPlace() {
-        val at = Offset(0.24f, 0.64f)
-        val fit = stickerSafe(Paper.PAPER_BLUE)!!.fit(at, line(SEE_YOU_WIDTH), 0f, MARGIN)
+    fun theCookieShrinksAClippedLineInPlace() {
+        val at = Offset(0.18f, 0.7f)
+        val fit = stickerSafe().fit(at, line(SEE_YOU_WIDTH), 0f, MARGIN)
         assertEquals(at.y, fit.topLeft.y, "${fit.topLeft} x${fit.scale}")
         assertTrue(fit.scale < 1f && fit.scale >= FIT_SHRINK - 1e-4f, "x${fit.scale}")
     }
@@ -166,27 +156,27 @@ class StickerFitTest {
         val at = Offset(0.241f, 0.648f)
         val glyph = SEE_YOU_INK / 13
         val ink = (0 until 13).map { i -> Rect(i * glyph, INK_TOP, (i + 1) * glyph, if (i == 4) INK_DESCENDER else INK_BASELINE) }
-        val fit = stickerSafe(Paper.PAPER_YELLOW)!!.fit(at, ink, 2f, EDITOR_MARGIN)
+        val fit = stickerSafe().fit(at, ink, 2f, EDITOR_MARGIN)
         assertEquals(1f, fit.scale)
         assertEquals(at, fit.topLeft)
     }
 
     @Test
     fun aShortLineInTheMiddleKeepsItsSpotAndSize() {
-        Looks.forEach { (paper, shape) ->
+        Looks.forEach { shape ->
             val at = Offset(0.35f, 0.44f)
-            val fit = stickerSafe(paper, shape)!!.fit(at, line(4 * CHAR_WIDTH), 0f, MARGIN)
-            assertEquals(1f, fit.scale, "$paper $shape")
-            assertEquals(at, fit.topLeft, "$paper $shape")
+            val fit = stickerSafe(shape).fit(at, line(4 * CHAR_WIDTH), 0f, MARGIN)
+            assertEquals(1f, fit.scale, "$shape")
+            assertEquals(at, fit.topLeft, "$shape")
         }
     }
 
     @Test
     fun aLineRunningPastTheEdgeMovesInBeforeItShrinks() {
-        Looks.forEach { (paper, shape) ->
-            val fit = stickerSafe(paper, shape)!!.fit(Offset(0.7f, 0.44f), line(5 * CHAR_WIDTH), 0f, MARGIN)
-            assertEquals(1f, fit.scale, "$paper $shape")
-            assertTrue(fit.topLeft.x < 0.7f, "$paper $shape ${fit.topLeft}")
+        Looks.forEach { shape ->
+            val fit = stickerSafe(shape).fit(Offset(0.7f, 0.44f), line(5 * CHAR_WIDTH), 0f, MARGIN)
+            assertEquals(1f, fit.scale, "$shape")
+            assertTrue(fit.topLeft.x < 0.7f, "$shape ${fit.topLeft}")
         }
     }
 }

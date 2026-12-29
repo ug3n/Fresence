@@ -10,7 +10,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import app.fresence.uikit.runComposeUiTest
-import fresence.content.v1.Paper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import okio.ByteString
@@ -52,7 +51,7 @@ class StickerToysTest {
                 remember { StickerPile(scope, MotionScheme.expressive(), 1f, ids = { ids }, canTear = { true }, onTear = { torn.add(it) }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val notes = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }
+        val notes = ids.map { pile.note(it, 0f) }
         notes.forEach { it.row = Pose(Offset(300f, 390f), 44f, 0f) }
         scope.launch {
             pile.open()
@@ -216,14 +215,14 @@ class StickerToysTest {
             pile = remember { StickerPile(scope, MotionScheme.expressive(), 1f, ids = { listed }, initialOrder = first) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        first.forEach { pile.note(it, 0f, Paper.PAPER_YELLOW) }
+        first.forEach { pile.note(it, 0f) }
         scope.launch { pile.open() }
         frames(REST_MS)
         pile.shake(DOWN)
         frames(REST_MS)
         listed = first + late
         pile.order = listOf(late) + first
-        val note = pile.note(late, 0f, Paper.PAPER_YELLOW)
+        val note = pile.note(late, 0f)
         scope.launch { pile.regroup() }
         frames(REST_MS)
         assertTrue(note.body.on, "the new sticker stayed in a grid slot over the desk")

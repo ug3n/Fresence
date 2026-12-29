@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.StickerArt
+import app.fresence.card.sticker.StickerLook
 import app.fresence.card.sticker.StickerPaper
 import app.fresence.card.sticker.StickerTilts
 import app.fresence.card.sticker.paperInk
@@ -66,6 +67,7 @@ import app.fresence.card.sticker.paperShadowAlpha
 import app.fresence.card.sticker.restingPaperShadow
 import app.fresence.card.sticker.stickerArt
 import app.fresence.card.sticker.stickerDescription
+import app.fresence.card.sticker.stickerLook
 import app.fresence.card.sticker.stickerShape
 import app.fresence.card.sticker.tonedPaper
 import app.fresence.card.tile.cardAmbient
@@ -87,7 +89,6 @@ import app.fresence.uikit.theme.FocusLayer
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
 import fresence.content.v1.Ink
-import fresence.content.v1.Paper
 import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
 
@@ -146,7 +147,7 @@ fun StickerRow(
     order: List<ByteString> = emptyList(),
     incoming: Boolean = false,
     onScreen: Boolean = true,
-    warm: suspend (List<Paper>) -> Unit = { DefaultStickerEdges.warm(it) },
+    warm: suspend (List<StickerLook>) -> Unit = { DefaultStickerEdges.warm(it) },
 ) {
     val ranked = reconcileOrder(order, stickers.map { it.sticker.id })
     val shown = stickers.withIndex().sortedBy { ranked.indexOf(it.value.sticker.id) }
@@ -156,9 +157,9 @@ fun StickerRow(
     val edgeCount = (total - frontCount).coerceIn(0, ROW_EDGES)
     val hidden = total - frontCount - edgeCount
     val width = rowWidth(total)
-    val papers = stickers.map { it.sticker.paper }.distinct()
+    val looks = stickers.map { stickerLook(it.sticker.shape, it.mechanic) }.distinct()
     val warmEdges by rememberUpdatedState(warm)
-    LaunchedEffect(papers) { warmEdges(papers) }
+    LaunchedEffect(looks) { warmEdges(looks) }
     Box(modifier.size(width, NoteSize).claimsHold(cardAmbient().claims)) {
         shown.drop(hidden).forEachIndexed { at, (index, sticker) ->
             val x = if (at < edgeCount) EdgeShift * at else EdgeShift * edgeCount + NoteStep * (at - edgeCount)
@@ -234,7 +235,7 @@ internal fun BoxScope.StickerOffer(target: HoldTarget, held: HeldCard, pointed: 
 @Composable
 private fun NewStickerOutline(count: Int, shown: () -> Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
-    val shape = stickerShape(Paper.PAPER_YELLOW)
+    val shape = stickerShape()
     val pointer = remember { MutableInteractionSource() }
     val over by pointer.collectIsHoveredAsState()
     val grown by animateFloatAsState(if (over) 1f + OUTLINE_HOVER_GROWTH else 1f, Motion.page(Motion.RestFraction))
@@ -268,7 +269,7 @@ internal fun StickerNote(
     lift: () -> Float = { 0f },
 ) {
     val paper = sticker.sticker.paper
-    val shape = stickerShape(paper, sticker.sticker.shape, sticker.mechanic)
+    val shape = stickerShape(sticker.sticker.shape, sticker.mechanic)
     val colors = MaterialTheme.colorScheme
     val look = FoldLook(lerp(tonedPaper(paper), colors.surface, FOLD_BACK_MIX), colors.scrim)
     val shadow = paperShadowAlpha()
@@ -302,7 +303,7 @@ internal fun StickerNote(
                 } else {
                     Modifier.drawWithContent {
                         val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
-                        drawFold(outline, stickerEdge(paper, sticker.sticker.shape, sticker.mechanic), look, peel(), folded()) { drawContent() }
+                        drawFold(outline, stickerEdge(sticker.sticker.shape, sticker.mechanic), look, peel(), folded()) { drawContent() }
                     }
                 },
             ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, big == null),

@@ -31,7 +31,7 @@ class WordsLayoutTest {
     fun typedWordsStandInTheMiddleOfEverySilhouetteAndInsideIt() {
         StickerLooks.forEach { look ->
             listOf("hi", "coffee at eight?", SENTENCE).forEach { typed ->
-                val fit = layout.fit(typed, look.paper.orYellow(), look.shape)
+                val fit = layout.fit(typed, Paper.PAPER_YELLOW, look.shape)
                 val frame = layout.frame(fit.text)
                 assertTrue(fit.whole, "$look has no room for \"$typed\"")
                 assertEquals(typed.split(" "), fit.text.words(), "$look")
@@ -64,7 +64,7 @@ class WordsLayoutTest {
     fun wordsLaidByTheWriterAreDrawnWhereTheWireSaysOnEverySilhouette() {
         val text = StickerText("far\nout\n", 40, 900, 300, 30)
         StickerLooks.forEach { look ->
-            val placed = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look.paper.orYellow(), look.shape)))
+            val placed = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look.shape)))
             assertEquals(Offset(40f, 900f), placed.topLeft, "$look")
             assertEquals(1f, placed.scale, "$look")
             assertEquals(2, placed.lines, "$look")
@@ -78,7 +78,7 @@ class WordsLayoutTest {
             listOf("$SENTENCE ".repeat(10).trim(), "x".repeat(400)).forEach { typed ->
                 listOf(-2, 0, 45).forEach { tilt ->
                     val text = StickerText(typed, 120, 420, 150, tilt)
-                    val frame = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look.paper.orYellow(), look.shape))).frame
+                    val frame = assertNotNull(density.placeWords(text, square, pen, stickerSafe(look.shape))).frame
                     val half = Offset(frame.size.width / 2, frame.size.height / 2)
                     listOf(half, Offset(half.x, -half.y), -half, Offset(-half.x, half.y)).forEach { corner ->
                         val at = frame.center + corner.turned(frame.tilt)
@@ -111,6 +111,4 @@ class WordsLayoutTest {
         assertFalse(fit.whole)
         assertEquals(400, fit.text.words().size)
     }
-
-    private fun Paper.orYellow() = if (this == Paper.PAPER_UNSPECIFIED) Paper.PAPER_YELLOW else this
 }

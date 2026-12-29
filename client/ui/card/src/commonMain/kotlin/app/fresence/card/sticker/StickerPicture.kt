@@ -19,7 +19,7 @@ fun stickerPicture(sticker: Sticker, width: Int, height: Int, fonts: FontFamily.
     val room = stickerSquare(width.toFloat(), height.toFloat())
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(picture), Size(width.toFloat(), height.toFloat())) {
         inset(room.left, room.top, width - room.right, height - room.bottom) {
-            drawPaperBody(stickerShape(art.paper, art.shape), paperColor(art.paper)) {
+            drawPaperBody(stickerShape(art.shape), paperColor(art.paper)) {
                 drawArt(art, stickerSquare(size.width, size.height).inset(), pen)
             }
         }

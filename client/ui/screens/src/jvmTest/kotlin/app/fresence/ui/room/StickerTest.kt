@@ -259,7 +259,7 @@ class StickerTest {
 
     @Test
     fun aRestingNoteCastsTheShadowOfAMovingOneUncut() = runComposeUiTest {
-        val shape = stickerShape(Paper.PAPER_YELLOW)
+        val shape = stickerShape()
         setContent {
             Row {
                 Box(Modifier.testTag("moving").background(Color.White).padding(8.dp).size(44.dp).paperShadow(shape) { 1f })
@@ -333,7 +333,7 @@ class StickerTest {
             val inner = with(density) { beyond.toPx() }.toInt()
             fun inside(x: Int, y: Int, by: Int) =
                 x in box.left.toInt() - by until box.right.toInt() + by && y in box.top.toInt() - by until box.bottom.toInt() + by
-            val outline = Path().apply { addOutline(stickerShape(Paper.PAPER_YELLOW).createOutline(box.size, LayoutDirection.Ltr, density)) }.asSkiaPath()
+            val outline = Path().apply { addOutline(stickerShape().createOutline(box.size, LayoutDirection.Ltr, density)) }.asSkiaPath()
             var sum = 0f
             for (x in box.left.toInt() - outer until box.right.toInt() + outer) {
                 for (y in box.top.toInt() - outer until box.bottom.toInt() + outer) {
@@ -490,7 +490,7 @@ class StickerTest {
 
     private fun ComposeUiTest.tip(tag: String = "pile-top", original: Int = 1, tilt: Float = stickerTilt(original) * FRONT_TILT_SHARE): Offset {
         val bounds = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-        return bounds.center + turned(stickerEdge(Paper.PAPER_YELLOW).restTip(bounds.width), tilt)
+        return bounds.center + turned(stickerEdge().restTip(bounds.width), tilt)
     }
 
     private fun ComposeUiTest.pullTip(by: Offset, original: Int = 1, hold: Boolean = false, settle: Boolean = true) {
@@ -653,7 +653,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, canTear = { true }, onTear = { true }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
+        val front = ids.map { pile.note(it, 0f) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         val side = pile.pose(front).size
@@ -851,7 +851,7 @@ class StickerTest {
         })
         mainClock.advanceTimeBy(2000)
         val cell = boundsOf("n3x")
-        val from = cell.center + turned(stickerEdge(Paper.PAPER_YELLOW).restTip(cell.width), 0f)
+        val from = cell.center + turned(stickerEdge().restTip(cell.width), 0f)
         onRoot().performTouchInput { swipe(from, from + Offset(-170f, 240f), 300) }
         mainClock.advanceTimeBy(2000)
         assertEquals(emptyList(), torn)
@@ -987,11 +987,9 @@ class StickerTest {
 
     @Test
     fun aDogEarKeepsItsChordShortAndOnlyARoundCornerFoldsDeeperThanThatAllows() {
-        listOf(Paper.PAPER_YELLOW, Paper.PAPER_PINK, Paper.PAPER_BLUE).forEach { paper ->
-            val edge = stickerEdge(paper)
-            assertTrue(edge.chord(edge.fold) <= 0.171f, "$paper chord ${edge.chord(edge.fold)} at ${edge.fold}")
-        }
-        val bauble = stickerEdge(Paper.PAPER_UNSPECIFIED, StickerShape.STICKER_SHAPE_BAUBLE)
+        val plain = stickerEdge()
+        assertTrue(plain.chord(plain.fold) <= 0.171f, "plain chord ${plain.chord(plain.fold)} at ${plain.fold}")
+        val bauble = stickerEdge(StickerShape.STICKER_SHAPE_BAUBLE)
         assertEquals(0.028f, bauble.fold, 1e-4f, "the bauble corner is faint")
         assertTrue(bauble.chord(0.012f) > 0.17f, "the bauble would fit the chord, it needs no deeper fold")
     }
@@ -1015,7 +1013,7 @@ class StickerTest {
         val edges = StickerEdges(EmptyCoroutineContext)
         setContent { Scene { WithRunner { StickerRow(stickers, warm = edges::warm) } } }
         waitForIdle()
-        assertTrue(stickers.all { edges.built(it.sticker.paper) }, "the row did not warm the fold edges of its papers")
+        assertTrue(stickers.all { edges.built(it.sticker.shape) }, "the row did not warm the fold edges of its shapes")
     }
 
     @Test
@@ -1030,7 +1028,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val notes = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }
+        val notes = ids.map { pile.note(it, 0f) }
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         val tapped = notes[2]
@@ -1059,7 +1057,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, canTear = { true }, onTear = { ++attempts > 1 }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
+        val front = ids.map { pile.note(it, 0f) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         fun tear() = pile.tearOff(front)
@@ -1098,7 +1096,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, canTear = { true }, onTear = { true }, initialOrder = ids) }
         }
         pile.grid = PileGrid(390f, 844f, 1f)
-        val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
+        val front = ids.map { pile.note(it, 0f) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         pile.tearOff(front)
@@ -1131,7 +1129,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { listed }, canTear = { true }, onTear = { true }, initialOrder = listOf(id)) }
         }
         pile.grid = PileGrid(1280f, 900f, 1f)
-        val front = pile.note(id, 0f, Paper.PAPER_YELLOW)
+        val front = pile.note(id, 0f)
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         pile.tearOff(front)
@@ -1165,7 +1163,7 @@ class StickerTest {
             pile = remember { StickerPile(scope, motion, 1f, ids = { ids }, canTear = { true }, onTear = { true }, initialOrder = ids) }
         }
         pile.grid = PileGrid(1280f, 900f, 1f)
-        val front = ids.map { pile.note(it, 0f, Paper.PAPER_YELLOW) }.last()
+        val front = ids.map { pile.note(it, 0f) }.last()
         scope.launch { pile.open() }
         mainClock.advanceTimeBy(2000)
         pile.tearOff(front, Offset(-finger, 0f))
@@ -1712,12 +1710,12 @@ class StickerTest {
         assertEquals(GridPoint(STICKER_GRID + STICKER_BLEED, STICKER_GRID + STICKER_BLEED), Offset(500f, 500f).toGrid(500f))
     }
 
-    private fun lobeTip(paper: Paper): Offset {
+    private fun lobeTip(): Offset {
         val side = 200
         val bitmap = ImageBitmap(side, side)
         val size = Size(side.toFloat(), side.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), size) {
-            drawOutline(stickerShape(paper).createOutline(size, LayoutDirection.Ltr, this), Color.White)
+            drawOutline(stickerShape().createOutline(size, LayoutDirection.Ltr, this), Color.White)
         }
         val pixels = bitmap.toPixelMap()
         val margin = 4
@@ -1734,7 +1732,7 @@ class StickerTest {
     @Test
     fun aStrokeStartedOnALobeOutsideTheInnerSquareKeepsItsPointsAndIsDrawnThere() = runComposeUiTest {
         val draft = editor { true }
-        val tip = lobeTip(draft.paper)
+        val tip = lobeTip()
         val paper = onNodeWithContentDescription("see you")
         val before = paper.captureToImage().toPixelMap()
 

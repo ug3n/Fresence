@@ -9,7 +9,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import app.fresence.card.sticker.StickerArt
-import app.fresence.card.sticker.stickerLook
 import app.fresence.card.sticker.stickerMark
 import app.fresence.model.AccountId
 import app.fresence.model.GridPoint
@@ -85,7 +84,7 @@ class StickerDraft(
         private set
     var line by mutableStateOf<List<GridPoint>?>(null)
         internal set
-    val words = DraftWords { stickerLook(paper, shape) }
+    val words = DraftWords({ paper }, { shape })
     internal val field = FocusRequester()
     internal var arrival by mutableStateOf({ 0f })
     var flying by mutableStateOf(false)
