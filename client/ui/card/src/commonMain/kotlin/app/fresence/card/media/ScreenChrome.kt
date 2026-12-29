@@ -1,7 +1,6 @@
 package app.fresence.card.media
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -323,8 +324,21 @@ private fun HeaderAvatarOf(friend: PostRingEntry, wide: () -> Float) {
             scaleY = scale
         },
     ) {
-        Box(Modifier.graphicsLayer { alpha = lerp(BESIDE_ALPHA, CURRENT_ALPHA, wide()) }) { friend.avatar(HeaderAvatar) }
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = wide() }.border(AvatarRing, OnMedia, CircleShape))
+        Box(
+            Modifier.matchParentSize().graphicsLayer { alpha = wide() }.drawBehind {
+                // A pixel wider than the ring, to run under the edge of the avatar and leave no seam.
+                val width = AvatarRing.toPx() + 1f
+                drawCircle(OnMedia, radius = (size.minDimension - width) / 2f, style = Stroke(width))
+            },
+        )
+        Box(
+            Modifier.graphicsLayer {
+                alpha = lerp(BESIDE_ALPHA, CURRENT_ALPHA, wide())
+                val inside = 1f - AvatarRing * 2 / HeaderAvatar * wide()
+                scaleX = inside
+                scaleY = inside
+            },
+        ) { friend.avatar(HeaderAvatar) }
     }
 }
 
