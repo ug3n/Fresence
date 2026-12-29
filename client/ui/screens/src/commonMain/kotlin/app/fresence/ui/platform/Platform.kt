@@ -149,6 +149,21 @@ interface ClipSession : ClipFrames {
     suspend fun delivered()
 
     suspend fun discard()
+
+    // Null when this session takes no photo.
+    suspend fun shoot(): StillShot? = null
+
+    // Ends the recording and keeps the camera open, so the next start need not wait for this clip's file.
+    suspend fun detach(): DetachedClip? = null
+}
+
+interface DetachedClip {
+    // Failed keeps the recorded parts, so it can be called again.
+    suspend fun finish(): ClipResult<String>
+
+    suspend fun delivered()
+
+    suspend fun discard()
 }
 
 // Has no way to delete: a screen that closes only detaches its take.
