@@ -160,6 +160,31 @@ class RoomsFaultScenarioTest {
     }
 
     @Test
+    fun aRoomThatCannotGoOnCountsAsReadAndOneThatWaitsForAChainDoesNot() = faultScenario {
+        val ann = harness.person("Ann")
+        val rooms = listOf("Read", "Broken", "Waiting").map { ann.createRoom(it) }
+        val (read, broken, waiting) = rooms
+        val bob = harness.joined(ann, "Bob", read)
+        for (room in listOf(broken, waiting)) {
+            bob.join(ann.invite(room, maxUses = 1, ttl = TTL))
+            bob.settled(room) { !it.joining }
+        }
+        bob.stop()
+        repeat(3) { ann.setRoomName(broken, "Name $it") }
+        harness.expireLog(broken.bytes.toByteArray(), keepLast = 1)
+        harness.joined(ann, "Cat", waiting)
+
+        faults.arm("GetChain", "fail", times = 1000)
+        val back = harness.device("Bob again", home = bob.home)
+        val ids = rooms.map { it.bytes }
+        assertEquals(setOf(read.bytes, broken.bytes), back.core.rooms.catchUp(ids))
+        assertEquals(listOf(false, true, false), rooms.map { back.settled(it).broken != null })
+
+        faults.clear()
+        assertEquals(ids.toSet(), back.core.rooms.catchUp(ids))
+    }
+
+    @Test
     fun aSendMessageReplyLostShowsTheStoredPlaintextOnceAfterTheEchoAndARestart() = faultScenario {
         val ann = harness.person("Ann")
         val room = ann.createRoom("Dinner")
