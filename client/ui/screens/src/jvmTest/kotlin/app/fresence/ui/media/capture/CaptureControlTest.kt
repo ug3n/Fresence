@@ -13,6 +13,7 @@ import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.room.clip.ClipMaxLength
 import app.fresence.uikit.Haptics
+import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -286,6 +287,66 @@ class CaptureControlTest : MainClockTest() {
         runCurrent()
         assertEquals(CaptureStage.Rest, control.state.stage)
         assertNull(shots.ui.undoable)
+    }
+
+    @Test
+    fun aQueuedPhotoDroppedByClosingTheCameraFeelsLikeAFailure() = runTestOnMain {
+        val control = camera()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        control.release()
+        control.press()
+        control.release()
+        control.back()
+        felt.clear()
+        starting.complete(Unit)
+        runCurrent()
+        assertEquals(0, session.photographed)
+        assertEquals(listOf(HapticFeedbackType.Reject), felt)
+    }
+
+    @Test
+    fun aClipDroppedByClosingACameraThatNeverAttachedFeelsLikeAFailure() = runTestOnMain {
+        val control = unattached()
+        control.hold()
+        control.release()
+        felt.clear()
+        control.back()
+        runCurrent()
+        assertEquals(listOf(HapticFeedbackType.Reject), felt)
+    }
+
+    @Test
+    fun aPhotoWrittenLateDoesNotTakeTheUndoFromANewerClip() = runTestOnMain {
+        val control = camera()
+        val written = CompletableDeferred<Unit>()
+        session.onShoot = { written.await() }
+        session.onFinish = { awaitCancellation() }
+        control.press()
+        control.release()
+        control.back()
+        control.press()
+        control.release()
+        control.attach(session, 64.dp)
+        clock.advance(1.seconds)
+        control.hold()
+        control.release()
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+        assertEquals(Kind.KIND_CLIP, shots.ui.undoable?.kind)
+    }
+
+    @Test
+    fun aCameraThatFailsUnderAHoldPlaysNoTrashThrow() = runTestOnMain {
+        val control = camera()
+        control.hold()
+        runCurrent()
+        control.after(3.seconds)
+        session.broken = true
+        control.after(16.milliseconds)
+        assertEquals(0, control.thrown)
     }
 
     @Test

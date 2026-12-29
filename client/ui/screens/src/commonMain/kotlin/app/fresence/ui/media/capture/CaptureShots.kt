@@ -167,10 +167,12 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
 
     val ui: CaptureShotsUi get() = uiState.value
 
-    fun add(source: ShotSource, room: RoomId, cover: ImageBitmap?, visit: Int = this.visit): ShotKey {
+    fun now(): Instant = clock.now()
+
+    fun add(source: ShotSource, room: RoomId, cover: ImageBitmap?, visit: Int = this.visit, takenAt: Instant = now()): ShotKey {
         val key = ShotKey(++lastKey)
         deliveries[key] = Delivery(source)
-        val shot = CaptureShot(key, source.kind, cover, setOf(room), clock.now(), ofThisVisit = visit == this.visit)
+        val shot = CaptureShot(key, source.kind, cover, setOf(room), takenAt, ofThisVisit = visit == this.visit)
         taken.update { it.copy(shots = it.shots + shot) }
         start(key)
         return key

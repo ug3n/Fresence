@@ -22,11 +22,10 @@ import app.fresence.ui.room.clip.zoomSteps
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -64,7 +63,10 @@ class CaptureControl(
 
     // Mutex is fair, so the camera gets its orders in the order they were given.
     private val turns = Mutex()
-    private val sessions = MutableStateFlow<ClipSession?>(null)
+    private var attached: ClipSession? = null
+
+    // Answers the orders given with no session: the next one to attach, or none once the camera closes.
+    private var attaching = CompletableDeferred<ClipSession?>()
     private var opened: ClipCamera? = null
     private var denied = false
     private var now = Duration.ZERO
@@ -90,14 +92,15 @@ class CaptureControl(
     }
 
     private val zoom: Float
-        get() = sessions.value.let { state.zoom(doubling, if (it == null) 1f..1f else it.minZoom..it.maxZoom) }
+        get() = attached.let { state.zoom(doubling, if (it == null) 1f..1f else it.minZoom..it.maxZoom) }
 
     fun attach(session: ClipSession, zoomDoubling: Dp) {
         doubling = zoomDoubling
-        if (session === sessions.value) return
-        val replaced = sessions.value != null
+        if (session === attached) return
+        val replaced = attached != null
         if (replaced && state.recording) go(state.background(), quiet = true)
-        sessions.value = session
+        attached = session
+        attaching.complete(session)
         opened = null
         foreground()
     }
@@ -179,7 +182,7 @@ class CaptureControl(
     internal fun frame(at: Duration) {
         now = at
         go(state.tick(at))
-        val session = sessions.value ?: return
+        val session = attached ?: return
         if (!state.recording || runningTake != lastTake) return
         when (val capture = session.capture) {
             is ClipCapture.Recording -> {
@@ -198,7 +201,7 @@ class CaptureControl(
 
     private fun end(step: CaptureStep, haptic: Haptic) {
         haptics.play(haptic)
-        go(step, quiet = true)
+        go(step, quiet = true, throws = false)
     }
 
     private fun seen(ui: CaptureShotsUi) {
@@ -222,7 +225,7 @@ class CaptureControl(
         state = step.state
         if (!quiet) feel(was, zoomWas, step.order)
         if (state.open && (!was.open || state.camera != was.camera)) aim()
-        if (zoom != zoomWas) sessions.value?.zoomTo(zoom)
+        if (zoom != zoomWas) attached?.zoomTo(zoom)
         when (step.order) {
             CaptureOrder.PHOTO -> photo()
             CaptureOrder.RECORD -> record()
@@ -237,7 +240,9 @@ class CaptureControl(
             shots.endVisit()
             onCamera { opened = null }
             // The screen disposes its session here: the next hold must wait for the new one.
-            sessions.value = null
+            attached = null
+            attaching.complete(null)
+            attaching = CompletableDeferred()
         }
     }
 
@@ -294,9 +299,10 @@ class CaptureControl(
         val room = state.room
         val picture = cover()
         val visit = shots.visit
-        onCamera { session ->
+        val takenAt = shots.now()
+        onCamera(dropped = { haptics.play(Haptic.SEND_FAILED) }) { session ->
             val clip = session.detach()
-            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture, visit)
+            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture, visit, takenAt)
         }
     }
 
@@ -309,24 +315,31 @@ class CaptureControl(
     private fun photo() {
         val room = state.room
         val picture = cover()
-        val given = sessions.value
+        val given = attached
+        val next = attaching
         val visit = shots.visit
+        val takenAt = shots.now()
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val session = turns.withLock { sessionFor(given, visit, capture = true) } ?: return@launch
-            val still = session.shoot()
-            if (still == null) haptics.play(Haptic.SEND_FAILED) else shots.add(PhotoShot(still, deleteFile), room, picture, visit)
+            val still = turns.withLock { sessionFor(given, next, visit, capture = true) }?.shoot()
+            if (still == null) haptics.play(Haptic.SEND_FAILED) else shots.add(PhotoShot(still, deleteFile), room, picture, visit, takenAt)
         }
     }
 
-    private fun onCamera(capture: Boolean = false, work: suspend (ClipSession) -> Unit) {
-        val given = sessions.value
+    private fun onCamera(capture: Boolean = false, dropped: () -> Unit = {}, work: suspend (ClipSession) -> Unit) {
+        val given = attached
+        val next = attaching
         val visit = shots.visit
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { turns.withLock { sessionFor(given, visit, capture)?.let { work(it) } } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            turns.withLock {
+                val session = sessionFor(given, next, visit, capture)
+                if (session == null) dropped() else work(session)
+            }
+        }
     }
 
     // A capture dies with its visit. Any other order outlives it, but only on the camera it was given to.
-    private suspend fun sessionFor(given: ClipSession?, visit: Int, capture: Boolean): ClipSession? {
-        val session = given ?: sessions.filterNotNull().first()
+    private suspend fun sessionFor(given: ClipSession?, next: Deferred<ClipSession?>, visit: Int, capture: Boolean): ClipSession? {
+        val session = given ?: next.await() ?: return null
         return session.takeIf { visit == shots.visit || given != null && !capture }
     }
 }
