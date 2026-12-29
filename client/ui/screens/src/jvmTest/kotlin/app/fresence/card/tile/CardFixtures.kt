@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import app.fresence.media.ClipDecoder
+import app.fresence.media.SeekRequest
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.toWire
@@ -102,6 +103,7 @@ internal class FakeClipDecoder(
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
+        lastSeek: StateFlow<SeekRequest?>,
         muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: ShowFrame,

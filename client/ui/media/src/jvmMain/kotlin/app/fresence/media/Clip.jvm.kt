@@ -178,7 +178,7 @@ private fun DecodeRun(share: PlayerShare, start: StartAt, steer: DecodeSteer, pl
     val failed by rememberUpdatedState(playback.onFailed)
     val progressed by rememberUpdatedState(playback.onProgress)
     val paused by rememberUpdatedState(playback.seek != null || playback.pausedAt != null)
-    val seekTo by rememberUpdatedState(playback.seek?.at)
+    val asked by rememberUpdatedState(playback.seek)
     val steered by rememberUpdatedState(steer.steers)
     val decodedOne by rememberUpdatedState(onDecode)
     val framed by rememberUpdatedState(onFrame)
@@ -203,7 +203,7 @@ private fun DecodeRun(share: PlayerShare, start: StartAt, steer: DecodeSteer, pl
             decoder?.let {
                 attempt {
                     if (!steered) return@attempt decoder.playSilent(file, seeking, silenced, box, show)
-                    decoder.playFollowing({ Hold(seekTo, paused) }, shared, seeking, sound, limit, silenced, box, show)
+                    decoder.playFollowing({ Hold(asked, paused) }, shared, seeking, sound, limit, silenced, box, show)
                     true
                 }
             }
@@ -242,7 +242,7 @@ private fun LoopEnd(loop: LoopRun, limit: Duration?, steers: Boolean, playback: 
     }
 }
 
-private class Hold(val seekTo: Duration?, val paused: Boolean)
+private class Hold(val seek: SeekRequest?, val paused: Boolean)
 
 private val ClipDecoder.decodesOn get() = playsOn ?: Dispatchers.IO
 
@@ -252,7 +252,9 @@ private suspend fun ClipDecoder.playSilent(
     muted: StateFlow<Boolean>,
     box: StateFlow<IntSize>,
     show: (ImageBitmap, Duration, Duration) -> Unit,
-): Boolean = withContext(decodesOn) { silentDecoders.withSlot { play(file, sound = false, limit = null, seeking, muted, box, show) } != null }
+): Boolean = withContext(decodesOn) {
+    silentDecoders.withSlot { play(file, sound = false, limit = null, seeking, MutableStateFlow(null), muted, box, show) } != null
+}
 
 // The player's position moves to a target as it is sent, before the decoder shows it, as ExoPlayer's does.
 private suspend fun ClipDecoder.playFollowing(
@@ -266,14 +268,17 @@ private suspend fun ClipDecoder.playFollowing(
     show: (ImageBitmap, Duration, Duration) -> Unit,
 ) = coroutineScope {
     val held = MutableStateFlow<Duration?>(null)
-    fun next(now: Hold, seekingTo: Duration?): Duration? = now.seekTo ?: if (now.paused) player.at else seekingTo
-    fun send(to: Duration?) {
+    val lastSeek = MutableStateFlow<SeekRequest?>(null)
+    fun send(now: Hold, seekingTo: Duration?) {
+        now.seek?.let { lastSeek.value = it }
+        // A paused clip keeps what it holds: a late frame of an earlier target moves player.at back.
+        val to = now.seek?.at ?: if (now.paused) held.value ?: player.at else seekingTo
         to?.let { player.at = it }
         held.value = to
     }
-    send(next(hold(), seeking.value))
-    val following = launch { combine(snapshotFlow(hold), seeking, ::next).collect(::send) }
-    withContext(decodesOn) { play(player.file, sound, limit, held, muted, box, show) }
+    send(hold(), seeking.value)
+    val following = launch { combine(snapshotFlow(hold), seeking, ::Pair).collect { (now, seekingTo) -> send(now, seekingTo) } }
+    withContext(decodesOn) { play(player.file, sound, limit, held, lastSeek, muted, box, show) }
     following.cancel()
 }
 

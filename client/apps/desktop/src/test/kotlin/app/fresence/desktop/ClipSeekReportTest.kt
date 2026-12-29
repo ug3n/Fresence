@@ -11,11 +11,13 @@ import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.ffmpeg.image
+import app.fresence.media.ClipDecoder
 import app.fresence.media.ClipVideo
 import app.fresence.media.LocalLogWarn
 import app.fresence.media.LogError
 import app.fresence.media.SeekRequest
 import app.fresence.uikit.runComposeUiTest
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.bytedeco.ffmpeg.global.avcodec
 import org.bytedeco.ffmpeg.global.avutil
 import org.bytedeco.javacv.FFmpegFrameRecorder
@@ -24,12 +26,18 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalTestApi::class)
 class ClipSeekReportTest {
@@ -75,6 +83,53 @@ class ClipSeekReportTest {
         assertEquals(emptyList(), logged.toList(), "a seek was reported by the bounded wait")
     }
 
+    @Test
+    fun aClipReleasedWhileTheDecoderIsBusyPlaysOnFromTheLastTargetInsteadOfAnEarlierOne() {
+        val decodeThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        runComposeUiTest {
+            val clip = recordClip()
+            val seek = mutableStateOf<SeekRequest?>(null)
+            val positions = LinkedBlockingQueue<Duration>()
+            val free = CountDownLatch(1)
+            val decoder = object : ClipDecoder by FfmpegClipDecoder {
+                override val playsOn = decodeThread
+            }
+            val ambient = CardAmbient(decoder).apply { media.seekReportLimit = Duration.ZERO }
+            setContent {
+                CompositionLocalProvider(*LocalCardAmbient providesWithMedia ambient) {
+                    ClipVideo(
+                        clip.path,
+                        sound = false,
+                        limit = null,
+                        onEnded = {},
+                        modifier = Modifier.size(200.dp),
+                        onProgress = { at, _ -> positions += at },
+                        seek = seek.value,
+                    )
+                }
+            }
+            fun ask(request: SeekRequest?) {
+                seek.value = request
+                waitForIdle()
+            }
+            fun shown() = checkNotNull(positions.poll(WAIT_MS, TimeUnit.MILLISECONDS)) { "no frame within $WAIT_MS ms" }
+            shown()
+            ask(SeekRequest(EarlierTarget, 1))
+            generateSequence(::shown).first { it == EarlierTarget }
+
+            decodeThread.executor.execute { free.await(WAIT_MS, TimeUnit.MILLISECONDS) }
+            ask(SeekRequest(LastTarget, 1))
+            ask(null)
+            positions.clear()
+            free.countDown()
+
+            val playedOn = generateSequence(::shown).filter { it != EarlierTarget && it != LastTarget }.take(PLAYED_FRAMES).toList()
+            val expected = LastTarget..LastTarget + 1.seconds
+            assertTrue(playedOn.all { it in expected }, "released at $LastTarget, played on at $playedOn")
+        }
+        decodeThread.close()
+    }
+
     private fun recordClip(): File {
         val file = File.createTempFile("seek", ".mp4").apply { deleteOnExit() }
         val frame = Frame(SIDE, SIDE, Frame.DEPTH_UBYTE, 3)
@@ -106,6 +161,9 @@ class ClipSeekReportTest {
         const val FPS = 30.0
         const val FRAMES = 120
         const val WAIT_MS = 5_000L
+        const val PLAYED_FRAMES = 5
+        val EarlierTarget = 3.seconds
+        val LastTarget = 1.seconds
         val Targets: List<Duration> = listOf(1000, 2500, 500, 500, 3200, 1700, 300, 2900).map { it.milliseconds }
     }
 }

@@ -10,6 +10,7 @@ import app.fresence.desktop.scaledTo
 import app.fresence.media.ClipDecoder
 import app.fresence.media.Lease
 import app.fresence.media.Leases
+import app.fresence.media.SeekRequest
 import app.fresence.media.useValue
 import app.fresence.model.LocalFile
 import app.fresence.thumbhash.THUMBHASH_MAX_SIDE
@@ -84,20 +85,21 @@ object FfmpegClipDecoder : ClipDecoder {
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
-    ) = play(file, sound, limit, pausedAt, MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
+    ) = play(file, sound, limit, pausedAt, MutableStateFlow(null), MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
 
     override suspend fun play(
         file: String,
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
+        lastSeek: StateFlow<SeekRequest?>,
         muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
     ): Unit = decoding(file) {
         players.incrementAndGet()
         try {
-            playback(file, sound, limit, pausedAt, muted, box, show)
+            playback(file, sound, limit, Steering(pausedAt, lastSeek), muted, box, show)
         } finally {
             players.decrementAndGet()
         }
@@ -107,7 +109,7 @@ object FfmpegClipDecoder : ClipDecoder {
         file: String,
         sound: Boolean,
         limit: Duration?,
-        pausedAt: StateFlow<Duration?>,
+        steering: Steering,
         muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
@@ -129,9 +131,9 @@ object FfmpegClipDecoder : ClipDecoder {
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         grabber.cover(box.value, source, quarters)
-                        if (pausedAt.value != null) {
+                        if (steering.holds) {
                             line?.stop()
-                            val sought = grabber.holdPaused(pausedAt, from = shownAt) { frame, at ->
+                            val sought = grabber.holdPaused(steering, from = shownAt) { frame, at ->
                                 val buffers = buffersFor(frame)
                                 shownAt = at
                                 withContext(Dispatchers.Main) { show(buffers.publish(), at, length) }
@@ -197,18 +199,34 @@ private fun FFmpegFrameGrabber.cover(box: IntSize, source: IntSize, quarters: In
     imageHeight = if (sideways) width else height
 }
 
-private suspend fun FFmpegFrameGrabber.holdPaused(pausedAt: StateFlow<Duration?>, from: Duration?, present: suspend (Frame, Duration) -> Unit): Boolean {
+// A seek can be released while the decoder is still on an earlier target; it stays owed until its position is reached.
+private class Steering(val pausedAt: StateFlow<Duration?>, private val lastSeek: StateFlow<SeekRequest?>) {
+    private var answered: SeekRequest? = null
+
+    // Compared by instance: one scrub moves its target under one id, and A, B, A must be owed again.
+    val owed: Duration? get() = lastSeek.value?.takeIf { it !== answered }?.at
+
+    val holds: Boolean get() = pausedAt.value != null || owed != null
+
+    fun reached(at: Duration) {
+        lastSeek.value?.takeIf { it.at == at }?.let { answered = it }
+    }
+}
+
+private suspend fun FFmpegFrameGrabber.holdPaused(steering: Steering, from: Duration?, present: suspend (Frame, Duration) -> Unit): Boolean {
     var shown = from
     var sought = false
     while (true) {
-        val at = pausedAt.value ?: return sought
+        val held = steering.pausedAt.value
+        val at = held ?: steering.owed ?: return sought
         if (at != shown) {
             setVideoTimestamp(at.inWholeMicroseconds)
             grabImage()?.let { present(it, at) }
             shown = at
             sought = true
         }
-        pausedAt.first { it != at }
+        steering.reached(at)
+        if (held != null) steering.pausedAt.first { it != held }
     }
 }
 

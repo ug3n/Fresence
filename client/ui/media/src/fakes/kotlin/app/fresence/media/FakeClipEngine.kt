@@ -70,13 +70,14 @@ class FakeClipEngine(
     override fun hasSound(file: String) = soundIn(file)
 
     override suspend fun play(file: String, sound: Boolean, limit: Duration?, pausedAt: StateFlow<Duration?>, show: ShowFrame) =
-        play(file, sound, limit, pausedAt, MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
+        play(file, sound, limit, pausedAt, MutableStateFlow(null), MutableStateFlow(false), MutableStateFlow(IntSize.Zero), show)
 
     override suspend fun play(
         file: String,
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
+        lastSeek: StateFlow<SeekRequest?>,
         muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: ShowFrame,
@@ -92,14 +93,16 @@ class FakeClipEngine(
             }
             val opened = clock.value
             var last = opened
-            combine(clock, pausedAt) { now, held -> now to held }.first { (now, held) ->
+            var answered: SeekRequest? = null
+            combine(clock, pausedAt, lastSeek, ::Triple).first { (now, held, asked) ->
                 var ended = false
                 if (now >= opened + firstFrameAfter) {
-                    if (held != null) {
-                        if (!player.shown || held != player.position) {
-                            player.position = held
-                            reachedSeeks += file to held
-                            show(frameAt(file, held), held, length)
+                    val target = held ?: asked?.takeIf { it !== answered }?.at
+                    if (target != null) {
+                        if (!player.shown || target != player.position) {
+                            player.position = target
+                            reachedSeeks += file to target
+                            show(frameAt(file, target), target, length)
                         }
                     } else {
                         if (player.shown) player.position += now - last
@@ -109,6 +112,7 @@ class FakeClipEngine(
                         show(frameAt(file, player.position.coerceAtMost(length)), player.position.coerceAtMost(length), length)
                     }
                     player.shown = true
+                    if (asked?.at == player.position) answered = asked
                 }
                 last = now
                 player.seen = now

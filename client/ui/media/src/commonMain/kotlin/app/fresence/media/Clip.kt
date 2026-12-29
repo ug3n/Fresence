@@ -156,6 +156,7 @@ interface ClipDecoder {
         sound: Boolean,
         limit: Duration?,
         pausedAt: StateFlow<Duration?>,
+        lastSeek: StateFlow<SeekRequest?>,
         muted: StateFlow<Boolean>,
         box: StateFlow<IntSize>,
         show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
