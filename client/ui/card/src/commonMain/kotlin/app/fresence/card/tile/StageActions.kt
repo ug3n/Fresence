@@ -424,19 +424,6 @@ private suspend fun AwaitPointerEventScope.dragOff(down: PointerInputChange, tap
     }
 }
 
-private suspend fun AwaitPointerEventScope.leaves(down: PointerInputChange, tapped: () -> Unit): PointerInputChange? {
-    while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
-        if (change.isConsumed) return null
-        change.consume()
-        if (!change.pressed) {
-            tapped()
-            return null
-        }
-        if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) return change
-    }
-}
-
 // Dragging past the start of the ring or across the dots gap would jump from one end to the other, so the seek stops at the end it came from.
 private suspend fun AwaitPointerEventScope.seekAround(playback: SeriesPlayback, down: PointerInputChange, rim: StageRim, ends: SeekEnds) {
     var finger = rim.along(down.position)
