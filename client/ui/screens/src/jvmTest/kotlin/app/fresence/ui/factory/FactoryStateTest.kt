@@ -175,7 +175,7 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FactoryStateTest : MainClockTest() {
-    private fun TestScope.factory(tiles: Tiles, request: String = "", draft: FactoryDraft? = null, tile: String = TILE) = closing(
+    private fun TestScope.factory(tiles: Tiles, draft: FactoryDraft? = null, tile: String = TILE) = closing(
         FactoryState(
             tiles,
             tile,
@@ -183,7 +183,6 @@ class FactoryStateTest : MainClockTest() {
             object : Clock {
                 override fun now() = NOW
             },
-            request,
             draft,
         ),
     ).also { runCurrent() }
@@ -199,7 +198,6 @@ class FactoryStateTest : MainClockTest() {
         opened.keep(before.draft())
         val restored = restored(opened)
         assertEquals(TILE, restored.newTile(tiles))
-        assertNull(restored.newTile(tiles, request = "Weather, my way: "))
 
         val after = factory(tiles, draft = restored.draftOn(TILE))
         assertEquals(FactoryPage.Handoff(listOf(Scene()), handed = true), after.page.value)
@@ -216,7 +214,7 @@ class FactoryStateTest : MainClockTest() {
     }
 
     @Test
-    fun aRemakeDoesNotOverwriteTheAnswerStillAwaited() = runTestOnMain {
+    fun anUntouchedPageDoesNotOverwriteTheAnswerStillAwaited() = runTestOnMain {
         val tiles = Tiles(tileAgentHost = null)
         val waiting = factory(tiles)
         waiting.text = "steps"
@@ -225,14 +223,15 @@ class FactoryStateTest : MainClockTest() {
         val opened = HomeOpened()
         opened.keep(waiting.draft())
 
-        val remake = factory(tiles, request = "Weather, my way: ", tile = "remake")
-        opened.keep(remake.draft())
+        val untouched = factory(tiles, tile = "untouched")
+        opened.keep(untouched.draft())
         assertEquals(TILE, opened.newTile(tiles))
 
-        remake.handOut {}
+        untouched.text = "moon"
+        untouched.handOut {}
         runCurrent()
-        opened.keep(remake.draft())
-        assertEquals("remake", opened.newTile(tiles))
+        opened.keep(untouched.draft())
+        assertEquals("untouched", opened.newTile(tiles))
     }
 
     @Test
@@ -306,7 +305,7 @@ class FactoryStateTest : MainClockTest() {
         assertTrue(saved.toString().length < 100_000, "a saved instance state has about half a megabyte for the whole app")
     }
 
-    private fun HomeOpened.newTile(tiles: Tiles, request: String = "") = factoryTile(FactoryVisit(null, SIZE, request = request), tiles.view.value, emptyList())
+    private fun HomeOpened.newTile(tiles: Tiles) = factoryTile(FactoryVisit(null, SIZE), tiles.view.value, emptyList())
 
     private fun Tiles.show(vararg tiles: CustomTile) = view.update { it.copy(tiles = tiles.toList()) }
 
@@ -746,9 +745,7 @@ class FactoryStateTest : MainClockTest() {
     @Test
     fun aHugeIdeaDoesNotSwellTheSavedState() = runTestOnMain {
         val tiles = Tiles(tileAgentHost = null)
-        val state = factory(tiles, request = "r".repeat(1_000_000))
-        assertEquals(2000, state.text.length)
-
+        val state = factory(tiles)
         state.text = "x".repeat(1_000_000)
         assertEquals(2000, state.text.length)
 
@@ -871,16 +868,6 @@ class FactoryStateTest : MainClockTest() {
         runCurrent()
 
         assertEquals(ideas, assertIs<FactoryPage.FirstRequest>(state.page.value).ideas)
-    }
-
-    @Test
-    fun aRequestBegunForTheUserHasNoIdeasThatWouldReplaceIt() = runTestOnMain {
-        val tiles = Tiles()
-        tiles.link(TileAgentStatus.LISTENING)
-        val state = factory(tiles, request = "Weather, my way: ")
-
-        assertEquals(FactoryPage.FirstRequest(away = false, begun = true), state.page.value)
-        assertEquals("Weather, my way: ", state.text)
     }
 
     @Test

@@ -78,8 +78,7 @@ internal sealed interface HomeRoute : PageKey {
     }
 
     @Serializable
-    data class Factory(val tile: String, val cols: Int, val rows: Int, val from: String? = null, val request: String = "", val correcting: Boolean = false) :
-        HomeRoute
+    data class Factory(val tile: String, val cols: Int, val rows: Int, val from: String? = null, val correcting: Boolean = false) : HomeRoute
 
     @Serializable data object Devices : HomeRoute
 
@@ -256,7 +255,7 @@ internal class HomeOpened(panel: String? = null, drafts: List<FactoryDraft> = em
 
     /** A new tile asked for again is one the account does not hold, first the one still waiting for its answer. */
     fun factoryTile(visit: FactoryVisit, view: CustomTilesView, cards: List<CustomCard>, leaving: Set<String> = emptySet()): String? {
-        if (visit.tile != null || visit.request.isNotEmpty()) return visit.tile
+        if (visit.tile != null) return visit.tile
         val unasked = drafts.values.filter { it.madeAt == null && it.subject !in leaving && !isHeld(it.subject, view, cards) }
         val next = unasked.lastOrNull { it.handed } ?: unasked.lastOrNull { !it.recalled } ?: unasked.lastOrNull()
         return next?.tile
@@ -325,7 +324,7 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
 
     fun reopenEditor(room: RoomId?) = openEditor(EditorVisit(room ?: rooms.ui.current), onRoom = room != null)
 
-    fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from, visit.request))
+    fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from))
 
     fun openSetCard(field: AskState?): (String, Boolean) -> Unit = { card, correcting -> pages.openSet(card, correcting, field?.let { it::openSet }) }
 

@@ -881,7 +881,7 @@ private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: Ho
     val pages = navigator.pages
     val opened = navigator.opened
     val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
-    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), route.request, opened.draftOn(route.tile))
+    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), opened.draftOn(route.tile))
     val factory = viewModelOf<FactoryState>(create, opening)
     val page by factory.page.collectAsStateWithLifecycle()
     val draft = factory.draft()

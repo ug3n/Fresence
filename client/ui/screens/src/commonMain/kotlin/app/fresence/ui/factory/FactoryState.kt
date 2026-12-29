@@ -67,7 +67,6 @@ class FactoryState(
     tile: String?,
     size: TileSize,
     private val clock: Clock,
-    private val request: String = "",
     draft: FactoryDraft? = null,
     private val cards: CustomCards = CustomCards.None,
 ) : UiViewModel() {
@@ -83,7 +82,7 @@ class FactoryState(
     /** What the requests, the runs and "Stop" are about. */
     private val subject: String get() = choices.value.card ?: id
 
-    private var idea by mutableStateOf((kept?.text ?: request).take(IDEA_CHARS))
+    private var idea by mutableStateOf(kept?.text.orEmpty().take(IDEA_CHARS))
     var text: String
         get() = idea
         set(value) {
@@ -94,7 +93,6 @@ class FactoryState(
     private val choices = MutableStateFlow(
         FactoryChoices(
             size,
-            begun = request.isNotEmpty(),
             handed = kept?.handed == true,
             refusal = kept?.refusal,
             card = kept?.card?.id ?: id.takeIf { openedOnCard },
@@ -354,7 +352,6 @@ class FactoryState(
         val sent = sending
         return when {
             sent != null && (text.isBlank() || text.trim() == sent) -> draftOf(sent, onTheWay = true)
-            text == request.take(IDEA_CHARS) && !choices.value.handed -> draftOf("")
             else -> draftOf(text)
         }
     }

@@ -177,7 +177,6 @@ sealed interface FactoryPage {
 /** What the user did on the page; everything else is derived. */
 internal data class FactoryChoices(
     val size: TileSize,
-    val begun: Boolean = false,
     /** Null follows the newest version. */
     val turned: Int? = null,
     val tool: FactoryTool? = null,
@@ -301,10 +300,10 @@ private fun unmadePage(id: String, tile: CustomTile?, world: FactoryWorld, choic
     if (asked != null) {
         val unsent = if (drawers == null) FactoryLine.Waiting else FactoryLine.Unclaimed
         val wish = FirstWish(asked, wishLine(id, tile?.wish, world, choices) ?: unsent)
-        return FactoryPage.FirstRequest(away, choices.begun, wish, world.handsOut, world.view.ideas, drawers)
+        return FactoryPage.FirstRequest(away, wish = wish, handsOut = world.handsOut, ideas = world.view.ideas, drawers = drawers)
     }
     if (world.handsOut) return FactoryPage.Handoff(examples)
-    return FactoryPage.FirstRequest(away, choices.begun, ideas = world.view.ideas, drawers = drawers)
+    return FactoryPage.FirstRequest(away, ideas = world.view.ideas, drawers = drawers)
 }
 
 private fun stage(id: String, tile: CustomTile?, world: FactoryWorld, drawing: FactoryDrawing, choices: FactoryChoices): FactoryPage.Stage {

@@ -229,7 +229,7 @@ class CardTiles(
 }
 
 /** What the Factory opens with: a tile of the user's or a new one, the tile of the card it takes the place of, the request already typed. */
-class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null, val request: String = "")
+class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null)
 
 /** The user's own tiles in the card editor: asked and changed in the field on screen, or on the Factory page. */
 sealed interface EditorTiles {
