@@ -850,7 +850,8 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onPacks = { pages.open(HomeRoute.Packs) },
         layoutClass = layoutClass,
         onFactory = { visit ->
-            navigator.openFactory(opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value) ?: own.tiles.newCustomTile(), visit)
+            val tile = opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value, own.leaving.value + own.letGo.value)
+            navigator.openFactory(tile ?: own.tiles.newCustomTile(), visit)
         },
         ask = ask,
         sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator.openSetCard(field = null)),

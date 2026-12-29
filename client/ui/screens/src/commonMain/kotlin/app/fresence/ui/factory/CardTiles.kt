@@ -89,6 +89,20 @@ class CardTiles(
 
     fun forgotten(removed: Set<String>) = userRemoved.update { it - removed }
 
+    private val beingRemoved = MutableStateFlow(emptySet<String>())
+
+    /** The tiles and requests whose removal the account has not answered yet. */
+    val leaving: StateFlow<Set<String>> = beingRemoved.asStateFlow()
+
+    private suspend fun letGo(subject: String, ask: suspend () -> Unit): Result<Unit> {
+        beingRemoved.update { it + subject }
+        try {
+            return attempt { ask() }.onSuccess { userRemoved.update { it + subject } }
+        } finally {
+            beingRemoved.update { it - subject }
+        }
+    }
+
     private val unwritten = MutableStateFlow<TileLook?>(null)
     private val writes = Mutex()
 
@@ -165,16 +179,14 @@ class CardTiles(
     /** A card that was only asked for loses nothing but the words, so nothing is asked first. */
     fun takeBack(card: String) {
         scope.launch {
-            attempt { tiles.stopAsking(card) }
-                .onSuccess { userRemoved.update { it + card } }
+            letGo(card) { tiles.stopAsking(card) }
                 .onFailure { failed("card_take_back_failed", card, it) }
         }
     }
 
     /** Takes the tile off the cards once the account let it go; throws when the account kept it. */
     suspend fun remove(tile: String) {
-        attempt { tiles.removeCustomTile(tile) }.onFailure { failed("tile_remove_failed", tile, it) }.getOrThrow()
-        userRemoved.update { it + tile }
+        letGo(tile) { tiles.removeCustomTile(tile) }.onFailure { failed("tile_remove_failed", tile, it) }.getOrThrow()
         if (unwritten.value?.tile == tile) unwritten.value = null
         ahead = ahead.filterNot { it.look.tile == tile }
         if (dropFromCards(tile)) removed = tile

@@ -14,6 +14,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -272,6 +273,7 @@ class CardTilesTest {
         assertFailsWith<ClientError.Failed> { card.remove("kept tile") }
         runCurrent()
         assertEquals(emptySet(), card.letGo.value)
+        assertEquals(emptySet(), card.leaving.value)
 
         account.refusal = null
         card.takeBack("c1")
@@ -281,6 +283,22 @@ class CardTilesTest {
         assertEquals(setOf("c1", "cup"), card.letGo.value)
 
         card.forgotten(setOf("c1"))
+        assertEquals(setOf("cup"), card.letGo.value)
+    }
+
+    @Test
+    fun aTileIsLeavingOnlyUntilTheAccountAnswers() = runTest {
+        val card = card()
+        val answer = CompletableDeferred<Unit>()
+        account.slowly = { answer.await() }
+        val removing = async { card.remove("cup") }
+        runCurrent()
+        assertEquals(setOf("cup"), card.leaving.value)
+
+        answer.complete(Unit)
+        removing.await()
+
+        assertEquals(emptySet(), card.leaving.value)
         assertEquals(setOf("cup"), card.letGo.value)
     }
 }

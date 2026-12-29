@@ -255,9 +255,9 @@ internal class HomeOpened(panel: String? = null, drafts: List<FactoryDraft> = em
     }
 
     /** A new tile asked for again is one the account does not hold, first the one still waiting for its answer. */
-    fun factoryTile(visit: FactoryVisit, view: CustomTilesView, cards: List<CustomCard>): String? {
+    fun factoryTile(visit: FactoryVisit, view: CustomTilesView, cards: List<CustomCard>, leaving: Set<String> = emptySet()): String? {
         if (visit.tile != null || visit.request.isNotEmpty()) return visit.tile
-        val unasked = drafts.values.filter { it.madeAt == null && !isHeld(it.subject, view, cards) }
+        val unasked = drafts.values.filter { it.madeAt == null && it.subject !in leaving && !isHeld(it.subject, view, cards) }
         val next = unasked.lastOrNull { it.handed } ?: unasked.lastOrNull { !it.recalled } ?: unasked.lastOrNull()
         return next?.tile
     }

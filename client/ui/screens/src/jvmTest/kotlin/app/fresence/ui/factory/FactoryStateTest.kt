@@ -1414,6 +1414,39 @@ class FactoryStateTest : MainClockTest() {
     }
 
     @Test
+    fun aRequestTakenBackWhileItIsStillSentStaysInTheFieldOnce() = runTestOnMain {
+        val tiles = Tiles()
+        tiles.link(TileAgentStatus.LISTENING)
+        tiles.gate = CompletableDeferred()
+        val state = factory(tiles, tile = "a")
+        state.text = "a river"
+        state.ask()
+        runCurrent()
+        state.stop()
+        tiles.gate?.complete(Unit)
+        tiles.show(asked("a", "a river"))
+        runCurrent()
+        tiles.show()
+        runCurrent()
+
+        assertEquals("a river", state.text)
+        assertEquals("a river", state.draft().text)
+        assertFalse(state.draft().onTheWay)
+    }
+
+    @Test
+    fun aNewTileDoesNotReopenARequestWhoseRemovalIsOnItsWay() = runTestOnMain {
+        val tiles = Tiles()
+        val opened = HomeOpened()
+        leftAfterQueueing(tiles, opened).close()
+
+        tiles.show()
+
+        assertNull(opened.factoryTile(FactoryVisit(null, SIZE), tiles.view.value, emptyList(), leaving = setOf("a")))
+        assertEquals("a", opened.newTile(tiles), "a removal the account refused leaves the words")
+    }
+
+    @Test
     fun aSecondTapClosesTheOpenTool() = runTestOnMain {
         val tiles = Tiles()
         tiles.hold("one")
