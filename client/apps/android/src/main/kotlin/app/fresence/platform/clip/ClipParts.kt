@@ -29,7 +29,10 @@ internal class Part(val file: File, private val log: Logger) {
     private var writing = CompletableDeferred<Unit>()
     private var writtenNanos = -1L
     private var writtenBytes = 0L
+    private var written = false
+    private var closed = false
     private val end = CompletableDeferred<PartEnd>()
+    val isEnded: Boolean get() = end.isCompleted
 
     // Recorder status comes only with a written video frame, or with an audio state change that repeats the duration.
     fun status(bytes: Long, nanos: Long, streaming: Boolean) {
@@ -59,12 +62,21 @@ internal class Part(val file: File, private val log: Logger) {
         return written
     }
 
-    suspend fun stop(): PartEnd? {
-        val written = awaitWriting()
+    // The recorder takes the next recording from here on, before it ends this one.
+    suspend fun close() {
+        if (closed) return
+        written = awaitWriting()
         recording.close()
-        return withTimeoutOrNull(FinalizeTimeout) { end.await() }.also {
-            if (it == null) log.error("clip_recording_finalize_timeout", "written" to written, "recorded_nanos" to writtenNanos, "bytes" to writtenBytes)
-        }
+        closed = true
+    }
+
+    suspend fun ended(): PartEnd? = withTimeoutOrNull(FinalizeTimeout) { end.await() }.also {
+        if (it == null) log.error("clip_recording_finalize_timeout", "written" to written, "recorded_nanos" to writtenNanos, "bytes" to writtenBytes)
+    }
+
+    suspend fun stop(): PartEnd? {
+        close()
+        return ended()
     }
 }
 

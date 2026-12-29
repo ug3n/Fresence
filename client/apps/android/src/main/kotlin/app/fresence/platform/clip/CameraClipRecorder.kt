@@ -77,6 +77,7 @@ import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipSlot
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.room.clip.CLIP_AUDIO_BITRATE
 import app.fresence.ui.room.clip.CLIP_VIDEO_BITRATE
 import kotlinx.coroutines.CancellationException
@@ -109,7 +110,10 @@ private val KEYFRAME_SPACING = 1.seconds
 class CameraClipRecorder(private val context: Context, private val scope: CoroutineScope, private val log: Logger) : ClipRecorder {
     private val permissions = ClipPermissions(context)
     private val prefs = ClipPrefs(context)
-    private val sessions = ClipSlot { CameraClipSession(context, log) }
+
+    // Detached clips are finished while the next one records, and a phone has few hardware encoders.
+    private val exports = Mutex()
+    private val sessions = ClipSlot { CameraClipSession(context, exports, log) }
 
     fun attach(activity: ComponentActivity) = permissions.attach(activity)
 
@@ -214,18 +218,16 @@ private object ClipCameraOwner : LifecycleOwner {
     override val lifecycle: Lifecycle by lazy { LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED } }
 }
 
-private class CameraClipSession(private val context: Context, private val log: Logger) :
+private class CameraClipSession(private val context: Context, private val exports: Mutex, private val log: Logger) :
     ClipSession,
     ClipHeld {
     private var screen: LifecycleOwner? = null
     private val mutex = Mutex()
     private var part: Part? = null
-    private val parts = ClipParts(
-        newTarget = { newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX) },
-        joiner = { files, target -> joinClips(context, files, target, CLIP_VIDEO_BITRATE, clipVideoMime(log)).map { it.microseconds } },
-        lengthOf = { withContext(Dispatchers.IO) { clipLength(it.path) } },
-        log = log,
-    )
+    private var take = newTake()
+
+    // CameraX may never finalize a recording whose camera is unbound first.
+    private val detached = mutableListOf<Part>()
     private var preview = clipPreview(steady = false)
     private var previewSteady = false
     private var video: VideoCapture<Recorder>? = null
@@ -255,8 +257,23 @@ private class CameraClipSession(private val context: Context, private val log: L
         private set
     private var view: PreviewView? = null
     private var lastFrame by mutableStateOf<ImageBitmap?>(null)
-    private var sent: File? = null
-    override val holdsTake: Boolean get() = part != null || !parts.isEmpty || mutex.isLocked
+    override val holdsTake: Boolean get() = part != null || !take.isEmpty || mutex.isLocked
+
+    private fun newTarget(): File = newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX)
+
+    private fun newTake() = Take(
+        ClipParts(
+            newTarget = ::newTarget,
+            joiner = { files, target ->
+                exports.withLock { joinClips(context, files, target, CLIP_VIDEO_BITRATE, clipVideoMime(log)) }.map { it.microseconds }
+            },
+            lengthOf = { withContext(Dispatchers.IO) { clipLength(it.path) } },
+            log = log,
+        ),
+    ) { recorded, cut -> fitClip(recorded, cut, ::newTarget, ::encode, log) }
+
+    private suspend fun encode(source: File, target: File, cut: ClipCut, bitrate: Int) =
+        exports.withLock { trimClip(context, source, target, cut, bitrate, clipVideoMime(log)) }
 
     fun attach(owner: LifecycleOwner) {
         screen = owner
@@ -306,6 +323,7 @@ private class CameraClipSession(private val context: Context, private val log: L
     override suspend fun use(camera: ClipCamera): ClipOutcome = mutex.withLock {
         try {
             val provider = cameras ?: ProcessCameraProvider.awaitInstance(context).also { cameras = it }
+            awaitDetached()
             if (screen?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != true) return@withLock ClipOutcome.FAILED
             val selector = provider.selectorFor(camera)
             centered.open()
@@ -386,7 +404,7 @@ private class CameraClipSession(private val context: Context, private val log: L
         if (screen == null || binding.camera == null || video == null) return@withLock ClipOutcome.FAILED
         if (part != null) return@withLock ClipOutcome.DONE
         capture = ClipCapture.Starting
-        val next = Part(newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX), log)
+        val next = Part(newTarget(), log)
         try {
             next.recording = video.output.prepareRecording(context, FileOutputOptions.Builder(next.file).build())
                 .withAudioEnabled()
@@ -416,18 +434,29 @@ private class CameraClipSession(private val context: Context, private val log: L
     private fun onStatus(source: Part, stats: RecordingStats) {
         val nanos = stats.recordedDurationNanos
         source.status(stats.numBytesRecorded, nanos, streaming = view == null || !binding.switching)
+        if (part !== source) return
         level = stats.audioStats.audioAmplitude.toFloat().coerceIn(0f, 1f)
         val blocked = stats.audioStats.audioState != AudioStats.AUDIO_STATE_ACTIVE
         if (blocked != micBlocked) log.info("clip_mic_state_changed", "audio_state" to stats.audioStats.audioState)
         micBlocked = blocked
-        if (part === source && capture != ClipCapture.Failed && stats.numBytesRecorded > 0) capture = ClipCapture.Recording(parts.length + nanos.nanoseconds)
+        if (capture != ClipCapture.Failed && stats.numBytesRecorded > 0) capture = ClipCapture.Recording(take.length + nanos.nanoseconds)
     }
 
     override suspend fun stop() = mutex.withLock { idle() }
 
     override suspend fun pause(): ClipResult<ClipTake> = mutex.withLock {
         idle()
-        parts.take()?.let { ClipResult.Done(it) } ?: lost()
+        take.whole()
+    }
+
+    override suspend fun detach(): DetachedClip? = mutex.withLock {
+        val last = takePart()
+        if (last == null && take.isEmpty) return@withLock null
+        withContext(NonCancellable) { last?.close() }
+        detached.removeAll(Part::isEnded)
+        last?.let(detached::add)
+        quiet()
+        DetachedTake(last, take).also { take = newTake() }
     }
 
     override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> =
@@ -436,24 +465,10 @@ private class CameraClipSession(private val context: Context, private val log: L
     override suspend fun finish(cut: ClipCut?): ClipResult<String> = mutex.withLock {
         closePart()
         capture = ClipCapture.Idle
-        val recorded = parts.file() ?: return@withLock lost()
-
-        @Suppress("ktlint:standard:max-line-length")
-        val fitted =
-            fitClip(recorded, cut, {
-                newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX)
-            }, { source, target, part, bitrate -> trimClip(context, source, target, part, bitrate, clipVideoMime(log)) }, log)
-                ?: return@withLock ClipResult.Failed
-        sent?.let(parts::deleteUnlessPart)
-        sent = fitted
-        lastFrame = null
-        ClipResult.Done(fitted.path)
+        take.finish(cut).also { if (it is ClipResult.Done) lastFrame = null }
     }
 
-    override suspend fun delivered() = mutex.withLock {
-        parts.clear(keep = sent)
-        sent = null
-    }
+    override suspend fun delivered() = mutex.withLock { take.delivered() }
 
     override suspend fun discard() = mutex.withLock {
         takePart()?.let {
@@ -462,30 +477,36 @@ private class CameraClipSession(private val context: Context, private val log: L
         }
         lastFrame = null
         torchOn = false
-        parts.clear()
-        sent?.delete()
-        sent = null
+        take.discard()
         capture = ClipCapture.Idle
     }
 
     private suspend fun idle() {
         try {
             closePart()
+            awaitDetached()
             if (binding.camera != null) lastFrame = view?.coverFrame()
         } finally {
             binding.unbind()
             centered.release()
         }
+        quiet()
+    }
+
+    private fun quiet() {
         level = 0f
         micBlocked = false
         capture = ClipCapture.Idle
     }
 
-    private fun lost(): ClipResult<Nothing> = if (parts.isEmpty) ClipResult.Empty else ClipResult.Failed
+    private suspend fun awaitDetached() = withContext(NonCancellable) {
+        detached.forEach { it.ended() }
+        detached.clear()
+    }
 
     private fun takePart(): Part? = part.also { part = null }
 
     private suspend fun closePart() = withContext(NonCancellable) {
-        takePart()?.let { parts.close(it) }
+        takePart()?.let { take.close(it) }
     }
 }
