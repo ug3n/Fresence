@@ -22,6 +22,7 @@ import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.text.Charsets.ISO_8859_1
+import kotlin.time.Duration
 
 internal class DeviceNetwork : AutoCloseable {
     private val tunnels = ConnectProxy()
@@ -38,6 +39,10 @@ internal class DeviceNetwork : AutoCloseable {
         } finally {
             ProxySelector.setDefault(before)
         }
+    }
+
+    fun slows(perChunk: Duration) {
+        tunnels.perChunk = perChunk
     }
 
     val waitsToCut: Boolean get() = tunnels.trap.get() != null
@@ -88,6 +93,9 @@ private class ConnectProxy : AutoCloseable {
     var used = false
         private set
 
+    @Volatile
+    var perChunk = Duration.ZERO
+
     init {
         thread(isDaemon = true, name = "journey-proxy") {
             while (true) {
@@ -121,6 +129,7 @@ private class ConnectProxy : AutoCloseable {
                 recent = recent.takeLast(armed.bytes.length - 1) + String(chunk, 0, size, ISO_8859_1)
                 if (armed.bytes in recent && trap.compareAndSet(armed, null)) return armed.spring()
             }
+            Thread.sleep(perChunk.inWholeMilliseconds)
             to.write(chunk, 0, size)
         }
     }

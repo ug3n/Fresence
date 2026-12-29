@@ -31,6 +31,18 @@ private fun Device.touchesFor(target: SemanticsMatcher, length: Duration, unmerg
     passes(AFTER_THE_FINGER)
 }
 
+internal fun opensWithAFriend(device: Device, friend: Device) {
+    listOf(device, friend).forEach(Device::opensTheApp)
+    device.isCalled("Ann")
+    friend.isCalled("Bob")
+    device.hasFriend(friend)
+}
+
+internal fun Device.closesTheCamera() = step("closes the camera") {
+    goesBack()
+    await("no camera") { count(Shutter, unmerged = true) == 0 }
+}
+
 internal fun Device.holdsTheRoomButton() = step("holds the camera button of the room and lets go") {
     touchesFor(RoomButton, HOLD, unmerged = false)
     await("the camera left open") { count(Shutter, unmerged = true) == 1 }

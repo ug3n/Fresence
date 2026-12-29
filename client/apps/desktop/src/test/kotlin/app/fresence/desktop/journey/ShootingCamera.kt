@@ -16,6 +16,7 @@ import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipTake
 import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.platform.StillShot
+import kotlinx.coroutines.CompletableDeferred
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.io.File
@@ -27,9 +28,10 @@ import kotlin.time.Duration.Companion.ZERO
 private const val BOX_HEADER = 8
 
 // A phone's camera: every clip it finishes is a real MP4 with bytes of its own.
-internal class ShootingCamera : ClipRecorder {
+internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     var elapsed: () -> Duration = { ZERO }
     val clips = CopyOnWriteArrayList<ByteString>()
+    private var written = CompletableDeferred(Unit)
     private val template by lazy { File(someVideo()).readBytes() }
     private val folder = tempDir("fresence-camera")
     private val session = Session()
@@ -41,9 +43,17 @@ internal class ShootingCamera : ClipRecorder {
     @Composable
     override fun rememberSession(): ClipSession = session
 
+    fun holdsBackItsFiles() {
+        written = CompletableDeferred()
+    }
+
+    fun writesItsFiles() {
+        written.complete(Unit)
+    }
+
     private fun finishedClip(): File {
         val number = clips.size + 1
-        val free = ByteBuffer.allocate(BOX_HEADER + Int.SIZE_BYTES)
+        val free = ByteBuffer.allocate((clipSize - template.size).coerceAtLeast(BOX_HEADER + Int.SIZE_BYTES))
         free.putInt(free.capacity()).put("free".toByteArray()).putInt(number)
         val bytes = template + free.array()
         clips += bytes.toByteString()
@@ -89,7 +99,10 @@ internal class ShootingCamera : ClipRecorder {
     private inner class Take : DetachedClip {
         private var file: File? = null
 
-        override suspend fun finish(): ClipResult<String> = ClipResult.Done((file ?: finishedClip().also { file = it }).absolutePath)
+        override suspend fun finish(): ClipResult<String> {
+            written.await()
+            return ClipResult.Done((file ?: finishedClip().also { file = it }).absolutePath)
+        }
 
         override suspend fun delivered() = Unit
 

@@ -247,6 +247,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         await("lost connection") { model.connection != Connection.Connected }
     }
 
+    fun getsASlowNetwork(perChunk: Duration) = network.slows(perChunk)
+
     fun getsTheNetworkBack() = step("gets the network back") {
         network.restore()
         await("connection") { model.connection == Connection.Connected }
