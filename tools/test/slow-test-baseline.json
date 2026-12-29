@@ -277,6 +277,8 @@
   "desktopApp:AgentSettingsJourneyTest": 15.9,
   "desktopApp:AskCardJourneyTest": 30.3,
   "desktopApp:AvifDecoderTest": 1.9,
+  "desktopApp:CaptureClosedCameraJourneyTest": 20.8,
+  "desktopApp:CaptureSendsJourneyTest": 12.6,
   "desktopApp:CardJourneyTest": 32.2,
   "desktopApp:CardScopeJourneyTest": 73.0,
   "desktopApp:ClipFrameTest": 6.3,
