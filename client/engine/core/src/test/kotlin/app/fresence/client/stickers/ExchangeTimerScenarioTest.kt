@@ -5,14 +5,18 @@ import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
+import app.fresence.client.media.HeldNotices
 import app.fresence.client.media.OTHER_STICKER_ID
 import app.fresence.client.media.STICKER_ID
+import app.fresence.client.media.account
+import app.fresence.client.media.answers
 import app.fresence.client.media.awaitEntry
 import app.fresence.client.media.exchangePhoto
 import app.fresence.client.media.noteFor
+import app.fresence.client.media.senderPhoto
+import app.fresence.client.media.sendsThroughTheRoomTo
 import app.fresence.client.media.shared
 import app.fresence.client.scenario
-import app.fresence.model.AccountId
 import app.fresence.model.FeedEntry
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
@@ -21,24 +25,12 @@ import app.fresence.model.stickerKey
 import app.fresence.model.stickerStacks
 import app.fresence.model.toInstant
 import com.squareup.wire.GrpcCall
-import com.squareup.wire.GrpcStreamingCall
-import fresence.content.v1.Answer
-import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
-import fresence.content.v1.StickerItem
-import fresence.content.v1.StickerText
-import fresence.delivery.v1.DeliveryServiceClient
-import fresence.delivery.v1.SubscribeRequest
-import fresence.delivery.v1.SubscribeResponse
 import fresence.media.v1.DeleteMediaRequest
 import fresence.media.v1.DeleteMediaResponse
 import fresence.media.v1.MediaServiceClient
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -211,27 +203,6 @@ class ExchangeTimerScenarioTest {
         }
     }
 
-    private class HeldNotices {
-        val held = MutableStateFlow(false)
-
-        fun wrap(real: DeliveryServiceClient): DeliveryServiceClient = object : DeliveryServiceClient by real {
-            override fun Subscribe(): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> {
-                val call = real.Subscribe()
-                return object : GrpcStreamingCall<SubscribeRequest, SubscribeResponse> by call {
-                    override fun executeIn(scope: CoroutineScope): Pair<SendChannel<SubscribeRequest>, ReceiveChannel<SubscribeResponse>> {
-                        val (requests, answers) = call.executeIn(scope)
-                        return requests to scope.produce {
-                            for (answer in answers) {
-                                held.first { !it }
-                                send(answer)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private suspend fun person(
         name: String,
         life: ClosedRange<Duration> = CoreGraph().exchangeLifeOnceSeen,
@@ -245,26 +216,8 @@ class ExchangeTimerScenarioTest {
         exchangeLifeOnceSeen = life,
     ).also { it.createAccount(name) }
 
-    private fun TestDevice.account(): AccountId = checkNotNull(model.value.me).account
-
-    private fun FeedEntry.senderPhoto(): ByteString = checkNotNull(content.note?.exchange?.photo).media_id
-
     private suspend fun TestDevice.asks(friend: TestDevice, room: RoomId, id: ByteString = STICKER_ID) =
         core.media.askForPhoto(exchangePhoto(), room, noteFor(friend, room, id))
-
-    private suspend fun TestDevice.answers(room: RoomId, note: FeedEntry) = core.media.answerWithPhoto(
-        exchangePhoto(),
-        room,
-        Answer(author = note.author.bytes, sticker = note.slot),
-        MediaId(note.senderPhoto()),
-        checkNotNull(note.content.note?.ends_at).toInstant(),
-    )
-
-    private suspend fun TestDevice.sendsThroughTheRoomTo(other: TestDevice, room: RoomId) {
-        val item = StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 100, 400, 150))
-        val stuck = core.stick(room, other.account(), Sticker(paper = Paper.PAPER_PINK, items = listOf(item)))
-        other.awaitEntry(room) { it.slot == stuck.id }
-    }
 
     private fun TestDevice.looks(room: RoomId, owner: TestDevice, note: FeedEntry) =
         core.exchangeInFront(room, owner.account(), StickerId(note.slot), viewfinder = true)

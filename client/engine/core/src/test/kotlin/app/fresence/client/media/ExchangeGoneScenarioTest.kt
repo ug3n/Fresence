@@ -6,24 +6,18 @@ import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
 import app.fresence.client.scenario
 import app.fresence.model.ClientError
-import app.fresence.model.FeedEntry
 import app.fresence.model.MediaId
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.REASON_EXCHANGE_GONE
-import app.fresence.model.RoomId
 import app.fresence.model.StickerId
 import app.fresence.model.UploadId
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import fresence.content.v1.Answer
 import fresence.content.v1.Content
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-import okhttp3.OkHttpClient
 import org.junit.ClassRule
-import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
@@ -34,11 +28,11 @@ class ExchangeGoneScenarioTest {
         val link = MediaLink()
         val (ann, bob) = pair(link)
         val room = ann.shared(bob)
-        val note = asked(ann, bob, room)
+        val note = ann.asked(bob, room)
         link.down.value = true
         val id = bob.answers(room, note)
 
-        ann.core.tear(room, checkNotNull(bob.model.value.me).account, StickerId(note.slot))
+        ann.core.tear(room, bob.account(), StickerId(note.slot))
 
         bob.awaitGone(id)
         bob.core.media.retry(id)
@@ -54,17 +48,17 @@ class ExchangeGoneScenarioTest {
         val link = MediaLink()
         val (ann, bob) = pair(link)
         val room = ann.shared(bob)
-        val note = asked(ann, bob, room)
+        val note = ann.asked(bob, room)
         val answer = Answer(author = note.author.bytes, sticker = note.slot)
         val asked = checkNotNull(note.content.note)
-        ann.core.media.release(checkNotNull(asked.exchange?.photo).media_id)
+        ann.core.media.release(note.senderPhoto())
         ann.awaitOutside("the photo deleted") { ann.core.stores.outbox.state.value.media_ops.isEmpty() }
 
         val id = bob.core.media.answerWithPhoto(
             exchangePhoto(),
             room,
             answer,
-            MediaId(checkNotNull(asked.exchange?.photo).media_id),
+            MediaId(note.senderPhoto()),
             checkNotNull(asked.ends_at).toInstant(),
         )
 
@@ -78,7 +72,7 @@ class ExchangeGoneScenarioTest {
         val link = MediaLink()
         val (ann, bob) = pair(link)
         val room = ann.shared(bob)
-        val note = asked(ann, bob, room)
+        val note = ann.asked(bob, room)
         link.down.value = true
         val id = bob.answers(room, note)
 
@@ -97,7 +91,7 @@ class ExchangeGoneScenarioTest {
         val link = MediaLink()
         val (ann, bob) = pair(link)
         val room = ann.shared(bob)
-        val note = asked(ann, bob, room)
+        val note = ann.asked(bob, room)
         link.down.value = true
         bob.answers(room, note)
 
@@ -108,37 +102,11 @@ class ExchangeGoneScenarioTest {
         assertEquals(emptyList(), link.created())
     }
 
-    private class MediaLink {
-        val down = MutableStateFlow(false)
-        private val methods = MutableStateFlow(emptyList<String>())
-
-        fun created(): List<String> = methods.value.filter { it == "POST" }
-
-        fun wrap(http: OkHttpClient): OkHttpClient = http.newBuilder().addInterceptor { chain ->
-            if (down.value) throw IOException("the media link is down")
-            methods.update { it + chain.request().method }
-            chain.proceed(chain.request())
-        }.build()
-    }
-
     private suspend fun pair(bobs: MediaLink): Pair<TestDevice, TestDevice> {
         val ann = harness.device("Ann").also { it.createAccount("Ann") }
         val bob = harness.device("Bob", wrapMediaHttp = bobs::wrap).also { it.createAccount("Bob") }
         return ann to bob
     }
-
-    private suspend fun asked(ann: TestDevice, bob: TestDevice, room: RoomId): FeedEntry {
-        ann.core.media.askForPhoto(exchangePhoto(), room, ann.noteFor(bob, room))
-        return bob.awaitEntry(room) { it.content.note != null }
-    }
-
-    private suspend fun TestDevice.answers(room: RoomId, note: FeedEntry): UploadId = core.media.answerWithPhoto(
-        exchangePhoto(),
-        room,
-        Answer(author = note.author.bytes, sticker = note.slot),
-        MediaId(checkNotNull(note.content.note?.exchange?.photo).media_id),
-        checkNotNull(note.content.note?.ends_at).toInstant(),
-    )
 
     private suspend fun TestDevice.awaitGone(id: UploadId) {
         awaitModel(30.seconds) { m ->
