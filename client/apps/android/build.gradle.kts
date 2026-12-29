@@ -49,6 +49,7 @@ android {
         versionName = releaseVersionName ?: providers.gradleProperty("clientVersion").orNull ?: DEV_VERSION
         buildConfigField("boolean", "NEUTRAL_COLORS", (providers.gradleProperty("neutralColors").orNull?.toBoolean() ?: false).toString())
         buildConfigField("boolean", "REPORT_CRASHES", (releaseVersionName != null).toString())
+        buildConfigField("String", "DEV_REPORT_HOST", "\"\"")
         buildConfigField("String", "DEV_PROXY", "\"${providers.gradleProperty("devProxy").orNull.orEmpty()}\"")
         buildConfigField("String", "BUILD_ID", "\"${providers.gradleProperty("buildId").orNull.orEmpty()}\"")
         buildConfigField("String", "DEV_REPORT_TOKEN", "\"\"")
@@ -138,6 +139,7 @@ android {
             applicationIdSuffix = ".dev" + (providers.gradleProperty("devIdSuffix").orNull ?: "")
             versionNameSuffix = "-dev"
             buildConfigField("String", "DEV_REPORT_TOKEN", "\"${providers.gradleProperty("devReportToken").orNull.orEmpty()}\"")
+            buildConfigField("String", "DEV_REPORT_HOST", "\"${providers.gradleProperty("devReportHost").orNull.orEmpty()}\"")
             buildConfigField("String", "SERVER_ORIGIN", providers.gradleProperty("serverOrigin").orNull?.let { "\"$it\"" } ?: localOrigin)
             matchingFallbacks += "release"
             if (providers.gradleProperty("fastDev").orNull?.toBoolean() == true) {

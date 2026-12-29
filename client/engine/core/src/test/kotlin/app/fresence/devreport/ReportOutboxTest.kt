@@ -183,6 +183,15 @@ class ReportOutboxTest {
     }
 
     @Test
+    fun `a report is not left unsent when the first route to the board is gone`() = runBlocking {
+        val (url, received) = board()
+        val dead = ServerSocket(0, 0, InetAddress.getLoopbackAddress()).use { "http://127.0.0.1:${it.localPort}/_report" }
+        val routes = FirstReachable(listOf(dead, url).map { HttpReportPost(OkHttpClient(), it, "t") })
+        assertEquals(Delivery.Delivered, ReportOutbox(dir, routes).submit(bundle("second", 1)))
+        assertEquals(1, received.size)
+    }
+
+    @Test
     fun `the tunnel asks the relay for CONNECT to the board and then speaks plain http through it`() = runBlocking {
         val (url, received) = board()
         val boardPort = url.substringAfterLast(':').substringBefore('/').toInt()

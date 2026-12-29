@@ -42,6 +42,7 @@ import app.fresence.devreport.Delivery
 import app.fresence.devreport.DevServer
 import app.fresence.devreport.DeviceInfo
 import app.fresence.devreport.EventRing
+import app.fresence.devreport.FirstReachable
 import app.fresence.devreport.HttpReportPost
 import app.fresence.devreport.NavMode
 import app.fresence.devreport.ReadingTape
@@ -50,6 +51,7 @@ import app.fresence.devreport.ReportEvent
 import app.fresence.devreport.ReportInfo
 import app.fresence.devreport.ReportOutbox
 import app.fresence.devreport.ReportPart
+import app.fresence.devreport.ReportPost
 import app.fresence.devreport.ReportState
 import app.fresence.devreport.TouchPhase
 import app.fresence.devreport.eventsJsonl
@@ -82,13 +84,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-private const val REPORT_URL = "http://10.0.2.2:18082/_report"
+private const val REPORT_PORT = 18082
+private const val REPORT_URL = "http://10.0.2.2:$REPORT_PORT/_report"
 private const val OUTBOX_DIR = "dev-report"
 private const val LOG_TAIL_LINES = 3000
 private const val CONNECT_TIMEOUT_SECONDS = 3L
@@ -267,7 +271,7 @@ private class DevFeedbackChannel(
 ) : FeedbackChannel {
     private val outbox = ReportOutbox(
         File(app.noBackupFilesDir, OUTBOX_DIR),
-        HttpReportPost(client(), REPORT_URL, BuildConfig.DEV_REPORT_TOKEN) { app.log.warn("dev_report_unreachable", cause = it) },
+        reportRoutes { app.log.warn("dev_report_unreachable", cause = it) },
     )
     private var retry: Pair<FeedbackReport, ReportBundle>? = null
 
@@ -380,7 +384,17 @@ private class DevFeedbackChannel(
     }
 }
 
-private fun client(): OkHttpClient = OkHttpClient.Builder().connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS).apply {
+// The tailnet name needs no adb; the relay behind adb reverse serves an emulator and a phone outside the tailnet.
+private fun reportRoutes(onUnreachable: (IOException) -> Unit): ReportPost {
+    fun post(http: OkHttpClient, url: String) = HttpReportPost(http, url, BuildConfig.DEV_REPORT_TOKEN, onUnreachable)
+    val host = BuildConfig.DEV_REPORT_HOST
+    val tailnet = if (host.isEmpty()) null else post(direct().build(), "http://$host:$REPORT_PORT/_report")
+    return FirstReachable(listOfNotNull(tailnet, post(client(), REPORT_URL)))
+}
+
+private fun direct() = OkHttpClient.Builder().connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+private fun client(): OkHttpClient = direct().apply {
     val relay = BuildConfig.DEV_PROXY
     if (relay.isNotEmpty()) {
         proxy(Proxy.NO_PROXY)

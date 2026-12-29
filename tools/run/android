@@ -430,10 +430,13 @@ phone_on_production() {
 
 # Without R8 the build takes a fraction of the time, but its frames and memory are not what users get.
 dev_build_args() {
-  local version=${1:-} r8=${2:-} idSuffix="${APP_ID#app.fresence.dev}" fast=() relay=() origin=()
+  local version=${1:-} r8=${2:-} idSuffix="${APP_ID#app.fresence.dev}" fast=() relay=() report=() origin=()
   [[ -z $version ]] || r8=r8
   [[ -n $r8 ]] || fast=(-PfastDev=true)
-  [[ $ANDROID_SERIAL == emulator-* ]] || relay=(-PdevProxy="127.0.0.1:$PHONE_RELAY_PORT")
+  if [[ $ANDROID_SERIAL != emulator-* ]]; then
+    relay=(-PdevProxy="127.0.0.1:$PHONE_RELAY_PORT")
+    report=(-PdevReportHost="$(tailnet_name)")
+  fi
   if phone_on_production; then
     echo "origin $PHONE_ORIGIN: a phone build talks to production, ORIGIN=<url> changes it" >&2
     origin=(-PserverOrigin="$PHONE_ORIGIN")
@@ -442,11 +445,14 @@ dev_build_args() {
     origin=(-PserverOrigin="http://10.0.2.2:$DEV_SERVER_PORT")
   fi
   DEV_BUILD_ID="$(date +%Y%m%d-%H%M)-$(git -C "$ROOT" rev-parse --short HEAD)"
-  DEV_BUILD_ARGS=(:androidApp:assembleDev ${version:+"-PreleaseVersionName=$version"} ${idSuffix:+"-PdevIdSuffix=$idSuffix"} "${fast[@]}" "${relay[@]}" "${origin[@]}" ${NO_OBFUSCATE:+-PdevNoObfuscate=true}
+  DEV_BUILD_ARGS=(:androidApp:assembleDev ${version:+"-PreleaseVersionName=$version"} ${idSuffix:+"-PdevIdSuffix=$idSuffix"} "${fast[@]}" "${relay[@]}" "${report[@]}" "${origin[@]}" ${NO_OBFUSCATE:+-PdevNoObfuscate=true}
     "-PbuildId=$DEV_BUILD_ID" "-PdevReportToken=$(report_token)")
   DEV_BUILD_KIND=${r8:-fast}
   echo "build_id $DEV_BUILD_ID" >&2
 }
+
+# Empty without Tailscale: the phone then reports through the relay only.
+tailnet_name() { tailscale status --json 2>/dev/null | jq -r '.Self.DNSName // "" | rtrimstr(".")' || true; }
 
 # Pick checks this token on POST /_report of its inbox (pick.py --register --token-file); a build creates the file when missing.
 report_token() {

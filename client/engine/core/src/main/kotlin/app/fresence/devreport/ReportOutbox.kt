@@ -60,6 +60,16 @@ class HttpReportPost(
     }
 }
 
+class FirstReachable(private val routes: List<ReportPost>) : ReportPost {
+    override suspend fun post(id: String, parts: Map<ReportPart, File>): Delivery {
+        for (route in routes) {
+            val delivery = route.post(id, parts)
+            if (delivery != Delivery.Waiting) return delivery
+        }
+        return Delivery.Waiting
+    }
+}
+
 class ReportOutbox(private val dir: File, private val reports: ReportPost) {
     private val lock = Mutex()
 
