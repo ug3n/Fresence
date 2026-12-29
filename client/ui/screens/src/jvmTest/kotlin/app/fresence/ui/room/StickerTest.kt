@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asSkiaPath
@@ -159,7 +160,10 @@ import fresence.content.v1.StickerShape
 import fresence.content.v1.StickerText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
@@ -186,6 +190,15 @@ private const val FRONT_TILT_SHARE = 0.25f
 @OptIn(ExperimentalTestApi::class, InternalComposeTracingApi::class)
 class StickerTest {
     private fun runBare(block: ComposeUiTest.() -> Unit) = runComposeUiTest { block() }
+
+    private fun onMain(block: ComposeUiTest.() -> Unit) {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            runBare(block)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     private val menu = HoldMenu()
     private val theo = HoldTarget.Friend(Sample.theo, "Theo")
@@ -312,6 +325,48 @@ class StickerTest {
         val again = frontInk()
         assertTrue(again > whole * 0.9f, "$again of $whole on the second opening")
         assertEquals(0, closed)
+    }
+
+    private fun ComposeUiTest.photoOnTop(): Int {
+        val pixels = onNodeWithTag("pile-top").captureToImage().toPixelMap()
+        return (0 until pixels.width step 3).sumOf { x -> (0 until pixels.height step 3).count { y -> pixels[x, y] == Color.Green } }
+    }
+
+    @Test
+    fun photosThatArriveInAnOpenViewerOpenTheirCoversAndSoDoesTheNextExchangeInFront() = onMain {
+        mainClock.autoAdvance = false
+        val photo = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Green }) }
+        val at = Instant.fromEpochSeconds(1_800_000_000)
+        val closed = List(2) { StickerUi(note(it + 1), "Maya", at = at, exchange = ExchangeFace()) }
+        val opened = closed.map { it.copy(exchange = ExchangeFace(photo, photo)) }
+        val seen = MemorySeenMedia()
+        var pile by mutableStateOf(closed)
+        setContent {
+            Scene {
+                CompositionLocalProvider(LocalSeenMedia provides seen) {
+                    Box(Modifier.size(360.dp, 700.dp)) {
+                        StickerViewer(pile, 1, Rect(200f, 600f, 300f, 644f), { true }, { true }, onClose = {})
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(2000)
+        assertEquals(0, photoOnTop())
+        assertEquals(emptySet(), seen.expiries.value.keys)
+
+        pile = opened
+        mainClock.advanceTimeBy(100)
+        val partly = photoOnTop()
+        mainClock.advanceTimeBy(2000)
+        val whole = photoOnTop()
+        assertTrue(whole > 0, "the covers stayed over the photos")
+        assertTrue(partly < whole, "$partly of $whole was open at once")
+        assertEquals(setOf(opened[1].sticker.id.hex()), seen.expiries.value.keys)
+
+        onNodeWithTag("pile-note-0").performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.advanceTimeBy(3000)
+        assertTrue(photoOnTop() > whole / 2, "the exchange brought to the front stayed covered")
+        assertEquals(opened.map { it.sticker.id.hex() }.toSet(), seen.expiries.value.keys)
     }
 
     @Test

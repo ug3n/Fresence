@@ -46,49 +46,70 @@ internal fun StickerUi.stillClosed(): Boolean {
     }.value
 }
 
-@Stable
-internal class StickerReplay(private val id: ByteString?, private val spec: FiniteAnimationSpec<Float>) {
-    private val ink = Animatable(if (id == null) 1f else 0f)
-    private val written get() = ink.value == 1f
+private class Opening(val id: ByteString, val until: Instant, private val spec: FiniteAnimationSpec<Float>) {
+    private val ink = Animatable(0f)
+    val drawn: Float get() = ink.value
+    val written get() = drawn == 1f
     var hurried by mutableStateOf(false)
-        private set
-
-    fun drawn(note: ByteString): Float = if (note == id) ink.value else 1f
 
     suspend fun play() = coroutineScope {
         launch { ink.animateTo(1f, spec) }
         snapshotFlow { hurried || written }.first { it }
         if (!written) ink.animateTo(1f, Motion.swapInOverlap)
     }
+}
+
+private fun StickerUi.opening(): Opening? {
+    val until = replayedUntil() ?: return null
+    val spec = if (exchange != null) {
+        Motion.handoff(Motion.RestFraction)
+    } else {
+        stickerArt(sticker)?.let { Motion.constantPace<Float>(it.replay.millis) }
+    }
+    return Opening(sticker.id, until, spec ?: Motion.swapInOverlap)
+}
+
+@Stable
+internal class StickerReplay(first: StickerUi?) {
+    private var current by mutableStateOf(first?.opening())
+
+    fun drawn(note: ByteString): Float = current?.takeIf { it.id == note }?.drawn ?: 1f
 
     fun finish(): Boolean {
-        if (hurried || written) return false
-        hurried = true
+        val opening = current?.takeUnless { it.hurried || it.written } ?: return false
+        opening.hurried = true
         return true
+    }
+
+    suspend fun play(front: () -> StickerUi?, arrived: () -> Boolean, onOpened: suspend (id: ByteString, until: Instant) -> Unit) = coroutineScope {
+        suspend fun play(opening: Opening) {
+            snapshotFlow { arrived() || opening.hurried }.first { it }
+            launch { onOpened(opening.id, opening.until) }
+            opening.play()
+        }
+        val played = hashSetOf<ByteString>()
+        current?.let {
+            played += it.id
+            play(it)
+        }
+        snapshotFlow { front()?.takeIf { it.exchange != null } }.collect { exchange ->
+            val opening = exchange?.opening()?.takeIf { played.add(it.id) } ?: return@collect
+            current = opening
+            play(opening)
+        }
     }
 }
 
 @Composable
-internal fun rememberStickerReplay(sticker: StickerUi?, arrived: () -> Boolean): StickerReplay {
+internal fun rememberStickerReplay(start: StickerUi?, front: StickerUi?, arrived: () -> Boolean): StickerReplay {
     val seen = LocalSeenMedia.current
     val now = LocalNow.current
     val here by rememberUpdatedState(arrived)
-    val first = remember { sticker?.takeIf { seen?.firstOpening(it, now.value) == true } }
-    val replay = remember {
-        val spec = first?.let { opening ->
-            if (opening.exchange != null) {
-                Motion.handoff(Motion.RestFraction)
-            } else {
-                stickerArt(opening.sticker)?.let { Motion.constantPace<Float>(it.replay.millis) }
-            }
-        }
-        StickerReplay(first?.sticker?.id.takeIf { spec != null }, spec ?: Motion.swapInOverlap)
-    }
+    val inFront by rememberUpdatedState(front)
+    fun StickerUi.unopened() = takeIf { seen?.firstOpening(it, now.value) == true }
+    val replay = remember { StickerReplay(start?.unopened()) }
     LaunchedEffect(replay) {
-        val until = first?.replayedUntil() ?: return@LaunchedEffect
-        snapshotFlow { here() || replay.hurried }.first { it }
-        launch { seen?.mark(mapOf(first.sticker.id.hex() to until), now.value) }
-        replay.play()
+        replay.play({ inFront?.unopened() }, { here() }) { id, until -> seen?.mark(mapOf(id.hex() to until), now.value) }
     }
     return replay
 }

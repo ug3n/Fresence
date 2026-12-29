@@ -190,7 +190,8 @@ fun BoxScope.StickerViewer(
     val pose = { if (back.active) back.value else progress.value }
     MarkFrames(FrameAction.STICKER_PILE, remember(progress) { progress.motionProgress() }) { progress.running || pile.isBusy() }
     PileToys(pile, leaving = back.active, covered = actions.stickBack?.taken == true)
-    val replay = rememberStickerReplay(stickers.getOrNull(start), arrived = { progress.value >= WRITING_FROM })
+    val front = shown.lastOrNull()?.let { seen.getValue(it).value }
+    val replay = rememberStickerReplay(stickers.getOrNull(start), front, arrived = { progress.value >= WRITING_FROM })
     val close by rememberUpdatedState(onClose)
     val closing = pile.state as? PileState.Closing
     LaunchedEffect(closing != null) { if (closing != null) pile.close() }
@@ -316,7 +317,6 @@ fun BoxScope.StickerViewer(
                     }
                 }
             }
-            val front = shown.lastOrNull()?.let { seen.getValue(it).value }
             FrontWords(pile, front, { origin }, pose, actions, Modifier.zIndex(shown.size + 1f))
         }
     }
