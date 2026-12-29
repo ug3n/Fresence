@@ -570,6 +570,8 @@ class Core(
     override suspend fun markNoticeRead(id: NoticeId) = delivery.notices.markRead(id)
 
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = stickers.stick(room, owner, sticker)
+    override suspend fun askExchange(room: RoomId, owner: AccountId, question: Sticker, file: LocalFile): Sticker =
+        stickers.stick(room, owner, question) { media.askForPhoto(file, room, it) }
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) =
         publish.exchangeTimer.shownInFront(room, owner, id, viewfinder)
     override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId {

@@ -114,6 +114,9 @@ interface StickerBoard : ModelSource {
     // Takes the paper and items from the editor and returns the sticker with the id and time this device stamped.
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker
 
+    // Queues the photo with the question in the sticker; the room sees the exchange once the photo is uploaded.
+    suspend fun askExchange(room: RoomId, owner: AccountId, question: Sticker, file: LocalFile): Sticker
+
     // The exchange lies on top of an open pile: it starts the time after which this device ends it. Nothing is sent.
     fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean)
 

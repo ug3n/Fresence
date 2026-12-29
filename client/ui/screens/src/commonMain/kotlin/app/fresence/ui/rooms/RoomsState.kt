@@ -29,6 +29,7 @@ import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.room.sticker.KeptSticker
+import app.fresence.ui.room.sticker.Mechanic
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.viewmodel.REASON_NO_CAMERA
 import app.fresence.ui.viewmodel.UiViewModel
@@ -151,21 +152,6 @@ interface RoomsActions {
     fun revealed(shown: MediaReveal, miss: WatchMiss? = null)
 }
 
-interface InviteActions {
-    fun inviteFriend(roomName: String)
-    fun inviteTo(room: RoomId)
-    fun openLink(text: String)
-    fun cancelJoin(row: JoinRowItem)
-    fun closeInvite()
-    fun closeJoin()
-    fun openNewRoom()
-    fun createRoom(name: String)
-    fun closeNewRoom()
-    fun openJoinByLink(copied: String? = null)
-}
-
-data class NewRoom(val failure: ClientError? = null)
-
 interface HomeActions :
     RoomsActions,
     InviteActions,
@@ -245,11 +231,22 @@ class RoomsState(
 
     // The person can open another draft while this one still waits, and a refusal must keep its drawing.
     override suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean {
-        val sent = stick(stuck.room, stuck.owner, sticker)
+        val sent = when (stuck.mechanic) {
+            Mechanic.PLAIN -> stick(stuck.room, stuck.owner, sticker)
+            Mechanic.EXCHANGE -> askExchange(stuck, sticker)
+        }
         val replaced = draft !== stuck
         if (replaced && !sent) stuck.keep()
         if (sent && !replaced && stuck.continued != null) closeStickers()
         if (replaced || sent) closeSticker(stuck)
+        return sent
+    }
+
+    private suspend fun askExchange(stuck: StickerDraft, question: Sticker): Boolean {
+        val shot = stuck.ask.shot ?: return false
+        if (isSample(stuck.room)) return false
+        val sent = placed(stuck.room, stuck.owner) { agent.askExchange(stuck.room, stuck.owner, question, LocalFile(shot.file)) }
+        if (sent) work.launch { stuck.ask.discard(shot) }
         return sent
     }
 
@@ -379,7 +376,11 @@ class RoomsState(
 
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean {
         if (isSample(room)) return sampleHome.stick(owner, sticker, by = ui.own?.card?.name?.value)
-        val made = work.async { attempt { agent.stick(room, owner, sticker) }.onFailure { fail(it) }.getOrNull() }.await() ?: return false
+        return placed(room, owner) { agent.stick(room, owner, sticker) }
+    }
+
+    private suspend fun placed(room: RoomId, owner: AccountId, send: suspend () -> Sticker): Boolean {
+        val made = work.async { attempt { send() }.onFailure { fail(it) }.getOrNull() }.await() ?: return false
         withTimeoutOrNull(STUCK_WAIT) {
             roomState(room).uiState.first { ui ->
                 personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == made.id }

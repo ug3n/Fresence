@@ -362,6 +362,14 @@ abstract class StickerBoardContract : ContractBase() {
     }
 
     @Test
+    @Covers("askExchange")
+    fun anExchangeCannotBeAskedOfYourself() = sceneCase {
+        val mine = checkNotNull(me.model.value.me).account
+
+        assertFailsWith<ClientError.NotAllowed> { me.askExchange(room, mine, note("show me"), LocalFile("/tmp/ask.jpg")) }
+    }
+
+    @Test
     @Covers("exchangeInFront")
     fun aPlainStickerShownInFrontStays() = sceneCase {
         val (stuckRoom, id) = friendSticksOnMe()

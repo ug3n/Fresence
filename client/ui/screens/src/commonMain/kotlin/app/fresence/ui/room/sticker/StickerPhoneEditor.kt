@@ -259,11 +259,11 @@ private class PhoneStage(private val draft: StickerDraft, val flight: Flight, pr
     }
 
     fun send(focus: EditorFocus, onContact: () -> Unit, stick: suspend (StickerDraft, Sticker) -> Boolean) {
-        if (!live || !draft.hasContent) return
+        if (!live || !draft.canStick) return
         draft.words.picked = false
         val slot = rectOf(paper) ?: return
         flight.slot = if (over == null) slot else between(over, slot)
-        val sticker = draft.sticker()
+        val sticker = draft.toStick()
         draft.flying = true
         focus.rest()
         flight.release(stickerTilt(draft.stack), onContact = onContact) {

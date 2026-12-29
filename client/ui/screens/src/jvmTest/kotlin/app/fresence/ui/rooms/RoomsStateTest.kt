@@ -1,6 +1,7 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.tile.Visibility
 import app.fresence.card.tile.kind
 import app.fresence.card.tile.showsSeries
@@ -52,7 +53,9 @@ import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.sticker.Continued
+import app.fresence.ui.room.sticker.ShotFiles
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.room.sticker.TakenShot
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
@@ -467,6 +470,49 @@ class RoomsStateTest : MainClockTest() {
         assertEquals(1, state.ui.events.size)
         assertFalse(state.answerExchange(SamplesRoom, Sample.theo, asked, "sample.jpg"))
         assertEquals(1, state.ui.events.size)
+    }
+
+    @Test
+    fun anExchangeGoesToTheEngineOnlyWithItsPhotoAndNeverAsAPlainSticker() = runTestOnMain {
+        val source = SampleAgent(clock)
+        val asked = mutableListOf<LocalFile>()
+        var refuses = true
+        val asking = object : Agent by source {
+            override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = error("stuck as a plain sticker")
+
+            override suspend fun askExchange(room: RoomId, owner: AccountId, question: Sticker, file: LocalFile): Sticker {
+                asked += file
+                if (refuses) throw ClientError.Offline
+                return source.stick(room, owner, question)
+            }
+        }
+        val deleted = mutableListOf<String>()
+        val files = object : ShotFiles {
+            override suspend fun picture(file: String): ImageBitmap? = null
+
+            override suspend fun delete(file: String) {
+                deleted += file
+            }
+        }
+        val state = closing(RoomsState(asking, clock, awaitedJoin = AwaitedJoin()))
+        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", shots = files).apply { step(camera = true) }
+        val question = StickerDraft(Sample.friends, Sample.theo, "Theo").apply { addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500))) }.sticker()
+        state.openDraft(draft)
+
+        assertFalse(state.stickDraft(draft, question))
+        assertEquals(emptyList(), asked)
+
+        draft.ask.take(TakenShot("shot.jpg", ImageBitmap(1, 1)))
+        assertFalse(state.stickDraft(draft, question))
+        assertEquals("shot.jpg", state.draft?.ask?.shot?.file)
+        assertEquals(emptyList(), deleted)
+
+        refuses = false
+        assertTrue(state.stickDraft(draft, question))
+        assertNull(state.draft)
+        assertEquals(List(2) { LocalFile("shot.jpg") }, asked)
+        testScheduler.runCurrent()
+        assertEquals(listOf("shot.jpg"), deleted)
     }
 
     @Test

@@ -50,7 +50,7 @@ private val WidthDotMost = 20.dp
 @Composable
 internal fun StickButton(draft: StickerDraft, onStick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val on = draft.hasContent
+    val on = draft.canStick
     val back = draft.continued != null
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val container by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHighest, spec)

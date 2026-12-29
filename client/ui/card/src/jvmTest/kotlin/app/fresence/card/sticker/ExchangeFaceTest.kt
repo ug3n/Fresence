@@ -114,6 +114,24 @@ class ExchangeFaceTest {
         }
     }
 
+    @Test
+    fun aQuestionStopsTakingLettersOnceItsLobeIsFull() {
+        var lobe: QuestionLobe? = null
+        val scene = ImageComposeScene(SIDE, SIDE, Density(1f, fontScale = 2f)) { lobe = rememberQuestionLobe() }
+        try {
+            scene.render()
+            val holds = checkNotNull(lobe)
+            for (sentence in listOf("что сейчас видно у тебя за окном? ", "what is outside the window right now? ")) {
+                assertTrue(holds.holds(sentence), "the lobe refuses \"$sentence\"")
+                val typed = sentence.repeat(STICKER_MAX_BYTES / sentence.encodeToByteArray().size)
+                val full = (1..typed.length).first { !holds.holds(typed.take(it)) }
+                assertTrue((full..typed.length step 50).none { holds.holds(typed.take(it)) }, "the lobe takes letters again past $full")
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     // The pane centres carry the cover glyphs, so the sample sits to their side.
     private fun shown(face: ExchangeFace): List<Boolean> = shown(StickerArt(Paper.PAPER_YELLOW, emptyList(), exchange = face), open = 1f)
 

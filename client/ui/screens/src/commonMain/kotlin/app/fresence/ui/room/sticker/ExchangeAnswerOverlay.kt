@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.ExchangeFriendCover
 import app.fresence.card.sticker.ExchangeFriendPane
 import app.fresence.card.sticker.ExchangeFriendShape
+import app.fresence.card.sticker.questionOf
 import app.fresence.card.sticker.turned
 import app.fresence.model.StickerId
 import app.fresence.ui.model.StickerUi
@@ -173,7 +174,7 @@ private fun Modifier.flying(from: () -> Pose, to: () -> Pose?, out: SettleValue,
 
 @Composable
 private fun AskedWords(asked: StickerUi, modifier: Modifier = Modifier) {
-    val question = remember(asked.sticker) { asked.sticker.items.mapNotNull { it.text?.text?.trim() }.joinToString("\n") }
+    val question = remember(asked.sticker) { questionOf(asked.sticker.items.mapNotNull { it.text }) }
     Column(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Text(
             question,

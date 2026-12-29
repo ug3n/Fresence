@@ -41,7 +41,15 @@ private const val UNDO_FINGERS = 2
 private const val REDO_FINGERS = 3
 private const val WIDTH_STEP = 1 / 16f
 
-class KeptSticker(val items: List<StickerItem>, val typed: String, val place: WordsPlace?, val paper: Paper, val shape: StickerShape)
+class KeptSticker internal constructor(
+    val items: List<StickerItem>,
+    val typed: String,
+    val place: WordsPlace?,
+    val paper: Paper,
+    val shape: StickerShape,
+    val mechanic: Mechanic,
+    internal val ask: KeptAsk,
+)
 
 private sealed interface UndoStep {
     class Marks(val items: List<StickerItem>) : UndoStep
@@ -65,6 +73,7 @@ class StickerDraft(
     val inPlace: Boolean = false,
     kept: KeptSticker? = null,
     tool: StickerTool = StickerTool.PEN,
+    shots: ShotFiles = deviceShots,
 ) {
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     private val history = mutableStateListOf<UndoStep>()
@@ -85,6 +94,9 @@ class StickerDraft(
     var line by mutableStateOf<List<GridPoint>?>(null)
         internal set
     val words = DraftWords({ paper }, { shape })
+    var mechanic by mutableStateOf(Mechanic.PLAIN)
+        private set
+    internal val ask = ExchangeAsk({ paper }, { words.layout }, shots)
     internal val field = FocusRequester()
     internal var arrival by mutableStateOf({ 0f })
     var flying by mutableStateOf(false)
@@ -98,7 +110,27 @@ class StickerDraft(
 
     val size: Int get() = stickerSize(sticker())
 
-    val empty: Boolean get() = items.isEmpty() && words.typed.isBlank()
+    val empty: Boolean get() = items.isEmpty() && words.typed.isBlank() && ask.empty
+
+    val canStick: Boolean
+        get() = when (mechanic) {
+            Mechanic.PLAIN -> hasContent
+            Mechanic.EXCHANGE -> ask.ready
+        }
+
+    internal fun mechanics(camera: Boolean): List<Mechanic> = if (camera && continued == null && !inPlace) Mechanic.entries else listOf(Mechanic.PLAIN)
+
+    internal fun step(camera: Boolean) {
+        val offered = mechanics(camera)
+        mechanic = offered[(offered.indexOf(mechanic) + 1) % offered.size]
+        words.picked = false
+        full = false
+    }
+
+    fun toStick(): Sticker = when (mechanic) {
+        Mechanic.PLAIN -> sticker()
+        Mechanic.EXCHANGE -> Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, items = ask.items)
+    }
 
     val canUndo: Boolean get() = history.isNotEmpty()
 
@@ -181,9 +213,10 @@ class StickerDraft(
 
     internal fun keep() {
         if (empty) return
-        kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape)
+        kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape, mechanic, ask.kept())
         items.clear()
         words.write("", null)
+        ask.clear()
         history.clear()
         undone.clear()
         full = false
@@ -203,6 +236,8 @@ class StickerDraft(
         words.write(back.typed, back.place)
         paper = back.paper
         shape = back.shape
+        mechanic = back.mechanic
+        ask.resume(back.ask)
     }
 
     private fun record(step: UndoStep) {

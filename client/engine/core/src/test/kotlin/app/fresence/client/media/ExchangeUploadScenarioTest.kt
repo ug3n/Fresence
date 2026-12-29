@@ -40,13 +40,14 @@ class ExchangeUploadScenarioTest {
         val (ann, bob) = harness.people("Ann", "Bob")
         val room = ann.shared(bob)
         harness.setOffline(true)
-        ann.core.media.askForPhoto(exchangePhoto(), room, ann.noteFor(bob, room))
+        val stuck = ann.core.askExchange(room, bob.account(), checkNotNull(ann.noteFor(bob, room).sticker), exchangePhoto())
         ann.stop()
         harness.setOffline(false)
 
         val again = harness.device("Ann", home = ann.home)
 
         val note = bob.awaitEntry(room) { it.content.note != null }
+        assertEquals(stuck.id, note.slot)
         val asked = checkNotNull(note.content.note)
         val opens = checkNotNull(asked.exchange?.photo)
         val answer = Answer(author = note.author.bytes, sticker = note.slot)

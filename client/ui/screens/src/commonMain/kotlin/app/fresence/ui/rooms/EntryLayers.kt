@@ -28,7 +28,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.fresence.model.ClientError
+import app.fresence.model.RoomId
 import app.fresence.model.inviteLinkOrNull
+import app.fresence.ui.model.JoinRowItem
 import app.fresence.ui.offer.rememberQrScan
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
@@ -131,3 +134,18 @@ private fun ticketFieldColors() = MaterialTheme.colorScheme.run {
         errorTrailingIconColor = onSurfaceVariant,
     )
 }
+
+interface InviteActions {
+    fun inviteFriend(roomName: String)
+    fun inviteTo(room: RoomId)
+    fun openLink(text: String)
+    fun cancelJoin(row: JoinRowItem)
+    fun closeInvite()
+    fun closeJoin()
+    fun openNewRoom()
+    fun createRoom(name: String)
+    fun closeNewRoom()
+    fun openJoinByLink(copied: String? = null)
+}
+
+data class NewRoom(val failure: ClientError? = null)

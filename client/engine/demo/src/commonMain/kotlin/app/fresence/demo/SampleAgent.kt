@@ -14,6 +14,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.DeviceName
 import app.fresence.model.DevicePresenceView
 import app.fresence.model.DeviceView
+import app.fresence.model.EXCHANGE_MAX_LIFE
 import app.fresence.model.ElementId
 import app.fresence.model.FeedEntry
 import app.fresence.model.FeedbackReport
@@ -33,6 +34,7 @@ import app.fresence.model.MediaBytes
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
 import app.fresence.model.MediaRef
+import app.fresence.model.MemberCard
 import app.fresence.model.MemberView
 import app.fresence.model.NoticeId
 import app.fresence.model.OwnKeyView
@@ -97,9 +99,11 @@ import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
+import fresence.content.v1.Exchange
 import fresence.content.v1.Hidden
 import fresence.content.v1.Layout
 import fresence.content.v1.Pack
+import fresence.content.v1.Photo
 import fresence.content.v1.SceneTile
 import fresence.content.v1.Sticker
 import fresence.content.v1.TileProgram
@@ -533,7 +537,11 @@ class SampleAgent(
         changeRoom(room) { it.copy(members = it.members.map { m -> if (m.account == account) m.copy(admin = admin) else m }) }
     }
 
-    override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker {
+    override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = place(room, owner, sticker, null)
+
+    override suspend fun askExchange(room: RoomId, owner: AccountId, question: Sticker, file: LocalFile): Sticker = place(room, owner, question, file)
+
+    private suspend fun place(room: RoomId, owner: AccountId, sticker: Sticker, asked: LocalFile?): Sticker {
         val me = signedIn()
         if (owner == me.account) throw ClientError.NotAllowed("sticker_on_self")
         if (room(room).members.none { it.account == owner }) throw ClientError.NotAllowed("sticker_not_member")
@@ -541,8 +549,20 @@ class SampleAgent(
         val now = clock.now()
         val made = sticker.copy(id = sampleStickerId(nextSeed()), made_at = now.toWire())
         if (!made.isValid()) throw ClientError.Failed("sticker_invalid")
-        editFeed(room) { entries -> entries + noteEntry(me.account, owner, made, nextFeedSeq(entries), now) }
+        val photo = asked?.let { samplePhoto(it, now) }
+        editFeed(room) { entries ->
+            val entry = noteEntry(me.account, owner, made, nextFeedSeq(entries), now)
+            entries + (photo?.let { entry.askingWith(it, now) } ?: entry)
+        }
         return made
+    }
+
+    private suspend fun samplePhoto(file: LocalFile, now: Instant): Photo {
+        val seed = nextSeed()
+        val image = SampleImages.photos[seed % SampleImages.photos.size]
+        val photo = checkNotNull(photoElement(Stamp(now), now, seed, image, Duration.ZERO, EXCHANGE_MAX_LIFE).withPicture(file).photo)
+        postedMedia.keep(MediaId(photo.media_id), file, Kind.KIND_PHOTO)
+        return photo
     }
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) = Unit
@@ -557,21 +577,11 @@ class SampleAgent(
         val me = signedIn().account
         val stack = state.value.stickerStacks(room)[me]
         val stuck = stack?.let { it.shown + it.waiting }.orEmpty().firstOrNull { it.sticker.id == id.bytes } ?: throw ClientError.NotFound("sticker")
-        editFeed(room) { entries ->
-            val own = entries.firstOrNull { it.author == me && it.content.hidden != null }
-            val hidden = (own?.content?.hidden ?: Hidden()).with(stuck.author, id.bytes) ?: throw ClientError.Limit("hidden_full", null)
-            val seq = nextFeedSeq(entries)
-            val now = clock.now()
-            val entry = own?.copy(seq = seq, receivedAt = now, content = Content(hidden = hidden))
-                ?: FeedEntry(me, sampleBytes(nextSeed()).substring(0, STICKER_ID_BYTES), seq, seq, now, now, Content(hidden = hidden), pending = false)
-            entries.filter { it !== own } + entry
-        }
+        editFeed(room) { it.hiding(me, stuck.author, id.bytes, clock.now(), ::nextSeed) }
     }
 
     private fun editFeed(room: RoomId, edit: (List<FeedEntry>) -> List<FeedEntry>) =
         change { m -> m.copy(feed = m.feed + (room to edit(m.feed[room].orEmpty()))) }
-
-    private fun nextFeedSeq(entries: List<FeedEntry>): Long = (entries.maxOfOrNull { it.seq } ?: 0) + 1
 
     private fun change(edit: (AppModel) -> AppModel) = state.update(edit)
 
@@ -863,27 +873,25 @@ class SampleAgent(
 
     private fun editMedia(media: MediaId, transform: (Element) -> Element?) {
         val me = signedIn()
-        var found = false
+        if (state.value.cards.values.none { it[me.account]?.holds(media) == true }) throw ClientError.NotFound("media")
         change { m ->
             val cards = m.cards.mapValues { (_, members) ->
-                val own = members[me.account] ?: return@mapValues members
-                val elements = own.elements.mapValues { (_, byId) ->
-                    byId.mapNotNull { (id, element) ->
-                        if (element.photo?.media_id == media.bytes || element.clip?.media_id == media.bytes) {
-                            found = true
-                            transform(element)?.let { id to it }
-                        } else {
-                            id to element
-                        }
-                    }.toMap()
-                }
-                members + (me.account to own.copy(elements = elements))
+                members[me.account]?.let { own -> members + (me.account to own.editing(media, transform)) } ?: members
             }
             m.copy(cards = cards, media = m.media.copy(items = mediaItems(cards, clock.now())))
         }
-        if (!found) throw ClientError.NotFound("media")
     }
 }
+
+private fun Element.shows(media: MediaId) = photo?.media_id == media.bytes || clip?.media_id == media.bytes
+
+private fun MemberCard.holds(media: MediaId) = elements.values.any { byId -> byId.values.any { it.shows(media) } }
+
+private fun MemberCard.editing(media: MediaId, transform: (Element) -> Element?) = copy(
+    elements = elements.mapValues { (_, byId) ->
+        byId.mapNotNull { (id, element) -> (if (element.shows(media)) transform(element) else element)?.let { id to it } }.toMap()
+    },
+)
 
 private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
     photo = photo?.copy(notify_at = photo?.notify_at ?: at),
@@ -892,6 +900,20 @@ private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
 
 private fun ownElements(m: AppModel, me: Me) = (m.cards.values.firstNotNullOfOrNull { it[me.account] }?.elements ?: m.roomlessReadings)
     .mapValues { (_, byId) -> byId.filterKeys { !it.value.startsWith("photo:") && !it.value.startsWith("clip:") } }
+
+private fun nextFeedSeq(entries: List<FeedEntry>): Long = (entries.maxOfOrNull { it.seq } ?: 0) + 1
+
+private fun FeedEntry.askingWith(photo: Photo, now: Instant): FeedEntry =
+    copy(content = Content(note = content.note?.copy(exchange = Exchange(photo), ends_at = (now + EXCHANGE_MAX_LIFE).toWire())))
+
+private fun List<FeedEntry>.hiding(me: AccountId, author: AccountId, sticker: ByteString, now: Instant, nextSeed: () -> Int): List<FeedEntry> {
+    val own = firstOrNull { it.author == me && it.content.hidden != null }
+    val hidden = (own?.content?.hidden ?: Hidden()).with(author, sticker) ?: throw ClientError.Limit("hidden_full", null)
+    val seq = nextFeedSeq(this)
+    val entry = own?.copy(seq = seq, receivedAt = now, content = Content(hidden = hidden))
+        ?: FeedEntry(me, sampleBytes(nextSeed()).substring(0, STICKER_ID_BYTES), seq, seq, now, now, Content(hidden = hidden), pending = false)
+    return filter { it !== own } + entry
+}
 
 private const val THIS_DEVICE = "This device"
 private const val NEW_DEVICE = "New device"

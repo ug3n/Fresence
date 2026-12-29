@@ -73,7 +73,9 @@ internal class Stickers(
         jobs.cancel()
     }
 
-    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker {
+    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = stick(room, owner, sticker) { feed.put(room, Content(note = it)) }
+
+    suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker, send: suspend (Note) -> Unit): Sticker {
         val me = ready().account
         if (owner == me) throw ClientError.NotAllowed("sticker_on_self")
         val policy = rooms.state.value.rooms[room]?.policy ?: throw ClientError.NotFound(RoomReason.NOT_FOUND)
@@ -82,7 +84,7 @@ internal class Stickers(
         if (stacks(room)[owner]?.full == true) throw ClientError.Limit("sticker_stack_full", null)
         val made = sticker.copy(id = random.bytes(STICKER_ID_BYTES).toByteString(), made_at = serverClock.now().toWire())
         if (!made.isValid()) throw ClientError.Failed("sticker_invalid")
-        feed.put(room, Content(note = Note(target = owner.bytes, sticker = made, target_since_epoch = target.sinceEpoch)))
+        send(Note(target = owner.bytes, sticker = made, target_since_epoch = target.sinceEpoch))
         env.log.info("sticker_sent", "room_id" to room.bytes.hex())
         return made
     }

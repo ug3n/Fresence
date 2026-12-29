@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.model.StickerId
 import app.fresence.ui.model.StickerUi
-import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.StillSession
 import app.fresence.uikit.frameStepSeconds
@@ -47,7 +46,7 @@ private enum class AnswerPress { SHUTTER, FLIP, RETAKE }
 @Stable
 internal class ExchangeAnswer(
     val note: StickerId,
-    private val camera: StillCamera,
+    camera: StillCamera,
     private val session: StillSession,
     private val files: ShotFiles,
     private val noCamera: () -> Unit = {},
@@ -63,6 +62,7 @@ internal class ExchangeAnswer(
 
     // Without a buffer a press is taken only while the flow waits for one, so the second tap of a pair is lost.
     private val presses = Channel<AnswerPress>(Channel.RENDEZVOUS)
+    private val taker = ShotTaker(camera, session, files)
     private var answering: Job? = null
     private var file: String? = null
     private var landed by mutableStateOf(false)
@@ -123,7 +123,7 @@ internal class ExchangeAnswer(
     }
 
     private suspend fun answer(): Boolean {
-        if (!opened()) {
+        if (!taker.open()) {
             noCamera()
             return false
         }
@@ -139,31 +139,22 @@ internal class ExchangeAnswer(
         }
     }
 
-    private suspend fun opened(): Boolean = (camera.permitted || camera.requestPermission()) && session.use(camera.camera)
-
     private suspend fun framed(): ImageBitmap {
         while (true) {
             stage = AnswerStage.Framing
             when (presses.receive()) {
                 AnswerPress.SHUTTER -> shot()?.let { return it }
-                AnswerPress.FLIP -> turnAround()
+                AnswerPress.FLIP -> taker.turnAround()
                 AnswerPress.RETAKE -> Unit
             }
         }
     }
 
-    private suspend fun turnAround() {
-        val before = camera.camera
-        val other = if (before == ClipCamera.FRONT) ClipCamera.BACK else ClipCamera.FRONT
-        if (session.use(other)) camera.camera = other
-    }
-
     private suspend fun shot(): ImageBitmap? {
         stage = AnswerStage.Shooting
-        withContext(NonCancellable) { file = session.shoot()?.file }
-        val picture = file?.let { files.picture(it) }
-        if (picture == null) dropFile()
-        return picture
+        val taken = taker.take()
+        file = taken?.file
+        return taken?.picture
     }
 
     private suspend fun retaken(): Boolean = coroutineScope {
