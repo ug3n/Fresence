@@ -228,7 +228,8 @@ class CaptureControl(
             null -> Unit
         }
         if (was.open && state.stage == CaptureStage.Closed) {
-            leave()
+            shots.endVisit()
+            onCamera { opened = null }
             // The screen disposes its session here: the next hold must wait for the new one.
             sessions.value = null
         }
@@ -288,7 +289,7 @@ class CaptureControl(
         val picture = cover()
         onCamera { session ->
             val clip = session.detach()
-            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture)
+            if (clip == null) haptics.play(Haptic.SEND_FAILED) else add(ClipShot(clip), room, picture)
         }
     }
 
@@ -304,18 +305,14 @@ class CaptureControl(
         val given = sessions.value
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val still = turns.withLock { given ?: sessions.filterNotNull().first() }.shoot()
-            if (still == null) haptics.play(Haptic.SEND_FAILED) else addPhoto(PhotoShot(still, deleteFile), room, picture)
+            if (still == null) haptics.play(Haptic.SEND_FAILED) else add(PhotoShot(still, deleteFile), room, picture)
         }
     }
 
-    private fun addPhoto(photo: PhotoShot, room: RoomId, picture: ImageBitmap?) {
-        shots.add(photo, room, picture)
-        if (state.stage == CaptureStage.Closed) shots.endVisit()
-    }
-
-    private fun leave() = onCamera {
-        opened = null
-        if (state.stage == CaptureStage.Closed) shots.endVisit()
+    // The camera may have closed while this shot was being made.
+    private fun add(source: ShotSource, room: RoomId, picture: ImageBitmap?) {
+        shots.add(source, room, picture)
+        if (!state.open) shots.endVisit()
     }
 
     private fun onCamera(work: suspend (ClipSession) -> Unit) {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -251,6 +252,24 @@ class CaptureControlTest : MainClockTest() {
         runCurrent()
         assertEquals(CaptureStage.Closed, control.state.stage)
         assertEquals(before + 1, shots.ui.items.size)
+    }
+
+    @Test
+    fun aCameraClosedBeforeItsSessionAttachedStillEndsTheVisit() = runTestOnMain {
+        val control = camera()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        control.release()
+        control.back()
+        control.press()
+        control.release()
+        starting.complete(Unit)
+        runCurrent()
+        control.back()
+        runCurrent()
+        assertEquals(CaptureStage.Closed, control.state.stage)
+        assertNull(shots.ui.undoable)
     }
 
     @Test
