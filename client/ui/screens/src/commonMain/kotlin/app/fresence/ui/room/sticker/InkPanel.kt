@@ -1,7 +1,5 @@
 package app.fresence.ui.room.sticker
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,8 +42,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import app.fresence.card.sticker.StickerInks
 import app.fresence.card.sticker.inkColor
-import app.fresence.card.sticker.paperColor
-import app.fresence.card.sticker.paperInk
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser
@@ -75,7 +71,6 @@ private val WedgeThick = 9.dp
 private val ThumbRadius = 14.dp
 private val ThumbDot = 4.dp
 private val WedgeSide = 6.dp
-private val DotRim = 4.dp
 private val DotSide = 28.dp
 private val CircleSide = 40.dp
 internal val InkPanelHeight = WedgeHeight + CellHeight + 20.dp
@@ -161,30 +156,16 @@ private class WedgeSlide(private val draft: StickerDraft, private val edge: Floa
     val handlers = GestureHandlers(
         onPress = {
             before = draft.width
-            draft.sizing = true
             put(it.position.x)
         },
         onDrag = { put(it.position.x) },
         onEnd = { effect, _ ->
-            draft.sizing = false
             if (effect == GestureEffect.Cancelled) draft.width = before
         },
     )
 
     private fun put(x: Float) {
         draft.width = widthAt((x - edge) / (track - 2 * edge))
-    }
-}
-
-@Composable
-internal fun WidthDot(draft: StickerDraft, modifier: Modifier = Modifier) {
-    val shown = animateFloatAsState(if (draft.sizing) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
-    val ink = paperInk(draft.ink, draft.paper)
-    val paper = paperColor(draft.paper)
-    Canvas(modifier.graphicsLayer { alpha = shown.value }) {
-        val radius = draft.width * paperUnit(size.width) / 2
-        drawCircle(paper, radius + DotRim.toPx())
-        drawCircle(ink, radius)
     }
 }
 

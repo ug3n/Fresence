@@ -401,23 +401,17 @@ class StickerEditorCancelTest {
     }
 
     @Test
-    fun aDotOfTheLineWidthShowsOnThePaperWhileTheWedgeMoves() = runComposeUiTest {
+    fun noDotShowsOnThePaperWhileTheWedgeMoves() = runComposeUiTest {
         val rig = host()
         rig.draft.addStroke(listOf(GridPoint(100, 100), GridPoint(200, 100)))
         mainClock.advanceTimeBy(1000)
         val blank = canvasPixels()
-        fun dot(): Int = inked(canvasPixels(), blank).size
         val wedge = onNodeWithTag("sticker-wedge")
         wedge.performTouchInput { down(Offset(width * 0.5f, height / 2f)) }
-        mainClock.advanceTimeBy(500)
-        val middling = dot()
         wedge.performTouchInput { moveTo(Offset(width * 0.95f, height / 2f)) }
         mainClock.advanceTimeBy(500)
-        val widest = dot()
-        assertTrue(middling > 0 && widest > 2 * middling, "ink pixels of the dot: $middling, then $widest")
+        assertEquals(0, inked(canvasPixels(), blank).size)
         wedge.performTouchInput { up() }
-        mainClock.advanceTimeBy(500)
-        assertEquals(0, dot())
     }
 
     @Test

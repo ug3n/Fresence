@@ -73,7 +73,6 @@ class StickerDraft(
     private var typingRun: UndoStep? = null
     private var erasing = false
     private var undoneBeforeErase = emptyList<UndoStep>()
-    internal var sizing by mutableStateOf(false)
     internal var rubbing by mutableStateOf(false)
     internal var mouse by mutableStateOf<Offset?>(null)
     var ink by mutableStateOf(Ink.INK_BLACK)

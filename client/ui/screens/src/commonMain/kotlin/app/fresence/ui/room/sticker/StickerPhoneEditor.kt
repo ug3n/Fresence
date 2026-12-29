@@ -483,7 +483,6 @@ private fun PaperCanvas(draft: StickerDraft, stage: PhoneStage, modifier: Modifi
         if (!draft.flying) {
             DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper")) { if (stage.over == null) 1f else stage.shown }
         }
-        WidthDot(draft, Modifier.matchParentSize())
         caret()
     }
 }
