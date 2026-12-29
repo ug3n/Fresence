@@ -6,6 +6,7 @@ import app.fresence.client.TestClock
 import app.fresence.client.TestEpoch
 import app.fresence.client.aesKey
 import app.fresence.client.collect.PHOTO_PREFIX
+import app.fresence.client.collect.Readings
 import app.fresence.client.crypto.MlsCrypto
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.crypto.SigningDeviceKey
@@ -336,6 +337,18 @@ private class Rig(scope: TestScope) {
         log += "asked"
         publisher.resend(room)
     }
+
+    fun queueARepeat() {
+        refusal = "unavailable"
+        refusalStatus = GrpcStatus.UNAVAILABLE
+        askAgain()
+    }
+
+    // What a restart leaves of a repeat: the row stays in the outbox, the request behind it was only in memory.
+    suspend fun leaveARepeatFromTheLastRun() {
+        val logged = publisher.ownSections().getValue(room)
+        stores.outbox.edit { it.copy(writes = it.writes + ContentWrite(room.bytes, Content(section = logged).encodeByteString())) }
+    }
 }
 
 @RunWith(SeededRunner::class)
@@ -572,6 +585,48 @@ class PublisherResendTest {
         advanceTimeBy(10.minutes)
 
         assertEquals(listOf(listOf("refreshed:one")), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aRepeatedSectionThatExpiredInTheQueueLeavesItOnceReadingsAreCollected() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        advanceTimeBy(3.minutes)
+        rig.queueARepeat()
+        advanceTimeBy(2.hours)
+        rig.publisher.retarget(mapOf("refreshed:one" to emptySet()))
+        rig.refusal = null
+        rig.sentSections.clear()
+        rig.writerReconnect.signal()
+        advanceTimeBy(1.hours)
+        assertEquals(listOf(listOf("refreshed:one")), rig.queuedSections())
+
+        rig.publisher.submit(Readings.Empty)
+        advanceTimeBy(1.hours)
+        assertEquals(emptyList(), rig.queuedSections())
+        assertEquals(emptyList(), rig.sentSections)
+        rig.publisher.close()
+    }
+
+    @Test
+    fun aRepeatWithOneExpiredValueStillBringsTheLiveOnes() = runTest {
+        val rig = Rig(this)
+        backgroundScope.launch { rig.writer.run() }
+        rig.start()
+        rig.publisher.submit(Readings.Empty)
+        advanceTimeBy(40.minutes)
+        rig.observe("two")
+        advanceTimeBy(3.minutes)
+        advanceTimeBy(25.minutes)
+        rig.publisher.retarget(mapOf("refreshed:one" to emptySet(), "refreshed:two" to setOf(room)))
+        rig.sentSections.clear()
+        rig.leaveARepeatFromTheLastRun()
+        rig.publisher.submit(Readings.Empty)
+        advanceTimeBy(5.minutes)
+        assertEquals(emptyList(), rig.queuedSections())
+        assertEquals(listOf(listOf("refreshed:two")), rig.sentSections)
         rig.publisher.close()
     }
 

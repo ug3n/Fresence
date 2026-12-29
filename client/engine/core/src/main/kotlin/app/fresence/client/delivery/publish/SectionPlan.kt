@@ -6,6 +6,7 @@ import app.fresence.client.crypto.durationOf
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
+import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.pushed.expiresAt
 import app.fresence.model.RoomId
 import fresence.content.v1.Content
@@ -104,3 +105,17 @@ internal fun List<Entry>.show(room: RoomId, section: SectionContent): Boolean {
 
 internal fun List<Entry>.reach(room: RoomId, section: SectionContent): Boolean =
     filter { room in it.audience }.mapTo(mutableSetOf()) { it.element.id }.containsAll(section.elements.map { it.id })
+
+// Only a row equal to the logged section may go. Any other may have reached the server, and dropping it drops the one
+// record of what the room was sent.
+internal suspend fun ContentWriter.dropRepeats(
+    queued: Map<RoomId, SectionContent>,
+    logged: Map<RoomId, SectionContent>,
+    stillShown: (RoomId, Content) -> Boolean,
+    resend: (RoomId) -> Unit,
+): Boolean {
+    val spent = queued.filter { (room, section) -> section == logged[room] && !stillShown(room, Content(section = section)) }
+    if (spent.isNotEmpty()) removeRows { row -> spent[RoomId(row.group)]?.let { it == Content.ADAPTER.decode(row.content).section } ?: false }
+    spent.keys.forEach(resend)
+    return spent.isNotEmpty()
+}

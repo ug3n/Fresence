@@ -1137,7 +1137,7 @@ internal class ContentWriter(
         return echoed(row) && !crypto().holdsSent(row.group.toByteArray(), sealed.wire.toByteArray())
     }
 
-    private suspend fun removeRows(chosen: (ContentWrite) -> Boolean) {
+    suspend fun removeRows(chosen: (ContentWrite) -> Boolean) {
         var removed = emptyList<ContentWrite>()
         outbox.edit { box ->
             val (gone, kept) = box.writes.partition(chosen)

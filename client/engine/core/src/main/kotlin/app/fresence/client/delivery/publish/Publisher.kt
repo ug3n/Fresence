@@ -705,6 +705,8 @@ class Publisher internal constructor(
         if (outbox.state.value.writes.isNotEmpty()) writer.wake()
         val planned = plan(serverClock.now(), currentEntries(view), logged, owed.keys - waiting, queued).filterKeys { it in epoch.rooms }
         val sections = planned.filterValues { SectionContent.ADAPTER.encodedSize(it) <= MAX_SECTION_BYTES }
+        val collected = view.incognito || latest.value.sendableUnder(view.shownHide)
+        if (collected && writer.dropRepeats(queued - planned.keys, ownSections(), ::stillShown, sectionResends::request)) queue.wake()
         val tooLarge = (planned - sections.keys).withoutRefused(::held)
         leaveOut(tooLarge, logged)
         val scenes = scenePlan(view, epoch.rooms, redraw.keys - waiting).filterNot(::held)
@@ -716,10 +718,7 @@ class Publisher internal constructor(
             return emptyList()
         }
         seams.reached(PublishSeam.Planned)
-        if (epochOf(viewNow()) != epoch) {
-            queue.wake()
-            return emptyList()
-        }
+        if (epochOf(viewNow()) != epoch) return emptyList<PlannedPass>().also { queue.wake() }
         return listOf(posts, pass).filterNot { it.isEmpty }
     }
 
