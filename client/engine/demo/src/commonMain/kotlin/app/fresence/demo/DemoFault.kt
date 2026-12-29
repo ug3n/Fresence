@@ -9,6 +9,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.Connection
 import app.fresence.model.DeviceId
 import app.fresence.model.InviteSeq
+import app.fresence.model.JoinResult
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
@@ -223,6 +224,20 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
     override suspend fun dismissRemoval(room: RoomId) = write { sample.dismissRemoval(room) }
 
     override suspend fun dismissRefusal(room: RoomId) = write { sample.dismissRefusal(room) }
+
+    override suspend fun join(link: String): JoinResult = write { sample.join(link) }
+
+    override suspend fun deleteAccount() = write { sample.deleteAccount() }
+
+    override suspend fun retryPending(write: PendingWrite) = write { sample.retryPending(write) }
+
+    override suspend fun cancelPending(write: PendingWrite) = write { sample.cancelPending(write) }
+
+    override suspend fun addIntegrationKey(provider: String, key: String) = write { sample.addIntegrationKey(provider, key) }
+
+    override suspend fun removeIntegrationKey(provider: String) = write { sample.removeIntegrationKey(provider) }
+
+    override suspend fun cancelUpload(id: UploadId) = write { sample.cancelUpload(id) }
 
     override suspend fun markNoticeRead(id: NoticeId) = write { sample.markNoticeRead(id) }
 

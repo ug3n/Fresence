@@ -62,14 +62,12 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
-import app.fresence.model.wire
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SectionContent
-import fresence.errors.v1.ErrorReason
 import fresence.local.v1.Config
 import fresence.local.v1.Outbox
 import fresence.local.v1.PendingUpload
@@ -359,16 +357,6 @@ class Publisher internal constructor(
         queue.wake()
     }
 
-    private fun Outbox.withMedia(key: String, element: Element, rooms: Set<RoomId>, upload: String?, update: ((WantedMedia) -> WantedMedia)?): Outbox {
-        val input = WantedMedia(key, element, rooms.map { it.bytes })
-        val current = media.firstOrNull { it.key == key }
-        if (update != null && current == null && media.any { it.element?.id == element.id }) {
-            throw ClientError.NotFound(ErrorReason.ERROR_REASON_MEDIA_NOT_FOUND.wire)
-        }
-        val next = (update?.invoke(current ?: input) ?: input).let { it.copy(refusals = it.refusals.filter { refusal -> refusal.room in it.rooms }) }
-        return copy(media = media.filterNot { it.key == key } + next, uploads = uploads.filterNot { it.id == upload })
-    }
-
     fun resend(room: RoomId) {
         sectionResends.request(room)
         sceneResends.request(room)
@@ -394,15 +382,7 @@ class Publisher internal constructor(
 
     suspend fun dropExpiredMedia() {
         val now = serverClock.now()
-        outbox.edit { box ->
-            val pending = box.media_ops.map { it.media_id }.toSet()
-            box.copy(
-                media = box.media.filter { wanted ->
-                    val element = wanted.element
-                    element?.liveAt(now) == true || (element?.photo?.media_id ?: element?.clip?.media_id) in pending
-                },
-            )
-        }
+        outbox.edit { it.withoutExpiredMedia(now) }
         queue.wake()
     }
 

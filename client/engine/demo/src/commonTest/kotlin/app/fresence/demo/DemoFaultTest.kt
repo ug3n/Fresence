@@ -6,7 +6,10 @@ import app.fresence.model.Connection
 import app.fresence.model.LocalFile
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
+import app.fresence.model.PendingTarget
+import app.fresence.model.PendingWrite
 import app.fresence.model.SessionState
+import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.stickerStacks
 import app.fresence.ui.onboarding.sample.Sample
@@ -63,6 +66,20 @@ class DemoFaultTest {
         assertFailsWith<ClientError.Offline> { agent.editAccount(null) { it } }
         assertFailsWith<ClientError.Offline> { agent.setRoomName(Sample.friends, "Renamed") }
         assertFailsWith<ClientError.Offline> { agent.kick(Sample.friends, Sample.theo) }
+    }
+
+    @Test
+    fun anOfflineDemoRefusesJoinsAccountDeletionPendingWritesKeysAndUploadCancel() = runTest {
+        val agent = agent(DemoFault.OFFLINE)
+        val write = PendingWrite(PendingKind.Account, PendingTarget.Account, PendingState.Waiting)
+
+        assertFailsWith<ClientError.Offline> { agent.join("https://example.org/join#code") }
+        assertFailsWith<ClientError.Offline> { agent.deleteAccount() }
+        assertFailsWith<ClientError.Offline> { agent.retryPending(write) }
+        assertFailsWith<ClientError.Offline> { agent.cancelPending(write) }
+        assertFailsWith<ClientError.Offline> { agent.addIntegrationKey("steam", "key") }
+        assertFailsWith<ClientError.Offline> { agent.removeIntegrationKey("steam") }
+        assertFailsWith<ClientError.Offline> { agent.cancelUpload(UploadId("upload")) }
     }
 
     @Test

@@ -15,6 +15,8 @@ import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.publish.Publisher
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.liveAt
+import app.fresence.client.delivery.publish.replacingMedia
+import app.fresence.client.delivery.publish.withPostsWithdrawn
 import app.fresence.client.delivery.publish.withdrawnKey
 import app.fresence.client.delivery.roomsWithout
 import app.fresence.client.identity.Identity
@@ -320,11 +322,8 @@ class Media internal constructor(
                 }
             } else {
                 val now = serverClock.now()
-                val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
-                next.copy(
-                    media = next.media.filterNot { it.key in ids } + posted.copy(key = withdrawnKey(element.id), element = expired),
-                    media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(now)),
-                )
+                next.replacingMedia(ids, posted.copy(key = withdrawnKey(element.id), element = deletedCopy(element, now)))
+                    .copy(media_ops = next.media_ops + MediaOp(media_id = upload.media_id, delete = true, queued_at = wireOf(now)))
             }
         }
         running.value?.takeIf { it.id == id }?.job?.cancelAndJoin()
@@ -357,17 +356,15 @@ class Media internal constructor(
     suspend fun delete(media: MediaId) {
         val (element, audience) = requireOwnPost(media)
         val now = serverClock.now()
-        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
+        val expired = deletedCopy(element, now)
         val op = MediaOp(media_id = media.bytes, delete = true, queued_at = wireOf(now))
         val logged = roomsLogging(element)
         outbox.edit { box ->
+            val withdrawn = withdrawnKey(element.id)
             val left = audience.map { it.bytes }.toSet() - box.roomsWithout(element.id, logged)
-            val gone = left + box.media.firstOrNull { it.key == withdrawnKey(element.id) }?.rooms.orEmpty()
-            box.copy(
-                media = box.media.filterNot { it.key == element.id || it.key == withdrawnKey(element.id) } +
-                    WantedMedia(withdrawnKey(element.id), expired, gone.toList()),
-                media_ops = box.media_ops + op,
-            )
+            val gone = left + box.media.firstOrNull { it.key == withdrawn }?.rooms.orEmpty()
+            box.replacingMedia(setOf(element.id, withdrawn), WantedMedia(withdrawn, expired, gone.toList()))
+                .copy(media_ops = box.media_ops + op)
         }
         mediaOps.retryNow()
     }
@@ -398,6 +395,8 @@ class Media internal constructor(
     }
 
     private fun remainingOf(element: Element, now: Instant): Duration = maxOf(element.expiry?.minus(now) ?: Duration.ZERO, 1.seconds)
+
+    private fun deletedCopy(element: Element, now: Instant): Element = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
 
     // Readers keep the copy with the newest observed_at, so a restamp must outrank the copy it replaces even when
     // this device's clock is behind the one that stamped it.
@@ -623,21 +622,7 @@ class Media internal constructor(
         }
         outbox.edit { box ->
             check(box.media_ops.firstOrNull() == op)
-            val later = box.media_ops.drop(1)
-            val media = box.media.map { wanted ->
-                val element = wanted.element
-                if (wanted.key !in ids || element == null) {
-                    wanted
-                } else {
-                    val now = serverClock.now()
-                    val expired = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
-                    wanted.copy(key = withdrawnKey(element.id), element = expired)
-                }
-            }
-            val merged = media.groupBy { it.key }.values.map { copies ->
-                copies.maxBy { checkNotNull(it.element?.observed_at) }.copy(rooms = copies.flatMap { it.rooms }.distinct())
-            }
-            box.copy(media = merged, media_ops = later)
+            box.withPostsWithdrawn(ids) { deletedCopy(it, serverClock.now()) }.copy(media_ops = box.media_ops.drop(1))
         }
     }
 

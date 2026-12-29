@@ -641,7 +641,7 @@ class UiRatchetsTest {
                 WeatherTile.kt WindowWeather 57/0/5
             """,
             "core" to """
-                Media.kt Media.sendOperation 26/0/1
+                Media.kt Media.sendOperation 12/0/1
                 Pending.kt pendingOf 32/0/7
                 RefreshScheduler.kt groups 20/0/2
                 RefreshSelection.kt select 28/0/6
