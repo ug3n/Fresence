@@ -253,6 +253,20 @@ class PostStripViewerTest : MainClockTest() {
     }
 
     @Test
+    fun deletingThePostTheViewerWasOpenedOnKeepsTheViewerOpenOnTheRest() = runEagerOnMainClock {
+        menuOpen()
+        postSecond()
+        val opened = post.ui.posts.first().media
+        tapThumb(0)
+        frames(FRAME_MS * OPEN_FRAMES)
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        frames(DUST_MS + SETTLED_MS)
+
+        assertTrue(post.ui.posts.none { it.media == opened }, "the opened post was not deleted")
+        assertTrue(viewerUp(), "the viewer closed with the post it was opened on")
+    }
+
+    @Test
     fun deletingThePostTheViewerPagedToKeepsTheViewerOpenOnTheRest() = runEagerOnMainClock {
         menuOpen()
         postSecond()
