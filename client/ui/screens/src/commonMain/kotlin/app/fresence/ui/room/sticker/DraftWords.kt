@@ -59,7 +59,7 @@ class DraftWords internal constructor(private val paper: () -> Paper, private va
 
     val laid: StickerText? by derivedStateOf {
         val fit = fitted?.text ?: return@derivedStateOf null
-        place?.let { layout?.lay(fit.text, it.centre, it.size.roundToInt(), it.tilt.roundToInt()) } ?: fit
+        place?.let { layout?.lay(fit.text, it.centre, it.size.roundToInt(), it.tilt.roundToInt(), paper(), shape()) } ?: fit
     }
 
     val frame: MarkFrame? by derivedStateOf { laid?.let { layout?.frame(it) } }

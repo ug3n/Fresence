@@ -41,6 +41,12 @@ private const val DESCENDERS = "gjpqyQ,;()[]{}|/@_руфдщцДЦЩ"
 private const val FIT_MOVE = 0.005f
 private const val FIT_MOVES = 24
 private const val FIT_EDGE = 0.015f
+
+// Below WORDS_EDGE, so words the editor laid are not moved again by another screen's text measuring.
+private const val LAID_EDGE = 0.005f
+private const val LAID_SHRINK = 0.5f
+private const val HELD_SLACK = 0.002f
+private const val SHRINK_STEPS = 7
 private const val WRAP_LINES = 3
 private const val WRAP_MOVES = 80
 private const val WRAP_GAIN = 1.15f
@@ -83,36 +89,85 @@ val StickerText.laidByWriter: Boolean get() = '\n' in text
 
 class FitLine(val topLeft: Offset, val scale: Float)
 
-class StickerSafe(rim: List<Offset>) {
-    private val left = FloatArray(SAFE_ROWS + 1) { Float.NEGATIVE_INFINITY }
-    private val right = FloatArray(SAFE_ROWS + 1) { Float.POSITIVE_INFINITY }
+private class SafeRows(val left: FloatArray, val right: FloatArray)
 
-    init {
-        val crossedLeft = IntArray(SAFE_ROWS + 1)
-        var a = rim.last()
-        for (b in rim) {
-            for (i in rowsBetween(a.y, b.y)) {
-                val y = i / SAFE_ROWS.toFloat()
-                if ((a.y <= y) == (b.y <= y)) continue
-                val x = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
-                if (x < 0.5f) {
-                    crossedLeft[i]++
-                    left[i] = maxOf(left[i], x)
-                } else {
-                    right[i] = minOf(right[i], x)
+private fun safeRows(rim: List<Offset>): SafeRows {
+    val left = FloatArray(SAFE_ROWS + 1) { Float.NEGATIVE_INFINITY }
+    val right = FloatArray(SAFE_ROWS + 1) { Float.POSITIVE_INFINITY }
+    val crossedLeft = IntArray(SAFE_ROWS + 1)
+    var a = rim.last()
+    for (b in rim) {
+        for (i in rowsBetween(a.y, b.y)) {
+            val y = i / SAFE_ROWS.toFloat()
+            if ((a.y <= y) == (b.y <= y)) continue
+            val x = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)
+            if (x < 0.5f) {
+                crossedLeft[i]++
+                left[i] = maxOf(left[i], x)
+            } else {
+                right[i] = minOf(right[i], x)
+            }
+        }
+        a = b
+    }
+    for (i in 0..SAFE_ROWS) {
+        if (crossedLeft[i] % 2 == 1 && right[i].isFinite()) continue
+        left[i] = 1f
+        right[i] = 0f
+    }
+    return SafeRows(left, right)
+}
+
+private fun rowsBetween(from: Float, to: Float): IntRange =
+    maxOf(0, floor(minOf(from, to) * SAFE_ROWS).toInt())..minOf(SAFE_ROWS, ceil(maxOf(from, to) * SAFE_ROWS).toInt())
+
+class StickerSafe private constructor(rows: SafeRows) {
+    private val left = rows.left
+    private val right = rows.right
+
+    constructor(rim: List<Offset>) : this(safeRows(rim))
+
+    infix fun within(other: StickerSafe): StickerSafe = StickerSafe(
+        SafeRows(FloatArray(SAFE_ROWS + 1) { maxOf(left[it], other.left[it]) }, FloatArray(SAFE_ROWS + 1) { minOf(right[it], other.right[it]) }),
+    )
+
+    fun nearest(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, scale: Float = 1f): Offset? {
+        if (placer(at, ink, tilt, margin - HELD_SLACK)(at.y, scale)?.topLeft == at) return at
+        val place = placer(at, ink, tilt, margin)
+        var best: Offset? = null
+        var far = Float.POSITIVE_INFINITY
+        var step = 0
+        while (step <= 2 * SAFE_ROWS && step * FIT_MOVE < far) {
+            for (sign in intArrayOf(-1, 1)) {
+                val found = place(at.y + sign * step * FIT_MOVE, scale)?.topLeft ?: continue
+                val distance = (found - at).getDistance()
+                if (distance < far) {
+                    best = found
+                    far = distance
                 }
             }
-            a = b
+            step++
         }
-        for (i in 0..SAFE_ROWS) {
-            if (crossedLeft[i] % 2 == 1 && right[i].isFinite()) continue
-            left[i] = 1f
-            right[i] = 0f
-        }
+        return best
     }
 
-    private fun rowsBetween(from: Float, to: Float): IntRange =
-        maxOf(0, floor(minOf(from, to) * SAFE_ROWS).toInt())..minOf(SAFE_ROWS, ceil(maxOf(from, to) * SAFE_ROWS).toInt())
+    fun confine(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, smallest: Float): FitLine {
+        nearest(at, ink, tilt, margin)?.let { return FitLine(it, 1f) }
+        var best = FitLine(Offset(0.5f, 0.5f), smallest)
+        var low = smallest
+        var high = 1f
+        repeat(SHRINK_STEPS) {
+            val scale = (low + high) / 2
+            val found = nearest(at, ink, tilt, margin, scale)
+            if (found == null) {
+                high = scale
+            } else {
+                best = FitLine(found, scale)
+                low = scale
+            }
+        }
+        return best
+    }
 
     fun span(top: Float, bottom: Float): Pair<Float, Float> {
         if (top < 0f || bottom > 1f) return 1f to 0f
@@ -201,10 +256,10 @@ fun Density.placeWords(text: StickerText, square: Rect, pen: MarkPen, safe: Stic
     val measurer = pen.measurer
     val unit = square.width / STICKER_GRID
     val at = square.topLeft + Offset(text.x * unit, text.y * unit)
-    val size = text.size * unit * STICKER_TEXT_SCALE / LINE_HEIGHT_PER_EM
+    val size = wordsPx(text.size, unit)
     val tilt = text.tilt.toFloat()
     fun style(px: Float) = TextStyle(fontFamily = pen.font, fontWeight = FontWeight.Bold, fontSize = px.toSp())
-    if (text.laidByWriter) return PlacedWords(block(text.text.trimEnd('\n'), size, measurer, ::style), at, tilt, 1f)
+    if (text.laidByWriter) return laid(text, at, square, safe, pen, ::style)
     fun line(px: Float) = measurer.measure(text.text, style(px), softWrap = false, maxLines = 1, density = this)
     val full = line(size)
     if (safe == null) return PlacedWords(full, at, tilt, 1f)
@@ -225,6 +280,33 @@ fun Density.placeWords(text: StickerText, square: Rect, pen: MarkPen, safe: Stic
     }
     val topLeft = if (fit.scale == 1f && fit.topLeft == typed) at else canvas.topLeft + fit.topLeft * side
     return PlacedWords(layout, topLeft, tilt, fit.scale)
+}
+
+private fun Density.laid(text: StickerText, at: Offset, square: Rect, safe: StickerSafe?, pen: MarkPen, style: (Float) -> TextStyle): PlacedWords {
+    val measurer = pen.measurer
+    val lines = text.text.trimEnd('\n')
+    val px = wordsPx(text.size, square.width / STICKER_GRID)
+    val tilt = text.tilt.toFloat()
+    val wired = PlacedWords(block(lines, px, measurer, style), at, tilt, 1f)
+    if (safe == null) return wired
+    val canvas = stickerCanvas(square)
+    val typed = wired.centreOn(canvas)
+    val fit = safe.confine(typed, wired.lineInk(px, canvas.width), tilt, LAID_EDGE, WordsSizes.first * LAID_SHRINK / text.size)
+    if (fit.scale == 1f && fit.topLeft == typed) return wired
+    val layout = if (fit.scale == 1f) wired.layout else block(lines, px * fit.scale, measurer, style)
+    val half = Offset(layout.size.width / 2f, layout.size.height / 2f)
+    return PlacedWords(layout, canvas.topLeft + fit.topLeft * canvas.width - half.turned(tilt), tilt, fit.scale)
+}
+
+internal fun wordsPx(size: Int, unit: Float): Float = size * unit * STICKER_TEXT_SCALE / LINE_HEIGHT_PER_EM
+
+internal fun PlacedWords.centreOn(canvas: Rect): Offset = (frame.center - canvas.topLeft) / canvas.width
+
+internal fun PlacedWords.lineInk(px: Float, side: Float): List<Rect> {
+    val middle = Offset(layout.size.width / 2f, layout.size.height / 2f) / side
+    return inkBoxes(layout, px, side).groupBy { it.top }.values.map { line ->
+        Rect(line.minOf { it.left }, line.first().top, line.maxOf { it.right }, line.maxOf { it.bottom }).translate(-middle)
+    }
 }
 
 private fun inkBoxes(layout: TextLayoutResult, size: Float, side: Float): List<Rect> {

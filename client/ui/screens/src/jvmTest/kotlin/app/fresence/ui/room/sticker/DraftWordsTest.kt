@@ -25,10 +25,11 @@ private const val AUTO_TILT = -5
 private const val ROOM = 200
 
 internal class EvenLayout : WordsLayout {
-    override fun fit(typed: String, paper: Paper, shape: StickerShape) =
-        FittedWords(lay(typed.trim() + "\n", Offset(500f, 500f), if (paper == Paper.PAPER_BLUE) 90 else 150, AUTO_TILT), typed.length <= ROOM)
-
-    override fun lay(lines: String, centre: Offset, size: Int, tilt: Int): StickerText {
+    override fun fit(typed: String, paper: Paper, shape: StickerShape) = FittedWords(
+        lay(typed.trim() + "\n", Offset(500f, 500f), if (paper == Paper.PAPER_BLUE) 90 else 150, AUTO_TILT, paper, shape),
+        typed.length <= ROOM,
+    )
+    override fun lay(lines: String, centre: Offset, size: Int, tilt: Int, paper: Paper, shape: StickerShape): StickerText {
         val box = box(lines, size)
         val corner = centre - Offset(box.width / 2, box.height / 2).turned(tilt.toFloat())
         return StickerText(lines, corner.x.roundToInt().coerceIn(0, 1000), corner.y.roundToInt().coerceIn(0, 1000), size, tilt)

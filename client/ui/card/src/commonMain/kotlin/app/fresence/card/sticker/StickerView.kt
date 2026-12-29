@@ -127,6 +127,19 @@ fun stickerLook(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, me
 
 fun stickerSafe(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerSafe = StickerCuts.getValue(stickerLook(shape)).safe
 
+// What v0.30 draws for a plain sticker of each paper, where it differs from the plain silhouette.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val OlderPaperCuts: Map<Paper, StickerCut> = mapOf(
+    Paper.PAPER_PINK to polygonCut { MaterialShapes.Clover4Leaf },
+    Paper.PAPER_BLUE to polygonCut { MaterialShapes.SoftBurst },
+    Paper.PAPER_GREEN to polygonCut { MaterialShapes.Arch },
+)
+
+private val OlderPaperWords: Map<Paper, Lazy<StickerSafe>> = OlderPaperCuts.mapValues { (_, older) -> lazy { stickerSafe() within older.safe } }
+
+internal fun wordsSafe(paper: Paper, shape: StickerShape): StickerSafe =
+    OlderPaperWords[paper]?.takeIf { stickerLook(shape) == StickerLook() }?.value ?: stickerSafe(shape)
+
 private fun upright(points: Int, inner: Float, outer: CornerRounding, notch: CornerRounding): RoundedPolygon {
     val vertices = FloatArray(points * 4)
     repeat(points * 2) { k ->

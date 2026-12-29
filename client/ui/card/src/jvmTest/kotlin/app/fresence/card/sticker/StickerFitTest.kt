@@ -53,15 +53,7 @@ class StickerFitTest {
         assertTrue(reads <= rim.size + 1, "$reads reads of ${rim.size} rim points")
     }
 
-    private fun inside(rim: List<Offset>, p: Offset): Boolean {
-        var crossings = 0
-        rim.indices.forEach { k ->
-            val a = rim[k]
-            val b = rim[(k + 1) % rim.size]
-            if ((a.y <= p.y) != (b.y <= p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)) crossings++
-        }
-        return crossings % 2 == 1
-    }
+    private fun inside(rim: List<Offset>, p: Offset): Boolean = rim.surrounds(p)
 
     private fun box(at: Offset, width: Float, height: Float, tilt: Float): List<Offset> {
         val a = tilt * PI / 180.0
