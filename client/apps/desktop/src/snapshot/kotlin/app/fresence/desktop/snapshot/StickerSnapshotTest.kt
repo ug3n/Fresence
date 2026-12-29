@@ -45,6 +45,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.room.sticker.MarkerWidths
 import app.fresence.ui.room.sticker.PHONE_FIELD_TAG
+import app.fresence.ui.room.sticker.PLACE_PAPER_TAG
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerTool
@@ -61,6 +62,8 @@ import org.junit.Rule
 import kotlin.random.Random
 import kotlin.test.Test
 
+private const val COMPUTER_WIDTH = 1100
+private const val COMPUTER_HEIGHT = 700
 private const val PLACE_WIDTH = 720
 private const val PLACE_HEIGHT = 480
 private const val PHONE_WIDTH = 360
@@ -206,10 +209,30 @@ class StickerSnapshotTest {
     @Snapshot("stickers#stick-back/drawing-over")
     fun backDrawnLight() = back(dark = false) { drawsOver() }
 
-    private fun ComposeUiTest.drawsOver() {
+    @Test
+    @Snapshot("stickers#stick-back/sticker-on-the-own-card")
+    fun backOfferedOnAComputer() = backOnAComputer {}
+
+    @Test
+    @Snapshot("stickers#stick-back/drawing-over")
+    fun backDrawnOnAComputer() = backOnAComputer { drawsOver(PLACE_PAPER_TAG) }
+
+    private fun backOnAComputer(act: ComposeUiTest.() -> Unit) = rule.still().screen(
+        COMPUTER_WIDTH,
+        COMPUTER_HEIGHT,
+        dark = true,
+        make = roomsHome(Sample.friends),
+        act = {
+            onAllNodesWithContentDescription("lunch?", substring = true).onFirst().performScrollTo().performClick()
+            mainClock.advanceTimeBy(2000)
+            act()
+        },
+    ) { home -> RoomsScreen(home.rooms, platform, {}, {}, home.status, {}, {}) }
+
+    private fun ComposeUiTest.drawsOver(paper: String = "sticker-canvas") {
         onNodeWithText("Draw on it").performClick()
         mainClock.advanceTimeBy(2000)
-        onNodeWithTag("sticker-canvas").performTouchInput { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
+        onNodeWithTag(paper).performTouchInput { swipe(Offset(width * 0.25f, height * 0.75f), Offset(width * 0.75f, height * 0.8f)) }
         mainClock.advanceTimeBy(1000)
     }
 

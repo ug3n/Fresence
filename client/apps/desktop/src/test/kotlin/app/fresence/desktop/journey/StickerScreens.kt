@@ -9,16 +9,18 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipe
 import app.fresence.model.PendingKind
 import app.fresence.model.stickerStacks
 import app.fresence.model.unpackStrokes
+import app.fresence.ui.room.sticker.PLACE_PAPER_TAG
 import fresence.content.v1.Sticker
 
 private val FriendCard = SemanticsMatcher("friend card") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Sticker" }
-private val Canvas = hasTestTag("sticker-canvas")
+private val Canvas = hasTestTag("sticker-canvas") or hasTestTag(PLACE_PAPER_TAG)
 private val Marker = hasContentDescription("Marker") and hasClickAction()
 private val Stick = hasText("Stick") and hasClickAction()
 
@@ -67,6 +69,7 @@ internal fun Device.sticksWithTwoFastTaps() = step("sticks with two fast taps") 
 
 private val DrawOn = hasText("Draw on it") and hasClickAction()
 private val StickBack = hasText("Stick back") and hasClickAction()
+private val RestoreDraft = hasText("Restore draft") and hasClickAction()
 
 internal fun Device.opensTheSticker(words: String) = step("opens the sticker \"$words\"") {
     touches(hasContentDescription(words, substring = true)) { click() }
@@ -75,7 +78,7 @@ internal fun Device.opensTheSticker(words: String) = step("opens the sticker \"$
 
 internal fun Device.takesItToDraw() = step("takes it to draw") {
     press(DrawOn)
-    await("the sticker editor") { shows(StickBack) }
+    await("the sticker editor") { shows(StickBack) || shows(RestoreDraft) }
 }
 
 internal fun Device.drawsOverIt() = step("draws over it") { strokesTheCanvas() }
@@ -83,6 +86,11 @@ internal fun Device.drawsOverIt() = step("draws over it") { strokesTheCanvas() }
 internal fun Device.leavesTheDrawing() = step("leaves the drawing") {
     goesBack()
     await("the opened sticker") { !shows(StickBack) && shows(DrawOn) }
+}
+
+internal fun Device.restoresTheDrawing() = step("restores the drawing") {
+    press(RestoreDraft)
+    await("Stick back over the restored drawing") { shows(StickBack and isEnabled()) }
 }
 
 internal fun Device.sticksBack() = step("sticks back") {

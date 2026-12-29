@@ -10,7 +10,14 @@ import app.fresence.ui.room.sticker.StickBack
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.hasDrawingRoom
 
-internal fun stickBackOn(open: StickersOpen, draft: StickerDraft?, hold: HoldMenu, stickers: StickerActions, card: (AccountId) -> PersonUi?): StickBack? {
+internal fun stickBackOn(
+    open: StickersOpen,
+    draft: StickerDraft?,
+    hold: HoldMenu,
+    stickers: StickerActions,
+    inPlace: Boolean = false,
+    card: (AccountId) -> PersonUi?,
+): StickBack? {
     if (card(open.owner)?.me != true) return null
     fun authorOf(note: StickerUi): PersonUi? = note.author?.takeIf { !note.mine }?.let(card)
     return StickBack(
@@ -27,6 +34,7 @@ internal fun stickBackOn(open: StickersOpen, draft: StickerDraft?, hold: HoldMen
                         card = hold.onScreen(friend.account),
                         stack = friend.stickers.size,
                         continued = Continued(name, note.sticker, from, tilt),
+                        inPlace = inPlace,
                         kept = stickers.keptSticker(open.room, friend.account, over = note.sticker.id),
                     ),
                 )

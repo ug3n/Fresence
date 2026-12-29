@@ -726,7 +726,7 @@ class UiRatchetsTest {
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2
-                StickerPlace.kt BoxScope.StickerPlaceEditor 139/2/3
+                StickerPlace.kt BoxScope.StickerPlaceEditor 86/2/3
                 StickerStack.kt StickerNote 75/0/9
                 StickerViewer.kt BoxScope.StickerViewer 172/9/13
                 TileDragState.kt TileDragState.pressedOut 25/0/3

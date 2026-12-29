@@ -35,7 +35,7 @@ internal class PileGrid(val width: Float, val height: Float, private val d: Floa
     val viewTop = (if (upward) PILE_UPWARD_TOP_DP else PILE_VIEW_TOP_DP) * d
     val viewBottom = if (upward) frontTop else height - PILE_VIEW_BOTTOM_DP * d
     val actionsY = front.bottom + PILE_LABEL_GAP_DP * d
-    val nameY = if (upward) frontTop - PILE_NAME_RISE_DP * d else actionsY
+    val nameY = frontTop - PILE_NAME_RISE_DP * d
 
     fun cellCentre(rank: Int): Offset {
         val column = rank % PILE_COLUMNS

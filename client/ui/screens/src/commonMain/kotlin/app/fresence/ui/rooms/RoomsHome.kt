@@ -526,7 +526,7 @@ private fun BoxScope.StickerLayer(
         val roomUi = if (open.room == SamplesRoom) null else pages(open.room)?.value
         val card = personCardOf(open.room, open.owner, roomUi, sampleCards)
         val draft = overlay().draft
-        val stickBack = if (underThumb) stickBackOn(open, draft, hold, stickers) { personCardOf(open.room, it, roomUi, sampleCards) } else null
+        val stickBack = stickBackOn(open, draft, hold, stickers, inPlace = !underThumb) { personCardOf(open.room, it, roomUi, sampleCards) }
         key(open) {
             StickerViewer(
                 stickers = card?.stickers.orEmpty(),

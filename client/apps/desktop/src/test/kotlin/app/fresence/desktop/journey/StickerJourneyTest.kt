@@ -56,4 +56,27 @@ class StickerJourneyTest {
         ann.hasItBackWithAStroke("lunch")
         ann.opensTheSticker("Bob on your sticker")
     }
+
+    @Test
+    fun aFriendsStickerIsStuckBackFromAComputer() = journey("a friend's sticker stuck back from a computer", phone("ann"), computer("bob")) { (ann, bob) ->
+        listOf(ann, bob).forEach(Device::opensTheApp)
+        ann.isCalled("Ann")
+        bob.isCalled("Bob")
+        ann.hasFriend(bob)
+        ann.holdsTheFriendsCard()
+        ann.type("lunch")
+        ann.sticks()
+
+        bob.opensTheSticker("lunch")
+        bob.takesItToDraw()
+        bob.sees("On Ann's sticker")
+        bob.drawsOverIt()
+        bob.leavesTheDrawing()
+        bob.takesItToDraw()
+        bob.restoresTheDrawing()
+        bob.sticksBack()
+
+        ann.hasItBackWithAStroke("lunch")
+        ann.opensTheSticker("Bob on your sticker")
+    }
 }

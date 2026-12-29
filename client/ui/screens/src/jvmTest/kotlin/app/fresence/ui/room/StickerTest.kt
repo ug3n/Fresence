@@ -1161,12 +1161,14 @@ class StickerTest {
     }
 
     @Test
-    fun theNameStandsBetweenTheFrontStickerAndTheRestOnAPhoneAndUnderItOnAComputer() {
+    fun theNameStandsAboveTheFrontStickerAndTheButtonsClearTheRestOfThePile() {
         val phone = PileGrid(390f, 844f, 1f)
         assertTrue(phone.nameY + 24f <= phone.front.top, "the name at ${phone.nameY} runs into the sticker at ${phone.front.top}")
         assertTrue(phone.cellCentre(0).y + phone.cellSide / 2f <= phone.nameY, "the name at ${phone.nameY} runs into the row above it")
         val computer = PileGrid(1280f, 900f, 1f, upward = false)
-        assertTrue(computer.nameY > computer.front.bottom)
+        assertTrue(computer.nameY + 24f <= computer.front.top, "the name at ${computer.nameY} runs into the sticker at ${computer.front.top}")
+        val rowTop = computer.cellCentre(0).y - computer.cellSide / 2f
+        assertTrue(computer.actionsY + 56f <= rowTop, "the buttons at ${computer.actionsY} run into the row at $rowTop")
     }
 
     @Test

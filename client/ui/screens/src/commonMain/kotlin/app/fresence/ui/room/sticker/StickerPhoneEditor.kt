@@ -131,7 +131,7 @@ internal const val CARET_TAG = "sticker-caret"
 const val PHONE_KNOB_TAG = "sticker-knob"
 
 private const val DIM = 0.6f
-private const val OVER_DIM = 0.8f
+internal const val OVER_DIM = 0.8f
 private val WrittenPaper = 250.dp
 private val DrawnPaper = 304.dp
 private val PaperMargin = 12.dp
@@ -153,6 +153,12 @@ private class EditorFocus(private val field: FocusRequester, private val focus: 
         focus.clearFocus()
         keyboard?.hide()
     }
+}
+
+internal fun veilOverViewer(shown: Float): Float {
+    val clear = shown.coerceIn(0f, 1f)
+    val together = lerp(VEIL_ALPHA, OVER_DIM, clear)
+    return (1f - (1f - together) / (1f - VEIL_ALPHA * (1f - clear))).coerceIn(0f, 1f)
 }
 
 @Stable
@@ -177,8 +183,7 @@ private class PhoneStage(private val draft: StickerDraft, val flight: Flight, pr
     val veil: Float
         get() {
             if (over == null) return DIM * visible * (1f - (back.value / area.height.coerceAtLeast(1f)).coerceIn(0f, 1f))
-            val together = lerp(VEIL_ALPHA, OVER_DIM, clear)
-            return (1f - (1f - together) / (1f - VEIL_ALPHA * (1f - clear))).coerceIn(0f, 1f) * flight.chrome.value
+            return veilOverViewer(clear) * flight.chrome.value
         }
 
     val sheet: Modifier = if (over != null) {
@@ -456,18 +461,23 @@ private fun AbovePaper(draft: StickerDraft, room: PaperRoom, modifier: Modifier 
     ) {
         draft.continued?.let { over ->
             AnimatedVisibility(!draft.full, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                Text(
-                    stringResource(Res.string.sticker_on_title, over.by),
-                    Modifier.padding(horizontal = PaperMargin),
-                    Color.White,
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                OnTitle(over.by, Modifier.padding(horizontal = PaperMargin))
             }
         }
         FullNote(draft)
     }
+}
+
+@Composable
+internal fun OnTitle(by: String, modifier: Modifier = Modifier) {
+    Text(
+        stringResource(Res.string.sticker_on_title, by),
+        modifier,
+        Color.White,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        style = MaterialTheme.typography.titleMedium,
+    )
 }
 
 @Composable

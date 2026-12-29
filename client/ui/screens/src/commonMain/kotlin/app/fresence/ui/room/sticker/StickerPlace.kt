@@ -2,6 +2,7 @@ package app.fresence.ui.room.sticker
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
@@ -52,11 +53,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -69,6 +71,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -91,6 +94,7 @@ import app.fresence.ui.room.label
 import app.fresence.ui.season.LocalSeason
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptic
+import app.fresence.uikit.Haptics
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.handCursor
@@ -136,22 +140,121 @@ private val TouchAround = 24.dp
 private enum class PlacePhase { OPENING, OPEN, STICKING, CANCELLING }
 
 @Stable
-private class Placing(private val scope: CoroutineScope) {
+private class Placing(
+    private val scope: CoroutineScope,
+    private val draft: StickerDraft,
+    private val density: Density,
+    private val haptics: Haptics,
+    private val effects: FiniteAnimationSpec<Float>,
+) {
+    val over = draft.continued
     var phase by mutableStateOf(PlacePhase.OPENING)
-    val fill = Animatable(0f)
+    private var coversViewer by mutableStateOf(false)
+    val fill = Animatable(if (over == null) 0f else 1f)
     val grow = Animatable(0f)
-    val press = Animatable(1f)
+    private val press = Animatable(1f)
     val turn = Animatable(0f)
     var picked by mutableStateOf<PaperKind?>(null)
-    var home by mutableStateOf<Rect?>(null)
+    private var home by mutableStateOf<Rect?>(null)
+    var origin by mutableStateOf(Offset.Zero)
+    var area by mutableStateOf(Size.Zero)
+    var tools by mutableStateOf(Size.Zero)
     private var turning: Job? = null
 
-    val lift: Float get() = if (phase == PlacePhase.STICKING) press.value else grow.value
+    init {
+        if (over != null) draft.arrival = { if (coversViewer) 1f else grow.value }
+    }
+
+    val paperPx: Float = over?.from?.width ?: with(density) { PlacePaper.toPx() }
+    val paperSide = with(density) { paperPx.toDp() }
     val sticking: Boolean get() = phase == PlacePhase.STICKING
+    val open: Boolean get() = phase == PlacePhase.OPEN
+
+    private fun slot(): Rect? = draft.card?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
+        ?.let { stickerSlot(it, density, draft.stack + 1) }?.translate(-origin)
+
+    private fun viewed(): Rect? = over?.from?.translate(-origin)
+
+    fun centre(): Offset {
+        val from = viewed()
+        if (from != null) return if (area == Size.Zero) from.center else with(density) { placeWithin(from.center, paperPx, area, tools) }
+        return home?.let { density.placeCentre(it, area, tools) } ?: Offset(area.width / 2, area.height / 2)
+    }
+
+    fun GraphicsLayerScope.placePaper() {
+        val g = grow.value
+        val inViewer = viewed()?.takeUnless { sticking }
+        val from = inViewer ?: slot() ?: home ?: Rect(centre(), Size(paperPx, paperPx))
+        val arc = if (inViewer == null) PlaceArc.toPx() * sin(PI.toFloat() * g.coerceIn(0f, 1f)) else 0f
+        val at = lerp(from.center, centre(), g) - Offset(0f, arc)
+        val lift = if (sticking) press.value else g
+        val scale = lerp(from.width, paperPx, g) / paperPx * (1f + (LAND_LIFT - 1f) * lift) * lerp(FILL_FROM, 1f, fill.value)
+        translationX = at.x - centre().x
+        translationY = at.y - centre().y
+        scaleX = scale
+        scaleY = scale
+        rotationZ = lerp(over?.tilt?.takeIf { inViewer != null } ?: stickerTilt(draft.stack), PAPER_TILT, g)
+        alpha = fill.value.coerceIn(0f, 1f)
+    }
+
+    suspend fun appear() {
+        draft.pickTool(StickerTool.PEN)
+        snapshotFlow { area }.first { it != Size.Zero }
+        home = viewed() ?: slot()
+        fill.animateTo(1f, effects)
+        grow.animateTo(1f, Motion.panel(Motion.RestFraction))
+        phase = PlacePhase.OPEN
+    }
+
+    fun cancel(close: () -> Unit) {
+        if (phase != PlacePhase.OPENING && !open) return
+        phase = PlacePhase.CANCELLING
+        coversViewer = false
+        scope.launch {
+            grow.animateTo(0f, Motion.panel(Motion.RestFraction))
+            if (over == null) fill.animateTo(0f, effects)
+            draft.keep()
+            close()
+        }
+    }
+
+    fun send(stick: suspend (StickerDraft, Sticker) -> Boolean) {
+        if (!open || !draft.hasContent) return
+        val sticker = draft.sticker()
+        draft.flying = true
+        phase = PlacePhase.STICKING
+        coversViewer = over != null
+        val nowhereToLand = over != null && slot() == null
+        scope.launch {
+            if (nowhereToLand) fill.animateTo(0f, effects) else land()
+            val sent = stick(draft, sticker)
+            draft.flying = sent
+            if (!sent) {
+                phase = PlacePhase.OPENING
+                if (nowhereToLand) fill.animateTo(1f, effects)
+                grow.animateTo(1f, Motion.panel(Motion.RestFraction))
+                phase = PlacePhase.OPEN
+            }
+        }
+    }
+
+    private suspend fun land() {
+        press.snapTo(1f)
+        grow.animateTo(0f, Motion.paperLand)
+        haptics.play(Haptic.STICKER_LANDED)
+        press.animateTo(0f, LandPress)
+    }
+
+    val dim: Float
+        get() = when {
+            over == null -> DIM_ALPHA * grow.value
+            coversViewer -> OVER_DIM * grow.value * fill.value
+            else -> veilOverViewer(grow.value)
+        }.coerceIn(0f, 1f)
     val toolsGone: Boolean by derivedStateOf { sticking && grow.value <= TOOLS_FROM }
 
-    fun pick(draft: StickerDraft, sheet: PaperKind) {
-        if (phase != PlacePhase.OPEN || (draft.paper == sheet.paper && draft.shape == sheet.shape && picked == null)) return
+    fun pick(sheet: PaperKind) {
+        if (!open || (draft.paper == sheet.paper && draft.shape == sheet.shape && picked == null)) return
         turning?.cancel()
         picked = sheet
         turning = scope.launch {
@@ -173,15 +276,21 @@ private class Placing(private val scope: CoroutineScope) {
 internal fun Density.placeCentre(home: Rect, area: Size, tools: Size): Offset {
     val paper = PlacePaper.toPx()
     val margin = PlaceMargin.toPx()
-    val half = maxOf(paper, tools.width) / 2
     val below = paper / 2 + ToolsGap.toPx() + tools.height
     val x = home.center.x - PaperLeft.toPx()
     val above = home.center.y - PaperUp.toPx()
     val under = home.bottom + margin + paper / 2
     val y = if (above - paper / 2 < margin && under + below <= area.height - margin) under else above
+    return placeWithin(Offset(x, y), paper, area, tools)
+}
+
+private fun Density.placeWithin(at: Offset, paper: Float, area: Size, tools: Size): Offset {
+    val margin = PlaceMargin.toPx()
+    val half = maxOf(paper, tools.width) / 2
+    val below = paper / 2 + ToolsGap.toPx() + tools.height
     return Offset(
-        x.coerceIn(margin + half, (area.width - margin - half).coerceAtLeast(margin + half)),
-        y.coerceIn(margin + paper / 2, (area.height - margin - below).coerceAtLeast(margin + paper / 2)),
+        at.x.coerceIn(margin + half, (area.width - margin - half).coerceAtLeast(margin + half)),
+        at.y.coerceIn(margin + paper / 2, (area.height - margin - below).coerceAtLeast(margin + paper / 2)),
     )
 }
 
@@ -189,63 +298,19 @@ internal fun Density.placeCentre(home: Rect, area: Size, tools: Size): Offset {
 internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (StickerDraft, Sticker) -> Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val motion = MaterialTheme.motionScheme
+    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val haptics = rememberHaptics()
+    val scrim = MaterialTheme.colorScheme.scrim
     val stick by rememberUpdatedState(onStick)
     val close by rememberUpdatedState(onClose)
-    val placing = remember(draft) { Placing(scope) }
+    val placing = remember(draft) { Placing(scope, draft, density, haptics, effects) }
+    val over = placing.over
     val shapes = LocalSeason.current?.shapes.orEmpty()
     val sheets = remember(shapes) { paperKinds(shapes) }
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var area by remember { mutableStateOf(Size.Zero) }
-    var tools by remember { mutableStateOf(Size.Zero) }
-    val paperPx = with(density) { PlacePaper.toPx() }
-    fun Modifier.risingIn() = graphicsLayer {
-        val shown = ((placing.grow.value - TOOLS_FROM) / (1f - TOOLS_FROM)).coerceIn(0f, 1f)
-        alpha = shown
-        translationY = (1f - shown) * ToolsGap.toPx()
-    }
-    fun slot(): Rect? = draft.card?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
-        ?.let { stickerSlot(it, density, draft.stack + 1) }?.translate(-origin)
-    fun centre(): Offset = placing.home?.let { density.placeCentre(it, area, tools) } ?: Offset(area.width / 2, area.height / 2)
-    fun cancel() {
-        if (placing.phase != PlacePhase.OPENING && placing.phase != PlacePhase.OPEN) return
-        placing.phase = PlacePhase.CANCELLING
-        scope.launch {
-            placing.grow.animateTo(0f, Motion.panel(Motion.RestFraction))
-            placing.fill.animateTo(0f, motion.fastEffectsSpec())
-            draft.keep()
-            close()
-        }
-    }
-    fun send() {
-        if (placing.phase != PlacePhase.OPEN || !draft.hasContent) return
-        val sticker = draft.sticker()
-        draft.flying = true
-        placing.phase = PlacePhase.STICKING
-        scope.launch {
-            placing.press.snapTo(1f)
-            placing.grow.animateTo(0f, Motion.paperLand)
-            haptics.play(Haptic.STICKER_LANDED)
-            placing.press.animateTo(0f, LandPress)
-            val sent = stick(draft, sticker)
-            draft.flying = sent
-            if (!sent) {
-                placing.phase = PlacePhase.OPENING
-                placing.grow.animateTo(1f, Motion.panel(Motion.RestFraction))
-                placing.phase = PlacePhase.OPEN
-            }
-        }
-    }
-    LaunchedEffect(placing) {
-        draft.pickTool(StickerTool.PEN)
-        snapshotFlow { area }.first { it != Size.Zero }
-        placing.home = slot()
-        placing.fill.animateTo(1f, motion.fastEffectsSpec())
-        placing.grow.animateTo(1f, Motion.panel(Motion.RestFraction))
-        placing.phase = PlacePhase.OPEN
-    }
-    val open = placing.phase == PlacePhase.OPEN
+    fun cancel() = placing.cancel { close() }
+    fun send() = placing.send { from, sticker -> stick(from, sticker) }
+    LaunchedEffect(placing) { placing.appear() }
+    val open = placing.open
     val layout = rememberWordsLayout()
     val words = remember(draft, layout) { draft.words.also { it.layout = layout } }
     val field = remember(draft) { PaperField(draft) }
@@ -254,32 +319,18 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
     BackHandler(placing.phase == PlacePhase.OPENING || open, onBack = { cancel() })
     Box(
         Modifier.matchParentSize().onGloballyPositioned {
-            origin = it.positionInRoot()
-            area = it.size.toSize()
-        }.then(if (placing.sticking) Modifier else Modifier.returnsFocus(draft.field) { placing.phase == PlacePhase.OPEN })
+            placing.origin = it.positionInRoot()
+            placing.area = it.size.toSize()
+        }.then(if (placing.sticking) Modifier else Modifier.returnsFocus(draft.field) { placing.open })
             .onPreviewKeyEvent { draft.takesKey(it) { send() } },
     ) {
         Box(
-            Modifier.matchParentSize().testTag(PLACE_DIM_TAG).graphicsLayer { alpha = placing.grow.value.coerceIn(0f, 1f) }
-                .background(Color.Black.copy(alpha = DIM_ALPHA))
-                .dismisses(!placing.sticking) { cancel() },
+            Modifier.matchParentSize().testTag(PLACE_DIM_TAG).drawBehind { drawRect(scrim, alpha = placing.dim) }
+                .dismisses(over != null || !placing.sticking) { cancel() },
         )
         Box(
-            Modifier.offset { (centre() - Offset(paperPx / 2, paperPx / 2)).round() }.size(PlacePaper)
-                .graphicsLayer {
-                    val g = placing.grow.value
-                    val home = slot() ?: placing.home ?: Rect(centre(), Size(paperPx, paperPx))
-                    val at = lerp(home.center, centre(), g) - Offset(0f, PlaceArc.toPx() * sin(PI.toFloat() * g.coerceIn(0f, 1f)))
-                    val side = lerp(home.width, paperPx, g)
-                    val appear = lerp(FILL_FROM, 1f, placing.fill.value)
-                    val scale = side / paperPx * (1f + (LAND_LIFT - 1f) * placing.lift) * appear
-                    translationX = at.x - centre().x
-                    translationY = at.y - centre().y
-                    scaleX = scale
-                    scaleY = scale
-                    rotationZ = lerp(stickerTilt(draft.stack), PAPER_TILT, g)
-                    alpha = placing.fill.value.coerceIn(0f, 1f)
-                }.testTag(PLACE_PAPER_TAG),
+            Modifier.offset { (placing.centre() - Offset(placing.paperPx / 2, placing.paperPx / 2)).round() }.size(placing.paperSide)
+                .graphicsLayer { with(placing) { placePaper() } }.testTag(PLACE_PAPER_TAG),
         ) {
             Box(
                 Modifier.matchParentSize().graphicsLayer {
@@ -295,7 +346,7 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
                 if (open && writing && !words.picked) PaperCaret(draft, field.typed.selection.end)
                 if (open && !writing) InkCursor(draft, Modifier.matchParentSize())
             }
-            if (open && writing) WordsArea(draft) { cancel() }
+            if (open && writing) WordsArea(draft, placing.paperSide) { cancel() }
             FullNote(draft, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         }
         BasicTextField(
@@ -309,20 +360,40 @@ internal fun BoxScope.StickerPlaceEditor(draft: StickerDraft, onStick: suspend (
             keyboardActions = KeyboardActions(onDone = { words.picked = words.typed.isNotBlank() }),
             modifier = Modifier.size(1.dp).alpha(0f).focusRequester(draft.field).testTag("sticker-place-field"),
         )
+        if (over != null && !placing.toolsGone) OnTitle(over.by, Modifier.abovePaper(placing).risingIn(placing))
         if (!placing.toolsGone) {
             Column(
                 Modifier.offset {
-                    val c = centre()
-                    IntOffset((c.x - tools.width / 2).roundToInt(), (c.y + paperPx / 2 + ToolsGap.toPx()).roundToInt())
-                }.onSizeChanged { tools = it.toSize() }.risingIn(),
+                    val c = placing.centre()
+                    IntOffset((c.x - placing.tools.width / 2).roundToInt(), (c.y + placing.paperPx / 2 + ToolsGap.toPx()).roundToInt())
+                }.onSizeChanged { placing.tools = it.toSize() }.risingIn(placing),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                KindStrip(sheets, placing.picked ?: sheets.firstOrNull { it.paper == draft.paper && it.shape == draft.shape }, { placing.pick(draft, it) }) {
-                    InkStrip(draft)
+                if (over == null) {
+                    KindStrip(sheets, placing.picked ?: sheets.firstOrNull { it.paper == draft.paper && it.shape == draft.shape }, { placing.pick(it) }) {
+                        InkStrip(draft)
+                    }
+                } else {
+                    ToolPill { InkStrip(draft) }
                 }
                 PlaceTools(draft) { send() }
             }
         }
+    }
+}
+
+private fun Modifier.risingIn(placing: Placing) = graphicsLayer {
+    val shown = ((placing.grow.value - TOOLS_FROM) / (1f - TOOLS_FROM)).coerceIn(0f, 1f)
+    alpha = shown * placing.fill.value.coerceIn(0f, 1f)
+    translationY = (1f - shown) * ToolsGap.toPx()
+}
+
+private fun Modifier.abovePaper(placing: Placing) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        val c = placing.centre()
+        val above = c.y - placing.paperPx / 2 - ToolsGap.toPx() - placeable.height
+        placeable.place((c.x - placeable.width / 2).roundToInt(), above.roundToInt().coerceAtLeast(0))
     }
 }
 
@@ -373,14 +444,14 @@ internal fun caretBlink(): State<Float> = rememberInfiniteTransition().animateFl
 )
 
 @Composable
-private fun BoxScope.WordsArea(draft: StickerDraft, onOutside: () -> Unit) {
+private fun BoxScope.WordsArea(draft: StickerDraft, paper: Dp, onOutside: () -> Unit) {
     val density = LocalDensity.current
     val outside by rememberUpdatedState(onOutside)
-    val side = with(density) { PlacePaper.toPx() }
-    val area = with(density) { (PlacePaper + TouchAround * 2).toPx() }
+    val side = with(density) { paper.toPx() }
+    val area = with(density) { (paper + TouchAround * 2).toPx() }
     val touch = remember(side, area, density) { PaperTouch(Rect(Offset(area / 2, area / 2), side / 2), density) }
     Box(
-        Modifier.align(Alignment.Center).requiredSize(PlacePaper + TouchAround * 2).pointerInput(draft, touch) {
+        Modifier.align(Alignment.Center).requiredSize(paper + TouchAround * 2).pointerInput(draft, touch) {
             awaitEachGesture { touchWords(draft, touch) { if (!tapped(draft, it) && it == PaperSpot.OUTSIDE) outside() } }
         },
     ) {
@@ -391,30 +462,35 @@ private fun BoxScope.WordsArea(draft: StickerDraft, onOutside: () -> Unit) {
 @Composable
 private fun KindStrip(sheets: List<PaperKind>, picked: PaperKind?, onPick: (PaperKind) -> Unit, inks: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = CircleShape, color = colors.surfaceContainerHigh, shadowElevation = 3.dp) {
-        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            sheets.forEachIndexed { i, sheet ->
-                if (i == StickerPapers.size) StripDivider()
-                val chosen = sheet === picked
-                val name = stringResource(sheet.name)
-                Tooltip(name) {
-                    Box(
-                        Modifier.size(KindSide).drawBehind {
-                            if (chosen) drawCircle(colors.primary, (size.minDimension - KindRing.toPx()) / 2, style = Stroke(KindRing.toPx()))
-                        }.clip(CircleShape).handCursor().clickable(role = Role.RadioButton) { onPick(sheet) }
-                            .semantics {
-                                contentDescription = name
-                                selected = chosen
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        StickerPaper(StickerArt(sheet.paper, emptyList(), sheet.shape), Modifier.size(if (chosen) KindPicked else KindSheet), described = false)
-                    }
+    ToolPill {
+        sheets.forEachIndexed { i, sheet ->
+            if (i == StickerPapers.size) StripDivider()
+            val chosen = sheet === picked
+            val name = stringResource(sheet.name)
+            Tooltip(name) {
+                Box(
+                    Modifier.size(KindSide).drawBehind {
+                        if (chosen) drawCircle(colors.primary, (size.minDimension - KindRing.toPx()) / 2, style = Stroke(KindRing.toPx()))
+                    }.clip(CircleShape).handCursor().clickable(role = Role.RadioButton) { onPick(sheet) }
+                        .semantics {
+                            contentDescription = name
+                            selected = chosen
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StickerPaper(StickerArt(sheet.paper, emptyList(), sheet.shape), Modifier.size(if (chosen) KindPicked else KindSheet), described = false)
                 }
             }
-            StripDivider()
-            inks()
         }
+        StripDivider()
+        inks()
+    }
+}
+
+@Composable
+private fun ToolPill(content: @Composable () -> Unit) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 3.dp) {
+        Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
     }
 }
 
