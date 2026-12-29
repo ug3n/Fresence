@@ -628,7 +628,7 @@ class UiRatchetsTest {
                 SkyHeatFrost.kt rimeFeathers 70/0/4
                 SkyPainter.kt SkyPainter.DrawScope.drawFalls 33/0/2
                 SkyTile.kt BoxWithConstraintsScope.SkyTile 5/0/4
-                StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 118/0/7
+                StageActions.kt androidx.compose.ui.input.pointer.PointerInputScope.stageGestures 110/0/7
                 Tiles.kt TileLabel 38/0/10
                 Tiles.kt WidgetTile 158/1/13
                 TimerSheet.kt BoxWithConstraintsScope.TimerSheetPage 66/0/2

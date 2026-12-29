@@ -211,6 +211,28 @@ class StageGestureTest {
     }
 
     @Test
+    fun aCancelledTouchCommitsNothingWhereverItStood() {
+        val farPull = Trace()
+        farPull.pull(PAST_REACH)
+        farPull.cancel()
+        assertTrue(farPull.effects.none { it is StageEffect.DragAway })
+        assertEquals(ViewerPhase.Open(0), farPull.phase)
+        val farSwipe = Trace()
+        farSwipe.move(-(SLOP + 1f), 0f, 10)
+        farSwipe.move(-(SLOP + COMMITS * 2), 0f, 20)
+        farSwipe.cancel()
+        assertEquals(listOf(true), farSwipe.effects.filterIsInstance<StageEffect.Release>().map { it.turnsBack })
+        val press = Trace(outsideRim = true)
+        press.move(0f, 0f, 10)
+        press.cancel()
+        assertTrue(press.effects.none { it is StageEffect.Tap || it is StageEffect.Close })
+        val pinchIn = Trace(hasZoom = true)
+        pinchIn.move(0f, 0f, 10, fingers = 2, span = 100f)
+        pinchIn.cancel()
+        assertTrue(pinchIn.effects.none { it is StageEffect.CloseFullscreen })
+    }
+
+    @Test
     fun aSecondFingerOnAPullPastTheReachDisarmsItSoTheNextShortPullMakesNoTick() {
         val trace = Trace()
         trace.pull(PAST_REACH)
@@ -314,6 +336,7 @@ class StageGestureTest {
         val armed: Armed = Armed { ticks += it },
     ) {
         val effects = mutableListOf<StageEffect>()
+        private var cancelled = false
         var phase: ViewerPhase = ViewerPhase.Open(0)
         var scale = 1f
         var touch = StageTouch(
@@ -355,7 +378,8 @@ class StageGestureTest {
 
         fun cancel() {
             if (touch.over) return
-            feed(StageInput.Move(StageFacts(0, 0f, null, zoomed = false, paged = true)))
+            cancelled = true
+            feed(StageInput.Cancel)
         }
 
         fun pull(distance: Float) {
@@ -363,6 +387,7 @@ class StageGestureTest {
         }
 
         fun up(at: Long, velocity: Velocity = Velocity.Zero) {
+            if (cancelled) return
             lift(at)
             feed(
                 StageInput.End(

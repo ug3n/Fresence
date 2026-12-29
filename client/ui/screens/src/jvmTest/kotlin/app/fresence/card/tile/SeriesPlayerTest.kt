@@ -88,6 +88,7 @@ import app.fresence.ui.room.NoMotion
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.FrameMarks
 import app.fresence.uikit.LocalFrameMarks
+import app.fresence.uikit.cancelTouch
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.position
 import app.fresence.uikit.runSkikoComposeUiTest
@@ -252,6 +253,30 @@ class SeriesPlayerTest {
         swipe(forward = true)
         assertEquals(listOf("a", "b"), shown)
         onNodeWithContentDescription(CLOSE).assertExists()
+    }
+
+    private fun ComposeUiTest.dragThatIsCancelled(from: Offset, by: Offset) {
+        onRoot().performTouchInput { down(Offset(width * from.x, height * from.y)) }
+        repeat(CANCELLED_DRAG_MOVES) {
+            onRoot().performTouchInput { moveBy(Offset(width * by.x, height * by.y) / CANCELLED_DRAG_MOVES.toFloat(), delayMillis = 32) }
+            advance(FRAME * 2)
+        }
+        cancelTouch(onRoot())
+        advance(CARD_RESIZE_MS.milliseconds * 4)
+    }
+
+    @Test
+    fun aFarPullThatEndsInACancelBringsTheViewerBackInsteadOfClosingIt() = runPhoneUiTest {
+        openSeries(listOf(shot("a", 1, start)), mutableListOf())
+        dragThatIsCancelled(from = Offset(0.5f, 0.3f), by = Offset(0f, 0.5f))
+        onNodeWithContentDescription(CLOSE).assertExists()
+    }
+
+    @Test
+    fun aFarPageSwipeThatEndsInACancelReturnsToItsPageInsteadOfTurningIt() = runPhoneUiTest {
+        openSeries(listOf(shot("a", 3, start), shot("b", 2, start), shot("c", 1, start)), mutableListOf())
+        dragThatIsCancelled(from = Offset(0.9f, 0.3f), by = Offset(-0.8f, 0f))
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "1 / 3"))
     }
 
     @Test
@@ -1787,6 +1812,7 @@ class SeriesPlayerTest {
         const val LANDING_FRAMES = 90
         const val PANEL_ROOM = 124
         const val SLOW_SWIPE_MOVES = 30
+        const val CANCELLED_DRAG_MOVES = 8
         const val SEEK_HOLD_FRAMES = 10
         const val STEPS = 12
         const val SLIDE_TOLERANCE = 0.1f

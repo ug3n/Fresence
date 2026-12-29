@@ -227,7 +227,7 @@ class MediaViewerState internal constructor(
         page.toInt() != heading && path.pages.getOrNull(loop.index(page.toInt()))?.gone == true
     }
 
-    internal suspend fun turnBack() = pager.animateScrollToPage(showsAt, animationSpec = LandingSpring)
+    internal suspend fun turnBack(page: Int = showsAt) = pager.animateScrollToPage(page, animationSpec = LandingSpring)
 
     // The zoomed media moves on to the next item as the pager commits, so the still sliding off takes over its pose.
     private var leftZoomed by mutableStateOf<Pair<String, MediaZoomPose>?>(null)

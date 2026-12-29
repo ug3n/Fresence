@@ -58,6 +58,7 @@ internal sealed interface StageInput {
     class Scaled(val scale: Float) : StageInput
     class PannedPastEdge(val dx: Float) : StageInput
     class End(val end: StageEnd) : StageInput
+    data object Cancel : StageInput
 }
 
 internal sealed interface StageEffect {
@@ -67,7 +68,7 @@ internal sealed interface StageEffect {
     data object Sample : StageEffect
     class Transform(val withZoom: Boolean, val handsOver: Boolean = false, val panX: Float? = null) : StageEffect
     class Pause(val paused: Boolean) : StageEffect
-    class Release(val velocity: Float) : StageEffect
+    class Release(val velocity: Float, val turnsBack: Boolean = false) : StageEffect
     data object ResetArmed : StageEffect
     data object OpenFullscreen : StageEffect
     data object CloseFullscreen : StageEffect
@@ -110,6 +111,26 @@ internal data class StageTouch(
         is StageInput.Scaled -> Reduced(if (input.scale > PINCH_OPENS) copy(pinchCloses = false) else this, emptyList())
         is StageInput.PannedPastEdge -> handOver(input.dx)
         is StageInput.End -> end(input.end)
+        StageInput.Cancel -> cancel()
+    }
+
+    private fun cancel(): Reduced {
+        val effects = mutableListOf<StageEffect>(StageEffect.CancelHold)
+        if (held) effects += StageEffect.Pause(false)
+        when (gesture) {
+            StageGesture.TAP -> effects += StageEffect.ReleaseZoom
+            StageGesture.SWIPE -> effects += StageEffect.Release(0f, turnsBack = true)
+            StageGesture.DISMISS -> {
+                effects += StageEffect.ResetArmed
+                effects += StageEffect.SettleDismiss(Offset.Zero)
+            }
+            StageGesture.PINCH, StageGesture.PAN -> {
+                effects += StageEffect.ReleaseZoom
+                effects += StageEffect.SettleHome
+            }
+            StageGesture.PASS -> Unit
+        }
+        return Reduced(copy(over = true, memory = memory.copy(at = Long.MIN_VALUE)), effects)
     }
 
     private fun handOver(dx: Float): Reduced {

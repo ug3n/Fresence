@@ -162,6 +162,7 @@ internal class StageActions(
     private var swipe: Channel<Float>? = null
     private var dragged = 0f
     private var releasedAt = 0f
+    private var abandoned = false
 
     fun grab() {
         val pager = pager ?: return
@@ -171,15 +172,20 @@ internal class StageActions(
         swipe = moves
         dragged = 0f
         releasedAt = 0f
+        abandoned = false
+        val from = pager.targetPage
         scope.launch {
             var turnsBack = false
             pager.scroll(MutatePriority.UserInput) {
                 with(pager) { updateTargetPage(pager.targetPage) }
                 for (dx in moves) scrollBy(-dx)
-                turnsBack = viewer?.leadsToGone() == true
+                turnsBack = abandoned || viewer?.leadsToGone() == true
                 if (!turnsBack) with(fling) { performFling(-releasedAt) { remaining -> with(pager) { updateTargetPage(pager.pageAfter(remaining)) } } }
             }
-            if (turnsBack) viewer?.turnBack()
+            when {
+                abandoned -> viewer?.turnBack(from)
+                turnsBack -> viewer?.turnBack()
+            }
         }
     }
 
@@ -188,9 +194,10 @@ internal class StageActions(
         dragged = dx
     }
 
-    fun release(velocity: Float = 0f) {
+    fun release(velocity: Float = 0f, turnsBack: Boolean = false) {
         val moves = swipe ?: return
         releasedAt = velocity
+        abandoned = turnsBack
         moves.close()
         swipe = null
     }
@@ -309,7 +316,7 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                         }
                     }
                     is StageEffect.Pause -> playback.pauseTo(effect.paused)
-                    is StageEffect.Release -> actions.release(effect.velocity)
+                    is StageEffect.Release -> actions.release(effect.velocity, effect.turnsBack)
                     StageEffect.ResetArmed -> armed.reset()
                     StageEffect.OpenFullscreen -> actions.setFullscreen(true)
                     StageEffect.CloseFullscreen -> actions.setFullscreen(false)
@@ -336,36 +343,44 @@ internal suspend fun androidx.compose.ui.input.pointer.PointerInputScope.stageGe
                 feed(StageInput.Held)
             }
         }
+        var input: StageInput? = null
         while (!touch.over) {
             val moved = awaitPointerEvent()
             event = moved
-            val pressed = moved.changes.filter { it.pressed }
-            val finger = moved.changes.firstOrNull { it.id == down.id }
+            input = moved.stageInput(down.id, zoomed = zoom?.zoomed == true, paged = actions.pageCount > 1 && actions.pages())
+            feed(input)
+        }
+        if (input != StageInput.Cancel) {
             feed(
-                StageInput.Move(
-                    StageFacts(
-                        pressed = pressed.size,
-                        span = if (pressed.size >= 2) (pressed[0].position - pressed[1].position).getDistance() else 0f,
-                        finger = finger?.let { StageFinger(it.position, it.pressed, it.uptimeMillis) },
-                        zoomed = zoom?.zoomed == true,
-                        paged = actions.pageCount > 1 && actions.pages(),
+                StageInput.End(
+                    StageEnd(
+                        outsideRim = { rim?.encloses(down.position) == false },
+                        photo = actions::takesDoubleTap,
+                        scale = { zoom?.pose?.scale ?: 1f },
+                        pastReach = { speed -> dismiss != null && dismiss.project(speed).along(dismiss.value) > reach },
+                        velocity = { velocity.calculateVelocity() },
                     ),
                 ),
             )
         }
-        feed(
-            StageInput.End(
-                StageEnd(
-                    outsideRim = { rim?.encloses(down.position) == false },
-                    photo = actions::takesDoubleTap,
-                    scale = { zoom?.pose?.scale ?: 1f },
-                    pastReach = { speed -> dismiss != null && dismiss.project(speed).along(dismiss.value) > reach },
-                    velocity = { velocity.calculateVelocity() },
-                ),
-            ),
-        )
         memory = touch.memory
     }
+}
+
+private fun PointerEvent.stageInput(down: PointerId, zoomed: Boolean, paged: Boolean): StageInput {
+    val pressed = changes.filter { it.pressed }
+    // Compose reports a cancelled touch as one event that lifts every finger with the change already consumed.
+    if (pressed.isEmpty() && changes.any { it.previousPressed && it.isConsumed }) return StageInput.Cancel
+    val finger = changes.firstOrNull { it.id == down }
+    return StageInput.Move(
+        StageFacts(
+            pressed = pressed.size,
+            span = if (pressed.size >= 2) (pressed[0].position - pressed[1].position).getDistance() else 0f,
+            finger = finger?.let { StageFinger(it.position, it.pressed, it.uptimeMillis) },
+            zoomed = zoomed,
+            paged = paged,
+        ),
+    )
 }
 
 internal class SeekEnds(private val haptics: Haptics) {
