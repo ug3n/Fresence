@@ -129,12 +129,7 @@ class Delivery internal constructor(
         env = env,
         source = StreamSource { scope, request ->
             mutablePresence.update { map -> map.mapValues { it.value.withoutOnlineDevices() } }
-            session.call {
-                val (requests, responses) = streamRpc.Subscribe().executeIn(scope)
-                requests.send(request)
-                requests.close()
-                responses
-            }
+            session.call { streamRpc.Subscribe().responsesTo(request, scope) }
         },
         wanted = combine(held, syncing, identity.state, session.halted) { holds, once, id, halted ->
             Wanted(holds, once, id is IdentityState.Ready, halted != null)

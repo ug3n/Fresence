@@ -5,17 +5,24 @@ import app.fresence.client.SeededRunner
 import app.fresence.client.TestClock
 import app.fresence.client.TestEpoch
 import app.fresence.client.crypto.wireOf
+import app.fresence.client.rpc.mapErrors
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.testEnv
 import app.fresence.model.ClientError
+import com.squareup.wire.GrpcClient
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import com.squareup.wire.GrpcStreamingCall
+import fresence.delivery.v1.DeliveryServiceClient
 import fresence.delivery.v1.GroupLogItem
 import fresence.delivery.v1.Heartbeat
 import fresence.delivery.v1.SubscribeRequest
 import fresence.delivery.v1.SubscribeResponse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -23,6 +30,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import org.junit.runner.RunWith
 import java.io.IOException
 import kotlin.random.Random
@@ -86,8 +94,40 @@ private fun TestScope.opensWhileCallsAreAnswered(source: suspend (Int) -> Channe
 
 private fun liveChannel() = Channel<SubscribeResponse>(Channel.UNLIMITED).also { it.trySend(SubscribeResponse(heartbeat = Heartbeat())) }
 
+// As Wire does when the call fails before the request was handed over: the reason closes the responses, the requests are cancelled.
+private fun failedWhileOpening(reason: IOException): GrpcStreamingCall<SubscribeRequest, SubscribeResponse> {
+    val client = GrpcClient.Builder().client(OkHttpClient()).baseUrl("http://localhost").build().create(DeliveryServiceClient::class)
+    return object : GrpcStreamingCall<SubscribeRequest, SubscribeResponse> by client.Subscribe() {
+        override fun executeIn(scope: CoroutineScope): Pair<SendChannel<SubscribeRequest>, ReceiveChannel<SubscribeResponse>> =
+            Channel<SubscribeRequest>(1).also { it.cancel() } to Channel<SubscribeResponse>(1).also { it.close(reason) }
+    }
+}
+
 @RunWith(SeededRunner::class)
 class StreamTest {
+    @Test
+    fun aNetworkLostWhileTheStreamOpensIsOfflineAndNoErrorInTheLog() = runTest {
+        val env = testEnv()
+        val log = env.log as RecordingLogger
+        val failures = mutableListOf<ClientError>()
+        val stream = Stream(
+            env = env,
+            source = StreamSource { scope, request -> mapErrors(env.log) { failedWhileOpening(IOException("connection reset")).responsesTo(request, scope) } },
+            wanted = MutableStateFlow(true),
+            flags = MutableStateFlow(flags),
+            serverClock = ServerClock(TestClock(testScheduler)),
+            onFailure = { failures += it },
+            apply = {},
+            random = Random(7),
+            answers = MutableStateFlow(0),
+        )
+        env.scope.launch { stream.run() }
+        runCurrent()
+
+        assertEquals(listOf<ClientError>(ClientError.Offline), failures)
+        assertEquals(emptyList(), log.problems())
+    }
+
     @Test
     fun aHeartbeatIsAnsweredWithTheCurrentFlags() = runTest {
         val opens = Opens()

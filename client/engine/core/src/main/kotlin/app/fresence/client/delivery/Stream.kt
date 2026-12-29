@@ -12,6 +12,7 @@ import app.fresence.client.runtime.pause
 import app.fresence.model.ClientError
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import com.squareup.wire.GrpcStreamingCall
 import fresence.delivery.v1.SubscribeRequest
 import fresence.delivery.v1.SubscribeResponse
 import kotlinx.coroutines.CancellationException
@@ -67,6 +68,17 @@ data class PresenceFlags(val present: Boolean)
 
 fun interface StreamSource {
     suspend fun open(scope: CoroutineScope, request: SubscribeRequest): ReceiveChannel<SubscribeResponse>
+}
+
+// A call that failed before the request was handed over has cancelled the requests, and only the responses hold the reason.
+internal fun GrpcStreamingCall<SubscribeRequest, SubscribeResponse>.responsesTo(
+    request: SubscribeRequest,
+    scope: CoroutineScope,
+): ReceiveChannel<SubscribeResponse> {
+    val (requests, responses) = executeIn(scope)
+    requests.trySend(request)
+    requests.close()
+    return responses
 }
 
 private class SilentStream : IOException("no message within the watchdog")
