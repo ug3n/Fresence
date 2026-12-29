@@ -1,0 +1,196 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import app.fresence.demo.DEMO_START
+import app.fresence.model.ClientError
+import app.fresence.model.MediaId
+import app.fresence.model.RoomId
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.runOnMainClock
+import app.fresence.uikit.FrameTrace
+import app.fresence.uikit.traceFrames
+import fresence.media.v1.Kind
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private const val SETTLED_MS = 1500L
+private const val FRAMES = 60
+
+@OptIn(ExperimentalTestApi::class)
+class CaptureMotionTest : MainClockTest() {
+    private val geometry = CaptureGeometry(DpSize(390.dp, 844.dp), 24.dp, zoom = 1f..2f, lenses = 2)
+    private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
+    private val armed = rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-80).dp, 0.dp), discardArmed = true))
+    private val tiles = listOf(CAPTURE_MODE_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG, CAPTURE_SHUTTER_TAG, CAPTURE_FRAME_TAG)
+    private var state by mutableStateOf(rest)
+    private var shots by mutableStateOf(CaptureShotsUi())
+
+    private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
+        StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase))
+
+    private fun sent(vararg items: StripItem) = CaptureShotsUi(items.toList(), items.size)
+
+    private fun ComposeUiTest.show(from: CaptureState = rest, sent: CaptureShotsUi = CaptureShotsUi()) {
+        mainClock.autoAdvance = false
+        state = from
+        shots = sent
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(390.dp, 844.dp)) {
+                    CaptureTiles(
+                        state,
+                        shots,
+                        geometry,
+                        CaptureMeter(),
+                        listOf(1f, 2f),
+                        "Friends",
+                        CaptureActions(),
+                        picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
+                        preview = { Box(it.background(Color.Green)) },
+                    )
+                }
+            }
+        }
+        mainClock.advanceTimeBy(SETTLED_MS)
+    }
+
+    private fun ComposeUiTest.trace(vararg tags: String, pixels: Boolean = false, change: () -> Unit) =
+        traceFrames(FRAMES, tags = tags.toList(), pixels = pixels) { frame -> if (frame == 0) change() }
+
+    private fun FrameTrace.px(box: DpRect) = Rect(box.left.value * density, box.top.value * density, box.right.value * density, box.bottom.value * density)
+
+    private fun FrameTrace.assertLastAt(tag: String, box: DpRect) {
+        val last = bounds.getValue(tag).last { it != null }!!
+        val wanted = px(box)
+        val off = maxOf(abs(last.left - wanted.left), abs(last.top - wanted.top), abs(last.right - wanted.right), abs(last.bottom - wanted.bottom))
+        assertTrue(off <= 2f * density, "$tag ended at $last, not at $wanted")
+    }
+
+    @Test
+    fun noTileMovesFromRestToHoldToHandsFree() = runOnMainClock {
+        show()
+        trace(*tiles.toTypedArray()) { state = rest.copy(stage = CaptureStage.Holding()) }.assertContinuous(bystanders = tiles)
+        trace(*tiles.toTypedArray()) { state = rest.copy(stage = CaptureStage.HandsFree) }.assertContinuous(bystanders = tiles)
+        trace(*tiles.toTypedArray()) { state = rest }.assertContinuous(bystanders = tiles)
+    }
+
+    @Test
+    fun aShotFliesFromTheFrameIntoItsTileAndGrowsBackOnThePage() = runOnMainClock {
+        show()
+        val sending = trace(CAPTURE_SHOT_TAG) { shots = sent(shot(1)) }
+        sending.assertContinuous(CAPTURE_SHOT_TAG)
+        val start = sending.bounds.getValue(CAPTURE_SHOT_TAG).firstNotNullOf { it }
+        assertTrue(start.width > sending.px(geometry.frame).width * 0.8f, "the shot starts at $start, not in the frame")
+        sending.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
+        val opening = trace(CAPTURE_SHOT_TAG) { state = rest.copy(stage = CaptureStage.Looking) }
+        opening.assertContinuous(CAPTURE_SHOT_TAG)
+        opening.assertLastAt(CAPTURE_SHOT_TAG, geometry.frame)
+        val closing = trace(CAPTURE_SHOT_TAG) { state = rest }
+        closing.assertContinuous(CAPTURE_SHOT_TAG)
+        closing.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
+    }
+
+    @Test
+    fun aDiscardedClipShrinksIntoTheLeftTileAndASentOneDoesNot() = runOnMainClock {
+        show(from = armed)
+        val thrown = trace(CAPTURE_THROWN_TAG, pixels = true) { state = rest }
+        thrown.assertContinuous(CAPTURE_THROWN_TAG)
+        val seen = thrown.bounds.getValue(CAPTURE_THROWN_TAG).filterNotNull()
+        assertTrue(seen.last().width < thrown.px(geometry.left).width, "the clip ended at ${seen.last()}")
+        val between = geometry.lensColumn.let { (it.left.value + 20) * thrown.density to (it.top.value + 6) * thrown.density }
+        val green = thrown.framesWhere(between.first.toInt() to between.second.toInt()) { it.green > it.red + 0.2f && it.green > it.blue + 0.2f }
+        assertTrue(green.isNotEmpty(), "the thrown clip had no picture")
+        state = rest.copy(stage = CaptureStage.Holding())
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val kept = trace(CAPTURE_THROWN_TAG) { state = rest }
+        assertTrue(kept.bounds.getValue(CAPTURE_THROWN_TAG).all { it == null }, "a sent clip was thrown away")
+    }
+
+    @Test
+    fun undoTurnsIntoRetryWithoutAPop() = runOnMainClock {
+        show(sent = sent(shot(1, ShotPhase.Waiting)))
+        val trace = trace(pixels = true) { shots = sent(shot(1, ShotPhase.Failed(ClientError.Offline))) }
+        trace.assertNoPop("undo slot", trace.px(geometry.undo))
+        trace.assertNoPop("sent shot", trace.px(geometry.sent))
+    }
+
+    @Test
+    fun aTakenBackShotFadesOut() = runOnMainClock {
+        show(sent = sent(shot(1)))
+        val trace = trace(pixels = true) { shots = CaptureShotsUi() }
+        trace.assertNoPop("sent shot", trace.px(geometry.sent))
+    }
+
+    @Test
+    fun theStoppedFrameFadesInAndOut() = runOnMainClock {
+        show()
+        val stopping = trace(pixels = true) { state = rest.copy(blocked = CaptureBlock.DENIED) }
+        stopping.assertNoPop("frame", stopping.px(geometry.frame))
+        val allowed = trace(pixels = true) { state = rest }
+        allowed.assertNoPop("frame", allowed.px(geometry.frame))
+    }
+
+    @Test
+    fun modeRecordingAndPageCrossWithoutAPop() = runOnMainClock {
+        show(sent = sent(shot(1)))
+        val video = rest.copy(mode = CaptureMode.VIDEO)
+        val steps = listOf(video, video.copy(stage = CaptureStage.HandsFree), video, video.copy(stage = CaptureStage.Looking), video)
+        val boxes = mapOf("mode" to geometry.mode, "left" to geometry.left, "shutter" to geometry.shutter)
+        steps.forEachIndexed { index, next ->
+            val trace = trace(pixels = true) { state = next }
+            boxes.filter { (name, _) -> index > 0 || name != "left" }.forEach { (name, box) -> trace.assertNoPop("$name at step $index", trace.px(box)) }
+        }
+    }
+
+    @Test
+    fun theCameraGrowsOutOfItsButton() = runOnMainClock {
+        show(from = rest.copy(stage = CaptureStage.Closed))
+        val opening = trace(CAPTURE_SHUTTER_TAG, pixels = true) { state = rest }
+        opening.assertContinuous(CAPTURE_SHUTTER_TAG)
+        opening.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
+        opening.assertNoPop("card", opening.px(geometry.card))
+    }
+
+    @Test
+    fun oldFacesAreGoneBeforeNewOnesCome() {
+        for (step in 0..100) assertEquals(0f, leaving(step / 100f) * coming(step / 100f), "both faces show at $step%")
+    }
+
+    @Test
+    fun aFillStartsEmptyAtTheTouchSlopAndIsWholeWhenArmed() {
+        fun fillAt(pull: Int) = filledAt(rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-pull).dp, 0.dp))).discardReach)
+        assertEquals(0f, fillAt(18), 0.001f)
+        assertTrue(fillAt(20) in 0.01f..0.05f, "the fill jumps to ${fillAt(20)}")
+        assertEquals(1f, fillAt(70), 0.001f)
+    }
+
+    @Test
+    fun aShotThatCameBackDoesNotFlyAgain() {
+        val held = HeldShots()
+        held.follow(emptyList())
+        assertEquals(0f, held.follow(listOf(shot(1))).single().fly.value)
+        val left = held.follow(emptyList()).single()
+        assertTrue(left.leaving)
+        val back = held.follow(listOf(shot(1))).single()
+        assertTrue(back === left && !back.leaving)
+        assertEquals(1f, HeldShots().follow(listOf(shot(2))).single().fly.value, "a shot already there when the camera opens does not fly")
+    }
+}

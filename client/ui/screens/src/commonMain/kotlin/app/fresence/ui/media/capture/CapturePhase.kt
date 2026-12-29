@@ -1,0 +1,53 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import app.fresence.uikit.theme.Motion
+
+private const val CARD_SHOWS_OVER = 0.25f
+private const val REACH_AT_TOUCH_SLOP = 8f / 60f
+
+@Stable
+internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<Float>, blocked: State<Float>) {
+    val open by open
+    val list by list
+    val blocked by blocked
+    private val live by live
+
+    val shown get() = (open / CARD_SHOWS_OVER).coerceIn(0f, 1f)
+    val controls get() = coming(open)
+    val grid get() = controls * leaving(list)
+    val page get() = controls * coming(list)
+    val resting get() = leaving(live)
+    val recording get() = coming(live)
+
+    fun dimmed(off: Float) = 1f - (1f - DIMMED) * off * leaving(list)
+}
+
+internal fun leaving(progress: Float) = (1f - progress * 2f).coerceIn(0f, 1f)
+
+internal fun coming(progress: Float) = (progress * 2f - 1f).coerceIn(0f, 1f)
+
+internal fun filledAt(reach: Float) = ((reach - REACH_AT_TOUCH_SLOP) / (1f - REACH_AT_TOUCH_SLOP)).coerceIn(0f, 1f)
+
+@Composable
+internal fun shownWhen(visible: Boolean): State<Float> = animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec())
+
+@Composable
+internal fun movedTo(target: Float, byFinger: Boolean = false): State<Float> =
+    animateFloatAsState(target, if (byFinger) snap() else Motion.panel(Motion.RestFraction))
+
+@Composable
+internal fun capturePhase(state: CaptureState): CapturePhase {
+    val open = animateFloatAsState(if (state.open) 1f else 0f, Motion.page(Motion.RestFraction))
+    val list = movedTo(if (state.stage == CaptureStage.Looking) 1f else 0f)
+    val live = shownWhen(state.recording)
+    val blocked = shownWhen(state.blocked != null)
+    return remember(open, list, live, blocked) { CapturePhase(open, list, live, blocked) }
+}

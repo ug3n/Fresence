@@ -1,6 +1,5 @@
 package app.fresence.ui.media.capture
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,15 +19,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -35,18 +39,13 @@ import androidx.compose.ui.unit.width
 import app.fresence.model.MediaKind
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.action_share
 import app.fresence.ui.resources.capture_video
-import app.fresence.ui.resources.clip_delete
-import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.posts_photo
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
-import app.fresence.uikit.resources.Res as KitRes
-import app.fresence.uikit.resources.action_retry as kitRetry
 
 private const val ROOMS_WITHOUT_SCROLL = 4
 private val ChosenEdge = 4.dp
@@ -54,62 +53,58 @@ private val CellCorner = 14.dp
 private val RoomsCorner = 26.dp
 private val RoomRowGap = 5.dp
 private val RoomPadding = 24.dp
+private val CheckSize = 18.dp
+private val CheckPlace = 26.dp
 
 @Immutable
 data class CapturePage(val rooms: List<RoomChoice> = emptyList(), val chosen: Any? = null)
 
 @Composable
-internal fun ShotPage(
+internal fun BoxScope.ShotPage(
+    scene: CaptureScene,
     page: CapturePage,
-    shots: CaptureShotsUi,
-    geometry: CaptureGeometry,
-    ink: CaptureInk,
-    actions: CaptureActions,
+    held: List<HeldShot>,
+    chosen: StripItem?,
+    online: Boolean,
     picture: @Composable (StripItem, Modifier) -> Unit,
 ) {
-    val chosen = shots.items.firstOrNull { it.id == page.chosen } ?: shots.items.firstOrNull()
-    if (chosen != null) Tile(geometry.frame, ink.tile) { ShotFace(chosen, shots.online, picture) }
-    val cell: @Composable (StripItem, Dp, Dp) -> Unit = { item, width, height ->
-        key(item.id) { ShotCell(item, item.id == chosen?.id, shots.online, ink, actions, picture, Modifier.size(width, height)) }
+    val cell: @Composable (HeldShot, () -> DpRect) -> Unit = { shot, place ->
+        ShotCell(scene, shot, shot.item.id == chosen?.id, online, picture, Modifier.at(place))
     }
-    if (page.rooms.size > 1) {
-        ShotStrip(shots.items, geometry, ink, cell)
-        if (page.rooms.size <= ROOMS_WITHOUT_SCROLL) {
-            RoomGrid(page.rooms, chosen, geometry, ink, actions)
-        } else {
-            RoomRows(page.rooms, chosen, geometry.roomsArea, ink, actions)
+    Shown({ scene.phase.page }, Modifier.matchParentSize()) {
+        Box(Modifier.matchParentSize()) {
+            if (page.rooms.size > 1) {
+                ShotStrip(scene, held, cell)
+                if (page.rooms.size <= ROOMS_WITHOUT_SCROLL) RoomGrid(scene, page.rooms, chosen) else RoomRows(scene, page.rooms, chosen)
+            } else {
+                ShotGrid(scene, held, cell)
+            }
         }
-    } else {
-        ShotGrid(shots.items, geometry, ink, cell)
     }
-    PageButtons(chosen, geometry, ink, actions)
-}
-
-@Composable
-private fun BoxScope.ShotFace(item: StripItem, online: Boolean, picture: @Composable (StripItem, Modifier) -> Unit) {
-    picture(item, Modifier.fillMaxSize())
-    if (item is StripItem.Shot) ShotTrouble(item.shot, online)
 }
 
 @Composable
 private fun ShotCell(
-    item: StripItem,
+    scene: CaptureScene,
+    held: HeldShot,
     chosen: Boolean,
     online: Boolean,
-    ink: CaptureInk,
-    actions: CaptureActions,
     picture: @Composable (StripItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(CellCorner)
+    val item = held.item
+    val edge by shownWhen(chosen)
     val label = stringResource(if (item.kind == Kind.KIND_PHOTO) Res.string.posts_photo else Res.string.capture_video)
     val named = Modifier.semantics(mergeDescendants = true) {
         contentDescription = label
         selected = chosen
     }
-    Pressable({ actions.select(item) }, modifier.clip(shape).then(named)) {
-        ShotFace(item, online, picture)
-        if (chosen) Box(Modifier.matchParentSize().border(ChosenEdge, ink.solid, shape))
+    val open = scene.looking && !held.leaving
+    Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
+        picture(item, Modifier.fillMaxSize())
+        if (item is StripItem.Shot) ShotTrouble(item.shot, online)
+        Shown({ edge }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().border(ChosenEdge, scene.ink.solid, shape)) }
     }
 }
 
@@ -120,57 +115,63 @@ private val StripItem.kind: MediaKind
     }
 
 @Composable
-private fun ShotStrip(items: List<StripItem>, geometry: CaptureGeometry, ink: CaptureInk, cell: @Composable (StripItem, Dp, Dp) -> Unit) {
-    val first = geometry.stripCell(0)
-    Tile(geometry.strip, ink.tile) {
-        Row(
-            Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState()).padding(first.left - geometry.strip.left),
-            horizontalArrangement = Arrangement.spacedBy(geometry.stripCell(1).left - first.right),
-        ) {
-            items.forEach { cell(it, first.width, first.height) }
-        }
-    }
-}
-
-@Composable
-private fun ShotGrid(items: List<StripItem>, geometry: CaptureGeometry, ink: CaptureInk, cell: @Composable (StripItem, Dp, Dp) -> Unit) {
-    val area = DpRect(geometry.strip.left, geometry.strip.top, geometry.strip.right, geometry.roomsArea.bottom)
-    val first = geometry.gridCell(0)
-    val across = geometry.gridCell(1).left - first.right
-    val down = geometry.gridCell(GRID_COLUMNS).top - first.bottom
-    Tile(area, ink.tile) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(first.left - area.left),
-            verticalArrangement = Arrangement.spacedBy(down),
-        ) {
-            items.chunked(GRID_COLUMNS).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(across)) {
-                    row.forEach { cell(it, first.width, first.height) }
-                }
+private fun ShotCells(held: List<HeldShot>, area: DpRect, cellAt: (Int) -> DpRect, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
+    held.forEach { shot ->
+        key(shot) {
+            val rank by movedTo(shot.rank.toFloat())
+            cell(shot) {
+                val before = rank.toInt()
+                val place = lerp(cellAt(before), cellAt(before + 1), rank - before)
+                DpRect(place.left - area.left, place.top - area.top, place.right - area.left, place.bottom - area.top)
             }
         }
     }
 }
 
 @Composable
-private fun RoomGrid(rooms: List<RoomChoice>, chosen: StripItem?, geometry: CaptureGeometry, ink: CaptureInk, actions: CaptureActions) {
-    rooms.forEachIndexed { index, room ->
-        val box = geometry.roomPill(index)
-        val joined = chosen != null && room.id in chosen.rooms
-        Tile(
-            box,
-            if (joined) ink.solid else ink.tile,
-            Modifier.semantics { selected = joined },
-            corner = box.height / 2,
-            onClick = { if (chosen != null && room.ready) actions.toggleRoom(chosen, room.id) },
-        ) {
-            RoomName(room.name, joined, ink, Modifier.padding(horizontal = 12.dp))
+private fun ShotStrip(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
+    val area = scene.geometry.strip
+    val last = scene.geometry.stripCell((held.size - 1).coerceAtLeast(0))
+    Tile(area, { scene.ink.tile }) {
+        Box(Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState())) {
+            val inset = scene.geometry.stripCell(0).left - area.left
+            Box(Modifier.size(last.right - area.left + inset, area.height)) { ShotCells(held, area, scene.geometry::stripCell, cell) }
         }
     }
 }
 
 @Composable
-private fun RoomRows(rooms: List<RoomChoice>, chosen: StripItem?, area: DpRect, ink: CaptureInk, actions: CaptureActions) {
+private fun ShotGrid(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
+    val geometry = scene.geometry
+    val area = DpRect(geometry.strip.left, geometry.strip.top, geometry.strip.right, geometry.roomsArea.bottom)
+    val last = geometry.gridCell((held.size - 1).coerceAtLeast(0))
+    Tile(area, { scene.ink.tile }) {
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            val inset = geometry.gridCell(0).top - area.top
+            Box(Modifier.size(area.width, last.bottom - area.top + inset)) { ShotCells(held, area, geometry::gridCell, cell) }
+        }
+    }
+}
+
+@Composable
+private fun RoomGrid(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
+    rooms.forEachIndexed { index, room ->
+        val box = scene.geometry.roomPill(index)
+        val joined = chosen != null && room.id in chosen.rooms
+        val on by shownWhen(joined)
+        val named = Modifier.semantics { selected = joined }
+        Tile(box, { lerp(scene.ink.tile, scene.ink.solid, on) }, named, corner = box.height / 2, onClick = scene.toggle(room, chosen)) {
+            RoomName(room.name, on, scene.ink, Modifier.padding(horizontal = 12.dp))
+        }
+    }
+}
+
+private fun CaptureScene.toggle(room: RoomChoice, chosen: StripItem?): (() -> Unit)? =
+    if (looking) ({ if (chosen != null && room.ready) actions.toggleRoom(chosen, room.id) }) else null
+
+@Composable
+private fun RoomRows(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
+    val area = scene.geometry.roomsArea
     val height = (area.height - RoomRowGap) / 2
     Column(
         Modifier.at(area).clip(RoundedCornerShape(RoomsCorner)).horizontalScrollWithWheel(rememberScrollState()),
@@ -180,11 +181,11 @@ private fun RoomRows(rooms: List<RoomChoice>, chosen: StripItem?, area: DpRect, 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { room ->
                     val joined = chosen != null && room.id in chosen.rooms
-                    Pressable(
-                        { if (chosen != null && room.ready) actions.toggleRoom(chosen, room.id) },
-                        Modifier.height(height).clip(CircleShape).background(if (joined) ink.solid else ink.tile).semantics { selected = joined },
-                    ) {
-                        RoomName(room.name, joined, ink, Modifier.align(Alignment.Center).padding(horizontal = RoomPadding))
+                    val on by shownWhen(joined)
+                    val plate = Modifier.height(height).clip(CircleShape).drawBehind { drawRect(lerp(scene.ink.tile, scene.ink.solid, on)) }
+                    val toggle = scene.toggle(room, chosen)
+                    Pressable({ toggle?.invoke() }, plate.semantics { selected = joined }, enabled = toggle != null) {
+                        RoomName(room.name, on, scene.ink, Modifier.align(Alignment.Center).padding(horizontal = RoomPadding))
                     }
                 }
             }
@@ -193,32 +194,14 @@ private fun RoomRows(rooms: List<RoomChoice>, chosen: StripItem?, area: DpRect, 
 }
 
 @Composable
-private fun RoomName(name: String, joined: Boolean, ink: CaptureInk, modifier: Modifier = Modifier) {
-    val tint = if (joined) ink.onSolid else ink.ink
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (joined) Symbol("check", size = 18.dp, tint = tint)
-        Text(name, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun PageButtons(chosen: StripItem?, geometry: CaptureGeometry, ink: CaptureInk, actions: CaptureActions) {
-    val danger = MaterialTheme.colorScheme.error
-    val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.phase is ShotPhase.Failed }
-    val dimmed = Modifier.dimmedWhen(chosen == null)
-    Tile(geometry.left, ink.tile, onClick = { chosen?.let(actions.delete) }) {
-        Box(dimmed) { Face("delete", stringResource(Res.string.clip_delete), danger) }
-    }
-    Tile(geometry.shutter, ink.fill, corner = ShutterCorner, onClick = actions.camera) {
-        Face("photo_camera", stringResource(Res.string.photo_source_camera), ink.ink)
-    }
-    Tile(geometry.right, ink.tile, onClick = { if (failed != null) actions.retry(failed.key) else chosen?.let(actions.share) }) {
-        Box(dimmed) {
-            if (failed != null) {
-                Face("refresh", stringResource(KitRes.string.kitRetry), ink.ink)
-            } else {
-                Face("share", stringResource(Res.string.action_share), ink.ink)
+private fun RoomName(name: String, on: Float, ink: CaptureInk, modifier: Modifier = Modifier) {
+    val tint: Color = lerp(ink.ink, ink.onSolid, on)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (on > 0f) {
+            Box(Modifier.width(CheckPlace * on).clipToBounds().fade { on }, contentAlignment = Alignment.CenterStart) {
+                Symbol("check", size = CheckSize, tint = tint)
             }
         }
+        Text(name, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

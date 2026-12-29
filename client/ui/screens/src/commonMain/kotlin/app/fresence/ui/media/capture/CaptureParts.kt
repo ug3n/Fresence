@@ -1,6 +1,5 @@
 package app.fresence.ui.media.capture
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,6 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,7 +22,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,14 +32,16 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
-import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.cardSurface
 import app.fresence.uikit.theme.flexFamily
 
@@ -42,6 +49,7 @@ internal val CardCorner = 32.dp
 internal val TileCorner = 20.dp
 internal val SmallCorner = 16.dp
 internal val ShutterCorner = 28.dp
+internal val RoomButton = 56.dp
 internal const val SCRIM = 0.6f
 internal const val DIMMED = 0.35f
 private const val TILE_TINT = 0.08f
@@ -67,10 +75,32 @@ internal fun captureInk(): CaptureInk {
 
 internal fun Modifier.at(box: DpRect) = absoluteOffset(box.left, box.top).size(box.width, box.height)
 
+internal fun Modifier.at(box: () -> DpRect) = layout { measurable, _ ->
+    val place = box()
+    val size = Constraints.fixed(place.width.roundToPx().coerceAtLeast(0), place.height.roundToPx().coerceAtLeast(0))
+    val placed = measurable.measure(size)
+    layout(placed.width, placed.height) { placed.place(place.left.roundToPx(), place.top.roundToPx()) }
+}
+
+internal fun Modifier.fade(shown: () -> Float) = graphicsLayer { alpha = shown().coerceIn(0f, 1f) }
+
+internal fun lerp(from: DpRect, to: DpRect, part: Float) = DpRect(
+    lerp(from.left, to.left, part),
+    lerp(from.top, to.top, part),
+    lerp(from.right, to.right, part),
+    lerp(from.bottom, to.bottom, part),
+)
+
+internal fun around(box: DpRect, size: Dp): DpRect {
+    val x = (box.left + box.right) / 2
+    val y = (box.top + box.bottom) / 2
+    return DpRect(x - size / 2, y - size / 2, x + size / 2, y + size / 2)
+}
+
 internal enum class FillFrom { BOTTOM, LEFT, RIGHT }
 
-internal fun Modifier.filled(level: Float, color: Color, from: FillFrom = FillFrom.BOTTOM) = drawBehind {
-    val part = level.coerceIn(0f, 1f)
+internal fun Modifier.filled(color: Color, from: FillFrom = FillFrom.BOTTOM, level: () -> Float) = drawBehind {
+    val part = level().coerceIn(0f, 1f)
     when (from) {
         FillFrom.BOTTOM -> drawRect(color, Offset(0f, size.height * (1f - part)), Size(size.width, size.height * part))
         FillFrom.LEFT -> drawRect(color, Offset.Zero, Size(size.width * part, size.height))
@@ -79,22 +109,33 @@ internal fun Modifier.filled(level: Float, color: Color, from: FillFrom = FillFr
 }
 
 @Composable
+internal fun Shown(alpha: () -> Float, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    if (isSeen(alpha)) Box(modifier.fade(alpha), contentAlignment = Alignment.Center, content = content)
+}
+
+@Composable
+private fun isSeen(alpha: () -> Float): Boolean {
+    val read by rememberUpdatedState(alpha)
+    val seen by remember { derivedStateOf { read() > 0f } }
+    return seen
+}
+
+@Composable
 internal fun Tile(
     box: DpRect,
-    color: Color,
+    color: () -> Color,
     modifier: Modifier = Modifier,
     corner: Dp = TileCorner,
+    shown: () -> Float = { 1f },
     onClick: (() -> Unit)? = null,
     label: String? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
+    if (!isSeen(shown)) return
     val named = if (label == null) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label }
-    val shaped = Modifier.at(box).clip(RoundedCornerShape(corner)).background(color).then(modifier).then(named)
-    if (onClick == null) {
-        Box(shaped, contentAlignment = Alignment.Center, content = content)
-    } else {
-        Pressable(onClick, shaped) { Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center, content = content) }
-    }
+    val pressed = if (onClick == null) Modifier else Modifier.pressable(onClick = onClick)
+    val shaped = Modifier.at(box).fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
+    Box(shaped, contentAlignment = Alignment.Center, content = content)
 }
 
 @Composable
