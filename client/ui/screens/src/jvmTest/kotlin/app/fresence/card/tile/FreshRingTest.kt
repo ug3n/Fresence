@@ -27,10 +27,15 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runComposeUiTest
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Surface
 import java.io.File
 import kotlin.math.abs
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -55,6 +60,16 @@ class FreshRingTest {
             writeBytes(it.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG)!!.bytes)
         }
     }.path
+
+    @BeforeTest
+    fun decodePicturesOnTheTestThread() {
+        SingletonImageLoader.setUnsafe { context ->
+            ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
+        }
+    }
+
+    @AfterTest
+    fun dropTheImageLoader() = SingletonImageLoader.reset()
 
     private fun ComposeUiTest.showTile(rim: TileRim): PixelMap = showTile(mutableStateOf(rim))
 
