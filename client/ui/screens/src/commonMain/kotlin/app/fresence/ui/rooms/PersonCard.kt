@@ -337,6 +337,7 @@ fun PersonCard(
         Box(modifier.fillMaxWidth().watchesNoteCorner(card.stickers.size) { overCorner = it }) {
             UnfoldingSurface(
                 unfolding,
+                if (card.example) MaterialTheme.colorScheme.sampleSurface else MaterialTheme.colorScheme.cardSurface,
                 Modifier
                     .fillMaxWidth()
                     .bottomSpace { NoteOverhang * room.value }
@@ -355,7 +356,6 @@ fun PersonCard(
                     .clickable(press, indication = FocusLayer(CardShape), enabled = taps, onClickLabel = detailLabel) { toggle(!expanded) }
                     .clickOnlyOnTap()
                     .opensHoldMenu(held, haptics, target, enabled = !unfolding.open),
-                color = if (card.example) MaterialTheme.colorScheme.sampleSurface else MaterialTheme.colorScheme.cardSurface,
             ) {
                 val dimmed = if (card.example) Modifier.alpha(SAMPLE_CONTENT_ALPHA) else Modifier
                 CatColumn(shown && tryOn == null && !card.example && heldStep == null, card.friendOnline, CardPadding, dimmed) {

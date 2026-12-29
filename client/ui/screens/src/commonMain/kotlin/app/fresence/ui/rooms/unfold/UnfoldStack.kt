@@ -2,7 +2,6 @@ package app.fresence.ui.rooms.unfold
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -40,7 +40,6 @@ import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.media.unfold.closesCardMediaOnTap
 import app.fresence.card.media.unfold.holdsCardMedia
 import app.fresence.ui.platform.ListGap
-import app.fresence.uikit.theme.cardSurface
 import kotlin.math.roundToInt
 
 @Stable
@@ -87,6 +86,16 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
     internal fun closed(size: IntSize) = IntSize(size.width, closed(size.height))
 
     internal fun closed(height: Int): Int = height - extra
+
+    internal val measuring = MeasurePolicy { measurables, constraints ->
+        val closed = measurables.first().measure(constraints)
+        val foot = footIn(closed.height, footPadding.roundToPx())
+        val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
+        layout(closed.width, grow(closed.height, panel?.let { foot + it.height } ?: closed.height)) {
+            closed.place(0, 0)
+            panel?.place(0, foot)
+        }
+    }
 }
 
 internal fun Modifier.raisedBy(unfolding: Unfolding): Modifier = layered { unfolding.layer }
@@ -114,12 +123,7 @@ private fun LiftsList(unfolding: Unfolding, list: ListLifting) {
 }
 
 @Composable
-internal inline fun UnfoldingSurface(
-    unfolding: Unfolding,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.cardSurface,
-    crossinline card: @Composable () -> Unit,
-) {
+internal inline fun UnfoldingSurface(unfolding: Unfolding, color: Color, modifier: Modifier = Modifier, crossinline card: @Composable () -> Unit) {
     Surface(modifier, shape = unfolding.shape, color = color) { UnfoldStack(unfolding, card) }
 }
 
@@ -131,15 +135,8 @@ internal inline fun UnfoldStack(unfolding: Unfolding, card: @Composable () -> Un
             unfolding.offered?.let { CardMediaPanel(it) }
         },
         Modifier.onPlaced(unfolding::stackPlaced).then(if (unfolding.open) Modifier.closesCardMediaOnTap(unfolding.place) else Modifier),
-    ) { measurables, constraints ->
-        val closed = measurables.first().measure(constraints)
-        val foot = unfolding.footIn(closed.height, unfolding.footPadding.roundToPx())
-        val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
-        layout(closed.width, unfolding.grow(closed.height, panel?.let { foot + it.height } ?: closed.height)) {
-            closed.place(0, 0)
-            panel?.place(0, foot)
-        }
-    }
+        unfolding.measuring,
+    )
 }
 
 private fun DrawScope.partsFromCardsBelow(unfolding: Unfolding, page: Color) {
