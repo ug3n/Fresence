@@ -124,6 +124,12 @@ sealed interface StripItem {
     }
 }
 
+val StripItem.media: MediaId?
+    get() = when (this) {
+        is StripItem.Post -> ref.id
+        is StripItem.Shot -> (shot.phase as? ShotPhase.Posted)?.media
+    }
+
 @Immutable
 data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: Int = 0, val online: Boolean = true) {
     val full: Boolean get() = count >= MAX_POSTS
@@ -135,6 +141,7 @@ private data class Taken(
     val shots: List<CaptureShot> = emptyList(),
     val takenBack: Set<UploadId> = emptySet(),
     val forgottenPosts: Map<MediaId, ShotKey> = emptyMap(),
+    val removed: Set<String> = emptySet(),
 )
 
 private class Delivery(val source: ShotSource) {
@@ -152,15 +159,19 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     private val making = Mutex()
     private var lastKey = 0L
 
+    var visit = 0
+        private set
+
     val uiState: StateFlow<CaptureShotsUi> = combine(taken, agent.model, ::project)
         .stateIn(work, SharingStarted.Eagerly, project(taken.value, agent.model.value))
 
     val ui: CaptureShotsUi get() = uiState.value
 
-    fun add(source: ShotSource, room: RoomId, cover: ImageBitmap?): ShotKey {
+    fun add(source: ShotSource, room: RoomId, cover: ImageBitmap?, visit: Int = this.visit): ShotKey {
         val key = ShotKey(++lastKey)
         deliveries[key] = Delivery(source)
-        taken.update { it.copy(shots = it.shots + CaptureShot(key, source.kind, cover, setOf(room), clock.now())) }
+        val shot = CaptureShot(key, source.kind, cover, setOf(room), clock.now(), ofThisVisit = visit == this.visit)
+        taken.update { it.copy(shots = it.shots + shot) }
         start(key)
         return key
     }
@@ -201,9 +212,12 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
 
     // A shot refused after its upload was queued stays in the outbox, a clip that could not be finished is only here.
     fun endVisit() {
+        visit++
         taken.update { now -> now.copy(shots = now.shots.map { it.copy(ofThisVisit = false) }) }
         taken.value.shots.filter { it.isLeftToOthers }.forEach { forget(it.key) }
     }
+
+    fun hide(removed: Set<String>) = taken.update { it.copy(removed = removed) }
 
     private val CaptureShot.isLeftToOthers get() = !ofThisVisit && (phase is ShotPhase.Posted || phase is ShotPhase.Failed && upload != null)
 
@@ -339,9 +353,10 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
         val counted = upload != null && (model.media.uploads.any { it.id == upload } || model.media.postIds[upload] in live)
         !counted && (shot.phase == ShotPhase.Finishing || shot.phase == ShotPhase.Waiting)
     }
+    val removed = live.keys.filterTo(mutableSetOf()) { it.bytes.hex() in taken.removed }
     return CaptureShotsUi(
-        items = (shots + posts).sortedByDescending { it.at },
-        count = live.size + underWay + notInModelYet,
+        items = (shots + posts).filterNot { it.media in removed }.sortedByDescending { it.at },
+        count = live.size - removed.size + underWay + notInModelYet,
         online = model.session is SessionState.Online,
     )
 }

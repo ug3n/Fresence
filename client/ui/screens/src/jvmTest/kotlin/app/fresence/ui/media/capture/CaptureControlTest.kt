@@ -273,6 +273,55 @@ class CaptureControlTest : MainClockTest() {
     }
 
     @Test
+    fun aShotLandingInAReopenedCameraIsNotOfThatVisit() = runTestOnMain {
+        val control = camera()
+        val written = CompletableDeferred<Unit>()
+        session.onShoot = { written.await() }
+        control.press()
+        control.release()
+        control.back()
+        control.press()
+        control.release()
+        written.complete(Unit)
+        runCurrent()
+        assertEquals(CaptureStage.Rest, control.state.stage)
+        assertNull(shots.ui.undoable)
+    }
+
+    @Test
+    fun aClipOrderedBeforeTheCameraAttachedIsNotRecordedInTheNextVisit() = runTestOnMain {
+        val control = unattached(CaptureStage.Closed)
+        control.hold()
+        control.release()
+        control.reopenAndAttach()
+        runCurrent()
+        assertEquals(0, session.started)
+        assertEquals(0, session.detached)
+    }
+
+    @Test
+    fun aPhotoOrderedBeforeTheCameraAttachedIsNotTakenInTheNextVisit() = runTestOnMain {
+        val control = unattached()
+        control.press()
+        control.release()
+        control.reopenAndAttach()
+        runCurrent()
+        assertEquals(0, session.photographed)
+    }
+
+    private fun TestScope.unattached(stage: CaptureStage = CaptureStage.Rest): CaptureControl {
+        shots = closing(CaptureShots(agent, clock))
+        return CaptureControl(CaptureState(Sample.friends, stage), shots, haptics, backgroundScope, { null }, {})
+    }
+
+    private fun CaptureControl.reopenAndAttach() {
+        back()
+        press()
+        release()
+        attach(session, 64.dp)
+    }
+
+    @Test
     fun leavingTheAppThrowsTheRecordingAway() = runTestOnMain {
         val control = camera()
         control.hold()

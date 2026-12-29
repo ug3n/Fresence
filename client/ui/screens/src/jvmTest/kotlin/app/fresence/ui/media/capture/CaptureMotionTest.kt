@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ class CaptureMotionTest : MainClockTest() {
     private val tiles = listOf(CAPTURE_MODE_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG, CAPTURE_SHUTTER_TAG, CAPTURE_FRAME_TAG)
     private var state by mutableStateOf(rest)
     private var shots by mutableStateOf(CaptureShotsUi())
+    private var thrownCount by mutableIntStateOf(0)
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
@@ -72,6 +74,7 @@ class CaptureMotionTest : MainClockTest() {
                         picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
                         preview = { Box(it.background(Color.Green)) },
                         viewfinder = viewfinder,
+                        thrown = thrownCount,
                     )
                 }
             }
@@ -118,7 +121,10 @@ class CaptureMotionTest : MainClockTest() {
     @Test
     fun aDiscardedClipShrinksIntoTheLeftTileAndASentOneDoesNot() = runOnMainClock {
         show(from = armed)
-        val thrown = trace(CAPTURE_THROWN_TAG, pixels = true) { state = rest }
+        val thrown = trace(CAPTURE_THROWN_TAG, pixels = true) {
+            state = rest
+            thrownCount++
+        }
         thrown.assertContinuous(CAPTURE_THROWN_TAG)
         val seen = thrown.bounds.getValue(CAPTURE_THROWN_TAG).filterNotNull()
         assertTrue(seen.last().width < thrown.px(geometry.left).width, "the clip ended at ${seen.last()}")

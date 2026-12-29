@@ -7,8 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -115,39 +115,29 @@ internal fun FlyingShots(scene: CaptureScene, held: List<HeldShot>, chosen: Stri
     }
 }
 
-@Stable
-internal class ThrownClip {
-    var count by mutableIntStateOf(0)
-        private set
-    private var armed = false
-
-    fun saw(stage: CaptureStage) {
-        if (armed && stage == CaptureStage.Rest) count++
-        armed = (stage as? CaptureStage.Holding)?.discardArmed == true
-    }
-
-    fun discarded() {
-        count++
-    }
-}
-
 internal fun Modifier.recordedTo(layer: GraphicsLayer) = drawWithContent {
     layer.record { this@drawWithContent.drawContent() }
     drawLayer(layer)
 }
 
 @Composable
-internal fun ThrownShot(scene: CaptureScene, thrown: ThrownClip, picture: GraphicsLayer) {
+internal fun rememberThrow(thrown: Int): State<Float> {
+    val thrownBeforeThisScreen = remember { thrown }
     val fly = remember { Animatable(1f) }
-    SideEffect { thrown.saw(scene.state.stage) }
-    LaunchedEffect(thrown.count) {
-        if (thrown.count == 0) return@LaunchedEffect
+    LaunchedEffect(thrown) {
+        if (thrown == thrownBeforeThisScreen) return@LaunchedEffect
         fly.snapTo(0f)
         fly.animateTo(1f, Motion.panel(Motion.RestFraction))
     }
-    Shown({ (1f - fly.value) * THROWN_FADES_FROM }, Modifier.fillMaxSize()) {
+    return fly.asState()
+}
+
+@Composable
+internal fun ThrownShot(scene: CaptureScene, flight: () -> Float, picture: GraphicsLayer) {
+    val fly = flight()
+    Shown({ (1f - fly) * THROWN_FADES_FROM }, Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize()) {
-            val box = { lerp(scene.geometry.frame, around(scene.geometry.left, ThrownEnd), fly.value) }
+            val box = { lerp(scene.geometry.frame, around(scene.geometry.left, ThrownEnd), fly) }
             Box(
                 Modifier.at(box).testTag(CAPTURE_THROWN_TAG).clip(RoundedCornerShape(TileCorner)).drawBehind {
                     if (picture.size.width > 0) scale(size.width / picture.size.width, Offset.Zero) { drawLayer(picture) }

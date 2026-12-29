@@ -81,14 +81,11 @@ fun CaptureTiles(
     shutterModifier: Modifier = Modifier,
     page: CapturePage = CapturePage(),
     viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
+    thrown: Int = 0,
 ) {
-    val thrown = remember { ThrownClip() }
+    val flight = rememberThrow(thrown)
     val frame = rememberGraphicsLayer()
-    val discard = {
-        if (state.deletable) thrown.discarded()
-        actions.discard()
-    }
-    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state), actions.copy(discard = discard))
+    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state), actions)
     val held = rememberHeldShots(shots.items)
     val chosen = (if (scene.looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
     val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
@@ -106,7 +103,7 @@ fun CaptureTiles(
         }
         ShutterTile(scene, shutterModifier)
         if (!closed) {
-            ThrownShot(scene, thrown, frame)
+            ThrownShot(scene, { flight.value }, frame)
             FlyingShots(scene, held, chosen, shots.online, picture)
             SentCount(scene, held)
         }

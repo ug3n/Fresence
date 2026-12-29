@@ -63,5 +63,6 @@ fun CaptureCamera(
         Modifier.captureTouch(control),
         CapturePage(rooms, control.chosen),
         viewfinder,
+        control.thrown,
     )
 }

@@ -9,9 +9,12 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -20,6 +23,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.LocalFile
+import app.fresence.model.UploadStatus
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
@@ -30,12 +34,14 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
+import app.fresence.ui.room.clip.ClipMaxLength
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 private const val HOLD_MS = 1000L
@@ -50,7 +56,8 @@ class CaptureRoomHoldTest : MainClockTest() {
     private val clock = DemoClock()
     private val agent = SampleAgent(clock)
     private val state = AppState(agent, "0.30.1", actions) {}
-    private val session = FakeClipSession()
+    private var recordedFor = Duration.ZERO
+    private val session = FakeClipSession { recordedFor }
     private val owner = object : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
     }
@@ -162,6 +169,52 @@ class CaptureRoomHoldTest : MainClockTest() {
         mainClock.advanceTimeBy(THROW_UNDER_WAY_MS)
 
         onNodeWithTag(CAPTURE_THROWN_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aHoldLetGoOverDeletePlaysTheThrow() = runSkikoOnMainClock {
+        holdTheRoomButton()
+        onRoot().performTouchInput {
+            moveBy(HOLDER, FarLeft)
+            up(HOLDER)
+        }
+        mainClock.advanceTimeBy(THROW_UNDER_WAY_MS)
+
+        onNodeWithTag(CAPTURE_THROWN_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(1, session.discarded)
+    }
+
+    @Test
+    fun aClipSentAtTheLimitWithDeleteArmedDoesNotPlayTheThrow() = runSkikoOnMainClock {
+        holdTheRoomButton()
+        onRoot().performTouchInput { moveBy(HOLDER, FarLeft) }
+        mainClock.advanceTimeBy(HOLD_MS)
+        recordedFor = ClipMaxLength
+        mainClock.advanceTimeBy(THROW_UNDER_WAY_MS)
+
+        onNodeWithTag(CAPTURE_THROWN_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(1, session.detached)
+    }
+
+    @Test
+    fun aPostBeingDeletedIsOffTheStripWhileUndoIsUp() = runSkikoOnMainClock {
+        val model = agent.model.value
+        val mine = model.media.items.values.flatten().filter { it.owner == model.me?.account }.distinctBy { it.ref.id }.size
+        val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed }
+        runBlocking { repeat(MAX_POSTS - mine - underWay) { agent.post(LocalFile("/tmp/p.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false) } }
+        room()
+        roomButton().performClick()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+        val posts = agent.model.value.media.items.getValue(Sample.friends).size
+        mainClock.autoAdvance = false
+
+        onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(HOLD_MS)
+
+        onAllNodes(hasStateDescription("Delete a post to add a new one")).assertCountEquals(0)
+        assertEquals(posts, agent.model.value.media.items.getValue(Sample.friends).size)
     }
 
     @Test

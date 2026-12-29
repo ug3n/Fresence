@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -120,6 +121,7 @@ fun BoxScope.CaptureRoom(
     SideEffect { control.enter(post.room) }
     // The room button holds the recording too, so the limit is watched while no camera is on screen.
     LaunchedEffect(control) { control.watch() }
+    LaunchedEffect(post, shots) { post.removed.collect(shots::hide) }
     LaunchedEffect(holder, control) { snapshotFlow { control.state.camera }.collect { holder.recorder.camera = it } }
     CaptureOverlay(holder.recorder, control, shots, post, platform, holder.viewfinder)
 }
@@ -280,12 +282,6 @@ private fun rememberOutside(recorder: ClipRecorder, control: CaptureControl, pos
     }
 }
 
-private val StripItem.media: MediaId?
-    get() = when (this) {
-        is StripItem.Post -> ref.id
-        is StripItem.Shot -> (shot.phase as? ShotPhase.Posted)?.media
-    }
-
 private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { it.media == media }
 
 @Composable
@@ -293,7 +289,9 @@ private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = M
     val posted by post.uiState.collectAsStateWithLifecycle()
     val shot = (item as? StripItem.Shot)?.shot
     val cover = shot?.cover
-    val row = posted.rowOf(item.media)
+    val lastKnownRow = remember(item.id) { Ref<PostRow>() }
+    posted.rowOf(item.media)?.let { lastKnownRow.value = it }
+    val row = lastKnownRow.value
     val file = shot?.file
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         val fill = Modifier.fillMaxSize()

@@ -3,6 +3,7 @@ package app.fresence.ui.media.capture
 import androidx.compose.animation.core.animate
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
@@ -55,6 +56,8 @@ class CaptureControl(
     var state by mutableStateOf(initial)
         private set
     var chosen by mutableStateOf<Any?>(null)
+        private set
+    var thrown by mutableIntStateOf(0)
         private set
     private var heard by mutableStateOf(CaptureMeter())
     private var doubling by mutableStateOf(1.dp)
@@ -160,7 +163,7 @@ class CaptureControl(
         lens = { choose(state.choose(it), Haptic.ZOOM_STEP) },
         flash = {
             choose(state.toggleFlash(), Haptic.CHOICE_PICKED)
-            onCamera(::light)
+            onCamera(work = ::light)
         },
         flip = { go(CaptureStep(state.flip())) },
         gallery = { if (!state.fingerDown && !shots.ui.full) outside.gallery() },
@@ -213,7 +216,7 @@ class CaptureControl(
         go(CaptureStep(next))
     }
 
-    private fun go(step: CaptureStep, quiet: Boolean = false) {
+    private fun go(step: CaptureStep, quiet: Boolean = false, throws: Boolean = true) {
         val was = state
         val zoomWas = zoom
         state = step.state
@@ -224,7 +227,10 @@ class CaptureControl(
             CaptureOrder.PHOTO -> photo()
             CaptureOrder.RECORD -> record()
             CaptureOrder.SEND -> send()
-            CaptureOrder.DISCARD -> discard()
+            CaptureOrder.DISCARD -> {
+                if (throws) thrown++
+                discard()
+            }
             null -> Unit
         }
         if (was.open && state.stage == CaptureStage.Closed) {
@@ -250,7 +256,7 @@ class CaptureControl(
         if (zoom.toInt() != zoomWas.toInt()) haptics.play(Haptic.ZOOM_STEP)
     }
 
-    private fun aim() = onCamera { session ->
+    private fun aim() = onCamera(capture = true) { session ->
         val wanted = state.camera
         val before = opened
         if (wanted == before || denied) return@onCamera
@@ -274,12 +280,12 @@ class CaptureControl(
     private fun record() {
         val take = ++lastTake
         heard = CaptureMeter()
-        onCamera { session ->
+        onCamera(capture = true) { session ->
             if (opened != null && session.start() == ClipOutcome.DONE) {
                 runningTake = take
             } else if (take == lastTake && state.recording) {
                 haptics.play(Haptic.SEND_FAILED)
-                go(state.discard(), quiet = true)
+                go(state.discard(), quiet = true, throws = false)
             }
         }
     }
@@ -287,9 +293,10 @@ class CaptureControl(
     private fun send() {
         val room = state.room
         val picture = cover()
+        val visit = shots.visit
         onCamera { session ->
             val clip = session.detach()
-            if (clip == null) haptics.play(Haptic.SEND_FAILED) else add(ClipShot(clip), room, picture)
+            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, picture, visit)
         }
     }
 
@@ -303,21 +310,24 @@ class CaptureControl(
         val room = state.room
         val picture = cover()
         val given = sessions.value
+        val visit = shots.visit
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val still = turns.withLock { given ?: sessions.filterNotNull().first() }.shoot()
-            if (still == null) haptics.play(Haptic.SEND_FAILED) else add(PhotoShot(still, deleteFile), room, picture)
+            val session = turns.withLock { sessionFor(given, visit, capture = true) } ?: return@launch
+            val still = session.shoot()
+            if (still == null) haptics.play(Haptic.SEND_FAILED) else shots.add(PhotoShot(still, deleteFile), room, picture, visit)
         }
     }
 
-    // The camera may have closed while this shot was being made.
-    private fun add(source: ShotSource, room: RoomId, picture: ImageBitmap?) {
-        shots.add(source, room, picture)
-        if (!state.open) shots.endVisit()
+    private fun onCamera(capture: Boolean = false, work: suspend (ClipSession) -> Unit) {
+        val given = sessions.value
+        val visit = shots.visit
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { turns.withLock { sessionFor(given, visit, capture)?.let { work(it) } } }
     }
 
-    private fun onCamera(work: suspend (ClipSession) -> Unit) {
-        val given = sessions.value
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { turns.withLock { work(given ?: sessions.filterNotNull().first()) } }
+    // A capture dies with its visit. Any other order outlives it, but only on the camera it was given to.
+    private suspend fun sessionFor(given: ClipSession?, visit: Int, capture: Boolean): ClipSession? {
+        val session = given ?: sessions.filterNotNull().first()
+        return session.takeIf { visit == shots.visit || given != null && !capture }
     }
 }
 
