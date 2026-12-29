@@ -39,6 +39,7 @@ class FrontActions(val stickBack: StickBack? = null, private val viewfinder: Boo
     internal fun answersFromPhone(note: StickerUi): Boolean = !viewfinder &&
         note.owner == null &&
         note.exchange != null &&
+        !note.exchange.answered &&
         note.exchange.friend == null
 }
 

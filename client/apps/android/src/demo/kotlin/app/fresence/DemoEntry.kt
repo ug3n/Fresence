@@ -70,7 +70,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, faults: Set
             agent.advance(TickEvery)
         }
     }
-    enter(AppState(agent, BuildConfig.VERSION_NAME, scope, ownSeenMedia = MemorySeenMedia(), exchanges = scope.sampleExchanges()) {})
+    enter(AppState(agent, BuildConfig.VERSION_NAME, scope, ownSeenMedia = MemorySeenMedia(), sampleExchanges = scope.sampleExchanges()) {})
 }
 
 private fun startStudio(scope: CoroutineScope, start: StudioPick?, enter: (AppState) -> Unit) {

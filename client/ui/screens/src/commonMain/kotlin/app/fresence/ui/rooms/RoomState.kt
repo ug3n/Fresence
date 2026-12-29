@@ -76,9 +76,16 @@ private fun RoomUiState.withExchanges(faces: Map<ByteString, ExchangeFace>): Roo
     return copy(
         cards = cards.map { card ->
             if (card !is PersonUi) return@map card
-            card.copy(stickers = card.stickers.map { it.copy(exchange = faces[it.sticker.id]) })
+            card.copy(stickers = card.stickers.map { it.showing(faces[it.sticker.id]) })
         },
     )
+}
+
+// The model says which stickers are exchanges and whether they are answered, so none is drawn as a plain note while its
+// photos load. The demo's sample exchange is in no model: its face stands for both.
+private fun StickerUi.showing(face: ExchangeFace?): StickerUi {
+    if (face == null) return this
+    return copy(exchange = exchange?.copy(sender = face.sender, friend = face.friend) ?: face)
 }
 
 class RoomState(
@@ -230,8 +237,17 @@ internal fun notSentStickers(model: AppModel): Map<ByteString, PendingWrite> = m
     target?.id?.takeIf { row.kind == PendingKind.Sticker && row.state is PendingState.Failed }?.let { it.bytes to row }
 }.toMap()
 
-private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteString, PendingWrite>, me: AccountId?, owner: String?) =
-    StickerUi(sticker, names[author], pending, at, stuck[sticker.id], mine = author == me, author = author, owner = owner)
+private fun StuckSticker.ui(names: Names, pending: Boolean, stuck: Map<ByteString, PendingWrite>, me: AccountId?, owner: String?) = StickerUi(
+    sticker,
+    names[author],
+    pending,
+    at,
+    stuck[sticker.id],
+    mine = author == me,
+    author = author,
+    owner = owner,
+    exchange = exchange?.let { ExchangeFace(mine = author == me, answered = it.answer != null) },
+)
 
 private fun otherCardUi(
     model: AppModel,

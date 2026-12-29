@@ -78,7 +78,7 @@ private fun startDemo(scope: CoroutineScope, scenario: DemoScenario, version: St
             agent.advance(TickEvery)
         }
     }
-    return AppState(agent, version, scope, ownSeenMedia = MemorySeenMedia(), exchanges = scope.sampleExchanges()) {}
+    return AppState(agent, version, scope, ownSeenMedia = MemorySeenMedia(), sampleExchanges = scope.sampleExchanges()) {}
 }
 
 @Composable

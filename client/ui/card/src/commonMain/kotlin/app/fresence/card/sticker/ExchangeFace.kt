@@ -37,7 +37,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** The photos of an exchange this viewer may see; a missing one is drawn as its cover. */
-data class ExchangeFace(val sender: ImageBitmap? = null, val friend: ImageBitmap? = null, val mine: Boolean = false)
+data class ExchangeFace(val sender: ImageBitmap? = null, val friend: ImageBitmap? = null, val mine: Boolean = false, val answered: Boolean = false)
 
 // The question is laid out once on a die cut this wide and scaled with the sticker, so it never rewraps as it grows.
 private const val SHEET = 1000f

@@ -39,6 +39,8 @@ import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.SeenMedia
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.rooms.AwaitedJoin
+import app.fresence.ui.rooms.decodedPhoto
+import app.fresence.ui.rooms.exchangeFaces
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Runner
 import app.fresence.uikit.attempt
@@ -125,10 +127,16 @@ class AppState(
     // The host hands every AppState of the process the same one: a code outlives the account left for it.
     val linkCarry: LinkCarry = LinkCarry(),
     private val ownSeenMedia: SeenMedia? = null,
-    val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
+    sampleExchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     private val onStartOver: suspend () -> Unit,
 ) {
     fun seenMediaOr(platform: SeenMedia?): SeenMedia? = ownSeenMedia ?: platform
+
+    private val faces = MutableStateFlow(sampleExchanges.value)
+    val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = faces
+    private val facesFollowing: Job = actions.launch {
+        combine(exchangeFaces(agent.model, agent::decodedPhoto), sampleExchanges) { real, samples -> real + samples }.collect { faces.value = it }
+    }
 
     private val run = MutableStateFlow(UpdateRun.Idle)
     private val download: StateFlow<UpdateDownload?> = agent.updater?.download ?: MutableStateFlow(null)
@@ -380,6 +388,7 @@ class AppState(
         configFollowing.cancel()
         startingOver.cancel()
         linkWait.cancel()
+        facesFollowing.cancel()
     }
 
     private fun stageOf(input: StageInput, running: UpdateRun, received: UpdateDownload?): AppStage = when (val session = input.session) {
