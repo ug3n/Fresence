@@ -1,0 +1,180 @@
+package app.fresence.ui.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.ClipStills
+import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.POST_RING_AGE
+import app.fresence.card.tile.POST_RING_NAME
+import app.fresence.card.tile.providesWithMedia
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.model.LocalFile
+import app.fresence.ui.media.PostState
+import app.fresence.ui.media.VIEWER_ROOMS
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.LayoutClass
+import app.fresence.ui.rooms.FRESH_PILL_TAG
+import app.fresence.ui.rooms.MediaFiles
+import app.fresence.ui.rooms.OwnCard
+import app.fresence.ui.rooms.RoomCards
+import app.fresence.ui.rooms.roomUi
+import app.fresence.uikit.LocalMinute
+import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.rememberMinute
+import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.theme.fallbackColorScheme
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import fresence.media.v1.Kind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.roundToInt
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+private const val WIDTH = 400
+private const val HEIGHT = 800
+private const val SETTLE_MS = 2000L
+private const val TEXT_MIN = 4.5f
+private const val DARK_SURFACE_MAX = 0.05f
+private const val CONTRAST_OFFSET = 0.05f
+
+@OptIn(ExperimentalTestApi::class)
+class ViewerHeaderContrastTest {
+    @Test
+    fun theHeaderOfTheLightThemeStandsOnADarkViewerAndReads() = everyHeader(dark = false)
+
+    @Test
+    fun theHeaderOfTheDarkThemeReads() = everyHeader(dark = true)
+
+    private fun everyHeader(dark: Boolean) {
+        val problems = mutableListOf<String>()
+        for (own in listOf(false, true)) {
+            val who = if (own) "own" else "friend"
+            viewer(dark, own, landscape()) {
+                val pixels = onRoot().captureToImage().toPixelMap()
+                listOf(POST_RING_NAME, if (own) VIEWER_ROOMS else POST_RING_AGE).forEach { tag ->
+                    val ratio = contrast(pixels, tag)
+                    if (ratio < TEXT_MIN) problems += "$who: $tag $ratio"
+                }
+                val behind = pixels[pixels.width / 2, 2].luminance()
+                if (behind > DARK_SURFACE_MAX) problems += "$who: the viewer behind the header is light, $behind"
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // The ink is the pixel of a line furthest in luminance from the ground most of its box shows.
+    private fun ComposeUiTest.contrast(pixels: PixelMap, tag: String): Float {
+        val box = onAllNodesWithTag(tag, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val seen = buildList {
+            for (x in box.left.roundToInt() until box.right.roundToInt()) {
+                for (y in box.top.roundToInt() until box.bottom.roundToInt()) add(pixels[x, y].luminance())
+            }
+        }.sorted()
+        val ground = seen[seen.size / 2]
+        val ink = if (seen.last() - ground > ground - seen.first()) seen.last() else seen.first()
+        return (maxOf(ink, ground) + CONTRAST_OFFSET) / (minOf(ink, ground) + CONTRAST_OFFSET)
+    }
+
+    private fun landscape(): File {
+        val image = BufferedImage(640, 360, BufferedImage.TYPE_INT_RGB)
+        return File.createTempFile("viewer-header", ".png").apply { deleteOnExit() }.also { ImageIO.write(image, "png", it) }
+    }
+
+    private fun viewer(dark: Boolean, own: Boolean, picture: File, check: ComposeUiTest.() -> Unit) {
+        SingletonImageLoader.setUnsafe { context ->
+            ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
+        }
+        try {
+            runSkikoOnMainClock(Size(WIDTH.toFloat(), HEIGHT.toFloat())) {
+                shows(dark, own, picture)
+                waitForIdle()
+                mainClock.autoAdvance = false
+                mainClock.advanceTimeBy(SETTLE_MS)
+                onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).onFirst().performClick()
+                mainClock.advanceTimeBy(SETTLE_MS)
+                check()
+            }
+        } finally {
+            SingletonImageLoader.reset()
+        }
+    }
+
+    private fun ComposeUiTest.shows(dark: Boolean, own: Boolean, picture: File) {
+        val clock = DemoClock()
+        val agent = SampleAgent(clock)
+        runBlocking {
+            agent.deleteOwnPosts()
+            agent.post(LocalFile(picture.path), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
+            clock.advance(1.seconds)
+        }
+        val ids = agent.model.value.media.items.values.flatten().filter { it.owner == Sample.me }.map { it.ref.id }.toSet()
+        agent.mediaOnScreen(ids)
+        runBlocking { agent.model.first { model -> model.media.files.keys.containsAll(ids) } }
+        val files = MediaFiles(agent, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        files.show("card", ids)
+        setContent {
+            MaterialTheme(colorScheme = fallbackColorScheme(dark)) {
+                val scope = rememberCoroutineScope()
+                val post = remember { closing(PostState(agent, Sample.weekend, clock, null)) }
+                val model by agent.model.collectAsState()
+                val room = checkNotNull(roomUi(model, Sample.weekend, clock.now()))
+                val people = room.cards.filterIsInstance<PersonUi>()
+                val me = people.first { it.me }
+                val shown = if (own) me else people.first { !it.me }.let { it.copy(card = it.card.copy(posts = me.card.posts)) }
+                val now = remember { mutableStateOf(clock.now()) }
+                TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
+                    CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(null, ClipStills()) }) {
+                        MediaScreenLayout(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
+                            Box(Modifier.fillMaxSize()) {
+                                RoomCards(
+                                    room.copy(cards = listOf(shown)),
+                                    onUpdate = {},
+                                    onLeave = {},
+                                    Modifier.fillMaxSize(),
+                                    media = files,
+                                    own = remember { OwnCard(null, null, null, post) },
+                                    layout = LayoutClass.PHONE,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
