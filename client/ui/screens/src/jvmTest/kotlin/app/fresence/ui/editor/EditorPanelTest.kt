@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +51,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -1030,6 +1032,36 @@ class EditorPanelTest : MainClockTest() {
         }
         return object : Agent by agent {
             override val customTiles = tiles
+        }
+    }
+
+    @Test
+    fun theTilesOfAnotherSectionStandWholeInItsFirstFrames() {
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            showCardEditor(SampleAgent(app.fresence.demo.DemoClock()), layoutClass = LayoutClass.DESKTOP)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            val movingOnItsOwn = "$OFFER_TILE_TAG:Weather"
+            val offers = SemanticsMatcher("a still gallery offer") {
+                val tag = it.config.getOrNull(SemanticsProperties.TestTag)
+                tag != null && tag.startsWith(OFFER_TILE_TAG) && tag != movingOnItsOwn
+            }
+            fun pictures() = onAllNodes(offers, useUnmergedTree = true).let { nodes ->
+                List(nodes.fetchSemanticsNodes().size) { index ->
+                    val picture = nodes[index].captureToImage().toPixelMap()
+                    (0 until picture.height).flatMap { y -> (0 until picture.width).map { x -> picture[x, y].toArgb() } }
+                }
+            }
+            mainClock.autoAdvance = false
+            onAllNodes(isToggleable())[1].performClick()
+            repeat(2) { mainClock.advanceTimeByFrame() }
+            val first = pictures()
+            mainClock.autoAdvance = true
+            mainClock.advanceTimeBy(SETTLE_MS)
+            waitForIdle()
+            val rest = pictures()
+            assertTrue(rest.isNotEmpty(), "the section offers no tile")
+            assertEquals(emptyList(), rest.indices.filter { first.getOrNull(it) != rest[it] }, "tiles that were not whole at once")
         }
     }
 

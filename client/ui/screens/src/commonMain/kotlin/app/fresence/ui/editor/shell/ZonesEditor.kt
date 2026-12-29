@@ -93,7 +93,7 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
         }
     }
     val view = panelView(last.content.widget?.id, places.tab)
-    val queue = rememberThumbnailQueue(work.arrival.packs, view to places.section)
+    val queue = rememberThumbnailQueue(work.arrival.packs, view)
     val editing = if (live) work.editing else last.editing.inert()
     val items = rememberPanelItems(work, last.content, editing, galleryShown = view == PanelView.Tab(PanelTab.TILES), queue, pane = true)
     val sections = items.gallery?.sections().orEmpty()
@@ -172,7 +172,7 @@ private fun ZonesPanel(
     SideEffect { work.stage.galleryPane = gallery }
     EditorPane(
         head.title,
-        Triple(view, sections.chosen.takeIf { tiles }, versions != null),
+        view to (versions != null),
         shownList,
         head.close,
         modifier.onPlaced { placed = it },
