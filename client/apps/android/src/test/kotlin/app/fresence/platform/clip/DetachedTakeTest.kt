@@ -102,14 +102,15 @@ class DetachedTakeTest {
     }
 
     @Test
-    fun aDeliveredClipLeavesItsSentFileToTheUpload() = runTest {
+    fun aDeliveredClipKeepsItsSentFileUntilItIsDiscarded() = runTest {
         val part = closing().also { it.end() }
         val clip = DetachedTake(part, take())
         clip.finish()
 
         clip.delivered()
+        assertTrue(part.file.exists())
         clip.discard()
 
-        assertTrue(part.file.exists())
+        assertFalse(part.file.exists())
     }
 }
