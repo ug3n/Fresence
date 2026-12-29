@@ -23,6 +23,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.SystemBars
+import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.LocalCardAmbient
@@ -61,6 +63,7 @@ import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -79,6 +82,19 @@ private val TextFloors = Floors(age = TEXT_MIN, rooms = TEXT_MIN)
 // Over white the picked shade leaves the second line short of TEXT_MIN, and a denser one is the author's call.
 private val BrightTallFloors = Floors(age = 2.7f, rooms = 4.2f)
 
+private const val MID_FLIGHT_MS = 100L
+private const val LIGHTENED = "lightened"
+private const val RESTORED = "restored"
+
+private class RecordedBars : SystemBars {
+    val calls = mutableListOf<String>()
+
+    override fun lightIcons(): () -> Unit {
+        calls += LIGHTENED
+        return { calls += RESTORED }
+    }
+}
+
 @OptIn(ExperimentalTestApi::class)
 class ViewerHeaderContrastTest {
     @Test
@@ -89,6 +105,12 @@ class ViewerHeaderContrastTest {
 
     @Test
     fun theHeaderOverABrightTallPhotoStandsOnAShade() = everyHeader(dark = false, brightTall(), BrightTallFloors, darkBehind = false)
+
+    @Test
+    fun theSystemBarIconsStayLightUntilTheViewerIsClosed() = barsFollowTheViewer(openedFor = SETTLE_MS)
+
+    @Test
+    fun theSystemBarIconsReturnAfterACloseInTheMiddleOfTheOpening() = barsFollowTheViewer(openedFor = MID_FLIGHT_MS)
 
     private fun everyHeader(dark: Boolean, picture: File, floors: Floors = TextFloors, darkBehind: Boolean = true) {
         val problems = mutableListOf<String>()
@@ -135,18 +157,38 @@ class ViewerHeaderContrastTest {
 
     private fun png(image: BufferedImage): File = File.createTempFile("viewer-header", ".png").apply { deleteOnExit() }.also { ImageIO.write(image, "png", it) }
 
-    private fun viewer(dark: Boolean, own: Boolean, picture: File, check: ComposeUiTest.() -> Unit) {
+    private fun barsFollowTheViewer(openedFor: Long) {
+        val bars = RecordedBars()
+        viewer(dark = false, own = false, landscape(), bars, openedFor) {
+            assertEquals(listOf(LIGHTENED), bars.calls)
+            onAllNodesWithTag(VIEWER_CLOSE).onFirst().performClick()
+            mainClock.advanceTimeBy(MID_FLIGHT_MS)
+            assertEquals(listOf(LIGHTENED), bars.calls)
+            mainClock.advanceTimeBy(SETTLE_MS)
+            assertEquals(listOf(LIGHTENED, RESTORED), bars.calls)
+        }
+    }
+
+    private fun viewer(
+        dark: Boolean,
+        own: Boolean,
+        picture: File,
+        bars: RecordedBars = RecordedBars(),
+        openedFor: Long = SETTLE_MS,
+        check: ComposeUiTest.() -> Unit,
+    ) {
         SingletonImageLoader.setUnsafe { context ->
             ImageLoader.Builder(context).fetcherCoroutineContext(Dispatchers.Unconfined).decoderCoroutineContext(Dispatchers.Unconfined).build()
         }
         try {
             runSkikoOnMainClock(Size(WIDTH.toFloat(), HEIGHT.toFloat())) {
-                shows(dark, own, picture)
+                shows(dark, own, picture, bars)
                 waitForIdle()
                 mainClock.autoAdvance = false
                 mainClock.advanceTimeBy(SETTLE_MS)
+                assertEquals(emptyList(), bars.calls)
                 onAllNodesWithTag(FRESH_PILL_TAG, useUnmergedTree = true).onFirst().performClick()
-                mainClock.advanceTimeBy(SETTLE_MS)
+                mainClock.advanceTimeBy(openedFor)
                 check()
             }
         } finally {
@@ -154,7 +196,7 @@ class ViewerHeaderContrastTest {
         }
     }
 
-    private fun ComposeUiTest.shows(dark: Boolean, own: Boolean, picture: File) {
+    private fun ComposeUiTest.shows(dark: Boolean, own: Boolean, picture: File, bars: SystemBars) {
         val clock = DemoClock()
         val agent = SampleAgent(clock, readFile = { File(it).readBytes() })
         runBlocking {
@@ -179,7 +221,7 @@ class ViewerHeaderContrastTest {
                 val now = remember { mutableStateOf(clock.now()) }
                 TileTime(now, LocalRunner provides rememberRunner(scope), LocalMinute provides rememberMinute(now)) {
                     CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(null, ClipStills()) }) {
-                        MediaScreenLayout(Modifier.size(WIDTH.dp, HEIGHT.dp)) {
+                        MediaScreenLayout(Modifier.size(WIDTH.dp, HEIGHT.dp), bars) {
                             Box(Modifier.fillMaxSize()) {
                                 RoomCards(
                                     room.copy(cards = listOf(shown)),

@@ -191,7 +191,7 @@ internal fun DrawScope.drawLifted(viewer: MediaViewerState, over: LayoutCoordina
 }
 
 @Composable
-fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun MediaScreenLayout(modifier: Modifier = Modifier, systemBars: SystemBars = windowSystemBars(), content: @Composable () -> Unit) {
     val screen = rememberMediaScreen()
     screen.framed = windowHoldsLightbox()
     screen.pageGap = with(LocalDensity.current) { ViewerPageGap.toPx() }
@@ -202,6 +202,7 @@ fun MediaScreenLayout(modifier: Modifier = Modifier, content: @Composable () -> 
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (screen.covers) 0f else 1f }) { content() }
             ViewerSessions(screen)
             MediaScreenHost(screen)
+            LightSystemBarIcons(screen, systemBars)
             CardViewerKeys(screen)
         }
     }

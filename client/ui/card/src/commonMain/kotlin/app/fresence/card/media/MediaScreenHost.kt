@@ -87,6 +87,21 @@ internal fun rememberMediaScreen(): MediaScreen {
     return remember { MediaScreen(flights) }
 }
 
+fun interface SystemBars {
+    fun lightIcons(): () -> Unit
+}
+
+internal val UntouchedSystemBars = SystemBars { {} }
+
+@Composable
+internal fun LightSystemBarIcons(screen: MediaScreen, bars: SystemBars) {
+    if (screen.overlays.isEmpty()) return
+    DisposableEffect(bars) {
+        val restore = bars.lightIcons()
+        onDispose { restore() }
+    }
+}
+
 @Composable
 internal fun MediaScreenHost(screen: MediaScreen) {
     MaterialTheme(colorScheme = app.fresence.uikit.theme.LocalDarkColorScheme.current) {
@@ -384,3 +399,6 @@ internal fun Modifier.placedAt(rect: IntRect) = layout { measurable, constraints
 }
 
 internal expect val ModulatedAlphaReachesNestedLayers: Boolean
+
+@Composable
+internal expect fun windowSystemBars(): SystemBars
