@@ -250,7 +250,7 @@ fun AccountContent.withDraft(tile: String, draft: TileDraft, replaces: Int? = nu
 }
 
 /** The program without what the user sets on the card. */
-fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "")
+fun TileProgram.untuned() = copy(knobs = null, living = null, tone = "", choices = emptyMap())
 
 private fun AccountContent.withNext(tile: String, draft: TileDraft): AccountContent {
     val next = (tileVersions(tile).lastOrNull()?.first ?: 0) + 1

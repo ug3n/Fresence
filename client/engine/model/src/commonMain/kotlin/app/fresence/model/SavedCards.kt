@@ -246,9 +246,9 @@ fun AccountContent.withoutSavedCard(card: String): AccountContent {
     return left.copy(tile_states = tile_states - forgotten.toSet())
 }
 
-private fun TileProgram.setLike(other: TileProgram) = knobs == other.knobs && living == other.living && tone == other.tone
+private fun TileProgram.setLike(other: TileProgram) = setAs(other) == this
 
-private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone)
+private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone, choices = other.choices)
 
 private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, plan, makeup, made_at, theme, corrected)
 

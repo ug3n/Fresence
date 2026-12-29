@@ -609,6 +609,33 @@ class CustomTileFacadeTest {
         assertEquals(listOf(computer, computer, phone), held.bound())
     }
 
+    private fun batteries(color: String) = "```js\ntile({ sample: { power: [], steps: { steps: 1 } }, render: () => [text('$color', 0, 0, 12)] });\n```\n" +
+        "```js\nsource({ needs: { power: { app: 'battery', from: 'many', accessories: true }, steps: { app: 'steps' } } });\n```"
+
+    private fun Factory.chosen(input: String) = account.value!!.tiles.getValue("power").choices.getValue(input).from
+
+    @Test
+    fun aPlacedTileTakesTheDevicesOfThatDayAndANewVersionKeepsTheUsersChoice() = runTest {
+        val held = Factory(this)
+        val first = held.pasted("power", batteries("red"))
+        val ofThatDay = listOf(
+            Device(device_id = computer, kind = DeviceKind.DEVICE_KIND_DESKTOP),
+            Device(device_id = otherComputer, kind = DeviceKind.DEVICE_KIND_LAPTOP),
+            Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+        )
+        held.account.update { it!!.copy(devices = ofThatDay) }
+
+        assertEquals(phone, held.tiles.placeTile(look("power", first), emptyList()).device)
+        assertEquals(listOf(phone, otherComputer).map { ElementRef(element = "battery", device = it) }, held.chosen("power"))
+        assertEquals(listOf(ElementRef(element = "steps", device = phone)), held.chosen("steps"))
+
+        val tablet = Device(device_id = "tablet".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_TABLET)
+        held.account.update { it!!.copy(devices = ofThatDay.filter { device -> device.device_id != otherComputer } + tablet) }
+        held.tiles.placeTile(look("power", held.pasted("power", batteries("blue"))), emptyList())
+
+        assertEquals(listOf(ElementRef(element = "battery", device = phone)), held.chosen("power"), "the tablet stays off, the laptop is gone")
+    }
+
     @Test
     fun placingTheSameVersionLeavesTheDevicesOfOtherCards() = runTest {
         val held = Factory(this, hasShell = false)

@@ -6,12 +6,15 @@ import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Battery
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
 import fresence.content.v1.Media
 import fresence.content.v1.Scene
 import fresence.content.v1.Steps
+import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import kotlinx.coroutines.delay
@@ -351,6 +354,22 @@ class TileRuntimeTest {
         drawn.readings.value = battery + ("steps" to Element(steps = Steps(count = 7)))
         runCurrent()
         assertEquals("- - 50 7", drawn.texts.last())
+    }
+
+    @Test
+    fun aListInputIsRowsOfTheChosenDevices() = runTest {
+        val here = Device(device_id = "here".encodeUtf8(), name = "Laptop", kind = DeviceKind.DEVICE_KIND_LAPTOP)
+        val rows = "tile({ sample: { power: [] }, render: ({ data }) => " +
+            "[text(data.power.map(row => [row.name, row.kind, row.level, row.stale].join(' ')).join() || 'none', 0, 0, 12)] });"
+        val bench = bench(TileProgram(code = rows, source = "source({ needs: { power: { app: 'battery', from: 'many' } } });"), line = null)
+        bench.edit { it.copy(here = here) }
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        runCurrent()
+        assertEquals("Laptop laptop 50 false", bench.texts.last())
+
+        bench.edit { it.copy(program = it.program.copy(choices = mapOf("power" to TileChoice()))) }
+        advanceTimeBy(1.minutes)
+        assertEquals("none", bench.texts.last())
     }
 
     @Test

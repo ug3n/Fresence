@@ -293,9 +293,11 @@ class TileRunnerTest {
             "needs: { a: { shell: 'x', url: 'https://a.example' } }" to "needs.a: takes exactly one",
             "needs: { a: { shell: ['x'] } }" to "needs.a: takes exactly one",
             "needs: { a: { url: 'http://a.example' } }" to "needs.a.url: only https://",
-            "needs: { a: { app: 'battery', from: 'many' } }" to "needs.a: no \"from\"",
+            "needs: { a: { app: 'battery', from: 'phone' } }" to "needs.a.from: only \"many\"",
+            "needs: { a: { shell: 'x', from: 'many' } }" to "needs.a.from: only \"many\"",
+            "needs: { a: { app: 'weather', from: 'many' } }" to "needs.a.from: weather is the same",
+            "needs: { a: { app: 'battery', accessories: true } }" to "needs.a.accessories",
             "needs: { a: { shell: 'x', optional: true } }" to "needs.a.optional",
-
             "needs: { a: { app: 'tides' } }" to "no tides",
             "needs: { a: { app: 'battery' } }, every: '1m'" to "needs stands alone",
             "needs: {}" to "needs: takes 1 to 8",

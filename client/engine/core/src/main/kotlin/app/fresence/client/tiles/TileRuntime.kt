@@ -8,6 +8,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
@@ -74,7 +75,15 @@ internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
  * A program this device draws: in the sizes its cards have, with the shell lines the user approved here. A look has the
  * `rows` of the first card with it, the main one before the others, and the sizes of the tiles with the same rows.
  */
-internal data class OwnTile(val program: TileProgram, val sizes: Set<TileSize>, val approvedLines: Set<String>, val rows: List<ElementRef>? = null)
+internal data class OwnTile(
+    val program: TileProgram,
+    val sizes: Set<TileSize>,
+    val approvedLines: Set<String>,
+    val rows: List<ElementRef>? = null,
+    val here: Device? = null,
+) {
+    val inputs get() = TileInputs(here, program.choices)
+}
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val ready = id as? IdentityState.Ready ?: return emptyMap()
@@ -83,9 +92,11 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         .flatMap { Elements.placements(it, ready.device).entries }
         .groupBy({ it.key.removePrefix(TILE_PREFIX) }, { it.value })
         .mapValues { it.value.flatten() }
+    val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
         val rows = placed.getValue(tile).first().rows
-        OwnTile(program, placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }, config.approvedLines(tile), rows)
+        val sizes = placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here)
     }
 }
 
@@ -267,9 +278,9 @@ internal class TileRuntime(
 
         private fun insides(declared: TileDeclaration): Flow<Reading?> {
             if (declared.readings.isEmpty()) return flowOf(null)
-            if (declared.needs.isEmpty()) return paced(declared.every) { held, now -> tileData(declared, held, now) }
+            if (declared.needs.isEmpty()) return paced(declared.every) { held, now, inputs -> tileData(declared, held, now, inputs) }
             val parts = declared.needs.filterValues { it.app != null }.map { (name, need) ->
-                paced(need.every) { held, now -> needData(name, need, held, now) }
+                paced(need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
             }
             return combine(parts) { got ->
                 if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
@@ -282,11 +293,12 @@ internal class TileRuntime(
             .map { it?.let { (data, rows) -> Reading(data, look = rows) } }
 
         private fun lookData(declared: TileDeclaration, held: LookInput): JsonObject? =
-            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds())
+            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds(), tile.value.inputs)
 
         /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
-        private fun paced(every: Long?, dataOf: (Map<String, Element>, Long) -> JsonObject?): Flow<Reading?> = readings.filterNotNull()
-            .mapNotNull { dataOf(it, env.clock.now().toEpochMilliseconds()) }
+        private fun paced(every: Long?, dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?): Flow<Reading?> = readings.filterNotNull()
+            .combine(tile.map { it.inputs }.distinctUntilChanged(), ::Pair)
+            .mapNotNull { (held, inputs) -> dataOf(held, env.clock.now().toEpochMilliseconds(), inputs) }
             .distinctUntilChanged()
             .conflate()
             .transform<JsonObject, Reading?> { data ->

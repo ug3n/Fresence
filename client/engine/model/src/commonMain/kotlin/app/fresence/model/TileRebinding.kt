@@ -13,7 +13,7 @@ import fresence.content.v1.Widget
 import okio.ByteString
 
 /** The readings each device has of its own; a tile that shows one is drawn by one device. */
-private val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "steps", "sleep", "app", "media", "game", "dnd", "time_zone")
+val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "steps", "sleep", "app", "media", "game", "dnd", "time_zone")
 
 private val HANDHELD = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET)
 private val COMPUTERS = setOf(DeviceKind.DEVICE_KIND_LAPTOP, DeviceKind.DEVICE_KIND_DESKTOP)
@@ -30,8 +30,9 @@ val READ_BY: Map<String, Set<DeviceKind>> = mapOf(
     "dnd" to HANDHELD,
 )
 
-private fun DeviceKind.draws(shell: Boolean, app: List<String>) =
-    this == DeviceKind.DEVICE_KIND_UNSPECIFIED || (!(shell && this in HANDHELD) && app.all { READ_BY[it]?.contains(this) != false })
+fun DeviceKind.mayRead(id: String): Boolean = this == DeviceKind.DEVICE_KIND_UNSPECIFIED || READ_BY[id]?.contains(this) != false
+
+private fun DeviceKind.draws(shell: Boolean, app: List<String>) = !(shell && this in HANDHELD) && app.all(::mayRead)
 
 /** `preferred` while it can draw the tile, else a device of the account that can, a phone first; null when none can. */
 fun List<Device>.drawingDevice(preferred: ByteString, shell: Boolean, app: List<String>): ByteString? {

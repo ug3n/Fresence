@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.store.bundledText
 import app.fresence.client.store.deepStackThread
+import app.fresence.model.PER_DEVICE
 import app.fresence.model.SceneBound
 import app.fresence.model.brokenBound
 import app.fresence.model.toWire
@@ -58,9 +59,20 @@ class TileTurn(val before: TileState, val after: TileState, val touch: TileTappe
 @Serializable
 class TileActLabel(val label: String, val friends: Boolean)
 
-/** A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. */
+/**
+ * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
+ * gives the reading of each chosen device as a row, `accessories` lets the user choose theirs too.
+ */
 @Serializable
-data class TileNeed(val app: String? = null, val shell: String? = null, val url: String? = null, val every: Long? = null, val optional: Boolean = false)
+data class TileNeed(
+    val app: String? = null,
+    val shell: String? = null,
+    val url: String? = null,
+    val every: Long? = null,
+    val optional: Boolean = false,
+    val many: Boolean = false,
+    val accessories: Boolean = false,
+)
 
 /**
  * What a program says about itself; `every` is in seconds, `app` names readings, `flat` asks for one without its name
@@ -104,7 +116,7 @@ class TileDeclaration(
     /** Whether data collected for one draws the other. */
     fun readsLike(other: TileDeclaration) = reads == other.reads
 
-    private val reads get() = Triple(shell, app, needs.mapValues { it.value.app to it.value.shell })
+    private val reads get() = Triple(shell, app, needs.mapValues { Triple(it.value.app, it.value.shell, it.value.many) })
 }
 
 sealed interface TileProblem {
@@ -158,8 +170,11 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
         }
         val whole = Json.decodeFromJsonElement<TileDeclaration>(declared)
         val unknown = whole.readings - TILE_READINGS
-        if (unknown.isEmpty()) return TileResult.Ok(whole)
-        return TileResult.Failed(TileProblem.Thrown("source.app: no ${unknown.joinToString()}, there is ${TILE_READINGS.joinToString()}", null))
+        if (unknown.isNotEmpty()) {
+            return TileResult.Failed(TileProblem.Thrown("source.app: no ${unknown.joinToString()}, there is ${TILE_READINGS.joinToString()}", null))
+        }
+        val (name, need) = whole.needs.entries.firstOrNull { (_, need) -> need.many && need.app !in PER_DEVICE } ?: return TileResult.Ok(whole)
+        return TileResult.Failed(TileProblem.Thrown("needs.$name.from: ${need.app} is the same on every device", null, SOURCE_FILE))
     }
 
     /** The data of a render from what the source printed; of the view only the names of the sample's keys reach the source part. */

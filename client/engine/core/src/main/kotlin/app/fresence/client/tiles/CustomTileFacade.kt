@@ -132,7 +132,13 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
 
 private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean)
 
-private class Placement(val program: TileProgram, val lines: List<String>, val ref: ElementRef)
+private class Placement(val program: TileProgram, val declared: TileDeclaration?, val here: ByteString, val ref: ElementRef) {
+    fun programOver(held: AccountContent, tile: String): TileProgram {
+        val before = held.tiles[tile]?.choices.orEmpty()
+        val drawer = ref.device.takeIf { it.size > 0 } ?: here
+        return program.copy(choices = if (declared == null) before else declared.choicesOn(held.devices, drawer, before))
+    }
+}
 
 /** The custom tiles as the screens see them, over the bench, the programs this device draws and the account. */
 internal class CustomTileFacade(
@@ -285,7 +291,8 @@ internal class CustomTileFacade(
     /** Null shows the sample: a program with named inputs is not drawn from a part of them. */
     private fun readNow(declared: TileDeclaration?): Flow<JsonObject?> {
         if (declared == null || declared.readings.isEmpty() || declared.outsideNeeds.isNotEmpty()) return flowOf(null)
-        return readings(declared.readings).map { tileData(declared, it, env.clock.now().toEpochMilliseconds()) }.distinctUntilChanged()
+        val inputs = TileInputs(content.value?.devices?.firstOrNull { it.device_id == device() })
+        return readings(declared.readings).map { tileData(declared, it, env.clock.now().toEpochMilliseconds(), inputs) }.distinctUntilChanged()
     }
 
     private fun keep(asked: Asked, preview: TilePreview) = drawn.update { held ->
@@ -360,11 +367,11 @@ internal class CustomTileFacade(
         val rebinding = before?.let { rebinding(look.tile, it, placement) }
         if (rebinding != null) rebindings[look.tile] = rebinding
         editAccount { held ->
-            val next = held.onCard(look.tile, placement.program)
+            val next = held.onCard(look.tile, placement.programOver(held, look.tile))
             val old = held.tiles[look.tile]
             if (rebinding != null && old?.code == before.code && old.source == before.source) rebinding.onEveryCard(next) else next
         }
-        if (hasShell) placement.lines.filter { it in approvedLines }.forEach { approveTileLine(look.tile, it) }
+        if (hasShell) placement.declared?.lines.orEmpty().filter { it in approvedLines }.forEach { approveTileLine(look.tile, it) }
         return placement.ref
     }
 
@@ -380,7 +387,7 @@ internal class CustomTileFacade(
         }
         val devices = content.value?.devices.orEmpty()
         val bound = preferred?.let { devices.drawingDevice(it, declared?.lines.orEmpty().isNotEmpty(), declared?.app.orEmpty()) ?: it }
-        return Placement(program, declared?.lines.orEmpty(), ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
+        return Placement(program, declared, here, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
     }
 
     private fun shellDevice(here: ByteString) = if (hasShell) here else content.value?.tile_agent?.device

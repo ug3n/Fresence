@@ -362,15 +362,18 @@ const __MAX_NEEDS = 8;
 function __need(name, need) {
   if (!/^[a-zA-Z]\w{0,31}$/.test(name)) throw new Error(`needs: "${name}" is not a name of letters and digits`);
   if (!need || typeof need !== "object") throw new Error(`needs.${name}: write { app: "..." }, { shell: "..." } or { url: "..." }`);
-  const { app, shell, url, every, read, label, optional, ...unknown } = need;
+  const { app, shell, url, every, read, label, optional, from, accessories, ...unknown } = need;
   const [extra] = Object.keys(unknown);
-  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and every, read, label or optional`);
-  const given = [app, shell, url].filter(from => from !== undefined);
+  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and every, read, label, optional, from or accessories`);
+  const given = [app, shell, url].filter(source => source !== undefined);
   if (given.length !== 1 || typeof given[0] !== "string" || !given[0]) throw new Error(`needs.${name}: takes exactly one of app, shell and url, as one text`);
   if (url && !/^https:\/\//.test(url)) throw new Error(`needs.${name}.url: only https:// is allowed`);
   if (read && app) throw new Error(`needs.${name}.read: only for shell and url`);
   if (optional && !app) throw new Error(`needs.${name}.optional: only for app; a line or an address that fails gives failed: true`);
-  return { app, shell, url, every: every === undefined ? undefined : __seconds(every), optional: !!optional };
+  if (from !== undefined && (from !== "many" || !app)) throw new Error(`needs.${name}.from: only "many", for an app reading of several devices`);
+  if (accessories && (app !== "battery" || !from)) throw new Error(`needs.${name}.accessories: only for app: "battery" with from: "many"`);
+  const pace = every === undefined ? undefined : __seconds(every);
+  return { app, shell, url, every: pace, optional: !!optional, many: !!from, accessories: !!accessories };
 }
 
 function __describeNeeds(needs) {

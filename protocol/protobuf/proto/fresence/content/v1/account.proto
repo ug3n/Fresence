@@ -114,6 +114,13 @@ message TileProgram {
   optional bool living = 5; // the user's Motion switch; absent = the program decides
   string tone = 6; // the main role: primary, a hue like blue or its degrees, hue285; empty = the program's own
   string source = 7; // the source part, source.js: shell line, address, readings; it never leaves the owner's devices
+  map<string, TileChoice> choices = 8; // by the name of an input of `source`; none = the drawing device's own reading
+}
+
+// Where one input of a tile takes its readings from, as the device that placed the tile or the user chose. A device linked
+// later is not in it.
+message TileChoice {
+  repeated ElementRef from = 1;
 }
 
 // What a custom tile remembers between taps. Two devices that tap at the same moment keep the last write.
