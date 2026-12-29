@@ -1,5 +1,7 @@
 package app.fresence.ui.model
 
+import app.fresence.card.sticker.ExchangeFace
+import app.fresence.card.sticker.StickerMechanic
 import app.fresence.card.tile.LiveValues
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceView
@@ -51,8 +53,10 @@ data class StickerUi(
     val mine: Boolean = false,
     val author: AccountId? = null,
     val owner: String? = null,
+    val exchange: ExchangeFace? = null,
 ) {
     val notSent: Boolean get() = refused != null
+    val mechanic: StickerMechanic? get() = StickerMechanic.EXCHANGE.takeIf { exchange != null }
 }
 
 data class SealedUi(override val account: AccountId, val name: String?, val why: SealedWhy, override val example: Boolean = false) : RoomCardUi

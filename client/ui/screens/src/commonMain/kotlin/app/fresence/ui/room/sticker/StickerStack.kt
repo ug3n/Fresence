@@ -268,13 +268,13 @@ internal fun StickerNote(
     lift: () -> Float = { 0f },
 ) {
     val paper = sticker.sticker.paper
-    val shape = stickerShape(paper, sticker.sticker.shape)
+    val shape = stickerShape(paper, sticker.sticker.shape, sticker.mechanic)
     val colors = MaterialTheme.colorScheme
     val look = FoldLook(lerp(tonedPaper(paper), colors.surface, FOLD_BACK_MIX), colors.scrim)
     val shadow = paperShadowAlpha()
     val open = stringResource(Res.string.sticker_open)
     val full by remember { derivedStateOf { growth() > 0f } }
-    val art = remember(sticker.sticker) { stickerArt(sticker.sticker) }
+    val art = remember(sticker.sticker, sticker.exchange) { stickerArt(sticker.sticker, sticker.exchange) }
     val byline = if (full) stickerByline(sticker) else stickerAuthor(sticker)
     val notSent = stringResource(Res.string.sticker_not_sent).takeIf { sticker.notSent }
     val described = if (onTap == null || art == null) {
@@ -302,7 +302,7 @@ internal fun StickerNote(
                 } else {
                     Modifier.drawWithContent {
                         val outline = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithContent)) }
-                        drawFold(outline, stickerEdge(paper, sticker.sticker.shape), look, peel(), folded()) { drawContent() }
+                        drawFold(outline, stickerEdge(paper, sticker.sticker.shape, sticker.mechanic), look, peel(), folded()) { drawContent() }
                     }
                 },
             ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, big == null),

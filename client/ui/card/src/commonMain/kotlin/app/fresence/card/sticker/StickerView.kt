@@ -269,13 +269,21 @@ sealed interface StickerMark {
     class Words(override val ink: Ink, val text: StickerText) : StickerMark
 }
 
-class StickerArt(val paper: Paper, val marks: List<StickerMark>, val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, val ownerMarks: Int = 0) {
+class StickerArt(
+    val paper: Paper,
+    val marks: List<StickerMark>,
+    val shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED,
+    val ownerMarks: Int = 0,
+    val exchange: ExchangeFace? = null,
+) {
+    val mechanic: StickerMechanic? get() = StickerMechanic.EXCHANGE.takeIf { exchange != null }
+
     val replay by lazy(LazyThreadSafetyMode.NONE) { InkReplay(marks, ownerMarks) }
 }
 
-fun stickerArt(sticker: Sticker): StickerArt? {
+fun stickerArt(sticker: Sticker, exchange: ExchangeFace? = null): StickerArt? {
     if (!sticker.isValid()) return null
-    return StickerArt(sticker.paper, sticker.items.mapNotNull(::stickerMark), sticker.shape, sticker.owner_items)
+    return StickerArt(sticker.paper, sticker.items.mapNotNull(::stickerMark), sticker.shape, sticker.owner_items, exchange)
 }
 
 fun stickerMark(item: StickerItem): StickerMark? {
@@ -314,13 +322,17 @@ fun StickerPaper(
     extra: DrawScope.(Rect) -> Unit = {},
 ) {
     val paper = tonedPaper(art.paper)
-    val shape = stickerShape(art.paper, art.shape)
+    val shape = stickerShape(art.paper, art.shape, art.mechanic)
     val shadow = paperShadowAlpha()
-    val marks = artMarks(art, drawn)
+    val face = art.exchange?.let { exchangeArt(art, it) }
+    val marks = if (face == null) artMarks(art, drawn) else null
     val cast = if (shadowed) modifier.paperShadow(shape) { shadow } else modifier
     Canvas(if (described) cast.semantics { contentDescription = stickerDescription(art, byline) } else cast) {
         val square = stickerSquare(size.width, size.height).inset()
-        drawPaperBody(shape, paper) { marks(square) }
+        drawPaperBody(shape, paper) {
+            face?.invoke(this)
+            marks?.invoke(this, square)
+        }
         extra(square)
     }
 }

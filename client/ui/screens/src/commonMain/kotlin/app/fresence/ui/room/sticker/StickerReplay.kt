@@ -60,7 +60,7 @@ internal fun rememberStickerReplay(sticker: StickerUi?, arrived: () -> Boolean):
     val here by rememberUpdatedState(arrived)
     val first = remember { sticker?.takeIf { seen?.firstOpening(it, now.value) == true } }
     val replay = remember {
-        val art = first?.let { stickerArt(it.sticker) }
+        val art = first?.takeIf { it.exchange == null }?.let { stickerArt(it.sticker) }
         StickerReplay(first?.sticker?.id.takeIf { art != null }, art?.replay?.millis ?: 0)
     }
     LaunchedEffect(replay) {

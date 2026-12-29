@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import app.fresence.card.sticker.StickerLooks
+import app.fresence.card.sticker.StickerMechanic
 import app.fresence.card.sticker.stickerLook
 import app.fresence.card.sticker.stickerRim
 import fresence.content.v1.Paper
@@ -86,16 +87,19 @@ internal class StickerEdge(private val rim: List<Offset>) {
 internal class StickerEdges(private val warmOn: CoroutineContext = Dispatchers.Default) {
     private val edges = StickerLooks.associateWith { lazy { StickerEdge(stickerRim(it.paper, it.shape, mechanic = it.mechanic)) } }
 
-    fun of(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerEdge = edges.getValue(stickerLook(paper, shape)).value
+    fun of(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): StickerEdge =
+        edges.getValue(stickerLook(paper, shape, mechanic)).value
 
-    fun built(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): Boolean = edges.getValue(stickerLook(paper, shape)).isInitialized()
+    fun built(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): Boolean =
+        edges.getValue(stickerLook(paper, shape, mechanic)).isInitialized()
 
-    suspend fun warm(papers: List<Paper>) = withContext(warmOn) { papers.forEach(::of) }
+    suspend fun warm(papers: List<Paper>) = withContext(warmOn) { papers.forEach { of(it) } }
 }
 
 internal val DefaultStickerEdges = StickerEdges()
 
-internal fun stickerEdge(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED): StickerEdge = DefaultStickerEdges.of(paper, shape)
+internal fun stickerEdge(paper: Paper, shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, mechanic: StickerMechanic? = null): StickerEdge =
+    DefaultStickerEdges.of(paper, shape, mechanic)
 
 internal class FoldLook(val back: Color, val scrim: Color)
 

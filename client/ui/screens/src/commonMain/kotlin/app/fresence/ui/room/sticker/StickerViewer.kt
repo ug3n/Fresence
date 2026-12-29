@@ -268,7 +268,7 @@ fun BoxScope.StickerViewer(
                 val depth = shown.lastIndex - at
                 val top = depth == 0
                 key(id) {
-                    val note = remember { pile.note(id, stickerTilt(original), sticker.sticker.paper, sticker.sticker.shape) }
+                    val note = remember { pile.note(id, stickerTilt(original), sticker.sticker.paper, sticker.sticker.shape, sticker.mechanic) }
                     val entered = entry.indexOf(id)
                     val rowDepth = if (open && entered >= 0) entry.lastIndex - entered else depth.coerceAtLeast(0)
                     val rowStep = with(density) { (NoteStep * rowDepth.coerceAtMost(2) + EdgeShift * (rowDepth - 2).coerceIn(0, 2)).toPx() }
