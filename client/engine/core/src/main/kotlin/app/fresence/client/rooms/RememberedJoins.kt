@@ -159,6 +159,9 @@ class RememberedJoins(
         if (waiting.isNotEmpty()) queue.retryNow()
     }
 
+    // A join still unanswered was asked before this leave, so sending it again would ask back into the room.
+    internal suspend fun left(room: RoomId) = outbox.state.value.joins.filter { it.room_id == room.bytes && !it.cancelled }.forEach { drop(it.link) }
+
     suspend fun retry(link: String) {
         outbox.edit { box -> box.copy(joins = box.joins.map { if (it.link == link) it.copy(refused = null) else it }) }
         queue.retryNow()

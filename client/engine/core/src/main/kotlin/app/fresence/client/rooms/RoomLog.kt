@@ -37,6 +37,7 @@ class LogEvent(
     val kickedFrom: String? = null,
     val holders: Set<ByteString>? = null,
     val leafGone: Boolean = false,
+    val leafReplacedAt: Long? = null,
     val leaves: () -> List<Leaf> = { emptyList() },
 )
 
@@ -220,11 +221,13 @@ class RoomLog(
             var addsLeaf = false
             var kickedFrom: String? = null
             var leafGone = false
+            var leafReplacedAt: Long? = null
             val rules = groupRules(
                 onCommit = { view ->
                     addsLeaf = view.proposals.any { it.kind is ProposalKind.Add }
                     kickedFrom = if (view.selfRemoved) kickedBy(held, view.extensions) else null
                     leafGone = view.selfRemoved && !view.addsOwnLeaf()
+                    leafReplacedAt = view.epoch.toLong().takeIf { view.selfRemoved && !leafGone }
                     commitRule(held, view, leafFacts)
                 },
                 onWelcome = { Verdict.Refuse(Refusal.GROUP_KIND_MISMATCH) },
@@ -235,7 +238,7 @@ class RoomLog(
                 val rows = { processed: Processed, leaves: () -> List<Leaf> ->
                     rowsOrNone({ rowsFailure = it }) {
                         val holders = if (processed.keepsGroupAfterCommit()) leaves().mapTo(HashSet()) { it.account.toByteString() } else null
-                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone, leaves))
+                        sink.rows(groupId, LogEvent(entry.seq, entry.stamp(), processed, addsLeaf, kickedFrom, holders, leafGone, leafReplacedAt, leaves))
                     }
                 }
                 val processed = crypto.process(groupId, entry.seq, entry.message.toByteArray(), rules, rows)

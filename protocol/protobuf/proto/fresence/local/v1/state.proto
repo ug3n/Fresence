@@ -242,6 +242,11 @@ message UnconfirmedJoinRow {
   uint64 welcome_id = 1;
 }
 
+// A leaf of this device that a commit replaced while its leave was stored: the Welcome of that commit goes on leaving.
+message ReplacedLeaveRow {
+  uint64 epoch = 1; // the epoch that commit began
+}
+
 // A room an admin took this account out of, kept until the person has been told.
 message RemovedRow {
   string name = 1;

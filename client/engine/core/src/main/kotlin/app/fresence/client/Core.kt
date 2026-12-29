@@ -541,7 +541,10 @@ class Core(
     override fun previewInvite(link: String): InvitePreviewView = rooms.preview(link)
     override suspend fun join(link: String): JoinResult = if (move.movesForInvite(link)) JoinResult.Remembered else data.rememberedJoins.join(link)
     override suspend fun cancelJoin(link: String) = data.rememberedJoins.cancel(link)
-    override suspend fun leave(room: RoomId) = env.confirmed { rooms.leave(room) }
+    override suspend fun leave(room: RoomId) = env.confirmed {
+        data.rememberedJoins.left(room)
+        rooms.leave(room)
+    }
     override suspend fun kick(room: RoomId, account: AccountId) = env.confirmed { rooms.kick(room, account) }
     override suspend fun setRoomName(room: RoomId, name: String) = rooms.setName(room, name)
     override suspend fun setAdmin(room: RoomId, account: AccountId, admin: Boolean) =

@@ -32,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
@@ -355,6 +356,24 @@ class JoinUnansweredScenarioTest {
     @Test
     fun aDeliveredJoinAnsweredWithAnUnknownStatusIsStillTakenWhenAdmitted() = unanswered {
         admittedAfterALostAnswer { GrpcException(GrpcStatus.UNKNOWN, null) }
+    }
+
+    @Test
+    fun aRoomLeftWhileItsJoinIsInDoubtIsNotAskedForAgain() = unanswered {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Flat")
+        val link = ann.invite(room, maxUses = 1, ttl = TTL)
+        ann.kill()
+        val lost = LostAnswer { IOException("link lost") }
+        val bob = harness.device("Bob", wrapRoomService = lost::wrap, joinAnswerWait = LET_GO_AFTER).also { it.createAccount("Bob") }
+        assertEquals(JoinResult.Remembered, withTimeout(ANSWERED_WITHIN) { bob.join(link) })
+        bob.awaitModel("the join waits") { it.queuedJoins() == 1 }
+        withTimeout(60.seconds) { bob.core.rooms.state.first { room in it.rooms } }
+
+        bob.leave(room)
+
+        bob.awaitModel("the join gone") { it.queuedJoins() == 0 }
+        assertFalse(room in bob.core.rooms.state.value.rooms)
     }
 
     @Test

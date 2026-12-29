@@ -292,14 +292,16 @@ private val JOIN_LIVES = MAX_INVITE_DAYS.days + 1.days
 private fun MlsStore.expiredJoins(now: Instant): Map<ByteString, OpenJoin> = rows(JOIN).mapValues { OpenJoin.ADAPTER.decode(it.value) }
     .filterValues { !it.refused && !it.withdrawn && instantOf(checkNotNull(it.asked_at)) + JOIN_LIVES < now }
 
-private fun joinedRow(open: OpenJoin?, asked: List<AskedInviter>, signer: ByteString?, me: ByteString): GroupRow {
+private fun joinedRow(open: OpenJoin?, asked: List<AskedInviter>, welcome: WelcomeView?, me: ByteString, leaveGoesOn: Boolean): GroupRow {
+    val signer = signerOf(welcome)
     val answered = asked.firstOrNull { it.account == signer && signer != me }
-    val withdrawn = answered?.ended ?: (open?.withdrawn == true)
+    val withdrawn = !leaveGoesOn && (answered?.ended ?: (open?.withdrawn == true))
     return GroupRow(
-        leaving = withdrawn,
+        leaving = leaveGoesOn || withdrawn,
         withdrawn = withdrawn,
         inviter_account = answered?.account ?: open?.inviter_account ?: ByteString.EMPTY,
         inviter_name = answered?.name ?: open?.inviter_name.orEmpty(),
+        adder_account = signer ?: ByteString.EMPTY,
     )
 }
 
@@ -370,6 +372,7 @@ class Rooms(
 ) {
     private val serial = Serial()
     private val removals = Removals(store)
+    private val replacedLeaves = ReplacedLeaves(store)
 
     // Rooms whose log or server took this device's leaf and put none in its place, since the last leave began here.
     private val removed = mutableSetOf<ByteString>()
@@ -752,8 +755,8 @@ class Rooms(
         try {
             if (id in removed || session.outOnServer(rooms, id)) return true
             acceptWelcomes()
-            if (groupRow(id) == null) throw ClientError.Failed(RoomReason.BUSY)
-            return false
+            if (groupRow(id) == null && !session.outOnServer(rooms, id)) throw ClientError.Failed(RoomReason.BUSY)
+            return groupRow(id) == null
         } finally {
             if (groupRow(id) == null) store.writeRows(listOf(asked.ended(id)))
         }
@@ -954,7 +957,7 @@ class Rooms(
                 rowsOrNone(failed) { inviteUseRows(event, ::invites) } +
                 rowsOrNone(failed) { unstageRows(group, event) } +
                 rowsOrNone(failed) { stampRows(group.toByteString(), groupRow(group.toByteString()), event, env.clock.now()) } +
-                rowsOrNone(failed) { removals.rows(id, groupRow(id), event) } +
+                rowsOrNone(failed) { removals.rows(id, groupRow(id), event) + replacedLeaves.rows(id, groupRow(id), event) } +
                 rowsOrNone(failed) { asked.rows(id, groupRow(id), event) }
         }
 
@@ -1020,17 +1023,16 @@ class Rooms(
             )
             try {
                 crypto.join(welcome.welcome.toByteArray(), 0L, rules) {
-                    val signer = signerOf(seen)
-                    val row = joinedRow(open, counted, signer, me.account.bytes).copy(adder_account = signer ?: ByteString.EMPTY)
-                    joinedRows(welcome.group_id, row, open) + asked.joined(welcome.group_id, asks, wanted = !row.withdrawn) +
-                        rooms.joins.joined(welcome.group_id, welcome.id) +
+                    val row = joinedRow(open, counted, seen, me.account.bytes, replacedLeaves.goesOn(welcome.group_id, seen, open))
+                    joinedRows(welcome.group_id, row, open) + asked.joined(welcome.group_id, asks, wanted = !row.leaving) +
+                        rooms.joins.joined(welcome.group_id, welcome.id) + replacedLeaves.cleared(welcome.group_id) +
                         listOfNotNull(removals.cleared(welcome.group_id).takeUnless { row.withdrawn })
                 }
                 ack(listOf(welcome.id), emptyList())
                 tendGroup(welcome.group_id)
                 return Outcome.ACKED
             } catch (e: MlsException.GroupExists) {
-                putGroup(welcome.group_id, groupRow(welcome.group_id) ?: joinedRow(open, counted, signerOf(seen), me.account.bytes))
+                putGroup(welcome.group_id, groupRow(welcome.group_id) ?: joinedRow(open, counted, seen, me.account.bytes, leaveGoesOn = false))
                 return Outcome.HELD
             } catch (e: MlsException.Retry) {
                 val signer = signerOf(seen)?.let { AccountId(it) }
