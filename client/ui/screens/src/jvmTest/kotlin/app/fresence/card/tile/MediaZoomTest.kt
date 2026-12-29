@@ -45,6 +45,7 @@ import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.media.MEDIA_ZOOM_TAG
@@ -272,19 +273,19 @@ class MediaZoomTest {
     fun aZoomedPhotoKeepsItsSizeWhileItSlidesOffAfterTheRelease() = runSkikoComposeUiTest(PhoneWindow) {
         open()
         pinch(1.6f)
-        fun photoHeight() = onRoot().captureToImage().toPixelMap().let { map -> (0 until map.height).count { map[2, it] != Color.Black } }
+        fun photoHeight() = onRoot().captureToImage().toPixelMap().let { map -> (0 until map.height).count { map[2, it] != ScreenBackdrop } }
         val zoomed = photoHeight()
         onRoot().performTouchInput { swipe(Offset(frame().right - 20f, frame().center.y), Offset(20f, frame().center.y), 150) }
         val pager = viewer.screenPager!!
-        val corner = with(density) { 14.dp.toPx() }
+        val corner = with(density) { 21.dp.toPx() }
         val cuts = mutableListOf<Int>()
         val sliding = List(40) {
             mainClock.advanceTimeByFrame()
             if (pager.currentPage + pager.currentPageOffsetFraction >= 0.85f) return@List null
             val map = onRoot().captureToImage().toPixelMap()
-            val top = (0 until map.height).first { map[2, it] != Color.Black }
-            val edge = (2 until map.width).takeWhile { map[it, map.height / 2] != Color.Black }.last()
-            cuts += edge - (2..edge).last { map[it, top] != Color.Black }
+            val top = (0 until map.height).first { map[2, it] != ScreenBackdrop }
+            val edge = (2 until map.width).takeWhile { map[it, map.height / 2] != ScreenBackdrop }.last()
+            cuts += edge - (2..edge).last { map[it, top] != ScreenBackdrop }
             photoHeight()
         }.filterNotNull()
         assertTrue(sliding.isNotEmpty(), "the photo was never caught on its way off")
@@ -387,7 +388,7 @@ class MediaZoomTest {
         shot("pinched-small")
         val at = Offset(frame().left + 8f, frame().center.y)
         val drawn = onRoot().captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()]
-        assertEquals(Color.Black, drawn, "a still of the photo shows around the shrunk one")
+        assertEquals(ScreenBackdrop, drawn, "a still of the photo shows around the shrunk one")
     }
 
     @Test
@@ -413,7 +414,7 @@ class MediaZoomTest {
         settle()
         val buttons = onNodeWithTag(VIEWER_SHARE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val at = Offset(frame().center.x, buttons.top - with(density) { 32.dp.toPx() })
-        assertTrue(onRoot().captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()] != Color.Black, "a gap under the panned photo")
+        assertTrue(onRoot().captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()] != ScreenBackdrop, "a gap under the panned photo")
     }
 
     @Test

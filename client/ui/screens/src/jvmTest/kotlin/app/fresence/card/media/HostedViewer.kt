@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesItem
@@ -28,6 +29,9 @@ import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
 import app.fresence.uikit.captureToImage
 import kotlin.math.roundToInt
+
+internal val ScreenBackdrop = Color(0xFF131313)
+internal val ScreenCorner = 24.dp
 
 // A thumb at `bounds` that hosts the viewer the way a pill or a post thumb does: rememberMediaViewing, Registers, mediaSlot, ThumbPicture.
 @Suppress("ktlint:compose:modifier-missing-check")

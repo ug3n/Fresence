@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.toRect
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.LocalMediaScreen
+import app.fresence.card.media.ScreenCorner
 import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
@@ -249,7 +250,7 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         settle()
         restOf(items[1])
         val window = onRoot().fetchSemanticsNode().size.let { Rect(0f, 0f, it.width.toFloat(), it.height.toFloat()) }
-        val corner = with(density) { RoundedTileRadius.toPx() }
+        val corner = with(density) { ScreenCorner.toPx() }
         val problems = mutableListOf<String>()
         var shot = 0
         val shoot = {

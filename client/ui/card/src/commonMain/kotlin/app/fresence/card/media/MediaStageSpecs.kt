@@ -62,6 +62,7 @@ class StagePopup {
 }
 internal val LocalViewerSide = compositionLocalOf { 0.dp }
 internal val LocalViewerCorner = compositionLocalOf { 0.dp }
+internal val ScreenMediaCorner = 24.dp
 internal val LocalViewerDecodeSize = compositionLocalOf<IntSize?> { null }
 
 @Composable

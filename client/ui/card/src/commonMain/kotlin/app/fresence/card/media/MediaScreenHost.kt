@@ -92,7 +92,7 @@ internal fun MediaScreenHost(screen: MediaScreen) {
         val lightbox = windowHoldsLightbox()
         CompositionLocalProvider(
             LocalViewerSide provides if (lightbox) LightboxMediaSide else 0.dp,
-            LocalViewerCorner provides RoundedTileRadius,
+            LocalViewerCorner provides if (lightbox) RoundedTileRadius else ScreenMediaCorner,
         ) {
             for (viewer in screen.overlays) key(viewer) { MediaScreenHost(screen, viewer) }
             ScreenChromeLayer(screen)
@@ -240,6 +240,7 @@ private fun ViewerBackdrop(screen: MediaScreen, viewer: MediaViewerState, stage:
     val flight = viewer.flight
     val kept = { 1f - dismissFraction(flight.pulledAway) }
     val backdrop = remember(viewer) { { kept() * flight.p.coerceIn(0f, 1f) } }
+    val surface = MaterialTheme.colorScheme.surface
     if (stage == null) {
         DisposableEffect(screen, backdrop) {
             screen.backdrops += backdrop
@@ -251,7 +252,7 @@ private fun ViewerBackdrop(screen: MediaScreen, viewer: MediaViewerState, stage:
             .then(if (viewer.showing && stage != null) Modifier.closesOnTapOutside(stage, { stage.contains(it.round()) }, close) else Modifier)
             .drawBehind {
                 if (stage == null) {
-                    drawRect(ViewerBackdropColor, alpha = backdrop())
+                    drawRect(surface, alpha = backdrop())
                 } else {
                     drawRect(ViewerBackdropColor, alpha = LIGHTBOX_SCRIM_ALPHA * backdrop())
                     drawRoundRect(
@@ -287,8 +288,8 @@ internal fun ViewerShownMedia(
     val opening = viewer.tile.opening ?: return
     val media = viewer.media ?: return
     Box(
-        Modifier.restsOn(rest.onScreen)
-            .then(media.aspect?.takeUnless { rest.fillsItsBox }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+        (media.aspect?.takeUnless { rest.fillsItsBox }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+            .restsOn(rest.onScreen)
             .then(modifier)
             .onPlaced { coordinates ->
                 viewer.zoomCoordinates = coordinates

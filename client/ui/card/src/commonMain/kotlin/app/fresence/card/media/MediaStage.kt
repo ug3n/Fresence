@@ -233,7 +233,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
         }
         if (fullscreen) {
             ViewerMediaSpace(opening.mediaFooter, framed, pulled) {
-                ClipState(playback, framed, Modifier.onPage(pager, opening, playback.id).then(shown))
+                ClipState(playback, framed, { latestFrame }, Modifier.onPage(pager, opening, playback.id).then(shown))
             }
         } else {
             val onMedia = Modifier.centredOn { latestFrame }.onPage(pager, opening, playback.id)
@@ -244,12 +244,12 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
 }
 
 @Composable
-private fun ClipState(playback: SeriesPlayback, framed: Boolean, modifier: Modifier = Modifier) {
+private fun ClipState(playback: SeriesPlayback, framed: Boolean, clip: () -> Rect?, modifier: Modifier = Modifier) {
     if (framed) {
         key(playback) { ToggleGlyph(playback, modifier) }
         PlaybackFailedPill(playback.failed, modifier)
     } else {
-        key(playback) { ToggleGlyph(playback, modifier, ScreenGlyphDisc, ScreenGlyphSize, ink = OnMedia) }
+        key(playback) { ToggleGlyph(playback, Modifier.centredOn(clip).then(modifier), ScreenGlyphDisc, ScreenGlyphSize, ink = OnMedia) }
         PlaybackBroken(playback.failed, modifier)
     }
 }

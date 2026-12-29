@@ -21,6 +21,7 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toRect
 import app.fresence.card.media.MediaStageRig
+import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.VIEWER_DOTS
@@ -341,7 +342,7 @@ abstract class MediaFlightRig : MediaStageRig() {
                 val page = places.floorEntry(time)?.takeIf { time - it.key < PLACE_HOLD_MS }?.value ?: return@mapNotNull null
                 judged++
                 val chrome = ChromeTags.mapNotNull { flight.trace.bounds.getValue(it)[i] }
-                ghostProblem("${flight.label} frame $i", rest, flight.trace.images[i], listOfNotNull(page, tile) + chrome)
+                ghostProblem("${flight.label} frame $i", rest, flight.trace.images[i], listOfNotNull(page, tile) + chrome, ScreenBackdrop)
             }
             if (judged < MIN_JUDGED_FRAMES) {
                 ghosts += "${flight.label}: only $judged frames of the flight had a place to judge a ghost by"

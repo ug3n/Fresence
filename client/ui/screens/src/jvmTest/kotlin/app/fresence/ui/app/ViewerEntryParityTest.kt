@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.roundToIntRect
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.unfold.CARD_MEDIA_AHEAD
 import app.fresence.card.media.unfold.CARD_MEDIA_BACK
@@ -320,9 +322,10 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun Color.isShaded(from: Color): Boolean {
-        val light = maxOf(red, green, blue) / maxOf(from.red, from.green, from.blue)
-        val off = maxOf(abs(red - from.red * light), abs(green - from.green * light), abs(blue - from.blue * light))
-        return light > 0.6f && off < 0.02f
+        val shade = (from.red - red) / (from.red - ScreenBackdrop.red)
+        val shaded = ScreenBackdrop.copy(alpha = shade.coerceIn(0f, 1f)).compositeOver(from)
+        val off = maxOf(abs(red - shaded.red), abs(green - shaded.green), abs(blue - shaded.blue))
+        return shade < 0.4f && off < 0.02f
     }
 
     private fun ComposeUiTest.drawnBounds(colour: Color): IntRect? {

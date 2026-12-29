@@ -4,19 +4,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ScreenLayoutTest {
-    private val phone = ScreenMediaRest(room = 844, safeTop = 40, header = 72)
+    private val phone = ScreenMediaRest(room = 844, safeTop = 24, header = 56, floor = 736)
 
     @Test
-    fun aPhotoWithRoomForTheHeaderAboveItIsCentred() = assertEquals(178, phone.top(488))
-
-    @Test
-    fun aVerticalClipStartsUnderTheStatusBarInsteadOfHalfUnderTheHeader() = assertEquals(40, phone.top(693))
-
-    @Test
-    fun aPictureTallerThanTheRoomUnderTheStatusBarStaysInsideTheScreen() {
-        assertEquals(14, phone.top(830))
-        assertEquals(0, phone.top(844))
+    fun aPictureMovesFromTheMiddleOfTheScreenToItsBand() {
+        assertEquals(164 - 178, phone.shift(488))
+        assertEquals(24 - 75, phone.shift(693))
     }
+
+    @Test
+    fun aPictureTallerThanTheBandMovesUnderTheHeader() = assertEquals(80, phone.shift(844))
 
     @Test
     fun aLowPhotoLiesInTheMiddleBetweenTheHeaderAndTheRow() =

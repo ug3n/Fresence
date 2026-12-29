@@ -88,6 +88,8 @@ import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
 import app.fresence.card.media.PLAYBACK_RIM_TAG
+import app.fresence.card.media.ScreenBackdrop
+import app.fresence.card.media.ScreenCorner
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.motion.LocalTilesShown
@@ -1190,7 +1192,7 @@ abstract class MediaFlickerRig {
         )
 
         fun still(color: Color) = Color(color.red * 0.5f, color.green * 0.5f, color.blue * 0.5f)
-        fun underShade(color: Color) = List(SHADE_STEPS + 1) { MediaShade.copy(alpha = MediaShade.alpha * it / SHADE_STEPS).compositeOver(color) }
+        fun underShade(color: Color) = List(SHADE_STEPS + 1) { ScreenBackdrop.copy(alpha = MediaShade.alpha * it / SHADE_STEPS).compositeOver(color) }
 
         fun solid(color: Color, side: Int = 8) = ImageBitmap(side, side).apply {
             Canvas(this).drawRect(
@@ -2910,10 +2912,11 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
     fun aPhotoTileFlyingToFullScreenAndBackKeepsTheTilesCornersWithoutAStep() = runPhoneUiTest {
         openSeries(photos(), WidgetKind.PHOTOS, opened = false, cardWidth = null)
         val tileCorner = with(density) { RoundedTileRadius.toPx() }
+        val screenCorner = with(density) { ScreenCorner.toPx() }
         val opening = cornersAfter(FULL_SCREEN)
         settle()
         val closing = cornersAfter(CLOSE)
-        val faults = opening.cornerMoves("opening", tileCorner, tileCorner) + closing.cornerMoves("closing", tileCorner, tileCorner)
+        val faults = opening.cornerMoves("opening", tileCorner, screenCorner) + closing.cornerMoves("closing", screenCorner, tileCorner)
         assertEquals(emptyList(), faults, "opening $opening\nclosing $closing")
     }
 

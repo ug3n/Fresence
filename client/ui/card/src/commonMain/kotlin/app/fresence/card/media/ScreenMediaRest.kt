@@ -6,19 +6,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.safeDrawingWithoutKeyboard
+import kotlin.math.roundToInt
 
 internal val ScreenHeaderBottom = 72.dp
+internal val ScreenRowHeight = 64.dp
+internal val ScreenRowBottom = 16.dp
+private val MediaOverRow = 4.dp
 
-/** Where a photo or a clip rests on the phone screen: centred, or from the status bar down when the header would lie over it. */
-internal class ScreenMediaRest(private val room: Int, private val safeTop: Int, private val header: Int) {
-    fun top(height: Int): Int {
-        val centred = (room - height) / 2
-        return if (centred >= safeTop + header) centred else minOf(safeTop, room - height)
-    }
+/** Where a photo or a clip rests on the phone screen, whose row of previews starts at [floor]. */
+internal data class ScreenMediaRest(private val room: Int, private val safeTop: Int, private val header: Int, private val floor: Int) {
+    fun band(height: Int): MediaBand = mediaBand(height, safeTop, header, floor)
 
-    fun shift(height: Int): Int = top(height) - (room - height) / 2
+    fun shift(height: Int): Int = band(height).top - (room - height) / 2
 }
 
 internal data class MediaBand(val top: Int, val height: Int)
@@ -36,15 +38,27 @@ internal fun mediaBand(height: Int, safeTop: Int, header: Int, floor: Int): Medi
 @Composable
 internal fun rememberScreenMediaRest(room: Int): ScreenMediaRest {
     val density = LocalDensity.current
-    val safeTop = WindowInsets.safeDrawingWithoutKeyboard.getTop(density)
-    return remember(room, safeTop, density) { ScreenMediaRest(room, safeTop, with(density) { ScreenHeaderBottom.roundToPx() }) }
+    val insets = WindowInsets.safeDrawingWithoutKeyboard
+    val safeTop = insets.getTop(density)
+    val safeBottom = insets.getBottom(density)
+    return remember(room, safeTop, safeBottom, density) {
+        with(density) {
+            val floor = room - safeBottom - (ScreenRowBottom + ScreenRowHeight + MediaOverRow).roundToPx()
+            ScreenMediaRest(room, safeTop, ScreenHeaderBottom.roundToPx(), floor)
+        }
+    }
 }
 
+// Reports the size it was given: the parent centres by it, while the flight measures the picture inside.
 internal fun Modifier.restsOn(rest: ScreenMediaRest?): Modifier = if (rest == null) {
     this
 } else {
     layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.place(0, rest.shift(placeable.height)) }
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val band = rest.band(height)
+        val across = if (height == 0) width else (width * (band.height.toFloat() / height)).roundToInt()
+        val placeable = measurable.measure(Constraints.fixed(across, band.height))
+        layout(width, height) { placeable.place((width - across) / 2, rest.shift(height)) }
     }
 }

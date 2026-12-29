@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,21 +98,31 @@ internal fun Modifier.hiddenWhile(hidden: Boolean): Modifier {
     return placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }
 }
 
-internal fun Modifier.shadesDown(share: () -> Float, from: () -> Float): Modifier = drawBehind {
-    val top = from()
-    val height = top + HeaderFade.toPx()
-    drawRect(Brush.verticalGradient(listOf(MediaShade, Color.Transparent), startY = top, endY = height), size = Size(size.width, height), alpha = share())
+@Composable
+internal fun Modifier.shadesDown(share: () -> Float, from: () -> Float): Modifier {
+    val shade = surfaceShade()
+    return drawBehind {
+        val top = from()
+        val height = top + HeaderFade.toPx()
+        drawRect(Brush.verticalGradient(shade.reversed(), startY = top, endY = height), size = Size(size.width, height), alpha = share())
+    }
 }
 
-// The panel stands above the navigation bar, and the media under it goes on to the edge of the screen.
-private fun Modifier.shadesUp(share: () -> Float): Modifier = drawBehind {
-    val fade = PanelFade.toPx()
-    drawRect(
-        Brush.verticalGradient(listOf(Color.Transparent, MediaShade), startY = -fade, endY = 0f),
-        topLeft = Offset(0f, -fade),
-        size = Size(size.width, size.height * 2 + fade),
-        alpha = share(),
-    )
+@Composable
+private fun surfaceShade(): List<Color> = MaterialTheme.colorScheme.surface.let { listOf(it.copy(alpha = 0f), it.copy(alpha = MediaShade.alpha)) }
+
+@Composable
+private fun Modifier.shadesUp(share: () -> Float): Modifier {
+    val shade = surfaceShade()
+    return drawBehind {
+        val fade = PanelFade.toPx()
+        drawRect(
+            Brush.verticalGradient(shade, startY = -fade, endY = 0f),
+            topLeft = Offset(0f, -fade),
+            size = Size(size.width, size.height + fade),
+            alpha = share(),
+        )
+    }
 }
 
 private fun Modifier.unboundedHeight(height: Dp) = wrapContentHeight(Alignment.Top, unbounded = true).height(height)
