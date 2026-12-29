@@ -86,15 +86,15 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun FreshPill(
-    items: List<SeriesItem>,
-    fresh: Boolean,
+    stack: PillStack,
     expands: Boolean,
     onOpen: (post: SeriesItem?) -> Unit,
     modifier: Modifier = Modifier,
     viewing: () -> MediaViewing? = { null },
 ) {
     val colors = MaterialTheme.colorScheme
-    val (photos, clips) = items.partition { it is SeriesItem.Shot }.let { it.first.size to it.second.size }
+    val fresh = stack.fresh
+    val (photos, clips) = stack.all.partition { it is SeriesItem.Shot }.let { it.first.size to it.second.size }
     val label = when {
         photos > 0 && clips > 0 -> stringResource(if (fresh) Res.string.fresh_photo_and_clip else Res.string.posts_photo_and_clip)
         fresh -> stringResource(if (clips > 0) Res.string.fresh_clip else Res.string.fresh_photo)
@@ -123,7 +123,7 @@ internal fun FreshPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PillGap),
         ) {
-            PillThumbs(items, { ring.value }, viewing) { item, leaving ->
+            PillThumbs(stack.items, { ring.value }, viewing) { item, leaving ->
                 Modifier
                     .focusProperties { canFocus = false }
                     .pressable(enabled = !leaving, onClickLabel = openLabel, interactionSource = press, indication = null) { onOpen(item) }
@@ -245,8 +245,7 @@ internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean, v
 
 internal fun pillStack(offRow: List<SeriesItem>, seen: Set<String>?): PillStack {
     val all = offRow.sortedWith(SeriesOrder)
-    val items = all.takeLast(MAX_THUMBS)
-    return PillStack(items, fresh = seen != null && items.any { it.id !in seen }, all)
+    return PillStack(all.takeLast(MAX_THUMBS), fresh = seen != null && all.any { it.id !in seen }, all)
 }
 
 private class Thumbs {

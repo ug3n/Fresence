@@ -698,7 +698,7 @@ class UiRatchetsTest {
                 FeedbackSent.kt Sent 77/1/5
                 FirstAccount.kt FirstAccount.make 32/0/0
                 FirstHome.kt SamplesHandoff 56/1/4
-                FreshPill.kt FreshPill 50/0/6
+                FreshPill.kt FreshPill 50/0/5
                 GridEditor.kt GridEditor 233/3/5
                 GridEdits.kt List.pushedAside 29/0/5
                 HoldGesture.kt Modifier.holdMenu 9/0/4
@@ -707,7 +707,7 @@ class UiRatchetsTest {
                 OfferTicket.kt OfferTicket 102/1/10
                 PageStack.kt PageStack.go 26/0/1
                 PageStack.kt PageStack.tick 22/0/3
-                PersonCard.kt PersonCard 238/2/15
+                PersonCard.kt PersonCard 237/2/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
                 PostLayer.kt BoxScope.PostLayer 117/6/9
                 PullHint.kt PullHint 98/0/5

@@ -18,6 +18,7 @@ import app.fresence.uikit.assertTextsLaidOut
 import fresence.content.v1.Clip
 import fresence.content.v1.Photo
 import kotlin.test.Test
+import kotlin.test.assertTrue
 
 private const val PHONE_WIDTH = 360
 private const val SETTLE_MS = 600L
@@ -32,11 +33,19 @@ class FreshPillLayoutTest : MainClockTest() {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 MaterialTheme {
-                    Box(Modifier.width(PHONE_WIDTH.dp)) { FreshPill(items, fresh = fresh, expands = true, onOpen = {}) }
+                    val seen = if (fresh) emptySet() else items.mapTo(HashSet()) { it.id }
+                    Box(Modifier.width(PHONE_WIDTH.dp)) { FreshPill(pillStack(items, seen), expands = true, onOpen = {}) }
                 }
             }
         }
         mainClock.advanceTimeBy(SETTLE_MS)
+    }
+
+    @Test
+    fun anUnseenPostOlderThanTheThumbsKeepsThePillNew() {
+        val posts = List(4) { SeriesItem.Shot("p$it", Photo(), null) }
+        val stack = pillStack(posts, seen = posts.drop(1).mapTo(HashSet()) { it.id })
+        assertTrue(stack.fresh)
     }
 
     @Test

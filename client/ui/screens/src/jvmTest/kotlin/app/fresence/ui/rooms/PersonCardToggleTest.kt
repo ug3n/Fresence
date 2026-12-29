@@ -1269,6 +1269,12 @@ class PersonCardToggleTest {
     }
 
     @Test
+    fun thePillCountsEveryPostNotOnlyTheThumbsItShows() = runBare {
+        cards(this, MemorySeenMedia()) { repeat(2) { postOwn(Kind.KIND_PHOTO, "more-$it.jpg") } }
+        onNodeWithText("4 photos", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun theOwnCardShowsItsLiveClipThatHasNoTileInTheRow() = runBare {
         cards(this, MemorySeenMedia()) { postOwn(Kind.KIND_CLIP, "clip.mp4") }
         onNodeWithText("Photo and clip", useUnmergedTree = true).assertExists()

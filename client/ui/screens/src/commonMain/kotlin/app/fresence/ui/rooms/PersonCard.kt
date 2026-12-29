@@ -419,15 +419,14 @@ fun PersonCard(
                                             transitionSpec = { LineSwap },
                                             contentKey = { it.items.isNotEmpty() },
                                             label = "detail_toggle",
-                                        ) { (live, fresh) ->
-                                            if (live.isNotEmpty()) {
+                                        ) { drawn ->
+                                            if (drawn.all.isNotEmpty()) {
                                                 FreshPill(
-                                                    live,
-                                                    fresh,
+                                                    drawn,
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
                                                     viewing = { viewer.viewing },
-                                                    onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) live.last() else allPosts.first()).id)) },
+                                                    onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) drawn.all.last() else allPosts.first()).id)) },
                                                 )
                                             } else {
                                                 Box(Modifier.clearOfNotes { notesFootprint }.fillMaxWidth(), contentAlignment = Alignment.Center) {
