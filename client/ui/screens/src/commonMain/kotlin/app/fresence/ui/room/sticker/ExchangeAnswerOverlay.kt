@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +72,7 @@ import app.fresence.uikit.blockTouches
 import app.fresence.uikit.motionProgress
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.SettleValue
@@ -138,7 +138,7 @@ internal fun BoxScope.ExchangeAnswerOverlay(
         val touches = if (stage is AnswerStage.Sent) Modifier else Modifier.blockTouches()
         Box(Modifier.matchParentSize().drawBehind { drawRect(scrim, alpha = share()) }.then(touches))
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 32.dp),
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard).padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AskedWords(asked, Modifier.graphicsLayer { alpha = share() })
