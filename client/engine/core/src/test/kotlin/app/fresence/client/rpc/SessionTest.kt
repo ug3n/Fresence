@@ -232,22 +232,33 @@ class SessionTest {
         val f = Fixture(this)
         testScheduler.runCurrent()
 
+        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), f.lostAfterUnauthenticated { f.session.write(it) })
+    }
+
+    @Test
+    fun `a call that tells an unsent request is in doubt too when the network goes after an unauthenticated answer`() = runTest {
+        val f = Fixture(this)
+        testScheduler.runCurrent()
+
+        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), f.lostAfterUnauthenticated { f.session.callOrNotSent(it) })
+    }
+
+    private suspend fun Fixture.lostAfterUnauthenticated(send: suspend (suspend () -> Unit) -> Unit): List<ClientError> {
         val noSignIn = assertFailsWith<ClientError> {
-            f.session.write<Unit> {
-                f.sessions.signInFailure = GrpcException(GrpcStatus.UNAVAILABLE, "unreachable", null, null)
+            send {
+                sessions.signInFailure = GrpcException(GrpcStatus.UNAVAILABLE, "unreachable", null, null)
                 throw unauthenticated()
             }
         }
-        f.sessions.signInFailure = null
+        sessions.signInFailure = null
         var attempts = 0
         val unsentRepeat = assertFailsWith<ClientError> {
-            f.session.write<Unit> {
+            send {
                 attempts++
                 throw if (attempts == 1) unauthenticated() else IOException("unreachable").apply { addSuppressed(RequestNotSent()) }
             }
         }
-
-        assertEquals(listOf<ClientError>(ClientError.Offline, ClientError.Offline), listOf(noSignIn, unsentRepeat))
+        return listOf(noSignIn, unsentRepeat)
     }
 
     @Test
