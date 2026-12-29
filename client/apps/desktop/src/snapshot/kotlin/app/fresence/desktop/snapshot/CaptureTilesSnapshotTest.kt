@@ -59,7 +59,7 @@ class CaptureTilesSnapshotTest {
 
     private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
     private val recording = rest.copy(stage = CaptureStage.Holding())
-    private val speaking = CaptureMeter(elapsed = 1.seconds, voice = 0.4f)
+    private val speaking = CaptureMeter(elapsed = 1.seconds, voice = 0.032f)
 
     private fun tiles(
         dark: Boolean,

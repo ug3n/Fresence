@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,11 +11,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +38,10 @@ import app.fresence.ui.resources.clip_stop
 import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.photo_source_gallery
 import app.fresence.ui.resources.posts_photo
+import app.fresence.ui.room.clip.haloLevel
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
+import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -56,6 +61,28 @@ private const val LENS_FADES_OVER = 20f
 private const val TINT_TURNS_AT = 0.4f
 private const val TINT_TURNS_OVER = 0.2f
 private const val SHUTTER_OFF = 0.5f
+private const val VOICE_FLOOR = 0.08f
+private const val VOICE_WOBBLE = 0.08f
+private const val TRASH_TILT = -18f
+private const val FLIP_TURN = 180f
+
+internal class VoiceMeter {
+    var level = 0f
+        private set
+    var spec = Motion.voiceRise
+        private set
+
+    fun hear(peak: Float) {
+        val heard = haloLevel(peak, dead = false)
+        val next = when {
+            heard < VOICE_FLOOR -> 0f
+            abs(heard - level) <= VOICE_WOBBLE -> level
+            else -> heard
+        }
+        if (next != level) spec = if (next > level) Motion.voiceRise else Motion.voiceFall
+        level = next
+    }
+}
 
 @Composable
 internal fun FlashTile(scene: CaptureScene) {
@@ -118,7 +145,10 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
     val (ink, phase) = scene.ink to scene.phase
     val muted by shownWhen(meter.silent)
     val seconds = meter.elapsed.inWholeSeconds
-    val voice = Modifier.testTag(CAPTURE_MODE_TAG).filled(ink.fill) { meter.voice * (1f - muted) * phase.recording }
+    val mic = remember { VoiceMeter() }
+    mic.hear(meter.voice)
+    val voiced by animateFloatAsState(mic.level, mic.spec)
+    val voice = Modifier.testTag(CAPTURE_MODE_TAG).filled(ink.fill) { voiced * (1f - muted) * phase.recording }
     Tile(scene.geometry.mode, { ink.tile }, voice, shown = { phase.grid * phase.dimmed(phase.blocked) }) {
         Shown({ phase.recording }, Modifier.align(Alignment.TopCenter).padding(top = 22.dp)) {
             Numeral("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 50, ink.ink, width = 62f)
@@ -158,7 +188,8 @@ private fun BoxScope.ModeFaces(scene: CaptureScene) {
 internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val (state, ink, phase) = Triple(scene.state, scene.ink, scene.phase)
     val colors = MaterialTheme.colorScheme
-    val reach by movedTo(filledAt(state.discardReach), byFinger = state.stage is CaptureStage.Holding)
+    val reach by pulledTo(filledAt(state.discardReach), byFinger = state.stage is CaptureStage.Holding)
+    val tilt by animateFloatAsState(if (state.discardReach >= 1f) 1f else 0f, Motion.bouncyPart())
     val noRoom by shownWhen(full)
     val nothing by shownWhen(chosen == null)
     val press = when {
@@ -171,7 +202,9 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val fill = Modifier.testTag(CAPTURE_LEFT_TAG).filled(colors.error, FillFrom.RIGHT) { reach }
     Tile(scene.geometry.left, { ink.tile }, fill, shown = { phase.controls }, onClick = press, label = name) {
         Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) }) { Face("photo_library", null, ink.ink) }
-        Shown({ phase.recording * leaving(phase.list) }) { Face("delete", null, lerp(ink.ink, colors.onError, turned(reach))) }
+        Shown({ phase.recording * leaving(phase.list) }, Modifier.graphicsLayer { rotationZ = TRASH_TILT * tilt }) {
+            Face("delete", null, lerp(ink.ink, colors.onError, turned(reach)))
+        }
         Shown({ coming(phase.list) * (1f - (1f - DIMMED) * nothing) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
     }
 }
@@ -179,7 +212,7 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
 @Composable
 internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val (state, ink, phase) = Triple(scene.state, scene.ink, scene.phase)
-    val reach by movedTo(filledAt(state.flipReach), byFinger = state.stage is CaptureStage.Holding)
+    val reach by pulledTo(filledAt(state.flipReach), byFinger = state.stage is CaptureStage.Holding)
     val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.phase is ShotPhase.Failed }
     val trouble by shownWhen(failed != null)
     val nothing by shownWhen(chosen == null)
@@ -191,12 +224,18 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val name = if (scene.looking) null else stringResource(Res.string.clip_camera)
     val fill = Modifier.testTag(CAPTURE_RIGHT_TAG).filled(ink.solid, FillFrom.LEFT) { reach }
     Tile(scene.geometry.right, { ink.tile }, fill, shown = { phase.controls }, onClick = press, label = name) {
-        Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) }) { Face("cameraswitch", null, lerp(ink.ink, ink.onSolid, turned(reach))) }
+        Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) }, Modifier.graphicsLayer { rotationZ = FLIP_TURN * reach }) {
+            Face("cameraswitch", null, lerp(ink.ink, ink.onSolid, turned(reach)))
+        }
         val present = { coming(phase.list) * (1f - (1f - DIMMED) * nothing) }
         Shown({ present() * leaving(trouble) }) { Face("share", stringResource(Res.string.action_share), ink.ink) }
         Shown({ present() * coming(trouble) }) { Face("refresh", stringResource(KitRes.string.kitRetry), ink.ink) }
     }
 }
+
+@Composable
+private fun pulledTo(reach: Float, byFinger: Boolean) =
+    animateFloatAsState(reach, if (byFinger) Motion.disclose(Motion.RestFraction) else Motion.panel(Motion.RestFraction))
 
 private fun turned(reach: Float) = ((reach - TINT_TURNS_AT) / TINT_TURNS_OVER).coerceIn(0f, 1f)
 

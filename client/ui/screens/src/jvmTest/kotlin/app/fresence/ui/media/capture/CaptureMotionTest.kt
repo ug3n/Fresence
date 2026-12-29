@@ -1,5 +1,8 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -213,6 +216,38 @@ class CaptureMotionTest : MainClockTest() {
         assertEquals(0f, fillAt(18), 0.001f)
         assertTrue(fillAt(20) in 0.01f..0.05f, "the fill jumps to ${fillAt(20)}")
         assertEquals(1f, fillAt(70), 0.001f)
+    }
+
+    @Test
+    fun theVoiceRisesAtOnceAndFallsSlowly() {
+        val shown = voiceShown(List(200) { 0.06f } + List(400) { 0f })
+        assertEquals(0.75f, shown[60], 0.01f)
+        assertTrue(shown[260] > 0.2f, "60 ms after the voice stops the fill is already at ${shown[260]}")
+        assertEquals(0f, shown[500], 0.01f)
+    }
+
+    @Test
+    fun aSteadyVoiceDoesNotShakeTheFill() {
+        val peaks = listOf(0.025f, 0.028f, 0.023f, 0.027f, 0.022f)
+        val shown = voiceShown(List(600) { peaks[it / 20 % peaks.size] })
+        assertEquals(1, shown.drop(60).distinct().size, "the fill moves through ${shown.drop(60).distinct()}")
+    }
+
+    private fun voiceShown(peaks: List<Float>): List<Float> {
+        val mic = VoiceMeter()
+        var move: TargetBasedAnimation<Float, AnimationVector1D>? = null
+        var movedAt = 0
+        var shown = 0f
+        return peaks.mapIndexed { millis, peak ->
+            move?.let { shown = it.getValueFromNanos((millis - movedAt) * 1_000_000L) }
+            val before = mic.level
+            mic.hear(peak)
+            if (mic.level != before) {
+                move = TargetBasedAnimation(mic.spec, Float.VectorConverter, shown, mic.level)
+                movedAt = millis
+            }
+            shown
+        }
     }
 
     @Test

@@ -116,6 +116,10 @@ object Motion {
 
     val pendingPulse: DurationBasedAnimationSpec<Float> = tween(900, easing = FastOutSlowInEasing)
 
+    val voiceRise: FiniteAnimationSpec<Float> = tween(60, easing = LinearOutSlowInEasing)
+
+    val voiceFall: FiniteAnimationSpec<Float> = tween(300, easing = FastOutSlowInEasing)
+
     val swapOut: FiniteAnimationSpec<Float> = tween(90, easing = FastOutLinearInEasing)
 
     val swapIn: FiniteAnimationSpec<Float> = tween(150, delayMillis = 90, easing = LinearOutSlowInEasing)
