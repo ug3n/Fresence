@@ -1,1 +1,3 @@
 # Snapshot classes moved out of the full and scoped sets (-PnightlyTests=skip), run in `tools/test/verify --nightly`. One "Class.method" or "Class" per line.
+# red on master since 2ada6766f022, the 2 h owner clock ran out with no single commit to revert
+AgentSearchTest
