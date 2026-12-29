@@ -59,9 +59,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-private const val PILE_SEED = 20261123
+private const val PILE_SEED = 20261228
 private const val PILE_TOUCHES = 200
 private const val CANCELLED = "cancelled"
+private const val SPREAD = "spread on the desk"
 private const val CANCELLED_TAP = "cancelled tap"
 private const val CANCEL_SEED = 20261215
 private const val CANCEL_TOUCHES = 120
@@ -368,7 +369,7 @@ class StickerChaosTest {
         val dp = density.density
         val seed = twitchySeed(fixedSeed)
         val random = Random(seed)
-        val kinds = listOf("tapped to front", "tapped front", "tapped background", "scrolled or other", "closed", "caught", "second", "torn")
+        val kinds = listOf("tapped to front", "tapped front", "tapped background", "scrolled or other", "closed", "caught", "second", "torn", SPREAD)
         val played = (if (cancels) kinds + listOf(CANCELLED, CANCELLED_TAP) else kinds).associateWithTo(mutableMapOf()) { 0 }
         fun played(what: String) {
             played[what] = played.getValue(what) + 1
@@ -428,6 +429,13 @@ class StickerChaosTest {
             val settled = random.nextInt(SETTLE_ONE_IN) != 0 && settle()
             if (settled && look().front == null) repeat(SETTLE_FRAMES) { if (rig.shown.value) frame() }
             val shown = rig.shown.value
+            val spread = rig.scattered
+            if (spread && settled) {
+                played(SPREAD)
+                hold(EMPTY_SPOT, 2)
+                assertTrue(settle(), "$what spread the desk and the pile did not come to rest after a tap gathered it")
+                assertFalse(rig.scattered, "$what spread the desk and a tap on its empty place did not gather it")
+            }
             if (!shown) {
                 played("closed")
                 assertEquals(rig.opened, rig.closed, "$what closed ${rig.closed} times for ${rig.opened} opens")
@@ -443,7 +451,7 @@ class StickerChaosTest {
                     assertEquals(tornBefore + 1, rig.torn, "$what tore more than one sticker")
                 }
             }
-            if (settled && !caught && !doubled && gesture.farthest <= TAP_REACH_PX * dp) {
+            if (settled && !spread && !caught && !doubled && gesture.farthest <= TAP_REACH_PX * dp) {
                 val radius = { id: Int -> (if (id == front) grid.frontSide else grid.cellSide) / 2f }
                 val near = before.centres.minBy { (id, at) -> (at - gesture.start).getDistance() - radius(id) }
                 val gap = (near.value - gesture.start).getDistance() - radius(near.key)
