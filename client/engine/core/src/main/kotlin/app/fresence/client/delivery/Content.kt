@@ -281,11 +281,10 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         sentHere: Boolean = false,
     ): RowWrite? {
         val id = rowId(group, author, device.takeIf { perDevice(key) }, key)
-        val held = store.row(OBJECT, id)?.let { read(group, id, it) }?.takeUnless { it.forwarded }
+        val stored = store.row(OBJECT, id)?.let { read(group, id, it) }
         val valueSeq = valueSeqOf(seq, content.repeats_seq)
-        if (held != null && held.seq >= seq) return null
-        val rank = rankOver(content, held)
-        if (held != null && (rank < 0 || (rank == 0 && held.valueSeq > valueSeq))) return null
+        if (stored != null && !stored.givesWay(content, seq, valueSeq)) return null
+        val held = stored?.takeUnless { it.forwarded || (bothPhotoAnswers(it.content, content) && it.valueSeq != valueSeq) }
         val editedHere = sentHere && content.repeats_seq == 0L
         val earlier = held?.own.takeUnless { editedHere }
         val row = StoredObject(
@@ -304,7 +303,10 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
     fun stageForwarded(next: Written): RowWrite? {
         val id = rowId(next.group, next.author, next.device.takeIf { perDevice(next.key) }, next.key)
         val held = store.row(OBJECT, id)?.let { read(next.group, id, it) }
-        if (held != null && (!held.forwarded || held.seq >= next.seq)) return null
+        if (held != null) {
+            val later = if (bothPhotoAnswers(held.content, next.content)) held.valueSeq > next.valueSeq else held.forwarded && held.seq < next.seq
+            if (!later) return null
+        }
         val row = StoredObject(
             seq = next.seq,
             received_at = next.receivedAt.toJavaInstant(),
@@ -316,10 +318,17 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         return RowWrite(OBJECT, id, row.encodeByteString())
     }
 
+    private fun Written.givesWay(to: Content, seq: Long, valueSeq: Long): Boolean {
+        if (!forwarded && this.seq >= seq) return false
+        if (bothPhotoAnswers(content, to)) return valueSeq <= this.valueSeq
+        val rank = rankOver(to, this)
+        return forwarded || rank > 0 || (rank == 0 && this.valueSeq <= valueSeq)
+    }
+
     // Only the state of a tile has a rank of its own, above the log order.
-    private fun rankOver(content: Content, held: Written?): Int {
+    private fun rankOver(content: Content, held: Written): Int {
         val next = content.tile_snapshot ?: return 0
-        return held?.content?.tile_snapshot?.let { compareRank(next, it) } ?: 0
+        return held.content.tile_snapshot?.let { compareRank(next, it) } ?: 0
     }
 
     fun stageEcho(group: ByteString, key: String, content: ByteString): RowWrite = RowWrite(ECHO, objectId(group, key), content)
@@ -444,6 +453,9 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
 // A repeat names an entry before its own; any other number is not one and the write counts by its own place.
 private fun valueSeqOf(seq: Long, repeatsSeq: Long): Long = if (repeatsSeq in 1..<seq) repeatsSeq else seq
 
+// The arm decides, not the photo in it: builds that judge a photo differently would keep different answers.
+private fun bothPhotoAnswers(a: Content, b: Content): Boolean = a.answer?.photo != null && b.answer?.photo != null
+
 private fun completeObject(row: ByteString): StoredObject {
     val stored = StoredObject.ADAPTER.decodeUntrusted(row)
     if (stored.content == null || stored.received_at == null || stored.first_received_at == null) {
@@ -552,8 +564,11 @@ class ContentIntake(
         }
         if (refused.isNotEmpty()) log.warn("content_forward_dropped", "seq" to event.seq, "dropped" to refused)
         return taken.groupBy { Triple(it.author, it.key, it.device.takeIf { _ -> perDevice(it.key) }) }
-            .mapNotNull { (_, writes) -> store.stageForwarded(writes.maxBy { it.seq }) }
+            .mapNotNull { (_, writes) -> store.stageForwarded(standing(writes)) }
     }
+
+    private fun standing(writes: List<Written>): Written =
+        writes.sortedBy { it.seq }.reduce { held, next -> if (bothPhotoAnswers(held.content, next.content)) held else next }
 
     private fun whyDropped(item: Forwarded, event: LogEvent, own: AccountId, devices: Map<ByteString, List<ByteString>>): String? {
         val key = item.content?.let(::forwardedKey)
