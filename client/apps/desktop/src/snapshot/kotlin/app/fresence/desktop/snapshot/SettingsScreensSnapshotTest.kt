@@ -10,7 +10,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,12 +24,15 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.demo.shell.SampleShell
 import app.fresence.desktop.SETTINGS_VERSION
+import app.fresence.model.scene.TileAgentModel
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.DesktopShell
 import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellPlace
 import app.fresence.ui.app.AppGraph
+import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
@@ -90,6 +98,7 @@ import app.fresence.ui.settings.ViewEdits
 import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsContent
 import app.fresence.ui.viewmodel.viewModelOf
+import app.fresence.uikit.assertTextsLaidOut
 import app.fresence.uikit.confirm.InPlace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.TimeZone
@@ -102,6 +111,7 @@ private const val PHONE_WIDTH = 360
 private const val PHONE_HEIGHT = 760
 private const val LARGE_FONT = 1.3f
 private const val REQUIREMENT = "client-settings#settings-separate-account-and-device"
+private val EFFORTS = listOf("low", "medium", "high", "xhigh")
 private val Agents = AgentsUiState(
     listOf(
         FoundRow(TileAgentProgram("claude", "Claude Code", starts = true, picked = true), loaded = true, "Sonnet 5.6", "high", signedOut = false),
@@ -485,6 +495,43 @@ class SettingsScreensSnapshotTest {
     @Snapshot(REQUIREMENT)
     fun widgetsOfAShellInANarrowWindow() = phone(shell(ShellLink.Ready(null, folder = false))) { ConnectShellPage(it, onBack = {}) }
 
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun whoConnectsTheWidgets() {
+        val shell = shellWithAgents()
+        val choose: DesktopComposeUiTest.() -> Unit = {
+            onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.DropdownList)).performScrollTo().performClick()
+            waitForIdle()
+        }
+        val menu: DesktopComposeUiTest.() -> Unit = { assertTextsLaidOut(scope = hasTestTag(ASK_MENU_TAG)) }
+        desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Shell, act = choose, check = menu) {
+            ConnectShellPage(shell, onBack = null)
+        }
+    }
+
+    @Test
+    @Snapshot(REQUIREMENT)
+    fun widgetsReadyToConnect() {
+        val shell = shellWithAgents()
+        desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Shell) { ConnectShellPage(shell, onBack = null) }
+    }
+
+    private fun shellWithAgents() = SampleShell(
+        ShellLink.Ready(KnownShell, folder = true),
+        listOf(
+            TileAgentProgram("codex", "Codex", starts = true, picked = true),
+            TileAgentProgram("claude", "Claude Code", starts = true, picked = false),
+            TileAgentProgram("opencode", "OpenCode", starts = false, picked = false),
+        ),
+        offered = mapOf(
+            "codex" to TileAgentModels(
+                listOf("GPT-5.5", "GPT-5.5 mini").map { TileAgentModel(it, it, EFFORTS) },
+                model = "GPT-5.5",
+                effort = "high",
+            ),
+        ),
+    )
+
     private fun shell(link: ShellLink) = SampleShell(link, listOf(TileAgentProgram("codex", "Codex", starts = true, picked = true)))
 
     private fun desktopWidgets(link: ShellLink) = shell(link).let { shell ->
@@ -498,10 +545,19 @@ class SettingsScreensSnapshotTest {
         }
     }
 
-    private fun desktop(width: Int, height: Int, section: SettingsSection, russian: Boolean = false, page: @Composable (DesktopHost) -> Unit) = rule.screen(
+    private fun desktop(
+        width: Int,
+        height: Int,
+        section: SettingsSection,
+        russian: Boolean = false,
+        act: DesktopComposeUiTest.() -> Unit = {},
+        check: DesktopComposeUiTest.() -> Unit = TextsLaidOut,
+        page: @Composable (DesktopHost) -> Unit,
+    ) = rule.screen(
         width,
         height,
         dark = true,
+        act = { act() },
         make = { _ ->
             if (russian) Locale.setDefault(Locale.forLanguageTag("ru-RU"))
             val agent = SampleAgent(DemoClock())
@@ -510,7 +566,7 @@ class SettingsScreensSnapshotTest {
             val feedback = FeedbackState(agent, reporting.sentReports, settings.version)
             DesktopHost(graph, settings, feedback, RoomPageState(agent, Sample.friends, DemoClock()))
         },
-        check = TextsLaidOut,
+        check = check,
     ) { host ->
         SettingsDesktop(SettingsSection.entries, section, host, emptySet(), onSelect = {}, onClose = {}) { page(it) }
     }

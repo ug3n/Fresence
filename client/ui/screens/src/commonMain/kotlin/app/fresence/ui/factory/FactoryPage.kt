@@ -66,6 +66,8 @@ data class Drawers(
     val said: String? = null,
     /** What each of [found] offers, by its id; empty until a page asks. */
     val models: Map<String, TileAgentModels> = emptyMap(),
+    /** False until the computer has been searched for agents. */
+    val looked: Boolean = false,
 ) {
     /** Null before the first choice and when the chosen one is gone. */
     val picked: TileAgentProgram? get() = found.firstOrNull { it.picked && it.starts }

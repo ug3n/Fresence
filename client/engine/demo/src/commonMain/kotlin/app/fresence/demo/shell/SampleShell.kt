@@ -1,5 +1,6 @@
 package app.fresence.demo.shell
 
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.DesktopShell
 import app.fresence.model.shell.ShellHost
@@ -11,9 +12,10 @@ import kotlin.time.Clock
 /** A shell to connect with nothing on the disk behind it. The run stays on until `finish` or `stop`. */
 class SampleShell(
     first: ShellLink,
-    private val programs: List<TileAgentProgram>,
+    private var programs: List<TileAgentProgram>,
     private val clock: Clock = Clock.System,
     private val removal: ShellRemoval = ShellRemoval.Done,
+    private var offered: Map<String, TileAgentModels> = emptyMap(),
 ) : ShellHost {
     override val link = MutableStateFlow(first)
     var asked: String? = null
@@ -28,6 +30,15 @@ class SampleShell(
     override suspend fun look() = Unit
 
     override suspend fun agents(): List<TileAgentProgram> = programs
+
+    override suspend fun models(agent: String): TileAgentModels = offered[agent] ?: TileAgentModels()
+
+    override suspend fun pick(agent: String, model: String?, effort: String?) {
+        programs = programs.map { it.copy(picked = it.id == agent) }
+        offered = offered.mapValues { (id, models) ->
+            if (id != agent) models else models.copy(model = model ?: models.model, effort = effort ?: models.effort)
+        }
+    }
 
     override suspend fun connect(agent: String, match: Boolean): Boolean {
         val ready = link.value as? ShellLink.Ready ?: return false

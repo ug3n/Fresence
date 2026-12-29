@@ -1,6 +1,6 @@
 package app.fresence.model.shell
 
-import app.fresence.model.scene.TileAgentProgram
+import app.fresence.model.scene.AgentCatalog
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Instant
 
@@ -40,13 +40,11 @@ sealed interface ShellRemoval {
 }
 
 /** Connects the tiles to the desktop shell of this computer through an agent that writes only the shell's folder. */
-interface ShellHost {
+interface ShellHost : AgentCatalog {
     val link: StateFlow<ShellLink>
 
     /** Looks on the disk each time and runs nothing. */
     suspend fun look()
-
-    suspend fun agents(): List<TileAgentProgram>
 
     /** Only for a tap that names the agent. `match` asks for tiles in the style of the desktop. False when nothing started. */
     suspend fun connect(agent: String, match: Boolean): Boolean

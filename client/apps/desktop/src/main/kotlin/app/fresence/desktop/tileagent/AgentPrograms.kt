@@ -5,6 +5,10 @@ import app.fresence.desktop.os.HostOs
 import app.fresence.model.scene.TileAgentModels
 import fresence.local.v1.Config
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -86,6 +90,12 @@ internal class FoundAgent(val program: AgentProgram, val file: Path) {
     }
 }
 
+internal fun Config.picking(agent: String, model: String?, effort: String?): Config = copy(
+    tile_agent_program = agent,
+    tile_agent_models = if (model == null) tile_agent_models else tile_agent_models + (agent to model),
+    tile_agent_efforts = if (effort == null) tile_agent_efforts else tile_agent_efforts + (agent to effort),
+)
+
 private fun flags(name: String, values: List<String>) = values.flatMap { listOf(name, it) }
 
 private val codexExtras =
@@ -161,6 +171,28 @@ internal fun codexProgram(environment: Map<String, String> = System.getenv(), us
     models = ::codexModels,
 )
 
+private fun claudeRun(model: String?, effort: String?): List<String> =
+    listOf("-p", "--restricted", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "") +
+        flags("--model", listOfNotNull(model)) + flags("--effort", listOfNotNull(effort)) + "--strict-mcp-config"
+
+/** `Edit` rules hold for every tool that writes; a path after `/` is from the root. */
+private fun claudeRules(access: FolderAccess): String = buildJsonObject {
+    putJsonObject("permissions") {
+        putJsonArray("allow") { add("Edit(/${access.folder}/**)") }
+        putJsonArray("deny") {
+            (access.readOnly + access.module).forEach {
+                add("Edit(/$it)")
+                add("Edit(/$it/**)")
+            }
+        }
+    }
+}.toString()
+
+/** `--restricted` keeps the file tools inside the two directories, links followed, and no tool here runs a command or reaches the network. */
+private fun claudeFolderArguments(access: FolderAccess, model: String?, effort: String?): List<String> =
+    claudeRun(model, effort) + listOf("--tools", "Read,Glob,Grep,Edit,Write", "--add-dir", access.module.toString()) +
+        listOf("--permission-mode", "dontAsk", "--settings", claudeRules(access))
+
 /** The file name of each program is its id. Until the user picks one, the first of them on the computer draws. */
 internal val agentPrograms = listOf(
     AgentProgram(
@@ -169,12 +201,11 @@ internal val agentPrograms = listOf(
         AgentLaunch(
             provenOn = setOf(HostOs.LINUX),
             arguments = { url, model, effort ->
-                listOf("-p", "--restricted", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "") +
-                    flags("--model", listOfNotNull(model)) + flags("--effort", listOfNotNull(effort)) +
-                    listOf("--strict-mcp-config", "--mcp-config", CLAUDE_SERVERS.format(url), "--tools", "") +
+                claudeRun(model, effort) + listOf("--mcp-config", CLAUDE_SERVERS.format(url), "--tools", "") +
                     listOf("--permission-mode", "dontAsk", "--allowedTools", "mcp__fresence")
             },
         ),
+        folderLaunch = FolderLaunch(provenOn = setOf(HostOs.LINUX), arguments = ::claudeFolderArguments),
         look = LookLaunch(
             provenOn = setOf(HostOs.LINUX),
             client = "claude-code",

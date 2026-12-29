@@ -1352,10 +1352,8 @@
     <string name="connect_shell_connecting">%1$s is connecting the widgets</string>
     <string name="connect_shell_leave_page">You can close this page</string>
     <string name="connect_shell_stop">Stop</string>
-    <string name="connect_shell_who">Who connects them?</string>
-    <string name="connect_shell_runs">Runs on this computer, writes only to your shell's folder</string>
-    <string name="connect_shell_copies">Copies the prompt, paste it there</string>
     <string name="connect_shell_copy">Copy prompt</string>
+    <string name="connect_shell_other">Copy the prompt for another agent</string>
     <string name="connect_shell_copied">Copied, paste it to your agent</string>
     <string name="connect_shell_left">The agent did not connect the widgets</string>
     <string name="connect_shell_late">The agent did not finish in 30 minutes</string>

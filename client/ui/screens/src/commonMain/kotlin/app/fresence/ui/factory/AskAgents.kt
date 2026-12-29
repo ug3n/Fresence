@@ -1,6 +1,6 @@
 package app.fresence.ui.factory
 
-import app.fresence.model.scene.TileAgentHost
+import app.fresence.model.scene.AgentCatalog
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import kotlinx.coroutines.CoroutineScope
@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Who can draw what the field asks for. */
-class AskAgents(private val host: TileAgentHost?, private val work: CoroutineScope) {
+class AskAgents(private val host: AgentCatalog?, private val work: CoroutineScope) {
     private val known = MutableStateFlow(Drawers())
     val drawers: StateFlow<Drawers> = known
 
@@ -26,7 +26,7 @@ class AskAgents(private val host: TileAgentHost?, private val work: CoroutineSco
 
     private suspend fun find() {
         val found = host?.agents().orEmpty()
-        known.update { it.copy(found = found) }
+        known.update { it.copy(found = found, looked = true) }
         for (agent in found) host?.models(agent.id)?.let { models -> known.update { it.copy(models = it.models + (agent.id to models)) } }
     }
 }

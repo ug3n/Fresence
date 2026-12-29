@@ -111,13 +111,7 @@ internal class TileRuns(
         search.find().firstOrNull { it.program.id == agent }?.models(config()) ?: TileAgentModels()
     }
 
-    suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { config ->
-        config.copy(
-            tile_agent_program = agent,
-            tile_agent_models = if (model == null) config.tile_agent_models else config.tile_agent_models + (agent to model),
-            tile_agent_efforts = if (effort == null) config.tile_agent_efforts else config.tile_agent_efforts + (agent to effort),
-        )
-    }
+    suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { it.picking(agent, model, effort) }
 
     /** Ends what the last start of the app left when it was killed. */
     suspend fun recover() = mutex.withLock {

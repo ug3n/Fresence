@@ -219,8 +219,20 @@ interface RequestPictures {
     suspend fun attached(request: String): List<RequestPicture>
 }
 
+/** The agent programs of this computer and the one the user picked, shared by every place that starts one. */
+interface AgentCatalog {
+    /** Looks on the disk each time and runs nothing. */
+    suspend fun agents(): List<TileAgentProgram>
+
+    /** May run the program to read its catalog. */
+    suspend fun models(agent: String): TileAgentModels = TileAgentModels()
+
+    /** Remembered on this computer and taken by the next run; a null model or effort stays as it was. */
+    suspend fun pick(agent: String, model: String?, effort: String?) {}
+}
+
 /** The endpoint on this computer through which the user's own agent connects, and the one agent the app runs itself. */
-interface TileAgentHost {
+interface TileAgentHost : AgentCatalog {
     val state: StateFlow<TileAgentState>
     val run: StateFlow<TileRun?>
 
@@ -234,15 +246,6 @@ interface TileAgentHost {
 
     /** Ends the key the user's own agent was given; a run of the app goes on. */
     suspend fun revoke() = disconnect()
-
-    /** Looks on the disk each time and runs nothing. */
-    suspend fun agents(): List<TileAgentProgram>
-
-    /** May run the program to read its catalog. */
-    suspend fun models(agent: String): TileAgentModels = TileAgentModels()
-
-    /** Remembered on this computer and taken by the next run; a null model or effort stays as it was. */
-    suspend fun pick(agent: String, model: String?, effort: String?) {}
 
     /** Only for a tap that names the agent. False when nothing started: a run is on, or the wish, the program or the endpoint is not there. */
     suspend fun start(tile: String, agent: String): Boolean

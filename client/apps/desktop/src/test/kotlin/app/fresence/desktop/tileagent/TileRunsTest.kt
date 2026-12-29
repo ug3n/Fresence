@@ -1125,6 +1125,24 @@ class AgentSearchTest {
     }
 
     @Test
+    fun aClaudeCodeShellRunWritesOnlyTheShellAndRunsNoCommand() {
+        val claude = programs.single { it.id == "claude" }
+        val access = FolderAccess(path.resolve("claude"), Path.of("/c/shell"), Path.of("/c/module"), listOf(Path.of("/c/shell/.git")))
+
+        val given = checkNotNull(claude.folderLaunch).arguments(access, null, null)
+
+        assertTrue("--restricted" in given, "$given")
+        assertEquals("Read,Glob,Grep,Edit,Write", given[given.indexOf("--tools") + 1])
+        assertEquals("/c/module", given[given.indexOf("--add-dir") + 1])
+        assertEquals("dontAsk", given[given.indexOf("--permission-mode") + 1])
+        assertEquals(
+            """{"permissions":{"allow":["Edit(//c/shell/**)"],"deny":["Edit(//c/shell/.git)","Edit(//c/shell/.git/**)",""" +
+                """"Edit(//c/module)","Edit(//c/module/**)"]}}""",
+            given[given.indexOf("--settings") + 1],
+        )
+    }
+
+    @Test
     fun noCodexRunIsGivenTheSkillsOfTheAccount() {
         everyCodexRun().forEach { assertTrue("skills.include_instructions=false" in it, "$it") }
     }

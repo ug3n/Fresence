@@ -10,6 +10,8 @@ import app.fresence.desktop.tileagent.FoundAgent
 import app.fresence.desktop.tileagent.LastWords
 import app.fresence.desktop.tileagent.RunFiles
 import app.fresence.desktop.tileagent.RunPlace
+import app.fresence.desktop.tileagent.picking
+import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellHost
@@ -135,6 +137,12 @@ internal class DesktopShellHost(
             TileAgentProgram(agent.program.id, agent.program.name, starts, picked = starts && agent.program.id == picked)
         }
     }
+
+    override suspend fun models(agent: String): TileAgentModels = withContext(env.dispatchers.io) {
+        agentSearch.find().firstOrNull { it.program.id == agent }?.models(config()) ?: TileAgentModels()
+    }
+
+    override suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { it.picking(agent, model, effort) }
 
     override suspend fun connect(agent: String, match: Boolean): Boolean = mutex.withLock {
         if (job?.isActive == true) return false

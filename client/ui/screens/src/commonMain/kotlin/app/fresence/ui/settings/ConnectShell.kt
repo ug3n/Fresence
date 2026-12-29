@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,16 +54,20 @@ import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
 import app.fresence.ui.SwitchItem
-import app.fresence.ui.factory.AgentRow
-import app.fresence.ui.factory.AgentSplitButton
+import app.fresence.ui.editor.shell.AskChip
+import app.fresence.ui.editor.shell.AskMenu
+import app.fresence.ui.editor.shell.FieldWidth
+import app.fresence.ui.editor.shell.PickAgent
+import app.fresence.ui.factory.AskAgents
+import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.SaidSheet
+import app.fresence.ui.factory.starter
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.connect_shell_busy
 import app.fresence.ui.resources.connect_shell_by
 import app.fresence.ui.resources.connect_shell_connect
 import app.fresence.ui.resources.connect_shell_connecting
 import app.fresence.ui.resources.connect_shell_copied
-import app.fresence.ui.resources.connect_shell_copies
 import app.fresence.ui.resources.connect_shell_copy
 import app.fresence.ui.resources.connect_shell_known
 import app.fresence.ui.resources.connect_shell_late
@@ -73,20 +79,16 @@ import app.fresence.ui.resources.connect_shell_match_on
 import app.fresence.ui.resources.connect_shell_no_folder
 import app.fresence.ui.resources.connect_shell_not_restored
 import app.fresence.ui.resources.connect_shell_not_restored_hint
+import app.fresence.ui.resources.connect_shell_other
 import app.fresence.ui.resources.connect_shell_restored
-import app.fresence.ui.resources.connect_shell_runs
 import app.fresence.ui.resources.connect_shell_section
 import app.fresence.ui.resources.connect_shell_stop
 import app.fresence.ui.resources.connect_shell_touches
 import app.fresence.ui.resources.connect_shell_unknown
-import app.fresence.ui.resources.connect_shell_who
 import app.fresence.ui.resources.connect_shell_will
 import app.fresence.ui.resources.connect_shell_will_any
 import app.fresence.ui.resources.connect_shell_yours
-import app.fresence.ui.resources.factory_another_agent
-import app.fresence.ui.resources.factory_cancel
 import app.fresence.ui.resources.factory_said
-import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeKind
@@ -97,8 +99,8 @@ import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 private val PictureHeight = 300.dp
-private val StackedUnder = 480.dp
 internal val ShellCorner = RoundedCornerShape(24.dp)
+private val PanelCorner = RoundedCornerShape(28.dp)
 
 internal enum class ShellLook { FRESENCE, SHELL }
 
@@ -107,15 +109,17 @@ internal enum class ShellLook { FRESENCE, SHELL }
 @Suppress("ktlint:compose:modifier-missing-check")
 fun ConnectShellPage(host: ShellHost, onBack: (() -> Unit)?) {
     val link by host.link.collectAsStateWithLifecycle()
-    var found by remember(host) { mutableStateOf<List<TileAgentProgram>?>(null) }
+    val work = rememberCoroutineScope()
+    val agents = remember(host, work) { AskAgents(host, work) }
+    val drawers by agents.drawers.collectAsStateWithLifecycle()
     val focused = LocalWindowInfo.current.isWindowFocused
     val working = link is ShellLink.Connecting
     LaunchedEffect(host, focused, working) {
         if (!working) host.look()
-        found = host.agents()
+        agents.load()
     }
     Scaffold(topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.connect_shell_section)) } }) { padding ->
-        val agents = found ?: return@Scaffold
+        if (!drawers.looked) return@Scaffold
         KeyedContent(
             link,
             contentKey = { it.page },
@@ -126,7 +130,7 @@ fun ConnectShellPage(host: ShellHost, onBack: (() -> Unit)?) {
             when (shown) {
                 ShellLink.Looking -> Box(Modifier.fillMaxSize())
                 is ShellLink.Connected -> SettingsColumn(Modifier) { ConnectedShell(host, shown) }
-                is ShellLink.Ready, is ShellLink.Connecting -> ConnectSteps(host, agents, shown.face(agents))
+                is ShellLink.Ready, is ShellLink.Connecting -> ConnectSteps(host, drawers, agents::pick, shown.face())
             }
         }
     }
@@ -144,24 +148,22 @@ private val ShellLink.page: ShellPage
 private sealed interface PanelFace {
     val known: DesktopShell?
 
-    /** `agent` is null before the first choice. */
-    data class Offer(override val known: DesktopShell?, val folder: Boolean, val agent: TileAgentProgram?, val failed: ShellFailure?) : PanelFace
+    data class Offer(override val known: DesktopShell?, val folder: Boolean, val failed: ShellFailure?) : PanelFace
 
     data class Working(override val known: DesktopShell?, val agent: String) : PanelFace
 }
 
-private fun ShellLink.face(agents: List<TileAgentProgram>): PanelFace = when (this) {
-    is ShellLink.Ready -> PanelFace.Offer(known, folder, agents.firstOrNull { it.picked && it.starts }, failed)
+private fun ShellLink.face(): PanelFace = when (this) {
+    is ShellLink.Ready -> PanelFace.Offer(known, folder, failed)
     is ShellLink.Connecting -> PanelFace.Working(known, agent)
     ShellLink.Looking, is ShellLink.Connected -> error("$page has no panel")
 }
 
 @Composable
-private fun ConnectSteps(host: ShellHost, agents: List<TileAgentProgram>, face: PanelFace) = SettingsColumn(Modifier) {
+private fun ConnectSteps(host: ShellHost, drawers: Drawers, onPick: PickAgent, face: PanelFace) = SettingsColumn(Modifier) {
     val known = face.known
     val runner = LocalRunner.current
     var look by rememberSaveable { mutableStateOf(ShellLook.FRESENCE) }
-    var choosing by remember { mutableStateOf(false) }
     var said by remember { mutableStateOf<String?>(null) }
     val match = known == null && look == ShellLook.SHELL
     val busy = stringResource(Res.string.connect_shell_busy)
@@ -174,16 +176,9 @@ private fun ConnectSteps(host: ShellHost, agents: List<TileAgentProgram>, face: 
     ShellRow(known, stringResource(if (known == null) Res.string.connect_shell_unknown else Res.string.connect_shell_known))
     ShellDesktop(if (match) ShellLook.SHELL else ShellLook.FRESENCE, Modifier.fillMaxWidth().height(PictureHeight).clip(ShellCorner))
     if (known == null) MatchSwitch(look, enabled = face is PanelFace.Offer) { look = it }
-    Panel(
-        face,
-        onConnect = connect,
-        onChoose = { choosing = true },
-        onHandOut = handOut,
-        onStop = { runner.runOnce("shell-stop", host::stop) },
-        onReadWords = { said = host.said() },
-    )
-    if (choosing) {
-        WhoConnectsSheet(agents, onClose = { choosing = false }, onConnect = connect, onHandOut = handOut)
+    Panel(face, drawers, PanelEvents(connect, onPick, handOut, { runner.runOnce("shell-stop", host::stop) }) { said = host.said() })
+    if (face is PanelFace.Offer && face.folder && drawers.starter() != null) {
+        Box(Modifier.fillMaxWidth(), Alignment.Center) { TextButton(handOut) { Text(stringResource(Res.string.connect_shell_other)) } }
     }
     said?.let { SaidSheet(it) { said = null } }
 }
@@ -219,29 +214,35 @@ private fun MatchSwitch(look: ShellLook, enabled: Boolean, onLook: (ShellLook) -
     )
 }
 
+private class PanelEvents(
+    val onConnect: (TileAgentProgram) -> Unit,
+    val onPick: PickAgent,
+    val onHandOut: () -> Unit,
+    val onStop: () -> Unit,
+    val onReadWords: () -> Unit,
+)
+
 @Composable
-private fun Panel(
-    face: PanelFace,
-    onConnect: (TileAgentProgram) -> Unit,
-    onChoose: () -> Unit,
-    onHandOut: () -> Unit,
-    onStop: () -> Unit,
-    onReadWords: () -> Unit,
-) {
-    Box(Modifier.fillMaxWidth().clip(ShellCorner).background(MaterialTheme.colorScheme.surfaceContainer)) {
+private fun Panel(face: PanelFace, drawers: Drawers, events: PanelEvents) {
+    val resized = Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
+    Box(resized.clip(PanelCorner).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         KeyedContent(face, transitionSpec = { swapInPlace(clip = false) }, contentKey = { it::class }, label = "connect_shell_panel") { shown ->
             when (shown) {
-                is PanelFace.Working -> PanelRow(
-                    { WorkingMark() },
-                    stringResource(Res.string.connect_shell_connecting, shown.agent),
-                    stringResource(Res.string.connect_shell_leave_page),
-                ) { FilledTonalButton(onStop, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.connect_shell_stop)) } }
-                is PanelFace.Offer -> PanelRow(
-                    { OfferMark(shown.failed != null) },
-                    offerTitle(shown),
-                    offerHint(shown),
-                    onReadWords.takeIf { shown.failed != null },
-                ) { OfferButton(shown, onConnect, onChoose, onHandOut) }
+                is PanelFace.Working -> Row(
+                    Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                    Arrangement.spacedBy(16.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        PanelWords(
+                            { WorkingMark() },
+                            stringResource(Res.string.connect_shell_connecting, shown.agent),
+                            stringResource(Res.string.connect_shell_leave_page),
+                        )
+                    }
+                    FilledTonalButton(events.onStop, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.connect_shell_stop)) }
+                }
+                is PanelFace.Offer -> OfferField(shown, drawers, events)
             }
         }
     }
@@ -258,12 +259,12 @@ private fun OfferMark(failed: Boolean) {
 }
 
 @Composable
-private fun offerTitle(offer: PanelFace.Offer): String = when (offer.failed) {
+private fun offerTitle(offer: PanelFace.Offer, agent: TileAgentProgram?): String = when (offer.failed) {
     ShellFailure.AGENT_LEFT -> stringResource(Res.string.connect_shell_left)
     ShellFailure.OUT_OF_TIME -> stringResource(Res.string.connect_shell_late)
     ShellFailure.NOT_RESTORED -> stringResource(Res.string.connect_shell_not_restored)
-    null -> if (offer.folder && offer.agent != null) {
-        stringResource(Res.string.connect_shell_will, offer.agent.name)
+    null -> if (agent != null) {
+        stringResource(Res.string.connect_shell_will, agent.name)
     } else {
         stringResource(Res.string.connect_shell_will_any)
     }
@@ -279,16 +280,6 @@ private fun offerHint(offer: PanelFace.Offer): String = stringResource(
 )
 
 @Composable
-private fun OfferButton(offer: PanelFace.Offer, onConnect: (TileAgentProgram) -> Unit, onChoose: () -> Unit, onHandOut: () -> Unit) {
-    val label = stringResource(Res.string.connect_shell_connect)
-    when {
-        !offer.folder -> TallButton(stringResource(Res.string.connect_shell_copy), onHandOut, icon = "content_copy")
-        offer.agent == null -> TallButton(label, onChoose)
-        else -> AgentSplitButton({ onConnect(offer.agent) }, onChoose) { Text(label, style = MaterialTheme.typography.titleMedium) }
-    }
-}
-
-@Composable
 internal fun TallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null) {
     Button(onClick, modifier = modifier.heightIn(min = 56.dp), shapes = ButtonDefaults.shapes()) {
         icon?.let { Symbol(it, Modifier.padding(end = 8.dp), size = 20.dp) }
@@ -296,27 +287,38 @@ internal fun TallButton(label: String, onClick: () -> Unit, modifier: Modifier =
     }
 }
 
-@Suppress("ktlint:compose:content-slot-reused")
+/** The ask field of the editor with words where its text is: the chip of the agent at the left foot, the act at the right. */
 @Composable
-private fun PanelRow(mark: @Composable () -> Unit, title: String, hint: String, onReadWords: (() -> Unit)? = null, button: @Composable () -> Unit) {
-    val resized = Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
-    BoxWithConstraints(resized.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
-        if (maxWidth < StackedUnder) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PanelWords(mark, title, hint, onReadWords)
-                Box(Modifier.align(Alignment.End)) { button() }
+private fun OfferField(offer: PanelFace.Offer, drawers: Drawers, events: PanelEvents) {
+    val agent = drawers.starter()?.takeIf { offer.folder }
+    var choosing by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = minOf(maxWidth, FieldWidth)
+        Column {
+            Box(Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp)) {
+                PanelWords(
+                    { OfferMark(offer.failed != null) },
+                    offerTitle(offer, agent),
+                    offerHint(offer),
+                    events.onReadWords.takeIf { offer.failed != null },
+                )
             }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { PanelWords(mark, title, hint, onReadWords) }
-                button()
+            Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                if (agent != null) {
+                    AskChip(drawers, choosing, { choosing = true })
+                    Button({ events.onConnect(agent) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.connect_shell_connect)) }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                    TallButton(stringResource(Res.string.connect_shell_copy), events.onHandOut, icon = "content_copy")
+                }
             }
         }
+        AskMenu(choosing, drawers, width, events.onPick) { choosing = false }
     }
 }
 
 @Composable
-private fun PanelWords(mark: @Composable () -> Unit, title: String, hint: String, onReadWords: (() -> Unit)?) {
+private fun PanelWords(mark: @Composable () -> Unit, title: String, hint: String, onReadWords: (() -> Unit)? = null) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         mark()
         Column(Modifier.weight(1f)) {
@@ -324,22 +326,5 @@ private fun PanelWords(mark: @Composable () -> Unit, title: String, hint: String
             Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             onReadWords?.let { TextButton(it, contentPadding = PaddingValues(Dp.Hairline)) { Text(stringResource(Res.string.factory_said)) } }
         }
-    }
-}
-
-@Composable
-private fun WhoConnectsSheet(agents: List<TileAgentProgram>, onClose: () -> Unit, onConnect: (TileAgentProgram) -> Unit, onHandOut: () -> Unit) {
-    val (starting, byHand) = agents.partition { it.starts }
-    val copies = stringResource(Res.string.connect_shell_copies)
-    val closing = { act: () -> Unit ->
-        onClose()
-        act()
-    }
-    FresenceSheet(onClose, padding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp), spacing = 8.dp) {
-        Text(stringResource(Res.string.connect_shell_who), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
-        for (agent in starting) AgentRow("computer", agent.name, stringResource(Res.string.connect_shell_runs)) { closing { onConnect(agent) } }
-        for (agent in byHand) AgentRow("content_copy", agent.name, copies) { closing(onHandOut) }
-        AgentRow("content_copy", stringResource(Res.string.factory_another_agent), copies) { closing(onHandOut) }
-        TextButton(onClose, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.factory_cancel)) }
     }
 }

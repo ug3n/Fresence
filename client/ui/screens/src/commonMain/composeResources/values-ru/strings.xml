@@ -1389,10 +1389,8 @@
     <string name="connect_shell_connecting">%1$s подключает виджеты</string>
     <string name="connect_shell_leave_page">Страницу можно закрыть</string>
     <string name="connect_shell_stop">Остановить</string>
-    <string name="connect_shell_who">Кто подключит?</string>
-    <string name="connect_shell_runs">Работает на этом компьютере, пишет только в папку оболочки</string>
-    <string name="connect_shell_copies">Скопирует промпт, вставьте его туда</string>
     <string name="connect_shell_copy">Скопировать промпт</string>
+    <string name="connect_shell_other">Скопировать промпт для другого агента</string>
     <string name="connect_shell_copied">Скопировано, вставьте агенту</string>
     <string name="connect_shell_left">Агент не подключил виджеты</string>
     <string name="connect_shell_late">Агент не закончил за 30 минут</string>
