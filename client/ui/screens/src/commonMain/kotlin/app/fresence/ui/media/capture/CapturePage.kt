@@ -2,7 +2,6 @@ package app.fresence.ui.media.capture
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,6 +42,7 @@ import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.posts_photo
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
 import app.fresence.uikit.resources.Res as KitRes
@@ -124,7 +124,7 @@ private fun ShotStrip(items: List<StripItem>, geometry: CaptureGeometry, ink: Ca
     val first = geometry.stripCell(0)
     Tile(geometry.strip, ink.tile) {
         Row(
-            Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(first.left - geometry.strip.left),
+            Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState()).padding(first.left - geometry.strip.left),
             horizontalArrangement = Arrangement.spacedBy(geometry.stripCell(1).left - first.right),
         ) {
             items.forEach { cell(it, first.width, first.height) }
@@ -173,7 +173,7 @@ private fun RoomGrid(rooms: List<RoomChoice>, chosen: StripItem?, geometry: Capt
 private fun RoomRows(rooms: List<RoomChoice>, chosen: StripItem?, area: DpRect, ink: CaptureInk, actions: CaptureActions) {
     val height = (area.height - RoomRowGap) / 2
     Column(
-        Modifier.at(area).clip(RoundedCornerShape(RoomsCorner)).horizontalScroll(rememberScrollState()),
+        Modifier.at(area).clip(RoundedCornerShape(RoomsCorner)).horizontalScrollWithWheel(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(RoomRowGap),
     ) {
         rooms.chunked((rooms.size + 1) / 2).forEach { row ->
