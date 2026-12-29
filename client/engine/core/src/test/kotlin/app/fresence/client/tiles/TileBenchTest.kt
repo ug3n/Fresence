@@ -5,6 +5,8 @@ import app.fresence.model.AccountContent
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tileVersions
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -50,7 +52,56 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
     fun stage(tile: String) = wishes[tile]?.stage(env.clock.now())
 }
 
+private const val BATTERY_AND_STEPS = "source({ app: ['battery', 'steps'] });"
+
+private fun devices(vararg kinds: DeviceKind) = AccountContent(
+    devices = kinds.mapIndexed { index, kind -> Device(device_id = (if (index == 0) "device" else "other$index").encodeUtf8(), kind = kind) },
+)
+
 class TileBenchTest {
+    @Test
+    fun batteryAndStepsAreTakenOnAComputerWhenAPhoneHasBoth() = runTest {
+        val held = Workbench(this)
+        held.account.value = devices(DeviceKind.DEVICE_KIND_DESKTOP, DeviceKind.DEVICE_KIND_PHONE)
+
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = BATTERY_AND_STEPS))
+    }
+
+    @Test
+    fun aReadingNoDeviceHasIsNamedAndNothingIsStored() = runTest {
+        val held = Workbench(this)
+        held.account.value = devices(DeviceKind.DEVICE_KIND_DESKTOP, DeviceKind.DEVICE_KIND_LAPTOP)
+
+        val put = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, source = BATTERY_AND_STEPS))
+
+        assertEquals("no device of the user reads `steps`: `steps` is read by a phone or a tablet", put.reason)
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+    }
+
+    @Test
+    fun readingsThatNeverMeetOnOneDeviceAreBothNamed() = runTest {
+        val held = Workbench(this)
+        held.account.value = devices(DeviceKind.DEVICE_KIND_LAPTOP, DeviceKind.DEVICE_KIND_PHONE)
+
+        val put = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, source = "source({ app: ['cpu', 'steps'] });"))
+
+        assertTrue("`cpu`, `steps` at once" in put.reason, put.reason)
+    }
+
+    @Test
+    fun aShellLineThatReadsWhatFresenceReadsNamesTheReading() = runTest {
+        val held = Workbench(this)
+        for ((line, reading) in listOf("upower -i /org/freedesktop/UPower/devices/battery_BAT0" to "battery", "x=$(playerctl status)" to "media")) {
+            val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = "source({ shell: '$line' });"))
+
+            val found = put.findings.single { it.problem is TileLook.ReadHere }
+            assertEquals(reading, (found.problem as TileLook.ReadHere).reading)
+            assertTrue("app: \"$reading\"" in found.problem.describe(), found.problem.describe())
+        }
+        val other = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = "source({ shell: 'playerctld -V' });"))
+        assertEquals(emptyList(), other.findings.filter { it.problem is TileLook.ReadHere })
+    }
+
     @Test
     fun aLineThatFailsInTheShellIsReportedAsBroken() = runTest {
         val approved = mapOf("cups" to "cups-today")

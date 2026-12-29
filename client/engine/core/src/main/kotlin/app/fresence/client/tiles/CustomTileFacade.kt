@@ -6,6 +6,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileReads
 import app.fresence.model.TileRebinding
+import app.fresence.model.drawingDevice
 import app.fresence.model.heldBySet
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
@@ -374,11 +375,13 @@ internal class CustomTileFacade(
         val program = stored.with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
-        val bound = when (declared?.let { tileReads(it.shell, it.app) }) {
+        val preferred = when (declared?.let { tileReads(it.shell, it.app) }) {
             null, TileReads.ANY -> null
             TileReads.SHELL -> shellDevice(here)
             TileReads.PER_DEVICE -> here
         }
+        val devices = content.value?.devices.orEmpty()
+        val bound = preferred?.let { devices.drawingDevice(it, declared?.shell != null, declared?.app.orEmpty()) ?: it }
         return Placement(program, declared?.shell, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
     }
 
@@ -390,9 +393,9 @@ internal class CustomTileFacade(
         val old = declared(tile, before) ?: return null
         val new = declared(tile, after) ?: return null
         val reads = tileReads(new.shell, new.app)
-        if (reads == tileReads(old.shell, old.app)) return null
+        if (reads == tileReads(old.shell, old.app) && new.app == old.app) return null
         val here = checkNotNull(device()) { "no account" }
-        return TileRebinding(tile, after, reads, here, shellDevice(here))
+        return TileRebinding(tile, after, reads, here, placement.ref.device.takeIf { it.size > 0 }, new.app)
     }
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]

@@ -218,6 +218,21 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun aTileOfBatteryAndStepsPlacedOnAComputerIsDrawnByThePhone() = runTest {
+        val held = Factory(this)
+        val phone = "phone".encodeUtf8()
+        held.account.value = AccountContent(
+            devices = listOf(
+                Device(device_id = held.here, kind = DeviceKind.DEVICE_KIND_LAPTOP),
+                Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+            ),
+        )
+        held.pasted("day", "```js\n$PLAIN\n```\n```js\nsource({ app: ['battery', 'steps'] });\n```")
+
+        assertEquals(phone, held.tiles.placeTile(look("day"), null).device)
+    }
+
+    @Test
     fun aKnobTurnedOnThePlacedTileKeepsItsLiveDataAndDoesNotFallBackToTheSample() = runTest {
         val held = Factory(this)
         held.pasted("cups", DRUNK)
@@ -551,7 +566,7 @@ class CustomTileFacadeTest {
         assertEquals(listOf(ByteString.EMPTY, ByteString.EMPTY, ByteString.EMPTY), held.bound())
 
         held.tiles.placeTile(look("cpu", version = held.pasted("cpu", LOAD)), null)
-        assertEquals(listOf(phone, phone, phone), held.bound())
+        assertEquals(listOf(otherComputer, otherComputer, otherComputer), held.bound(), "a phone reads no cpu")
     }
 
     @Test

@@ -41,6 +41,8 @@ sealed interface TileLook : TileProblem {
 
     sealed interface OfContrast : TileLook
 
+    sealed interface OfProgram : TileLook
+
     val node: String
     val fault: Boolean get() = true
 
@@ -78,7 +80,7 @@ sealed interface TileLook : TileProblem {
 
     data class TooManyTargets(override val node: String, val count: Int) : OfTargets
 
-    data class UnchangedByAct(override val node: String) : TileLook {
+    data class UnchangedByAct(override val node: String) : OfProgram {
         override val fault get() = false
     }
 
@@ -106,6 +108,10 @@ sealed interface TileLook : TileProblem {
     data class NearMiss(override val node: String, val other: String, val line: String, override val amount: Float) : TileLook {
         override val fault get() = false
     }
+
+    data class ReadHere(override val node: String, val reading: String) : OfProgram {
+        override val fault get() = false
+    }
 }
 
 /** A text that reads except where it leaves the form under it by one side. */
@@ -130,7 +136,7 @@ internal fun TileLook.line(): String = when (this) {
 
     is TileLook.OfTargets -> targetLine()
 
-    is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
+    is TileLook.OfProgram -> programLine()
 
     is TileLook.Busy -> "$texts texts, at most $most on this size"
 
@@ -173,6 +179,11 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
     val id = if (node.startsWith("/")) "" else "`$node` "
     return "text $id\"${off.words}\" runs off its ground by the ${off.side} side, it cannot be read there " +
         "in the $scheme scheme: size the shape under it to the text or shorten it"
+}
+
+private fun TileLook.OfProgram.programLine(): String = when (this) {
+    is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
+    is TileLook.ReadHere -> "the shell line runs `$node`, `source({ app: \"$reading\" })` already reads $reading of this device with no line to approve"
 }
 
 private fun TileLook.OfTargets.targetLine(): String = when (this) {

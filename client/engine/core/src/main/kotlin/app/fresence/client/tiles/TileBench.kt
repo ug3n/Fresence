@@ -5,6 +5,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
+import app.fresence.model.READ_BY
+import app.fresence.model.drawingDevice
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
@@ -13,6 +15,7 @@ import app.fresence.model.tileVersions
 import app.fresence.model.withDraft
 import app.fresence.model.writtenToSets
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
 import fresence.content.v1.TileAgentLink
@@ -506,6 +509,7 @@ class TileBench(
             is TileResult.Failed -> return refused("the program does not start", listOf(TileFinding(described.problem, emptyList())))
             is TileResult.Ok -> described.value
         }
+        held.noDeviceFor(declared)?.let { return refused(it) }
         val check = check(runner, declared, now, offer.schemes)
         if (check.drawings.isEmpty()) return refused("the program draws in no size", check.findings)
         val program = TileProgram(name = offer.name ?: declared.name, request = held.requestOf(offer), code = offer.code, source = declared.kept(source))
@@ -593,6 +597,19 @@ class TileBench(
         }
     }
 
+    private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
+        val here = device() ?: return null
+        if (declared.app.isEmpty() || devices.drawingDevice(here, declared.shell != null, declared.app) != null) return null
+        val missing = declared.app.filter { devices.drawingDevice(here, false, listOf(it)) == null }
+        val named = missing.ifEmpty { declared.app.filter { it in READ_BY } }
+        val where = named.joinToString { "`$it` is read by ${READ_BY[it].orEmpty().words()}" }
+        val line = if (declared.shell != null) ", and the shell line runs on a computer only" else ""
+        val together = if (missing.isEmpty()) " at once" else ""
+        return "no device of the user reads ${named.joinToString { "`$it`" }}$together: $where$line"
+    }
+
+    private fun Set<DeviceKind>.words() = sortedBy { it.value }.joinToString(" or ") { "a " + it.name.removePrefix("DEVICE_KIND_").lowercase() }
+
     private suspend fun sameSource(tile: String, program: TileProgram, declared: TileDeclaration, now: Long): Boolean {
         val before = (TileRunner(tile, program.code, program.source, engine).describe(now) as? TileResult.Ok)?.value
         return before != null && before.shell == declared.shell && before.app == declared.app
@@ -653,6 +670,7 @@ class TileBench(
             }
         }
         if (!declared.own) weak(drawings)
+        declared.shell?.let(::readByTools)?.forEach { drawings.found.add(it) }
         return Check(drawings.found.list(), drawings.drawn)
     }
 

@@ -1,6 +1,7 @@
 package app.fresence.model
 
 import app.fresence.model.scene.TILE_PREFIX
+import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
@@ -8,10 +9,33 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import okio.ByteString
 
-/** The readings each device has of its own; a tile that shows one is drawn by the device it was placed on. */
-private val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "app", "media", "game", "dnd", "time_zone")
+/** The readings each device has of its own; a tile that shows one is drawn by one device. */
+private val PER_DEVICE = setOf("battery", "cpu", "memory", "disk", "uptime", "steps", "sleep", "app", "media", "game", "dnd", "time_zone")
 
 private val HANDHELD = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET)
+private val COMPUTERS = setOf(DeviceKind.DEVICE_KIND_LAPTOP, DeviceKind.DEVICE_KIND_DESKTOP)
+
+/** The device kinds that have a reading; one not named here is there on every device. */
+val READ_BY: Map<String, Set<DeviceKind>> = mapOf(
+    "battery" to HANDHELD + DeviceKind.DEVICE_KIND_LAPTOP,
+    "cpu" to COMPUTERS,
+    "memory" to COMPUTERS,
+    "disk" to COMPUTERS,
+    "uptime" to COMPUTERS,
+    "steps" to HANDHELD,
+    "sleep" to HANDHELD,
+    "dnd" to HANDHELD,
+)
+
+private fun DeviceKind.draws(shell: Boolean, app: List<String>) =
+    this == DeviceKind.DEVICE_KIND_UNSPECIFIED || (!(shell && this in HANDHELD) && app.all { READ_BY[it]?.contains(this) != false })
+
+/** `preferred` while it can draw the tile, else a device of the account that can, a phone first; null when none can. */
+fun List<Device>.drawingDevice(preferred: ByteString, shell: Boolean, app: List<String>): ByteString? {
+    val own = firstOrNull { it.device_id == preferred }
+    if (own == null || own.kind.draws(shell, app)) return preferred
+    return filter { it.kind != DeviceKind.DEVICE_KIND_UNSPECIFIED && it.kind.draws(shell, app) }.minByOrNull { it.kind.value }?.device_id
+}
 
 enum class TileReads { ANY, PER_DEVICE, SHELL }
 
@@ -28,6 +52,7 @@ class TileRebinding(
     private val reads: TileReads,
     private val writer: ByteString,
     private val placement: ByteString?,
+    private val app: List<String> = emptyList(),
 ) {
     /** `layout` with the tile's widgets on devices that can draw it; as it is while `account` runs another program. */
     fun on(account: AccountContent, layout: Layout): Layout = if (account.tiles[tile].isNewVersion()) moved(layout, tile, account) else layout
@@ -59,8 +84,8 @@ class TileRebinding(
         val held = account.devices.firstOrNull { it.device_id == bound }
         return when (reads) {
             TileReads.ANY -> ByteString.EMPTY
-            TileReads.PER_DEVICE -> if (held != null) bound else writer
-            TileReads.SHELL -> if (held != null && held.kind !in HANDHELD) bound else placement ?: bound
+            TileReads.PER_DEVICE -> if (held != null && held.kind.draws(false, app)) bound else placement ?: writer
+            TileReads.SHELL -> if (held != null && held.kind.draws(true, app)) bound else placement ?: bound
         }
     }
 }

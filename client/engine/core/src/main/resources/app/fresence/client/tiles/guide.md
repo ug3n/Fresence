@@ -130,7 +130,7 @@ source({
 
 The two never see each other: a constant or a helper of one does not exist in the other, and `source.js` gets no knobs.
 
-- `source`: `shell` for one line on the user's computer, `url` for an https address, `app` for what Fresence already knows (below). `app` may stand beside `shell` or `url`.
+- `source`: `shell` for one line on the user's computer, `url` for an https address, `app` for what Fresence already knows (below). `app` may stand beside `shell` or `url`. Do not write a shell line for what `app` reads: the computer's own battery is `app: "battery"`, not `upower`; what plays is `app: "media"`, not `playerctl`. A tile is drawn by one device that has all its readings: `steps`, `sleep` and `dnd` are on a phone or tablet, `cpu`, `memory`, `disk` and `uptime` on a computer.
 - The output of `shell` and `url` becomes `data`: a JSON object, `key=value` lines (numbers, `true`, `false`, text), or numbers in the order of the keys of `sample`. Anything else goes through `read`: `read: answer => ({ price: answer.prices.at(-1)[1] })`, where `answer` is the parsed JSON or the text. Take only what the tile shows, `data` is at most 32 KiB.
 - The user approves a shell line by its exact text before it runs, and a changed line waits for a new approval. Putting a line asks the user before you see what it prints, then runs it and answers with what the tile draws from it: check that it is what they asked for.
 - A scene has no images and is at most 8 KiB: a tile cannot show a photo, and a mosaic of one does not fit. Say so instead of drawing one from pixels. Keep the line short, readable and read-only, with nothing secret in it: no keys, no tokens.

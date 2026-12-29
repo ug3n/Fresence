@@ -28,6 +28,12 @@ val TILE_READINGS = setOf(
     "battery", "cpu", "memory", "disk", "uptime", "steps", "sleep", "app", "media", "game", "weather", "chess", "air", "dnd", "time_zone",
 )
 
+/** A command line tool that reads what `app:` already gives, and that reading. */
+private val TOOLS = mapOf("upower" to "battery", "playerctl" to "media")
+
+internal fun readByTools(line: String): List<TileLook.ReadHere> =
+    TOOLS.filterKeys { Regex("""\b$it\b""").containsMatchIn(line) }.map { (tool, reading) -> TileLook.ReadHere(tool, reading) }
+
 private val nothingNow = mapOf(
     "app" to buildJsonObject { put("name", "") },
     "media" to buildJsonObject { put("playing", false) },
