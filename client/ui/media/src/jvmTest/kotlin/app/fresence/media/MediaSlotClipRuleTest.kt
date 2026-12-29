@@ -29,7 +29,7 @@ class MediaSlotClipRuleTest {
 
     private val notMedia = mapOf(
         "Tiles.kt" to listOf("matchParentSize().clip(shape.outline()).opensTile("),
-        "PostMenu.kt" to listOf("modifier.clip(PostThumbSlot).background(colors.errorContainer)"),
+        "PostMenu.kt" to listOf("modifier.clip(slot).background(colors.errorContainer)"),
         "FreshPill.kt" to listOf(".clip(CircleShape)"),
     )
 
