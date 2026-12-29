@@ -207,7 +207,7 @@ internal fun somePhoto(fill: Color = PhotoColor): String {
     return file.absolutePath
 }
 
-private fun BufferedImage.share(color: Color): Double {
+internal fun BufferedImage.share(color: Color): Double {
     val pixels = getRGB(0, 0, width, height, null, 0, width)
     return pixels.count { Color(it).isNear(color) }.toDouble() / pixels.size
 }

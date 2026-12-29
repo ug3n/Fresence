@@ -151,6 +151,7 @@ internal class DesktopCore(
         desktopSources(http, scope, log, cache, helper)
     },
     private val agentSearch: AgentSearch = AgentSearch(),
+    private val graph: CoreGraph? = null,
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
@@ -266,7 +267,7 @@ internal class DesktopCore(
             pushes = commandPushes,
         )
         val device = DeviceInfo(DeviceName(ThisDevice.name ?: HostOs.current.label), ThisDevice.kind)
-        val core = (IQAIR_API?.let { iqairAt(restClient, it) } ?: CoreGraph()).core(
+        val core = (graph ?: IQAIR_API?.let { iqairAt(restClient, it) } ?: CoreGraph()).core(
             env, dir.toFile(), listOf(configDir.toFile(), cacheDir.toFile()), mediaDir.toFile(), { key },
             platform = { stores ->
                 val server = stores.keys.state.value.server.ifEmpty { origin }

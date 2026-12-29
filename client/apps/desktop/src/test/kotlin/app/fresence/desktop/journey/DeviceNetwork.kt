@@ -8,6 +8,8 @@ import okio.Buffer
 import okio.BufferedSink
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
+import okio.Throttler
+import okio.sink
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -24,6 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.text.Charsets.ISO_8859_1
+
+private const val SLOW_BYTES_PER_SECOND = 16_384L
 
 internal class DeviceNetwork : AutoCloseable {
     private val tunnels = ConnectProxy()
@@ -54,6 +58,10 @@ internal class DeviceNetwork : AutoCloseable {
 
     // The device writes the request and the server never gets it, as when the network goes in the middle of a call.
     fun cutWhenItSends(path: String) = tunnels.trap.set(Trap(onTheWire(path), ::cut))
+
+    fun slow() {
+        tunnels.throttler.bytesPerSecond(SLOW_BYTES_PER_SECOND)
+    }
 
     fun cut() {
         check(tunnels.used) { "nothing went through this network, so cutting it cuts nothing" }
@@ -103,6 +111,7 @@ private fun onTheWire(path: String): String {
 
 private class ConnectProxy : AutoCloseable {
     val trap = AtomicReference<Trap?>()
+    val throttler = Throttler()
     private val listener = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
     val port: Int = listener.localPort
 
@@ -127,7 +136,7 @@ private class ConnectProxy : AutoCloseable {
             used = true
             client.getOutputStream().write("HTTP/1.1 200 OK\r\n\r\n".toByteArray())
             thread(isDaemon = true, name = "journey-tunnel-back") {
-                runCatching { server.getInputStream().copyTo(client.getOutputStream()) }
+                runCatching { answer(server.getInputStream(), client.getOutputStream()) }
                 runCatching { client.close() }
             }
             forward(client.getInputStream(), server.getOutputStream())
@@ -136,6 +145,7 @@ private class ConnectProxy : AutoCloseable {
 
     private fun forward(from: InputStream, to: OutputStream) {
         val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        val slowed = throttler.sink(to.sink())
         var recent = ""
         while (true) {
             val size = from.read(chunk)
@@ -146,7 +156,19 @@ private class ConnectProxy : AutoCloseable {
                 if (armed.bytes in recent && trap.compareAndSet(armed, null)) return armed.spring()
             }
             stall.get()?.holds(size)
-            to.write(chunk, 0, size)
+            slowed.write(Buffer().write(chunk, 0, size), size.toLong())
+            slowed.flush()
+        }
+    }
+
+    private fun answer(from: InputStream, to: OutputStream) {
+        val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
+        val slowed = throttler.sink(to.sink())
+        while (true) {
+            val size = from.read(chunk)
+            if (size < 0) return
+            slowed.write(Buffer().write(chunk, 0, size), size.toLong())
+            slowed.flush()
         }
     }
 

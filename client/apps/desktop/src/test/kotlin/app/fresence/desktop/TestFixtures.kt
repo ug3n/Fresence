@@ -1,5 +1,6 @@
 package app.fresence.desktop
 
+import app.fresence.client.CoreGraph
 import app.fresence.client.RecordingLog
 import app.fresence.client.delivery.Network
 import app.fresence.client.runtime.CoreDispatchers
@@ -77,6 +78,7 @@ internal fun testDesktopCore(
     networkSignal: Flow<Network> = emptyFlow(),
     sources: DesktopSources = DesktopSources(),
     agentSearch: AgentSearch = AgentSearch(programs = emptyList()),
+    graph: CoreGraph? = null,
 ): DesktopCore = DesktopCore(
     log,
     scope,
@@ -93,6 +95,7 @@ internal fun testDesktopCore(
     networkSignal = networkSignal,
     sourcesOf = { _, _, _, _, _ -> sources },
     agentSearch = agentSearch,
+    graph = graph,
 )
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }

@@ -54,6 +54,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
+import app.fresence.client.CoreGraph
 import app.fresence.client.RecordingLog
 import app.fresence.client.memoryDir
 import app.fresence.demo.DemoClock
@@ -86,6 +87,7 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
+import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
@@ -120,6 +122,8 @@ private val MAIN_ANSWER = 2.seconds
 internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, val origin: String) {
     val log = RecordingLog(spec.name)
     private val network = DeviceNetwork()
+    private val days = PassingDays()
+    val lens = JourneyLens()
     private val storage = memoryDir("fresence-journey").toPath()
     private var scope = CheckedScope()
     private var mouse = opensTheMouse()
@@ -146,7 +150,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private fun platformOver(desktop: DesktopPlatform): Platform {
         val computer = ChooserPlatform(desktop, { shell }) { chosenFile }
         spec.camera?.elapsed = { window.mainClock.currentTime.milliseconds }
-        return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera) else computer
+        return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera, lens) else computer
     }
 
     fun putsAFingerOn(target: SemanticsMatcher, unmerged: Boolean) {
@@ -210,6 +214,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         networkSignal = network.signal,
         sources = sources(),
         agentSearch = journeyAgentSearch(agentFolder),
+        graph = CoreGraph(wrapStream = days::wrap),
     ).also { it.coverLookup.set(false) }
 
     private fun sources() = DesktopSources(
@@ -257,6 +262,14 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun getsTheNetworkBack() = step("gets the network back") {
         network.restore()
         await("connection") { model.connection == Connection.Connected }
+    }
+
+    fun hasASlowNetwork() = step("has a slow network") { network.slow() }
+
+    fun livesFor(time: Duration) = step("lives for $time") {
+        val until = checkNotNull(model.syncedAt) + time
+        days.pass(time)
+        await("the time $until") { model.syncedAt?.let { it >= until } == true }
     }
 
     fun losesTheNetworkForAMomentAsItSends(path: String, action: () -> Unit) = step("loses the network as it sends $path") {
@@ -482,8 +495,13 @@ private fun showing(text: String) = hasText(text, substring = true) or hasConten
 
 private fun SemanticsNode.tag() = config.getOrNull(SemanticsProperties.TestTag).orEmpty()
 
-private class PhonePlatform(desktop: Platform, override val qrScanner: QrScanner, override val accessories: Accessories?, recorder: ClipRecorder?) :
-    Platform by desktop {
+private class PhonePlatform(
+    desktop: Platform,
+    override val qrScanner: QrScanner,
+    override val accessories: Accessories?,
+    recorder: ClipRecorder?,
+    override val stillCamera: StillCamera,
+) : Platform by desktop {
     override val clipRecorder = recorder ?: desktop.clipRecorder
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
