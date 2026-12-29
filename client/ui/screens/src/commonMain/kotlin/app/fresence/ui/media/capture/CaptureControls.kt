@@ -49,7 +49,7 @@ internal fun FlashTile(state: CaptureState, geometry: CaptureGeometry, ink: Capt
     }
 }
 
-private fun Modifier.dimmedWhen(off: Boolean) = if (off) alpha(DIMMED) else this
+internal fun Modifier.dimmedWhen(off: Boolean) = if (off) alpha(DIMMED) else this
 
 @Composable
 internal fun LensTile(state: CaptureState, geometry: CaptureGeometry, zoom: Float, lenses: List<Float>, ink: CaptureInk, actions: CaptureActions) {
@@ -183,5 +183,5 @@ internal fun ShutterTile(state: CaptureState, geometry: CaptureGeometry, ink: Ca
         state.recording || video && state.blocked == null -> "videocam" to Res.string.capture_video
         else -> "photo_camera" to Res.string.photo_source_camera
     }
-    Tile(geometry.shutter, plate, modifier, corner = 28.dp, label = stringResource(label)) { Face(icon, null, tint, 40.dp) }
+    Tile(geometry.shutter, plate, modifier, corner = ShutterCorner, label = stringResource(label)) { Face(icon, null, tint, 40.dp) }
 }

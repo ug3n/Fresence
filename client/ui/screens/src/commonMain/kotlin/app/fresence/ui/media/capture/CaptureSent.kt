@@ -65,7 +65,7 @@ internal fun SentTiles(
 }
 
 @Composable
-private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean) {
+internal fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean) {
     val colors = MaterialTheme.colorScheme
     when (val phase = shot.phase) {
         is ShotPhase.Failed -> Box(Modifier.matchParentSize().background(shade), contentAlignment = Alignment.Center) {

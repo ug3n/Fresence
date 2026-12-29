@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import app.fresence.model.RoomId
 import kotlin.time.Duration
 
 @Immutable
@@ -26,6 +27,11 @@ data class CaptureActions(
     val gallery: () -> Unit = {},
     val discard: () -> Unit = {},
     val allow: () -> Unit = {},
+    val select: (StripItem) -> Unit = {},
+    val toggleRoom: (StripItem, RoomId) -> Unit = { _, _ -> },
+    val share: (StripItem) -> Unit = {},
+    val delete: (StripItem) -> Unit = {},
+    val camera: () -> Unit = {},
 )
 
 @Composable
@@ -41,15 +47,26 @@ fun CaptureTiles(
     preview: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     shutterModifier: Modifier = Modifier,
+    page: CapturePage = CapturePage(),
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = captureInk()
+    val looking = state.stage == CaptureStage.Looking
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().background(colors.surface.copy(alpha = SCRIM)))
         Box(Modifier.at(geometry.card).background(ink.page, RoundedCornerShape(CardCorner)))
         Box(Modifier.at(geometry.frame).clip(RoundedCornerShape(TileCorner))) {
             val blocked = state.blocked
-            if (blocked == null) preview(Modifier.fillMaxSize()) else CaptureStopped(blocked, ink, actions)
+            // The page covers the frame but takes no clicks, so nothing clickable may stay under it.
+            if (blocked == null) {
+                preview(Modifier.fillMaxSize())
+            } else if (!looking) {
+                CaptureStopped(blocked, ink, actions)
+            }
+        }
+        if (looking) {
+            ShotPage(page, shots, geometry, ink, actions, picture)
+            return@Box
         }
         SentTiles(shots, geometry, roomName, ink, actions, picture)
         FlashTile(state, geometry, ink, actions)

@@ -41,6 +41,7 @@ import app.fresence.uikit.theme.flexFamily
 internal val CardCorner = 32.dp
 internal val TileCorner = 20.dp
 internal val SmallCorner = 16.dp
+internal val ShutterCorner = 28.dp
 internal const val SCRIM = 0.6f
 internal const val DIMMED = 0.35f
 private const val TILE_TINT = 0.08f

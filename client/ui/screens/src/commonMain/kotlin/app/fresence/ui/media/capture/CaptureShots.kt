@@ -108,13 +108,19 @@ data class CaptureShot(
 )
 
 sealed interface StripItem {
+    val id: Any
     val at: Instant
+    val rooms: Set<RoomId>
 
     data class Shot(val shot: CaptureShot) : StripItem {
+        override val id get() = shot.key
         override val at get() = shot.takenAt
+        override val rooms get() = shot.rooms
     }
 
-    data class Post(val ref: MediaRef, val rooms: Set<RoomId>, override val at: Instant) : StripItem
+    data class Post(val ref: MediaRef, override val rooms: Set<RoomId>, override val at: Instant) : StripItem {
+        override val id get() = ref.id
+    }
 }
 
 @Immutable
