@@ -22,7 +22,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -65,6 +63,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.blockTouches
 import app.fresence.uikit.leaveOnDone
+import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.theme.cardSurface
 import org.jetbrains.compose.resources.stringResource
 
@@ -180,12 +179,11 @@ private fun QuestionChip(text: String, picked: Boolean, live: Boolean, onClick: 
 @Composable
 private fun OwnQuestion(ask: ExchangeAsk, ready: List<String>, live: Boolean, onReady: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val focus = remember { FocusRequester() }
+    val focus = rememberFocusOnShow()
     var value by remember {
         val text = ask.question.takeUnless { it in ready }.orEmpty()
         mutableStateOf(TextFieldValue(text, TextRange(text.length)))
     }
-    LaunchedEffect(focus) { focus.requestFocus() }
     OutlinedTextField(
         value = value,
         onValueChange = { if (it.text == value.text || ask.write(it.text)) value = it },
