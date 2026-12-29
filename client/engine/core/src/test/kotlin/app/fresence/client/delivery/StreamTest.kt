@@ -208,6 +208,33 @@ class StreamTest {
     }
 
     @Test
+    fun anAttemptThatHangsOnTheOldNetworkIsReplacedAsSoonAsTheNetworkChanges() = runTest {
+        val opens = Opens()
+        val stream = stream(opens) { n -> if (n == 1) Channel(Channel.UNLIMITED) else liveChannel() }
+        advanceTimeBy(5.seconds)
+        assertEquals(1, opens.times.size)
+
+        stream.networkChanged()
+        advanceTimeBy(1.seconds)
+
+        assertEquals(2, opens.times.size)
+        assertTrue(stream.link.value is StreamLink.Online)
+    }
+
+    @Test
+    fun aNetworkThatKeepsChangingReopensTheStreamAtMostEveryFifteenSeconds() = runTest {
+        val opens = Opens()
+        val stream = stream(opens) { liveChannel() }
+        repeat(600) {
+            advanceTimeBy(1.seconds)
+            stream.networkChanged()
+        }
+
+        val settled = opens.times.filter { it >= 5.minutes.inWholeMilliseconds }
+        assertTrue(settled.size <= 21, "${settled.size} opens in five minutes")
+    }
+
+    @Test
     fun aStreamReopenedByTheWatchdogCancelsTheCallItLeft() = runTest {
         val opened = mutableListOf<Channel<SubscribeResponse>>()
         stream(Opens()) { Channel<SubscribeResponse>(Channel.UNLIMITED).also { opened += it } }

@@ -32,12 +32,14 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 private val SHORT_READ_TIMEOUT = 1.seconds
+private val NETWORK_MOVE = 10.seconds
 private val SHORT_IDLE_WINDOW = SHORT_READ_TIMEOUT + 200.milliseconds
 
 // An HTTP CONNECT proxy in front of the harness server, like the relay of tools/run/desktop or a proxy set on a phone's Wi-Fi.
 private class ConnectProxy(private val target: Int) : AutoCloseable {
     private val listener = ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress())
     val tunnels = AtomicInteger()
+    private val network = AtomicInteger()
     val address: SocketAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), listener.localPort)
 
     init {
@@ -62,18 +64,19 @@ private class ConnectProxy(private val target: Int) : AutoCloseable {
             header.append(b.toChar())
         }
         tunnels.incrementAndGet()
+        val born = network.get()
         val upstream = Socket(InetAddress.getLoopbackAddress(), target)
         client.getOutputStream().apply {
             write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray())
             flush()
         }
-        thread(isDaemon = true) { pipe(upstream.getInputStream(), client.getOutputStream(), client, upstream) }
-        pipe(input, upstream.getOutputStream(), client, upstream)
+        thread(isDaemon = true) { pipe(born, upstream.getInputStream(), client.getOutputStream(), client, upstream) }
+        pipe(born, input, upstream.getOutputStream(), client, upstream)
     }
 
-    private fun pipe(from: InputStream, to: OutputStream, vararg sockets: Socket) {
+    private fun pipe(born: Int, from: InputStream, to: OutputStream, vararg sockets: Socket) {
         try {
-            from.copyTo(to.flushing())
+            from.copyTo(to.whileOn(born))
         } catch (_: IOException) {
             Unit
         } finally {
@@ -81,13 +84,19 @@ private class ConnectProxy(private val target: Int) : AutoCloseable {
         }
     }
 
-    private fun OutputStream.flushing() = object : OutputStream() {
-        override fun write(b: Int) = this@flushing.write(b)
+    private fun OutputStream.whileOn(born: Int) = object : OutputStream() {
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()))
 
         override fun write(b: ByteArray, off: Int, len: Int) {
-            this@flushing.write(b, off, len)
-            this@flushing.flush()
+            if (network.get() != born) return
+            this@whileOn.write(b, off, len)
+            this@whileOn.flush()
         }
+    }
+
+    // The tunnels of the old network stay open and carry nothing, as after a phone left its Wi-Fi.
+    fun leaveNetwork() {
+        network.incrementAndGet()
     }
 
     override fun close() = listener.close()
@@ -145,6 +154,22 @@ class ProxiedStreamScenarioTest {
 
         assertNull(dropped, "the stream left Online")
         assertEquals(emptyList(), ann.log.events.filter { it == "info:delivery_stream_ended" })
+    }
+
+    @Test
+    fun theStreamAndTheCallsLeaveADeadConnectionAsSoonAsTheNetworkChanges() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        ann.core.setNetwork(Network(available = true, metered = false, handle = 1))
+        withTimeout(AWAIT_CEILING) { ann.delivery.state.first { it.link is StreamLink.Online } }
+
+        proxy.leaveNetwork()
+        ann.core.setNetwork(Network(available = true, metered = true, handle = 2))
+
+        withTimeout(NETWORK_MOVE) {
+            ann.delivery.state.first { it.link !is StreamLink.Online }
+            ann.delivery.state.first { it.link is StreamLink.Online }
+            ann.core.createRoom("Dinner")
+        }
     }
 
     companion object {

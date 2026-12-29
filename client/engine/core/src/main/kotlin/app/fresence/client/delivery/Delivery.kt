@@ -8,6 +8,7 @@ import app.fresence.client.identity.ChainOutcome
 import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.rooms.Rooms
+import app.fresence.client.rpc.NetworkPool
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.namedWait
 import app.fresence.client.rpc.tellingLost
@@ -56,8 +57,10 @@ internal fun Presence.withoutOnlineDevices() = copy(devices = devices.mapValues 
 
 data class DeliveryState(val link: StreamLink = StreamLink.Idle, val presence: Map<AccountId, Presence> = emptyMap(), val notice: ServerNoticeView? = null)
 
-// `handle` tells apart two networks of the same kind, so that a move between them is a change too.
-data class Network(val available: Boolean, val metered: Boolean, val handle: Long = 0)
+// `handle` tells apart two networks of the same kind, so that a move between them is a change too. 0: the platform names none.
+data class Network(val available: Boolean, val metered: Boolean, val handle: Long = 0) {
+    internal fun replaces(last: Network, afterAGap: Boolean) = if (handle == 0L) afterAGap else handle != last.handle
+}
 
 // Every heartbeat is answered, changed flags or not: the server ends a stream that stops calling.
 internal suspend fun reportPresence(
@@ -103,12 +106,14 @@ class Delivery internal constructor(
     policy: StreamPolicy,
     random: Random,
     answers: StateFlow<Int>,
+    private val pool: NetworkPool,
     private val reconnect: Reconnect = Reconnect(),
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val active = MutableStateFlow(false)
     private val syncing = MutableStateFlow(false)
     private val reported = MutableStateFlow<Network?>(null)
+    private val lastAvailable = MutableStateFlow<Network?>(null)
     private val hold = StreamHold(policy)
     private val held = combine(hold.holds, active) { holds, enabled -> holds && enabled }
         .stateIn(env.scope, SharingStarted.Eagerly, false)
@@ -177,11 +182,18 @@ class Delivery internal constructor(
     }
 
     fun setNetwork(network: Network) {
-        if (reported.getAndUpdate { network } != network && network.available) {
-            env.log.info("delivery_network_wake", "metered" to network.metered)
+        val previous = reported.getAndUpdate { network }
+        if (previous == network || !network.available) return
+        val carrier = lastAvailable.getAndUpdate { network }
+        val moved = carrier != null && network.replaces(carrier, afterAGap = previous?.available == false)
+        env.log.info("delivery_network_wake", "metered" to network.metered, "moved" to moved)
+        if (moved) {
+            pool.renew()
+            stream.networkChanged()
+        } else {
             stream.wake()
-            reconnect.signal()
         }
+        reconnect.signal()
     }
 
     internal fun activate() {

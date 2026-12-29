@@ -65,6 +65,6 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
 
     val delivery = Delivery(
         env, base.deliveryService, base.streamService,
-        base.session, identity, rooms, stores.sync, serverClock, base.streamPolicy, Random.Default, base.answers, base.reconnect,
+        base.session, identity, rooms, stores.sync, serverClock, base.streamPolicy, Random.Default, base.answers, base.pool, base.reconnect,
     )
 }

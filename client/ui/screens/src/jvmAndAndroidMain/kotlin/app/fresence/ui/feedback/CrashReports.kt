@@ -45,7 +45,7 @@ const val FEEDBACK_SCREENSHOT_QUALITY = 80
 // Other fields carry what the user shares: titles, artists, chess names, commands.
 @Suppress("ktlint:standard:max-line-length")
 internal val REPORTED_FIELDS = setOf(
-    "device", "device_id", "provider", "own", "wait_seconds", "revoked", "check", "account_id", "room_id", "item_id", "kind", "key_no", "held", "available", "metered",
+    "device", "device_id", "provider", "own", "wait_seconds", "revoked", "check", "account_id", "room_id", "item_id", "kind", "key_no", "held", "available", "metered", "moved",
     "counter", "last", "seq", "slot", "rev", "candidates", "status", "code", "waiting_s", "waiting_for", "error", "audio_state",
     "rss_mb", "private_mb", "private_first_mb", "private_peak_mb", "heap_mb", "heap_committed_mb", "nonheap_mb", "direct_mb",
     "threads", "uptime_min", "render_api", "window", "image_cache_mb", "animated_images", "animated_mb", "clips", "os", "ram_mb",

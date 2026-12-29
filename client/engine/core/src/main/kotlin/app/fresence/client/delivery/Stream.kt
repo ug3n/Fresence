@@ -71,6 +71,8 @@ fun interface StreamSource {
 
 private class SilentStream : IOException("no message within the watchdog")
 
+private class NetworkLeft : IOException("the device moved to another network")
+
 // One Subscribe at a time while wanted is true. Messages are applied in order by a worker, so a slow apply never
 // stops the reading that feeds the watchdog; an apply that fails ends the connection, and the next one reads the log from the stored cursors,
 // so nothing is lost.
@@ -87,6 +89,7 @@ internal class Stream(
 ) {
     private val mutableLink = MutableStateFlow<StreamLink>(StreamLink.Idle)
     private val wakes = MutableStateFlow(0)
+    private val networks = MutableStateFlow(0)
 
     // Kept across holds: neither a wake nor a new hold may open before the server's retry_after has passed.
     private var refusedUntil = Duration.ZERO
@@ -106,6 +109,11 @@ internal class Stream(
 
     fun wake() {
         wakes.update { it + 1 }
+    }
+
+    fun networkChanged() {
+        networks.update { it + 1 }
+        wake()
     }
 
     suspend fun run() {
@@ -160,6 +168,7 @@ internal class Stream(
     private suspend fun attempt(): Attempt = traced {
         val opened = env.clock.monotonic()
         var live = false
+        val network = networks.value
         var unavailable = false
         var unanswered = false
         var stable = false
@@ -170,6 +179,10 @@ internal class Stream(
                 failureOf(e)
             }) {
                 coroutineScope {
+                    launch {
+                        networks.first { it != network }
+                        throw NetworkLeft()
+                    }
                     try {
                         live = read(this) { live = true }
                     } finally {

@@ -4,6 +4,7 @@ import com.squareup.wire.GrpcClient
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -35,12 +36,24 @@ fun buildHttp(origin: String, platformVersion: String, tokens: TokenCache, readT
     .addInterceptor(HeadersInterceptor(platformVersion, tokens, origin.toHttpUrl()))
     .build()
 
-fun buildGrpc(http: OkHttpClient, origin: String, onAnswer: () -> Unit = {}): GrpcClient =
-    GrpcClient.Builder().callFactory(TracingCallFactory(unaryHttp(http, onAnswer))).baseUrl(origin).build()
+// The connections of the network the device is on. OkHttp hands out a pooled connection of the network it left until a read
+// on it times out, so a new network starts with an empty pool. Calls in flight end on the pool they started with.
+internal class NetworkPool(first: OkHttpClient) {
+    private val current = MutableStateFlow(first.connectionPool)
+
+    fun renew() {
+        current.value = ConnectionPool()
+    }
+
+    fun under(http: OkHttpClient): OkHttpClient = current.value.let { if (it === http.connectionPool) http else http.newBuilder().connectionPool(it).build() }
+}
+
+internal fun buildGrpc(http: OkHttpClient, origin: String, pool: NetworkPool = NetworkPool(http), onAnswer: () -> Unit = {}): GrpcClient =
+    GrpcClient.Builder().callFactory(TracingCallFactory(unaryHttp(http, onAnswer), pool)).baseUrl(origin).build()
 
 // Subscribe stays open for as long as the session lives; STREAM_WATCHDOG catches its silence instead.
-fun buildStreamGrpc(http: OkHttpClient, origin: String): GrpcClient =
-    GrpcClient.Builder().callFactory(TracingCallFactory(http.newBuilder().readTimeout(Duration.ZERO).build())).baseUrl(origin).build()
+internal fun buildStreamGrpc(http: OkHttpClient, origin: String, pool: NetworkPool): GrpcClient =
+    GrpcClient.Builder().callFactory(TracingCallFactory(http.newBuilder().readTimeout(Duration.ZERO).build(), pool)).baseUrl(origin).build()
 
 // The whole call, reply body included, ends within UNARY_CALL_TIMEOUT. Tus uploads and downloads share http without
 // it: a large file on a slow link may take longer. No read timeout: OkHttp 5.5.1 keeps the read timeout of the call that

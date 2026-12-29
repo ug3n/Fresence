@@ -58,11 +58,11 @@ internal fun newTraceId(): String = Random.nextBytes(16).toHexString()
 internal fun traceparent(traceId: String): String = "00-$traceId-${Random.nextBytes(8).toHexString()}-01"
 
 // Wire creates the OkHttp call on the caller's thread before it suspends, the interceptor runs on another one.
-internal class TracingCallFactory(http: OkHttpClient) : Call.Factory {
+internal class TracingCallFactory(http: OkHttpClient, private val pool: NetworkPool = NetworkPool(http)) : Call.Factory {
     private val http = http.newBuilder().eventListenerFactory { SendTracker(currentResent.get()) }.build()
 
     override fun newCall(request: Request): Call =
-        this.http.newCall(currentTrace.get()?.let { request.newBuilder().tag(TraceId::class.java, it).build() } ?: request)
+        pool.under(http).newCall(currentTrace.get()?.let { request.newBuilder().tag(TraceId::class.java, it).build() } ?: request)
 }
 
 // OkHttp retries a call over other routes and connections, so a call never reached the server only when none of its

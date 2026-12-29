@@ -335,7 +335,7 @@ class Core(
         stores.sync.close()
         stores.mls.close()
         catalog.close()
-        shutDown(env.dispatchers.io, base.http, base.mediaHttp)
+        shutDown(env.dispatchers.io, base.pool.under(base.http), base.http, base.mediaHttp)
     }
 
     suspend fun setPushTarget(provider: PushProvider, token: String) = pushTargets.set(provider, token)

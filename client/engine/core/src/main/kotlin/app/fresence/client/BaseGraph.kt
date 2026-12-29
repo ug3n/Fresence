@@ -6,6 +6,7 @@ import app.fresence.client.delivery.StreamPolicy
 import app.fresence.client.delivery.initialOffset
 import app.fresence.client.integrations.standardKeyProviders
 import app.fresence.client.rpc.KeyStoreSigner
+import app.fresence.client.rpc.NetworkPool
 import app.fresence.client.rpc.Session
 import app.fresence.client.rpc.TokenCache
 import app.fresence.client.rpc.buildGrpc
@@ -33,10 +34,11 @@ internal class BaseGraph(val env: CoreEnv, val stores: Stores, val platform: Cor
     val userAgent = "${platform.name}/${platform.version}"
     private val tokens = TokenCache(env.clock)
     val http = buildHttp(origin, userAgent, tokens, test.readTimeout)
+    val pool = NetworkPool(http)
     private val answeredCalls = MutableStateFlow(0)
     val answers: StateFlow<Int> = answeredCalls
-    val grpc = buildGrpc(http, origin) { answeredCalls.update { it + 1 } }
-    private val streamGrpc = buildStreamGrpc(http, origin)
+    val grpc = buildGrpc(http, origin, pool) { answeredCalls.update { it + 1 } }
+    private val streamGrpc = buildStreamGrpc(http, origin, pool)
     val mediaHttp = mediaHttp(http)
     val streamPolicy = if (platform.name == "android") StreamPolicy.WhilePresent else StreamPolicy.Always
     val session = Session(env, test.wrapSessionService(grpc.create(SessionServiceClient::class)), stores.keys, origin, KeyStoreSigner(stores.keys), tokens)
