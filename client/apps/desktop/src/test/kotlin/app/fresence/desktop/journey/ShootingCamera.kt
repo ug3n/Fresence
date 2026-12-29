@@ -27,6 +27,13 @@ import kotlin.time.Duration.Companion.ZERO
 
 private const val BOX_HEADER = 8
 
+// A player skips a `free` box, so an MP4 grows to a chosen size and stays playable.
+private fun ByteArray.paddedTo(size: Int, number: Int): ByteArray {
+    val free = ByteBuffer.allocate((size - this.size).coerceAtLeast(BOX_HEADER + Int.SIZE_BYTES))
+    free.putInt(free.capacity()).put("free".toByteArray()).putInt(number)
+    return this + free.array()
+}
+
 // A phone's camera: every clip it finishes is a real MP4 with bytes of its own.
 internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     var elapsed: () -> Duration = { ZERO }
@@ -53,9 +60,7 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
 
     private fun finishedClip(): File {
         val number = clips.size + 1
-        val free = ByteBuffer.allocate((clipSize - template.size).coerceAtLeast(BOX_HEADER + Int.SIZE_BYTES))
-        free.putInt(free.capacity()).put("free".toByteArray()).putInt(number)
-        val bytes = template + free.array()
+        val bytes = template.paddedTo(clipSize, number)
         clips += bytes.toByteString()
         return folder.resolve("clip-$number.mp4").toFile().apply { writeBytes(bytes) }
     }
