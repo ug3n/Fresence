@@ -1,0 +1,161 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
+import app.fresence.model.RoomId
+import app.fresence.ui.platform.ClipCamera
+import app.fresence.ui.room.clip.flipped
+import kotlin.math.pow
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+val CaptureHoldDelay = 180.milliseconds
+private val PullSlop = 10.dp
+private val PullArmed = 70.dp
+private const val DISCARD_DISARMS_AT = 0.8f
+private const val FLIP_REARMS_AT = 0.5f
+
+enum class CaptureMode { PHOTO, VIDEO }
+
+enum class CaptureBlock { DENIED, FULL }
+
+enum class CaptureOrder { PHOTO, RECORD, SEND, DISCARD }
+
+sealed interface CaptureStage {
+    data object Closed : CaptureStage
+
+    data class Pressed(val at: Duration, val fromRoom: Boolean, val pull: DpOffset = DpOffset.Zero) : CaptureStage
+
+    data object Rest : CaptureStage
+
+    data class Holding(
+        val pull: DpOffset = DpOffset.Zero,
+        val wasHandsFree: Boolean = false,
+        val flipArmed: Boolean = true,
+        val discardArmed: Boolean = false,
+    ) : CaptureStage
+
+    data object HandsFree : CaptureStage
+
+    data object Looking : CaptureStage
+}
+
+@Immutable
+data class CaptureStep(val state: CaptureState, val order: CaptureOrder? = null)
+
+@Immutable
+data class CaptureState(
+    val room: RoomId,
+    val stage: CaptureStage = CaptureStage.Closed,
+    val mode: CaptureMode = CaptureMode.PHOTO,
+    val camera: ClipCamera = ClipCamera.BACK,
+    val lens: Float = 1f,
+    val flash: Boolean = false,
+    val blocked: CaptureBlock? = null,
+) {
+    private val holding get() = stage as? CaptureStage.Holding
+
+    val open: Boolean get() = stage != CaptureStage.Closed && (stage as? CaptureStage.Pressed)?.fromRoom != true
+
+    val recording: Boolean get() = stage is CaptureStage.Holding || stage == CaptureStage.HandsFree
+
+    val showsStop: Boolean get() = stage == CaptureStage.HandsFree || holding?.wasHandsFree == true
+
+    val zooming: Boolean get() = holding?.zooming == true
+
+    val discardReach: Float get() = holding?.let { if (it.discardArmed) 1f else reach(-it.pull.x) } ?: 0f
+
+    val flipReach: Float get() = holding?.let { if (it.zooming) 0f else reach(it.pull.x) } ?: 0f
+
+    fun zoom(doubling: Dp, range: ClosedFloatingPointRange<Float>): Float {
+        val climb = holding?.climb ?: 0.dp
+        return (lens * 2f.pow(climb / doubling)).coerceIn(range)
+    }
+
+    fun press(at: Duration): CaptureState = when (stage) {
+        CaptureStage.Closed -> copy(stage = CaptureStage.Pressed(at, fromRoom = true))
+        CaptureStage.Rest -> if (blocked == null) copy(stage = CaptureStage.Pressed(at, fromRoom = false)) else this
+        CaptureStage.HandsFree -> copy(stage = CaptureStage.Holding(wasHandsFree = true))
+        is CaptureStage.Pressed, is CaptureStage.Holding, CaptureStage.Looking -> this
+    }
+
+    fun drag(pull: DpOffset): CaptureState = when (stage) {
+        is CaptureStage.Pressed -> copy(stage = stage.copy(pull = pull))
+        is CaptureStage.Holding -> pulled(stage, pull)
+        CaptureStage.Closed, CaptureStage.Rest, CaptureStage.HandsFree, CaptureStage.Looking -> this
+    }
+
+    fun tick(now: Duration): CaptureStep {
+        val press = stage as? CaptureStage.Pressed
+        if (press == null || now - press.at < CaptureHoldDelay) return CaptureStep(this)
+        return if (blocked == null) CaptureStep(pulled(CaptureStage.Holding(), press.pull), CaptureOrder.RECORD) else rest()
+    }
+
+    fun release(): CaptureStep = when (stage) {
+        is CaptureStage.Pressed -> tapped(stage)
+        is CaptureStage.Holding -> rest(if (stage.discardArmed) CaptureOrder.DISCARD else CaptureOrder.SEND)
+        CaptureStage.Closed, CaptureStage.Rest, CaptureStage.HandsFree, CaptureStage.Looking -> CaptureStep(this)
+    }
+
+    // The system took the touch: nobody released, so nothing is sent and nothing recorded is lost.
+    fun interrupt(): CaptureState = when (stage) {
+        is CaptureStage.Pressed -> copy(stage = if (stage.fromRoom) CaptureStage.Closed else CaptureStage.Rest)
+        is CaptureStage.Holding -> copy(stage = CaptureStage.HandsFree)
+        CaptureStage.Closed, CaptureStage.Rest, CaptureStage.HandsFree, CaptureStage.Looking -> this
+    }
+
+    fun limitReached(): CaptureStep = if (recording) rest(CaptureOrder.SEND) else CaptureStep(this)
+
+    fun background(): CaptureStep = if (recording) rest(CaptureOrder.DISCARD) else CaptureStep(interrupt())
+
+    fun back(): CaptureStep = when (stage) {
+        is CaptureStage.Holding, CaptureStage.HandsFree -> rest(CaptureOrder.DISCARD)
+        CaptureStage.Looking -> rest()
+        CaptureStage.Rest -> CaptureStep(copy(stage = CaptureStage.Closed))
+        is CaptureStage.Pressed -> CaptureStep(copy(stage = CaptureStage.Closed))
+        CaptureStage.Closed -> CaptureStep(this)
+    }
+
+    fun look(): CaptureState = if (stage == CaptureStage.Rest) copy(stage = CaptureStage.Looking) else this
+
+    fun returnToCamera(): CaptureState = if (stage == CaptureStage.Looking) copy(stage = CaptureStage.Rest) else this
+
+    fun choose(mode: CaptureMode): CaptureState = if (stage == CaptureStage.Rest) copy(mode = mode) else this
+
+    fun choose(lens: Float): CaptureState = if (takesSettings) copy(lens = lens) else this
+
+    fun flip(): CaptureState = if (takesSettings) copy(camera = camera.flipped) else this
+
+    fun toggleFlash(): CaptureState = if (takesSettings) copy(flash = !flash) else this
+
+    fun fitTo(lenses: List<Float>): CaptureState = if (lens in lenses) this else copy(lens = 1f)
+
+    private val takesSettings get() = stage == CaptureStage.HandsFree || stage == CaptureStage.Rest && blocked == null
+
+    private fun rest(order: CaptureOrder? = null) = CaptureStep(copy(stage = CaptureStage.Rest), order)
+
+    private fun tapped(press: CaptureStage.Pressed): CaptureStep = when {
+        press.fromRoom || blocked != null || press.slidOff -> rest()
+        mode == CaptureMode.PHOTO -> rest(CaptureOrder.PHOTO)
+        else -> CaptureStep(copy(stage = CaptureStage.HandsFree), CaptureOrder.RECORD)
+    }
+
+    private fun pulled(from: CaptureStage.Holding, pull: DpOffset): CaptureState {
+        val aside = reach(pull.x)
+        val moved = from.copy(pull = pull, discardArmed = reach(-pull.x) >= if (from.discardArmed) DISCARD_DISARMS_AT else 1f)
+        val armed = if (moved.zooming) from.flipArmed && aside <= FLIP_REARMS_AT else from.flipArmed || aside <= FLIP_REARMS_AT
+        val flips = armed && !moved.zooming && aside >= 1f
+        return copy(stage = moved.copy(flipArmed = armed && !flips), camera = if (flips) camera.flipped else camera)
+    }
+}
+
+private val CaptureStage.Holding.climb: Dp get() = (-pull.y - ZoomSlop).coerceAtLeast(0.dp)
+
+private val CaptureStage.Holding.zooming: Boolean get() = climb > 0.dp
+
+private val CaptureStage.Pressed.slidOff: Boolean get() = maxOf(pull.x.value, -pull.x.value, pull.y.value, -pull.y.value) > ZoomSlop.value
+
+private fun reach(pull: Dp): Float = ((pull - PullSlop) / (PullArmed - PullSlop)).coerceIn(0f, 1f)
