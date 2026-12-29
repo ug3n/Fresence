@@ -1,5 +1,6 @@
 package app.fresence.card.media
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -42,7 +43,7 @@ internal class PictureStack(
         if (fading) blended(under.filterKeys { id -> all.any { it.id == id } }, pointed, risen) else pointed
     }
 
-    fun fade(landed: Int, way: Float) {
+    fun fade(landed: Int, way: Float, spec: FiniteAnimationSpec<Float> = LandingSpring) {
         if (way <= 0f) return reset()
         val now = drawn
         rise?.cancel()
@@ -50,7 +51,7 @@ internal class PictureStack(
         risen = 0f
         landedAtPick = landed
         rise = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animate(0f, way, animationSpec = LandingSpring) { at, _ -> risen = (at / way).coerceIn(0f, 1f) }
+            animate(0f, way, animationSpec = spec) { at, _ -> risen = (at / way).coerceIn(0f, 1f) }
             settle()
         }
     }

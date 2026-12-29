@@ -1,6 +1,7 @@
 
 package app.fresence.card.media
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +55,7 @@ import app.fresence.uikit.position
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Flight
 import app.fresence.uikit.theme.FlightStage
+import app.fresence.uikit.theme.Motion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -110,7 +112,8 @@ class MediaViewerState internal constructor(
     internal val fullscreen: Boolean get() = phase.fullScreen
     internal val showing: Boolean get() = phase.showing
     val screenPager: PagerState? get() = pager.takeIf { fullscreen }
-    internal val stack = PictureStack(scope, items) { pager.position }
+    internal val stack = PictureStack(scope, items, { count }, ::itemAt) { pager.position }
+    internal val left = LeftPictures(this)
     internal val row = PostRowState(this, scope)
     internal val stacked: Boolean get() = place != null && phase != ViewerPhase.Closed
     internal val heading: Int get() = pager.targetPage
@@ -355,9 +358,17 @@ class MediaViewerState internal constructor(
     }
 
     internal fun pick(page: Int) {
-        val to = page.coerceIn(0, (count - 1).coerceAtLeast(0))
-        if (to != heading && phase.takesPaging) flipTo(to)
+        pickable(page)?.let(::flipTo)
     }
+
+    internal fun fadeInPlace(page: Int) {
+        val to = pickable(page) ?: return
+        zoom.reset()
+        left.hold()
+        fadeTo(to, Motion.pageFade)
+    }
+
+    private fun pickable(page: Int): Int? = page.coerceIn(0, (count - 1).coerceAtLeast(0)).takeIf { it != heading && phase.takesPaging }
 
     internal fun flipTo(page: Int) {
         zoom.reset()
@@ -368,9 +379,9 @@ class MediaViewerState internal constructor(
         }
     }
 
-    private fun fadeTo(page: Int) {
+    private fun fadeTo(page: Int, spec: FiniteAnimationSpec<Float> = LandingSpring) {
         val pager = pager
-        stack.fade(landed = landedPage, way = pager.restPitch)
+        stack.fade(landed = landedPage, way = pager.restPitch, spec)
         if (pager.isScrollInProgress) scope.launch(start = CoroutineStart.UNDISPATCHED) { pager.endsDragAt(page) }
         pager.requestScrollToPage(page)
     }
@@ -492,9 +503,9 @@ private fun PagerState.pagesAway(opening: TileOpening, id: String): Float? {
 
 private val TileOpening.stack: PictureStack? get() = viewer?.takeIf { it.stacked }?.stack
 
-/** How much of the frame [id] has: in the card viewer by the pictures over each other, elsewhere by how far its page stands. */
+/** How much of the frame [id] has: by the pictures over each other in the card viewer and in a fade, elsewhere by how far its page stands. */
 internal fun PagerState.shareOf(opening: TileOpening, id: String): Float =
-    opening.stack?.let { it.drawn[id] ?: 0f } ?: (1f - abs(pagesAway(opening, id) ?: 1f)).coerceAtLeast(0f)
+    opening.viewer?.takeIf { it.stacked || it.stack.fading }?.stack?.let { it.drawn[id] ?: 0f } ?: (1f - abs(pagesAway(opening, id) ?: 1f)).coerceAtLeast(0f)
 
 internal fun Modifier.onPage(pager: PagerState?, opening: TileOpening?, id: String, drawnInFlight: () -> Boolean = { false }): Modifier =
     if (pager == null || opening == null || opening.pages.none { it.id == id }) {

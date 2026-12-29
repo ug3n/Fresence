@@ -233,7 +233,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
         }
         if (fullscreen) {
             ViewerMediaSpace(opening.mediaFooter, framed, pulled) {
-                ClipState(playback, framed, { latestFrame }, Modifier.onPage(pager, opening, playback.id).then(shown))
+                ClipState(playback, framed, { latestFrame }, Modifier.onPage(pager, opening, playback.id).risesInPlace(viewer).then(shown))
             }
         } else {
             val onMedia = Modifier.centredOn { latestFrame }.onPage(pager, opening, playback.id)

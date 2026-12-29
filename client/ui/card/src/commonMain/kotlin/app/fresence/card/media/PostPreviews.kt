@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -110,6 +111,7 @@ private fun Preview(item: SeriesItem, room: Float, onClick: () -> Unit, cell: ()
             .clip(PreviewShape)
             .background(colors.surfaceContainerHighest)
             .clearAndSetSemantics {}
+            .focusProperties { canFocus = false }
             .pressable(enabled = LocalStageReach.current, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

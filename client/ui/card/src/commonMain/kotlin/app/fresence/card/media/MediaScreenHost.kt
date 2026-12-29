@@ -62,6 +62,7 @@ import app.fresence.card.tile.TileOpening
 import app.fresence.card.tile.backdrop
 import app.fresence.card.tile.placed
 import app.fresence.card.tile.polygon
+import app.fresence.card.tile.stillSide
 import app.fresence.media.FlightClip
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.media.MediaPlayers
@@ -189,23 +190,25 @@ private fun ViewerOverlay(screen: MediaScreen, viewer: MediaViewerState) {
                 CompositionLocalProvider(LocalViewerDecodeSize provides decodeSize) {
                     ViewerMediaSpace(opening.mediaFooter, framed = stage != null, cut = { !viewer.flying }) {
                         FlightOutline(screen, viewer, stills, clip, pull) {
-                            SeriesPager(
-                                opening,
-                                viewer.pager,
-                                cropped = false,
-                                shownId = { null },
-                                shape = SlotShape.rounded(LocalViewerCorner.current),
-                                eachStill = { item -> Modifier.restsOn(screenRest).pageStill(screen, viewer, stills, item.id, clip, pull) },
-                                stillZoom = { viewer.leftPose(it.id)?.scale ?: 1f },
-                            )
-                            val placement = Modifier.onPlaced { placed ->
-                                laid = placed
-                                frame =
-                                    placed.boundsInRoot().translate(
-                                        -(stage?.topLeft?.toOffset() ?: Offset.Zero),
-                                    ).translate(-pull())
+                            FadesInPlace(screen, viewer, screenRest, opening.stillSide()) {
+                                SeriesPager(
+                                    opening,
+                                    viewer.pager,
+                                    cropped = false,
+                                    shownId = { null },
+                                    shape = SlotShape.rounded(LocalViewerCorner.current),
+                                    eachStill = { item -> Modifier.restsOn(screenRest).pageStill(screen, viewer, stills, item.id, clip, pull) },
+                                    stillZoom = { viewer.leftPose(it.id)?.scale ?: 1f },
+                                )
+                                val placement = Modifier.onPlaced { placed ->
+                                    laid = placed
+                                    frame =
+                                        placed.boundsInRoot().translate(
+                                            -(stage?.topLeft?.toOffset() ?: Offset.Zero),
+                                        ).translate(-pull())
+                                }
+                                ViewerShownMedia(screen, viewer, restOverWindow(stage, screenRest), stills, clip, pull, placement) { laid }
                             }
-                            ViewerShownMedia(screen, viewer, restOverWindow(stage, screenRest), stills, clip, pull, placement) { laid }
                         }
                     }
                 }
@@ -357,7 +360,7 @@ private enum class PagePresence { Current, FadingOut, Gone }
 
 private fun MediaViewerState.presenceOf(id: String): PagePresence = when {
     itemAt(pager.currentPage)?.id == id -> PagePresence.Current
-    stacked && id in stack.drawn -> PagePresence.FadingOut
+    (stacked || stack.fading) && id in stack.drawn -> PagePresence.FadingOut
     else -> PagePresence.Gone
 }
 

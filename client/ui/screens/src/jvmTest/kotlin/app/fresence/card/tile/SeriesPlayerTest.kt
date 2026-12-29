@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
@@ -101,7 +102,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.awt.image.BufferedImage
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
@@ -175,10 +179,13 @@ class SeriesPlayerTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.advanceUntilTheReplayGlyphShows() = waitUntil(timeoutMillis = UI_WAIT_MS) {
+    private fun ComposeUiTest.advanceUntil(shows: () -> Boolean) = waitUntil(timeoutMillis = UI_WAIT_MS) {
         advance(FRAME)
-        onAllNodesWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        shows()
     }
+
+    private fun ComposeUiTest.advanceUntilTheReplayGlyphShows() =
+        advanceUntil { onAllNodesWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
     private fun ComposeUiTest.tap(at: Offset = Offset(0.5f, 0.3f)) {
         onRoot().performTouchInput { click(Offset(width * at.x, height * at.y)) }
@@ -1193,6 +1200,103 @@ class SeriesPlayerTest {
         advance(2.seconds)
         assertEquals(3, openPager().currentPage)
         onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
+    }
+
+    private fun painted(name: String, color: Color): String {
+        val file = File.createTempFile(name, ".png").apply { deleteOnExit() }
+        val picture = BufferedImage(30, 40, BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until picture.width) for (y in 0 until picture.height) picture.setRGB(x, y, color.toArgb())
+        ImageIO.write(picture, "png", file)
+        return file.path
+    }
+
+    private fun ComposeUiTest.openRedThenGreenAndBlueAt(blue: Int) {
+        val files = MutableList(7) { painted("passed", Color.Green) }
+        files[0] = painted("left", Color.Red)
+        files[blue] = painted("picked", Color.Blue)
+        val posts = files.mapIndexed { i, file ->
+            val post = shot("p$i", 20 - i, start)
+            post.copy(file = file, photo = post.photo.copy(width = 300, height = 400))
+        }
+        openSeries(posts, mutableListOf())
+        advanceUntil {
+            val seen = onRoot().captureToImage().toPixelMap()
+            seen[seen.width / 2, seen.height * 2 / 5] == Color.Red && Color.Blue in rowColors(seen)
+        }
+    }
+
+    private fun ComposeUiTest.rowColors(seen: PixelMap): Set<Color> {
+        val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
+        return (row.left.toInt() until row.right.toInt()).mapTo(mutableSetOf()) { seen[it, row.top.toInt() + 8] }
+    }
+
+    private fun ComposeUiTest.fadeFrames(frames: Int, eachFrame: () -> Unit = {}): List<List<Color>> = List(frames) {
+        eachFrame()
+        advance(FRAME)
+        val seen = onRoot().captureToImage().toPixelMap()
+        listOf(0.1f, 0.5f, 0.9f).map { seen[(seen.width * it).toInt(), seen.height * 2 / 5] }
+    }
+
+    private fun assertFadesOnTheSpot(frames: List<List<Color>>) {
+        val looks = frames.map { points -> points.map { "%.2f/%.2f/%.2f".format(it.red, it.green, it.blue) } }.joinToString("\n")
+        assertTrue(frames.all { it.toSet().size == 1 }, "the photo slid:\n$looks")
+        val middle = frames.map { it[1] }
+        assertTrue(middle.all { it.green < 0.1f }, "a post between showed:\n$looks")
+        assertTrue(middle.all { it.red + it.blue > 0.95f }, "the screen dimmed:\n$looks")
+        assertTrue(middle.zipWithNext().all { (was, now) -> now.blue - was.blue in -0.01f..0.2f }, "the photo cut:\n$looks")
+        assertEquals(Color.Red to Color.Blue, middle.first() to middle.last(), looks)
+    }
+
+    @Test
+    fun aTapOnAFarPreviewFadesToItsPostOnTheSpotInsteadOfCuttingToIt() = runPhoneUiTest {
+        openRedThenGreenAndBlueAt(3)
+        val slim = with(density) { 48.dp.toPx() }
+        val wide = with(density) { 72.dp.toPx() }
+        onNodeWithTag(VIEWER_DOTS).performTouchInput { click(Offset(wide + slim * 2.4f, centerY)) }
+        assertFadesOnTheSpot(fadeFrames(20))
+    }
+
+    @Test
+    fun aTapOnTheNextPreviewFadesInsteadOfSliding() = runPhoneUiTest {
+        openRedThenGreenAndBlueAt(1)
+        onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        assertFadesOnTheSpot(fadeFrames(20))
+    }
+
+    @Test
+    fun aScrubHeldStillFadesToThePostUnderTheFinger() = runPhoneUiTest {
+        openRedThenGreenAndBlueAt(4)
+        val post = with(density) { 48.dp.toPx() }
+        onNodeWithTag(VIEWER_DOTS).performTouchInput {
+            down(center)
+            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
+            repeat(8) { moveBy(Offset(-post / 2, 0f), delayMillis = 16) }
+        }
+        assertFadesOnTheSpot(fadeFrames(30))
+        assertEquals(4, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).performTouchInput { up() }
+        advance(2.seconds)
+        assertEquals(4, openPager().currentPage)
+    }
+
+    @Test
+    fun aSwipeDuringAFadeCarriesTheRisingPhotoWithoutAJump() = runPhoneUiTest {
+        openRedThenGreenAndBlueAt(3)
+        onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
+        fadeFrames(4)
+        val at = mutableListOf<Float>()
+        onRoot().performTouchInput { down(Offset(width * 0.8f, height * 0.3f)) }
+        val frames = fadeFrames(14) {
+            onRoot().performTouchInput { moveBy(Offset(-width * 0.04f, 0f)) }
+            at += openPager().run { currentPage + currentPageOffsetFraction }
+        }
+        val left = frames.map { it[0] }
+        assertTrue(left.zipWithNext().all { (was, now) -> now.red - was.red in -0.2f..0.01f }, "the photo being left cut: ${left.map { it.red }}")
+        assertTrue(left.first().red > 0.2f && left.last().red == 0f, "the fade did not run under the swipe: ${left.map { it.red }}")
+        assertTrue(at.zipWithNext().all { (was, now) -> now - was in -0.01f..0.1f } && at.last() > 3.2f, "the page jumped: $at")
+        onRoot().performTouchInput { up() }
+        advance(2.seconds)
+        assertEquals(4, openPager().currentPage)
     }
 
     @Test
