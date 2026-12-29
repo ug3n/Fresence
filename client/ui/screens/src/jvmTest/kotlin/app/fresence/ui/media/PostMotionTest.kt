@@ -818,19 +818,24 @@ class PostMotionTest : MainClockTest() {
     @Test
     fun aWatchedClipInTheStripDoesNotCutFromItsStillToTheLastWatchedFrameOnTheTap() = runEagerOnMainClock {
         val posted = ownClipsInTheStrip()
-        fun drawn(): Duration? {
+
+        // Text and corners blended into the picture pass for its colour and read as later positions.
+        fun mostDrawn(): Duration? {
             val pixels = onRoot().captureToImage().toPixelMap()
             return (0 until pixels.width step 4).flatMap { x -> (0 until pixels.height step 4).map { y -> pixels[x, y] } }
                 .filter { engine.shows(WINDOW_CLIP, it) }
                 .mapNotNull(engine::positionIn)
-                .maxOrNull()
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key
         }
         runOnIdle { layerPost.view(posted[0]) }
         playing((SETTLED_MS * 4 / FRAME_MS).toInt())
-        val watched = checkNotNull(drawn())
+        val watched = checkNotNull(mostDrawn())
         runOnIdle { layerPost.closeViewer() }
         playing((SETTLED_MS * 2 / FRAME_MS).toInt())
-        val row = checkNotNull(drawn())
+        val row = checkNotNull(mostDrawn())
         assertTrue(watched > 1.seconds && row >= watched - 200.milliseconds, "watched to $watched, the thumb draws $row")
     }
 
