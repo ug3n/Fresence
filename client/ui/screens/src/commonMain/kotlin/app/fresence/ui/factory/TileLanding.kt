@@ -53,15 +53,9 @@ private const val SEED_CORNER = 0.1f
 internal fun TileLanding(waits: TileWaitState, modifier: Modifier = Modifier) {
     val wait by waits.wait.collectAsStateWithLifecycle()
     val slots = waits.slots
-    var watched by remember(waits) { mutableStateOf<String?>(null) }
     val now = wait
     SideEffect {
-        if (now is TileWait.Drawing && now.fresh) {
-            watched = now.tile
-            slots.arriving = now.tile
-        } else if (now !is TileWait.Made) {
-            slots.arriving = null
-        }
+        if (now !is TileWait.Made) slots.arriving = now.newTile
     }
     DisposableEffect(slots) { onDispose { slots.arriving = null } }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -72,7 +66,7 @@ internal fun TileLanding(waits: TileWaitState, modifier: Modifier = Modifier) {
             waits.send(TileWaitEvent.Seen)
         }
         val from = slots.figure
-        if (now.tile == watched && from != null) {
+        if (now.fresh && now.tile == slots.arriving && from != null) {
             Flight(slots, now.tile, from, { origin }, land)
         } else {
             SeenOnceInItsCell(waits)

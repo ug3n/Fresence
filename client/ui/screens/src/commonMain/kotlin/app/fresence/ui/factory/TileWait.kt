@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 sealed interface TileWait {
     data object Quiet : TileWait
 
-    /** `fresh` says the tile had nothing to show before this run. */
+    /** `fresh` says the tile had nothing to show before this run and is on no card; once false it stays so for the run. */
     data class Drawing(val tile: String, val fresh: Boolean) : TileWait
 
     /** Drawn and not yet shown to the user. */
@@ -55,7 +55,7 @@ internal val TileWait.newTile: String?
 internal fun CustomTile.firstDrawnBy(run: TileRun?) = run is TileRun.Drawing && run.tile == id && setup == null && versions.all { it.putAt >= run.startedAt }
 
 private fun TileWait.ran(event: TileWaitEvent.Ran): TileWait = when (val run = event.run.takeUnless { event.card }) {
-    is TileRun.Drawing -> TileWait.Drawing(run.tile, event.fresh)
+    is TileRun.Drawing -> TileWait.Drawing(run.tile, event.fresh && (this !is TileWait.Drawing || tile != run.tile || fresh))
 
     is TileRun.Made -> if (run.card) {
         TileWait.Quiet

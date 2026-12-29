@@ -11,12 +11,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithTag
 import app.fresence.card.scene.sceneSpan
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
+import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.WorkTile
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalZone
@@ -32,10 +37,13 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneTile
 import fresence.content.v1.Widget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.datetime.TimeZone
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -54,7 +62,7 @@ private val GREEN = Color(0xFF00FF00)
 private val BLUE = Color(0xFF0000FF)
 
 @OptIn(ExperimentalTestApi::class)
-class FactoryCardWaitTest {
+class FactoryCardWaitTest : MainClockTest() {
     private var page by mutableStateOf<FactoryPage>(asked(emptyList()))
     private val tiles = listOf(
         tile("red", "#FF0000", TileSize(2, 1)),
@@ -81,6 +89,29 @@ class FactoryCardWaitTest {
             page = asked(emptyList())
             onPhone { landsInItsPlace(name, color, onTop = tiles.sortedBy { it.id == name }) }
         }
+    }
+
+    @Test
+    fun aTileChangedRightAfterItWasMadeDoesNotFlyInAgain() = runSkikoOnMainClock(Size(WIDTH, HEIGHT)) {
+        mainClock.autoAdvance = false
+        val waits = TileWaitState(Tiles(tileAgentHost = null), CustomCards.None, CoroutineScope(Dispatchers.Unconfined))
+        waits.slots.figure = Rect(100f, 700f, 140f, 740f)
+        waits.slots.bounds["t"] = Rect(200f, 100f, 280f, 180f)
+        waits.slots.looks["t"] = {}
+        setContent { MaterialTheme { TileLanding(waits) } }
+
+        fun flightsAfterARun(fresh: Boolean): Int {
+            waits.send(TileWaitEvent.Ran(TileRun.Drawing("t", "Helper", MADE_AT), card = false, fresh = fresh))
+            repeat(2) { mainClock.advanceTimeByFrame() }
+            waits.send(TileWaitEvent.Ran(TileRun.Made("t", "Helper", card = false), card = false))
+            repeat(2) { mainClock.advanceTimeByFrame() }
+            return onAllNodesWithTag(TILE_FLIGHT_TAG).fetchSemanticsNodes().size
+        }
+
+        assertEquals(1, flightsAfterARun(fresh = true), "a new tile flies in")
+        mainClock.advanceTimeBy(SETTLE_MS)
+        assertEquals(TileWait.Quiet, waits.wait.value)
+        assertEquals(0, flightsAfterARun(fresh = false), "a changed tile is already in its cell")
     }
 
     private fun ComposeUiTest.landsInItsPlace(name: String, color: Color, onTop: List<WorkTile>) {
