@@ -18,16 +18,23 @@ import app.fresence.model.RoomId
 import app.fresence.model.StickerId
 import app.fresence.model.stickerStacks
 import app.fresence.ui.onboarding.sample.Sample
+import fresence.content.v1.ClockTile
 import fresence.content.v1.Ink
+import fresence.content.v1.Layout
 import fresence.content.v1.Pack
 import fresence.content.v1.Paper
+import fresence.content.v1.Place
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
+import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.flow.first
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+
+val clockSet = Layout(detail = listOf(Widget(place = Place(cols = 2, rows = 1), clock = ClockTile())))
+private val starterSets = listOf(Layout(), clockSet)
 
 const val GOOD_KEY = "good-key-1234"
 const val REJECTED_KEY = SAMPLE_REJECTED_KEY
@@ -54,7 +61,10 @@ class CoreBackend : Backend {
     )
 
     private fun device(name: String): TestDevice =
-        harness.device(name, keyProviders = keyProviders, photos = PhotoEncoder { _, _, _, _, _ -> avatarImage }).also { devices += it }
+        harness.device(name, keyProviders = keyProviders, photos = PhotoEncoder { _, _, _, _, _ -> avatarImage }, starterLayouts = { starterSets }).also {
+            devices +=
+                it
+        }
 
     override val agentsShareAServer = true
 
@@ -108,7 +118,7 @@ class SampleBackend : Backend {
 
     private fun build(initial: AppModel?): SampleAgent {
         val clock = DemoClock()
-        val agent = if (initial == null) SampleAgent(clock) else SampleAgent(clock, initial)
+        val agent = if (initial == null) SampleAgent(clock) else SampleAgent(clock, initial, starterLayouts = { starterSets })
         return agent.also { agents += it to clock }
     }
 

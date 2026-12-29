@@ -91,6 +91,18 @@ abstract class AccountEditingContract : ContractBase() {
     }
 
     @Test
+    @Covers("pickStarterSet")
+    fun aPickedSetDressesTheCardAndOneOutOfTheListChangesNothing() = contract {
+        signUp("Ann")
+
+        pickStarterSet(1)
+        awaitModel(SLOW) { it.me?.content?.main_card?.layout == clockSet }
+        pickStarterSet(7)
+
+        assertEquals(clockSet, model.value.me?.content?.main_card?.layout)
+    }
+
+    @Test
     @Covers("deleteAccount")
     fun deletingTheAccountEndsTheSessionAsGoneAndLeavesNoAccount() = contract {
         signUp("Ann")

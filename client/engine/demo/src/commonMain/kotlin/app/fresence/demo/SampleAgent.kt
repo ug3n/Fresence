@@ -323,7 +323,7 @@ class SampleAgent(
     override suspend fun pickStarterSet(index: Int) {
         editConfig { it.copy(chosen_set = index) }
         val me = state.value.me ?: return
-        val picked = starterLayout(me.device, index)
+        val picked = starterLayouts(me.device).getOrNull(index) ?: return
         editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = picked)) }
     }
 
