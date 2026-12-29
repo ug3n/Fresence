@@ -168,6 +168,7 @@ class Publisher internal constructor(
     private val restored = MutableStateFlow(false)
     private var earliest = Instant.DISTANT_PAST
     private val unreadPosts = UnreadPosts(QUOTA_PAUSE, backoffRandom)
+    private val doubtfulPosts = DoubtfulPosts(env, logs, reconnect, ::takeBackWithdrawn)
     private var refusedUnder: Any? = null
     private val queue = OutboxLoop(
         name = "publish",
@@ -221,6 +222,7 @@ class Publisher internal constructor(
 
     internal fun start() {
         launch { queue.run() }
+        launch { doubtfulPosts.run() }
         launch { tries.forgetOnPause(queue.pausedKeys) }
         launch { watchTriggers() }
         launch { media.collect { queue.wake() } }
@@ -229,11 +231,8 @@ class Publisher internal constructor(
         launch { refused.wakeWhenDue(queue::wake) }
         launch {
             store.changed.conflate().collect {
-                val doubtful = takeBackWithdrawn()
+                if (takeBackWithdrawn().isNotEmpty()) doubtfulPosts.check()
                 if (scenes.value.isNotEmpty()) queue.wake()
-                if (doubtful.isNotEmpty()) {
-                    catchNonCancel({ e -> env.log.info("publish_doubtful_posts_unread", cause = e) }) { logs.read(emptyList(), doubtful) }
-                }
             }
         }
         if (collector != null) launch { collectLoop(collector) }
