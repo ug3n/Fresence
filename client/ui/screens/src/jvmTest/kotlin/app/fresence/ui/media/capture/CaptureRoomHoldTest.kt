@@ -1,6 +1,7 @@
 package app.fresence.ui.media.capture
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,6 +13,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.LocalFile
@@ -45,6 +50,9 @@ class CaptureRoomHoldTest : MainClockTest() {
     private val agent = SampleAgent(clock)
     private val state = AppState(agent, "0.30.1", actions) {}
     private val session = FakeClipSession()
+    private val owner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    }
 
     private val platform = object : BarePlatform() {
         override val clipRecorder = object : ClipRecorder {
@@ -58,7 +66,11 @@ class CaptureRoomHoldTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.room() {
-        setContent { TestShell(state, platform, actions, computer = false, clock = clock) }
+        setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                TestShell(state, platform, actions, computer = false, clock = clock)
+            }
+        }
         waitForIdle()
     }
 
@@ -135,5 +147,25 @@ class CaptureRoomHoldTest : MainClockTest() {
         lift(HOLDER)
         assertEquals(1, session.detached)
         assertEquals(0, session.discarded)
+    }
+
+    @Test
+    fun leavingTheAppUnderAHoldThrowsItAwayAndTheCameraStillRecords() = runSkikoOnMainClock {
+        holdTheRoomButton()
+
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        mainClock.advanceTimeBy(HOLD_MS)
+        lift(HOLDER)
+        assertEquals(1, session.discarded)
+        assertEquals(0, session.detached)
+
+        runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        mainClock.advanceTimeBy(HOLD_MS)
+        val shutter = onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput { down(HOLDER, shutter) }
+        mainClock.advanceTimeBy(HOLD_MS)
+        lift(HOLDER)
+        assertEquals(1, session.detached)
+        assertEquals(1, session.discarded)
     }
 }
