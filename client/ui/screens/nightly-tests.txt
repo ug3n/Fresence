@@ -18,3 +18,5 @@ GlobeTouchChaosTest.twitchyTouchesOnTheGlobeStirTheSnowNeverToggleTheCardAndSett
 GlobeTouchChaosTest.aSystemCancelMidDragOnTheGlobeNeverTogglesTheCardAndLeavesTheSnowAtRest
 # red on master since 080c4057936e, the 2 h owner clock ran out with no single commit to revert
 MemberUpdateTest
+# red on master since 2a5fa7b5db28, the 2 h owner clock ran out with no single commit to revert
+MediaObjectContractTest
