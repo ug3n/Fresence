@@ -74,7 +74,7 @@ class PhotoShot(private val still: StillShot, private val deleteFile: suspend (S
 
     override suspend fun finish() = ClipResult.Done(still.file)
 
-    override suspend fun delivered() = deleteFile(still.file)
+    override suspend fun delivered() = Unit
 
     override suspend fun discard() = deleteFile(still.file)
 }
@@ -201,7 +201,10 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
             }
             taken.update { it.copy(takenBack = it.takenBack + upload) }
             attempt { agent.takeBackUpload(upload) }
-                .onSuccess { deliveries -= key }
+                .onSuccess {
+                    deliveries -= key
+                    attempt { delivery.source.discard() }
+                }
                 .onFailure { error -> bringBack(undone.copy(upload = upload, refusal = error.asClientError()), upload) }
         }
     }
@@ -252,7 +255,6 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
                 null
             }
             ClipResult.Empty -> {
-                attempt { delivery.source.discard() }
                 forget(key)
                 null
             }
@@ -311,6 +313,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
             )
         }
         delivery?.job?.cancel()
+        delivery?.let { settle { attempt { it.source.discard() } } }
     }
 
     private fun bringBack(shot: CaptureShot, upload: UploadId) {

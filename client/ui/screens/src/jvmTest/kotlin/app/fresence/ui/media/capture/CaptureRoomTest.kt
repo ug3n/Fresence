@@ -26,6 +26,8 @@ import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
+import app.fresence.ui.platform.MediaShare
+import app.fresence.ui.platform.MediaShared
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
@@ -41,7 +43,9 @@ private val UpperRowAtLeast = 200.dp
 class CaptureRoomTest : MainClockTest() {
     private val actions = CoroutineScope(Dispatchers.Unconfined)
     private val clock = DemoClock()
-    private val state = AppState(SampleAgent(clock), "0.30.1", actions) {}
+    private val agent = SampleAgent(clock)
+    private val state = AppState(agent, "0.30.1", actions) {}
+    private val shared = mutableListOf<Pair<String, String>>()
     private val session = FakeClipSession().apply {
         records = false
         viewfinder = { Box(it.testTag(PREVIEW)) }
@@ -49,6 +53,13 @@ class CaptureRoomTest : MainClockTest() {
     private val back = TestBack()
 
     private val platform = object : BarePlatform() {
+        override val mediaShare = object : MediaShare {
+            override suspend fun share(file: String, mime: String): MediaShared {
+                shared += file to mime
+                return MediaShared.SENT
+            }
+        }
+
         override val clipRecorder = object : ClipRecorder {
             override val permitted = true
 
@@ -123,6 +134,23 @@ class CaptureRoomTest : MainClockTest() {
         waitForIdle()
 
         assertEquals(1, session.photographed)
+    }
+
+    @Test
+    fun aShotNotPostedYetCanBeShared() = runSkikoOnMainClock {
+        agent.uploadsHeld = true
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+
+        onNodeWithTag(CAPTURE_RIGHT_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+
+        assertEquals(listOf("still.jpg" to "image/jpeg"), shared)
     }
 
     @Test

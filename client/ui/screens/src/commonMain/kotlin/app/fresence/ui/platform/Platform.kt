@@ -161,6 +161,7 @@ interface DetachedClip {
     // Failed keeps the recorded parts, so it can be called again.
     suspend fun finish(): ClipResult<String>
 
+    // Drops the recorded parts. The finished file stays until discard().
     suspend fun delivered()
 
     suspend fun discard()

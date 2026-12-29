@@ -277,7 +277,12 @@ private fun rememberOutside(recorder: ClipRecorder, control: CaptureControl, pos
             allow = { runner.run("capture_allow", { runner.askCapture(recorder, control) }) },
             share = { item ->
                 val row = post.ui.rowOf(item.media)
-                if (row != null) post.viewerItem(row)?.let { share?.invoke(it) }
+                val shot = (item as? StripItem.Shot)?.shot
+                if (row != null) {
+                    post.viewerItem(row)?.let { share?.invoke(it) }
+                } else if (shot?.file != null) {
+                    share?.file?.invoke(shot.file, if (shot.kind == Kind.KIND_PHOTO) "image/jpeg" else "video/mp4")
+                }
             },
             toggleRoom = { item, room -> item.media?.let { post.togglePosted(it, room) } },
             delete = { item -> item.media?.let(post::delete) },

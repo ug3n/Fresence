@@ -97,17 +97,16 @@ fun rememberMediaShare(share: MediaShare?): ShareAction? {
     val runner = LocalRunner.current
     val reply = rememberAnswer<ShareReply> { REPLY_HOLD }
     return remember(share, runner, reply) {
-        ShareAction(reply, share.copies) { item ->
-            val file = item.file
-            if (file != null) {
-                runner.runOnce(SHARE_KEY, { share.share(file, item.mimeType) }) { shared ->
-                    when (shared) {
-                        MediaShared.COPIED -> reply.show(ShareReply.COPIED)
-                        MediaShared.SAVED -> reply.show(ShareReply.SAVED)
-                        MediaShared.SENT, MediaShared.CANCELLED -> reply.clear()
-                    }
+        val send = { file: String, mime: String ->
+            runner.runOnce(SHARE_KEY, { share.share(file, mime) }) { shared ->
+                when (shared) {
+                    MediaShared.COPIED -> reply.show(ShareReply.COPIED)
+                    MediaShared.SAVED -> reply.show(ShareReply.SAVED)
+                    MediaShared.SENT, MediaShared.CANCELLED -> reply.clear()
                 }
             }
+            Unit
         }
+        ShareAction(reply, share.copies, send) { item -> item.file?.let { send(it, item.mimeType) } }
     }
 }

@@ -16,6 +16,7 @@ import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -101,6 +102,34 @@ class CaptureShotsTest : MainClockTest() {
         assertEquals(setOf(media), myPosts - before)
         assertEquals(1, clip.deliveries)
         assertEquals(before.size + 1, shots.ui.items.size, "a posted shot is listed once")
+    }
+
+    @Test
+    fun aPhotoWaitingToBeSentKeepsItsFileUntilTheShotIsLeftBehind() = runTestOnMain {
+        val shots = shots()
+        val deleted = mutableListOf<String>()
+        sample.uploadsHeld = true
+        shots.add(PhotoShot(StillShot("/tmp/photo.jpg"), deleted::add), Sample.friends, cover = null)
+        runCurrent()
+        assertEquals(emptyList(), deleted)
+
+        sample.uploadsHeld = false
+        runCurrent()
+        shots.endVisit()
+        runCurrent()
+        assertEquals(listOf("/tmp/photo.jpg"), deleted)
+    }
+
+    @Test
+    fun undoOfAQueuedClipLetsItsFileGo() = runTestOnMain {
+        val shots = shots()
+        sample.uploadsHeld = true
+        val clip = finished()
+        val key = shots.take(clip)
+        runCurrent()
+        shots.undo(key)
+        runCurrent()
+        assertEquals(1, clip.discards)
     }
 
     @Test

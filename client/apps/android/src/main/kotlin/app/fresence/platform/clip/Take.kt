@@ -43,6 +43,7 @@ internal class Take(private val parts: ClipParts, private val fit: suspend (File
 
 internal class DetachedTake(private var closing: Part?, private val take: Take) : DetachedClip {
     private val mutex = Mutex()
+    private var finished: File? = null
 
     override suspend fun finish(): ClipResult<String> = mutex.withLock {
         closing?.let {
@@ -50,7 +51,7 @@ internal class DetachedTake(private var closing: Part?, private val take: Take) 
             take.close(it)
             closing = null
         }
-        take.finish(cut = null)
+        take.finish(cut = null).also { if (it is ClipResult.Done) finished = File(it.value) }
     }
 
     override suspend fun delivered() = mutex.withLock { take.delivered() }
@@ -62,5 +63,7 @@ internal class DetachedTake(private var closing: Part?, private val take: Take) 
         }
         closing = null
         take.discard()
+        finished?.delete()
+        finished = null
     }
 }
