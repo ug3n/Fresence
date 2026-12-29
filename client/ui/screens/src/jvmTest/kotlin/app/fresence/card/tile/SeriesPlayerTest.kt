@@ -1175,18 +1175,23 @@ class SeriesPlayerTest {
     @Test
     fun aDragOnTheRowOfPreviewsLeavesTheLargePhotoAndSettlesOnThePostUnderTheFinger() = runPhoneUiTest {
         openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
-        val post = with(density) { 48.dp.toPx() }
-        onNodeWithTag(VIEWER_DOTS).performTouchInput {
-            down(center)
-            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
-            repeat(8) { moveBy(Offset(-post / 2, 0f), delayMillis = 16) }
-        }
-        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 / 12"))
+        dragFromTheFirstPreviewToTheFourth()
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
         assertEquals(0, openPager().currentPage)
         onNodeWithTag(VIEWER_DOTS).performTouchInput { up() }
         advance(2.seconds)
-        assertEquals(4, openPager().currentPage)
-        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "5 / 12"))
+        assertEquals(3, openPager().currentPage)
+        onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
+    }
+
+    private fun ComposeUiTest.dragFromTheFirstPreviewToTheFourth() {
+        val slim = with(density) { 48.dp.toPx() }
+        val wide = with(density) { 72.dp.toPx() }
+        val way = wide / 2 + slim * 2.5f
+        onNodeWithTag(VIEWER_DOTS).performTouchInput {
+            down(Offset(wide / 2, centerY))
+            repeat(8) { moveBy(Offset(way / 8, 0f), delayMillis = 16) }
+        }
     }
 
     @Test
@@ -1263,18 +1268,13 @@ class SeriesPlayerTest {
 
     @Test
     fun aScrubHeldStillFadesToThePostUnderTheFinger() = runPhoneUiTest {
-        openRedThenGreenAndBlueAt(4)
-        val post = with(density) { 48.dp.toPx() }
-        onNodeWithTag(VIEWER_DOTS).performTouchInput {
-            down(center)
-            moveBy(Offset(-viewConfiguration.touchSlop - 1f, 0f))
-            repeat(8) { moveBy(Offset(-post / 2, 0f), delayMillis = 16) }
-        }
+        openRedThenGreenAndBlueAt(3)
+        dragFromTheFirstPreviewToTheFourth()
         assertFadesOnTheSpot(fadeFrames(30))
-        assertEquals(4, openPager().currentPage)
+        assertEquals(3, openPager().currentPage)
         onNodeWithTag(VIEWER_DOTS).performTouchInput { up() }
         advance(2.seconds)
-        assertEquals(4, openPager().currentPage)
+        assertEquals(3, openPager().currentPage)
     }
 
     @Test
