@@ -405,6 +405,54 @@ class JoinSecondLinkScenarioTest {
         two.bobIsIn(two.cat)
     }
 
+    // Cat is no admin and sees the leaf of the cancelled join, which leaves only once Bob reads its Welcome.
+    @Test
+    fun aCancelledJoinsUnreadWelcomeDoesNotGetTheSecondLinkRefused() = secondLink {
+        val two = twoLinks(catRole = Role.MEMBER)
+        two.mail.shut.set(true)
+        two.links.set(two.first, LinkFate.ANSWER_LOST)
+        two.bob.join(two.first)
+        two.bob.cancelJoin(two.first)
+        two.admit()
+        two.awaitMail(1)
+        two.annSeesMembers(3)
+
+        two.bob.join(two.second)
+        two.cat.core.rooms.refresh()
+        two.takeWelcomes()
+        two.annSeesMembers(2)
+        two.cat.core.rooms.refresh()
+
+        two.bobIsIn(two.cat)
+        two.annSeesMembers(3)
+    }
+
+    @Test
+    fun aBrokenRoomAskedForAgainAfterACancelledJoinIsNotRefusedForTheLeafOfThatJoin() = secondLink {
+        val two = twoLinks(catRole = Role.MEMBER)
+        two.bob.join(two.first)
+        two.admit()
+        two.bobIsIn(two.ann)
+        two.annSeesMembers(3)
+        two.breakTheRoomOfBob()
+        val third = two.ann.invite(two.room, maxUses = 1, ttl = TTL)
+        two.links.set(third, LinkFate.ANSWER_LOST)
+        two.mail.shut.set(true)
+        two.bob.join(third)
+        two.bob.cancelJoin(third)
+        two.ann.core.rooms.refresh()
+        two.awaitMail(1)
+        two.mail.shut.set(false)
+
+        two.bob.join(two.second)
+        two.cat.core.rooms.refresh()
+        two.bob.core.rooms.refresh()
+        two.cat.core.rooms.refresh()
+
+        two.bobIsIn(two.cat)
+        two.annSeesMembers(3)
+    }
+
     @Test
     fun aRefusalOfTheFirstRequestDoesNotEndTheJoinOfTheSecond() = secondLink {
         val two = twoLinks()
@@ -463,8 +511,13 @@ class JoinSecondLinkScenarioTest {
     }
 
     @Test
-    fun aNewLinkBeforeAnyoneCommitsTheLeaveIsNotSwallowed() = secondLink {
-        val two = twoLinks()
+    fun aNewLinkBeforeAnyoneCommitsTheLeaveIsNotSwallowed() = newLinkBeforeTheLeaveIsCommitted(catRole = Role.ADMIN)
+
+    @Test
+    fun aMembersLinkBeforeAnyoneCommitsTheLeaveIsNotRefused() = newLinkBeforeTheLeaveIsCommitted(catRole = Role.MEMBER)
+
+    private fun newLinkBeforeTheLeaveIsCommitted(catRole: Role) = secondLink {
+        val two = twoLinks(catRole = catRole)
         two.bob.join(two.first)
         two.admit()
         two.bobIsIn(two.ann)

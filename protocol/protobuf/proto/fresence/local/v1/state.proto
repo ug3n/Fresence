@@ -292,4 +292,5 @@ message OpenJoin {
   bool refused = 8; // a Welcome of the group was refused, the person needs a new link
   bool withdrawn = 9; // the person left before the Welcome came; it is still taken, so that the own leaf can leave the group
   bool refusal_seen = 10;
+  bool copy_broken = 11; // asked with a broken copy, which is deleted once the request is sent; the next ask says it again
 }

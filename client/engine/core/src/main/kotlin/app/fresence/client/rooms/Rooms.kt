@@ -159,6 +159,27 @@ private suspend fun Session.removedFromLog(rooms: RoomServiceClient, group: Byte
     true
 }
 
+// The Welcome of a cancelled ask gives this device a new leaf, which then leaves: a request sent before it is read would
+// call that leaf stuck.
+private suspend fun MlsCrypto.mayHaveNewLeafUnread(earlier: OpenJoin?): Boolean =
+    earlier != null && earlier.withdrawn && (earlier.copy_broken || broken(earlier.group_id.toByteArray()) != null)
+
+// Whether this device's leaf is stuck in the room. The broken copy is deleted once a request is sent, so after that the
+// earlier ask tells; a copy held since then is a whole one.
+private suspend fun Session.inWithBrokenCopy(
+    rooms: RoomServiceClient,
+    crypto: MlsCrypto,
+    group: ByteString,
+    earlier: OpenJoin?,
+    holdsGroup: Boolean,
+    onRemoved: suspend () -> Unit,
+): Boolean {
+    if (crypto.broken(group.toByteArray()) == null) return !holdsGroup && earlier?.copy_broken == true
+    if (!removedFromLog(rooms, group)) return true
+    onRemoved()
+    return false
+}
+
 private suspend fun Session.outOnServer(rooms: RoomServiceClient, group: ByteString): Boolean = try {
     removedFromLog(rooms, group)
 } catch (e: ClientError.NotFound) {
@@ -228,7 +249,7 @@ internal fun JoinRequest.macBy(secret: ByteString): ByteArray = joinRequestMac(
     joiner_device_id.toByteArray(),
 )
 
-private suspend fun Session.requestJoin(rooms: RoomServiceClient, link: InviteLink, id: JoinRequestId, me: IdentityState.Ready) {
+private suspend fun Session.requestJoin(rooms: RoomServiceClient, link: InviteLink, id: JoinRequestId, me: IdentityState.Ready, copyBroken: Boolean) {
     val asked = JoinRequest(
         group_id = link.group_id,
         invite_id = link.invite_id,
@@ -237,10 +258,10 @@ private suspend fun Session.requestJoin(rooms: RoomServiceClient, link: InviteLi
         joiner_device_id = me.device.bytes,
     )
     val mac = asked.macBy(link.secret).toByteString()
-    write { rooms.RequestJoin().execute(RequestJoinRequest(link.group_id, link.invite_id, id.bytes, me.account.bytes, me.device.bytes, mac)) }
+    write { rooms.RequestJoin().execute(RequestJoinRequest(link.group_id, link.invite_id, id.bytes, me.account.bytes, me.device.bytes, mac, copyBroken)) }
 }
 
-private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.squareup.wire.Instant) = OpenJoin(
+private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.squareup.wire.Instant, copyBroken: Boolean) = OpenJoin(
     link.group_id,
     link.invite_id,
     requestId.bytes,
@@ -248,6 +269,7 @@ private fun openJoinOf(link: InviteLink, requestId: JoinRequestId, askedAt: com.
     link.room_name,
     link.inviter_name,
     askedAt,
+    copy_broken = copyBroken,
 )
 
 private fun MlsStore.waitingJoins(): Set<ByteString> = rows(JOIN).filterValues { !OpenJoin.ADAPTER.decode(it).withdrawn }.keys
@@ -353,7 +375,7 @@ class Rooms(
 
     private val logs = RoomLogs(env, rooms, session, identity, ::markDiverged)
 
-    private val admission = Admission(env, rooms, session, identity, ::invites, { groupRow(it) != null }, ::commit)
+    private val admission = Admission(env, rooms, session, identity, ::invites, { groupRow(it) != null }, ::proposedLeaves, ::commit)
 
     val transport = RoomCommits(rooms, session, store)
 
@@ -442,18 +464,19 @@ class Rooms(
         if (parsed.server.trimEnd('/') != origin.trimEnd('/')) throw ClientError.InvalidCode(RoomReason.OTHER_SERVER)
         return section(parsed.group_id.hex()) {
             val me = identity.state.value.requireReady()
+            if (crypto.mayHaveNewLeafUnread(openJoin(parsed.group_id))) acceptWelcomes()
             if (groupRow(parsed.group_id) != null && crypto.broken(parsed.group_id.toByteArray()) == null && stillHeld(parsed.group_id)) {
                 return@section RoomId(parsed.group_id).also { sent(it) }
             }
-            val broken = crypto.broken(parsed.group_id.toByteArray()) != null
-            if (broken && session.removedFromLog(rooms, parsed.group_id)) {
+            val earlier = openJoin(parsed.group_id)
+            val copyBroken = session.inWithBrokenCopy(rooms, crypto, parsed.group_id, earlier, holdsGroup = groupRow(parsed.group_id) != null) {
                 sink.left(parsed.group_id.toByteArray())
                 store.writeRows(listOf(asked.ended(parsed.group_id)))
             }
-            val open = openJoinOf(parsed, requestId, wireOf(env.clock.now()))
-            val takeBack = keepAsk(store, asked, open, openJoin(parsed.group_id))
+            val open = openJoinOf(parsed, requestId, wireOf(env.clock.now()), copyBroken)
+            val takeBack = keepAsk(store, asked, open, earlier)
             try {
-                session.requestJoin(rooms, parsed, requestId, me)
+                session.requestJoin(rooms, parsed, requestId, me, open.copy_broken)
             } catch (e: ClientError) {
                 if (!e.provesNotStored()) throw e
                 takeBack()

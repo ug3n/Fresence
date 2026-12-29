@@ -220,6 +220,7 @@ type RoomsJoinRequest struct {
 	JoinerDeviceKey []byte
 	Mac             []byte
 	CreatedAt       pgtype.Timestamptz
+	CopyBroken      bool
 }
 
 type RoomsLog struct {

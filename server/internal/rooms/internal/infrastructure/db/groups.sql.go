@@ -837,8 +837,8 @@ func (q *Queries) InsertInvite(ctx context.Context, arg InsertInviteParams) (int
 }
 
 const insertRequest = `-- name: InsertRequest :execrows
-INSERT INTO rooms.join_requests (group_id, invite_id, request_id, joiner_account_id, joiner_device_key, mac, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO rooms.join_requests (group_id, invite_id, request_id, joiner_account_id, joiner_device_key, mac, copy_broken, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT DO NOTHING
 `
 
@@ -849,6 +849,7 @@ type InsertRequestParams struct {
 	JoinerAccountID []byte
 	JoinerDeviceKey []byte
 	Mac             []byte
+	CopyBroken      bool
 	CreatedAt       pgtype.Timestamptz
 }
 
@@ -860,6 +861,7 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (i
 		arg.JoinerAccountID,
 		arg.JoinerDeviceKey,
 		arg.Mac,
+		arg.CopyBroken,
 		arg.CreatedAt,
 	)
 	if err != nil {
@@ -982,7 +984,7 @@ func (q *Queries) ListRefusals(ctx context.Context, arg ListRefusalsParams) ([]L
 }
 
 const listRequests = `-- name: ListRequests :many
-SELECT r.group_id, r.invite_id, r.request_id, r.joiner_account_id, r.joiner_device_key, r.mac
+SELECT r.group_id, r.invite_id, r.request_id, r.joiner_account_id, r.joiner_device_key, r.mac, r.copy_broken
 FROM rooms.join_requests r JOIN rooms.invites i ON i.group_id = r.group_id AND i.invite_id = r.invite_id
 WHERE i.account_id = $1 AND i.device_id = $2 AND i.expires_at > $3
 ORDER BY r.created_at, r.request_id
@@ -1001,6 +1003,7 @@ type ListRequestsRow struct {
 	JoinerAccountID []byte
 	JoinerDeviceKey []byte
 	Mac             []byte
+	CopyBroken      bool
 }
 
 func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]ListRequestsRow, error) {
@@ -1019,6 +1022,7 @@ func (q *Queries) ListRequests(ctx context.Context, arg ListRequestsParams) ([]L
 			&i.JoinerAccountID,
 			&i.JoinerDeviceKey,
 			&i.Mac,
+			&i.CopyBroken,
 		); err != nil {
 			return nil, err
 		}

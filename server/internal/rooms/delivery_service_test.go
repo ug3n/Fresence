@@ -454,7 +454,7 @@ func TestInviteRegistryAndJoinRequests(t *testing.T) {
 
 	join := &roomsv1.RequestJoinRequest{
 		GroupId: group, InviteId: invite, RequestId: make([]byte, 16),
-		JoinerAccountId: bob.actor.Account, JoinerDeviceId: bob.actor.Device(), Mac: make([]byte, 32),
+		JoinerAccountId: bob.actor.Account, JoinerDeviceId: bob.actor.Device(), Mac: make([]byte, 32), CopyBroken: true,
 	}
 	if _, err := w.rooms.RequestJoin(w.as(bob), join); err != nil {
 		t.Fatal(err)
@@ -468,6 +468,9 @@ func TestInviteRegistryAndJoinRequests(t *testing.T) {
 	}
 	if len(pending.GetRequests()) != 1 || string(pending.GetRequests()[0].GetJoinerAccountId()) != string(bob.actor.Account) {
 		t.Fatalf("alice sees %v, want bob's request", pending.GetRequests())
+	}
+	if !pending.GetRequests()[0].GetCopyBroken() {
+		t.Fatal("the inviter is not told that the joiner's copy is broken")
 	}
 	stranger, err := w.rooms.ListJoinRequests(w.as(carol), &roomsv1.ListJoinRequestsRequest{})
 	if err != nil {

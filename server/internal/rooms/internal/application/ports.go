@@ -61,6 +61,7 @@ type PendingWelcome struct {
 
 type JoinRequest struct {
 	Group, Invite, Request, JoinerAccount, JoinerKey, MAC []byte
+	CopyBroken                                            bool
 }
 
 type JoinRefusal struct {

@@ -38,19 +38,35 @@ internal fun mayAdd(policy: RoomPolicy, me: AccountId): Boolean = when (policy.r
 private fun barred(joiner: ByteString, invite: InviteRow, policy: RoomPolicy, me: AccountId): Boolean =
     joiner in policy.bans || policy.kickedAfter(joiner, invite.epoch) || !mayAdd(policy, me)
 
-// An account with a leaf in the group is not refused: a sibling's Welcome may still bring this device in.
-internal fun neverAdmitted(request: JoinRequest, invite: InviteRow, policy: RoomPolicy, members: List<Leaf>, me: AccountId): Boolean =
-    request.request_id !in invite.answered && members.none { it.account.toByteString() == request.joiner_account_id } &&
-        barred(request.joiner_account_id, invite, policy, me)
+// `standing` is the members without a pending leave. A leaf the joiner still has there may be about to leave all the same,
+// unless the joiner says its copy is broken: that one never does.
+// Without a leaf of its own the device is not refused while a sibling is in, whose Welcome may still bring it.
+internal fun neverAdmitted(request: JoinRequest, invite: InviteRow, policy: RoomPolicy, standing: List<Leaf>, me: AccountId): Boolean {
+    val joiner = request.joiner_account_id
+    val barred = barred(joiner, invite, policy, me)
+    val own = standing.filter(request::isOf)
+    val shutOut = when {
+        own.isNotEmpty() -> request.copy_broken && (barred || !mayReplace(own, policy, standing, me))
+        else -> barred && standing.none { it.account.toByteString() == joiner }
+    }
+    return request.request_id !in invite.answered && shutOut
+}
+
+private fun JoinRequest.isOf(leaf: Leaf): Boolean = leaf.account.toByteString() == joiner_account_id && leaf.key.toByteString() == joiner_device_id
+
+private fun mayReplace(own: List<Leaf>, policy: RoomPolicy, members: List<Leaf>, me: AccountId): Boolean {
+    val joiner = own.firstOrNull()?.account?.toByteString() ?: return false
+    return joiner == me.bytes || RoomRules.mayRemoveOther(policy.role(me.bytes), joiner, members - own.toSet())
+}
 
 // The leaves the joiner's device already holds, which the Add replaces; null when the invite, the policy or the
 // readers' rule for a Remove refuses it: a commit they refuse breaks the room on every device.
 internal fun replacedByAdmitting(request: JoinRequest, invite: InviteRow, policy: RoomPolicy, members: List<Leaf>, me: AccountId, now: Instant): List<Leaf>? {
     val joiner = request.joiner_account_id
     val live = invite.usable(now) && request.request_id !in invite.answered
-    val replaced = members.filter { it.account.toByteString() == joiner && it.key.toByteString() == request.joiner_device_id }
+    val replaced = members.filter(request::isOf)
     val newcomer = policy.role(joiner) == null && members.none { it.account.toByteString() == joiner }
-    val replaceable = replaced.isNotEmpty() && (joiner == me.bytes || RoomRules.mayRemoveOther(policy.role(me.bytes), joiner, members - replaced.toSet()))
+    val replaceable = mayReplace(replaced, policy, members, me)
     return replaced.takeIf { live && !barred(joiner, invite, policy, me) && (newcomer || replaceable) }
 }
 
@@ -76,6 +92,7 @@ internal class Admission(
     private val identity: Identity,
     private val invites: () -> List<InviteRow>,
     private val holdsGroup: (ByteString) -> Boolean,
+    private val leaving: suspend (ByteArray) -> List<UInt>,
     private val commit: suspend (id: ByteString, build: suspend (RoomPolicy, List<Leaf>) -> Plan?) -> Unit,
 ) {
     // A request the server fails does not hold the others back. Its failure is returned, not thrown: only here is it known
@@ -128,7 +145,8 @@ internal class Admission(
             try {
                 commit(request.group_id) { policy, members ->
                     val current = invites().firstOrNull { it.invite_id == request.invite_id } ?: return@commit null
-                    refused = neverAdmitted(request, current, policy, members, me)
+                    val gone = leaving(request.group_id.toByteArray())
+                    refused = neverAdmitted(request, current, policy, members.filter { it.index !in gone }, me)
                     val replaced = replacedByAdmitting(request, current, policy, members, me, env.clock.now()) ?: return@commit null
                     val joiner = listOf(DeviceId(request.joiner_device_id))
                     val keyPackages = claimed

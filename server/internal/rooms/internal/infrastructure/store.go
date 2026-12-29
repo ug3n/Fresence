@@ -539,7 +539,7 @@ func (s *Store) HoldsRequest(ctx context.Context, r application.JoinRequest) (bo
 
 func (s *Store) InsertRequest(ctx context.Context, r application.JoinRequest, now time.Time) (bool, error) {
 	n, err := s.q(ctx).InsertRequest(ctx, db.InsertRequestParams{
-		GroupID: r.Group, InviteID: r.Invite, RequestID: r.Request, JoinerAccountID: r.JoinerAccount, JoinerDeviceKey: r.JoinerKey, Mac: r.MAC, CreatedAt: ts(now),
+		GroupID: r.Group, InviteID: r.Invite, RequestID: r.Request, JoinerAccountID: r.JoinerAccount, JoinerDeviceKey: r.JoinerKey, Mac: r.MAC, CopyBroken: r.CopyBroken, CreatedAt: ts(now),
 	})
 	return n > 0, wrap("insert request", err)
 }
@@ -551,7 +551,10 @@ func (s *Store) Requests(ctx context.Context, owner domain.Device, now time.Time
 	}
 	out := make([]application.JoinRequest, len(rows))
 	for i, r := range rows {
-		out[i] = application.JoinRequest{Group: r.GroupID, Invite: r.InviteID, Request: r.RequestID, JoinerAccount: r.JoinerAccountID, JoinerKey: r.JoinerDeviceKey, MAC: r.Mac}
+		out[i] = application.JoinRequest{
+			Group: r.GroupID, Invite: r.InviteID, Request: r.RequestID,
+			JoinerAccount: r.JoinerAccountID, JoinerKey: r.JoinerDeviceKey, MAC: r.Mac, CopyBroken: r.CopyBroken,
+		}
 	}
 	return out, nil
 }

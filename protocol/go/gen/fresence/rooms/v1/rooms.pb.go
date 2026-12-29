@@ -1346,6 +1346,7 @@ type RequestJoinRequest struct {
 	JoinerAccountId []byte                 `protobuf:"bytes,4,opt,name=joiner_account_id,json=joinerAccountId,proto3" json:"joiner_account_id,omitempty"`
 	JoinerDeviceId  []byte                 `protobuf:"bytes,5,opt,name=joiner_device_id,json=joinerDeviceId,proto3" json:"joiner_device_id,omitempty"`
 	Mac             []byte                 `protobuf:"bytes,6,opt,name=mac,proto3" json:"mac,omitempty"`
+	CopyBroken      bool                   `protobuf:"varint,7,opt,name=copy_broken,json=copyBroken,proto3" json:"copy_broken,omitempty"` // the joiner's copy of the room is broken, so its leaf there never leaves by itself; the server only passes it on
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1422,6 +1423,13 @@ func (x *RequestJoinRequest) GetMac() []byte {
 	return nil
 }
 
+func (x *RequestJoinRequest) GetCopyBroken() bool {
+	if x != nil {
+		return x.CopyBroken
+	}
+	return false
+}
+
 type RequestJoinResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1466,6 +1474,7 @@ type JoinRequest struct {
 	JoinerAccountId []byte                 `protobuf:"bytes,4,opt,name=joiner_account_id,json=joinerAccountId,proto3" json:"joiner_account_id,omitempty"`
 	JoinerDeviceId  []byte                 `protobuf:"bytes,5,opt,name=joiner_device_id,json=joinerDeviceId,proto3" json:"joiner_device_id,omitempty"`
 	Mac             []byte                 `protobuf:"bytes,6,opt,name=mac,proto3" json:"mac,omitempty"`
+	CopyBroken      bool                   `protobuf:"varint,7,opt,name=copy_broken,json=copyBroken,proto3" json:"copy_broken,omitempty"` // the joiner's copy of the room is broken, so its leaf there never leaves by itself; the server only passes it on
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1540,6 +1549,13 @@ func (x *JoinRequest) GetMac() []byte {
 		return x.Mac
 	}
 	return nil
+}
+
+func (x *JoinRequest) GetCopyBroken() bool {
+	if x != nil {
+		return x.CopyBroken
+	}
+	return false
 }
 
 type ListJoinRequestsRequest struct {
@@ -1941,7 +1957,7 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"\x13RevokeInviteRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1b\n" +
 	"\tinvite_id\x18\x02 \x01(\fR\binviteId\"\x16\n" +
-	"\x14RevokeInviteResponse\"\xd3\x01\n" +
+	"\x14RevokeInviteResponse\"\xf4\x01\n" +
 	"\x12RequestJoinRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1b\n" +
 	"\tinvite_id\x18\x02 \x01(\fR\binviteId\x12\x1d\n" +
@@ -1949,8 +1965,10 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"request_id\x18\x03 \x01(\fR\trequestId\x12*\n" +
 	"\x11joiner_account_id\x18\x04 \x01(\fR\x0fjoinerAccountId\x12(\n" +
 	"\x10joiner_device_id\x18\x05 \x01(\fR\x0ejoinerDeviceId\x12\x10\n" +
-	"\x03mac\x18\x06 \x01(\fR\x03mac\"\x15\n" +
-	"\x13RequestJoinResponse\"\xcc\x01\n" +
+	"\x03mac\x18\x06 \x01(\fR\x03mac\x12\x1f\n" +
+	"\vcopy_broken\x18\a \x01(\bR\n" +
+	"copyBroken\"\x15\n" +
+	"\x13RequestJoinResponse\"\xed\x01\n" +
 	"\vJoinRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1b\n" +
 	"\tinvite_id\x18\x02 \x01(\fR\binviteId\x12\x1d\n" +
@@ -1958,7 +1976,9 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"request_id\x18\x03 \x01(\fR\trequestId\x12*\n" +
 	"\x11joiner_account_id\x18\x04 \x01(\fR\x0fjoinerAccountId\x12(\n" +
 	"\x10joiner_device_id\x18\x05 \x01(\fR\x0ejoinerDeviceId\x12\x10\n" +
-	"\x03mac\x18\x06 \x01(\fR\x03mac\"\x19\n" +
+	"\x03mac\x18\x06 \x01(\fR\x03mac\x12\x1f\n" +
+	"\vcopy_broken\x18\a \x01(\bR\n" +
+	"copyBroken\"\x19\n" +
 	"\x17ListJoinRequestsRequest\"V\n" +
 	"\x18ListJoinRequestsResponse\x12:\n" +
 	"\brequests\x18\x01 \x03(\v2\x1e.fresence.rooms.v1.JoinRequestR\brequests\"j\n" +

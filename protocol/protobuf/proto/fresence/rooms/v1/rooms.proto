@@ -214,6 +214,7 @@ message RequestJoinRequest {
   bytes joiner_account_id = 4;
   bytes joiner_device_id = 5;
   bytes mac = 6;
+  bool copy_broken = 7; // the joiner's copy of the room is broken, so its leaf there never leaves by itself; the server only passes it on
 }
 
 message RequestJoinResponse {}
@@ -225,6 +226,7 @@ message JoinRequest {
   bytes joiner_account_id = 4;
   bytes joiner_device_id = 5;
   bytes mac = 6;
+  bool copy_broken = 7; // the joiner's copy of the room is broken, so its leaf there never leaves by itself; the server only passes it on
 }
 
 message ListJoinRequestsRequest {}

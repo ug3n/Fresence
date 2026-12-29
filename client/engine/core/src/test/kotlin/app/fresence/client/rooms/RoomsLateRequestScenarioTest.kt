@@ -52,6 +52,21 @@ private suspend fun TestDevice.inRoom(room: RoomId, members: Int) {
 private suspend fun NextHarness.person(name: String, wrap: (RoomServiceClient) -> RoomServiceClient = { it }): TestDevice =
     device(name, wrapRoomService = wrap).also { it.createAccount(name) }
 
+private suspend fun NextHarness.brokenAgain(device: TestDevice, room: RoomId, admin: TestDevice): TestDevice {
+    device.stop()
+    repeat(3) { admin.core.rooms.setName(room, "Name $it") }
+    expireLog(room.bytes.toByteArray(), keepLast = 1)
+    return device("${device.name} again", home = device.home).also { back ->
+        back.core.rooms.refresh()
+        back.awaitModel("${back.name} sees the room broken") { m -> m.rooms.any { it.id == room && it.broken != null } }
+    }
+}
+
+private suspend fun TestDevice.isRefused(room: RoomId) {
+    core.rooms.refresh()
+    awaitModel("$name is told the join is refused") { m -> m.rooms.any { it.id == room && it.refused } }
+}
+
 private suspend fun assertRoomWorks(room: RoomId, admin: TestDevice, others: List<TestDevice>) {
     val devices = others + admin
     devices.forEach { it.core.rooms.refresh() }
@@ -108,6 +123,49 @@ class RoomsLateRequestScenarioTest {
         cat.core.rooms.refresh()
 
         assertRoomWorks(room, ann, listOf(cat, bob))
+    }
+
+    @Test
+    fun aBrokenPhoneWhoseLaptopIsInTheRoomIsRefusedEveryTimeInsteadOfWaiting() = lateRequest {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val laptop = harness.person("Bob")
+        laptop.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        laptop.inRoom(room, 2)
+        val phone = harness.device("Bob phone")
+        phone.joinAccountOf(laptop)
+        phone.inRoom(room, 2)
+        val broken = harness.brokenAgain(phone, room, ann)
+
+        repeat(2) {
+            broken.join(ann.invite(room, maxUses = 1, ttl = TTL))
+            ann.core.rooms.refresh()
+            broken.isRefused(room)
+        }
+
+        assertRoomWorks(room, ann, listOf(laptop))
+    }
+
+    @Test
+    fun aBrokenDeviceAskingAMemberWhoIsNotAnAdminIsRefusedAndGetsInByTheAdminsLink() = lateRequest {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Dinner")
+        val cat = harness.person("Cat")
+        cat.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        cat.inRoom(room, 2)
+        val bob = harness.person("Bob")
+        bob.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        bob.inRoom(room, 3)
+        val broken = harness.brokenAgain(bob, room, ann)
+
+        broken.join(cat.invite(room, maxUses = 1, ttl = TTL))
+        cat.core.rooms.refresh()
+        broken.isRefused(room)
+
+        broken.join(ann.invite(room, maxUses = 1, ttl = TTL))
+        ann.core.rooms.refresh()
+        broken.inRoom(room, 3)
+        assertRoomWorks(room, ann, listOf(cat, broken))
     }
 
     companion object {
