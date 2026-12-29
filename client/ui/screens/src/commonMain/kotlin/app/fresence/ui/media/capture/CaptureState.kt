@@ -55,6 +55,7 @@ data class CaptureState(
     val lens: Float = 1f,
     val flash: Boolean = false,
     val blocked: CaptureBlock? = null,
+    val startedByTap: Boolean = false,
 ) {
     private val holding get() = stage as? CaptureStage.Holding
 
@@ -69,8 +70,6 @@ data class CaptureState(
     val discardReach: Float get() = holding?.let { if (it.discardArmed) 1f else reach(-it.pull.x) } ?: 0f
 
     val flipReach: Float get() = holding?.let { if (it.zooming) 0f else reach(it.pull.x) } ?: 0f
-
-    private val longClip get() = mode == CaptureMode.VIDEO && showsStop
 
     fun zoom(doubling: Dp, range: ClosedFloatingPointRange<Float>): Float {
         val climb = holding?.climb ?: 0.dp
@@ -93,7 +92,7 @@ data class CaptureState(
     fun tick(now: Duration): CaptureStep {
         val press = stage as? CaptureStage.Pressed
         if (press == null || now - press.at < CaptureHoldDelay) return CaptureStep(this)
-        return if (blocked == null) CaptureStep(pulled(CaptureStage.Holding(), press.pull), CaptureOrder.RECORD) else rest()
+        return if (blocked == null) CaptureStep(copy(startedByTap = false).pulled(CaptureStage.Holding(), press.pull), CaptureOrder.RECORD) else rest()
     }
 
     fun release(): CaptureStep = when (stage) {
@@ -111,7 +110,7 @@ data class CaptureState(
 
     fun limitReached(): CaptureStep = if (recording) rest(CaptureOrder.SEND) else CaptureStep(this)
 
-    fun cutShort(): CaptureStep = if (recording) rest(if (longClip) CaptureOrder.SEND else CaptureOrder.DISCARD) else CaptureStep(this)
+    fun cutShort(): CaptureStep = if (recording) rest(if (startedByTap) CaptureOrder.SEND else CaptureOrder.DISCARD) else CaptureStep(this)
 
     fun discard(): CaptureStep = if (recording) rest(CaptureOrder.DISCARD) else CaptureStep(this)
 
@@ -146,7 +145,7 @@ data class CaptureState(
     private fun tapped(press: CaptureStage.Pressed): CaptureStep = when {
         press.fromRoom || blocked != null || press.slidOff -> rest()
         mode == CaptureMode.PHOTO -> rest(CaptureOrder.PHOTO)
-        else -> CaptureStep(copy(stage = CaptureStage.HandsFree), CaptureOrder.RECORD)
+        else -> CaptureStep(copy(stage = CaptureStage.HandsFree, startedByTap = true), CaptureOrder.RECORD)
     }
 
     private fun pulled(from: CaptureStage.Holding, pull: DpOffset): CaptureState {

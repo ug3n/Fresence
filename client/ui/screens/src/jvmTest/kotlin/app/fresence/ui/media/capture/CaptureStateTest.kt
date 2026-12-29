@@ -156,6 +156,14 @@ class CaptureStateTest {
     }
 
     @Test
+    fun aVideoHoldWhoseTouchTheSystemTookIsNotSentAsALongClip() {
+        val lost = held.copy(mode = CaptureMode.VIDEO).interrupt()
+        for (hold in listOf(lost, lost.press(Duration.ZERO), lost.press(Duration.ZERO).interrupt())) {
+            for (step in listOf(hold.back(), hold.background(), hold.cutShort())) assertEquals(CaptureOrder.DISCARD, step.order)
+        }
+    }
+
+    @Test
     fun anyOrderOfTouchesEndsEveryRecordingExactlyOnce() {
         for (run in 0 until RUNS) {
             val random = Random(SEED + run)
