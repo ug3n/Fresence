@@ -38,4 +38,4 @@ music D LinBand DeskSong
 see W "DeskSong" 60
 shot W d-track
 music D stop
-gone W "DeskSong" 60
+see W "just now" 60
