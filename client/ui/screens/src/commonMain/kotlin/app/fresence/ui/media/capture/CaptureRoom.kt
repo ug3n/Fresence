@@ -70,6 +70,7 @@ import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.LocalRunner
+import app.fresence.uikit.NoticeAnchor
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Runner
 import app.fresence.uikit.Symbol
@@ -252,6 +253,8 @@ private fun CaptureScreen(
                 picture = { item, placed -> ShotPicture(item, post, placed) },
                 viewfinder = viewfinder,
             )
+            // Notices go above the buttons, not above the room's button hidden behind the camera.
+            if (state.open) NoticeAnchor(Modifier.at(geometry.controls)) { Box(Modifier.fillMaxSize()) }
         }
     }
 }

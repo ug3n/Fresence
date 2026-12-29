@@ -11,7 +11,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.AppState
@@ -32,6 +34,8 @@ import kotlin.test.assertTrue
 
 private const val PREVIEW = "preview"
 private const val MID_MOTION_MS = 50L
+private const val NOTICE_SETTLED_MS = 1000L
+private val UpperRowAtLeast = 200.dp
 
 @OptIn(ExperimentalTestApi::class)
 class CaptureRoomTest : MainClockTest() {
@@ -119,5 +123,21 @@ class CaptureRoomTest : MainClockTest() {
         waitForIdle()
 
         assertEquals(1, session.photographed)
+    }
+
+    @Test
+    fun theUndoNoticeLeavesTheCameraButtonsUncovered() = runSkikoOnMainClock {
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
+
+        val notice = onNodeWithText("Undo").fetchSemanticsNode().boundsInRoot
+        val buttons = onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(notice.bottom <= buttons.top - with(density) { UpperRowAtLeast.toPx() })
     }
 }
