@@ -293,8 +293,10 @@ class PublisherScenarioTest {
         ann.awaitModel { model -> model.cards[room]?.get(bobId)?.card?.layout?.row.orEmpty().any { it.air != null } }
         val air = refreshedAirElement(Clock.System.now())
         val id = refreshedId(bobId, "air")
-        ann.core.publisher.put(air.copy(id = id, refreshed = air.refreshed?.copy(owner_account = bobId.bytes)), setOf(room))
-        val stored = ann.awaitPasses(pass = {}, probe = { ann.core.publisher.ownSections()[room]?.elements.orEmpty() }) { elements ->
+        val refreshed = air.copy(id = id, refreshed = air.refreshed?.copy(owner_account = bobId.bytes))
+        // The refresh scheduler may still judge by the cards before Bob's edit and drop the element.
+        val hold = { ann.core.publisher.put(refreshed, setOf(room)) }
+        val stored = ann.awaitPasses(pass = { hold() }, probe = { ann.core.publisher.ownSections()[room]?.elements.orEmpty() }) { elements ->
             elements.any { it.id == id }
         }
         assertTrue(stored.any { it.id == id }, "the element is stored before the restart")
