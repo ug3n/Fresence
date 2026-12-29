@@ -97,6 +97,46 @@ class WordsLayoutTest {
     }
 
     @Test
+    fun noLineSentApartIsMovedByAReleasedReader() {
+        val releasedMargin = 2.5f / 250 + 0.015f
+        val canvas = stickerCanvas(square)
+        val papers = listOf(Paper.PAPER_YELLOW, Paper.PAPER_PINK, Paper.PAPER_BLUE, Paper.PAPER_GREEN)
+        val drags = listOf(
+            Offset(500f, 100f) to -30,
+            Offset(500f, 100f) to 45,
+            Offset(500f, 500f) to -5,
+            Offset(500f, 900f) to 45,
+            Offset(220f, 220f) to -5,
+            Offset(780f, 780f) to -30,
+        )
+        val phrases = listOf("I\nabsolutely cannot believe\nit\n", "are you coming\nto the lake\non Sunday\nor not\n")
+        val moved = mutableListOf<String>()
+        fun check(block: StickerText, paper: Paper, shape: StickerShape, case: String) {
+            layout.split(block, paper, shape).forEach { line ->
+                val placed = assertNotNull(density.placeWords(line, square, pen, null))
+                val middle = Offset(placed.frame.size.width, placed.frame.size.height) / (2 * canvas.width)
+                val ink = placed.lineInk(wordsPx(line.size, 1f), canvas.width).map { it.translate(middle) }
+                val corner = (Offset(line.x.toFloat(), line.y.toFloat()) - canvas.topLeft) / canvas.width
+                val kept = wordsSafe(paper, shape).inPlace(corner, ink, line.tilt.toFloat(), releasedMargin)
+                if (kept == null || kept.scale < 0.999f || kept.topLeft != corner) {
+                    moved += "$paper $shape $case \"${line.text.trim()}\" at ${line.x},${line.y} size ${line.size}"
+                }
+            }
+        }
+        val cuts = StickerLooks.map { it.shape }.distinct()
+            .flatMap { shape -> (if (shape == plain) papers else papers.take(1)).map { it to shape } }
+        cuts.forEach { (paper, shape) ->
+            check(layout.fit(SENTENCE, paper, shape).text, paper, shape, "typed")
+            phrases.forEach { phrase ->
+                drags.forEach { (centre, tilt) ->
+                    check(layout.lay(phrase, centre, 150, tilt, paper, shape), paper, shape, "dragged to $centre tilt $tilt")
+                }
+            }
+        }
+        assertTrue(moved.isEmpty(), "${moved.size} lines moved, first:\n${moved.take(8).joinToString("\n")}")
+    }
+
+    @Test
     fun aLongUnbrokenLineIsPouredInsideEverySilhouetteOnEveryTilt() {
         val rim = stickerCanvas(square)
         StickerLooks.forEach { look ->

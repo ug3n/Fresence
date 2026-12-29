@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import app.fresence.model.STICKER_GRID
@@ -20,8 +21,10 @@ private const val SIZE_STEP = 6
 private const val LINE_AIR = 0.15f
 private const val TILT_SWAY = 0.03f
 private const val EDGE = 0.025f
-private const val WORDS_EDGE = 0.02f
+private const val OLDER_READER_EDGE = 2.5f / 250 + 0.015f
+private const val WORDS_EDGE = OLDER_READER_EDGE + 0.003f
 private const val RESIZE_STEP = 0.92f
+private const val PULL_STEPS = 7
 private const val WIRE_WIDE = 0.66f
 private const val WIRE_HIGH = 0.66f
 private const val BALANCE_STEPS = 12
@@ -78,10 +81,27 @@ class PaperWords(private val pen: MarkPen) : WordsLayout {
 
     override fun lay(lines: String, centre: Offset, size: Int, tilt: Int, paper: Paper, shape: StickerShape): StickerText {
         val safe = wordsSafe(paper, shape)
-        return generateSequence(size) { (it * RESIZE_STEP).toInt() }
-            .takeWhile { it > WordsSizes.first }
-            .firstNotNullOfOrNull { confined(lines, centre, it, tilt, safe).takeIf(::anchored) }
-            ?: confined(lines, centre, WordsSizes.first, tilt, safe)
+        val sizes = generateSequence(size) { (it * RESIZE_STEP).toInt() }.takeWhile { it > WordsSizes.first } + WordsSizes.first
+        return sizes.firstNotNullOfOrNull { confined(lines, centre, it, tilt, safe).takeIf(::anchored) }
+            ?: sizes.firstNotNullOfOrNull { pulled(lines, centre, it, tilt, safe) }
+            ?: confined(lines, Middle, WordsSizes.first, tilt, safe)
+    }
+
+    private fun pulled(lines: String, centre: Offset, size: Int, tilt: Int, safe: StickerSafe): StickerText? {
+        var best = confined(lines, Middle, size, tilt, safe).takeIf(::anchored) ?: return null
+        var low = 0f
+        var high = 1f
+        repeat(PULL_STEPS) {
+            val share = (low + high) / 2
+            val found = confined(lines, lerp(centre, Middle, share), size, tilt, safe).takeIf(::anchored)
+            if (found == null) {
+                low = share
+            } else {
+                best = found
+                high = share
+            }
+        }
+        return best
     }
 
     private fun confined(lines: String, centre: Offset, size: Int, tilt: Int, safe: StickerSafe): StickerText {
