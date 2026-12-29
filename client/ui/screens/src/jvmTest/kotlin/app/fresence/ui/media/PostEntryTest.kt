@@ -315,6 +315,21 @@ class PostEntryTest : MainClockTest() {
     }
 
     @Test
+    fun theCutEditorFadesAwayAfterSend() = runBare {
+        val drops = Drops()
+        home(Posting(Camera(), drops, clipMaker = SlowCut()))
+        drops.dropped.tryEmit(TakenMedia.Video("/tmp/trip.mp4"))
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithText("Send").performClick()
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Send").assertExists()
+
+        repeat(NOTICE_FRAMES) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Send").assertDoesNotExist()
+    }
+
+    @Test
     fun theCutOffersRoomsOnlyWhenThereIsMoreThanOne() = runBare {
         rooms.value = joined.copy(rooms = joined.rooms.take(1))
         val drops = Drops()

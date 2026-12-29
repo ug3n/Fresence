@@ -709,7 +709,7 @@ class UiRatchetsTest {
                 PageStack.kt PageStack.tick 22/0/3
                 PersonCard.kt PersonCard 238/2/15
                 PostArrival.kt BoxScope.PostArrival 62/3/6
-                PostLayer.kt BoxScope.PostLayer 119/6/9
+                PostLayer.kt BoxScope.PostLayer 117/6/9
                 PullHint.kt PullHint 98/0/5
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1

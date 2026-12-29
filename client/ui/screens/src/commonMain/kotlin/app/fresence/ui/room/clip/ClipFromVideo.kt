@@ -62,9 +62,10 @@ fun ClipFromVideoScreen(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     ownLayer: Boolean = false,
+    leaving: Boolean = false,
 ) {
     val editor = remember(video) { ClipEditor(ClipTake(video.file, video.length)) }
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = !leaving, onBack = onDismiss)
     val notice = rememberNoticeSlot()
     CutLayer(ownLayer, onDismiss) {
         Box(

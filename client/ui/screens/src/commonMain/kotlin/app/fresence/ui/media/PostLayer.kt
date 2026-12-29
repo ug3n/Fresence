@@ -3,6 +3,9 @@
 package app.fresence.ui.media
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -222,9 +227,7 @@ fun BoxScope.PostLayer(
     viewing?.Registers()
     clips?.let { state -> ClipOverlay(state.recorder, state.control, post) }
     SendLayer(post, ui, desktop, { fabBounds }, controlsBottom = bottom + FabMargin + lift)
-    if (cutting != null && maker != null) {
-        CutEditor(post, outbox, cutting, maker, desktop, onPickAgain = { pickMedia(platform.mediaPicker) })
-    }
+    maker?.let { CutEditor(post, outbox, cutting, it, desktop, onPickAgain = { pickMedia(platform.mediaPicker) }) }
     (phase.arrival as? ArrivalPhase.Flying)?.let { flying ->
         key(flying.sent) {
             PostArrival(flying.sent, { fabBounds }, flying.stage, phase.menuOpen, { send(PostEvent.Staged(it)) }) { send(PostEvent.ArrivalFinished) }
@@ -233,7 +236,13 @@ fun BoxScope.PostLayer(
 }
 
 @Composable
-private fun CutEditor(post: PostState, outbox: OutboxState, video: VideoFile, maker: ClipMaker, desktop: Boolean, onPickAgain: () -> Unit) {
+private fun CutEditor(post: PostState, outbox: OutboxState, cutting: VideoFile?, maker: ClipMaker, desktop: Boolean, onPickAgain: () -> Unit) {
+    val cut = updateTransition(cutting, label = "cut_editor")
+    val leaveSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val alpha = cut.animateFloat(transitionSpec = { if (targetState == null) leaveSpec else snap() }, label = "cut_editor_alpha") {
+        if (it == null) 0f else 1f
+    }
+    val video = cut.targetState ?: cut.currentState ?: return
     val decoder = cardAmbient().decoder
     val direct = DirectSend(post) { cut ->
         post.clipJob(video, cut, maker, decoder)?.let {
@@ -241,7 +250,10 @@ private fun CutEditor(post: PostState, outbox: OutboxState, video: VideoFile, ma
             post.on(PostEvent.VideoClosed)
         }
     }
-    ClipFromVideoScreen(direct, maker, video, onPickAgain, onDismiss = { post.on(PostEvent.VideoClosed) }, ownLayer = desktop)
+    val leaving = cutting == null
+    val fade = Modifier.graphicsLayer { this.alpha = if (leaving) alpha.value else 1f }
+    val pickAgain = { if (!leaving) onPickAgain() }
+    ClipFromVideoScreen(direct, maker, video, pickAgain, { post.on(PostEvent.VideoClosed) }, fade, desktop, leaving = leaving)
 }
 
 internal fun PostState.ownActions(rows: List<PostRow>): OwnPostActions {
