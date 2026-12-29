@@ -36,6 +36,9 @@ import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.runSkikoComposeUiTest
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -121,6 +124,25 @@ class ViewerFilmTest {
     }
 
     @Test
+    fun aSeekOfAPausedClipLiftsTheCookieWithTheTime() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val on = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput { click(on) }
+        settle(1.seconds)
+        assertEquals(EDGE_SAMPLES, coveredAtTheEdge(HELD_SIDE), "a paused clip rests as a circle")
+        onRoot().performTouchInput {
+            down(on)
+            repeat(4) { moveBy(Offset(16f, 0f), delayMillis = 16) }
+        }
+        settle(1.seconds)
+        val covered = coveredAtTheEdge(LIFTED_SIDE)
+        assertTrue(covered < EDGE_SAMPLES * 3 / 4, "the lifted figure is round: $covered of $EDGE_SAMPLES of its edge covered")
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        assertEquals(EDGE_SAMPLES, coveredAtTheEdge(HELD_SIDE), "the figure did not come back to a circle")
+    }
+
+    @Test
     fun theFigureRisesOverADragFromItAndDropsOnRelease() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val resting = figure().fetchSemanticsNode().boundsInRoot.center
@@ -185,6 +207,17 @@ class ViewerFilmTest {
 
     private fun ComposeUiTest.figure() = onNodeWithTag(VIEWER_FIGURE)
 
+    private fun ComposeUiTest.coveredAtTheEdge(side: Float): Int {
+        val figure = figure().fetchSemanticsNode().boundsInRoot
+        val drawn = onRoot().captureToImage().toPixelMap()
+        val fill = drawn[figure.center.x.toInt(), (figure.center.y - side * FILL_SAMPLE).toInt()]
+        val reach = side / 2 * EDGE_REACH
+        return (0 until EDGE_SAMPLES).count {
+            val angle = 2 * PI * it / EDGE_SAMPLES
+            drawn[(figure.center.x + reach * cos(angle)).toInt(), (figure.center.y + reach * sin(angle)).toInt()] == fill
+        }
+    }
+
     private fun ComposeUiTest.film(): Rect = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
 
     private fun ComposeUiTest.post(): String = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
@@ -221,6 +254,11 @@ class ViewerFilmTest {
     }
 
     private companion object {
+        const val EDGE_SAMPLES = 72
+        const val EDGE_REACH = 0.93f
+        const val FILL_SAMPLE = 0.36f
+        const val HELD_SIDE = 44f
+        const val LIFTED_SIDE = 68f
         val LENGTH = 10.seconds
         val FrameColors = listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan)
 

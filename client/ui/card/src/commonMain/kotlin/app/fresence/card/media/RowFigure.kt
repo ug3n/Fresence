@@ -121,7 +121,7 @@ private fun Figure(playback: SeriesPlayback?, counted: Boolean, pose: () -> Figu
             .testTag(VIEWER_FIGURE)
             .semantics(mergeDescendants = true) { hideFromAccessibility() }
             .drawWithCache {
-                val shape = Resting.unitPath(paused())
+                val shape = Resting.unitPath(paused() * (1f - lift()))
                 onDrawBehind {
                     val now = pose()
                     val side = lerp(lerp(CountedSide.toPx(), HeldSide.toPx(), now.film), LiftedSide.toPx(), lift())
