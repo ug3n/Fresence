@@ -1,14 +1,18 @@
 package app.fresence.client.delivery.publish
 
+import app.fresence.client.collect.Placement
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.patchedBy
 import fresence.content.v1.Content
+import fresence.content.v1.ElementRef
+import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneNode
 import fresence.content.v1.ScenePatch
 import fresence.content.v1.SceneText
+import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +29,7 @@ import kotlin.time.Instant
 private val room = RoomId(ByteArray(32) { 1 }.toByteString())
 private val size = TileSize(2, 1)
 private val slot = SceneSlot("gpu", size)
-private val wanted = mapOf(room to mapOf("gpu" to setOf(size)))
+private val wanted = mapOf(room to mapOf("gpu" to setOf(Placement(size))))
 
 private fun scene(vararg texts: String) = Scene(version = 1, nodes = texts.mapIndexed { i, text -> SceneNode(id = "n$i", text = SceneText(text = text)) })
 
@@ -60,6 +64,47 @@ class ScenePlanTest {
         val patch = assertNotNull(plan(scene("GPU temperature", "of the workstation", "97%")).single().scene_patch)
         assertEquals(5, logged.full?.patchedBy(patch)?.state)
         assertEquals(5, plan(scene("Fan speed", "in the server room", "900")).single().scene?.state)
+    }
+
+    private val both = listOf("laptop", "phone").map { ElementRef(element = "battery", device = it.encodeUtf8()) }
+
+    private fun look(rows: List<ElementRef>, values: Long) = mapOf(size to Drawn(old, Instant.fromEpochSeconds(2), look = LookRows(rows, values)))
+
+    private fun heldLook(rows: List<ElementRef>) = HeldScene(full = look(rows, 1).getValue(size).drawing(slot).copy(rev = 7), logged = true)
+
+    private fun planLook(drawn: Map<TileSize, Drawn>, rows: List<ElementRef>, held: HeldScene?): List<Content> = planScenes(
+        mapOf("gpu" to drawn),
+        mapOf(room to mapOf("gpu" to setOf(Placement(size, rows)))),
+        mapOf(room to listOfNotNull(held?.let { slot to it }).toMap()),
+        rev = { 8 },
+    ).map { it.content }
+
+    @Test
+    fun theSameLookOfNewValuesIsAPatchWithNoNodes() {
+        val held = heldLook(both)
+        val patch = assertNotNull(planLook(look(both, 2), both, held).single().scene_patch)
+
+        assertEquals(emptyList(), patch.nodes)
+        assertEquals(LookRows(both, 2), held.full?.patchedBy(patch)?.look)
+        assertEquals(old, held.full?.patchedBy(patch)?.scene)
+        assertEquals(emptyList(), planLook(look(both, 1), both, held))
+    }
+
+    @Test
+    fun aRoomWithOtherRowsGetsNoLookAndLosesTheOneItHad() {
+        val phone = both.drop(1)
+
+        assertEquals(emptyList(), planLook(look(both, 1), phone, null))
+        assertNotNull(planLook(look(both, 1), phone, heldLook(both)).single().tombstone)
+        assertNotNull(planLook(look(both, 1), phone, heldLook(phone)).single().tombstone)
+        assertEquals(phone, planLook(look(phone, 1), phone, heldLook(both)).single().scene?.look?.refs)
+        assertEquals(emptyList(), planScenes(mapOf("gpu" to look(both, 1)), wanted, mapOf(room to emptyMap())))
+    }
+
+    @Test
+    fun aTileWithoutALookCarriesNoRows() {
+        assertNull(writes(old, HeldScene()).single().scene?.look)
+        assertNull(writes(scene("GPU temperature", "of the workstation", "97%"), logged).single().scene_patch?.look)
     }
 
     @Test
@@ -100,7 +145,7 @@ class ScenePlanTest {
 
     @Test
     fun aRefusedWriteWaitsButAWithdrawalAndAForcedRoomDoNot() {
-        fun plan(forced: Set<RoomId>, shown: Map<RoomId, Map<String, Set<TileSize>>> = wanted) =
+        fun plan(forced: Set<RoomId>, shown: Map<RoomId, Map<String, Set<Placement>>> = wanted) =
             planScenes(drawn(scene("97%")), shown, mapOf(room to mapOf(slot to logged)), forced = forced, allowed = { _, _ -> false })
 
         assertEquals(emptyList(), plan(emptySet()))
@@ -114,7 +159,7 @@ class ScenePlanTest {
         fun theirs(scene: Scene, at: Long) = mapOf(slot to Drawn(scene, Instant.fromEpochSeconds(at)).drawing(slot))
         fun plan(held: HeldScene, vararg others: Map<SceneSlot, SceneDrawing>, sizes: Set<TileSize> = setOf(size)) = planScenes(
             mapOf("gpu" to sizes.associateWith { Drawn(next, Instant.fromEpochSeconds(3)) }),
-            mapOf(room to mapOf("gpu" to sizes)),
+            mapOf(room to mapOf("gpu" to sizes.mapTo(HashSet()) { Placement(it) })),
             mapOf(room to mapOf(slot to held)),
             others = mapOf(room to others.toList()),
         )

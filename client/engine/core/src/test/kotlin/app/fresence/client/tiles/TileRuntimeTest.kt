@@ -1,10 +1,14 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.testEnv
+import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
+import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Battery
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.LookRows
 import fresence.content.v1.Media
 import fresence.content.v1.Scene
 import fresence.content.v1.Steps
@@ -55,6 +59,8 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val asked = mutableListOf<Duration>()
     val ran = mutableListOf<String>()
     val drawings = mutableListOf<Map<TileSize, Scene>>()
+    val account = MutableStateFlow<AccountReadings?>(null)
+    val drawnLooks = mutableListOf<LookRows?>()
     val settles = mutableListOf<Duration>()
     val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
     val namedFor = mutableMapOf<RoomId?, Long>()
@@ -74,7 +80,8 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         attention,
         { line, _ -> source(line) },
         { source(it) },
-        { _, scenes, settle, room, state ->
+        { _, scenes, settle, room, state, look ->
+            drawnLooks += look
             namedFor[room] = state
             drawings += scenes
             drawnFor[room] = scenes
@@ -83,6 +90,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         Random(1),
         StandardTestDispatcher(scope.testScheduler),
         sharing,
+        looks = { rows -> account.lookInputs(rows, env.clock::now) },
     )
 
     init {
@@ -118,7 +126,78 @@ private class Sharing(rooms: Map<RoomId, TileState>, people: Map<RoomId, Map<Str
     override fun states(tile: String) = held
 }
 
+private const val LEVELS = "tile({ sample: { level: 9 }, render: ({ data }) => { if (data.level === 13) throw new Error('no'); " +
+    "return [text(data.level > 50 ? 'full' : 'low', 0, 0, 12)]; } });"
+
+private val laptopRow = ElementRef(element = "battery", device = "laptop".encodeUtf8())
+private val phoneRow = ElementRef(element = "battery", device = "phone".encodeUtf8())
+
+private class LookBench(private val scope: TestScope) {
+    private val program = TileProgram(code = LEVELS, source = "source({ app: 'battery', every: '1h' });")
+    private val look = OwnTile(program, setOf(small), emptySet(), listOf(laptopRow, phoneRow))
+    val bench = Bench(scope, look)
+
+    private fun charge(level: Int) = Element(
+        id = "battery",
+        observed_at = bench.env.clock.now().toJavaInstant(),
+        valid_for = durationOfSeconds(600, 0),
+        battery = Battery(level = level / 100f),
+    )
+
+    fun held(laptop: Int, phone: Int?) {
+        val own = mapOf("battery" to charge(laptop))
+        val others = listOfNotNull(phone?.let { DeviceId(phoneRow.device) to mapOf("battery" to charge(it)) })
+        bench.readings.value = own
+        bench.account.value = AccountReadings(own, mapOf(DeviceId(laptopRow.device) to own) + others)
+        scope.runCurrent()
+    }
+}
+
 class TileRuntimeTest {
+    @Test
+    fun aLookIsDrawnOnceEveryRowHasAReadingAndSaysItsValuesWithTheSameScene() = runTest {
+        val look = LookBench(this)
+        look.held(laptop = 80, phone = null)
+        assertEquals(emptyList(), look.bench.drawings)
+
+        look.held(laptop = 80, phone = 40)
+        look.held(laptop = 80, phone = 41)
+        look.held(laptop = 80, phone = 41)
+
+        assertEquals(listOf("full", "full"), look.bench.texts)
+        val looks = look.bench.drawnLooks.map { checkNotNull(it) }
+        assertEquals(listOf(laptopRow, phoneRow), looks.last().refs)
+        assertEquals(2, looks.map { it.values }.toSet().size)
+    }
+
+    @Test
+    fun aRowThatGoesOffIsDrawnWithNoNewReading() = runTest {
+        val look = LookBench(this)
+        look.held(laptop = 80, phone = 40)
+        assertEquals(1, look.bench.drawnLooks.size)
+        advanceTimeBy(11.minutes)
+        runCurrent()
+        assertEquals(2, look.bench.drawnLooks.map { checkNotNull(it).values }.toSet().size)
+    }
+
+    @Test
+    fun aLookThatFailsKeepsTheValuesItWasDrawnFrom() = runTest {
+        val look = LookBench(this)
+        look.held(laptop = 80, phone = 40)
+        val drawn = look.bench.drawnLooks.toList()
+        look.held(laptop = 13, phone = 40)
+
+        assertIs<TileStatus.Failed>(look.bench.status)
+        assertEquals(drawn, look.bench.drawnLooks)
+    }
+
+    @Test
+    fun aTileWithoutALookSaysNoRows() = runTest {
+        val bench = bench()
+        runCurrent()
+        assertEquals(listOf<LookRows?>(null), bench.drawnLooks)
+    }
+
     @Test
     fun eachRoomOfASharedTileIsDrawnFromItsOwnState() = runTest {
         val home = RoomId("home".encodeUtf8())

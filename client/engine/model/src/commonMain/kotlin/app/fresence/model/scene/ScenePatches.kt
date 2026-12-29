@@ -10,6 +10,7 @@ import fresence.content.v1.Tap
 
 /** The changes from `full` to `next`, without the header; null when only a full drawing can say them. */
 fun sceneDiff(full: Scene, next: Scene): ScenePatch? {
+    if (full == next) return ScenePatch()
     if (full.version != next.version || full.width != next.width || full.height != next.height) return null
     if (!full.nodes.named() || !next.nodes.named()) return null
     val before = full.nodes.associateBy { it.id }
@@ -53,7 +54,7 @@ fun scenePatched(full: Scene, patch: ScenePatch): Scene {
 fun SceneDrawing.patchedBy(patch: ScenePatch?): SceneDrawing {
     val full = scene
     if (full == null || patch == null || patch.tile != tile || patch.cols != cols || patch.rows != rows || patch.rev != rev) return this
-    return copy(scene = scenePatched(full, patch), observed_at = patch.observed_at ?: observed_at, state = patch.state)
+    return copy(scene = scenePatched(full, patch), observed_at = patch.observed_at ?: observed_at, state = patch.state, look = patch.look)
 }
 
 private fun List<SceneNode>.named(): Boolean = all { it.id.isNotEmpty() } && distinctBy { it.id }.size == size

@@ -6,9 +6,12 @@ import app.fresence.model.elementRefs
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.hasLook
+import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.programRef
 import fresence.content.v1.Card
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.local.v1.Config
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -25,7 +28,10 @@ private val intervalScaled = setOf("cpu", "memory", "app", DND, "media", "game")
 
 fun isMedia(id: String): Boolean = isPostId(id)
 
-// From readings to the elements of this device: what each id lives for and which ids anyone reads.
+/** Where a card has a program of this device; `rows` are what a look there is drawn from, null for an own tile. */
+data class Placement(val size: TileSize, val rows: List<ElementRef>? = null)
+
+// From readings to the elements of this device:what each id lives for and which ids anyone reads.
 object Elements {
     fun validFor(id: String, config: Config): Duration? {
         if (id.startsWith(COMMAND_PREFIX)) {
@@ -37,11 +43,12 @@ object Elements {
         return maxOf(spec.validFor, config.collect_interval_s.seconds * INTERVAL_FACTOR)
     }
 
-    fun sceneSizes(card: Card, device: DeviceId): Map<String, Set<TileSize>> {
+    fun placements(card: Card, device: DeviceId): Map<String, Set<Placement>> {
         val layout = card.layout ?: return emptyMap()
         return (layout.row + layout.detail).mapNotNull { widget ->
-            val ref = widget.programRef?.takeIf { it.device.size == 0 || it.device == device.bytes } ?: return@mapNotNull null
-            ref.element to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
+            val ref = widget.programRef?.takeIf { it.device == device.bytes || it.device.size == 0 && !widget.hasLook } ?: return@mapNotNull null
+            val rows = if (widget.hasLook) widget.lookRefs ?: return@mapNotNull null else null
+            ref.element to Placement(TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1), rows)
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }
 

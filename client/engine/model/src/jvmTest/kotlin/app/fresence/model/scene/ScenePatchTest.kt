@@ -77,7 +77,7 @@ class ScenePatchTest {
     @Test
     fun theSharedCasesReadAsTheySay() {
         val files = cases()
-        assertEquals(5, files.size)
+        assertEquals(6, files.size)
         for (file in files) {
             val case = Json.parseToJsonElement(file.readText()).jsonObject
             val wire = case.getValue("wire").jsonObject

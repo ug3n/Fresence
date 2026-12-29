@@ -4,6 +4,7 @@ import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Elements
 import app.fresence.client.collect.PUSHED_PREFIX
+import app.fresence.client.collect.Placement
 import app.fresence.client.collect.Readings
 import app.fresence.client.collect.isMedia
 import app.fresence.client.collect.isPublic
@@ -72,6 +73,7 @@ import app.fresence.model.scene.size
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.HideSettings
+import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SectionContent
@@ -287,14 +289,14 @@ class Publisher internal constructor(
     // The scenes a program drew for its tile, one per size, replacing all of them; none withdraws the tile. The rooms get
     // them while the card has the tile and the account the program, once `settle` passed with no newer scene of the tile.
     // A tile is drawn either once for all rooms or for each room apart; a scene of one kind drops those of the other.
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0)
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0, null)
 
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0)
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0, null)
 
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long) {
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?) {
         val of = SceneOf(tile, room)
         fun replaced(other: SceneOf) = other.tile == tile && (other.room == null) != (room == null)
-        if (scenes.value[of]?.mapValues { it.value.scene } == sizes && scenes.value.keys.none(::replaced)) {
+        if (scenes.value[of]?.shows(sizes, look) == true && scenes.value.keys.none(::replaced)) {
             // The new state goes with the next write of these scenes and is no reason for one.
             scenes.update { all -> all + (of to all[of].orEmpty().mapValues { it.value.copy(state = state) }) }
             return
@@ -302,8 +304,7 @@ class Publisher internal constructor(
         val now = serverClock.now()
         settledAt.update { it + (of to env.pace.now() + settle) }
         scenes.update { all ->
-            val next = sizes.mapValues { (size, scene) -> all[of]?.get(size)?.takeIf { it.scene == scene }?.copy(state = state) ?: Drawn(scene, now, state) }
-            all.filterKeys { !replaced(it) } + (of to next)
+            all.filterKeys { !replaced(it) } + (of to all[of].orEmpty().redrawn(sizes, Drawing(now, state, look)))
         }
         queue.wake()
     }
@@ -458,18 +459,17 @@ class Publisher internal constructor(
             .sortedBy { (_, drawing) -> instantOf(checkNotNull(drawing.observed_at)) }
             .groupBy({ (room, drawing) -> SceneOf(drawing.tile, room.takeIf { tileStateKey(drawing.tile) in perRoom }) }, { it.second })
             .mapValues { (_, drawings) ->
-                drawings.associate { it.size to Drawn(checkNotNull(it.scene), instantOf(checkNotNull(it.observed_at)), it.state) }
+                drawings.associate { it.size to Drawn(checkNotNull(it.scene), instantOf(checkNotNull(it.observed_at)), it.state, it.look) }
             }
     }
 
-    // The sizes of the tiles of this device each room may see: on its card for the room, with a program, under the
-    // section's rules.
-    private fun sceneAudience(view: AccountView): Map<RoomId, Map<String, Set<TileSize>>> {
+    // Where each room may see the tiles of this device: on its card for the room, with a program, under the section's rules.
+    private fun sceneAudience(view: AccountView): Map<RoomId, Map<String, Set<Placement>>> {
         val ready = view.ready ?: return emptyMap()
         if (view.incognito) return emptyMap()
         val programs = ready.content.tiles.keys
         return (memberRooms(view.rooms, ready) - view.hidden).associateWith { room ->
-            Elements.sceneSizes(cardFor(ready.content, room), ready.device)
+            Elements.placements(cardFor(ready.content, room), ready.device)
                 .filterKeys { it.startsWith(TILE_PREFIX) && it.removePrefix(TILE_PREFIX) in programs }
                 .mapKeys { it.key.removePrefix(TILE_PREFIX) }
         }
@@ -624,7 +624,7 @@ class Publisher internal constructor(
         if (section == null && tile == null) return true
         val view = viewNow()
         if (!synced.value || room !in epochOf(view)?.rooms.orEmpty()) return false
-        return if (section != null) currentEntries(view).show(room, section) else sceneAudience(view)[room]?.get(tile).orEmpty().isNotEmpty()
+        return if (section != null) currentEntries(view).show(room, section) else sceneAudience(view)[room]?.get(tile).drawnFrom(content.look)
     }
 
     // Asked of a write that waited its turn. A reading that only changed goes out as planned and the next pass follows.

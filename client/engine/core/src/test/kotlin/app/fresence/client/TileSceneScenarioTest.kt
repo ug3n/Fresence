@@ -1,5 +1,8 @@
 package app.fresence.client
 
+import app.fresence.client.collect.CollectRequest
+import app.fresence.client.collect.Collector
+import app.fresence.client.collect.Readings
 import app.fresence.client.delivery.ContentStore
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
@@ -8,10 +11,14 @@ import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.size
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Content
+import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
+import fresence.content.v1.LookRows
 import fresence.content.v1.Num
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
@@ -21,6 +28,7 @@ import fresence.content.v1.SceneTile
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import fresence.rooms.v1.SendMessageRequest
+import kotlinx.coroutines.flow.emptyFlow
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.io.File
@@ -30,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 private val SMALL = TileSize(2, 1)
 private val WIDE = TileSize(4, 1)
@@ -73,6 +82,10 @@ private suspend fun TestDevice.deviceId(): DeviceId = checkNotNull(awaitModel { 
 
 private fun TestDevice.writers(room: RoomId, tile: String): Set<DeviceId> =
     ContentStore(core.stores.mls, RecordingLogger()).all(room.bytes).filter { it.content.scene?.tile == tile }.mapTo(HashSet()) { it.device }
+
+private fun TestDevice.revs(room: RoomId, tile: String): Set<Long> = ContentStore(core.stores.mls, RecordingLogger()).all(room.bytes).mapNotNull {
+    it.content.scene
+}.filter { it.tile == tile }.mapTo(HashSet()) { it.rev.toLong() }
 
 private suspend fun TestDevice.awaitWriters(room: RoomId, tile: String, done: (Set<DeviceId>) -> Boolean) {
     awaitPasses(pass = {}, probe = { writers(room, tile) }, done = done)
@@ -276,6 +289,74 @@ class TileSceneScenarioTest {
             harness.stopDevices()
         }
     }
+
+    @Test
+    fun aLookReachesOnlyTheRoomWithItsRowsFromOneDeviceAlsoAfterARestart() = scenario {
+        try {
+            val ann = harness.device("Ann", collector = charge(0.8f))
+            val bob = harness.device("Bob")
+            ann.createAccount("Ann")
+            bob.createAccount("Bob")
+            val both = ann.createRoom("Both")
+            val one = ann.createRoom("One")
+            val desk = harness.device("desk", collector = charge(0.4f))
+            desk.joinAccountOf(ann)
+            for (room in listOf(both, one)) {
+                bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+                desk.awaitModel { it.cards[room] != null }
+            }
+            val annId = ann.account()
+            val annDevice = ann.deviceId()
+            val rows = listOf(annDevice, desk.deviceId()).map { ElementRef(element = "battery", device = it.bytes) }
+            fun card(refs: List<ElementRef>) = Layout(
+                detail = listOf(
+                    Widget(
+                        place = Place(cols = 2, rows = 1),
+                        battery = BatteryTile(devices = refs.map { it.device }),
+                        drawn = SceneTile(ref = ElementRef(element = "tile_rows", device = annDevice.bytes)),
+                    ),
+                ),
+            )
+            ann.editAccount(null) {
+                it.copy(
+                    main_card = it.main_card?.copy(layout = card(rows)),
+                    room_cards = mapOf(one.bytes.hex() to checkNotNull(it.main_card).copy(layout = card(rows.drop(1)))),
+                    tiles = mapOf("rows" to TileProgram(code = "tile({ render: () => [text('look', 0, 0, 12)] });", source = "source({ app: 'battery' });")),
+                )
+            }
+            bob.awaitModel { it.lookOf(both, annId)?.refs == rows }
+
+            ann.kill()
+            desk.editAccount(null) { it.copy(tiles = mapOf("rows" to TileProgram(code = "tile({ render: () => { throw new Error('no'); } });"))) }
+            val back = harness.device("Ann again", home = ann.home, collector = charge(0.7f))
+            back.awaitModel { it.me != null }
+            bob.awaitModel { model ->
+                val charge = model.cards[both]?.get(annId)?.elements?.get(annDevice)?.get(ElementId("battery"))?.battery?.level
+                charge == 0.7f
+            }
+            val before = bob.revs(both, "rows")
+            back.core.publisher.resend(one)
+            back.core.publisher.resend(both)
+            bob.awaitPasses(pass = {}, probe = { bob.revs(both, "rows") }, done = { it.isNotEmpty() && it != before })
+
+            assertEquals(rows, bob.awaitModel { it.lookOf(both, annId) != null }.lookOf(both, annId)?.refs)
+            assertEquals(setOf(annDevice), bob.writers(both, "rows"))
+            assertEquals(emptySet(), bob.writers(one, "rows"))
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    private fun charge(level: Float) = object : Collector {
+        override val changes = emptyFlow<Unit>()
+
+        override suspend fun collect(request: CollectRequest): Readings = Readings.of(Element(id = "battery", battery = Battery(level = level)))
+
+        override fun incognitoStarted(at: Instant) = Unit
+    }
+
+    private fun AppModel.lookOf(room: RoomId, author: AccountId): LookRows? =
+        cards[room]?.get(author)?.elements.orEmpty().values.firstNotNullOfOrNull { it[ElementId("tile_rows")]?.scene }?.drawings?.singleOrNull()?.look
 
     companion object {
         @JvmField

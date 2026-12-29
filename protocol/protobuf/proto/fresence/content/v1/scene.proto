@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package fresence.content.v1;
 
+import "fresence/content/v1/card.proto";
 import "google/protobuf/timestamp.proto";
 
 // What a custom tile shows: a plate colour and nodes in grid units (a cell is 72, a gap 8). A viewer draws the fallback for
@@ -48,6 +49,17 @@ message SceneDrawing {
   uint32 rows = 5;
   fixed64 rev = 6; // random per write; a patch names the drawing it was made against by it
   fixed64 state = 7; // hash of the tile state of the room the scene was rendered from; 0 = not a shared tile, or unknown
+  LookRows look = 8; // only on the look of a built-in tile (Widget.drawn)
+}
+
+// What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order. A viewer compares
+// `values` with the hash of the readings it holds, so the hash never changes for a kind once it is in use.
+message LookRows {
+  repeated ElementRef refs = 1;
+  // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n": `<level>:<charging>:<off>`. The level
+  // is a rounded percent, empty without one; the other two are 0 or 1. Off is a reading past its validity or an accessory
+  // with seen_at.
+  fixed64 values = 2;
 }
 
 // What changed since the full drawing `rev` of the same tile and size, a room object of its own,
@@ -67,6 +79,7 @@ message ScenePatch {
   Tap tap = 9; // present when changed; an empty one takes it away
   SceneBack back = 10; // whole, as tap
   fixed64 state = 11; // as in SceneDrawing, always present: that of the patched scene
+  LookRows look = 12; // as state; a patch with no other change says that the drawing still stands for these values
 }
 
 // A top-level node that is new, changed or moved.

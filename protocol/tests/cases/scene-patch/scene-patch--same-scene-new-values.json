@@ -1,0 +1,53 @@
+{
+  "full": {
+    "tile": "rows",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "scene": {
+      "version": 1,
+      "width": 152,
+      "height": 72,
+      "plate": "surface",
+      "nodes": [
+        {
+          "id": "title"
+        }
+      ]
+    },
+    "look": {
+      "refs": [
+        {
+          "element": "battery",
+          "device": "AQ=="
+        }
+      ],
+      "values": "5"
+    }
+  },
+  "patch": {
+    "tile": "rows",
+    "cols": 2,
+    "rows": 1,
+    "rev": "7",
+    "look": {
+      "refs": [
+        {
+          "element": "battery",
+          "device": "AQ=="
+        }
+      ],
+      "values": "6"
+    }
+  },
+  "wire": {
+    "full": "CgRyb3dzEh4IARUAABhDHQAAkEIiB3N1cmZhY2UqBwoFdGl0bGUgAigBMQcAAAAAAAAAQhcKDAoHYmF0dGVyeRIBAREFAAAAAAAAAA==",
+    "patch": "CgRyb3dzEAIYASEHAAAAAAAAAGIXCgwKB2JhdHRlcnkSAQERBgAAAAAAAAA="
+  },
+  "expect": {
+    "nodes": [
+      "title"
+    ],
+    "plate": "surface"
+  }
+}

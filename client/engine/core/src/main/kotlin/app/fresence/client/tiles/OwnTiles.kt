@@ -96,6 +96,7 @@ internal class OwnTiles(
         ::fetched,
         publisher::submitScenes,
         sharing = shared,
+        looks = { accountReadings(shown, publisher.readings, delivered).lookInputs(it, serverClock::now) },
     )
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status

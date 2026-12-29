@@ -9,6 +9,8 @@ import app.fresence.model.RoomId
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -67,17 +70,22 @@ private val MIDNIGHT_CHECK = 10.minutes
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
 
-/** A program this device draws: in the sizes its cards have, with the shell lines the user approved here. */
-internal data class OwnTile(val program: TileProgram, val sizes: Set<TileSize>, val approvedLines: Set<String>)
+/**
+ * A program this device draws: in the sizes its cards have, with the shell lines the user approved here. A look has the
+ * `rows` of the first card with it, the main one before the others, and the sizes of the tiles with the same rows.
+ */
+internal data class OwnTile(val program: TileProgram, val sizes: Set<TileSize>, val approvedLines: Set<String>, val rows: List<ElementRef>? = null)
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val ready = id as? IdentityState.Ready ?: return emptyMap()
     val content = ready.content
-    val sizes = (listOfNotNull(content.main_card) + content.room_cards.values)
-        .flatMap { Elements.sceneSizes(it, ready.device).entries }
+    val placed = (listOfNotNull(content.main_card) + content.room_cards.entries.sortedBy { it.key }.map { it.value })
+        .flatMap { Elements.placements(it, ready.device).entries }
         .groupBy({ it.key.removePrefix(TILE_PREFIX) }, { it.value })
-    return content.tiles.filterKeys { it in sizes }.mapValues { (tile, program) ->
-        OwnTile(program, sizes.getValue(tile).flatten().toSet(), config.approvedLines(tile))
+        .mapValues { it.value.flatten() }
+    return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
+        val rows = placed.getValue(tile).first().rows
+        OwnTile(program, placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }, config.approvedLines(tile), rows)
     }
 }
 
@@ -117,10 +125,11 @@ internal class TileRuntime(
     private val attention: StateFlow<TileAttention>,
     private val shell: TileShell?,
     private val fetch: suspend (String) -> String,
-    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long) -> Unit,
+    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?) -> Unit,
     private val random: Random = Random.Default,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val sharing: TileSharing? = null,
+    private val looks: (rows: List<ElementRef>) -> Flow<LookInput?> = { flowOf(null) },
 ) {
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -164,13 +173,13 @@ internal class TileRuntime(
 
     private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>)
 
-    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long)
+    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null)
 
     /** `rooms` holds one entry per room of a shared tile, under no room that of any other tile. */
     private class Frame(val look: Look, val rooms: Map<RoomId?, RoomTile>, val inside: Reading?, val outside: Map<String?, Reading>)
 
-    /** The data one source gave; two equal ones differ, since a render may read the clock. */
-    private class Reading(val data: JsonObject, val failed: Boolean = false)
+    /** The data one source gave; two equal ones differ, since a render may read the clock. `look` is the rows it shows of a look. */
+    private class Reading(val data: JsonObject, val failed: Boolean = false, val look: LookRows? = null)
 
     private fun Map<String?, Reading>.data(): Map<String, JsonElement> =
         entries.fold(emptyMap()) { all, (need, reading) -> all + if (need == null) reading.data else mapOf(need to reading.data) }
@@ -229,7 +238,10 @@ internal class TileRuntime(
             val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone) to it }
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizes == new.second.sizes }
                 .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes) }
-            combine(looks, memories(declared), insides(declared), outside, beat) { look, states, inside, outer, _ -> Frame(look, states, inside, outer) }
+            val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
+                if (rows == null) insides(declared) else lookInsides(declared, rows)
+            }
+            combine(looks, memories(declared), inputs, outside, beat) { look, states, inside, outer, _ -> Frame(look, states, inside, outer) }
                 .conflate()
                 .collect { frame -> render(runner, declared, frame) }
         }
@@ -263,6 +275,14 @@ internal class TileRuntime(
                 if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
             }
         }
+
+        private fun lookInsides(declared: TileDeclaration, rows: List<ElementRef>): Flow<Reading?> = this@TileRuntime.looks(rows)
+            .map { input -> input?.let { held -> lookData(declared, held)?.let { it to held.rows } } }
+            .distinctUntilChanged()
+            .map { it?.let { (data, rows) -> Reading(data, look = rows) } }
+
+        private fun lookData(declared: TileDeclaration, held: LookInput): JsonObject? =
+            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds())
 
         /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
         private fun paced(every: Long?, dataOf: (Map<String, Element>, Long) -> JsonObject?): Flow<Reading?> = readings.filterNotNull()
@@ -315,7 +335,8 @@ internal class TileRuntime(
 
         private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame) {
             val sources = sourcesOf(declared)
-            if (sources.any { it.need !in frame.outside } || declared.readings.isNotEmpty() && frame.inside == null) return
+            val readsInside = declared.readings.isNotEmpty() || tile.value.rows != null
+            if (sources.any { it.need !in frame.outside } || readsInside && frame.inside == null) return
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
             if (data != null && share != null) data = fitting(data) ?: return
@@ -349,8 +370,10 @@ internal class TileRuntime(
         )
 
         private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean) {
-            val problem = results.values.firstNotNullOfOrNull { sizes -> sizes.values.firstNotNullOfOrNull { (it as? TileResult.Failed)?.problem } }
-            if (problem == null) report(sourceStatus()) else failed(problem)
+            val whole = reportAll(results.values.flatMap { it.values })
+            val look = frame.inside?.look
+            // One hash speaks for every size, so a look goes out whole or not at all.
+            if (look != null && !whole) return
             val last = shown
             shown = frame
             drawn = frame.rooms.mapValues { (room, tile) ->
@@ -361,12 +384,18 @@ internal class TileRuntime(
                 }.toMap()
                 // A size that failed keeps its old scene, which this state did not render.
                 val state = if (shared && made.values.all { it is TileResult.Ok }) (tile.state ?: TileState()).stateHash() else 0L
-                val next = Picture(scenes, state)
+                val next = Picture(scenes, state, look)
                 if (scenes.isEmpty() || next == before) return@mapValues before
                 val byHand = last != null && (last.look !== frame.look || room in last.rooms && last.rooms[room]?.state != tile.state)
-                draw(id, scenes, if (byHand) TAPS_SETTLE else Duration.ZERO, room, state)
+                draw(id, scenes, if (byHand) TAPS_SETTLE else Duration.ZERO, room, state, look)
                 next
             }
+        }
+
+        private fun reportAll(results: List<TileResult<Scene>>): Boolean {
+            val problem = results.firstNotNullOfOrNull { (it as? TileResult.Failed)?.problem }
+            if (problem == null) report(sourceStatus()) else failed(problem)
+            return problem == null
         }
 
         private fun failed(problem: TileProblem) = report(TileStatus.Failed(problem))

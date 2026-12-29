@@ -23,7 +23,15 @@ class ElementsTest {
         val tile = Widget(place = Place(cols = 2, rows = 2), battery = BatteryTile(devices = listOf(phone)), drawn = look)
         val card = Card(layout = Layout(detail = listOf(tile)))
 
-        assertEquals(mapOf("tile_rows" to setOf(TileSize(2, 2))), Elements.sceneSizes(card, DeviceId(laptop)))
-        assertEquals(emptyMap(), Elements.sceneSizes(card, DeviceId(phone)))
+        val rows = listOf(ElementRef(element = "battery", device = phone))
+        assertEquals(mapOf("tile_rows" to setOf(Placement(TileSize(2, 2), rows))), Elements.placements(card, DeviceId(laptop)))
+        assertEquals(emptyMap(), Elements.placements(card, DeviceId(phone)))
+    }
+
+    @Test
+    fun aLookBoundToNoDeviceIsDrawnByNone() {
+        val tile = Widget(battery = BatteryTile(devices = listOf(phone)), drawn = SceneTile(ref = ElementRef(element = "tile_rows")))
+
+        assertEquals(emptyMap(), Elements.placements(Card(layout = Layout(detail = listOf(tile))), DeviceId(laptop)))
     }
 }
