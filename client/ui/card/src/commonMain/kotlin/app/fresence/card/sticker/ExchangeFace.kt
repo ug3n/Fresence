@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -35,7 +37,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** The photos of an exchange this viewer may see; a missing one is drawn as its cover. */
-data class ExchangeFace(val sender: ImageBitmap? = null, val friend: ImageBitmap? = null)
+data class ExchangeFace(val sender: ImageBitmap? = null, val friend: ImageBitmap? = null, val mine: Boolean = false)
 
 // The question is laid out once on a die cut this wide and scaled with the sticker, so it never rewraps as it grows.
 private const val SHEET = 1000f
@@ -46,6 +48,7 @@ private const val QUESTION_TEXT_MIN = 0.04f
 private const val QUESTION_SHRINK = 0.92f
 private const val QUESTION_LINE = 1.08f
 private const val MARK_TEXT = 0.27f
+private const val REVEAL_RADIUS = 0.57f
 
 // Below the first width, in dp, the question is unreadable and a question mark stands for it.
 private const val WORDS_FROM_DP = 80f
@@ -62,21 +65,24 @@ internal fun exchangeQuestion(measurer: TextMeasurer, font: FontFamily, text: St
         size *= QUESTION_SHRINK
         layout = laid()
     }
-    return layout
+    if (layout.size.height <= EXCHANGE_QUESTION_HEIGHT * SHEET) return layout
+    return lobeText(measurer, font, text, size, maxLines = (EXCHANGE_QUESTION_HEIGHT * SHEET / (size * QUESTION_LINE)).toInt())
 }
 
-private fun lobeText(measurer: TextMeasurer, font: FontFamily, text: String, size: Float): TextLayoutResult {
+private fun lobeText(measurer: TextMeasurer, font: FontFamily, text: String, size: Float, maxLines: Int = Int.MAX_VALUE): TextLayoutResult {
     val width = (EXCHANGE_QUESTION_WIDTH * SHEET).toInt()
     return measurer.measure(
         text,
         TextStyle(fontFamily = font, fontSize = size.sp, lineHeight = (size * QUESTION_LINE).sp, textAlign = TextAlign.Center),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
         constraints = Constraints(minWidth = width, maxWidth = width),
         density = Density(1f),
     )
 }
 
 @Composable
-internal fun exchangeArt(art: StickerArt, face: ExchangeFace): DrawScope.() -> Unit {
+internal fun exchangeArt(art: StickerArt, face: ExchangeFace, open: () -> Float): DrawScope.() -> Unit {
     val pen = rememberMarkPen()
     val paper = tonedPaper(art.paper)
     val ink = paperInk(Ink.INK_BLACK, art.paper)
@@ -84,11 +90,12 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace): DrawScope.() -> U
     val question = remember(pen, text) { exchangeQuestion(pen.measurer, pen.font, text) }
     val mark = remember(pen) { lobeText(pen.measurer, pen.font, "?", MARK_TEXT * SHEET) }
     return {
-        pane(ExchangeSenderPane, exchangeSenderCut(), face.sender) { hole, area ->
+        val opened = open()
+        pane(ExchangeSenderPane, exchangeSenderCut(), face.sender, if (face.mine) 1f else opened) { hole, area ->
             drawPath(hole, ink)
             padlock(area.center, area.minDimension * GLYPH, paper)
         }
-        pane(ExchangeFriendPane, exchangeFriendCut(), face.friend) { hole, area ->
+        pane(ExchangeFriendPane, exchangeFriendCut(), face.friend, opened) { hole, area ->
             drawPath(hole, lerp(paper, ink, WAITING_TINT))
             camera(area.center, area.minDimension * GLYPH, ink)
         }
@@ -98,13 +105,17 @@ internal fun exchangeArt(art: StickerArt, face: ExchangeFace): DrawScope.() -> U
     }
 }
 
-private fun DrawScope.pane(at: Rect, cut: RoundedPolygon, photo: ImageBitmap?, cover: DrawScope.(Path, Rect) -> Unit) {
+private fun DrawScope.pane(at: Rect, cut: RoundedPolygon, photo: ImageBitmap?, open: Float, cover: DrawScope.(Path, Rect) -> Unit) {
     val area = Rect(at.left * size.width, at.top * size.height, at.right * size.width, at.bottom * size.height)
     val hole = Path().apply {
         addOutline(PolygonShape(cut).createOutline(area.size, layoutDirection, this@pane))
         translate(area.topLeft)
     }
-    if (photo == null) cover(hole, area) else clipPath(hole) { centreCropped(photo, area) }
+    if (photo == null || open <= 0f) return cover(hole, area)
+    clipPath(hole) { centreCropped(photo, area) }
+    if (open >= 1f) return
+    val wave = Path().apply { addOval(Rect(center, REVEAL_RADIUS * size.width * open)) }
+    clipPath(wave, ClipOp.Difference) { cover(hole, area) }
 }
 
 private fun DrawScope.centreCropped(image: ImageBitmap, area: Rect) {

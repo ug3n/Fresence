@@ -307,18 +307,7 @@ internal fun StickerNote(
                 },
             ).liftShadow(shape, colors.scrim, lift).outlined(shape, colors.error.takeIf { sticker.notSent }).noteShadow(shape, shadow, big == null),
         ) {
-            if (art != null) {
-                if (big == null) {
-                    NotePaper(art, Modifier.matchParentSize(), byline)
-                } else {
-                    Box(Modifier.matchParentSize().drawnAt(big.side) { if (big.rowShare() >= 1f) 0f else 1f }) {
-                        NotePaper(art, Modifier.matchParentSize(), byline, big.drawn)
-                    }
-                    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawnAt(NoteSize, big.rowShare)) {
-                        NotePaper(art, Modifier.matchParentSize())
-                    }
-                }
-            }
+            if (art != null) NoteFaces(art, byline, big, sticker.stillClosed())
         }
         if (onTap != null) {
             Box(
@@ -333,6 +322,21 @@ internal fun StickerNote(
 }
 
 private fun Modifier.noteShadow(shape: Shape, alpha: Float, resting: Boolean) = if (resting) restingPaperShadow(shape, alpha) else paperShadow(shape) { alpha }
+
+@Composable
+private fun BoxScope.NoteFaces(art: StickerArt, byline: String?, big: BigNote?, closed: Boolean) {
+    val drawn = { if (closed) 0f else big?.drawn?.invoke() ?: 1f }
+    if (big == null) {
+        NotePaper(art, Modifier.matchParentSize(), byline, drawn)
+        return
+    }
+    Box(Modifier.matchParentSize().drawnAt(big.side) { if (big.rowShare() >= 1f) 0f else 1f }) {
+        NotePaper(art, Modifier.matchParentSize(), byline, drawn)
+    }
+    Box(Modifier.matchParentSize().clearAndSetSemantics {}.drawnAt(NoteSize, big.rowShare)) {
+        NotePaper(art, Modifier.matchParentSize(), drawn = if (art.exchange == null) ({ 1f }) else drawn)
+    }
+}
 
 // No shadow of its own: the paper is drawn at one size and scaled to another, so the caller casts it at the shown size.
 @Composable

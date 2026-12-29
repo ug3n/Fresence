@@ -324,7 +324,7 @@ fun StickerPaper(
     val paper = tonedPaper(art.paper)
     val shape = stickerShape(art.paper, art.shape, art.mechanic)
     val shadow = paperShadowAlpha()
-    val face = art.exchange?.let { exchangeArt(art, it) }
+    val face = art.exchange?.let { exchangeArt(art, it, drawn) }
     val marks = if (face == null) artMarks(art, drawn) else null
     val cast = if (shadowed) modifier.paperShadow(shape) { shadow } else modifier
     Canvas(if (described) cast.semantics { contentDescription = stickerDescription(art, byline) } else cast) {
