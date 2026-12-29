@@ -39,6 +39,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
+import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.motion.LocalTileMotion
@@ -788,7 +789,8 @@ class PostMotionTest : MainClockTest() {
         val y = (panel.bottom - panel.height / 4).toInt()
         val room = pixels[panel.left.toInt() / 2, y]
         val whiteRoom = room.red == room.green && room.green == room.blue
-        return (pixels[panel.right.toInt() - 3, y].red / room.red).takeIf { room.red > DARK_ROOM && whiteRoom }
+        val roomShowing = room.red - ScreenBackdrop.red
+        return ((pixels[panel.right.toInt() - 3, y].red - ScreenBackdrop.red) / roomShowing).takeIf { roomShowing > DARK_ROOM && whiteRoom }
     }
 
     @Test
