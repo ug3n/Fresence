@@ -15,6 +15,8 @@ import kotlin.test.assertTrue
 private val Finger = 48.dp
 private val Slack = 0.01.dp
 private val Zoom = 0.6f..5f
+private val Lenses = listOf(0.6f, 1f, 2f, 5f)
+private val FigureHalf = 27.5.dp
 
 class CaptureGeometryTest {
     private fun of(width: Int, height: Int, top: Dp = 24.dp, bottom: Dp = 0.dp) = CaptureGeometry(DpSize(width.dp, height.dp), top, bottom, Zoom, lenses = 4)
@@ -68,7 +70,7 @@ class CaptureGeometryTest {
         assertNear(at(199, 644, 171, 52), g.roomPill(3), "fourth room")
         assertNear(at(254, 587, 103, 97), g.gridCell(5), "last in the grid")
         assertEquals(57f, (g.lensCenter(0) - g.lensCenter(1)).value, 0.1f)
-        assertEquals(64.dp, g.zoomDoubling)
+        assertEquals(56.6f, g.zoomDoubling.value, 0.1f)
     }
 
     @Test
@@ -96,12 +98,11 @@ class CaptureGeometryTest {
     }
 
     @Test
-    fun theWholeZoomFitsUnderTheFrameAtFullStep() = everyScreen {
-        val top = if (frame.right <= shutter.left) card.top else frame.bottom
-        val travel = (shutter.top + shutter.bottom) / 2 - top
+    fun theFingerEndsBelowTheFigureAtFullZoom() = everyScreen {
         val pull = ZoomSlop + zoomDoubling * log2(Zoom.endInclusive / Zoom.start)
-        assertTrue(pull <= travel + Slack, "a pull of $pull has $travel")
-        assertEquals(64.dp, zoomDoubling)
+        val finger = (shutter.top + shutter.bottom) / 2 - pull
+        assertEquals((lensColumn.top - 8.dp + 85.dp).value, finger.value, 0.1f)
+        assertTrue(finger >= lensCenter(Lenses.lastIndex) + FigureHalf, "the finger at $finger covers the figure")
     }
 
     @Test
@@ -113,10 +114,34 @@ class CaptureGeometryTest {
     }
 
     @Test
+    fun theZoomFigureStaysInItsTileUpToTheCameraMaximum() {
+        val g = CaptureGeometry(DpSize(390.dp, 844.dp), 24.dp, zoom = 0.6f..20f, lenses = Lenses.size)
+        for (zoom in listOf(0.6f, 1f, 3f, 5f, 12f, 20f, 25f)) {
+            val y = g.lensPlace(Lenses, zoom)
+            val inside = y - FigureHalf >= g.lensColumn.top - Slack && y + FigureHalf <= g.lensColumn.bottom + Slack
+            assertTrue(inside, "at $zoom the figure is at $y of ${g.lensColumn}")
+        }
+    }
+
+    @Test
+    fun theCameraMaximumIsTheLastStopOfTheColumn() {
+        val g = CaptureGeometry(DpSize(390.dp, 844.dp), 24.dp, zoom = 0.6f..20f, lenses = Lenses.size)
+        assertEquals(Lenses + 20f, g.lensStops(Lenses))
+        assertEquals(g.lensCenter(4, stops = 5).value, g.lensPlace(Lenses, 20f).value, 0.1f)
+        assertEquals(g.lensCenter(3, stops = 5).value, g.lensPlace(Lenses, 5f).value, 0.1f)
+        assertEquals(Lenses, of(390, 844).lensStops(Lenses))
+    }
+
+    @Test
+    fun aShortZoomRangeKeepsItsFullStep() {
+        assertEquals(64.dp, CaptureGeometry(DpSize(390.dp, 844.dp), 24.dp, zoom = 1f..2f, lenses = 2).zoomDoubling)
+    }
+
+    @Test
     fun aLongZoomRangeShortensItsStepInsteadOfReachingTheFrame() {
         val g = CaptureGeometry(DpSize(360.dp, 640.dp), 24.dp, zoom = 0.5f..10f, lenses = 4)
         val pull = ZoomSlop + g.zoomDoubling * log2(20f)
         assertTrue(g.zoomDoubling < 64.dp)
-        assertTrue(pull <= (g.shutter.top + g.shutter.bottom) / 2 - g.frame.bottom + Slack)
+        assertTrue(pull <= (g.shutter.top + g.shutter.bottom) / 2 - g.frame.bottom - 85.dp + Slack)
     }
 }

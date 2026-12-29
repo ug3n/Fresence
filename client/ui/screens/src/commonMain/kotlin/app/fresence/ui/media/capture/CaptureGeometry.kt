@@ -11,7 +11,9 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.width
 import kotlin.math.floor
+import kotlin.math.ln
 import kotlin.math.log2
+import kotlin.math.roundToInt
 
 const val GRID_COLUMNS = 3
 val ZoomSlop = 40.dp
@@ -27,14 +29,22 @@ private val ButtonRow = 112.dp
 private val LeastUpperRow = 200.dp
 private val LeastButtonRow = 88.dp
 private const val FRAME_YIELDS_TO = 0.8f
+private const val LENS_TOLERANCE = 0.001f
 private val Undo = 48.dp
 private val UndoAbove = 5.dp
 private val UndoBelow = 7.dp
 private const val FLASH_SHARE = 57f / 226f
 private val LensEnd = 27.5.dp
+private val ZoomEndsBelowFrame = 85.dp
 private val RoomGap = 5.dp
 
-class CaptureGeometry(screen: DpSize, safeTop: Dp = 0.dp, safeBottom: Dp = 0.dp, zoom: ClosedFloatingPointRange<Float> = 1f..1f, private val lenses: Int = 1) {
+class CaptureGeometry(
+    screen: DpSize,
+    safeTop: Dp = 0.dp,
+    safeBottom: Dp = 0.dp,
+    private val zoom: ClosedFloatingPointRange<Float> = 1f..1f,
+    private val lenses: Int = 1,
+) {
     val card: DpRect
     val frame: DpRect
     val controls: DpRect
@@ -91,14 +101,25 @@ class CaptureGeometry(screen: DpSize, safeTop: Dp = 0.dp, safeBottom: Dp = 0.dp,
         strip = box(x, y, widest, sentHeight)
         roomsArea = box(x, strip.bottom + Gap, widest, upper - sentHeight - Gap)
 
-        val travel = (shutter.top + shutter.bottom) / 2 - if (beside) card.top else frame.bottom
+        val travel = (shutter.top + shutter.bottom) / 2 - (y - Gap + ZoomEndsBelowFrame)
         val doublings = log2(zoom.endInclusive / zoom.start)
         zoomDoubling = if (doublings <= 0f) ZoomDoubling else min(ZoomDoubling, (travel - ZoomSlop) / doublings)
     }
 
-    fun lensCenter(index: Int): Dp {
-        val step = if (lenses < 2) 0.dp else (lensColumn.height - LensEnd * 2) / (lenses - 1)
+    fun lensStops(lenses: List<Float>): List<Float> = if (tenths(zoom.endInclusive) > tenths(lenses.last())) lenses + zoom.endInclusive else lenses
+
+    fun lensCenter(index: Int, stops: Int = lenses): Dp {
+        val step = if (stops < 2) 0.dp else (lensColumn.height - LensEnd * 2) / (stops - 1)
         return lensColumn.bottom - LensEnd - step * index
+    }
+
+    fun lensPlace(lenses: List<Float>, zoom: Float): Dp {
+        val stops = lensStops(lenses)
+        if (stops.size < 2) return lensCenter(0, stops.size)
+        val index = stops.indexOfLast { it <= zoom + LENS_TOLERANCE }.coerceIn(0, stops.lastIndex - 1)
+        val climbed = (ln(zoom / stops[index]) / ln(stops[index + 1] / stops[index])).coerceIn(0f, 1f)
+        val from = lensCenter(index, stops.size)
+        return from - (from - lensCenter(index + 1, stops.size)) * climbed
     }
 
     fun stripCell(rank: Int): DpRect {
@@ -123,5 +144,7 @@ class CaptureGeometry(screen: DpSize, safeTop: Dp = 0.dp, safeBottom: Dp = 0.dp,
         return box(roomsArea.left + (width + Gap) * (index % 2), roomsArea.top + (height + RoomGap) * (index / 2), width, height)
     }
 }
+
+private fun tenths(zoom: Float) = (zoom * 10).roundToInt()
 
 private fun box(x: Dp, y: Dp, width: Dp, height: Dp) = DpRect(x, y, x + width, y + height)

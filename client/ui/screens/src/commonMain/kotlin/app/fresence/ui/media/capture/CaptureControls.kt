@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.min
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_share
 import app.fresence.ui.resources.capture_video
@@ -38,7 +39,6 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
-import kotlin.math.ln
 import kotlin.math.roundToInt
 import app.fresence.uikit.resources.Res as KitRes
 import app.fresence.uikit.resources.action_retry as kitRetry
@@ -51,7 +51,6 @@ private val LensHalf = 27.5.dp
 private val LensTarget = 48.dp
 private val RoomIcon = 24.dp
 private val ShutterIcon = 40.dp
-private const val LENS_TOLERANCE = 0.001f
 private const val LENS_HIDDEN_UNDER = 32f
 private const val LENS_FADES_OVER = 20f
 private const val TINT_TURNS_AT = 0.4f
@@ -79,15 +78,19 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
     val column = geometry.lensColumn
     Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize()) {
-            val y = lensPlace(geometry, lenses, at)
+            val stops = geometry.lensStops(lenses)
+            val y = geometry.lensPlace(lenses, at)
+            val step = if (stops.size < 2) LensTarget else geometry.lensCenter(0, stops.size) - geometry.lensCenter(1, stops.size)
+            val target = min(LensTarget, step)
+            val fadesOver = (step.value - LENS_HIDDEN_UNDER).coerceIn(1f, LENS_FADES_OVER)
             Tile(column, { ink.tile }, Modifier.filled(ink.fill) { (column.bottom - y + LensHalf) / column.height })
-            lenses.forEachIndexed { index, lens ->
-                val center = geometry.lensCenter(index)
+            stops.forEachIndexed { index, lens ->
+                val center = geometry.lensCenter(index, stops.size)
                 val apart = abs((center - y).value)
-                val box = DpRect(column.left, center - LensTarget / 2, column.right, center + LensTarget / 2)
+                val box = DpRect(column.left, center - target / 2, column.right, center + target / 2)
                 val figure = zoomFigure(lens)
                 Tile(box, { ink.tile.copy(alpha = 0f) }, onClick = scene.onCamera { scene.actions.lens(lens) }, label = "${figure}x") {
-                    val shown = ((apart - LENS_HIDDEN_UNDER) / LENS_FADES_OVER).coerceIn(0f, 1f)
+                    val shown = ((apart - LENS_HIDDEN_UNDER) / fadesOver).coerceIn(0f, 1f)
                     if (shown > 0f) Box(Modifier.alpha(shown)) { Numeral(figure, 20, ink.muted) }
                 }
             }
@@ -97,14 +100,6 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
             }
         }
     }
-}
-
-private fun lensPlace(geometry: CaptureGeometry, lenses: List<Float>, zoom: Float) = if (lenses.size < 2) {
-    geometry.lensCenter(0)
-} else {
-    val index = lenses.indexOfLast { it <= zoom + LENS_TOLERANCE }.coerceIn(0, lenses.lastIndex - 1)
-    val climbed = ln(zoom / lenses[index]) / ln(lenses[index + 1] / lenses[index])
-    geometry.lensCenter(index) - (geometry.lensCenter(index) - geometry.lensCenter(index + 1)) * climbed
 }
 
 private fun zoomFigure(zoom: Float): String {
