@@ -1,8 +1,12 @@
 package app.fresence.client
 
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.delivery.Network
+import app.fresence.client.delivery.expiresAt
 import app.fresence.client.delivery.isWithdrawn
 import app.fresence.client.delivery.publish.expiry
+import app.fresence.client.delivery.publish.withdrawnKey
+import app.fresence.client.delivery.withoutWithdrawnRooms
 import app.fresence.client.media.passesWhenFreed
 import app.fresence.client.store.errorOf
 import app.fresence.model.ClientError
@@ -120,24 +124,26 @@ private fun stickerRowOf(write: ContentWrite, content: Content, holds: WriteHold
     return PendingWrite(stickerKindOf(content), target, holds.stateOf(listOf(write)))
 }
 
-// The outbox says which rooms a post is for. A room has it when the log's section of this device does, or a queued one the
-// server accepted (`postedSections`), which is newer and replaces the log's. Every other room has not got it, whatever
+// The outbox says which rooms a post is for. A room has it when the log's section of an own device does, or the last one the
+// server took from this device (`accepted`), newer than its section in the log. Every other room has not got it, whatever
 // the reason, so the post has a row; only a post on its first try, `firstTries`, or past its time goes without.
 internal fun unconfirmedPostsOf(
     box: Outbox,
     sections: () -> Map<RoomId, SectionContent>,
     members: Set<RoomId>,
     now: Instant,
-    postedSections: Set<RoomId>,
+    accepted: Map<RoomId, SectionContent>,
     firstTries: Set<String> = emptySet(),
     halted: ClientError? = null,
+    elsewhere: () -> List<Map<ByteString, SectionContent>> = { emptyList() },
 ): List<PendingWrite> {
     val posts = box.media.filter { it.key == it.element?.id && !it.hasExpired(now) }
     if (posts.isEmpty()) return emptyList()
-    val published = PublishedPosts(sections(), box, postedSections)
+    val others = elsewhere()
+    val published = PublishedPosts(sections(), accepted, others)
     val waiting = halted?.let { PendingState.Failed(it) } ?: PendingState.Waiting
-    return posts.flatMap { wanted ->
-        val post = PostDelivery(wanted, published, members)
+    return posts.map { it.withoutWithdrawnRooms(others) }.flatMap { wanted ->
+        val post = PostDelivery(wanted, box.roomsTakenOff(wanted), published, members)
         if (post.refusal == null && wanted.key in firstTries) return@flatMap emptyList()
         val unsent = post.refusal ?: waiting.takeIf { post.neverLeft }
         listOfNotNull(
@@ -148,30 +154,34 @@ internal fun unconfirmedPostsOf(
     }
 }
 
-private fun WantedMedia.hasExpired(now: Instant): Boolean = element?.expiry?.let { it <= now } ?: false
+private fun WantedMedia.hasExpired(now: Instant): Boolean = element?.let { it.expiresAt ?: it.expiry }?.let { it <= now } ?: false
 
-private class PublishedPosts(sections: Map<RoomId, SectionContent>, box: Outbox, postedSections: Set<RoomId>) {
-    private val posted = box.writes.filter { RoomId(it.group) in postedSections }
-        .mapNotNull { write -> Content.ADAPTER.decode(write.content).section?.let { RoomId(write.group) to it.livePosts() } }.toMap()
-    private val logged = sections.mapValues { (_, section) -> section.livePosts() }
-    private val sent = logged + posted
+// The copies of the posts per room: of this device, an accepted section over the logged one, and of the person's other devices.
+private class PublishedPosts(sections: Map<RoomId, SectionContent>, accepted: Map<RoomId, SectionContent>, elsewhere: List<Map<ByteString, SectionContent>>) {
+    private val logged = sections.mapValues { (_, section) -> section.byId() }
+    private val sent = logged + accepted.mapValues { (_, section) -> section.byId() }
+    private val others = elsewhere.flatMap { device -> device.map { (room, section) -> RoomId(room) to section.byId() } }
 
-    fun logs(room: RoomId, id: String): Boolean = id in logged[room].orEmpty()
+    // Another device may have put the post into more rooms than this one knows of, so a live copy of it counts in `among` only.
+    fun copiesOf(id: String, among: Set<RoomId>): Map<RoomId, Element> {
+        val own = sent.mapNotNull { (room, posts) -> posts[id]?.let { room to it } }
+        val theirs = others.mapNotNull { (room, posts) -> posts[id]?.takeIf { room in among || it.isWithdrawn() }?.let { room to it } }
+        return (own + theirs).groupBy({ it.first }, { it.second }).mapValues { (_, copies) -> copies.maxBy { it.stamp } }.filterValues { !it.isWithdrawn() }
+    }
 
-    fun copiesOf(id: String): Map<RoomId, Element> = sent.mapNotNull { (room, posts) -> posts[id]?.let { room to it } }.toMap()
-
-    private fun SectionContent.livePosts(): Map<String, Element> = elements.filterNot { it.isWithdrawn() }.associateBy { it.id }
+    private fun SectionContent.byId(): Map<String, Element> = elements.associateBy { it.id }
 }
 
-private class PostDelivery(wanted: WantedMedia, published: PublishedPosts, members: Set<RoomId>) {
+private val Element.stamp: Instant get() = observed_at?.let(::instantOf) ?: Instant.DISTANT_PAST
+
+private class PostDelivery(wanted: WantedMedia, takenOff: Set<RoomId>, published: PublishedPosts, members: Set<RoomId>) {
     private val element = checkNotNull(wanted.element)
     private val rooms = wanted.rooms.map(::RoomId).toSet() intersect members
-    private val refusals = wanted.refusals.associate { RoomId(it.room) to checkNotNull(it.refusal) }
-        .filterKeys { it in rooms && !published.logs(it, element.id) }
-    private val copies = published.copiesOf(element.id) - refusals.keys
+    private val copies = published.copiesOf(element.id, among = rooms + takenOff)
+    private val refusals = wanted.refusals.associate { RoomId(it.room) to checkNotNull(it.refusal) }.filterKeys { it in rooms && it !in copies }
     private val audience = copies.keys intersect members
     private val expected = rooms - refusals.keys
-    private val neverMoved = wanted.rooms_at == null && rooms.containsAll(audience)
+    private val neverMoved = !wanted.roomsChosenAgain() && rooms.containsAll(audience)
 
     val kind = if (element.clip != null) PendingKind.Clip else PendingKind.Photo
     val target = PendingTarget.Media(MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id)))
@@ -180,7 +190,17 @@ private class PostDelivery(wanted: WantedMedia, published: PublishedPosts, membe
     }
     val neverLeft: Boolean = (copies.isEmpty() || neverMoved) && (expected - audience).isNotEmpty()
     val audienceChanges: Boolean = copies.isNotEmpty() && !neverMoved && expected != audience
-    val notifyChanges: Boolean = element.notifyAt != null && copies.values.any { it.notifyAt != element.notifyAt }
+    val notifyChanges: Boolean = element.notifyAt != null && copies.values.any { it.stamp <= element.stamp && it.notifyAt != element.notifyAt }
 
     private val Element.notifyAt get() = photo?.notify_at ?: clip?.notify_at
 }
+
+// A notify sets rooms_at too, to the stamp the post had.
+private fun WantedMedia.roomsChosenAgain(): Boolean {
+    val chosen = rooms_at?.let(::instantOf) ?: return false
+    val posted = (element?.photo?.posted_at ?: element?.clip?.posted_at)?.let(::instantOf) ?: return true
+    return chosen > posted
+}
+
+private fun Outbox.roomsTakenOff(post: WantedMedia): Set<RoomId> =
+    media.firstOrNull { it.key == withdrawnKey(post.key) }?.rooms.orEmpty().mapTo(mutableSetOf()) { RoomId(it) }

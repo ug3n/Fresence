@@ -66,7 +66,7 @@ internal suspend fun OutboxStore.applyWithdrawals(
     return state.value.doubtful(others)
 }
 
-private fun ContentStore.sectionsOfOtherDevices(me: IdentityState.Ready, rooms: Set<RoomId>): List<Map<ByteString, SectionContent>> =
+internal fun ContentStore.sectionsOfOtherDevices(me: IdentityState.Ready, rooms: Set<RoomId>): List<Map<ByteString, SectionContent>> =
     sectionsOf(me.account, rooms)
         .filter { it.device != me.device && me.chains.lists(me.account, it.device) }
         .groupBy { it.device }
@@ -107,7 +107,7 @@ internal fun Outbox.withoutWithdrawn(others: List<Map<ByteString, SectionContent
 internal fun Outbox.doubtful(others: List<Map<ByteString, SectionContent>>): Set<String> =
     media.filter { it.isPost() && it.withoutWithdrawnRooms(others).isDoubtful(others) }.mapTo(mutableSetOf()) { it.key }
 
-private fun WantedMedia.withoutWithdrawnRooms(others: List<Map<ByteString, SectionContent>>): WantedMedia {
+internal fun WantedMedia.withoutWithdrawnRooms(others: List<Map<ByteString, SectionContent>>): WantedMedia {
     val withdrawn = others.flatMapTo(mutableSetOf()) { device -> newerCopies(device).filterValues { it.isWithdrawn() }.keys }
     return copy(rooms = rooms - withdrawn, refusals = refusals.filter { it.room !in withdrawn })
 }

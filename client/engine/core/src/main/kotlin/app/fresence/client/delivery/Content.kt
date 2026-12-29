@@ -203,6 +203,24 @@ private fun attemptKey(content: ByteString): String = rowKey(Content.ADAPTER.dec
 
 private fun sectionOf(row: ContentWrite): SectionContent? = Content.ADAPTER.decode(row.content).section
 
+// The last section of each room the server took and the log has not shown yet. A next one queued over it keeps it.
+private class AcceptedSections {
+    private val held = MutableStateFlow(emptyMap<ByteString, ByteString>())
+    val changes: StateFlow<*> get() = held
+
+    fun took(row: ContentWrite) = held.update { it + (row.group to row.content) }
+
+    fun forget(group: ByteString) = held.update { it - group }
+
+    fun read(group: ByteString, content: ByteString) = held.update { if (it[group] == content) it - group else it }
+
+    fun under(writes: List<ContentWrite>): Map<RoomId, SectionContent> {
+        val sections = held.value
+        return writes.filter { it.group in sections && sectionOf(it) != null }
+            .associate { RoomId(it.group) to checkNotNull(Content.ADAPTER.decode(sections.getValue(it.group)).section) }
+    }
+}
+
 private fun isRepeat(row: ContentWrite): Boolean = Content.ADAPTER.decode(row.content).restates()
 
 private fun forwardsOf(row: ContentWrite): Forwards? = Content.ADAPTER.decode(row.content).forwards
@@ -683,10 +701,8 @@ internal class ContentWriter(
     // The queued writes which wait for the server to have space.
     val heldBack: Flow<List<ContentWrite>> = combine(queued, serverFullFor.errors, refusedRepeats.errors) { rows, _, _ -> rows.filter(::waitsForSpace) }
 
-    // The rooms whose queued section the server accepted and whose log has not shown it yet.
-    val postedSections: StateFlow<Set<RoomId>> = env.derived(outbox.state, progress) {
-        outbox.state.value.writes.filter { sectionOf(it) != null && progressOf(it).posted }.mapTo(mutableSetOf()) { RoomId(it.group) }
-    }
+    private val accepted = AcceptedSections()
+    val acceptedSections: StateFlow<Map<RoomId, SectionContent>> = env.derived(outbox.state, accepted.changes) { accepted.under(outbox.state.value.writes) }
 
     val fullGroups: StateFlow<Map<ByteString, ClientError>> = serverFullFor.errors.stateIn(env.scope, SharingStarted.Eagerly, emptyMap())
 
@@ -1032,6 +1048,7 @@ internal class ContentWriter(
                         return@fold held
                     }
                     val (gone, kept) = held.writes.partition { replaces(it, row.group, key) && !(yields && it.refused != null) }
+                    if (gone.isEmpty() && sectionOf(row) != null) accepted.forget(row.group)
                     replaced += gone
                     queued += row
                     held.copy(writes = kept + row)
@@ -1046,6 +1063,7 @@ internal class ContentWriter(
         val groupId = group.toByteString()
         val written = plaintext.toByteString()
         removeRead { it.group == groupId && it.content == written }
+        accepted.read(groupId, written)
         dropForwardEcho(ContentWrite(groupId, written))
     }
 
@@ -1183,7 +1201,7 @@ internal class ContentWriter(
             val posting = postOrRefuse(row, tries)
             if (posting == Posting.Sent) {
                 advance(row) { Progress(row, posted = true, it.strikes) }
-                sectionOf(row)?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
+                sectionOf(row)?.also { accepted.took(row) }?.let { section -> outbox.edit { it.withAnswer(row.group, section, refusal = null) } }
                 sent = row
             }
             if (posting != Posting.Stale) return@withLock posting

@@ -413,8 +413,29 @@ class ContentWriterTest {
         assertEquals(1, rig.sends)
         assertEquals(1, writer.queued(groupId).size)
         val members = setOf(RoomId(groupId.toByteString()), RoomId(other))
-        val rows = unconfirmedPostsOf(rig.outbox.state.value, { emptyMap() }, members, Instant.fromEpochSeconds(0), writer.postedSections.value)
+        val rows = unconfirmedPostsOf(rig.outbox.state.value, { emptyMap() }, members, Instant.fromEpochSeconds(0), writer.acceptedSections.value)
         assertEquals(listOf(PendingKind.Audience), rows.map { it.kind })
+    }
+
+    @Test
+    fun aPostTheServerTookStaysDeliveredWhenTheNextSectionReplacesItBeforeItsEcho() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.catchUps = { throw ClientError.Offline }
+        val writer = rig.writer()
+        val room = groupId.toByteString()
+        rig.wantPost(post, room)
+        writer.writeOrThrow(groupId, sectionOfPost)
+        rig.sendFailure[0] = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
+        val next = Content(section = SectionContent(elements = listOf(post, Element(id = "status"))))
+        assertFailsWith<ClientError.Offline> { writer.writeOrThrow(groupId, next) }
+        runCurrent()
+        fun rows() = unconfirmedPostsOf(rig.outbox.state.value, { emptyMap() }, setOf(RoomId(room)), Instant.fromEpochSeconds(0), writer.acceptedSections.value)
+        assertEquals(1, writer.queued(groupId).size)
+        assertEquals(emptyList(), rows())
+
+        writer.confirmed(groupId, sectionOfPost.encode())
+        runCurrent()
+        assertEquals(emptyMap(), writer.acceptedSections.value, "the log shows it from here on")
     }
 
     @Test

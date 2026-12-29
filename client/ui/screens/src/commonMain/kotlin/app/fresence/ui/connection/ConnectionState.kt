@@ -81,6 +81,7 @@ data class PendingRow(val write: PendingWrite) {
     val storageFull: Boolean get() = (write.state as? PendingState.Held)?.error?.reason == OWN_STORAGE_REASON
     val key: String get() = "${write.kind}-${write.target}"
     private val actionable: Boolean get() = write.target !is PendingTarget.Media
+    private val refused: Boolean get() = failed && error !is ClientError.UpgradeRequired && error !is ClientError.Gone
     val canRetry: Boolean
         get() = actionable && (
             write.state is PendingState.Held ||
@@ -89,7 +90,7 @@ data class PendingRow(val write: PendingWrite) {
             )
     val canCancel: Boolean
         get() = actionable && !(write.kind in FinalOnceSent && write.state is PendingState.Sending) &&
-            (failed && error !is ClientError.UpgradeRequired || write.kind !in CancelledOnlyWhenRefused)
+            (refused || write.kind !in CancelledOnlyWhenRefused)
 }
 
 private const val MS_IN_MINUTE = 60_000L

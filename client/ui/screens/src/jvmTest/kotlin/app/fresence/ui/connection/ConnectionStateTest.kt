@@ -7,6 +7,7 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.Connection
+import app.fresence.model.GoneReason
 import app.fresence.model.MediaId
 import app.fresence.model.NoticeId
 import app.fresence.model.PendingKind
@@ -312,6 +313,10 @@ class ConnectionStateTest : MainClockTest() {
         stage.pending(*waiting.map { it.copy(state = PendingState.Failed(ClientError.UpgradeRequired("9.9"))) }.toTypedArray())
         runCurrent()
         assertEquals(offered, state.ui.value.rows.filter { it.canCancel }.map { it.write.kind }.toSet(), "an upgrade is not a refusal")
+
+        stage.pending(*waiting.map { it.copy(state = PendingState.Failed(ClientError.Gone(GoneReason.DeviceRevoked))) }.toTypedArray())
+        runCurrent()
+        assertEquals(offered, state.ui.value.rows.filter { it.canCancel }.map { it.write.kind }.toSet(), "nor is a session taken away")
 
         stage.pending(*waiting.map { it.copy(state = PendingState.Sending(0f)) }.toTypedArray())
         runCurrent()

@@ -25,6 +25,7 @@ import app.fresence.client.delivery.roomsHaving
 import app.fresence.client.delivery.roomsOfPosts
 import app.fresence.client.delivery.sceneKey
 import app.fresence.client.delivery.sectionsOfDevice
+import app.fresence.client.delivery.sectionsOfOtherDevices
 import app.fresence.client.delivery.tileStateKey
 import app.fresence.client.delivery.unreadPosts
 import app.fresence.client.delivery.withPostsRefused
@@ -404,6 +405,9 @@ class Publisher internal constructor(
         val me = identity.value as? IdentityState.Ready ?: return emptyMap()
         return store.sectionsOfDevice(me.account, me.device, among)
     }
+
+    internal fun sectionsElsewhere(): List<Map<ByteString, SectionContent>> =
+        (identity.value as? IdentityState.Ready)?.let { store.sectionsOfOtherDevices(it, rooms.value.rooms.keys) }.orEmpty()
 
     // What this device's scene objects of a room hold, queued writes counted as written.
     private fun heldScenes(room: RoomId, me: IdentityState.Ready): Map<SceneSlot, HeldScene> {

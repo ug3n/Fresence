@@ -70,7 +70,8 @@ internal class ModelAssembly(
     private val roomless: StateFlow<Map<ElementId, Element>>,
     private val unpublished: StateFlow<Set<RoomId>>,
     private val ownSections: () -> Map<RoomId, SectionContent>,
-    private val postedSections: StateFlow<Set<RoomId>>,
+    private val sectionsElsewhere: () -> List<Map<ByteString, SectionContent>>,
+    private val acceptedSections: StateFlow<Map<RoomId, SectionContent>>,
     private val firstTries: StateFlow<Set<String>>,
     private val fullGroups: StateFlow<Map<ByteString, ClientError>>,
     private val network: StateFlow<Network?>,
@@ -85,7 +86,7 @@ internal class ModelAssembly(
 
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
-        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, postedSections, firstTries,
+        outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, acceptedSections, firstTries,
         fullGroups,
     )
 
@@ -177,7 +178,16 @@ internal class ModelAssembly(
         val members = rooms.value.rooms.filter { (_, entry) ->
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
         }.keys
-        val posts = unconfirmedPostsOf(box, ownSections, members, serverNow(), read(postedSections), read(firstTries), halted.value)
+        val posts = unconfirmedPostsOf(
+            box,
+            ownSections,
+            members,
+            serverNow(),
+            read(acceptedSections),
+            read(firstTries),
+            halted.value,
+            sectionsElsewhere,
+        )
         return pendingOf(box, uploads, queued, rememberedJoins.value, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
     }
 

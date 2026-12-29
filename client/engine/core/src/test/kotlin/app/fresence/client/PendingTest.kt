@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.Network
+import app.fresence.client.delivery.publish.withdrawnKey
 import app.fresence.client.store.refusalOf
 import app.fresence.model.ClientError
 import app.fresence.model.Connection
@@ -140,10 +141,10 @@ class PendingTest {
         val queued = ContentWrite(a, Content.ADAPTER.encodeByteString(Content(section = SectionContent(elements = listOf(newer)))))
         val box = Outbox(writes = listOf(queued), media = listOf(WantedMedia(key = older.id, element = newer, rooms = listOf(a))))
         val held = mapOf(RoomId(a) to SectionContent(elements = listOf(older)))
-        fun kinds(box: Outbox, posted: Set<RoomId>) = unconfirmedPostsOf(box, { held }, setOf(RoomId(a)), now, posted).map { it.kind }
-        assertEquals(emptyList(), kinds(box, posted = setOf(RoomId(a))))
-        assertEquals(listOf(PendingKind.Notify), kinds(box.copy(writes = emptyList()), posted = emptySet()))
-        assertEquals(listOf(PendingKind.Notify), kinds(box, posted = emptySet()))
+        fun kinds(box: Outbox, posted: Map<RoomId, SectionContent>) = unconfirmedPostsOf(box, { held }, setOf(RoomId(a)), now, posted).map { it.kind }
+        assertEquals(emptyList(), kinds(box, posted = mapOf(RoomId(a) to SectionContent(elements = listOf(newer)))))
+        assertEquals(listOf(PendingKind.Notify), kinds(box.copy(writes = emptyList()), posted = emptyMap()))
+        assertEquals(listOf(PendingKind.Notify), kinds(box, posted = emptyMap()))
     }
 
     private fun photoRows(refusals: List<RoomRefusal> = emptyList(), logged: Set<String> = emptySet()): List<Pair<PendingKind, PendingState>> {
@@ -151,7 +152,7 @@ class PendingTest {
         val element = Element(id = "photo:m", photo = Photo(media_id = "m".encodeUtf8()))
         val box = Outbox(media = listOf(WantedMedia(key = element.id, element = element, rooms = rooms, refusals = refusals)))
         val sections = logged.associate { RoomId(it.encodeUtf8()) to SectionContent(elements = listOf(element)) }
-        return unconfirmedPostsOf(box, { sections }, rooms.map(::RoomId).toSet(), now, emptySet()).map { it.kind to it.state }
+        return unconfirmedPostsOf(box, { sections }, rooms.map(::RoomId).toSet(), now, emptyMap()).map { it.kind to it.state }
     }
 
     @Test
@@ -174,7 +175,7 @@ class PendingTest {
             valid_for = wireDuration(1.hours),
         )
         val box = Outbox(media = listOf(WantedMedia(key = posted.id, element = posted, rooms = listOf(room))))
-        fun rows(at: Instant) = unconfirmedPostsOf(box, { emptyMap() }, setOf(RoomId(room)), at, emptySet()).map { it.state }
+        fun rows(at: Instant) = unconfirmedPostsOf(box, { emptyMap() }, setOf(RoomId(room)), at, emptyMap()).map { it.state }
         assertEquals(listOf(PendingState.Waiting), rows(now - 1.seconds))
         assertEquals(emptyList(), rows(now))
     }
@@ -196,7 +197,7 @@ class PendingTest {
         val section = SectionContent(elements = listOf(element))
         val queued = ContentWrite(b, Content(section = section).encodeByteString())
         val box = Outbox(writes = listOf(queued), media = listOf(WantedMedia(key = element.id, element = element, rooms = listOf(a, b))))
-        val rows = unconfirmedPostsOf(box, { mapOf(RoomId(a) to section) }, setOf(RoomId(a), RoomId(b)), now, postedSections = emptySet())
+        val rows = unconfirmedPostsOf(box, { mapOf(RoomId(a) to section) }, setOf(RoomId(a), RoomId(b)), now, accepted = emptyMap())
         assertEquals(listOf(PendingKind.Photo to PendingState.Waiting), rows.map { it.kind to it.state })
     }
 
@@ -207,7 +208,97 @@ class PendingTest {
         val element = Element(id = "photo:m", photo = Photo(media_id = "m".encodeUtf8()))
         val sent = ContentWrite(a, Content.ADAPTER.encodeByteString(Content(section = SectionContent(elements = listOf(element)))))
         val moved = Outbox(writes = listOf(sent), media = listOf(WantedMedia(key = element.id, element = element, rooms = listOf(b))))
-        val rows = unconfirmedPostsOf(moved, { emptyMap() }, setOf(RoomId(a), RoomId(b)), now, postedSections = setOf(RoomId(a)))
+        val rows =
+            unconfirmedPostsOf(moved, {
+                emptyMap()
+            }, setOf(RoomId(a), RoomId(b)), now, accepted = mapOf(RoomId(a) to SectionContent(elements = listOf(element))))
         assertEquals(listOf(PendingKind.Audience), rows.map { it.kind })
+    }
+
+    private val a = "room-a".encodeUtf8()
+    private val b = "room-b".encodeUtf8()
+    private val posted = Element(
+        id = "photo:m",
+        photo = Photo(media_id = "m".encodeUtf8(), posted_at = wireOf(now - 1.hours), expires_at = wireOf(now + 1.hours)),
+        observed_at = wireOf(now - 1.hours),
+        valid_for = wireDuration(2.hours),
+    )
+    private val notified = posted.copy(photo = posted.photo?.copy(notify_at = wireOf(now)), observed_at = wireOf(now), valid_for = wireDuration(1.hours))
+    private val takenOff = posted.copy(photo = posted.photo?.copy(expires_at = wireOf(now)), observed_at = wireOf(now), valid_for = wireDuration(1.hours))
+
+    private fun kindsOf(
+        media: List<WantedMedia>,
+        here: Map<ByteString, Element> = emptyMap(),
+        elsewhere: Map<ByteString, Element> = emptyMap(),
+    ): List<PendingKind> {
+        val sections = here.entries.associate { (room, element) -> RoomId(room) to SectionContent(elements = listOf(element)) }
+        val others = listOf(elsewhere.mapValues { (_, element) -> SectionContent(elements = listOf(element)) })
+        return unconfirmedPostsOf(Outbox(media = media), { sections }, setOf(RoomId(a), RoomId(b)), now, emptyMap(), elsewhere = { others }).map { it.kind }
+    }
+
+    @Test
+    fun aNotifyOfAPostAnotherOwnDevicePublishedIsARowOfTheNotifyAndNotOfThePhoto() {
+        val wanted = listOf(WantedMedia(key = posted.id, element = notified, rooms = listOf(a), rooms_at = posted.observed_at))
+        assertEquals(listOf(PendingKind.Notify), kindsOf(wanted, elsewhere = mapOf(a to posted)))
+        assertEquals(emptyList(), kindsOf(wanted, here = mapOf(a to notified), elsewhere = mapOf(a to posted)))
+    }
+
+    @Test
+    fun aMoveOfAPostAnotherOwnDevicePublishedIsARowOfTheAudienceUntilBothRoomsHaveIt() {
+        val moved = posted.copy(observed_at = wireOf(now), valid_for = wireDuration(1.hours))
+        val wanted = listOf(
+            WantedMedia(key = posted.id, element = moved, rooms = listOf(b), rooms_at = moved.observed_at),
+            WantedMedia(key = withdrawnKey(posted.id), element = takenOff, rooms = listOf(a)),
+        )
+        assertEquals(listOf(PendingKind.Audience), kindsOf(wanted, elsewhere = mapOf(a to posted)))
+        assertEquals(listOf(PendingKind.Audience), kindsOf(wanted, here = mapOf(b to moved), elsewhere = mapOf(a to posted)))
+        assertEquals(emptyList(), kindsOf(wanted, here = mapOf(a to takenOff, b to moved), elsewhere = mapOf(a to posted)))
+    }
+
+    @Test
+    fun aRoomOrANotifyAnotherOwnDeviceAddedToThePostIsNoWaitingChangeOfThisOne() {
+        val wanted = listOf(WantedMedia(key = posted.id, element = posted, rooms = listOf(a)))
+        assertEquals(emptyList(), kindsOf(wanted, here = mapOf(a to posted), elsewhere = mapOf(a to notified, b to notified)))
+        val pinged = listOf(WantedMedia(key = posted.id, element = notified, rooms = listOf(a), rooms_at = posted.observed_at))
+        val later = notified.copy(photo = notified.photo?.copy(notify_at = wireOf(now + 1.seconds)), observed_at = wireOf(now + 1.seconds))
+        assertEquals(emptyList(), kindsOf(pinged, here = mapOf(a to notified), elsewhere = mapOf(a to later)))
+    }
+
+    @Test
+    fun aNotifyOfANewPostOneOfItsRoomsLacksKeepsThePhotoRow() {
+        val wanted = listOf(WantedMedia(key = posted.id, element = notified, rooms = listOf(a, b), rooms_at = posted.observed_at))
+        assertEquals(listOf(PendingKind.Photo, PendingKind.Notify), kindsOf(wanted, here = mapOf(a to posted)))
+        assertEquals(listOf(PendingKind.Photo), kindsOf(wanted, here = mapOf(a to notified)))
+    }
+
+    @Test
+    fun aPostNotifiedUnderAClockThatWentBackHasNoRowOnceThePhotoIsGone() {
+        val expired = notified.copy(photo = notified.photo?.copy(expires_at = wireOf(now)))
+        assertEquals(emptyList(), kindsOf(listOf(WantedMedia(key = posted.id, element = expired, rooms = listOf(a)))))
+    }
+
+    @Test
+    fun aRefusedNotifyOfAPostFriendsHaveFromAnotherOwnDeviceIsNoFailedPhoto() {
+        val refusal = RoomRefusal(a, refusalOf(ClientError.Limit("message_too_large", null)))
+        val wanted = WantedMedia(key = posted.id, element = notified, rooms = listOf(a), rooms_at = posted.observed_at, refusals = listOf(refusal))
+        assertEquals(listOf(PendingKind.Notify), kindsOf(listOf(wanted), elsewhere = mapOf(a to posted)))
+        assertEquals(listOf(PendingKind.Photo), kindsOf(listOf(wanted)))
+    }
+
+    @Test
+    fun aRoomAnotherOwnDeviceTookThePostOutOfIsNoWaitingChangeOfThisOne() {
+        val here = mapOf(a to posted, b to posted)
+        val both = WantedMedia(key = posted.id, element = posted, rooms = listOf(a, b))
+        assertEquals(emptyList(), kindsOf(listOf(both), here = here, elsewhere = mapOf(a to takenOff)))
+        assertEquals(emptyList(), kindsOf(listOf(both.copy(rooms = listOf(b))), here = here, elsewhere = mapOf(a to takenOff)))
+    }
+
+    @Test
+    fun aPostPutBackIntoARoomAnotherOwnDeviceTookItOutOfWaitsUntilTheRoomHasIt() {
+        val putBack = posted.copy(observed_at = wireOf(now + 1.seconds))
+        val wanted = listOf(WantedMedia(key = posted.id, element = putBack, rooms = listOf(a, b), rooms_at = putBack.observed_at))
+        val here = mapOf(a to posted, b to posted)
+        assertEquals(listOf(PendingKind.Audience), kindsOf(wanted, here = here, elsewhere = mapOf(a to takenOff)))
+        assertEquals(emptyList(), kindsOf(wanted, here = here + (a to putBack), elsewhere = mapOf(a to takenOff)))
     }
 }
