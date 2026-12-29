@@ -41,9 +41,11 @@ fun CaptureCamera(
     picture: @Composable (StripItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(control, session, geometry.zoomDoubling) { control.attach(session, geometry.zoomDoubling) }
+    // A closing camera keeps this screen: a reopen mid-close has to hand it the session again.
+    val open = control.state.open
+    LaunchedEffect(control, session, geometry.zoomDoubling, open) { if (open) control.attach(session, geometry.zoomDoubling) }
     LaunchedEffect(control) { control.watch() }
-    LaunchedEffect(control, control.timed) { if (control.timed) control.follow() }
+    LaunchedEffect(control, control.timed, open) { if (control.timed && open) control.follow() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { control.background() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { control.foreground() }
     CaptureTiles(

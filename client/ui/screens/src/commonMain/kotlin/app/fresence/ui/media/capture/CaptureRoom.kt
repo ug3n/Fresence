@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -151,7 +152,10 @@ private fun BoxScope.CaptureOverlay(recorder: ClipRecorder, control: CaptureCont
     BackHandler(enabled = stage != CaptureStage.Closed, onBack = control::back)
     // A hold on the room button has no camera on screen yet to run its clock.
     if (stage is CaptureStage.Pressed && stage.fromRoom) LaunchedEffect(control) { control.follow() }
-    if (!control.state.open) return
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = control.state.open
+    openAmount(shown)
+    if (!shown.currentState && !shown.targetState) return
     val runner = LocalRunner.current
     var asked by remember { mutableStateOf(recorder.permitted) }
     LaunchedEffect(control) {
@@ -160,7 +164,9 @@ private fun BoxScope.CaptureOverlay(recorder: ClipRecorder, control: CaptureCont
     }
     if (!asked) return
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (recorder.permitted) control.deny(false) }
-    CaptureScreen(recorder, control, shots, post, platform, Modifier.fillMaxSize().blockTouches())
+    // A closing camera lets the touches through, so the room button can open it again.
+    val touches = if (control.state.open) Modifier.blockTouches() else Modifier
+    CaptureScreen(recorder, control, shots, post, platform, Modifier.fillMaxSize().then(touches))
 }
 
 private suspend fun Runner.askCapture(recorder: ClipRecorder, control: CaptureControl) {

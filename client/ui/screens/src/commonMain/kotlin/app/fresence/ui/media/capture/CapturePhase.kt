@@ -1,6 +1,9 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -43,9 +46,19 @@ internal fun shownWhen(visible: Boolean): State<Float> = animateFloatAsState(if 
 internal fun movedTo(target: Float, byFinger: Boolean = false): State<Float> =
     animateFloatAsState(target, if (byFinger) snap() else Motion.panel(Motion.RestFraction))
 
+// Starts from closed, so a camera composed already open still grows from the button.
+@Composable
+internal fun openAmount(shown: MutableTransitionState<Boolean>): State<Float> = rememberTransition(shown, label = "capture")
+    .animateFloat(
+        transitionSpec = { Motion.page(Motion.RestFraction) },
+        label = "open",
+    ) { if (it) 1f else 0f }
+
 @Composable
 internal fun capturePhase(state: CaptureState): CapturePhase {
-    val open = animateFloatAsState(if (state.open) 1f else 0f, Motion.page(Motion.RestFraction))
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = state.open
+    val open = openAmount(shown)
     val list = movedTo(if (state.stage == CaptureStage.Looking) 1f else 0f)
     val live = shownWhen(state.recording)
     val blocked = shownWhen(state.blocked != null)

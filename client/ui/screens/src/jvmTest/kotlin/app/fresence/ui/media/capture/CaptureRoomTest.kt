@@ -1,0 +1,123 @@
+package app.fresence.ui.media.capture
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
+import app.fresence.ui.app.AppState
+import app.fresence.ui.app.BarePlatform
+import app.fresence.ui.app.Heard
+import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.TestBack
+import app.fresence.ui.app.TestShell
+import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.FakeClipSession
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private const val PREVIEW = "preview"
+private const val MID_MOTION_MS = 50L
+
+@OptIn(ExperimentalTestApi::class)
+class CaptureRoomTest : MainClockTest() {
+    private val actions = CoroutineScope(Dispatchers.Unconfined)
+    private val clock = DemoClock()
+    private val state = AppState(SampleAgent(clock), "0.30.1", actions) {}
+    private val session = FakeClipSession().apply {
+        records = false
+        viewfinder = { Box(it.testTag(PREVIEW)) }
+    }
+    private val back = TestBack()
+
+    private val platform = object : BarePlatform() {
+        override val clipRecorder = object : ClipRecorder {
+            override val permitted = true
+
+            override suspend fun requestPermissions() = true
+
+            @Composable
+            override fun rememberSession(): ClipSession = session
+        }
+    }
+
+    private fun ComposeUiTest.room() {
+        setContent {
+            Heard(back)
+            TestShell(state, platform, actions, computer = false, clock = clock)
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.tapRoomButton() =
+        onNode(hasContentDescription("Camera") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+
+    private fun ComposeUiTest.previewWidth() = onNodeWithTag(PREVIEW, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+
+    private fun ComposeUiTest.cameraOnScreen() = onAllNodesWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ComposeUiTest.midMotion() {
+        mainClock.advanceTimeBy(MID_MOTION_MS)
+    }
+
+    @Test
+    fun theCameraGrowsFromTheRoomButton() = runSkikoOnMainClock {
+        room()
+        mainClock.autoAdvance = false
+        tapRoomButton()
+        midMotion()
+        val opening = previewWidth()
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertTrue(opening < previewWidth())
+    }
+
+    @Test
+    fun aClosedCameraShrinksBackAndLeavesTheScreen() = runSkikoOnMainClock {
+        room()
+        tapRoomButton()
+        waitForIdle()
+        val full = previewWidth()
+        mainClock.autoAdvance = false
+        back.back()
+        midMotion()
+        assertTrue(previewWidth() < full)
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        assertTrue(!cameraOnScreen())
+    }
+
+    @Test
+    fun aCameraReopenedWhileItClosesStillTakesAPhoto() = runSkikoOnMainClock {
+        room()
+        tapRoomButton()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        back.back()
+        midMotion()
+        tapRoomButton()
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+
+        assertEquals(1, session.photographed)
+    }
+}
