@@ -1,4 +1,4 @@
-package app.fresence.ui.rooms
+package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.sticker.ExchangeFace

@@ -1,4 +1,4 @@
-package app.fresence.ui.rooms
+package app.fresence.ui.room.sticker
 
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.card.sticker.ExchangeFace
@@ -13,7 +13,7 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.noteEntry
 import app.fresence.ui.onboarding.sample.regularModel
 import app.fresence.ui.onboarding.sample.sampleStickerId
-import app.fresence.ui.room.sticker.FrontActions
+import app.fresence.ui.rooms.roomUi
 import fresence.content.v1.Answer
 import fresence.content.v1.Content
 import fresence.content.v1.Exchange

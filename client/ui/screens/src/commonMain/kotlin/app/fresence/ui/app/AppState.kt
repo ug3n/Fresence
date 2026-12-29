@@ -38,9 +38,9 @@ import app.fresence.ui.onboarding.roomsLostByLeaving
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.SeenMedia
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.room.sticker.decodedPhoto
+import app.fresence.ui.room.sticker.exchangeFaces
 import app.fresence.ui.rooms.AwaitedJoin
-import app.fresence.ui.rooms.decodedPhoto
-import app.fresence.ui.rooms.exchangeFaces
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.Runner
 import app.fresence.uikit.attempt
