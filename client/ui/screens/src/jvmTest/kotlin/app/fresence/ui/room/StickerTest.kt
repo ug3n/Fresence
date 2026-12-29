@@ -333,6 +333,39 @@ class StickerTest {
     }
 
     @Test
+    fun myAnswerLiesOpenAtOnceAndTheRevealWaitsForTheFriendsPhoto() = onMain {
+        mainClock.autoAdvance = false
+        val photo = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Green }) }
+        val asked = StickerUi(note(1), "Maya", at = Instant.fromEpochSeconds(1_800_000_000), exchange = ExchangeFace(asked = true))
+        val seen = MemorySeenMedia()
+        var shown by mutableStateOf(asked)
+        setContent {
+            Scene {
+                CompositionLocalProvider(LocalSeenMedia provides seen) {
+                    Box(Modifier.size(360.dp, 700.dp)) {
+                        StickerViewer(listOf(shown), 0, Rect(200f, 600f, 300f, 644f), { true }, { true }, onClose = {})
+                    }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(2000)
+        assertEquals(0, photoOnTop())
+
+        shown = asked.copy(exchange = ExchangeFace(friend = photo, asked = true, answered = true))
+        mainClock.advanceTimeBy(100)
+        val mine = photoOnTop()
+        mainClock.advanceTimeBy(2000)
+        assertTrue(mine > 0, "my own photo is under a cover")
+        assertEquals(mine, photoOnTop())
+        assertEquals(emptySet(), seen.expiries.value.keys)
+
+        shown = asked.copy(exchange = ExchangeFace(photo, photo, asked = true, answered = true))
+        mainClock.advanceTimeBy(2000)
+        assertTrue(photoOnTop() > mine, "the friend's photo stayed covered")
+        assertEquals(setOf(asked.sticker.id.hex()), seen.expiries.value.keys)
+    }
+
+    @Test
     fun photosThatArriveInAnOpenViewerOpenTheirCoversAndSoDoesTheNextExchangeInFront() = onMain {
         mainClock.autoAdvance = false
         val photo = ImageBitmap(8, 8).also { Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Green }) }

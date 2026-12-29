@@ -23,14 +23,14 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private data class WantedPhoto(val ref: MediaRef, val onDevice: Boolean)
 
-private data class WantedPhotos(val mine: Boolean, val sender: WantedPhoto?, val friend: WantedPhoto?)
+private data class WantedPhotos(val mine: Boolean, val asked: Boolean, val sender: WantedPhoto?, val friend: WantedPhoto?)
 
 private class Decoded(val id: MediaId, val image: ImageBitmap)
 
 private class Held(val sender: Decoded?, val friend: Decoded?) {
-    fun face(mine: Boolean): ExchangeFace {
-        val shown = mine || (sender != null && friend != null)
-        return ExchangeFace(sender?.image.takeIf { shown }, friend?.image.takeIf { shown }, mine)
+    fun face(mine: Boolean, asked: Boolean): ExchangeFace {
+        val both = sender != null && friend != null
+        return ExchangeFace(sender?.image.takeIf { mine || both }, friend?.image.takeIf { mine || asked || both }, mine, asked)
     }
 }
 
@@ -38,14 +38,14 @@ private fun AppModel.wantedExchangePhotos(): Map<ByteString, WantedPhotos> {
     val viewer = me?.account ?: return emptyMap()
     fun Photo.wanted() = MediaRef(MediaId(media_id), MediaKind.KIND_PHOTO, key).let { WantedPhoto(it, it.id in media.files) }
     return rooms.filter { room -> feed[room.id].orEmpty().any { it.content.note?.exchange != null } }
-        .flatMap { stickerStacks(it.id).values }
-        .flatMap { it.shown + it.waiting }
-        .mapNotNull { stuck ->
+        .flatMap { stickerStacks(it.id).entries }
+        .flatMap { (owner, stack) -> (stack.shown + stack.waiting).map { (owner == viewer) to it } }
+        .mapNotNull { (asked, stuck) ->
             val exchange = stuck.exchange ?: return@mapNotNull null
             val mine = stuck.author == viewer
             val sender = exchange.senderPhoto.takeIf { mine || exchange.opened }
-            val friend = exchange.answer?.photo?.takeIf { exchange.opened }
-            stuck.sticker.id to WantedPhotos(mine, sender?.wanted(), friend?.wanted())
+            val friend = exchange.answer?.photo?.takeIf { asked || exchange.opened }
+            stuck.sticker.id to WantedPhotos(mine, asked, sender?.wanted(), friend?.wanted())
         }
         .toMap()
 }
@@ -63,7 +63,7 @@ internal fun exchangeFaces(model: Flow<AppModel>, decode: suspend (MediaRef) -> 
 
     model.map { it.wantedExchangePhotos() }.distinctUntilChanged().collect { wanted ->
         held = wanted.mapValues { (id, photos) -> Held(next(photos.sender, held[id]?.sender), next(photos.friend, held[id]?.friend)) }
-        emit(held.mapValues { (id, photos) -> photos.face(wanted.getValue(id).mine) })
+        emit(held.mapValues { (id, photos) -> wanted.getValue(id).let { photos.face(it.mine, it.asked) } })
     }
 }
 

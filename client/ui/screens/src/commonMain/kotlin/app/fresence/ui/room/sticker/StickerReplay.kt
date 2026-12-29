@@ -29,7 +29,10 @@ import kotlin.time.Instant
 
 private val ReplayedFor = 30.days
 
-private fun StickerUi.replayedUntil(): Instant? = at?.takeIf { if (exchange == null) !mine else exchange.friend != null }?.plus(ReplayedFor)
+private fun StickerUi.replayedUntil(): Instant? {
+    val opens = if (exchange == null) !mine else exchange.sender != null && exchange.friend != null
+    return if (opens) at?.plus(ReplayedFor) else null
+}
 
 private fun SeenMedia.firstOpening(sticker: StickerUi, now: Instant): Boolean =
     sticker.replayedUntil().let { it != null && it > now } && sticker.sticker.id.hex() !in expiries.value

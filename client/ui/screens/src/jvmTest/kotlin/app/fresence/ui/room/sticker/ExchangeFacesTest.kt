@@ -98,8 +98,8 @@ class ExchangeFacesTest {
         val closed = model(emptyList(), asked(Sample.maya, Sample.me, ASKED))
         val note = sticker(closed, Sample.me)
 
-        assertEquals(ExchangeFace(), note.exchange)
-        assertEquals(ExchangeFace(), Faces(this, closed).next())
+        assertEquals(ExchangeFace(asked = true), note.exchange)
+        assertEquals(ExchangeFace(asked = true), Faces(this, closed).next())
         assertEquals(true, phoneless.answersFromPhone(note))
     }
 
@@ -110,14 +110,27 @@ class ExchangeFacesTest {
         val faces = Faces(this, loading)
         val note = sticker(loading, Sample.me)
 
-        assertEquals(ExchangeFace(answered = true), note.exchange)
+        assertEquals(ExchangeFace(asked = true, answered = true), note.exchange)
         assertEquals(false, phoneless.answersFromPhone(note))
-        assertEquals(ExchangeFace(), faces.next())
+        val mineFirst = faces.next()
+        assertNull(mineFirst.sender)
+        assertSame(faces.images.getValue(ANSWERED), assertNotNull(mineFirst.friend))
 
         val opened = faces.next(model(listOf(ANSWERED, ASKED), *entries))
 
         assertSame(faces.images.getValue(ASKED), assertNotNull(opened.sender))
         assertSame(faces.images.getValue(ANSWERED), assertNotNull(opened.friend))
+    }
+
+    @Test
+    fun myQueuedAnswerShowsToMeAloneAndTheFriendsPhotoStaysClosed() = runTest {
+        val onDevice = listOf(ASKED, ANSWERED)
+        val mine = Faces(this, model(onDevice, asked(Sample.maya, Sample.me, ASKED), answered(Sample.maya, Sample.me).copy(pending = true))).next()
+        assertNull(mine.sender)
+        assertNotNull(mine.friend)
+
+        val loading = Faces(this, model(listOf(ANSWERED), asked(Sample.maya, Sample.theo, ASKED), answered(Sample.maya, Sample.theo))).next()
+        assertEquals(ExchangeFace(), loading)
     }
 
     @Test

@@ -86,6 +86,13 @@ class ExchangeFaceTest {
     }
 
     @Test
+    fun theAskedViewersOwnPhotoIsNeverCovered() {
+        fun covered(face: ExchangeFace) = shown(StickerArt(Paper.PAPER_YELLOW, emptyList(), exchange = face), open = 0f)
+        assertEquals(listOf(false, true), covered(ExchangeFace(friend = friend, asked = true)))
+        assertEquals(listOf(false, true), covered(ExchangeFace(sender, friend, asked = true)))
+    }
+
+    @Test
     fun theLongestQuestionStaysInItsLobe() {
         val longest = listOf("Что сейчас видно у тебя за окном? ", "What can you see outside your window right now? ")
             .map { it.repeat(STICKER_MAX_BYTES / it.encodeToByteArray().size) }
