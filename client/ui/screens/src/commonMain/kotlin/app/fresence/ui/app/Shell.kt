@@ -103,7 +103,6 @@ import app.fresence.ui.resources.joining_admitted_open
 import app.fresence.ui.resources.onboarding_random_names
 import app.fresence.ui.resources.room_refused_notice
 import app.fresence.ui.resources.room_removed_notice
-import app.fresence.ui.room.rememberChromeStays
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.HomeStart
 import app.fresence.ui.rooms.InviteShelf
@@ -281,7 +280,7 @@ fun Shell(
             )
             Surface(modifier.fillMaxSize().reportsUserActed(), color = MaterialTheme.colorScheme.surface) {
                 ReportLayer(feedback, platform, onReports = { reportsRequests.tryEmit(Unit) }, overlays = overlays) {
-                    MediaScreenLayout(Modifier.fillMaxSize(), chromeStays = rememberChromeStays(runner.notices)) {
+                    MediaScreenLayout(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize()) {
                             state.devPage?.let { devPage ->
                                 devPage()

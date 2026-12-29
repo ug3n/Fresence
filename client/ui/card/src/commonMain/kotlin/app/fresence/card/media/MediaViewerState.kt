@@ -258,11 +258,7 @@ class MediaViewerState internal constructor(
     internal val controls: Boolean get() = pagerWithoutControls !== pager
 
     internal fun toggleControls() {
-        if (controls) hideControls() else showControls()
-    }
-
-    internal fun hideControls() {
-        pagerWithoutControls = pager
+        pagerWithoutControls = if (controls) pager else null
     }
 
     internal fun showControls() {

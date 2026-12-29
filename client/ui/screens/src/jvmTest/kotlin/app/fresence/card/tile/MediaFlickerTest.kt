@@ -3109,9 +3109,9 @@ internal const val STEP_SPRING_FRAMES = 6
 
 @Composable
 @Suppress("ktlint:compose:content-slot-reused")
-internal fun WithFullScreen(on: Boolean, chromeStays: () -> Boolean = { false }, content: @Composable () -> Unit) {
+internal fun WithFullScreen(on: Boolean, content: @Composable () -> Unit) {
     if (!on) return content()
-    MediaScreenLayout(chromeStays = chromeStays) { content() }
+    MediaScreenLayout { content() }
 }
 
 @Composable

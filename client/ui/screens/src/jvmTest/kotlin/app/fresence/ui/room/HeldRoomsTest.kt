@@ -558,7 +558,7 @@ class HeldRoomsTest : MainClockTest() {
                     LocalTileMotion provides false,
                     LocalSeenMedia provides MemorySeenMedia(),
                 ) {
-                    MediaScreenLayout(chromeStays = { true }) {
+                    MediaScreenLayout {
                         RoomsScreen(
                             state.home,
                             CountingPlatform(),

@@ -106,7 +106,6 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -130,7 +129,6 @@ class SeriesPlayerTest {
         widgets: ComposeState<List<Widget>> = mutableStateOf(MediaTiles),
         fontScale: ComposeState<Float> = mutableStateOf(1f),
         cards: CardAmbient = CardAmbient(),
-        chromeStays: () -> Boolean = { false },
         host: @Composable (@Composable () -> Unit) -> Unit = { it() },
     ): MutableState<List<SeriesItem>> {
         val posted = mutableStateOf(items)
@@ -147,7 +145,7 @@ class SeriesPlayerTest {
             val density = LocalDensity.current
             TileTime(start, *LocalCardAmbient providesWithMedia cards, LocalDensity provides Density(density.density, fontScale.value)) {
                 MaterialTheme {
-                    WithFullScreen(on = true, chromeStays) {
+                    WithFullScreen(on = true) {
                         host {
                             mediaScreen = LocalMediaScreen.current
                             Box(Modifier.clickable(onClick = onCardClick)) {
@@ -236,59 +234,6 @@ class SeriesPlayerTest {
         while (mediaScreen?.opened?.isEmpty() != true && frames++ < LANDING_FRAMES) advance(FRAME)
         advance(FRAME * 2)
         assertEquals(beforeOpen, playing.lastOrNull(), "the clip landed in its tile and stood on its still for the start dwell: $playing")
-    }
-
-    private fun ComposeUiTest.chromeShows() = onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true)
-        .fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
-
-    private fun playingCards() = CardAmbient(FakeClipDecoder(playhead = 1.seconds, length = 20.seconds))
-
-    @Test
-    fun aPlayingClipsChromeLeavesAfterTwoSecondsAndATapBringsItBackPaused() = runPhoneUiTest {
-        openSeries(listOf(reel("a", 2, start), shot("b", 1, start)), mutableListOf(), cards = playingCards())
-        assertTrue(chromeShows(), "the chrome left before the clip played for two seconds")
-        advance(2.seconds)
-        assertFalse(chromeShows(), "the chrome stayed over a playing clip")
-        assertTrue(onNodeWithTag(VIEWER_DOTS, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.isPlaced, "the segments left")
-        tap()
-        advance(3.seconds)
-        assertTrue(chromeShows(), "a tap did not bring the chrome back over the paused clip")
-    }
-
-    @Test
-    fun theNextClipStartsWithItsChromeAgain() = runPhoneUiTest {
-        openSeries(listOf(reel("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = playingCards())
-        advance(2.seconds)
-        assertFalse(chromeShows(), "the chrome stayed over a playing clip")
-        swipe(forward = true)
-        assertTrue(chromeShows(), "the next clip came without its chrome")
-        advance(2.seconds)
-        assertFalse(chromeShows(), "the chrome stayed over the next clip")
-    }
-
-    @Test
-    fun aPhotosChromeStays() = runPhoneUiTest {
-        openSeries(listOf(shot("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = playingCards())
-        advance(5.seconds)
-        assertTrue(chromeShows(), "the chrome left a photo on its own")
-    }
-
-    @Test
-    fun aClipsChromeStaysWhileSomethingHoldsIt() {
-        val holds = listOf("a screen reader or an Undo", "the rooms picker")
-        holds.forEach { hold ->
-            runPhoneUiTest {
-                val held = mutableStateOf(false)
-                openSeries(listOf(reel("a", 2, start), shot("b", 1, start)), mutableListOf(), cards = playingCards(), chromeStays = { held.value })
-                advance(2.seconds)
-                assertFalse(chromeShows(), "the chrome stayed over a playing clip")
-                runOnIdle {
-                    if (hold == "the rooms picker") checkNotNull(mediaScreen).popup.close = {} else held.value = true
-                }
-                advance(3.seconds)
-                assertTrue(chromeShows(), "$hold did not keep the chrome")
-            }
-        }
     }
 
     @Test
@@ -1478,7 +1423,7 @@ class SeriesPlayerTest {
     @Test
     fun theFullScreenSeriesProgressStaysVisibleWhilePlaying() = runPixelPhoneUiTest {
         val decoder = FakeClipDecoder(playhead = 5.seconds, length = 10.seconds, frame = { solid(Color.Green) })
-        openSeries(listOf(reel("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder), chromeStays = { true })
+        openSeries(listOf(reel("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder))
         advance(4.seconds)
         val image = onRoot().captureToImage().toPixelMap()
         val meter = meter()
