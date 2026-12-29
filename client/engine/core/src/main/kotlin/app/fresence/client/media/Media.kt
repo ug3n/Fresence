@@ -70,6 +70,7 @@ import fresence.content.v1.Clip
 import fresence.content.v1.Element
 import fresence.errors.v1.ErrorReason
 import fresence.local.v1.MediaOp
+import fresence.local.v1.Outbox
 import fresence.local.v1.PendingUpload
 import fresence.local.v1.WantedMedia
 import fresence.media.v1.DeleteMediaRequest
@@ -231,9 +232,12 @@ class Media internal constructor(
 
     private val uploadRows = outbox.state.map { it.uploads }.distinctUntilChanged()
 
+    // What uploadsOf reads beside the outbox.
+    internal val uploadSteps: List<StateFlow<*>> = listOf(failures, progress)
+
     val state: StateFlow<MediaState> = env.derived(uploadRows, failures, progress, delivered, files, unavailable, postIds) {
         val items = delivered.value
-        val uploading = uploadViews(outbox.state.value.uploads, failures.value, progress.value)
+        val uploading = uploadsOf(outbox.state.value)
         MediaState(uploading, items.orEmpty(), files.value, unavailable.value, itemsRead = items != null, postIds = postIds.value)
     }
 
@@ -732,7 +736,7 @@ class Media internal constructor(
 
     private suspend fun stampFinishing(id: UploadId) {
         val at = wireOf(serverClock.now())
-        change(id) { if (it.finishing_at == null) it.copy(finishing_at = at) else it }
+        change(id) { it.copy(finishing_at = at) }
     }
 
     private suspend fun publish(upload: PendingUpload) {
@@ -939,11 +943,11 @@ class Media internal constructor(
         }
     }
 
-    private fun uploadViews(uploads: List<PendingUpload>, failed: Map<UploadId, ClientError>, sent: Map<UploadId, Long>): List<UploadView> = uploads.map { u ->
+    internal fun uploadsOf(box: Outbox): List<UploadView> = box.uploads.map { u ->
         val id = UploadId(u.id)
         val status = ClientError.NotFound(RoomReason.NOT_FOUND).takeIf { u.rooms.isEmpty() }?.let { UploadStatus.Failed(it) }
-            ?: failed[id]?.let { UploadStatus.Failed(it) }
-            ?: sent[id]?.let { UploadStatus.Uploading(it, u.size) }
+            ?: failures.value[id]?.let { UploadStatus.Failed(it) }
+            ?: progress.value[id]?.let { UploadStatus.Uploading(it, u.size) }
             ?: UploadStatus.Queued
         UploadView(id, u.kind, u.rooms.map { RoomId(it) }.toSet(), status)
     }

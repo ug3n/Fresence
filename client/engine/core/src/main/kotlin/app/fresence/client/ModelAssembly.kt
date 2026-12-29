@@ -65,6 +65,8 @@ internal class ModelAssembly(
     private val feed: StateFlow<FeedView>,
     private val cards: StateFlow<Map<RoomId, Map<AccountId, MemberCard>>>,
     private val media: StateFlow<MediaState>,
+    private val uploadsOf: (Outbox) -> List<UploadView>,
+    uploadSteps: List<StateFlow<*>>,
     private val sendingOp: StateFlow<MediaOp?>,
     private val catalog: StateFlow<CatalogState>,
     private val roomless: StateFlow<Map<ElementId, Element>>,
@@ -87,7 +89,7 @@ internal class ModelAssembly(
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
         outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, acceptedSections, firstTries,
-        fullGroups,
+        fullGroups, *uploadSteps.toTypedArray(),
     )
 
     val model: StateFlow<AppModel> = env.derived(*sources.toTypedArray(), compute = ::assemble)
@@ -126,11 +128,13 @@ internal class ModelAssembly(
         val own = link.presence[ready?.account]?.let { if (link.link is StreamLink.Online) it else it.withoutOnlineDevices() }
         val me = ready?.toMe(ready.content, now)?.copy(presence = own?.devices.orEmpty())
         val feedView = read(feed)
-        val mediaState = read(media)
+        val box = read(outbox)
+        val joins = read(rememberedJoins)
+        val mediaState = read(media).copy(uploads = uploadsOf(box))
         return AppModel(
             session = state,
             me = me,
-            rooms = ready?.let { read(rooms).withoutQueued(read(rememberedJoins)).toViews(it.account, it.chains, read(forks), now) }.orEmpty()
+            rooms = ready?.let { read(rooms).withoutQueued(joins).toViews(it.account, it.chains, read(forks), now) }.orEmpty()
                 .keeping(last?.rooms.orEmpty()),
             roomsLoaded = roomsAndPostsRead(ready, feedView, mediaState),
             removedFrom = ready?.let { read(rooms).removed.mapValues { RoomName(it.value) } }.orEmpty(),
@@ -145,7 +149,7 @@ internal class ModelAssembly(
             roomlessReadings = roomlessOf(id, read(roomless)),
             connection = connectionOf(read(network), state, link.link is StreamLink.Online),
             syncedAt = read(syncedAt),
-            pending = pendingNow(feedView.queued, mediaState.uploads),
+            pending = pendingNow(box, joins, feedView.queued, mediaState.uploads),
             pushed = read(pushed).mapValues { it.value.value },
             serverNotice = ready?.let { link.notice },
             accountLeaving = read(accountLeaving),
@@ -172,8 +176,7 @@ internal class ModelAssembly(
             PersonView(account, presence?.online, presence?.lastSeen, presence?.version ?: 0, devices)
         }
 
-    private fun pendingNow(queued: List<PendingWrite>, uploads: List<UploadView>): List<PendingWrite> {
-        val box = outbox.value
+    private fun pendingNow(box: Outbox, joins: List<PendingWrite>, queued: List<PendingWrite>, uploads: List<UploadView>): List<PendingWrite> {
         val account = (shown.value as? IdentityState.Ready)?.account
         val members = rooms.value.rooms.filter { (_, entry) ->
             account != null && entry.policy?.members?.any { it.account == account.bytes } == true
@@ -188,7 +191,7 @@ internal class ModelAssembly(
             halted.value,
             sectionsElsewhere,
         )
-        return pendingOf(box, uploads, queued, rememberedJoins.value, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
+        return pendingOf(box, uploads, queued, joins, posts, sendingOp.value, WriteHolds(halted.value, read(fullGroups)))
     }
 
     private fun sessionOf(link: StreamLink): SessionState = when (link) {
