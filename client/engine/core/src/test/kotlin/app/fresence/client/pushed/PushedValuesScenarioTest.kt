@@ -83,7 +83,7 @@ class PushedValuesScenarioTest {
         val reply = stage.ann.core.pushed.set("build", text("first"))
 
         assertEquals(PushReply(onCard = false, hidden = false), reply)
-        assertEquals(text("first"), stage.ann.core.pushed.values.value.getValue("build").value)
+        assertEquals(listOf(text("first")), stage.ann.core.pushed.live().map { it.value })
         stage.place(tile("cmd_build"))
         val before = stage.bob.awaitModel { shownText(it, stage.room, stage.annId, "cmd_build") == "command" }
         assertEquals(null, element(before, stage.room, stage.annId, "set_build"))
