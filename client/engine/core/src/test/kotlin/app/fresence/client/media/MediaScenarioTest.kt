@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -1326,6 +1327,23 @@ class MediaScenarioTest {
             val cold = harness.device("Ann", home = ann.home, dispatchers = slowDisk)
             val item = cold.waitItems(room, 1).single()
             assertContentEquals(bytes, cold.read(item))
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun anOwnPostShownBeforeTheExchangePhotosAreReadOpensOffline() = scenario {
+        val ann = harness.person("Ann")
+        val room = ann.createRoom("Home")
+        val bytes = jpeg(20_000, seed = 7)
+        ann.post(file(bytes), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.awaitModel { m -> m.items(room).size == 1 && m.media.uploads.isEmpty() && m.media.files.size == 1 }
+        ann.stop()
+        harness.setOffline(true)
+        try {
+            val cold = harness.device("Ann", home = ann.home, wrapExchangePhotos = { emptyFlow() })
+            assertContentEquals(bytes, cold.read(cold.waitItems(room, 1).single()))
         } finally {
             harness.setOffline(false)
         }

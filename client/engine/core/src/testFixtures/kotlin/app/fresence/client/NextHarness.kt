@@ -26,6 +26,7 @@ import app.fresence.client.tiles.TileShell
 import app.fresence.model.DeviceId
 import app.fresence.model.DeviceInfo
 import app.fresence.model.DeviceName
+import app.fresence.model.MediaRef
 import com.squareup.wire.GrpcClient
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Layout
@@ -44,6 +45,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.updateAndGet
@@ -156,6 +158,7 @@ class NextHarness(
         tileShell: TileShell? = null,
         joinAnswerWait: Duration = DEFAULT_JOIN_ANSWER_WAIT,
         exchangeLifeOnceSeen: ClosedRange<Duration> = EXCHANGE_LIFE_ONCE_SEEN,
+        wrapExchangePhotos: (Flow<List<MediaRef>?>) -> Flow<List<MediaRef>?> = { it },
     ): TestDevice {
         val log = RecordingLogger()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -182,6 +185,7 @@ class NextHarness(
                 wrapFeedService = wrapFeedService, wrapStream = wrapStream,
                 wrapMediaHttp = wrapMediaHttp, wrapMediaService = wrapMediaService, readTimeout = readTimeout, argon2 = argon2,
                 exchangeLifeOnceSeen = exchangeLifeOnceSeen,
+                wrapExchangePhotos = wrapExchangePhotos,
             ),
         )
         if (start) core.start()

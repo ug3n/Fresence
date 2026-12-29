@@ -185,6 +185,7 @@ class Media internal constructor(
     private val random: RandomSource,
     private val elements: StateFlow<RoomElements?>,
     exchangePhotos: Flow<List<MediaRef>?>,
+    private val exchangedNow: () -> List<MediaRef>?,
     private val peeled: (RoomId, Answer) -> Boolean,
     private val dir: File,
     private val mediaDir: File,
@@ -941,7 +942,9 @@ class Media internal constructor(
         }
     }
 
-    private fun isLive(id: MediaId) = wanted.value.orEmpty().any { it.id == id }
+    // Not `wanted`: it is computed after `delivered`, and a caller opens a post as soon as `delivered` shows it.
+    private fun isLive(id: MediaId) =
+        delivered.value.orEmpty().values.any { posts -> posts.any { it.ref.id == id } } || exchangedNow().orEmpty().any { it.id == id }
 
     private fun nameOf(ref: MediaRef) = ref.id.bytes.hex() + if (ref.kind == MediaKind.KIND_CLIP) CLIP_EXTENSION else ""
 
