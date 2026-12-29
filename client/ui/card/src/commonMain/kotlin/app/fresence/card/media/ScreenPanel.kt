@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.offset
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
+import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.MediaShade
 import app.fresence.uikit.theme.Motion
 
@@ -31,7 +32,8 @@ private val RoundButton = 48.dp
 private val PanelSides = 12.dp
 private val BesideButton = RoundButton + 8.dp
 private val AnswerOverRow = 8.dp
-private val HeaderFade = 120.dp
+private val HeaderFade = 96.dp
+private val HeaderShade = arrayOf(0f to MediaDim, 0.55f to MediaDim.copy(alpha = 0.5f), 1f to Color.Transparent)
 private val PanelFade = 48.dp
 
 /** A friend's controls in the reach of the thumb. They stay in place at a page turn and are [seen] less the further the friend is. */
@@ -62,14 +64,10 @@ internal fun Modifier.hiddenWhile(hidden: Boolean): Modifier {
     return placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }
 }
 
-@Composable
-internal fun Modifier.shadesDown(share: () -> Float, from: () -> Float): Modifier {
-    val shade = surfaceShade()
-    return drawBehind {
-        val top = from()
-        val height = top + HeaderFade.toPx()
-        drawRect(Brush.verticalGradient(shade.reversed(), startY = top, endY = height), size = Size(size.width, height), alpha = share())
-    }
+internal fun Modifier.shadesDown(share: () -> Float, from: () -> Float): Modifier = drawBehind {
+    val top = from()
+    val height = top + HeaderFade.toPx()
+    drawRect(Brush.verticalGradient(*HeaderShade, startY = top, endY = height), size = Size(size.width, height), alpha = share())
 }
 
 @Composable
