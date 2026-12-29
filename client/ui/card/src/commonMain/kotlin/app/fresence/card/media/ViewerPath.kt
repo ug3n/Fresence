@@ -89,10 +89,16 @@ internal class ViewerPath(private val room: PostRound, from: FriendPosts, opened
         val shown = viewer.shownPage ?: return
         val stood = viewer.lapAndIndex()
         val ownLeft = live.none { it.key == shown.key } && shown.site.viewed?.series?.ownActions != null
-        val another = ownLeft && live.any { it.site === shown.site }
-        pages = if (another) live else live.keeping(shown, postsOf(shown.site))
-        viewer.standsOn(shown.key, stood)
-        if (ownLeft && !another) viewer.showFullScreen(false)
+        val successor = if (ownLeft) live.successorOf(shown) else null
+        pages = if (successor != null) live else live.keeping(shown, postsOf(shown.site))
+        viewer.standsOn(successor?.key ?: shown.key, stood)
+        if (ownLeft && successor == null) viewer.showFullScreen(false)
+    }
+
+    private fun List<ViewerPage>.successorOf(deleted: ViewerPage): ViewerPage? {
+        val place = postsOf(deleted.site).indexOfFirst { it.id == deleted.item.id }
+        val left = filter { it.site === deleted.site }
+        return left.getOrNull(place.coerceIn(0, left.lastIndex.coerceAtLeast(0)))
     }
 
     private fun List<ViewerPage>.keeping(shown: ViewerPage, beside: List<SeriesItem>): List<ViewerPage> {

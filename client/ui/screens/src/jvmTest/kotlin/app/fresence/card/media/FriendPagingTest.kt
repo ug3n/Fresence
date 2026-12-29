@@ -52,6 +52,7 @@ import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.DrawnRims
 import app.fresence.card.tile.FakeClipDecoder
 import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.PhoneWindow
 import app.fresence.card.tile.PostRingEntry
@@ -102,6 +103,7 @@ class FriendPagingTest {
         var inTile = 0
         var avatar = Color.Gray
         var photo = Color.Gray
+        var own: OwnPostActions? = null
     }
 
     private val ann = Friend("Ann", 2)
@@ -469,6 +471,22 @@ class FriendPagingTest {
     }
 
     @Test
+    fun deletingTheNewestOwnPostShowsTheOneBeforeItAndNotTheNextFriend() {
+        cid.own = OwnPostActions(delete = { cid.posts.remove(it) })
+        phone(from = cid) {
+            swipes(-1)
+            swipes(-1)
+            assertEquals("Cid_2", shownPost())
+            onNodeWithTag(VIEWER_DELETE).performClick()
+            frames(FRAMES)
+            assertEquals("Cid_1", screen.shown?.shown?.id)
+            assertNull(screen.betweenFriends)
+            val row = onAllNodesWithTag(VIEWER_DOTS).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.StateDescription) }
+            assertEquals(listOf("2 / 2"), row)
+        }
+    }
+
+    @Test
     fun theFriendIsLeftEvenWhenTheirLastPostExpiresOnTheWay() = phone(from = bob) {
         onRoot().performTouchInput {
             down(center)
@@ -654,7 +672,7 @@ class FriendPagingTest {
     @Composable
     private fun Hosted(friend: Friend, posts: FriendPosts, at: Int, friends: Boolean) {
         val items = friend.posts.toList()
-        val series = TileSeries(items, emptySet(), owner = posts.owner.takeIf { friends })
+        val series = TileSeries(items, emptySet(), owner = posts.owner.takeIf { friends }, ownActions = friend.own)
         if (friend.inTile > 0) return Tiled(friend, posts, series)
         SideEffect { posts.holds(series, open = { if (friend.tileOpens) friend.open = it }) }
         val opened = items.indexOfFirst { it.id == friend.open }
