@@ -132,7 +132,7 @@ class Written(
 )
 
 // The name of the object a message writes, within its author; null for a body this build does not know. A deletion marker
-// names the same object as the write it removes. A section, a scene and waiting touches are per device, everything else
+// names the same object as the write it removes. A section, a scene, waiting touches and a reading are per device, everything else
 // per account.
 internal const val SECTION_KEY = "section"
 private const val SCENE_KEY = "scene/"
@@ -140,13 +140,18 @@ private const val SCENE_PATCH_KEY = "scene-patch/"
 private const val TILE_VIEW_KEY = "tile-program/"
 private const val TILE_STATE_KEY = "tile-state/"
 private const val TOUCHES_KEY = "touches/"
+private const val READING_KEY = "reading/"
 
 internal fun sceneKey(key: String): Boolean = key.startsWith(SCENE_KEY) || key.startsWith(SCENE_PATCH_KEY)
 
 // What a section of its device draws: the section itself and the scenes.
 internal fun drawnKey(key: String): Boolean = key == SECTION_KEY || sceneKey(key)
 
-internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(TOUCHES_KEY)
+internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(TOUCHES_KEY) || readingKey(key)
+
+internal fun readingKey(key: String): Boolean = key.startsWith(READING_KEY)
+
+private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || readingKey(key)
 
 internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
 
@@ -191,6 +196,7 @@ internal fun objectKey(content: Content): String? = when {
     content.hidden != null -> "hidden"
     content.note != null -> content.note?.sticker?.id?.let { "$NOTE_KEY${it.hex()}" }
     content.answer != null -> content.answer?.let { "$ANSWER_KEY${it.author.hex()}/${it.sticker.hex()}" }
+    content.reading != null -> content.reading?.element?.let { "$READING_KEY${it.id}" }
     else -> drawingKey(content) ?: interactiveKey(content)
 }
 
@@ -390,6 +396,11 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
             val parts = id.substring(group.size).utf8().split('/', limit = 4)
             parts.size == 4 && endsWithMembership(parts[3]) && parts[1] !in held
         }.keys.map { RowWrite(OBJECT, it, null) }
+    }
+
+    fun dropReadings(group: ByteString, of: (DeviceId) -> Boolean) {
+        val gone = all(group).filter { readingKey(it.key) && of(it.device) }.map { rowId(group, it.author, it.device, it.key) }
+        if (gone.isNotEmpty()) store.removeRows(OBJECT, gone)
     }
 
     private fun endsWithMembership(key: String): Boolean = key.startsWith(NOTE_KEY) || key.startsWith(ANSWER_KEY) ||
@@ -610,7 +621,7 @@ class ContentIntake(
     private fun direct(group: ByteArray, event: LogEvent, sender: Leaf, content: Content): RowWrite? {
         val key = objectKey(content) ?: return log.warn("content_unknown_body", "seq" to event.seq).let { null }
         if (!bodyFits(content)) return log.warn("content_over_bound", "key" to key, "seq" to event.seq).let { null }
-        val allowed = if (isAccountGroup(group)) key.startsWith("account/") || key.startsWith("avatar/") else !key.startsWith("account/")
+        val allowed = if (isAccountGroup(group)) accountGroupKey(key) || key.startsWith("avatar/") else !accountGroupKey(key)
         if (!allowed) return log.warn("content_wrong_group", "key" to key).let { null }
         val author = AccountId(sender.account.toByteString())
         val sentHere = event.processed is Processed.OwnMessage

@@ -32,7 +32,14 @@ message Content {
     Forwards forwards = 49; // objects of other members for a device that joined after they were written
     Tombstone tombstone = 50; // the write of an object that removes it
     Answer answer = 51;
+    DeviceReading reading = 52; // account group only
   }
+}
+
+// A reading of the sender device that a tile drawn by another device of the account takes, after the hide rules. One object
+// per device and element id, replaced on change and removed once no tile takes it.
+message DeviceReading {
+  Element element = 1;
 }
 
 // What the member who added a device holds of the other members. It carries no signature of an author: the added device

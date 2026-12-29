@@ -58,6 +58,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val tiles = MutableStateFlow(mapOf("gpu" to first))
     val states = MutableStateFlow(emptyMap<String, TileState>())
     val readings = MutableStateFlow<Map<String, Element>?>(null)
+    val elsewhere = MutableStateFlow<ReadingsByDevice>(emptyMap())
     val attention = MutableStateFlow(TileAttention.PRESENT)
     val asked = mutableListOf<Duration>()
     val ran = mutableListOf<String>()
@@ -94,6 +95,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         StandardTestDispatcher(scope.testScheduler),
         sharing,
         looks = { rows -> account.lookInputs(rows, env.clock::now) },
+        elsewhere = elsewhere,
     )
 
     init {
@@ -370,6 +372,49 @@ class TileRuntimeTest {
         bench.edit { it.copy(program = it.program.copy(choices = mapOf("power" to TileChoice()))) }
         advanceTimeBy(1.minutes)
         assertEquals("none", bench.texts.last())
+    }
+
+    private val laptop = Device(device_id = "here".encodeUtf8(), name = "Laptop", kind = DeviceKind.DEVICE_KIND_LAPTOP)
+    private val phone = Device(device_id = "there".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE)
+
+    private fun fromPhone(input: String, reading: String) = mapOf(input to TileChoice(from = listOf(ElementRef(element = reading, device = phone.device_id))))
+
+    @Test
+    fun aListHoldsTheRowsOfOtherDevicesInTheOrderOfTheChoice() = runTest {
+        val rows = "tile({ sample: { power: [] }, render: ({ data }) => " +
+            "[text(data.power.map(row => [row.name, row.kind, row.level].join(' ')).join() || 'none', 0, 0, 12)] });"
+        val both = TileChoice(from = listOf(phone, laptop).map { ElementRef(element = "battery", device = it.device_id) })
+        val program = TileProgram(
+            code = rows,
+            source = "source({ needs: { power: { app: 'battery', from: 'many' } } });",
+            choices = mapOf("power" to both),
+        )
+        val bench = bench(program, line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        runCurrent()
+        assertEquals("Laptop laptop 50", bench.texts.last())
+
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("battery" to Element(battery = Battery(level = 0.9f))))
+        runCurrent()
+        assertEquals("Phone phone 90,Laptop laptop 50", bench.texts.last())
+    }
+
+    @Test
+    fun aTileOpenToTapsNeverTakesTheReadingOfAnotherDevice() = runTest {
+        val open = "tile({ sample: { walk: { steps: 0 } }, state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => s } }, " +
+            "render: ({ data }) => [text(data.walk.steps + ' steps', 0, 0, 12)] });"
+        val program = TileProgram(code = open, source = "source({ needs: { walk: { app: 'steps' } } });", choices = fromPhone("walk", "steps"))
+        val bench = bench(program, line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("steps" to Element(steps = Steps(count = 4200))))
+        bench.readings.value = emptyMap()
+        runCurrent()
+        assertEquals(emptyList(), bench.texts)
+
+        bench.readings.value = mapOf("steps" to Element(steps = Steps(count = 7)))
+        runCurrent()
+        assertEquals("7 steps", bench.texts.last())
     }
 
     @Test

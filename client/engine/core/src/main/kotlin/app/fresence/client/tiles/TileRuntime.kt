@@ -81,8 +81,9 @@ internal data class OwnTile(
     val approvedLines: Set<String>,
     val rows: List<ElementRef>? = null,
     val here: Device? = null,
+    val devices: List<Device> = emptyList(),
 ) {
-    val inputs get() = TileInputs(here, program.choices)
+    val inputs get() = TileInputs(here, program.choices, devices)
 }
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
@@ -96,7 +97,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
         val rows = placed.getValue(tile).first().rows
         val sizes = placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here)
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices)
     }
 }
 
@@ -141,6 +142,7 @@ internal class TileRuntime(
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val sharing: TileSharing? = null,
     private val looks: (rows: List<ElementRef>) -> Flow<LookInput?> = { flowOf(null) },
+    private val elsewhere: Flow<ReadingsByDevice> = flowOf(emptyMap()),
 ) {
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -278,9 +280,9 @@ internal class TileRuntime(
 
         private fun insides(declared: TileDeclaration): Flow<Reading?> {
             if (declared.readings.isEmpty()) return flowOf(null)
-            if (declared.needs.isEmpty()) return paced(declared.every) { held, now, inputs -> tileData(declared, held, now, inputs) }
+            if (declared.needs.isEmpty()) return paced(declared, declared.every) { held, now, inputs -> tileData(declared, held, now, inputs) }
             val parts = declared.needs.filterValues { it.app != null }.map { (name, need) ->
-                paced(need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
+                paced(declared, need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
             }
             return combine(parts) { got ->
                 if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
@@ -292,20 +294,28 @@ internal class TileRuntime(
             .distinctUntilChanged()
             .map { it?.let { (data, rows) -> Reading(data, look = rows) } }
 
+        private fun ownInputs() = tile.value.inputs.ownOnly()
+
         private fun lookData(declared: TileDeclaration, held: LookInput): JsonObject? =
-            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds(), tile.value.inputs)
+            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds(), ownInputs())
 
         /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
-        private fun paced(every: Long?, dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?): Flow<Reading?> = readings.filterNotNull()
-            .combine(tile.map { it.inputs }.distinctUntilChanged(), ::Pair)
-            .mapNotNull { (held, inputs) -> dataOf(held, env.clock.now().toEpochMilliseconds(), inputs) }
-            .distinctUntilChanged()
-            .conflate()
-            .transform<JsonObject, Reading?> { data ->
-                emit(Reading(data))
-                if (every != null && data.isNotEmpty()) pause(paceOf(every, LEAST_EVERY), env.clock.now())
-            }
-            .onStart { emit(null) }
+        private fun paced(declared: TileDeclaration, every: Long?, dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?): Flow<Reading?> =
+            combine(readings.filterNotNull(), inputs(declared), ::Pair)
+                .mapNotNull { (held, inputs) -> dataOf(held, env.clock.now().toEpochMilliseconds(), inputs) }
+                .distinctUntilChanged()
+                .conflate()
+                .transform<JsonObject, Reading?> { data ->
+                    emit(Reading(data))
+                    if (every != null && data.isNotEmpty()) pause(paceOf(every, LEAST_EVERY), env.clock.now())
+                }
+                .onStart { emit(null) }
+
+        // The data of a shared tile goes to its rooms.
+        private fun inputs(declared: TileDeclaration): Flow<TileInputs> {
+            val chosen = tile.map { it.inputs }.distinctUntilChanged()
+            return if (declared.isShared()) chosen.map { it.ownOnly() } else combine(chosen, elsewhere) { inputs, held -> inputs.copy(elsewhere = held) }
+        }
 
         private suspend fun follow(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
             val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)

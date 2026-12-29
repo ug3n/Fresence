@@ -333,6 +333,15 @@ class Publisher internal constructor(
         return (latest.value.elements + publics.value).filterValues { it.liveAt(now) }
     }
 
+    internal val givenChanges: Flow<*> = merge(latest, shown)
+
+    // The readings of this device for the tiles its account's other devices draw, null while it is not known what may go. An
+    // element past its validity stays: nothing newer was read.
+    internal fun givenNow(): Map<String, Element>? {
+        if (!latest.value.sendableUnder(shownHide())) return null
+        return latest.value.elements.forOwnDevices(askedNow())
+    }
+
     // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.
     suspend fun submitMedia(element: Element, rooms: Set<RoomId>, upload: String?, update: ((WantedMedia) -> WantedMedia)?) =
         tries.begin(element.id) { putMedia(element.id, element, rooms, upload, update) }
@@ -442,13 +451,6 @@ class Publisher internal constructor(
             scenesIn(contents).mapNotNull { (slot, held) -> held.drawing?.let { slot to it } }.toMap()
         }
 
-    private fun scenesIn(contents: Collection<Content>): Map<SceneSlot, HeldScene> {
-        val objects = contents.filter { it.tombstone == null }
-        val full = objects.mapNotNull { it.scene }.associateBy { SceneSlot(it.tile, it.size) }
-        val patches = objects.mapNotNull { it.scene_patch }.associateBy { SceneSlot(it.tile, TileSize(it.cols, it.rows)) }
-        return (full.keys + patches.keys).associateWith { HeldScene(full[it], patches[it]) }
-    }
-
     // A room that holds a state of a tile has a scene of its own for it, which no other room gets.
     private fun recoverScenes(among: Set<RoomId>): Map<SceneOf, Map<TileSize, Drawn>> {
         val me = identity.value as? IdentityState.Ready ?: return emptyMap()
@@ -553,7 +555,9 @@ class Publisher internal constructor(
         return audience(ready.content, memberRooms(view.rooms, ready), ready.device, view.config)
     }
 
-    private fun wantedNow(): Set<String> = wantedIn(identity.value) + wantedIn(shown.value) + tileReads.value
+    private fun wantedNow(): Set<String> = wantedIn(identity.value) + wantedIn(shown.value) + tileReads.value + askedNow()
+
+    private fun askedNow(): Set<String> = (shown.value as? IdentityState.Ready)?.askedByOwnDevices().orEmpty()
 
     // The ids anyone reads. With no room the own card still reads its main card, under a room id that matches nothing.
     private fun wantedIn(id: IdentityState): Set<String> {
@@ -619,6 +623,7 @@ class Publisher internal constructor(
 
     // Until the account is read, and the readings under its hide rules, nobody can tell what a room may see.
     private fun stillShown(room: RoomId, content: Content): Boolean {
+        content.reading?.let { return givenNow().gives(it) }
         val section = content.section
         val tile = content.scene?.tile ?: content.scene_patch?.tile
         if (section == null && tile == null) return true
@@ -817,7 +822,7 @@ class Publisher internal constructor(
 
     private fun failed(pass: PlannedPass, e: Exception): SendOutcome {
         if (e !is ClientError) throw e
-        return unreadPosts.paced(pass, onFailure(e))
+        return unreadPosts.paced(pass, env.log.outcomeOf(e))
     }
 
     private fun epochOf(view: AccountView): PublishEpoch? {
@@ -825,16 +830,23 @@ class Publisher internal constructor(
         if (latest.value.staleUnder(view.shownHide)) return null
         return PublishEpoch(ready, view.shownHide, view.incognito, view.hidden, memberRooms(view.rooms, ready))
     }
+}
 
-    private fun onFailure(e: ClientError): SendOutcome {
-        val limit = e as? ClientError.Limit
-        val wait = limit?.retryAfter ?: DEFAULT_PUBLISH_GAP.takeIf { limit?.limitKind()?.passes == LimitPasses.AfterWait }
-        if (limit != null && wait != null) {
-            env.log.info("publish_limited", "reason" to limit.reason, "retry_in" to wait)
-            return SendOutcome.Retry(wait, reconnectCuts = false)
-        }
-        return env.log.publishFailed(e)
+private fun scenesIn(contents: Collection<Content>): Map<SceneSlot, HeldScene> {
+    val objects = contents.filter { it.tombstone == null }
+    val full = objects.mapNotNull { it.scene }.associateBy { SceneSlot(it.tile, it.size) }
+    val patches = objects.mapNotNull { it.scene_patch }.associateBy { SceneSlot(it.tile, TileSize(it.cols, it.rows)) }
+    return (full.keys + patches.keys).associateWith { HeldScene(full[it], patches[it]) }
+}
+
+private fun Logger.outcomeOf(e: ClientError): SendOutcome {
+    val limit = e as? ClientError.Limit
+    val wait = limit?.retryAfter ?: DEFAULT_PUBLISH_GAP.takeIf { limit?.limitKind()?.passes == LimitPasses.AfterWait }
+    if (limit != null && wait != null) {
+        info("publish_limited", "reason" to limit.reason, "retry_in" to wait)
+        return SendOutcome.Retry(wait, reconnectCuts = false)
     }
+    return publishFailed(e)
 }
 
 private val AccountView.privacyInForce: Any get() = Triple(shownHide, incognito, hidden)

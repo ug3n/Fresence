@@ -53,9 +53,9 @@ internal fun tileData(declared: TileDeclaration, readings: Map<String, Element>,
 
 /** The reading under the name of its input, nothing for an optional one that is not there, null for a missing one. */
 internal fun needData(name: String, need: TileNeed, readings: Map<String, Element>, now: Long, inputs: TileInputs): JsonObject? {
-    val element = readings[need.app]
-    val own = element?.tileData(now) ?: nothingNow[need.app]
-    val data = if (need.many) inputs.rows(name, need.app.orEmpty(), own, element?.observed_at?.toEpochMilli() ?: now) else own
+    val reading = need.app.orEmpty()
+    fun dataOf(element: Element?) = (element?.tileData(now) ?: nothingNow[reading])?.let { TileReading(it, element?.observed_at?.toEpochMilli() ?: now) }
+    val data = if (need.many) inputs.rows(name, reading, readings, ::dataOf) else dataOf(inputs.single(name, reading, readings))?.data
     return if (data != null) JsonObject(mapOf(name to data)) else JsonObject(emptyMap()).takeIf { need.optional }
 }
 

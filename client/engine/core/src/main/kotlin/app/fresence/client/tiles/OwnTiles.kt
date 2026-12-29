@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.delivery.publish.DeviceReadings
 import app.fresence.client.delivery.publish.Publisher
 import app.fresence.client.identity.AccountData
 import app.fresence.client.identity.IdentityState
@@ -50,6 +51,7 @@ internal class OwnTiles(
     rooms: TileRooms,
     delivered: StateFlow<RoomElements>,
     online: Flow<*>,
+    private val deviceReadings: DeviceReadings,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
 
@@ -96,6 +98,7 @@ internal class OwnTiles(
         ::fetched,
         publisher::submitScenes,
         sharing = shared,
+        elsewhere = deviceReadings.ofOthers,
         looks = { accountReadings(shown, publisher.readings, delivered).lookInputs(it, serverClock::now) },
     )
 
@@ -138,6 +141,7 @@ internal class OwnTiles(
         env.launchOwned(jobs) { friends.run() }
         env.launchOwned(jobs) { runtime.reads.collect { reads.value = it } }
         env.launchOwned(jobs) { runtime.run() }
+        env.launchOwned(jobs) { deviceReadings.run() }
     }
 
     /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */

@@ -1,0 +1,154 @@
+package app.fresence.client.delivery.publish
+
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.objectKey
+import app.fresence.client.delivery.readingKey
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.accountGroupId
+import app.fresence.client.identity.lists
+import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.pause
+import app.fresence.model.ClientError
+import app.fresence.model.PER_DEVICE
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.hasLook
+import app.fresence.model.scene.programRef
+import fresence.content.v1.Content
+import fresence.content.v1.DeviceReading
+import fresence.content.v1.Element
+import fresence.content.v1.Tombstone
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.launch
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+private val LEAST_GAP = 1.minutes
+private const val MEDIA = "media"
+
+// A refused value does not hold back its removal.
+private data class Attempt(val id: String, val removal: Boolean)
+
+private fun attemptOf(id: String, content: Content) = Attempt(id, content.reading == null)
+
+// The readings the account's devices give each other for their tiles, as objects of the account group: one per device and
+// element, replaced when the value changes, at most once a minute except a track, and removed once no tile of another
+// device takes it. No room gets any of them.
+internal class DeviceReadings(
+    private val env: CoreEnv,
+    private val shown: StateFlow<IdentityState>,
+    private val store: ContentStore,
+    private val writer: ContentWriter,
+    private val publisher: Publisher,
+) {
+    private val heldUntil = MutableStateFlow<Duration?>(null)
+    private val pacedUntil = mutableMapOf<String, Duration>()
+    private val refusedUntil = mutableMapOf<Attempt, Duration>()
+
+    val ofOthers: Flow<Map<ByteString, Map<String, Element>>> =
+        merge(shown.map { }, store.changed.onSubscription { emit(ByteString.EMPTY) }.map { }).map { othersNow() }.distinctUntilChanged()
+
+    private fun othersNow(): Map<ByteString, Map<String, Element>> {
+        val me = shown.value as? IdentityState.Ready ?: return emptyMap()
+        return store.all(me.group())
+            .filter { it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
+            .mapNotNull { written -> written.content.reading?.element?.let { written.device.bytes to it } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, elements) -> elements.associateBy { it.id } }
+    }
+
+    suspend fun run(): Unit = coroutineScope {
+        val due = Channel<Unit>(Channel.CONFLATED)
+        launch { publisher.givenChanges.collect { due.trySend(Unit) } }
+        launch {
+            heldUntil.filterNotNull().collectLatest { at ->
+                env.pace.pause(at - env.pace.now())
+                due.trySend(Unit)
+            }
+        }
+        for (wake in due) heldUntil.value = pass()
+    }
+
+    /** When a value or a removal held back now may go, null while nothing is. */
+    private suspend fun pass(): Duration? {
+        val me = shown.value as? IdentityState.Ready ?: return null
+        store.dropReadings(me.group()) { device -> me.chains[me.account]?.revoked(device) == true }
+        val given = publisher.givenNow() ?: return null
+        val held = heldOf(me)
+        val removals = (held.keys - given.keys).associateWith { id -> removalOf(id) }
+        val values = given.filter { (id, element) -> held[id]?.sameReading(element) != true }
+            .mapValues { (_, element) -> Content(reading = DeviceReading(element = element)) }
+        val now = env.pace.now()
+        val (due, early) = (removals + values).entries.partition { (id, content) -> readyAt(id, content) <= now }
+        for ((id, content) in due) send(me, id, content)
+        return (early + due.filter { (id, content) -> attemptOf(id, content) in refusedUntil }).minOfOrNull { (id, content) -> readyAt(id, content) }
+    }
+
+    private fun readyAt(id: String, content: Content): Duration {
+        val refused = refusedUntil[attemptOf(id, content)] ?: Duration.ZERO
+        return if (content.reading == null) refused else maxOf(refused, pacedUntil[id] ?: Duration.ZERO)
+    }
+
+    private suspend fun send(me: IdentityState.Ready, id: String, content: Content) {
+        refusedUntil -= attemptOf(id, content)
+        try {
+            writer.writeOrThrow(me.group().toByteArray(), content) { content.reading?.let { publisher.givenNow().gives(it) } != false }
+            if (content.reading != null && id != MEDIA) pacedUntil[id] = env.pace.now() + LEAST_GAP
+        } catch (e: ClientError) {
+            env.log.info("device_reading_unsent", "kind" to id, cause = e)
+            refusedUntil[attemptOf(id, content)] = env.pace.now() + LEAST_GAP
+        }
+    }
+
+    // What the log and the queue of this device say it gave, a queued write counted as written.
+    private fun heldOf(me: IdentityState.Ready): Map<String, Element> {
+        val logged = store.all(me.group()).filter { it.author == me.account && it.device == me.device }.map { it.content }
+        return (logged + writer.queued(me.group().toByteArray()))
+            .mapNotNull { content -> objectKey(content)?.takeIf(::readingKey)?.let { it to content } }
+            .toMap().values
+            .mapNotNull { it.reading?.element }
+            .associateBy { it.id }
+    }
+}
+
+private fun removalOf(id: String) = Content(tombstone = Tombstone(removed = Content(reading = DeviceReading(element = Element(id = id)))))
+
+private fun IdentityState.Ready.group(): ByteString = accountGroupId(account).toByteString()
+
+/** The readings of this device that placed tiles take where another device of the account draws them. */
+internal fun IdentityState.Ready.askedByOwnDevices(): Set<String> {
+    val others = chains[account]?.activeDevices().orEmpty().map { it.sign_key }.toSet() - device.bytes
+    return (listOfNotNull(content.main_card) + content.room_cards.values)
+        .flatMap { card -> card.layout?.let { it.row + it.detail }.orEmpty() }
+        .filterNot { it.hasLook }
+        .mapNotNull { it.programRef }
+        .filter { ref -> if (ref.device.size == 0) others.isNotEmpty() else ref.device in others }
+        .mapNotNull { content.tiles[it.element.removePrefix(TILE_PREFIX)] }
+        .flatMap { program -> program.choices.values.flatMap { it.from } }
+        .filter { it.device == device.bytes && it.element in PER_DEVICE }
+        .mapTo(HashSet()) { it.element }
+}
+
+internal fun Map<String, Element>?.gives(reading: DeviceReading): Boolean = reading.element?.let { this?.get(it.id)?.sameReading(it) } == true
+
+internal fun Map<String, Element>.forOwnDevices(asked: Set<String>): Map<String, Element> = filterKeys { it in asked }.mapValues { it.value.withoutUnused() }
+
+/** Without what no tile gets. */
+private fun Element.withoutUnused(): Element = copy(media = media?.copy(recent = emptyList()), game = game?.copy(today = emptyList()))
+
+/** Whether the values are equal, whenever they were read and wherever in the track. */
+private fun Element.sameReading(other: Element): Boolean = unread() == other.unread()
+
+private fun Element.unread() = copy(observed_at = null, valid_for = null, media = media?.copy(position = null, position_at = null))

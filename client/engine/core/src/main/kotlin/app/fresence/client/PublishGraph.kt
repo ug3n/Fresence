@@ -6,6 +6,7 @@ import app.fresence.client.delivery.ANSWER_KEY
 import app.fresence.client.delivery.Written
 import app.fresence.client.delivery.catchUp
 import app.fresence.client.delivery.drawnKey
+import app.fresence.client.delivery.publish.DeviceReadings
 import app.fresence.client.delivery.publish.LastBatteries
 import app.fresence.client.delivery.publish.PublishSignals
 import app.fresence.client.delivery.publish.Publisher
@@ -98,6 +99,8 @@ internal class PublishGraph(
 
     val refreshView = RefreshView()
 
+    private val deviceReadings = DeviceReadings(env, shown, base.contentStore, writer, publisher)
+
     val tiles = OwnTiles(
         env, shown, stores.config.state, data.privacy, data.delivery.present, refreshView.state, serverClock, publisher, data.accountData, tileReads,
         platform.tileShell, BoundedText(base.publicHttp, platform.version, MAX_PRINTED_BYTES), editConfig,
@@ -107,6 +110,7 @@ internal class PublishGraph(
         ),
         data.intake.state,
         base.reconnect.count,
+        deviceReadings,
     )
 
     private val lastBatteries = LastBatteries(env, stores.sync, data.intake.state, shown, rooms.state, serverClock)
