@@ -18,6 +18,7 @@ import fresence.local.v1.PendingExchange
 import fresence.local.v1.PendingUpload
 import fresence.local.v1.Refusal
 import okio.Buffer
+import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,6 +98,21 @@ class ExchangeUploadsTest {
 
         assertEquals(emptyList(), box.standingExchanges())
         assertEquals(PendingState.Failed(ClientError.Failed(REASON_EXCHANGE_UNSUPPORTED)), stateOf(box))
+        assertEquals(emptyList(), box.waitingContents(ROOM))
+    }
+
+    @Test
+    fun aWaitingExchangeNamesItsPhotoByTheUploadInItsRoomAlone() {
+        val id = "0123456789abcdef"
+        val waiting = UPLOAD.copy(id = id, created_at = wireOf(FINISHED))
+        val box = Outbox(exchanges = listOf(ASKED.copy(upload = waiting), ANSWERED.copy(upload = waiting)))
+
+        val shown = box.waitingContents(ROOM)
+
+        val photo = PHOTO.copy(media_id = id.decodeHex())
+        assertEquals(listOf(photo, photo), listOf(shown.first().note?.exchange?.photo, shown.last().answer?.photo?.photo))
+        assertEquals(wireOf(FINISHED), shown.first().note?.sticker?.made_at)
+        assertEquals(emptyList(), box.waitingContents("work".encodeUtf8()))
     }
 
     @Test

@@ -97,6 +97,13 @@ data class StickerExchange(val senderPhoto: Photo, val answer: ExchangeAnswer? =
 
 data class StuckSticker(val sticker: Sticker, val author: AccountId, val at: Instant, val pending: Boolean, val exchange: StickerExchange? = null)
 
+// The photos of the exchange the viewer's device may hold. The sender's stays out while it is closed to the viewer: the
+// server would answer that there is no such photo.
+fun StuckSticker.photosFor(viewer: AccountId): List<Photo> {
+    val held = exchange ?: return emptyList()
+    return listOfNotNull(held.senderPhoto.takeIf { author == viewer || held.opened }, held.answer?.photo)
+}
+
 data class StickerStack(val shown: List<StuckSticker> = emptyList(), val waiting: List<StuckSticker> = emptyList())
 
 private class Counted(val stuck: StuckSticker, val target: AccountId, val first: Long, val position: Int, val forwarded: Boolean)

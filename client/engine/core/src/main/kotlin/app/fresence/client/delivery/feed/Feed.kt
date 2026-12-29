@@ -25,13 +25,18 @@ import app.fresence.client.store.SyncStore
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.FeedEntry
+import app.fresence.model.MediaId
+import app.fresence.model.MediaKind
+import app.fresence.model.MediaRef
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.StickerId
+import app.fresence.model.foldStickers
 import app.fresence.model.noteEndsAt
+import app.fresence.model.photosFor
 import app.fresence.model.pruned
 import app.fresence.model.standingAt
 import app.fresence.model.with
@@ -39,6 +44,7 @@ import fresence.content.v1.Answer
 import fresence.content.v1.Content
 import fresence.content.v1.Hidden
 import fresence.content.v1.Tombstone
+import fresence.local.v1.Outbox
 import fresence.local.v1.SyncCache
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +71,7 @@ internal class FeedView(
     val queued: List<PendingWrite>,
     val syncedAt: Map<RoomId, Instant>,
     val roomsRead: Boolean = false,
+    val exchangePhotos: List<MediaRef>? = null,
 )
 
 private const val HIDDEN = "hidden"
@@ -131,6 +138,8 @@ internal class RoomFeed(
     private val writer: ContentWriter,
     private val serverClock: ServerClock,
     private val sync: SyncStore,
+    private val outbox: StateFlow<Outbox>,
+    private val waitingIn: Outbox.(ByteString) -> List<Content>,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val flying = MutableStateFlow<List<Flight>>(emptyList())
@@ -150,6 +159,8 @@ internal class RoomFeed(
         rooms.loaded.map { },
         flying.map { },
         writer.queued.map { },
+        outbox.map { it.exchanges }.distinctUntilChanged().map { },
+        identity.state.map { },
         sync.state.map { it.room_first_synced_at }.distinctUntilChanged().map { },
     )
         .onStart { emit(Unit) }
@@ -264,7 +275,16 @@ internal class RoomFeed(
         val shown = state.shown().standingAt(serverClock.now())
         nextEnd.value = shown.values.flatten().mapNotNull { it.noteEndsAt() }.minOrNull()
         val queued = flying.value.groupBy { it.kind to it.target }.map { (row, _) -> PendingWrite(row.first, row.second, PendingState.Sending(0f)) }
-        return FeedView(shown, queued, firstSynced(sync.state.value), roomsRead)
+        val photos = if (me != null && roomsRead) shown.flatMap { (room, entries) -> photosOf(entries, state.rooms[room]?.policy, me) } else null
+        return FeedView(shown, queued, firstSynced(sync.state.value), roomsRead, photos)
+    }
+
+    private fun photosOf(entries: List<FeedEntry>, policy: RoomPolicy?, me: AccountId): List<MediaRef> {
+        if (policy == null || entries.none { it.content.note?.exchange != null }) return emptyList()
+        return foldStickers(entries, policy.members.associate { AccountId(it.account) to it.sinceEpoch }).values
+            .flatMap { it.shown + it.waiting }
+            .flatMap { it.photosFor(me) }
+            .map { MediaRef(MediaId(it.media_id), MediaKind.KIND_PHOTO, it.key) }
     }
 
     private fun RoomsState.shown(): Map<RoomId, List<FeedEntry>> {
@@ -273,12 +293,22 @@ internal class RoomFeed(
             rooms,
             from = { room, entry ->
                 entry.policy?.let {
-                    val group = room.bytes.toByteArray()
-                    From(store.all(room.bytes), it, me, writer.queued(group) + writer.refusedNotes(group))
+                    val queued = queuedIn(room)
+                    From(store.all(room.bytes), it, me, queued)
                 }
             },
             value = ::entriesOf,
         )
+    }
+
+    // A write moves from the exchanges to the queue and from there to the store. Read in that order, it is never missed on
+    // the way, which would delete the photo it holds.
+    private fun queuedIn(room: RoomId): List<Content> {
+        val group = room.bytes.toByteArray()
+        val waiting = outbox.value.waitingIn(room.bytes)
+        val written = writer.queued(group) + writer.refusedNotes(group)
+        val keys = written.map(::objectKey).toSet()
+        return written + waiting.filterNot { objectKey(it) in keys }
     }
 
     private fun entriesOf(from: From): List<FeedEntry>? {

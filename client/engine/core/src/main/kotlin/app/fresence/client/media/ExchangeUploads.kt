@@ -5,18 +5,27 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.objectKey
 import app.fresence.model.ClientError
+import app.fresence.model.MediaRef
 import fresence.content.v1.Content
 import fresence.content.v1.Exchange
+import fresence.content.v1.Note
+import fresence.content.v1.Photo
 import fresence.content.v1.PhotoAnswer
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.Outbox
 import fresence.local.v1.PendingExchange
 import fresence.local.v1.PendingUpload
+import okio.ByteString
+import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
 import kotlin.time.Instant
 
 internal const val EXCHANGE_PHOTO_SIDE = 1280
+internal const val UPLOAD_ID_BYTES = 8
+
+// Until its upload ends, a photo is named by the id of the upload; the server's ids are 16 bytes.
+internal val MediaRef.waitsForUpload: Boolean get() = id.bytes.size == UPLOAD_ID_BYTES
 
 internal const val REASON_EXCHANGE_UNSUPPORTED = "exchange_unsupported"
 internal const val REASON_EXCHANGE_QUEUED = "exchange_queued"
@@ -37,6 +46,27 @@ internal fun Outbox.withoutUpload(id: String): Outbox =
     copy(uploads = uploads.filterNot { it.id == id }, exchanges = exchanges.filterNot { it.upload?.id == id })
 
 internal fun Outbox.standingExchanges(): List<PendingUpload> = exchanges.filter { it.refused == null }.mapNotNull { it.upload }
+
+internal fun Outbox.waitingContents(room: ByteString): List<Content> =
+    exchanges.filter { it.refused == null && it.upload?.rooms?.singleOrNull() == room }.mapNotNull { it.waitingContent() }
+
+private fun PendingExchange.waitingContent(): Content? {
+    val waiting = upload ?: return null
+    val photo = waiting.element?.photo?.copy(media_id = waiting.id.decodeHex()) ?: return null
+    return content?.holding(photo)?.let { it.copy(note = it.note?.madeAt(waiting.created_at)) }
+}
+
+private fun Note.madeAt(at: com.squareup.wire.Instant?): Note = copy(sticker = sticker?.copy(made_at = at))
+
+private fun Content.holding(photo: Photo): Content? {
+    val note = note
+    val answer = answer
+    return when {
+        note != null -> copy(note = note.copy(exchange = Exchange(photo)))
+        answer != null -> copy(answer = answer.copy(photo = PhotoAnswer(photo)))
+        else -> null
+    }
+}
 
 internal fun Outbox.queueing(fresh: PendingExchange): Outbox {
     val key = fresh.content?.let(::objectKey)
@@ -70,13 +100,7 @@ private fun PendingExchange.writtenAt(finished: Instant): ContentWrite? {
     val at = wireOf(finished)
     val ends = wireOf(finished + life)
     val photo = stored.element?.photo?.copy(media_id = stored.media_id, posted_at = at, expires_at = ends) ?: return null
-    val held = content ?: return null
-    val note = held.note
-    val answer = held.answer
-    val written = when {
-        note != null -> held.copy(note = note.copy(sticker = note.sticker?.copy(made_at = at), ends_at = ends, exchange = Exchange(photo)))
-        answer != null -> held.copy(answer = answer.copy(photo = PhotoAnswer(photo)))
-        else -> return null
-    }
+    val held = content?.holding(photo) ?: return null
+    val written = held.copy(note = held.note?.madeAt(at)?.copy(ends_at = ends))
     return ContentWrite(room, Content.ADAPTER.encode(written).toByteString())
 }

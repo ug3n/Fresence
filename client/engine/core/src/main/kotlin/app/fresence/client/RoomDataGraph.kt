@@ -13,12 +13,14 @@ import app.fresence.client.identity.AccountData
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.integrations.IntegrationKeyStore
+import app.fresence.client.media.waitingContents
 import app.fresence.client.pushed.PushedAccount
 import app.fresence.client.pushed.PushedValues
 import app.fresence.client.rooms.RememberedJoins
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.Stickers
+import fresence.local.v1.Outbox
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.random.Random
 
@@ -43,7 +45,9 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
 
     val rememberedJoins = RememberedJoins(env, stores.outbox, rooms, base.reconnect, cards::publish)
 
-    val feed = RoomFeed(env, identity, rooms, base.contentStore, writer, serverClock, stores.sync)
+    val feed = RoomFeed(
+        env, identity, rooms, base.contentStore, writer, serverClock, stores.sync, stores.outbox.state, Outbox::waitingContents,
+    )
 
     val avatars = Avatars(env, identity, accountData, rooms, feed, base.reconnect, photos)
 

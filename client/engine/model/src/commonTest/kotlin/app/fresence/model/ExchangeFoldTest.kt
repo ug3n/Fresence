@@ -75,6 +75,17 @@ class ExchangeFoldTest {
     }
 
     @Test
+    fun `a closed photo is held by its sender alone until the answer is in the room`() {
+        fun held(vararg entries: FeedEntry) =
+            listOf(anna, lesha, boris).map { viewer -> stack(*entries).shown.single().photosFor(viewer).map { it.media_id.utf8() } }
+
+        assertEquals(listOf(listOf("sender"), emptyList(), emptyList()), held(exchange(1)))
+        assertEquals(listOf("friend"), held(exchange(1), answer(1).copy(pending = true))[1])
+        assertEquals(List(3) { listOf("sender", "friend") }, held(exchange(1), answer(1)))
+        assertEquals(List(3) { emptyList() }, held(note(1)))
+    }
+
+    @Test
     fun `an answer whose photo cannot be read opens nothing`() {
         val shortKey = photo("friend", key = "0102".decodeHex())
 

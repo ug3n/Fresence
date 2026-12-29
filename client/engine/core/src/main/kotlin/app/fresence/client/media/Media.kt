@@ -93,6 +93,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -179,6 +180,7 @@ class Media internal constructor(
     private val serverClock: ServerClock,
     private val random: RandomSource,
     private val elements: StateFlow<RoomElements?>,
+    exchangePhotos: Flow<List<MediaRef>?>,
     private val dir: File,
     private val mediaDir: File,
     private val thumbnails: ClipThumbnails? = null,
@@ -240,6 +242,14 @@ class Media internal constructor(
         expiryTicks,
         serverClock.heard,
     ) { elements, posted, account, _, _ -> elements?.let { itemsOf(it, posted, account) } }.stateIn(env.scope, SharingStarted.Eagerly, null)
+
+    // Every file this device keeps. An exchange that names the id of a post must not replace the key of that post.
+    private val wanted: StateFlow<List<MediaRef>?> = combine(delivered, exchangePhotos.distinctUntilChanged()) { items, exchanged ->
+        if (items == null || exchanged == null) return@combine null
+        val posts = items.values.flatten().sortedByDescending { it.postedAt ?: Instant.DISTANT_PAST }.map { it.ref }.distinctBy { it.id }
+        val postIds = posts.mapTo(HashSet()) { it.id }
+        exchanged.filter { it.id !in postIds }.distinctBy { it.id } + posts
+    }.stateIn(env.scope, SharingStarted.Eagerly, null)
 
     private val uploadRows = outbox.state.map { it.uploads }.distinctUntilChanged()
 
@@ -813,8 +823,10 @@ class Media internal constructor(
     }
 
     private suspend fun publishExchange(upload: PendingUpload, finished: Instant) {
-        outbox.edit { it.exchangeStored(upload.id, finished) }
-        publisher.sendQueuedObjects()
+        keepingSent(upload) {
+            outbox.edit { it.exchangeStored(upload.id, finished) }
+            publisher.sendQueuedObjects()
+        }
         if (pending(UploadId(upload.id)) != null) throw ClientError.NotFound(RoomReason.NOT_FOUND)
         finish(upload)
         env.log.info("media_exchange_stored", "upload_id" to upload.id, "media_id" to upload.media_id.hex())
@@ -882,19 +894,18 @@ class Media internal constructor(
         }
     }
 
-    private fun isLive(id: MediaId) = delivered.value.orEmpty().values.any { posts -> posts.any { it.ref.id == id } }
+    private fun isLive(id: MediaId) = wanted.value.orEmpty().any { it.id == id }
 
     private fun nameOf(ref: MediaRef) = ref.id.bytes.hex() + if (ref.kind == MediaKind.KIND_CLIP) CLIP_EXTENSION else ""
 
-    private fun wanted(items: Map<RoomId, List<MediaItem>>): List<MediaItem> =
-        items.values.flatten().distinctBy { it.ref.id }.sortedByDescending { it.postedAt ?: Instant.DISTANT_PAST }
-
     private suspend fun downloadLoop() {
         val backoff = Backoff(1.seconds, 1.minutes, backoffRandom)
-        delivered.filterNotNull().map(::wanted).distinctUntilChangedBy { items -> items.map { it.ref.id } }.collectLatest { items ->
-            reconcile(items)
+        wanted.filterNotNull().distinctUntilChangedBy { refs -> refs.map { it.id } }.collectLatest { refs ->
+            reconcile(refs)
+            val (waiting, stored) = refs.partition { it.waitsForUpload }
+            waiting.forEach { unsealWaiting(it) }
             var since = reconnect.count.value
-            while (fetchMissing(items)) {
+            while (fetchMissing(stored)) {
                 env.pace.race(backoff.next()) { fetchWake.receive() }
                 reconnect.resetIfSignalled(backoff, since)
                 since = reconnect.count.value
@@ -903,10 +914,18 @@ class Media internal constructor(
         }
     }
 
-    // Deletes the files of posts that are not live and publishes the paths of those that are. It runs only on a value
+    private suspend fun unsealWaiting(ref: MediaRef) {
+        val upload = pending(UploadId(ref.id.bytes.hex())) ?: return
+        if (ref.id in files.value) return
+        catchNonCancel({ e -> env.log.info("media_keep_failed", "upload_id" to upload.id, cause = e) }) {
+            keep(ref, unseal(ref, upload), force = false)
+        }
+    }
+
+    // Deletes the files of photos and clips that are not live and publishes the paths of those that are. It runs only on a value
     // computed from the stored sections, so a start with no network never clears the files.
-    private suspend fun reconcile(items: List<MediaItem>) {
-        val names = items.associate { nameOf(it.ref) to it.ref.id }
+    private suspend fun reconcile(refs: List<MediaRef>) {
+        val names = refs.associate { nameOf(it) to it.id }
         val keep = names.keys + held.value
         val found = withContext(env.dispatchers.io) {
             mediaDir.listFiles().orEmpty().filter { it.name.removeSuffix(PENDING_SUFFIX) !in keep }.forEach { it.delete() }
@@ -916,25 +935,25 @@ class Media internal constructor(
         unavailable.update { missing -> missing.filterTo(HashSet()) { it in names.values } }
     }
 
-    // Two at a time, the posts on screen first, then the newest. True when a failure is worth another pass.
-    private suspend fun fetchMissing(items: List<MediaItem>): Boolean {
+    // Two at a time, those on screen first, then in the order given. True when a failure is worth another pass.
+    private suspend fun fetchMissing(refs: List<MediaRef>): Boolean {
         val retry = MutableStateFlow(false)
         coroutineScope {
             val queue = produce {
                 val taken = HashSet<MediaId>()
                 while (!retry.value) {
                     val onScreen = screen.value
-                    val next = items.filter { it.ref.id !in taken && it.ref.id !in files.value && it.ref.id !in unavailable.value }
-                        .minByOrNull { if (it.ref.id in onScreen) 0 else 1 } ?: break
-                    taken += next.ref.id
+                    val next = refs.filter { it.id !in taken && it.id !in files.value && it.id !in unavailable.value }
+                        .minByOrNull { if (it.id in onScreen) 0 else 1 } ?: break
+                    taken += next.id
                     send(next)
                 }
             }
             repeat(PARALLEL_DOWNLOADS) {
                 launch {
-                    for (item in queue) {
-                        val failure = fetch(item.ref)
-                        if (failure != null && !markUnavailable(item.ref, failure.first, failure.second)) retry.value = true
+                    for (ref in queue) {
+                        val failure = fetch(ref)
+                        if (failure != null && !markUnavailable(ref, failure.first, failure.second)) retry.value = true
                     }
                 }
             }
@@ -972,7 +991,10 @@ class Media internal constructor(
         if (force || isLive(ref.id)) files.update { it + (ref.id to file.path) } else withContext(env.dispatchers.io) { file.delete() }
     }
 
-    // The file of an own post is kept from the sealed upload before its post goes out, so it never has to come back from the server.
+    private suspend fun unseal(ref: MediaRef, upload: PendingUpload): ByteArray =
+        withContext(env.dispatchers.io) { File(dir, upload.sealed_path).source().buffer().use { decrypt(ref, it) } }
+
+    // The own file is kept from the sealed upload before its post or exchange goes out, so it never has to come back from the server.
     private suspend fun <T> keepingSent(upload: PendingUpload, submit: suspend () -> T): T {
         val element = upload.element
         val key = element?.photo?.key ?: element?.clip?.key
@@ -982,8 +1004,7 @@ class Media internal constructor(
         held.update { it + name }
         try {
             catchNonCancel({ e -> env.log.info("media_keep_failed", "media_id" to upload.media_id.hex(), cause = e) }) {
-                val plain = withContext(env.dispatchers.io) { File(dir, upload.sealed_path).source().buffer().use { decrypt(ref, it) } }
-                keep(ref, plain, force = true)
+                keep(ref, unseal(ref, upload), force = true)
             }
             return submit()
         } finally {
@@ -1096,7 +1117,6 @@ class Media internal constructor(
     )
 
     private companion object {
-        const val UPLOAD_ID_BYTES = 8
         const val UPLOAD_TOKEN_BYTES = 16
     }
 }

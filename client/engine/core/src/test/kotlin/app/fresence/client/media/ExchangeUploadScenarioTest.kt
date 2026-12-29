@@ -13,7 +13,10 @@ import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.model.toInstant
+import app.fresence.model.toWire
+import com.squareup.wire.GrpcCall
 import fresence.content.v1.Answer
+import fresence.content.v1.Content
 import fresence.content.v1.Ink
 import fresence.content.v1.Note
 import fresence.content.v1.Paper
@@ -21,6 +24,9 @@ import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerText
 import fresence.local.v1.Outbox
+import fresence.media.v1.GetMediaRequest
+import fresence.media.v1.GetMediaResponse
+import fresence.media.v1.MediaServiceClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import okhttp3.Request
@@ -122,6 +128,62 @@ class ExchangeUploadScenarioTest {
         ann.core.media.cancel(second, orDelete = false)
         assertEquals(emptyList(), ann.core.stores.outbox.state.value.exchanges)
         assertEquals(emptyList(), File(ann.home.dir, UPLOAD_DIR).list().orEmpty().toList())
+    }
+
+    @Test
+    fun aClosedPhotoIsNeverAskedForAndAnOpenedOneIsKeptUntilTheExchangeEnds() = scenario {
+        val (annAsked, bobAsked) = List(2) { MutableStateFlow(emptyList<ByteString>()) }
+        val ann = harness.device("Ann", wrapMediaService = { it.recording(annAsked) }).also { it.createAccount("Ann") }
+        val bob = harness.device("Bob", wrapMediaService = { it.recording(bobAsked) }).also { it.createAccount("Bob") }
+        val room = ann.shared(bob)
+        harness.setOffline(true)
+        ann.core.media.askForPhoto(photo(), room, ann.noteFor(bob, room))
+        ann.awaitModel { m ->
+            val waiting = m.feed[room].orEmpty().singleOrNull { it.pending }?.content?.note?.exchange?.photo
+            waiting != null && MediaId(waiting.media_id) in m.media.files
+        }
+        harness.setOffline(false)
+
+        val note = bob.awaitEntry(room) { it.content.note != null }
+        val asked = checkNotNull(note.content.note)
+        val senders = MediaId(checkNotNull(asked.exchange?.photo).media_id)
+        ann.awaitModel { it.media.files.keys == setOf(senders) }
+        val answer = Answer(author = note.author.bytes, sticker = note.slot)
+        bob.core.media.answerWithPhoto(photo(), room, answer, senders, checkNotNull(asked.ends_at).toInstant())
+        val friends = MediaId(checkNotNull(ann.awaitEntry(room) { it.content.answer != null }.content.answer?.photo?.photo).media_id)
+        val both = setOf(senders, friends)
+        ann.awaitModel { it.media.files.keys == both }
+        bob.awaitModel { it.media.files.keys == both }
+        assertEquals(listOf(friends.bytes) to listOf(senders.bytes), annAsked.value to bobAsked.value)
+        assertEquals(emptyList(), bob.model.value.media.items.values.flatten())
+
+        bob.stop()
+        harness.setOffline(true)
+        val cold = harness.device("Bob", home = bob.home)
+        cold.awaitModel { it.media.files.keys == both }
+        harness.setOffline(false)
+
+        val ends = ann.core.serverClock.now() + 2.seconds
+        ann.core.feed.put(room, Content(note = asked.copy(ends_at = ends.toWire())))
+        for (device in listOf(ann, cold)) {
+            device.awaitModel(30.seconds) { it.media.files.isEmpty() }
+            assertEquals(emptyList(), device.home.mediaDir.list().orEmpty().toList())
+        }
+    }
+
+    private fun MediaServiceClient.recording(asked: MutableStateFlow<List<ByteString>>): MediaServiceClient {
+        val real = this
+        return object : MediaServiceClient by real {
+            override fun GetMedia(): GrpcCall<GetMediaRequest, GetMediaResponse> {
+                val call = real.GetMedia()
+                return object : GrpcCall<GetMediaRequest, GetMediaResponse> by call {
+                    override suspend fun execute(request: GetMediaRequest): GetMediaResponse {
+                        asked.update { it + request.media_id }
+                        return call.execute(request)
+                    }
+                }
+            }
+        }
     }
 
     private fun Request.asReadByAnOlderServer(): Request {
