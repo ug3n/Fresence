@@ -63,10 +63,12 @@ class ViewerPictureRequestsTest : MediaStageRig() {
         repeat(SETTLE_FRAMES) { frame() }
         mainClock.advanceTimeBy(SETTLE_MS)
         val screen = Size(Dimension(PhoneWindow.width.toInt()), Dimension(PhoneWindow.height.toInt()))
-        val (thumbs, overlay) = loads.filter { it.size != tileSize }.partition { it.size == StripThumbSize }
 
-        assertTrue(thumbs.groupingBy { it.file }.eachCount().values.all { it <= LOAD_EVENTS }, "a thumb of the strip is asked for again: $thumbs")
-        assertTrue(onOpen.any { it.decoded }, "the viewer decodes nothing on open: $onOpen")
+        val (previews, overlay) = loads.filter { it.size != tileSize }.partition { it.size == PreviewSize }
+
+        assertTrue(previews.isNotEmpty(), "no preview of the row is asked for at its own size: $overlay")
+        assertTrue(previews.groupingBy { it.file }.eachCount().values.all { it <= LOAD_EVENTS }, "a preview is asked for again: $previews")
+        assertTrue(onOpen.any { it.decoded && it.size == screen }, "the viewer decodes no page on open: $onOpen")
         assertEquals(setOf(screen), overlay.map(Load::size).toSet(), "a viewer page asks for a size other than the screen: $overlay")
         val decodes = overlay.filter { it.decoded }.groupingBy { it.file.substringBefore('-') + ".jpg" }.eachCount()
         val pages = setOf("photo_0.jpg", "photo_1.jpg", "photo_2.jpg")
@@ -75,7 +77,7 @@ class ViewerPictureRequestsTest : MediaStageRig() {
     }
 
     private companion object {
-        val StripThumbSize = Size(Dimension(60), Dimension(40))
+        val PreviewSize = Size(Dimension(68), Dimension(64))
         const val LOAD_EVENTS = 2
         const val SETTLE_MS = 1_000L
     }
