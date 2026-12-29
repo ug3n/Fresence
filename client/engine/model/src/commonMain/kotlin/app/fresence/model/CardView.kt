@@ -1,5 +1,7 @@
 package app.fresence.model
 
+import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.lookScene
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -9,6 +11,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
+import fresence.content.v1.Scene
 import fresence.content.v1.Widget
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -59,7 +62,13 @@ data class PersonCardView(
 
 data class SealedView(val note: String, val until: Instant?)
 
-data class WidgetView(val widget: Widget, val state: WidgetState, val device: DeviceLabel?, val batteries: List<BatteryRow> = emptyList())
+data class WidgetView(
+    val widget: Widget,
+    val state: WidgetState,
+    val device: DeviceLabel?,
+    val batteries: List<BatteryRow> = emptyList(),
+    val look: Scene? = null,
+)
 
 // An offline row keeps its last reading however old. On the row of an accessory device is the one that reports it,
 // with the name of the accessory and no kind.
@@ -94,13 +103,14 @@ fun resolveCard(
     elementsByDevice: Map<DeviceId, Map<ElementId, Element>>,
     now: Instant,
     avatar: Avatar? = null,
+    behind: Set<LookValues> = emptySet(),
 ): PersonCardView {
     val card = boundCard(sent)
     val incognito = card.incognito?.takeIf { i -> i.until?.toInstant()?.let { it > now } ?: true }
     if (incognito != null) {
         return PersonCardView(AccountName(card.name), SealedView(incognito.note, incognito.until?.toInstant()), false, emptyList(), emptyList())
     }
-    val resolver = Resolver(card, activeDevices, elementsByDevice.mapValues { boundSection(it.value) }, now)
+    val resolver = Resolver(card, activeDevices, elementsByDevice.mapValues { boundSection(it.value) }, now, behind)
     val layout = card.layout
     return PersonCardView(
         name = AccountName(card.name),
@@ -113,7 +123,13 @@ fun resolveCard(
     )
 }
 
-private class Resolver(card: Card, private val active: Set<DeviceId>, private val elements: Map<DeviceId, Map<ElementId, Element>>, private val now: Instant) {
+private class Resolver(
+    card: Card,
+    private val active: Set<DeviceId>,
+    private val elements: Map<DeviceId, Map<ElementId, Element>>,
+    private val now: Instant,
+    private val behind: Set<LookValues>,
+) {
     private val listed: Map<DeviceId, Device> = card.devices.associateBy { DeviceId(it.device_id) }
     private val eligible: Map<DeviceId, Device> = listed.filterKeys { it in active }
     private val kinds: Map<DeviceKind, Int> = eligible.values.groupingBy { it.kind }.eachCount()
@@ -124,7 +140,9 @@ private class Resolver(card: Card, private val active: Set<DeviceId>, private va
         element != null && !stale(element) && (until == null || until > now)
     }
 
-    fun widget(widget: Widget): WidgetView {
+    fun widget(widget: Widget): WidgetView = plain(widget).copy(look = widget.lookScene(elements.filterKeys { it in eligible }, now, behind))
+
+    private fun plain(widget: Widget): WidgetView {
         if (widget.battery != null) return battery(widget)
         val refs = refsOf(widget)
         val bound = refs?.firstOrNull { it.device.size != 0 }?.device

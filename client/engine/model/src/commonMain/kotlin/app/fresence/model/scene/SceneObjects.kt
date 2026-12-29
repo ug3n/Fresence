@@ -43,7 +43,8 @@ fun sceneElement(tile: String, drawings: List<SceneDrawing>): Element? {
 }
 
 /** The scene of the widget's own size, else of the closest width, which the viewer scales. */
-fun SceneSizes.sceneFor(size: TileSize): Scene? = drawings
+fun SceneSizes.sceneFor(size: TileSize): Scene? = drawingFor(size)?.scene
+
+internal fun SceneSizes.drawingFor(size: TileSize): SceneDrawing? = drawings
     .filter { it.scene != null }
     .minWithOrNull(compareBy({ abs(it.cols - size.cols) }, { abs(it.rows - size.rows) }, { -it.cols }, { -it.rows }))
-    ?.scene

@@ -1,0 +1,151 @@
+package app.fresence.model.scene
+
+import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
+import app.fresence.model.resolveCard
+import com.squareup.wire.durationOfSeconds
+import com.squareup.wire.ofEpochSecond
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
+import fresence.content.v1.Card
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Widget
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val Noon = Instant.fromEpochSeconds(1_800_000_000L)
+private val Valid = 2.hours
+
+class LookFitTest {
+    private val laptop = DeviceId("laptop".encodeUtf8())
+    private val phone = DeviceId("phone".encodeUtf8())
+    private val battery = ElementId("battery")
+    private val drawnRef = ElementRef(element = "tile_look", device = laptop.bytes)
+    private val tile = Widget(
+        battery = BatteryTile(devices = listOf(laptop.bytes, phone.bytes)),
+        drawn = SceneTile(ref = drawnRef),
+        place = Place(cols = 2, rows = 2),
+    )
+    private val card = Card(
+        devices = listOf(laptop, phone).map { Device(device_id = it.bytes, kind = DeviceKind.DEVICE_KIND_PHONE) },
+        layout = Layout(detail = listOf(tile)),
+    )
+
+    private fun charge(level: Float, at: Instant = Noon) = Element(
+        id = battery.value,
+        observed_at = ofEpochSecond(at.epochSeconds, 0),
+        valid_for = durationOfSeconds(Valid.inWholeSeconds, 0),
+        battery = Battery(level = level),
+    )
+
+    private fun readings(onPhone: Element?) = mapOf(
+        laptop to mapOf(battery to charge(0.9f)),
+        phone to onPhone?.let { mapOf(battery to it) }.orEmpty(),
+    )
+
+    /** What the drawer sends for `held`, with the scene coloured by nothing but its size. */
+    private fun Map<DeviceId, Map<ElementId, Element>>.withDrawingOf(
+        held: Map<DeviceId, Map<ElementId, Element>>,
+        of: Widget = tile,
+    ): Map<DeviceId, Map<ElementId, Element>> {
+        val rows = lookRows(checkNotNull(of.lookRefs), Noon) { held[DeviceId(it.device)]?.get(ElementId(it.element)) }
+        val drawing = SceneDrawing(tile = "look", scene = Scene(), cols = 2, rows = 2, observed_at = ofEpochSecond(Noon.epochSeconds, 0), look = rows)
+        return this + (laptop to getValue(laptop) + (ElementId(drawnRef.element) to checkNotNull(sceneElement("look", listOf(drawing)))))
+    }
+
+    /** One viewer that follows a card the way the engine does. */
+    private inner class Viewer(private val shown: Card = card, private val active: Set<DeviceId> = setOf(laptop, phone)) {
+        private var lag: LookLag? = null
+
+        fun look(elements: Map<DeviceId, Map<ElementId, Element>>, after: Duration): Scene? {
+            val now = Noon + after
+            lag = lookLag(lag, shown, elements, now)
+            return resolveCard(shown, active, elements, now, behind = checkNotNull(lag).behind(now)).detail.single().look
+        }
+
+        val nextAt: Duration? get() = lag?.nextAt?.minus(Noon)
+    }
+
+    @Test
+    fun theLookStaysWhileTheChargeIsTheSameForAnHour() {
+        val viewer = Viewer()
+        val drawn = readings(charge(0.5f)).withDrawingOf(readings(charge(0.5f)))
+        val again = readings(charge(0.5f, at = Noon + 59.minutes)).withDrawingOf(readings(charge(0.5f)))
+        assertNotNull(viewer.look(drawn, 1.seconds))
+        assertNotNull(viewer.look(drawn, 58.minutes))
+        assertNotNull(viewer.look(again, 60.minutes))
+    }
+
+    @Test
+    fun aChangedChargeKeepsTheLookUntilItsNewDrawingComes() {
+        val viewer = Viewer()
+        val old = readings(charge(0.5f))
+        val new = readings(charge(0.4f, at = Noon + 5.minutes))
+        assertNotNull(viewer.look(old.withDrawingOf(old), 1.minutes))
+        assertNotNull(viewer.look(new.withDrawingOf(old), 5.minutes))
+        assertEquals(7.minutes, viewer.nextAt)
+        assertNotNull(viewer.look(new.withDrawingOf(new), 6.minutes))
+        assertNotNull(viewer.look(new.withDrawingOf(new), 20.minutes))
+    }
+
+    @Test
+    fun aSleepingDrawerGivesWayToThePlainTileAfterTwoMinutesHoweverOftenTheReadingIsTakenAgain() {
+        val viewer = Viewer()
+        val old = readings(charge(0.5f))
+        assertNotNull(viewer.look(old.withDrawingOf(old), 1.minutes))
+        assertNotNull(viewer.look(readings(charge(0.4f, at = Noon + 5.minutes)).withDrawingOf(old), 5.minutes))
+        assertNotNull(viewer.look(readings(charge(0.3f, at = Noon + 6.minutes)).withDrawingOf(old), 6.minutes))
+        assertNull(viewer.look(readings(charge(0.3f, at = Noon + 7.minutes)).withDrawingOf(old), 7.minutes))
+        val awake = readings(charge(0.3f, at = Noon + 7.minutes))
+        assertNotNull(viewer.look(awake.withDrawingOf(awake), 8.minutes))
+    }
+
+    @Test
+    fun aDeviceThatGoesOffCountsAsAChangeAtItsOwnMoment() {
+        val viewer = Viewer()
+        val old = readings(charge(0.5f))
+        val drawn = old.withDrawingOf(old)
+        assertNotNull(viewer.look(drawn, 1.minutes))
+        assertEquals(Valid, viewer.nextAt)
+        assertNotNull(viewer.look(drawn, Valid))
+        assertNull(viewer.look(drawn, Valid + 2.minutes))
+    }
+
+    @Test
+    fun aViewerThatJustStartedDoesNotShowAnOldDrawingForTwoMinutesMore() {
+        val new = readings(charge(0.4f, at = Noon + 5.minutes))
+        assertNull(Viewer().look(new.withDrawingOf(readings(charge(0.5f))), 30.minutes))
+    }
+
+    @Test
+    fun thePlainTileShowsBeforeTheFirstDrawingAndBeforeEveryRowHasAReading() {
+        val both = readings(charge(0.5f))
+        assertNull(Viewer().look(both, 1.minutes))
+        assertNull(Viewer().look(readings(null).withDrawingOf(both), 1.minutes))
+    }
+
+    @Test
+    fun aDrawingOfOtherRowsOrOfARevokedDeviceIsNotShown() {
+        val both = readings(charge(0.5f))
+        val onlyPhone = tile.copy(battery = BatteryTile(devices = listOf(phone.bytes)))
+        assertNull(Viewer().look(both.withDrawingOf(both, of = onlyPhone), 1.minutes))
+        assertNull(Viewer(active = setOf(laptop)).look(both.withDrawingOf(both), 1.minutes))
+        assertNull(Viewer(active = setOf(phone)).look(both.withDrawingOf(both), 1.minutes))
+    }
+}

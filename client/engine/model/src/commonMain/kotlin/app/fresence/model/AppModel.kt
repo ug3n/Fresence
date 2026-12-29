@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import app.fresence.model.scene.LookValues
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceKind
@@ -172,6 +173,7 @@ data class MemberCard(
     val sealed: Boolean = false,
     val refreshed: Map<ElementId, RefreshedFrom> = emptyMap(),
     val flights: Map<ElementId, FlightView> = emptyMap(),
+    val behind: Set<LookValues> = emptySet(),
 )
 
 data class CardKey(val room: RoomId, val account: AccountId)
