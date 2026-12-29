@@ -121,7 +121,7 @@ class CaptureControlTest : MainClockTest() {
     }
 
     @Test
-    fun aRecordingThatStoppedByItselfSendsWhatItHas() = runTestOnMain {
+    fun aHoldThatStoppedByItselfIsThrownAway() = runTestOnMain {
         val control = camera()
         control.hold()
         runCurrent()
@@ -130,7 +130,38 @@ class CaptureControlTest : MainClockTest() {
         control.after(16.milliseconds)
         runCurrent()
         assertEquals(CaptureStage.Rest, control.state.stage)
+        assertEquals(1, session.discarded)
+        assertTrue(shots.ui.shots.isEmpty())
+    }
+
+    @Test
+    fun aLongVideoClipThatStoppedByItselfSendsWhatItHas() = runTestOnMain {
+        val control = camera()
+        control.film()
+        runCurrent()
+        control.after(3.seconds)
+        session.broken = true
+        control.after(16.milliseconds)
+        runCurrent()
+        assertEquals(CaptureStage.Rest, control.state.stage)
         assertEquals(1, shots.ui.shots.size)
+    }
+
+    @Test
+    fun leavingTheAppSendsALongVideoClip() = runTestOnMain {
+        val control = camera()
+        control.film()
+        runCurrent()
+        control.background()
+        runCurrent()
+        assertEquals(1, session.detached)
+        assertEquals(1, shots.ui.shots.size)
+    }
+
+    private fun CaptureControl.film() {
+        actions(CaptureActions()).mode(CaptureMode.VIDEO)
+        press()
+        release()
     }
 
     @Test

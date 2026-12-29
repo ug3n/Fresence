@@ -141,7 +141,7 @@ class CaptureControl(
         },
         flip = { go(CaptureStep(state.flip())) },
         gallery = { if (!shots.ui.full) outside.gallery() },
-        discard = { if (state.recording) back() },
+        discard = { go(state.discard()) },
         select = { chosen = it.id },
         toggleRoom = { item, room ->
             if (item is StripItem.Shot) shots.setRooms(item.shot.key, item.rooms.toggled(room)) else outside.toggleRoom(item, room)
@@ -158,17 +158,16 @@ class CaptureControl(
         when (val capture = session.capture) {
             is ClipCapture.Recording -> {
                 heard = CaptureMeter(elapsed = capture.elapsed.coerceAtMost(ClipMaxLength), voice = session.level ?: 0f, silent = session.micBlocked)
-                if (capture.elapsed >= ClipMaxLength) end(Haptic.CLIP_FULL)
+                if (capture.elapsed >= ClipMaxLength) end(state.limitReached(), Haptic.CLIP_FULL)
             }
-            // What was recorded before the camera gave up goes out like a clip of full length, with Undo under it.
-            ClipCapture.Failed -> end(Haptic.SEND_FAILED)
+            ClipCapture.Failed -> end(state.cutShort(), Haptic.SEND_FAILED)
             ClipCapture.Idle, ClipCapture.Starting -> Unit
         }
     }
 
-    private fun end(haptic: Haptic) {
+    private fun end(step: CaptureStep, haptic: Haptic) {
         haptics.play(haptic)
-        go(state.limitReached(), quiet = true)
+        go(step, quiet = true)
     }
 
     private fun seen(ui: CaptureShotsUi) {
@@ -245,7 +244,7 @@ class CaptureControl(
                 runningTake = take
             } else if (take == lastTake && state.recording) {
                 haptics.play(Haptic.SEND_FAILED)
-                go(state.background(), quiet = true)
+                go(state.discard(), quiet = true)
             }
         }
     }

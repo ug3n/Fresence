@@ -140,6 +140,22 @@ class CaptureStateTest {
     }
 
     @Test
+    fun aLongVideoClipCutShortIsSentAndOnlyDiscardThrowsItAway() {
+        val filming = rest.copy(mode = CaptureMode.VIDEO).tap().state
+        for (clip in listOf(filming, filming.press(Duration.ZERO))) {
+            for (step in listOf(clip.back(), clip.background(), clip.cutShort())) assertEquals(CaptureOrder.SEND, step.order)
+            assertEquals(CaptureOrder.DISCARD, clip.discard().order)
+        }
+    }
+
+    @Test
+    fun aHoldCutShortIsDiscardedEvenAfterTheSystemTookTheTouch() {
+        for (hold in listOf(held, held.interrupt(), held.copy(mode = CaptureMode.VIDEO))) {
+            for (step in listOf(hold.back(), hold.background(), hold.cutShort())) assertEquals(CaptureOrder.DISCARD, step.order)
+        }
+    }
+
+    @Test
     fun anyOrderOfTouchesEndsEveryRecordingExactlyOnce() {
         for (run in 0 until RUNS) {
             val random = Random(SEED + run)
@@ -173,7 +189,7 @@ class CaptureStateTest {
         7, 8 -> "release" to release()
         9 -> "interrupt" to CaptureStep(interrupt())
         10 -> "back" to if (random.nextInt(4) == 0) back() else background()
-        11 -> "limit" to limitReached()
+        11 -> "limit" to if (random.nextBoolean()) limitReached() else cutShort()
         12 -> "tiles" to CaptureStep(choose(CaptureMode.entries.random(random)).flip().toggleFlash().choose(listOf(0.6f, 1f, 2f, 5f).random(random)))
         else -> "look" to CaptureStep(if (random.nextBoolean()) look() else returnToCamera())
     }

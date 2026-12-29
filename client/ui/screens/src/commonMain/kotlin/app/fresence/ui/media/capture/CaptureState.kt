@@ -70,6 +70,8 @@ data class CaptureState(
 
     val flipReach: Float get() = holding?.let { if (it.zooming) 0f else reach(it.pull.x) } ?: 0f
 
+    private val longClip get() = mode == CaptureMode.VIDEO && showsStop
+
     fun zoom(doubling: Dp, range: ClosedFloatingPointRange<Float>): Float {
         val climb = holding?.climb ?: 0.dp
         return (lens * 2f.pow(climb / doubling)).coerceIn(range)
@@ -109,10 +111,14 @@ data class CaptureState(
 
     fun limitReached(): CaptureStep = if (recording) rest(CaptureOrder.SEND) else CaptureStep(this)
 
-    fun background(): CaptureStep = if (recording) rest(CaptureOrder.DISCARD) else CaptureStep(interrupt())
+    fun cutShort(): CaptureStep = if (recording) rest(if (longClip) CaptureOrder.SEND else CaptureOrder.DISCARD) else CaptureStep(this)
+
+    fun discard(): CaptureStep = if (recording) rest(CaptureOrder.DISCARD) else CaptureStep(this)
+
+    fun background(): CaptureStep = if (recording) cutShort() else CaptureStep(interrupt())
 
     fun back(): CaptureStep = when (stage) {
-        is CaptureStage.Holding, CaptureStage.HandsFree -> rest(CaptureOrder.DISCARD)
+        is CaptureStage.Holding, CaptureStage.HandsFree -> cutShort()
         CaptureStage.Looking -> rest()
         CaptureStage.Rest -> CaptureStep(copy(stage = CaptureStage.Closed))
         is CaptureStage.Pressed -> CaptureStep(copy(stage = CaptureStage.Closed))
