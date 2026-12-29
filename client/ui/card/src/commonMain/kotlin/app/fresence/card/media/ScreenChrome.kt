@@ -20,7 +20,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,7 +85,21 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
 
     val onScreen: List<TileSite> by derivedStateOf { near.filter { it === this.viewer?.tile || abs(away(it)) < 1f } }
 
-    val composed: List<TileSite> by derivedStateOf { onScreenOr(FriendPart.AGE) }
+    val composed: List<FriendChrome> by derivedStateOf {
+        val viewer = this.viewer ?: return@derivedStateOf emptyList()
+        onScreenOr(FriendPart.AGE).map { friend ->
+            val nearest = seen(friend) > 0f
+            FriendChrome(
+                friend,
+                friend.opening,
+                viewer.shownIn(friend),
+                nearest = nearest,
+                current = friend === viewer.tile,
+                previous = if (nearest) beside(-1) else null,
+                next = if (nearest) beside(1) else null,
+            )
+        }
+    }
 
     val withControls: List<TileSite> by derivedStateOf { onScreenOr(FriendPart.CONTROLS) }
 
@@ -103,8 +116,23 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     // Avatars overlap on the way, so the spot is never empty between two friends.
     fun avatarSeen(friend: TileSite): Float = (3f - 4f * abs(away(friend))).coerceIn(0f, 1f)
 
+    private fun beside(step: Int): TileSite? = rests?.plus(step)?.takeIf { it in slots }?.let { viewer?.friendIn(it) }
+
     private fun onScreenOr(part: FriendPart) = (onScreen + viewer?.chrome?.friendsWith(part).orEmpty()).distinct()
 }
+
+// The runtime enters every scope that reads a value derived from the pager on each frame of a swipe, changed or not.
+// ScreenChrome alone composes from the position, and the header and panel of a friend get what they show as parameters.
+@Stable
+internal data class FriendChrome(
+    val friend: TileSite,
+    val opening: TileOpening?,
+    val shown: SeriesItem?,
+    val nearest: Boolean,
+    val current: Boolean,
+    val previous: TileSite?,
+    val next: TileSite?,
+)
 
 @Composable
 internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifier: Modifier = Modifier) {
@@ -112,7 +140,8 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
     val shown = animateFloatAsState(if (viewer.controls) 1f else 0f, if (viewer.controls) Motion.stateLayerIn else Motion.stateLayerOut)
     val mount = viewer.chrome
     RunsChromeMount(viewer)
-    val pages = position.composed.mapNotNull { friend -> key(viewer, friend) { rememberChromePage(viewer, friend) } }
+    val friends = position.composed
+    val reached = screen.takesInput(viewer)
     val density = LocalDensity.current
     val statusBar = WindowInsets.safeDrawingWithoutKeyboard
     val header = Modifier.shadesDown({ viewer.shades }) { statusBar.getTop(density).toFloat() }
@@ -130,72 +159,80 @@ internal fun ScreenChrome(screen: MediaScreen, position: FriendPosition, modifie
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(statusBar)) {
             Box(Modifier.fillMaxSize().placedWhile { shown.value > 0f }.graphicsLayer { alpha = shown.value }) {
-                if (mount.has(ChromePart.HEADER)) ScreenHeader(screen, position, viewer, pages)
-                val panels = if (mount.has(ChromePart.CONTROLS)) pages.filter { it.friend in position.withControls } else emptyList()
-                panels.forEach { page -> key(viewer, page.friend) { FriendPanel(screen, position, viewer, page) } }
+                if (mount.has(ChromePart.HEADER)) ScreenHeader(screen, position, viewer, viewer.tile, friends, reached)
+                if (mount.has(ChromePart.CONTROLS)) {
+                    friends.forEach { chrome ->
+                        val opening = chrome.opening ?: return@forEach
+                        if (chrome.friend !in position.withControls) return@forEach
+                        key(viewer, chrome.friend) {
+                            FriendPanel(position, viewer, chrome.friend, opening, chrome.shown, chrome.current, reached && chrome.current)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-@Stable
-private class ChromePage(val friend: TileSite, val viewer: MediaViewerState, val opening: TileOpening) {
-    val shown: SeriesItem? by derivedStateOf { viewer.shownIn(friend) }
-}
-
 @Composable
-private fun rememberChromePage(viewer: MediaViewerState, friend: TileSite): ChromePage? {
-    val opening = friend.opening
-    return remember(viewer, friend, opening) { opening?.let { ChromePage(friend, viewer, it) } }
-}
-
-@Composable
-private fun BoxScope.ScreenHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, pages: List<ChromePage>) {
+private fun BoxScope.ScreenHeader(
+    screen: MediaScreen,
+    position: FriendPosition,
+    viewer: MediaViewerState,
+    current: TileSite,
+    friends: List<FriendChrome>,
+    reached: Boolean,
+) {
     Box(
-        Modifier.align(Alignment.TopCenter).hiddenWhile(viewer.tile.opening?.series?.gripped == true)
+        Modifier.align(Alignment.TopCenter).hiddenWhile(current.opening?.series?.gripped == true)
             .fillMaxWidth().padding(horizontal = HeaderSides).zIndex(1f),
     ) {
         Box(Modifier.padding(end = CloseButton).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {
-            position.composed.forEach { friend ->
-                key(viewer, friend) { FriendHeader(screen, position, viewer, friend, pages.firstOrNull { it.friend === friend }) }
+            friends.forEach { chrome ->
+                key(viewer, chrome.friend) { FriendHeader(screen, position, viewer, chrome, reached && chrome.nearest) }
             }
         }
-        CloseViewer(screen, viewer, Modifier.align(Alignment.TopEnd).padding(top = CloseTop))
+        CloseViewer(viewer, reached, Modifier.align(Alignment.TopEnd).padding(top = CloseTop))
     }
 }
 
 // A provider's content reruns with every run of the function around it, so each one lives in a function that can skip.
 @Composable
-private fun CloseViewer(screen: MediaScreen, viewer: MediaViewerState, modifier: Modifier = Modifier) {
+private fun CloseViewer(viewer: MediaViewerState, reached: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
-        CompositionLocalProvider(LocalStageReach provides screen.takesInput(viewer)) {
+        CompositionLocalProvider(LocalStageReach provides reached) {
             ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton) { viewer.showFullScreen(false) }
         }
     }
 }
 
 @Composable
-private fun BoxScope.FriendPanel(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, page: ChromePage) {
-    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && page.friend === viewer.tile)) {
-        val spoken = if (page.friend === viewer.tile) Modifier else Modifier.clearAndSetSemantics {}
+private fun BoxScope.FriendPanel(
+    position: FriendPosition,
+    viewer: MediaViewerState,
+    friend: TileSite,
+    opening: TileOpening,
+    item: SeriesItem?,
+    current: Boolean,
+    reached: Boolean,
+) {
+    CompositionLocalProvider(LocalStageReach provides reached) {
+        val spoken = if (current) Modifier else Modifier.clearAndSetSemantics {}
         Box(spoken.align(Alignment.BottomCenter)) {
-            ScreenPanel(viewer, page.friend, page.opening, page.shown, page.opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) {
-                position.seen(page.friend)
-            }
+            ScreenPanel(viewer, friend, opening, item, opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) { position.seen(friend) }
         }
     }
 }
 
 @Composable
-private fun FriendHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?) {
-    val nearest by remember(position, friend) { derivedStateOf { position.seen(friend) > 0f } }
-    CompositionLocalProvider(LocalStageReach provides (screen.takesInput(viewer) && nearest)) {
-        FriendRow(screen, position, viewer, friend, page, nearest)
-    }
+private fun FriendHeader(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, chrome: FriendChrome, reached: Boolean) {
+    CompositionLocalProvider(LocalStageReach provides reached) { FriendRow(screen, position, viewer, chrome) }
 }
 
 @Composable
-private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, friend: TileSite, page: ChromePage?, nearest: Boolean) {
+private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: MediaViewerState, chrome: FriendChrome) {
+    val friend = chrome.friend
+    val nearest = chrome.nearest
     val owner = friend.owner
     val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
     Row(spoken.placedWhile { position.avatarSeen(friend) > 0f }) {
@@ -210,7 +247,7 @@ private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: Med
         ) {
             if (owner != null) {
                 val name = owner.name()
-                val steps = friendSteps(position, viewer)
+                val steps = friendSteps(viewer, chrome)
                 val voice = if (nearest) {
                     Modifier.testTag(POST_RING_NAME).semantics {
                         contentDescription = name
@@ -228,39 +265,41 @@ private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: Med
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (page != null) UnderName(screen, viewer, page)
+            chrome.opening?.let { UnderName(screen, viewer, friend, it, chrome.shown) }
         }
     }
 }
 
 @Composable
-private fun UnderName(screen: MediaScreen, viewer: MediaViewerState, page: ChromePage) {
-    val rooms = page.opening.ownActions?.rooms
+private fun UnderName(screen: MediaScreen, viewer: MediaViewerState, friend: TileSite, opening: TileOpening, shown: SeriesItem?) {
+    val rooms = opening.ownActions?.rooms
     if (rooms == null) {
         val rest = rememberScreenMediaRest(screen.window.height.roundToInt())
-        val overMedia = page.shown?.aspect()?.let { rest.liesUnderHeader(screen.window.width, it) } == true
+        val overMedia = shown?.aspect()?.let { rest.liesUnderHeader(screen.window.width, it) } == true
         Box(Modifier.holdsTouches().padding(start = NameStart)) {
             ViewerAge(
-                page.opening,
-                page.shown,
-                page.opening.viewer?.screenPager,
+                opening,
+                shown,
+                opening.viewer?.screenPager,
                 Alignment.CenterStart,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (overMedia) OnMediaBright else OnMedia,
             )
         }
     } else if (viewer.chrome.has(ChromePart.FLOOR)) {
-        val up = if (page.friend.owner == null) 0.dp else -RoomsOverName
-        page.shown?.let { item -> Box(Modifier.offset(y = up)) { rooms(item, RoomsPlace.Screen) } }
+        val up = if (friend.owner == null) 0.dp else -RoomsOverName
+        shown?.let { item -> Box(Modifier.offset(y = up)) { rooms(item, RoomsPlace.Screen) } }
     }
 }
 
 @Composable
-private fun friendSteps(position: FriendPosition, viewer: MediaViewerState): List<CustomAccessibilityAction> {
-    val rests = position.rests ?: return emptyList()
-    return listOf(-1 to Res.string.viewer_previous_friend, 1 to Res.string.viewer_next_friend).mapNotNull { (step, label) ->
-        val friend = if (rests + step in position.slots) viewer.friendIn(rests + step).owner else null
-        friend?.let {
+private fun friendSteps(viewer: MediaViewerState, chrome: FriendChrome): List<CustomAccessibilityAction> {
+    val beside = listOf(
+        Triple(-1, chrome.previous, Res.string.viewer_previous_friend),
+        Triple(1, chrome.next, Res.string.viewer_next_friend),
+    )
+    return beside.mapNotNull { (step, friend, label) ->
+        friend?.owner?.let {
             CustomAccessibilityAction(stringResource(label, it.name())) {
                 val takes = viewer.phase.takesPaging
                 if (takes) viewer.flipToFriend(step)
