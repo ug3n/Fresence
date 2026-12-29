@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,12 +53,12 @@ import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
 import app.fresence.ui.SwitchItem
-import app.fresence.ui.editor.shell.AskChip
-import app.fresence.ui.editor.shell.AskMenu
-import app.fresence.ui.editor.shell.FieldWidth
-import app.fresence.ui.editor.shell.PickAgent
 import app.fresence.ui.factory.AskAgents
+import app.fresence.ui.factory.AskChip
+import app.fresence.ui.factory.AskMenu
 import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.FieldWidth
+import app.fresence.ui.factory.PickAgent
 import app.fresence.ui.factory.SaidSheet
 import app.fresence.ui.factory.starter
 import app.fresence.ui.resources.Res
@@ -109,8 +108,8 @@ internal enum class ShellLook { FRESENCE, SHELL }
 @Suppress("ktlint:compose:modifier-missing-check")
 fun ConnectShellPage(host: ShellHost, onBack: (() -> Unit)?) {
     val link by host.link.collectAsStateWithLifecycle()
-    val work = rememberCoroutineScope()
-    val agents = remember(host, work) { AskAgents(host, work) }
+    val runner = LocalRunner.current
+    val agents = remember(host, runner) { AskAgents(host, runner.actions) }
     val drawers by agents.drawers.collectAsStateWithLifecycle()
     val focused = LocalWindowInfo.current.isWindowFocused
     val working = link is ShellLink.Connecting

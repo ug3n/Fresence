@@ -33,7 +33,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.app.showsText
-import app.fresence.ui.editor.shell.ASK_MENU_TAG
+import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.uikit.plainText
 import kotlin.test.Test
 import kotlin.test.assertEquals

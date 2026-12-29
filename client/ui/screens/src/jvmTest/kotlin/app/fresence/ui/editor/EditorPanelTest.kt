@@ -107,8 +107,8 @@ import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
-import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.editor.shell.ASK_SUBJECT_TAG
+import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured

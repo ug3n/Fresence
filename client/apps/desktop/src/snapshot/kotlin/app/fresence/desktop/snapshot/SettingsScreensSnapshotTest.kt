@@ -32,8 +32,8 @@ import app.fresence.model.shell.ShellFailure
 import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellPlace
 import app.fresence.ui.app.AppGraph
-import app.fresence.ui.editor.shell.ASK_MENU_TAG
 import app.fresence.ui.energy.EnergyScreen
+import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.feedback.CrashOffer
 import app.fresence.ui.feedback.FeedbackEntry
 import app.fresence.ui.feedback.FeedbackState

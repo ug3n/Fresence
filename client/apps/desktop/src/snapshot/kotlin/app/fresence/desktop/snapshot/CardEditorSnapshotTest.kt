@@ -62,7 +62,7 @@ import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.GRID_TILE_TAG
 import app.fresence.ui.editor.fittedInto
-import app.fresence.ui.editor.shell.ASK_MENU_TAG
+import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel

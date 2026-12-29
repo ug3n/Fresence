@@ -74,12 +74,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
 import app.fresence.model.scene.TileRun
+import app.fresence.ui.factory.AskChip
 import app.fresence.ui.factory.AskKind
+import app.fresence.ui.factory.AskMenu
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskRequest
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.FieldWidth
 import app.fresence.ui.factory.PictureFault
 import app.fresence.ui.factory.WorkShape
 import app.fresence.ui.factory.atWork
@@ -119,7 +122,6 @@ import app.fresence.uikit.resources.Res as KitRes
 
 internal const val ASK_FIELD_TAG = "ask-field"
 
-internal val FieldWidth = 382.dp
 private val FieldFoot = 14.dp
 private val RestHeight = 64.dp
 private val OpenHeight = 108.dp

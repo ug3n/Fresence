@@ -1,4 +1,4 @@
-package app.fresence.ui.editor.shell
+package app.fresence.ui.factory
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -91,9 +91,6 @@ import androidx.compose.ui.window.PopupProperties
 import app.fresence.model.scene.TileAgentModel
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
-import app.fresence.ui.factory.AgentIcon
-import app.fresence.ui.factory.Drawers
-import app.fresence.ui.factory.modelsOfChosen
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_card_effort
 import app.fresence.ui.resources.factory_card_model
@@ -115,6 +112,7 @@ import kotlin.math.roundToInt
 
 const val ASK_MENU_TAG = "ask-menu"
 
+internal val FieldWidth = 382.dp
 private val MenuGap = 8.dp
 private val MenuCorner = RoundedCornerShape(28.dp)
 private val AgentHeight = 48.dp
@@ -230,7 +228,7 @@ private fun BoxScope.Choice(drawers: Drawers, edge: MenuEdge, room: Int, onPick:
     ) { (agent, models) ->
         val below = AgentHeight + PartGap + if (models.models.any { it.efforts.isNotEmpty() }) EffortHeight + PartGap else 0.dp
         Box(Modifier.fillMaxSize().padding(bottom = below), Alignment.BottomStart) {
-            Models(agent, models, MenuRoom(edge, room, below + MenuPadding * 2) { transition.targetState == EnterExitState.Visible }, onPick)
+            Models(agent, models, ChoiceRoom(edge, room, below + MenuPadding * 2) { transition.targetState == EnterExitState.Visible }, onPick)
         }
     }
     AnimatedContent(
@@ -300,7 +298,7 @@ private fun Efforts(efforts: List<String>, chosen: String?, onPick: (String) -> 
     }
 }
 
-private class MenuRoom(val edge: MenuEdge, private val limit: Int, val rest: Dp, private val chosen: () -> Boolean) {
+private class ChoiceRoom(val edge: MenuEdge, private val limit: Int, val rest: Dp, private val chosen: () -> Boolean) {
     /** Sends the edge to where the list needs it and says how far the rare models are out at the edge of now. */
     fun unfolded(rare: RareModels, folded: Int, whole: Int): Float {
         val low = folded.coerceAtMost(limit).toFloat()
@@ -356,7 +354,7 @@ private class FoldingList(private val arrow: Placeable?, private val lines: List
 }
 
 @Composable
-private fun Models(agent: TileAgentProgram, offered: TileAgentModels, room: MenuRoom, onPick: PickAgent) {
+private fun Models(agent: TileAgentProgram, offered: TileAgentModels, room: ChoiceRoom, onPick: PickAgent) {
     val models = remember(offered.models) { offered.models.sortedBy { !it.more } }
     val rare = remember(offered.models) { RareModels(offered.model) }
     val unfolds by remember(rare, room.edge) { derivedStateOf { rare.all || room.edge.height > rare.foldedEdge } }

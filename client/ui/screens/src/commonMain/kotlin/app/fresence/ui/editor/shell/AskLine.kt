@@ -68,9 +68,11 @@ import app.fresence.ui.editor.UseMainButton
 import app.fresence.ui.editor.inertDim
 import app.fresence.ui.editor.picking
 import app.fresence.ui.factory.AgentIcon
+import app.fresence.ui.factory.AskMenu
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.Drawers
+import app.fresence.ui.factory.FieldWidth
 import app.fresence.ui.factory.SeenOnceInItsCell
 import app.fresence.ui.factory.askSubject
 import app.fresence.ui.factory.atWork
