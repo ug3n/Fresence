@@ -28,11 +28,8 @@ internal data class MediaBand(val top: Int, val height: Int)
 internal fun mediaBand(height: Int, safeTop: Int, header: Int, floor: Int): MediaBand {
     val under = safeTop + header
     val space = (floor - under).coerceAtLeast(0)
-    return when {
-        height <= space -> MediaBand(under + (space - height) / 2, height)
-        height <= floor - safeTop -> MediaBand(safeTop, height)
-        else -> MediaBand(under, space)
-    }
+    if (height <= space) return MediaBand(under + (space - height) / 2, height)
+    return MediaBand(safeTop, height.coerceAtMost((floor - safeTop).coerceAtLeast(0)))
 }
 
 @Composable

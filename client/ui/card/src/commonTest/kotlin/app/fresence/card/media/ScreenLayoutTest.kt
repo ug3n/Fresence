@@ -13,7 +13,7 @@ class ScreenLayoutTest {
     }
 
     @Test
-    fun aPictureTallerThanTheBandMovesUnderTheHeader() = assertEquals(80, phone.shift(844))
+    fun aPictureTallerThanTheSpaceMovesUnderTheStatusBar() = assertEquals(24, phone.shift(844))
 
     @Test
     fun aLowPhotoLiesInTheMiddleBetweenTheHeaderAndTheRow() =
@@ -24,10 +24,14 @@ class ScreenLayoutTest {
         assertEquals(MediaBand(top = 24, height = 693), mediaBand(693, safeTop = 24, header = 56, floor = 736))
 
     @Test
-    fun aVerticalClipOnAShortScreenShrinksIntoTheSpaceBetweenTheHeaderAndTheRow() =
-        assertEquals(MediaBand(top = 80, height = 460), mediaBand(640, safeTop = 24, header = 56, floor = 540))
+    fun aVerticalClipOnAShortScreenShrinksUnderTheHeaderAndStaysUnderTheStatusBar() =
+        assertEquals(MediaBand(top = 24, height = 516), mediaBand(640, safeTop = 24, header = 56, floor = 540))
+
+    @Test
+    fun aMediaTallerThanTheSpaceByALittleDoesNotJumpUnderTheHeader() =
+        assertEquals(MediaBand(top = 24, height = 516), mediaBand(520, safeTop = 24, header = 56, floor = 540))
 
     @Test
     fun aHeaderOfALargerFontTakesItsPlaceFromTheMediaAndNotFromTheRow() =
-        assertEquals(MediaBand(top = 92, height = 448), mediaBand(640, safeTop = 24, header = 68, floor = 540))
+        assertEquals(MediaBand(top = 116, height = 400), mediaBand(400, safeTop = 24, header = 68, floor = 540))
 }
