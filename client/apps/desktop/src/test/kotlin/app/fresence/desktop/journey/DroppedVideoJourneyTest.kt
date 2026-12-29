@@ -47,7 +47,7 @@ private fun Device.sendsAndLeavesTheEditorAtOnce() = step("sends the video and l
     }
 }
 
-private fun someVideo(): String {
+internal fun someVideo(seconds: Int = VIDEO_SECONDS): String {
     val file = tempDir("fresence-video").resolve("video.mp4").toFile()
     val frame = Frame(VIDEO_WIDTH, VIDEO_HEIGHT, Frame.DEPTH_UBYTE, 3)
     val pixels = frame.image[0] as ByteBuffer
@@ -64,7 +64,7 @@ private fun someVideo(): String {
         frameRate = VIDEO_FPS.toDouble()
         pixelFormat = avutil.AV_PIX_FMT_YUV420P
         start()
-        repeat(VIDEO_FPS * VIDEO_SECONDS) { record(frame, avutil.AV_PIX_FMT_BGR24) }
+        repeat(VIDEO_FPS * seconds) { record(frame, avutil.AV_PIX_FMT_BGR24) }
         stop()
         release()
     }

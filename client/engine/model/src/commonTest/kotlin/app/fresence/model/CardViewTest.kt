@@ -762,6 +762,30 @@ class CardViewTest {
     }
 
     @Test
+    fun aPostDeletedFromAnotherOwnDeviceLeavesTheCardWhileItsPublisherIsAway() {
+        val published = photoPost("gone", 10.minutes, 2.hours)
+        val withdrawn = ElementId("photo:gone") to element("photo:gone", 1.minutes, Duration.ZERO) {
+            copy(photo = Photo(media_id = "gone".encodeUtf8(), expires_at = wire(Instant.fromEpochSeconds(1))), deleted = true)
+        }
+
+        val view = resolve(card(music), mapOf(phone to mapOf(published), pc to mapOf(withdrawn, photoPost("kept", 10.minutes, 2.hours))))
+
+        assertEquals(listOf("photo:kept"), view.posts.map { it.element.id })
+    }
+
+    @Test
+    fun aDeletedPostStaysGoneForAReaderWhoseClockIsBehindTheDelete() {
+        val stampedAhead = NOW + 1.minutes
+        val deleted = ElementId("photo:deleted") to element("photo:deleted", NOW - stampedAhead, Duration.ZERO) {
+            copy(photo = Photo(media_id = "deleted".encodeUtf8(), expires_at = wire(stampedAhead)), deleted = true)
+        }
+
+        val view = resolve(card(music), mapOf(pc to mapOf(deleted, photoPost("kept", 10.minutes, 2.hours))))
+
+        assertEquals(listOf("photo:kept"), view.posts.map { it.element.id })
+    }
+
+    @Test
     fun aSeriesTileWithNoPostsIsShownEmpty() {
         assertTrue(shown(resolve(card(Widget(photos = PhotosTile())))).elements.isEmpty())
     }

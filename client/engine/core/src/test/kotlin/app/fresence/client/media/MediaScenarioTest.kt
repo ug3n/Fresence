@@ -6,6 +6,7 @@ import app.fresence.client.TestDevice
 import app.fresence.client.TestPace
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitWhere
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.delivery.Network
 import app.fresence.client.joinAndWait
 import app.fresence.client.runtime.CoreClock
@@ -25,6 +26,7 @@ import app.fresence.model.PendingTarget
 import app.fresence.model.RoomId
 import app.fresence.model.UploadStatus
 import app.fresence.model.WidgetState
+import app.fresence.model.isWithdrawn
 import app.fresence.model.resolveCard
 import fresence.content.v1.Layout
 import fresence.content.v1.PhotosTile
@@ -1125,6 +1127,37 @@ class MediaScenarioTest {
             phone.awaitModel { m -> m.items(room).isEmpty() && phone.cardPosts(m, room)?.isEmpty() == true }
             harness.setOffline(false)
             bob.waitItems(room, 0)
+        } finally {
+            harness.setOffline(false)
+        }
+    }
+
+    @Test
+    fun aDeletedOrMovedPostIsHiddenByAReleasedReaderWhoseClockIsBehind() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val home = ann.createRoom("Home")
+        val work = ann.createRoom("Work")
+        bob.joinAndWait(ann.invite(home, 1, TTL))
+        repeat(2) { ann.post(file(jpeg(10_000)), MediaKind.KIND_PHOTO, setOf(home), 1.hours, notify = false) }
+        val (deleted, moved) = bob.waitItems(home, 2).map { it.ref.id }
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(ann)
+        laptop.awaitModel("both posts on the other device") { m ->
+            m.items(home).size == 2 && m.rooms.any { it.id == work && !it.joining }
+        }
+        harness.setOffline(true)
+        try {
+            laptop.deleteMedia(deleted)
+            laptop.setMediaRooms(moved, setOf(work))
+
+            val copies = laptop.core.stores.outbox.state.value.media.mapNotNull { it.element }.filter { it.isWithdrawn() }
+
+            assertEquals(setOf(deleted.bytes, moved.bytes), copies.mapNotNull { it.photo?.media_id }.toSet())
+            copies.forEach { copy ->
+                val expires = instantOf(checkNotNull(copy.photo?.expires_at))
+                val readerNow = instantOf(checkNotNull(copy.observed_at)) - 1.minutes
+                assertTrue(readerNow >= expires, "shown until $expires by a reader at $readerNow")
+            }
         } finally {
             harness.setOffline(false)
         }

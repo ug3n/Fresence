@@ -39,6 +39,14 @@ fun isAccessoryBattery(id: String): Boolean = id.startsWith(ACCESSORY_PREFIX) &&
 
 private fun Element.isPost(): Boolean = isPostId(id)
 
+// The expired copy a delete or a move out of a room leaves. It is told by its own stamp, not by the reader's clock,
+// which may still be behind that stamp.
+fun Element.isWithdrawn(): Boolean {
+    val expires = (photo?.expires_at ?: clip?.expires_at)?.toInstant() ?: return false
+    val stamped = observed_at?.toInstant() ?: return false
+    return expires <= stamped
+}
+
 data class PersonCardView(
     val name: AccountName,
     val sealed: SealedView?,
@@ -161,9 +169,14 @@ private class Resolver(card: Card, private val active: Set<DeviceId>, private va
         return WidgetState.Shown(live.associateBy { it.element.id }, live.maxOfOrNull { it.observedAt }, offline = false)
     }
 
-    fun live(): List<ResolvedElement> = eligible.keys.flatMap { device ->
-        elements[device].orEmpty().values.filter { it.isPost() && it.hasBody() }.mapNotNull { resolved(device, it) }
-    }.filterNot { it.stale || it.expiredAt(now) }.sortedByDescending { it.postedAt() }
+    fun live(): List<ResolvedElement> = newestCopyOfEachPost()
+        .filterNot { it.element.isWithdrawn() || it.stale || it.expiredAt(now) }
+        .sortedByDescending { it.postedAt() }
+
+    private fun newestCopyOfEachPost(): List<ResolvedElement> = eligible.keys
+        .flatMap { device -> elements[device].orEmpty().values.filter { it.isPost() && it.hasBody() }.mapNotNull { resolved(device, it) } }
+        .groupBy { it.element.id }
+        .map { (_, copies) -> copies.maxBy { it.observedAt } }
 
     private fun stateOf(widget: Widget, refs: List<ElementRef>): WidgetState {
         var hidden: HiddenWhy? = null

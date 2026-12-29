@@ -8,6 +8,7 @@ import app.fresence.client.store.OutboxStore
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.isWithdrawn
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
@@ -20,9 +21,6 @@ import okio.ByteString
 import kotlin.time.Instant
 
 internal val Element.expiresAt: Instant? get() = (photo?.expires_at ?: clip?.expires_at)?.let(::instantOf)
-
-// The expired copy a room a post was moved out of keeps until it ages out.
-internal fun Element.isWithdrawn(): Boolean = expiresAt?.let { it <= instantOf(checkNotNull(observed_at)) } ?: false
 
 private fun SectionContent.posts(): List<Element> = elements.filter { isMedia(it.id) && !it.isWithdrawn() }
 

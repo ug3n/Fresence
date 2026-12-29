@@ -13,7 +13,6 @@ import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.RefusedWrites
 import app.fresence.client.delivery.copiesOf
-import app.fresence.client.delivery.isWithdrawn
 import app.fresence.client.delivery.publish.Publisher
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.liveAt
@@ -70,6 +69,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
+import app.fresence.model.isWithdrawn
 import app.fresence.model.photoFormat
 import app.fresence.model.wire
 import fresence.content.v1.Answer
@@ -147,6 +147,9 @@ private const val PARALLEL_DOWNLOADS = 2
 private const val DOWNLOAD_BUFFER = 64 * 1024
 private const val MAX_RESTARTS = 3
 private const val HTTP_NOT_FOUND = 404
+
+// Released readers tell a withdrawn copy only by their own clock, which may be behind the writer's.
+private val WITHDRAWN_EXPIRY = wireOf(Instant.fromEpochSeconds(1))
 private val OPEN_UPLOADS_REASON = ErrorReason.ERROR_REASON_MEDIA_UPLOAD_QUOTA.wire
 private val STORAGE_REASON = ErrorReason.ERROR_REASON_MEDIA_QUOTA.wire
 private val REASON_MEDIA_NOT_FOUND = ErrorReason.ERROR_REASON_MEDIA_NOT_FOUND.wire
@@ -462,7 +465,7 @@ class Media internal constructor(
         if (rooms == audience) return
         val now = serverClock.now()
         val elsewhere = publisher.sectionsElsewhere().copiesOf(element.id).isNotEmpty()
-        val expired = restamp(element.withExpiry(wireOf(now)), over = element, now)
+        val expired = restamp(element.withExpiry(WITHDRAWN_EXPIRY), over = element, now)
         publisher.moveMedia(element, rooms, update = { wanted ->
             val current = checkNotNull(wanted.element)
             val moved = restamp(current, over = current, now)
@@ -477,7 +480,8 @@ class Media internal constructor(
 
     private fun remainingOf(element: Element, now: Instant): Duration = maxOf(element.expiry?.minus(now) ?: Duration.ZERO, 1.seconds)
 
-    private fun deletedCopy(element: Element, now: Instant): Element = restamp(element.withExpiry(wireOf(now)), over = element, now).copy(deleted = true)
+    private fun deletedCopy(element: Element, now: Instant): Element = restamp(element.withExpiry(WITHDRAWN_EXPIRY), over = element, now)
+        .copy(deleted = true)
 
     // Readers keep the copy with the newest observed_at, so a restamp must outrank the copies it replaces, a withdrawal of
     // another own device included, even when this device's clock is behind the one that stamped them.

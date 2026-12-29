@@ -13,6 +13,7 @@ import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
 import app.fresence.model.PendingState
 import app.fresence.model.RoomId
+import app.fresence.model.isWithdrawn
 import com.google.rpc.ErrorInfo
 import com.google.rpc.Status
 import com.squareup.wire.AnyMessage

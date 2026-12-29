@@ -3,7 +3,6 @@ package app.fresence.client
 import app.fresence.client.crypto.instantOf
 import app.fresence.client.delivery.Network
 import app.fresence.client.delivery.expiresAt
-import app.fresence.client.delivery.isWithdrawn
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.delivery.publish.withdrawnKey
 import app.fresence.client.delivery.withoutWithdrawnRooms
@@ -24,6 +23,7 @@ import app.fresence.model.StickerId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.UploadView
+import app.fresence.model.isWithdrawn
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
