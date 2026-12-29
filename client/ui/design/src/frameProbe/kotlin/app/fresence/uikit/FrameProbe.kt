@@ -8,7 +8,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import kotlinx.coroutines.Dispatchers
 import org.jetbrains.skia.Surface
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
@@ -72,16 +76,47 @@ private fun ComposeUiTest.blankPixels(): () -> Unit {
     }
 }
 
-/** The library's runner with every frame drawn [withoutPixels]. */
+private val imageLoaderSlot by lazy {
+    @Suppress("UNCHECKED_CAST")
+    SingletonImageLoader::class.java.getDeclaredField("reference").apply { isAccessible = true }.get(null) as AtomicReference<Any?>
+}
+private val coilDefaultCheck by lazy {
+    Class.forName("coil3.SingletonImageLoaderKt").getDeclaredMethod("isDefault", ImageLoader::class.java).apply { isAccessible = true }
+}
+
+/**
+ * Runs [test] with a coil loader that fetches and decodes on the calling thread, so a pixel check never races coil's own threads.
+ * A loader the test has set stays; coil's default one, left behind by an earlier class of the JVM, is replaced.
+ */
+private fun <T> loadingPicturesInPlace(test: () -> T): T {
+    val found = imageLoaderSlot.get()
+    if (found != null && !(found is ImageLoader && coilDefaultCheck.invoke(null, found) == true)) return test()
+    var made: ImageLoader? = null
+    val factory = SingletonImageLoader.Factory { context ->
+        ImageLoader.Builder(context)
+            .fetcherCoroutineContext(Dispatchers.Unconfined)
+            .decoderCoroutineContext(Dispatchers.Unconfined)
+            .build()
+            .also { made = it }
+    }
+    imageLoaderSlot.set(factory)
+    try {
+        return test()
+    } finally {
+        if (!imageLoaderSlot.compareAndSet(factory, null)) made?.let { imageLoaderSlot.compareAndSet(it, null) }
+    }
+}
+
+/** The library's runner with every frame drawn [withoutPixels] and [loadingPicturesInPlace]. */
 @OptIn(ExperimentalTestApi::class)
 fun runComposeUiTest(
     effectContext: CoroutineContext = EmptyCoroutineContext,
     runTestContext: CoroutineContext = EmptyCoroutineContext,
     testTimeout: Duration = 60.seconds,
     block: suspend ComposeUiTest.() -> Unit,
-) = libraryComposeUiTest(effectContext, runTestContext, testTimeout) { withoutPixels(block) }
+) = loadingPicturesInPlace { libraryComposeUiTest(effectContext, runTestContext, testTimeout) { withoutPixels(block) } }
 
-/** The library's runner with every frame drawn [withoutPixels]. */
+/** The library's runner with every frame drawn [withoutPixels] and [loadingPicturesInPlace]. */
 @OptIn(ExperimentalTestApi::class)
 fun runSkikoComposeUiTest(
     size: Size = Size(DEFAULT_TEST_WIDTH, DEFAULT_TEST_HEIGHT),
@@ -90,9 +125,11 @@ fun runSkikoComposeUiTest(
     runTestContext: CoroutineContext = EmptyCoroutineContext,
     testTimeout: Duration = 60.seconds,
     block: suspend ComposeUiTest.() -> Unit,
-) = librarySkikoComposeUiTest(size, density, effectContext, runTestContext, testTimeout) { withoutPixels(block) }
+) = loadingPicturesInPlace {
+    librarySkikoComposeUiTest(size, density, effectContext, runTestContext, testTimeout) { withoutPixels(block) }
+}
 
-/** The library's runner with every frame drawn [withoutPixels]. */
+/** The library's runner with every frame drawn [withoutPixels] and [loadingPicturesInPlace]. */
 @OptIn(ExperimentalTestApi::class)
 fun runDesktopComposeUiTest(
     width: Int = DEFAULT_TEST_WIDTH.toInt(),
@@ -101,7 +138,9 @@ fun runDesktopComposeUiTest(
     runTestContext: CoroutineContext = EmptyCoroutineContext,
     testTimeout: Duration = 60.seconds,
     block: suspend ComposeUiTest.() -> Unit,
-) = libraryDesktopComposeUiTest(width, height, effectContext, runTestContext, testTimeout) { withoutPixels(block) }
+) = loadingPicturesInPlace {
+    libraryDesktopComposeUiTest(width, height, effectContext, runTestContext, testTimeout) { withoutPixels(block) }
+}
 
 private const val DEFAULT_TEST_WIDTH = 1024f
 private const val DEFAULT_TEST_HEIGHT = 768f

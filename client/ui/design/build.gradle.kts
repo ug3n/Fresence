@@ -37,6 +37,7 @@ kotlin {
             kotlin.srcDir("src/frameProbe/kotlin")
         }
         jvmTest.dependencies {
+            implementation(libs.coil.compose)
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.mp.ui.test)
         }
