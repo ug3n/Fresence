@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -54,6 +55,7 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.room.CameraGlyph
 import app.fresence.ui.room.KeepScreenTurn
@@ -85,6 +87,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private val PictureSide = 200.dp
+private const val FULL_BUTTON_ALPHA = 0.38f
 
 // Holds the control so that a clip let go right before the room or the camera closes is still handed over.
 class CaptureCameraState(val recorder: ClipRecorder, shapes: Flow<ViewfinderShape> = emptyFlow()) : UiViewModel() {
@@ -115,6 +118,8 @@ fun BoxScope.CaptureRoom(
     layer(button)
     if (holder == null || shots == null || control == null) return
     SideEffect { control.enter(post.room) }
+    // The room button holds the recording too, so the limit is watched while no camera is on screen.
+    LaunchedEffect(control) { control.watch() }
     LaunchedEffect(holder, control) { snapshotFlow { control.state.camera }.collect { holder.recorder.camera = it } }
     CaptureOverlay(holder.recorder, control, shots, post, platform, holder.viewfinder)
 }
@@ -123,6 +128,7 @@ fun BoxScope.CaptureRoom(
 private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val description = stringResource(Res.string.photo_source_camera)
+    val full = stringResource(Res.string.capture_full).takeIf { control.state.blocked == CaptureBlock.FULL && !menuOpen }
     val tap = {
         if (menuOpen) {
             onMenu()
@@ -139,9 +145,16 @@ private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: ()
         modifier = Modifier
             .heightIn(min = ClipFabSize)
             .widthIn(min = ClipFabSize)
-            .alpha(if (control.state.open) 0f else 1f)
+            .alpha(
+                when {
+                    control.state.open -> 0f
+                    full != null -> FULL_BUTTON_ALPHA
+                    else -> 1f
+                },
+            )
             .semantics {
                 contentDescription = description
+                full?.let { stateDescription = it }
                 role = Role.Button
                 onClick {
                     tap()

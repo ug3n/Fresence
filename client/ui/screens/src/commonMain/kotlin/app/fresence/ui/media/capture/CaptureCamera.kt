@@ -46,7 +46,6 @@ fun CaptureCamera(
     // A closing camera keeps this screen: a reopen mid-close has to hand it the session again.
     val open = control.state.open
     LaunchedEffect(control, session, geometry.zoomDoubling, open) { if (open) control.attach(session, geometry.zoomDoubling) }
-    LaunchedEffect(control) { control.watch() }
     LaunchedEffect(control, control.timed, open) { if (control.timed && open) control.follow() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { control.background() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { control.foreground() }

@@ -7,24 +7,31 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.LocalFile
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.ui.media.MAX_POSTS
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
+import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.hours
 
 private const val HOLD_MS = 1000L
 private const val HOLDER = 0
@@ -35,7 +42,8 @@ private val FarLeft = Offset(-300f, 0f)
 class CaptureRoomHoldTest : MainClockTest() {
     private val actions = CoroutineScope(Dispatchers.Unconfined)
     private val clock = DemoClock()
-    private val state = AppState(SampleAgent(clock), "0.30.1", actions) {}
+    private val agent = SampleAgent(clock)
+    private val state = AppState(agent, "0.30.1", actions) {}
     private val session = FakeClipSession()
 
     private val platform = object : BarePlatform() {
@@ -49,11 +57,20 @@ class CaptureRoomHoldTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.holdTheRoomButton() {
+    private fun ComposeUiTest.room() {
         setContent { TestShell(state, platform, actions, computer = false, clock = clock) }
         waitForIdle()
-        val button = onNode(hasContentDescription("Camera") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-            .fetchSemanticsNode().boundsInRoot.center
+    }
+
+    private fun ComposeUiTest.roomButton() = onNode(hasContentDescription("Camera") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+
+    private fun ComposeUiTest.holdTheRoomButton() {
+        room()
+        press()
+    }
+
+    private fun ComposeUiTest.press() {
+        val button = roomButton().fetchSemanticsNode().boundsInRoot.center
         // A running recording never goes idle.
         mainClock.autoAdvance = false
         onRoot().performTouchInput { down(HOLDER, button) }
@@ -90,5 +107,18 @@ class CaptureRoomHoldTest : MainClockTest() {
         lift(HOLDER)
         assertEquals(1, session.detached)
         assertEquals(0, session.discarded)
+    }
+
+    @Test
+    fun aHoldAtTheLimitOpensTheCameraWithoutRecording() = runSkikoOnMainClock {
+        runBlocking { repeat(MAX_POSTS) { agent.post(LocalFile("/tmp/p.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false) } }
+        room()
+        roomButton().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Delete a post to add a new one"))
+
+        press()
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).assertExists()
+        lift(HOLDER)
+
+        assertEquals(0, session.started)
     }
 }
