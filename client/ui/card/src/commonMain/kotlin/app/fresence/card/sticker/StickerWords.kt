@@ -121,9 +121,43 @@ private fun safeRows(rim: List<Offset>): SafeRows {
 private fun rowsBetween(from: Float, to: Float): IntRange =
     maxOf(0, floor(minOf(from, to) * SAFE_ROWS).toInt())..minOf(SAFE_ROWS, ceil(maxOf(from, to) * SAFE_ROWS).toInt())
 
+// At level k, entry i is the pick of the 2^k rows from row i.
+private fun rowRuns(rows: FloatArray, pick: (Float, Float) -> Float): List<FloatArray> = generateSequence(1) { it * 2 }
+    .takeWhile { it * 2 <= rows.size }
+    .runningFold(rows) { runs, half -> FloatArray(runs.size - half) { pick(runs[it], runs[it + half]) } }
+    .toList()
+
+private fun endsFirst(ink: List<Rect>): List<Offset> {
+    val ends = mutableListOf<Offset>()
+    val between = mutableListOf<Offset>()
+    ink.forEach { box ->
+        val across = ceil(box.width / FIT_SAMPLE).toInt().coerceAtLeast(1)
+        val down = ceil(box.height / FIT_SAMPLE).toInt().coerceAtLeast(1)
+        for (i in 0..across) {
+            val x = box.left + box.width * i / across
+            val into = if (i == 0 || i == across) ends else between
+            into += Offset(x, box.top)
+            into += Offset(x, box.bottom)
+        }
+        for (i in 1 until down) {
+            val y = box.top + box.height * i / down
+            between += Offset(box.left, y)
+            between += Offset(box.right, y)
+        }
+    }
+    return ends + between
+}
+
 class StickerSafe private constructor(rows: SafeRows) {
     private val left = rows.left
     private val right = rows.right
+    private val leftRuns = rowRuns(left) { a, b -> maxOf(a, b) }
+    private val rightRuns = rowRuns(right) { a, b -> minOf(a, b) }
+    private val leftmost = maxOf(0f, left.min())
+    private val rightmost = minOf(1f, right.max())
+
+    internal var pointsTried = 0L
+        private set
 
     constructor(rim: List<Offset>) : this(safeRows(rim))
 
@@ -131,9 +165,12 @@ class StickerSafe private constructor(rows: SafeRows) {
         SafeRows(FloatArray(SAFE_ROWS + 1) { maxOf(left[it], other.left[it]) }, FloatArray(SAFE_ROWS + 1) { minOf(right[it], other.right[it]) }),
     )
 
-    fun nearest(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, scale: Float = 1f): Offset? {
-        if (placer(at, ink, tilt, margin - HELD_SLACK)(at.y, scale)?.topLeft == at) return at
-        val place = placer(at, ink, tilt, margin)
+    fun nearest(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, scale: Float = 1f): Offset? = nearestOutline(at, endsFirst(ink), tilt, margin, scale)
+
+    private fun nearestOutline(at: Offset, outline: List<Offset>, tilt: Float, margin: Float, scale: Float): Offset? {
+        if (widerThanEveryRow(outline, tilt, margin - HELD_SLACK, scale)) return null
+        if (placer(at, outline, tilt, margin - HELD_SLACK)(at.y, scale)?.topLeft == at) return at
+        val place = placer(at, outline, tilt, margin)
         var best: Offset? = null
         var far = Float.POSITIVE_INFINITY
         var step = 0
@@ -152,13 +189,14 @@ class StickerSafe private constructor(rows: SafeRows) {
     }
 
     fun confine(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, smallest: Float): FitLine {
-        nearest(at, ink, tilt, margin)?.let { return FitLine(it, 1f) }
+        val outline = endsFirst(ink)
+        nearestOutline(at, outline, tilt, margin, 1f)?.let { return FitLine(it, 1f) }
         var best = FitLine(Offset(0.5f, 0.5f), smallest)
         var low = smallest
         var high = 1f
         repeat(SHRINK_STEPS) {
             val scale = (low + high) / 2
-            val found = nearest(at, ink, tilt, margin, scale)
+            val found = nearestOutline(at, outline, tilt, margin, scale)
             if (found == null) {
                 high = scale
             } else {
@@ -169,17 +207,18 @@ class StickerSafe private constructor(rows: SafeRows) {
         return best
     }
 
-    fun span(top: Float, bottom: Float): Pair<Float, Float> {
-        if (top < 0f || bottom > 1f) return 1f to 0f
+    fun span(top: Float, bottom: Float): Pair<Float, Float> = walls(top, bottom) { l, r -> l to r }
+
+    private inline fun <T> walls(top: Float, bottom: Float, use: (left: Float, right: Float) -> T): T {
+        if (top < 0f || bottom > 1f) return use(1f, 0f)
         val from = floor(top * SAFE_ROWS).toInt()
         val to = ceil(bottom * SAFE_ROWS).toInt()
-        var l = 0f
-        var r = 1f
-        for (i in from..to) {
-            l = maxOf(l, left[i])
-            r = minOf(r, right[i])
-        }
-        return l to r
+        val level = Int.SIZE_BITS - 1 - (to - from + 1).countLeadingZeroBits()
+        val last = to - (1 shl level) + 1
+        return use(
+            maxOf(0f, leftRuns[level][from], leftRuns[level][last]),
+            minOf(1f, rightRuns[level][from], rightRuns[level][last]),
+        )
     }
 
     fun square(): Float = generateSequence(1f) { it - SQUARE_STEP }.takeWhile { it > SQUARE_STEP }.firstOrNull { side ->
@@ -191,12 +230,12 @@ class StickerSafe private constructor(rows: SafeRows) {
         inPlace(at, ink, tilt, margin) ?: moved(at, ink, tilt, margin, FIT_SHRINK, FIT_MOVES) ?: centred(ink)
 
     fun inPlace(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): FitLine? {
-        val place = placer(at, ink, tilt, margin)
+        val place = placer(at, endsFirst(ink), tilt, margin)
         return scales(1f).filter { it >= FIT_SHRINK - FIT_SLACK }.firstNotNullOfOrNull { place(at.y, it) }
     }
 
     fun moved(at: Offset, ink: List<Rect>, tilt: Float, margin: Float, from: Float, moves: Int): FitLine? {
-        val place = placer(at, ink, tilt, margin)
+        val place = placer(at, endsFirst(ink), tilt, margin)
         val widest = (0..SAFE_ROWS).maxOf { right[it] - left[it] } - 2f * margin
         val wide = ink.maxOf { it.right } - ink.minOf { it.left }
         scales(minOf(from, widest / wide)).forEach { scale ->
@@ -219,32 +258,40 @@ class StickerSafe private constructor(rows: SafeRows) {
         return generateSequence(top) { it - FIT_STEP }.takeWhile { it >= FIT_MIN - FIT_SLACK }.toList()
     }
 
-    private fun placer(at: Offset, ink: List<Rect>, tilt: Float, margin: Float): (Float, Float) -> FitLine? {
+    // No height has walls outside leftmost..rightmost, so placer finds nothing for such an outline.
+    private fun widerThanEveryRow(outline: List<Offset>, tilt: Float, margin: Float, scale: Float): Boolean {
         val turn = tilt * PI / 180.0
         val cos = cos(turn).toFloat()
         val sin = sin(turn).toFloat()
-        val edge = ink.flatMap { box ->
-            val across = ceil(box.width / FIT_SAMPLE).toInt().coerceAtLeast(1)
-            val down = ceil(box.height / FIT_SAMPLE).toInt().coerceAtLeast(1)
-            (0..across).flatMap { i ->
-                val x = box.left + box.width * i / across
-                listOf(Offset(x, box.top), Offset(x, box.bottom))
-            } + (1 until down).flatMap { i ->
-                val y = box.top + box.height * i / down
-                listOf(Offset(box.left, y), Offset(box.right, y))
-            }
+        var first = Float.POSITIVE_INFINITY
+        var last = Float.NEGATIVE_INFINITY
+        for (point in outline) {
+            val dx = point.x * scale
+            val dy = point.y * scale
+            val px = dx * cos - dy * sin
+            first = minOf(first, px)
+            last = maxOf(last, px)
         }
+        return leftmost + margin - first > rightmost - margin - last
+    }
+
+    private fun placer(at: Offset, outline: List<Offset>, tilt: Float, margin: Float): (Float, Float) -> FitLine? {
+        val turn = tilt * PI / 180.0
+        val cos = cos(turn).toFloat()
+        val sin = sin(turn).toFloat()
         return place@{ y, scale ->
             var lo = Float.NEGATIVE_INFINITY
             var hi = Float.POSITIVE_INFINITY
-            for (point in edge) {
+            for (point in outline) {
+                pointsTried++
                 val dx = point.x * scale
                 val dy = point.y * scale
                 val px = dx * cos - dy * sin
                 val py = y + dx * sin + dy * cos
-                val (l, r) = span(py - margin, py + margin)
-                lo = maxOf(lo, l + margin - px)
-                hi = minOf(hi, r - margin - px)
+                walls(py - margin, py + margin) { l, r ->
+                    lo = maxOf(lo, l + margin - px)
+                    hi = minOf(hi, r - margin - px)
+                }
                 if (lo > hi) return@place null
             }
             FitLine(Offset(at.x.coerceIn(lo, hi), y), scale)

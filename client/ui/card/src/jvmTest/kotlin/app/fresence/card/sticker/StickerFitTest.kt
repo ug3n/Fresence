@@ -53,6 +53,28 @@ class StickerFitTest {
         assertTrue(reads <= rim.size + 1, "$reads reads of ${rim.size} rim points")
     }
 
+    // Eight searches of up to 803 heights each: a misfit has to show within a few points of the outline.
+    @Test
+    fun enlargingWordsPastThePaperTriesAFewPointsPerHeight() {
+        val safe = StickerSafe(stickerRim(perCubic = 24))
+        val side = safe.square() + 0.08f
+        val block = List(3) { Rect(-side / 2, side * (it / 3f - 0.5f), side / 2, side * ((it + 1) / 3f - 0.5f)) }
+
+        val fit = safe.confine(Offset(0.5f, 0.5f), block, 0f, MARGIN, smallest = 0.999f)
+
+        assertEquals(0.999f, fit.scale, "the block has to fit nowhere")
+        assertTrue(safe.pointsTried in 1..8 * 803 * 4, "${safe.pointsTried} points tried")
+    }
+
+    @Test
+    fun wordsWiderThanEveryRowAreTurnedDownWithoutTryingAHeight() {
+        val safe = StickerSafe(stickerRim(perCubic = 24))
+
+        safe.confine(Offset(0.5f, 0.5f), line(3f), -5f, MARGIN, smallest = 0.5f)
+
+        assertEquals(0L, safe.pointsTried)
+    }
+
     private fun inside(rim: List<Offset>, p: Offset): Boolean = rim.surrounds(p)
 
     private fun box(at: Offset, width: Float, height: Float, tilt: Float): List<Offset> {
