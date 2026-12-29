@@ -21,6 +21,18 @@ internal class ScreenMediaRest(private val room: Int, private val safeTop: Int, 
     fun shift(height: Int): Int = top(height) - (room - height) / 2
 }
 
+internal data class MediaBand(val top: Int, val height: Int)
+
+internal fun mediaBand(height: Int, safeTop: Int, header: Int, floor: Int): MediaBand {
+    val under = safeTop + header
+    val space = (floor - under).coerceAtLeast(0)
+    return when {
+        height <= space -> MediaBand(under + (space - height) / 2, height)
+        height <= floor - safeTop -> MediaBand(safeTop, height)
+        else -> MediaBand(under, space)
+    }
+}
+
 @Composable
 internal fun rememberScreenMediaRest(room: Int): ScreenMediaRest {
     val density = LocalDensity.current
