@@ -28,7 +28,7 @@ see P "cachyos" 30
 shot P devices
 see C "Robert" 90
 see C "Alice" 60
-tap C 1251 23
+tap C 1212 24
 click C "Devices"
 see C "Pixel 6 Pro" 30
 see C "cachyos"
@@ -41,7 +41,7 @@ key P Escape
 sleep 2
 see L "Robert"
 shot L linked
-tap C 110 79
+tap C 150 79
 sleep 1
 type C Boris
 key C Return

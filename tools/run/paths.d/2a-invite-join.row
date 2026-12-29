@@ -3,7 +3,7 @@ include invite A
 shot A invite
 fresh B
 see B "Invite a friend" 60
-tap B 110 79
+tap B 150 79
 sleep 1
 type B Robert
 key B Return

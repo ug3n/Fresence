@@ -9,20 +9,21 @@ see A "Online"
 shot A devices
 key A Escape
 see A "Robert" 30
-tap C 1251 23
+tap C 1212 24
+settle C 2
 click C "Devices"
 # Whether A shows as online here is not checked: C may have it as last seen until A's state next changes.
 see C "This device" 30
 shot C devices
 key C Escape
 see C "Robert" 30
-tap A 110 79
+tap A 150 79
 sleep 2
 type A Anna
 key A Return
 see B "Anna" 60
 see C "Anna" 60
-tap C 110 79
+tap C 150 79
 sleep 2
 type C Vera
 key C Return

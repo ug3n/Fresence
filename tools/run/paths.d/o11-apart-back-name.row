@@ -3,13 +3,13 @@
 include o11-three
 net A off
 settle A 2
-tap A 110 79
+tap A 150 79
 settle A
 type A Alina
 key A Return
 see A "Alina"
 shot A cut
-tap C 110 79
+tap C 150 79
 settle C
 type C Vera
 shot C typing

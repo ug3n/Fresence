@@ -12,7 +12,7 @@ clip C code
 key C Escape
 see C "Invite a friend" 60
 shot C backed-out
-tap A 1251 23
+tap A 1212 24
 click A "Devices"
 click A "Link a device"
 see A "Code from the new device" 60

@@ -1,5 +1,5 @@
 # From home on the desktop {x}: settings (the gear has no text), Rooms, the room, the friend's row under Members.
-tap {x} 1251 23
+tap {x} 1212 24
 sleep 1
 click {x} "Rooms"
 sleep 1

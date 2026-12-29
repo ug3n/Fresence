@@ -2,7 +2,7 @@
 include invite A
 key A Escape
 gone A "Copy link"
-tap A 1251 23
+tap A 1212 24
 sleep 1
 click A "Rooms"
 sleep 1

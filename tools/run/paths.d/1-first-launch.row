@@ -6,7 +6,7 @@ see A "Example"
 shot A first-home
 server AccountService/CreateAccount
 # The name is random, so the tap lands on its text, not on the pencil after it.
-tap A 110 79
+tap A 150 79
 sleep 1
 type A Alice
 key A Return

@@ -1,5 +1,5 @@
 # From home: Settings, Advanced, the Local API switch (no text of its own), back home.
-tap {x} 1251 23
+tap {x} 1212 24
 click {x} "Advanced"
 see {x} "Local API"
 tap {x} 1057 403

@@ -23,7 +23,7 @@ start A
 see A "Hidden" 120
 music A SecretBand SecretTune
 sleep 5
-tap A 110 79
+tap A 150 79
 sleep 5
 type A Alicia
 key A Return

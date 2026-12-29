@@ -4,7 +4,7 @@ include pair-desktops
 fresh C
 see C "Invite a friend" 90
 sleep 6
-tap C 110 79
+tap C 150 79
 sleep 2
 type C Carl
 key C Return
@@ -21,7 +21,7 @@ kill B
 start B
 see B "Carl" 60
 # Not leave-room: the first room in C's list is its own solo one.
-tap C 1251 23
+tap C 1212 24
 sleep 1
 click C "Rooms"
 sleep 2

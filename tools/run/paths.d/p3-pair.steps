@@ -2,7 +2,7 @@
 fresh A
 see A "Invite a friend" 90
 settle A 2
-tap A 110 79
+tap A 150 79
 settle A 2
 type A Alice
 key A Return
@@ -11,7 +11,7 @@ include copy-invite A
 fresh B
 see B "Invite a friend" 90
 settle B 2
-tap B 110 79
+tap B 150 79
 settle B 2
 type B Robert
 key B Return

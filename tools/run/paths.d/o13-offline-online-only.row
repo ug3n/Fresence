@@ -32,7 +32,7 @@ shot A post
 key A Escape
 sleep 2
 
-tap A 1251 23
+tap A 1212 24
 sleep 1
 click A "Rooms"
 sleep 2
@@ -60,7 +60,7 @@ net A off
 stop A
 start A
 see A "Crew" 60
-tap A 1251 23
+tap A 1212 24
 sleep 2
 click A "Devices"
 sleep 2
@@ -83,7 +83,7 @@ net A off
 stop A
 start A
 see A "Crew" 60
-tap A 1251 23
+tap A 1212 24
 sleep 2
 click A "Delete account"
 see A "Delete your account"
@@ -95,6 +95,6 @@ key A Escape
 see A "Crew"
 net A on
 sleep 12
-tap A 1251 23
+tap A 1212 24
 see A "Delete account"
 see A "Alice"

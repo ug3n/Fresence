@@ -1,5 +1,5 @@
 # With no way to the server, A (Alice) renames to Alina, adds the Uptime tile, turns the clock to hands and plays two tracks.
-tap A 110 79
+tap A 150 79
 sleep 1
 type A Alina
 key A Return

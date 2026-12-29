@@ -40,7 +40,7 @@ shot A deleted
 # B renames; A sees it. The add menu stays open after the delete.
 key B Escape
 sleep 2
-tap B 110 79
+tap B 150 79
 sleep 2
 type B Boris
 key B Return

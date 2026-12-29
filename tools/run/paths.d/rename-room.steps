@@ -1,5 +1,5 @@
 # From home on the desktop {x}: renames the only room to Crew on its page and returns home.
-tap {x} 1251 23
+tap {x} 1212 24
 sleep 1
 click {x} "Rooms"
 sleep 2

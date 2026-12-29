@@ -4,7 +4,7 @@
 include o11-three
 net A off
 settle A 2
-tap C 110 79
+tap C 150 79
 settle C
 type C Vera
 key C Return

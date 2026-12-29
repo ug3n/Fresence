@@ -11,7 +11,7 @@ see A "Robert" 30
 see C "Robert" 30
 shot C linked
 stop C
-tap A 1251 23
+tap A 1212 24
 settle A 2
 # Settings open on the page left last, Devices here.
 click A "Profile"
@@ -36,7 +36,7 @@ see A "Online"
 key A Escape
 see A "Robert" 30
 see C "Robert" 30
-tap A 1251 23
+tap A 1212 24
 settle A 2
 click A "Profile"
 settle A 2
@@ -50,7 +50,7 @@ see A "Account deleted" 60
 gone B "Alice" 60
 shot B after-delete
 # B still renames itself after its friend left.
-tap B 110 79
+tap B 150 79
 settle B 2
 type B Boris
 key B Return

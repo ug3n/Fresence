@@ -8,7 +8,7 @@ see B "Alice"
 gone B "invited you"
 shot B joined
 sleep 2
-tap B 110 79
+tap B 150 79
 sleep 1
 type B Robert
 key B Return

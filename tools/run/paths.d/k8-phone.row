@@ -134,7 +134,7 @@ see A "This device" 30
 key A Escape
 see A "Robert" 30
 # A change on C reaches P and A.
-tap C 110 79
+tap C 150 79
 sleep 2
 type C Anna
 key C Return
@@ -144,7 +144,7 @@ shot C renamed
 shot P renamed-on-c
 shot A renamed-on-c
 # Both accounts are deleted in the app, which takes C out with A's.
-tap A 1251 23
+tap A 1212 24
 sleep 2
 # Settings open on the page left last, Devices here.
 click A "Profile"
