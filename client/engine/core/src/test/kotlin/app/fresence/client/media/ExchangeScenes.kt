@@ -39,6 +39,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
@@ -134,6 +135,24 @@ internal class MediaLink {
         if (down.value) throw IOException("the media link is down")
         methods.update { it + chain.request().method }
         chain.proceed(chain.request())
+    }.build()
+}
+
+// The reply to the finished upload is lost, and by the retry the server has forgotten the upload.
+internal class ForgettingServer(private val harness: NextHarness) {
+    val forgetNext = AtomicBoolean()
+    val created = MutableStateFlow(0)
+
+    fun wrap(http: OkHttpClient): OkHttpClient = http.newBuilder().addInterceptor { chain ->
+        val method = chain.request().method
+        if (method == "POST") created.update { it + 1 }
+        val answer = chain.proceed(chain.request())
+        if (method == "PATCH" && forgetNext.compareAndSet(true, false)) {
+            answer.close()
+            harness.sql("DELETE FROM media.uploads")
+            throw IOException("the reply is lost")
+        }
+        answer
     }.build()
 }
 
