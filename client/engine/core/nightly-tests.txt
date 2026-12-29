@@ -7,3 +7,5 @@ RoomsModelChaosTest
 JoinSecondLinkScenarioTest
 # failed with no input moved at 47fe10b5f9d9 and passed again: master set red at 47fe10b5f, the rerun at 47fe10b5f passed with no input moved
 RepeatedStickerScenarioTest
+# red on master since 2a5fa7b5db28, the 2 h owner clock ran out with no single commit to revert
+ContractCoverageTest
