@@ -28,12 +28,6 @@ import kotlin.time.DurationUnit
 
 internal val RetakeFor = 3.seconds
 
-internal interface ShotFiles {
-    suspend fun picture(file: String): ImageBitmap?
-
-    suspend fun delete(file: String)
-}
-
 internal sealed interface AnswerStage {
     data object Opening : AnswerStage
 

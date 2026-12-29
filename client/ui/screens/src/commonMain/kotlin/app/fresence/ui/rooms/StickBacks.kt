@@ -62,6 +62,7 @@ interface StickerActions {
     suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean
     suspend fun stickDraft(stuck: StickerDraft, sticker: Sticker): Boolean
     fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean)
+    suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: String): Boolean
     suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean
     fun resendSticker(write: PendingWrite)
     fun discardSticker(write: PendingWrite)

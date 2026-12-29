@@ -11,6 +11,7 @@ import app.fresence.model.CardKey
 import app.fresence.model.ClientError
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.LocalFile
 import app.fresence.model.PendingWrite
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
@@ -387,6 +388,11 @@ class RoomsState(
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) {
         if (!isSample(room)) agent.exchangeInFront(room, owner, id, viewfinder)
+    }
+
+    override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: String): Boolean {
+        if (isSample(room)) return false
+        return work.async { attempt { agent.answerExchange(room, owner, id, LocalFile(file)) }.onFailure { fail(it) }.isSuccess }.await()
     }
 
     override suspend fun tear(room: RoomId, card: PersonUi, id: StickerId): Boolean {

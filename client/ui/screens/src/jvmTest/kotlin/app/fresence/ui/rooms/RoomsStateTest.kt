@@ -18,6 +18,7 @@ import app.fresence.model.CardKey
 import app.fresence.model.ClientError
 import app.fresence.model.GridPoint
 import app.fresence.model.InviterView
+import app.fresence.model.LocalFile
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
@@ -28,6 +29,7 @@ import app.fresence.model.RoomView
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.STICKER_MAX_BYTES
 import app.fresence.model.StickerId
+import app.fresence.model.UploadId
 import app.fresence.model.WidgetState
 import app.fresence.model.cardFor
 import app.fresence.ui.Packs
@@ -44,6 +46,7 @@ import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleConfig
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.onboarding.sample.sampleStickerId
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
 import app.fresence.ui.room.HoldMenu
@@ -442,6 +445,27 @@ class RoomsStateTest : MainClockTest() {
         assertEquals(listOf("peel", "tear"), called)
         assertEquals(3, state.ui.events.size)
         assertTrue(state.ui.events.all { it is RoomsEvent.Failed && it.error is ClientError.Offline })
+    }
+
+    @Test
+    fun anAnswerToAnExchangeGivesItsShotToTheEngineAndSaysWhetherItWasTaken() = runTestOnMain {
+        val source = SampleAgent(clock)
+        val taken = mutableListOf<LocalFile>()
+        val queueing = object : Agent by source {
+            override suspend fun answerExchange(room: RoomId, owner: AccountId, id: StickerId, file: LocalFile): UploadId {
+                if (taken.isNotEmpty()) throw ClientError.Offline
+                taken += file
+                return UploadId("answer")
+            }
+        }
+        val state = closing(RoomsState(queueing, clock, awaitedJoin = AwaitedJoin()))
+        val asked = StickerId(sampleStickerId(400))
+        assertTrue(state.answerExchange(Sample.friends, Sample.theo, asked, "shot.jpg"))
+        assertEquals(listOf(LocalFile("shot.jpg")), taken)
+        assertFalse(state.answerExchange(Sample.friends, Sample.theo, asked, "again.jpg"))
+        assertEquals(1, state.ui.events.size)
+        assertFalse(state.answerExchange(SamplesRoom, Sample.theo, asked, "sample.jpg"))
+        assertEquals(1, state.ui.events.size)
     }
 
     @Test
