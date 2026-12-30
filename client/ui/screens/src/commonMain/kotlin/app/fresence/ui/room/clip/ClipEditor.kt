@@ -228,7 +228,7 @@ fun ClipTrimPlayer(editor: ClipEditor, modifier: Modifier, enabled: Boolean = tr
             seek = seeks.request,
             onSeeked = { _, at -> seeks.reached(at) },
         )
-        AnimatedVisibility(paused, enter = fadeIn(fade), exit = fadeOut(fade)) {
+        AnimatedVisibility(paused && enabled, enter = fadeIn(fade), exit = fadeOut(fade)) {
             ClipGlyphDisc(ClipGlyph.Play)
         }
     }
