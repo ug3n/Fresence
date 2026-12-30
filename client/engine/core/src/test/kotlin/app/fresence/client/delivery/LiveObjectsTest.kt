@@ -3,6 +3,8 @@ package app.fresence.client.delivery
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import fresence.content.v1.Content
+import fresence.content.v1.DeviceReading
+import fresence.content.v1.Element
 import fresence.content.v1.Tombstone
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
@@ -49,5 +51,15 @@ class LiveObjectsTest {
         val withdrawn = written("scene/1/2x2", thisDevice, content = Content(tombstone = Tombstone()))
 
         assertEquals(emptyList(), writtenBeforeTheAdd(listOf(withdrawn), me, thisDevice, addSeq = 5))
+    }
+
+    @Test
+    fun aReadingThisDeviceTookBackIsWrittenAgainForADeviceAddedLater() {
+        val removal = Content(tombstone = Tombstone(removed = Content(reading = DeviceReading(element = Element(id = "media")))))
+        val key = checkNotNull(objectKey(removal))
+        val own = written(key, thisDevice, content = removal)
+        val sibling = written(key, siblingDevice, content = removal)
+
+        assertEquals(listOf(own), writtenBeforeTheAdd(listOf(own, sibling), me, thisDevice, addSeq = 5))
     }
 }

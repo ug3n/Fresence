@@ -150,9 +150,11 @@ internal class LiveObjects(
     private fun kindOf(written: Written): Kind? = kinds.firstOrNull { it.owns(written) }
 }
 
-// A sibling device's section and scenes are that device's to write again, so only my own device's live ones count.
+// A sibling device's section and scenes are that device's to write again, so only my own device's live ones count. A reading
+// taken back says there is nothing now, which the new device has to know.
 internal fun writtenBeforeTheAdd(all: List<Written>, account: AccountId, device: DeviceId, addSeq: Long): List<Written> = all.filter { w ->
-    w.author == account && w.seq <= addSeq && if (perDevice(w.key)) w.device == device && w.content.tombstone == null else true
+    val owed = !perDevice(w.key) || w.device == device && (w.content.tombstone == null || readingKey(w.key))
+    w.author == account && w.seq <= addSeq && owed
 }
 
 private fun keyOf(row: ContentWrite): String? = objectKey(Content.ADAPTER.decode(row.content))

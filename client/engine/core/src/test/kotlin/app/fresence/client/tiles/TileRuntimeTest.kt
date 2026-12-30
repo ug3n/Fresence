@@ -496,6 +496,21 @@ class TileRuntimeTest {
     }
 
     @Test
+    fun aTrackOfAnotherDeviceIsWaitedForUntilThatDeviceSaysItPlaysNothing() = runTest {
+        val song = "tile({ sample: { song: {} }, render: ({ data }) => [text(data.song.title || 'silence', 0, 0, 12)] });"
+        val program = TileProgram(code = song, source = "source({ needs: { song: { app: 'media' } } });", choices = fromPhone("song", "media"))
+        val bench = bench(program, line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.readings.value = emptyMap()
+        runCurrent()
+        assertEquals(emptyList<String>() to TileStatus.AwaitsReading("media", listOf("Phone")), bench.texts to bench.status)
+
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("media" to Element(id = "media")))
+        runCurrent()
+        assertEquals(listOf("silence") to TileStatus.Drawn, bench.texts to bench.status)
+    }
+
+    @Test
     fun aTileOpenToTapsNeverTakesTheReadingOfAnotherDevice() = runTest {
         val open = "tile({ sample: { walk: { steps: 0 } }, state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => s } }, " +
             "render: ({ data }) => [text(data.walk.steps + ' steps', 0, 0, 12)] });"

@@ -232,6 +232,19 @@ class DeviceReadingsScenarioTest {
         }
     }
 
+    @Test
+    fun aDeviceThatNeverPlayedAnythingSaysSo() = scenario {
+        try {
+            val stage = stage()
+            stage.place("song", TRACK_VIEW, TRACK_SOURCE, "song", "media")
+
+            stage.friendSees("silence")
+            stage.laptopHolds()
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
     companion object {
         @get:ClassRule
         @JvmStatic

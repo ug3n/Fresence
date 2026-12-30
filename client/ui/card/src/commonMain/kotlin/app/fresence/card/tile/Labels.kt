@@ -11,6 +11,7 @@ import app.fresence.card.resources.source_app
 import app.fresence.card.resources.source_battery
 import app.fresence.card.resources.source_cpu
 import app.fresence.card.resources.source_disk
+import app.fresence.card.resources.source_dnd
 import app.fresence.card.resources.source_memory
 import app.fresence.card.resources.source_sleep
 import app.fresence.card.resources.source_steps
@@ -97,6 +98,7 @@ private val SourceNames = mapOf(
     "sleep" to Res.string.source_sleep,
     "app" to Res.string.source_app,
     "uptime" to Res.string.source_uptime,
+    "dnd" to Res.string.source_dnd,
     WEATHER_ELEMENT to Res.string.type_weather,
     MEDIA_ELEMENT to Res.string.type_media_short,
     TIME_ZONE_ELEMENT to Res.string.source_time_zone,

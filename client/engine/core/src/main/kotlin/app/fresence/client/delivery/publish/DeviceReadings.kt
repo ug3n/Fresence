@@ -48,7 +48,8 @@ private fun attemptOf(id: String, content: Content) = Attempt(id, content.readin
 
 // The readings the account's devices give each other for their tiles, as objects of the account group: one per device and
 // element, replaced when the value changes, at most once a minute except a track, and removed once no tile of another
-// device takes it. No room gets any of them.
+// device takes it. The removal of a reading that is asked for says there is nothing now, so it is written for one never sent
+// too. No room gets any of them.
 internal class DeviceReadings(
     private val env: CoreEnv,
     private val shown: StateFlow<IdentityState>,
@@ -69,7 +70,7 @@ internal class DeviceReadings(
         val hidden = hideRulesOf(me.content.hide)
         return store.all(me.group())
             .filter { it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
-            .mapNotNull { written -> written.content.reading?.element?.takeUnless(hidden::hidesReading)?.let { written.device.bytes to it } }
+            .mapNotNull { written -> written.content.saidUnder(hidden)?.let { written.device.bytes to it } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, elements) -> elements.associateBy { it.id } }
     }
@@ -93,8 +94,10 @@ internal class DeviceReadings(
         val given = publisher.givenNow() ?: return null
         if (pacedUnder != me.content.hide) pacedUntil.clear()
         pacedUnder = me.content.hide
-        val held = heldOf(me)
-        val removals = (held.keys - given.keys).associateWith { id -> removalOf(id) }
+        val said = saidBy(me)
+        val held = said.mapNotNull { (id, content) -> content.reading?.element?.let { id to it } }.toMap()
+        val neverSaid = publisher.absentNow() - said.keys
+        val removals = (held.keys + neverSaid - given.keys).associateWith { id -> removalOf(id) }
         val values = given.filter { (id, element) -> held[id]?.sameReading(element) != true }
             .mapValues { (_, element) -> Content(reading = DeviceReading(element = element)) }
         val now = env.pace.now()
@@ -119,15 +122,20 @@ internal class DeviceReadings(
         }
     }
 
-    // What the log and the queue of this device say it gave, a queued write counted as written.
-    private fun heldOf(me: IdentityState.Ready): Map<String, Element> {
+    // The last value or removal of each reading in the log and the queue of this device, a queued write counted as written.
+    private fun saidBy(me: IdentityState.Ready): Map<String, Content> {
         val logged = store.all(me.group()).filter { it.author == me.account && it.device == me.device }.map { it.content }
         return (logged + writer.queued(me.group().toByteArray()))
-            .mapNotNull { content -> objectKey(content)?.takeIf(::readingKey)?.let { it to content } }
-            .toMap().values
-            .mapNotNull { it.reading?.element }
-            .associateBy { it.id }
+            .filter { content -> objectKey(content)?.let(::readingKey) == true }
+            .mapNotNull { content -> (content.tombstone?.removed ?: content).reading?.element?.let { it.id to content } }
+            .toMap()
     }
+}
+
+/** An element with its id alone when the device took the reading back or a rule set here hides it. */
+private fun Content.saidUnder(hidden: HideRules): Element? {
+    val sent = reading?.element ?: return tombstone?.removed?.reading?.element?.let { Element(id = it.id) }
+    return if (hidden.hidesReading(sent)) Element(id = sent.id) else sent
 }
 
 // A rule set here applies before the device that sent the value has seen it.

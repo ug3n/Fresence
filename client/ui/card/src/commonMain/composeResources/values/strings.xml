@@ -209,6 +209,7 @@
     <string name="source_sleep">Sleep</string>
     <string name="source_app">App</string>
     <string name="source_uptime">Uptime</string>
+    <string name="source_dnd">Do not disturb</string>
     <string name="source_time_zone">Time zone</string>
     <string name="media_waits_network">Waits for the network</string>
     <string name="media_unavailable">Could not load</string>

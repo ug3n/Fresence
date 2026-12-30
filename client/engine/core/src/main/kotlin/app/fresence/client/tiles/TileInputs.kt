@@ -21,7 +21,8 @@ internal class TileReading(val data: JsonObject, val at: Long)
 
 /**
  * `here` is the device that draws, null while the account does not list it; `choices` are the owner's, by input name;
- * `devices` are those of the account and `elsewhere` holds what the others sent.
+ * `devices` are those of the account and `elsewhere` holds what the others sent: an element without a value from one that
+ * has nothing now, no element from one that has not said.
  */
 internal data class TileInputs(
     val here: Device? = null,
@@ -42,7 +43,8 @@ internal data class TileInputs(
         val rows = chosen.filter { it.element == reading }.mapNotNull { ref ->
             val other = other(ref.device)
             if (other == null && ref.device != here?.device_id) return@mapNotNull null
-            dataOf(if (other == null) own[reading] else elsewhere[ref.device]?.get(reading))?.let { row(other ?: here, reading, it) }
+            val read = if (other == null) dataOf(own[reading]) else said(other, reading)?.let(dataOf)
+            read?.let { row(other ?: here, reading, it) }
         }
         return rows.takeIf { it.isNotEmpty() }?.let(::JsonArray)
     }
@@ -51,8 +53,10 @@ internal data class TileInputs(
     fun single(input: String, reading: String, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): TileReading? {
         val chosen = choices[input]?.from?.firstOrNull()?.device
         if (chosen == null || chosen == here?.device_id) return dataOf(own[reading])
-        return other(chosen)?.let { dataOf(elsewhere[it.device_id]?.get(reading)) }
+        return other(chosen)?.let { said(it, reading) }?.let(dataOf)
     }
+
+    private fun said(other: Device, reading: String): Element? = elsewhere[other.device_id]?.get(reading)
 
     /** The names of the devices an input is read from, this one's when nothing is chosen. */
     fun namesFor(input: String): List<String> {

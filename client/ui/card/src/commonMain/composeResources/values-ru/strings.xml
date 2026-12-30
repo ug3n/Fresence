@@ -232,6 +232,7 @@
     <string name="source_sleep">Сон</string>
     <string name="source_app">В фокусе</string>
     <string name="source_uptime">Время работы</string>
+    <string name="source_dnd">Не беспокоить</string>
     <string name="source_time_zone">Часовой пояс</string>
     <string name="media_waits_network">Ждет сети</string>
     <string name="media_unavailable">Не загрузилось</string>

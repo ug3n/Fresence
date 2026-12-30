@@ -260,7 +260,7 @@ class Publisher internal constructor(
 
     suspend fun submit(readings: Readings) {
         val view = viewNow()
-        submit(readings, shareableUnder(view, synced.value), view.shownHide, present = true)
+        submit(readings, shareableUnder(view, synced.value), CollectRequest(config.value, view.shownHide, present = true, wantedNow()))
     }
 
     private fun shareableUnder(view: AccountView, syncedBefore: Boolean) = view.ready != null && syncedBefore && !view.incognito
@@ -272,9 +272,9 @@ class Publisher internal constructor(
         return AccountView(identity.value as? IdentityState.Ready, shownNow, privacy.at(shownNow), rooms.value, config.value)
     }
 
-    private suspend fun submit(readings: Readings, shareable: Boolean, hide: HideSettings?, present: Boolean) {
+    private suspend fun submit(readings: Readings, shareable: Boolean, request: CollectRequest) {
         val fresh = readings.stamped(serverClock.now(), wantedNow(), config.value)
-        latest.value = Collected(if (present) fresh else keptWhileAway(fresh) + fresh, shareable, hide)
+        latest.value = Collected(if (request.present) fresh else keptWhileAway(fresh) + fresh, shareable, request.hide, request.wanted)
         if (!shareable) return
         observed.update { it + fresh.keys }
         queue.wake()
@@ -351,6 +351,14 @@ class Publisher internal constructor(
             held.sendableUnder(view.shownHide) -> held.elements.forOwnDevices(askedNow())
             else -> emptyMap()
         }
+    }
+
+    /** The readings asked by the account's other devices that this one looked for and does not have. */
+    internal fun absentNow(): Set<String> {
+        val view = viewNow()
+        val held = latest.value
+        if (view.incognito || !held.sendableUnder(view.shownHide)) return emptySet()
+        return askedNow().intersect(held.lookedFor) - held.elements.keys
     }
 
     // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.
@@ -669,7 +677,7 @@ class Publisher internal constructor(
                     catchNonCancel({ e -> env.log.collectFailed(e).also { releaseStale(request.hide) } }) {
                         val readings = collector.collect(request)
                         seams.reached(PublishSeam.Collected)
-                        submit(readings, shareable, request.hide, here)
+                        submit(readings, shareable, request)
                     }
                     if (view.ready != null && syncedBefore && view.shownHide == shownHide()) firstCollect.over()
                 }
@@ -910,15 +918,15 @@ private fun collectInterval(config: Config, present: Boolean): Duration {
     return if (present) tick else maxOf(tick, ABSENT_COLLECT)
 }
 
-private class Collected(val elements: Map<String, Element>, val shareable: Boolean, val hide: HideSettings?) {
+private class Collected(val elements: Map<String, Element>, val shareable: Boolean, val hide: HideSettings?, val lookedFor: Set<String>) {
     fun staleUnder(current: HideSettings?) = shareable && hide != current
 
     fun sendableUnder(current: HideSettings?) = shareable && hide == current
 
-    fun localOnly() = Collected(elements, shareable = false, hide)
+    fun localOnly() = Collected(elements, shareable = false, hide, lookedFor)
 
     companion object {
-        val None = Collected(emptyMap(), shareable = false, hide = null)
+        val None = Collected(emptyMap(), shareable = false, hide = null, lookedFor = emptySet())
     }
 }
 
