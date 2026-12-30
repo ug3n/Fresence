@@ -26,7 +26,8 @@ private const val CLIP_SECONDS = 30
 private const val SEEK_TO = 0.8f
 private const val SOUGHT_AT_LEAST = 20f
 private const val DRAG_MOVES = 8
-private const val BESIDE_THE_FILM = 0.85f
+private const val SCRUBS_FROM = 0.85f
+private const val BESIDE_THE_FILM = 0.95f
 
 private val OwnPosts = hasText("Photo and clip") and hasClickAction()
 private val Row = hasTestTag(VIEWER_DOTS)
@@ -51,6 +52,7 @@ class PhoneViewerJourneyTest {
             ann.scrubsTheRowTo(CLIP_POST)
             ann.seeksTheFilm()
             ann.pausesByTheFigure()
+            ann.tapsThePreviewBesideTheFilm()
             ann.scrubsTheRowTo(POSTS)
             ann.swipesToTheNextFriend("Bob")
             ann.swipesBackToTheFriendBefore("Ann")
@@ -90,9 +92,14 @@ private fun postStands(at: Int, of: Int) = Row and SemanticsMatcher.expectValue(
 
 private fun Device.standsAt(post: Int, of: Int) = step("stands at post $post of $of") { await("post $post of $of") { shows(postStands(post, of)) } }
 
+private fun Device.tapsThePreviewBesideTheFilm() = step("taps the preview beside the film") {
+    touches(Row) { click(percentOffset(BESIDE_THE_FILM, 0.5f)) }
+    await("the post after the clip") { shows(postStands(CLIP_POST + 1, POSTS)) }
+}
+
 private fun Device.scrubsTheRowTo(end: Int) = step("scrubs the row to post $end") {
     touches(Row) {
-        val from = percentOffset(BESIDE_THE_FILM, 0.5f)
+        val from = percentOffset(SCRUBS_FROM, 0.5f)
         val edge = if (end == CLIP_POST) centerLeft else centerRight
         down(from)
         repeat(DRAG_MOVES) { moveBy((edge - from) / DRAG_MOVES.toFloat(), delayMillis = 32) }

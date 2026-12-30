@@ -9,6 +9,12 @@ internal data class PreviewSizes(val slim: Float, val wide: Float, val gap: Floa
     val pitch: Float get() = slim + gap
 
     fun whole(count: Int): Float = count * pitch - gap + wide - slim
+
+    fun roomForAFilm(width: Float, count: Int, pills: PillSizes?): Float {
+        val pill = pills?.run { closed + gap } ?: 0f
+        val halfOfTheNextPreview = gap + slim / 2
+        return width - pill - if (count > 1) halfOfTheNextPreview else pill
+    }
 }
 
 internal data class PreviewCell(val at: Int, val left: Float, val right: Float, val weight: Float) {

@@ -15,6 +15,14 @@ private val Pills = PillSizes(closed = 48f, readable = 96f, open = 140f, gap = 1
 
 class PostRowTest {
     @Test
+    fun theNextPreviewShowsBesideTheFilmOfTheFirstPostOnEveryPhone() = listOf(216f, 267f, 327f).forEach { width ->
+        val film = Sizes.roomForAFilm(width, count = 9, Pills).coerceAtMost(196f)
+        val row = row(0f, count = 9, film, RowRoom(width, Pills.beside(width, 9, last = 68f)))
+        val next = row.single { it.at == 1 }
+        assertTrue(width - next.left >= Sizes.slim / 2, "only ${width - next.left} of the next post shows in $width")
+    }
+
+    @Test
     fun aTimeInTheCornerOfAFilmGivesWayToTheFigureOverIt() {
         val film = PreviewCell(0, 10f, 206f, 1f)
         val corners = FilmCorners(edge = 24f, freeFrom = 44f, fades = 10f)

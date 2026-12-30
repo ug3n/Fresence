@@ -112,8 +112,7 @@ private fun List<SeriesItem>.needFigure() = size > 1 || any { it.hasFilm }
 private data class RowFit(val film: Float, val room: RowRoom)
 
 private fun Density.rowFit(posts: List<SeriesItem>, width: Float, sizes: PreviewSizes, pills: PillSizes?): RowFit {
-    val taken = if (posts.size < 2 && pills != null) 2 * (pills.closed + pills.gap) else 0f
-    val film = FilmStripSize.width.toPx().coerceAtMost(width - taken)
+    val film = FilmStripSize.width.toPx().coerceAtMost(sizes.roomForAFilm(width, posts.size, pills))
     val last = if (posts.last().hasFilm) film else sizes.wide
     return RowFit(film, RowRoom(width, pills?.beside(width, posts.size, last)))
 }
