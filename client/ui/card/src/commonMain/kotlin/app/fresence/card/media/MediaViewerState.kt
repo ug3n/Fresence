@@ -191,6 +191,12 @@ class MediaViewerState internal constructor(
 
     internal fun friendIn(slot: Int): TileSite = friends[slot.mod(friends.size)]
 
+    internal fun friendsBeside(site: TileSite): FriendsBeside? {
+        val at = friends.indexOf(site)
+        if (at < 0 || friends.size < 2) return null
+        return FriendsBeside(friendIn(at - 1).owner ?: return null, friendIn(at + 1).owner ?: return null)
+    }
+
     internal fun shownAndBeside(): List<TileSite> = friends.indexOf(tile).let { at -> listOf(tile, friendIn(at + 1), friendIn(at - 1)).distinct() }
 
     /** How far [site] stands from the shown friend, the shortest way round; of two equal ways, ahead. */
@@ -215,6 +221,10 @@ class MediaViewerState internal constructor(
     }
 
     internal fun hasLeft(site: TileSite): Boolean = path != null && (site !== tile || site.viewed?.series?.items?.none { it.id == shown?.id } == true)
+
+    internal fun turnsTo(friend: TileSite, by: Int) {
+        if (friend === tile && phase.takesPaging) flipToFriend(by)
+    }
 
     internal fun flipToFriend(by: Int) {
         val from = tile

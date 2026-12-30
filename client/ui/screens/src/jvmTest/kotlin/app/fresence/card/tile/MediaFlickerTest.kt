@@ -243,20 +243,8 @@ abstract class MediaFlickerRig {
         return tile to Landing(flight.toPixelMap(), rest.toPixelMap())
     }
 
-    internal fun FrameTrace.assertNoJump(name: String, ink: List<Float>) {
-        assertTrue(ink.max() > MIN_CHROME_INK, "$name: the probe never saw the element, ink $ink")
-        series[name] = ink.toMutableList()
-        assertContinuousValue(name, minJump = CHROME_JUMP, retreat = Float.MAX_VALUE)
-    }
-
     internal fun FrameTrace.glyphInk() = bounds.getValue(CLIP_GLYPH_TAG).mapIndexed { frame, disc ->
         disc?.center?.let { tinting(frame, it - Offset(GLYPH_STROKE_PX, 0f), it - Offset(GLYPH_OUTSIDE_PX, 0f)) } ?: 0f
-    }
-
-    internal fun FrameTrace.firstFrameOnScreen(): Int {
-        val glyphs = bounds.getValue(CLIP_GLYPH_TAG)
-        val onScreen = glyphs.last { it != null }!!.center
-        return glyphs.indexOfFirst { it?.center == onScreen }
     }
 
     internal fun FrameTrace.rimInk() = bounds.getValue(PLAYBACK_RIM_TAG).mapIndexed { frame, rim ->
@@ -1096,7 +1084,6 @@ abstract class MediaFlickerRig {
         const val TILE_CHROME_BY = 3
         const val GLYPH_REACH_PX = 28f
         const val RETURN_FRAMES = 90
-        const val CHROME_JUMP = 0.15f
         const val MIN_CHROME_INK = 0.1f
         const val FULL_PULL_PX = 640f
         const val PULL_STEPS = 8
@@ -1182,8 +1169,6 @@ abstract class MediaFlickerRig {
         const val GROWING_CORNER_STEP = 0.01f
         const val GROWING_CORNER_TO = 0.8f
         const val PLAYED_BEFORE_LEAVING = 30
-        val VIEWER_PAGE_GAP = 16.dp
-        const val LIT_LUMINANCE = 0.3f
         val MediaTiles = listOf(
             tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 2, rows = 2)),
         )
@@ -1596,16 +1581,6 @@ class MediaFlickerTest : MediaFlickerRig() {
     }
 
     @Test
-    fun closingAPausedFullscreenClipRemovesItsGlyphWithTheViewer() = runPhoneUiTest {
-        pausedClipTile()
-        onNodeWithTag(CLIP_GLYPH_TAG).assertExists()
-        onNodeWithContentDescription(CLOSE).tap()
-        settle()
-        onNodeWithTag(CLIP_GLYPH_TAG).assertDoesNotExist()
-        onNodeWithContentDescription(CLOSE).assertDoesNotExist()
-    }
-
-    @Test
     fun aClipClosedBackIntoItsTileGoesOnFromTheViewersFrame() = runPhoneUiTest {
         openSeries(clips(), WidgetKind.CLIPS, opened = false)
         onRoot().performTouchInput { click(Offset(width * 0.25f, height * 0.12f)) }
@@ -1755,34 +1730,6 @@ class MediaFlickerTest : MediaFlickerRig() {
             map[bounds.left, bounds.top].distanceTo(map[bounds.center.x, bounds.center.y]) >= CORNER_SQUARE_DISTANCE,
             "the photo corner is square at rest",
         )
-    }
-
-    @Test
-    fun pausingAFullscreenClipFadesInItsGlyph() = runPhoneUiTest {
-        openSeries(clips(), WidgetKind.PHOTOS)
-        val pause = traceFrames(RETURN_FRAMES, tags = ChromeTags, pixels = true) {
-            if (it == 0) onRoot().performTouchInput { click(center) }
-        }
-        pause.assertNoJump("paused fullscreen glyph", pause.glyphInk())
-    }
-
-    @Test
-    fun aPausedClipsGlyphMovesWithTheClipPulledToDismiss() = runPhoneUiTest {
-        openSeries(clips(), WidgetKind.PHOTOS)
-        onRoot().performTouchInput { click(center) }
-        settle()
-        val rest = onNodeWithTag(CLIP_GLYPH_TAG).fetchSemanticsNode().boundsInRoot.center
-        onRoot().performTouchInput { down(center) }
-        frame()
-        repeat(DRAG_FRAMES) { step ->
-            onRoot().performTouchInput { moveTo(center + Offset(0f, SHORT_DRAG.toPx() * (step + 1) / DRAG_FRAMES)) }
-            frame()
-        }
-        val pulled = onNodeWithTag(CLIP_GLYPH_TAG).fetchSemanticsNode().boundsInRoot.center
-        assertTrue(pulled.y > rest.y, "the glyph stays with the pulled clip")
-        onRoot().performTouchInput { up() }
-        settle()
-        assertEquals(rest, onNodeWithTag(CLIP_GLYPH_TAG).fetchSemanticsNode().boundsInRoot.center)
     }
 
     @Test
@@ -2213,32 +2160,6 @@ class MediaFlickerGestureTest : MediaFlickerRig() {
 
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
 class MediaFlickerFullScreenTest : MediaFlickerRig() {
-    @Test
-    fun aPausedClipsGlyphDraggedTowardsTheNextPageStaysOutOfTheGapBetweenThePages() = runPhoneUiTest {
-        openTileless(clips().take(1) + photos().take(1))
-        settle()
-        onRoot().performTouchInput { click(center) }
-        settle()
-        val glyph = onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val gap = with(density) { VIEWER_PAGE_GAP.toPx() }
-        val shift = glyph.center.x
-        onRoot().performTouchInput {
-            down(center)
-            repeat(DRAG_FRAMES) { step -> moveTo(center - Offset(shift * (step + 1) / DRAG_FRAMES, 0f)) }
-        }
-        settle()
-        val map = onRoot().captureToImage().toPixelMap()
-        val from = (PhoneWindow.width - shift).toInt()
-        val lit = (from until (from + gap).toInt()).sumOf { x ->
-            (glyph.top.toInt() until glyph.bottom.toInt()).count { y ->
-                map[x, y].luminance() >
-                    LIT_LUMINANCE
-            }
-        }
-        onRoot().performTouchInput { up() }
-        assertEquals(0, lit, "the glyph drew over the gap between the pages")
-    }
-
     @Test
     fun aSideSwipeInTheTailOfThePillOpenFlightIsIgnored() = runPhoneUiTest {
         val open = mutableStateOf(true)

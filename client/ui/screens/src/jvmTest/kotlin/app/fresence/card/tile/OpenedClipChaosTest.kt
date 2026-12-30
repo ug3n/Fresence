@@ -5,14 +5,13 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.grid.CardGrid
-import app.fresence.card.media.CLIP_GLYPH_TAG
+import app.fresence.card.media.stageOffersPlay
 import app.fresence.media.FakeClipEngine
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.runSkikoComposeUiTest
@@ -67,17 +66,15 @@ class OpenedClipChaosTest {
         val file = listOf(A, B).firstOrNull { engine.position(it) != null } ?: return
         val before = engine.position(file)!!
         val heard = engine.volume(file) > 0f
-        val marked = glyphShown()
+        val stands = stageOffersPlay()
         play(WAIT)
         val after = engine.position(file)!!
-        assertTrue(heard || marked, "$file neither plays nor shows a glyph at rest after $what; $engineState")
+        assertTrue(heard || stands, "$file neither plays nor offers play at rest after $what; $engineState")
         if (!heard) assertTrue(after == before, "$file at $before moved to $after while not playing after $what")
         if (heard) assertTrue(after > before, "$file at $before stood while heard after $what")
     }
 
     private fun ComposeUiTest.viewerOpen() = onAllNodesWithContentDescription(CLOSE).fetchSemanticsNodes().isNotEmpty()
-
-    private fun ComposeUiTest.glyphShown() = onAllNodesWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.show(items: List<SeriesItem>) {
         val clips = items.filterIsInstance<SeriesItem.Reel>()

@@ -31,8 +31,6 @@ import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.OnMedia
 import org.jetbrains.compose.resources.stringResource
 
-internal val ScreenGlyphDisc = 72.dp
-internal val ScreenGlyphSize = 48.dp
 private val StatusDisc = 64.dp
 private val StatusGlyph = 32.dp
 private val DownloadRing = 48.dp

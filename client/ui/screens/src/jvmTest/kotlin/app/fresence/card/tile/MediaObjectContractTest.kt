@@ -19,7 +19,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -31,8 +30,8 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.grid.CardGrid
-import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.HostedViewer
+import app.fresence.card.media.stageOffersPlay
 import app.fresence.media.FakeClipEngine
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
@@ -131,7 +130,7 @@ class MediaObjectContractTest {
                 MaterialTheme {
                     WithFullScreen(on = true) {
                         CardGrid(OneTile.views(state), GridKind.DETAIL, null, B)
-                        if (open.value) HostedViewer(TileSeries(items, emptySet()), 0, Rect(BesideTheGlyph, 8f), {}, {})
+                        if (open.value) HostedViewer(TileSeries(items, emptySet()), 0, Rect(InTheClip, 8f), {}, {})
                     }
                 }
             }
@@ -215,12 +214,12 @@ class MediaObjectContractTest {
         onNodeWithContentDescription(CLOSE).assertExists()
         val now = assertNotNull(engine.position(A), "the rotated viewer shows no frame")
         assertTrue(abs((now - left).inWholeMilliseconds) <= SLACK.inWholeMilliseconds, "the clip left on $left shows $now after the rotation")
-        val shown = engine.positionIn(pixel(BesideTheGlyph))
+        val shown = engine.positionIn(pixel(InTheClip))
         assertTrue(shown != null && abs((shown - left).inWholeMilliseconds) <= SLACK.inWholeMilliseconds, "the rotated viewer draws $shown, left on $left")
     }
 
     @Test
-    fun anEndedClipReopenedFromItsTileShowsTheReplayGlyphOnItsLastFrame() = runPhoneUiTest {
+    fun anEndedClipReopenedFromItsTileStandsOnItsLastFrameAndOffersPlay() = runPhoneUiTest {
         show(FakeClipEngine(length = 2.seconds), listOf(reel("a", 1, start)))
         openTile()
         play(3.seconds)
@@ -229,9 +228,9 @@ class MediaObjectContractTest {
         val starts = engine.starts.count { it.sound }
         openTile()
         play(1.seconds)
-        assertTrue(glyphShown(), "the reopened ended clip shows no replay glyph")
+        assertTrue(stageOffersPlay(), "the reopened ended clip does not offer to play again")
         assertEquals(starts, engine.starts.count { it.sound }, "the reopened ended clip played again by itself")
-        val shown = engine.positionIn(pixel(BesideTheGlyph))
+        val shown = engine.positionIn(pixel(InTheClip))
         assertTrue(shown != null && shown >= engine.length - SLACK, "the reopened ended clip shows $shown, not its last frame")
         press(Key.Spacebar)
         val replay = engine.starts.last { it.sound }
@@ -239,7 +238,7 @@ class MediaObjectContractTest {
     }
 
     @Test
-    fun anEndedClipReopenedWithoutATileShowsTheReplayGlyphOnItsLastFrameInsteadOfABlur() = runPhoneUiTest {
+    fun anEndedClipReopenedWithoutATileStandsOnItsLastFrameAndOffersPlayInsteadOfABlur() = runPhoneUiTest {
         engine = FakeClipEngine(length = 2.seconds)
         val cards = CardAmbient(engine)
         val series = TileSeries(listOf(reel("a", 1, start)), emptySet())
@@ -249,7 +248,7 @@ class MediaObjectContractTest {
             TileTime(start, *LocalCardAmbient providesWithMedia cards) {
                 MaterialTheme {
                     WithFullScreen(on = true) {
-                        if (open.value) HostedViewer(series, 0, Rect(BesideTheGlyph, 8f), {}, {})
+                        if (open.value) HostedViewer(series, 0, Rect(InTheClip, 8f), {}, {})
                     }
                 }
             }
@@ -261,9 +260,9 @@ class MediaObjectContractTest {
         val starts = engine.starts.count { it.sound }
         open.value = true
         play(CARD_RESIZE_MS.milliseconds * 4)
-        assertTrue(glyphShown(), "the reopened ended clip shows no replay glyph")
+        assertTrue(stageOffersPlay(), "the reopened ended clip does not offer to play again")
         assertEquals(starts, engine.starts.count { it.sound }, "the reopened ended clip played again by itself")
-        val shown = engine.positionIn(pixel(BesideTheGlyph))
+        val shown = engine.positionIn(pixel(InTheClip))
         assertTrue(shown != null && shown >= engine.length - SLACK, "the reopened ended clip shows $shown, not its last frame")
         press(Key.Spacebar)
         val replay = engine.starts.last { it.sound }
@@ -271,17 +270,17 @@ class MediaObjectContractTest {
     }
 
     @Test
-    fun pausingAClipSilencesItOnTheFrameItsPauseGlyphAppears() = runPhoneUiTest {
+    fun pausingAClipSilencesItOnTheFrameTheStageOffersPlay() = runPhoneUiTest {
         show(FakeClipEngine(length = 20.seconds), listOf(reel("a", 1, start)))
         openTile()
         play(1.seconds)
         assertEquals(1f, engine.volume(A), "the opened clip is not heard")
         stage().performKeyInput { pressKey(Key.Spacebar) }
-        val loud = (0 until GLYPH_FRAMES).filter {
+        val loud = (0 until PAUSE_FRAMES).filter {
             play(FRAME)
-            glyphShown() && engine.volume(A) > 0f
+            stageOffersPlay() && engine.volume(A) > 0f
         }
-        assertEquals(emptyList(), loud, "the clip is heard on these frames with its pause glyph shown")
+        assertEquals(emptyList(), loud, "the clip is heard on these frames after the stage offered play")
         assertEquals(0f, engine.volume(A), "the paused clip is still heard")
     }
 
@@ -360,8 +359,6 @@ class MediaObjectContractTest {
         return image[at.x.toInt().coerceIn(0, image.width - 1), at.y.toInt().coerceIn(0, image.height - 1)]
     }
 
-    private fun ComposeUiTest.glyphShown() = onAllNodesWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-
     private companion object {
         const val A = "a.mp4"
         const val B = "b.mp4"
@@ -370,10 +367,10 @@ class MediaObjectContractTest {
         const val LANDED_FRAMES = 90
         const val CLIP_COLOR_SLACK = 0.02f
         const val LATE_FRAMES = 120
-        const val GLYPH_FRAMES = 20
+        const val PAUSE_FRAMES = 20
         val FRAME = 16.milliseconds
         val SLACK = 500.milliseconds
-        val BesideTheGlyph = Offset(PhoneWindow.width / 2, PhoneWindow.height * 0.55f)
+        val InTheClip = Offset(PhoneWindow.width / 2, PhoneWindow.height * 0.55f)
         val OneTile = listOf(tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 2, rows = 2)))
         val TwoTiles = listOf(
             tile(WidgetKind.PHOTOS, Place(col = 0, row = 0, cols = 2, rows = 2)),

@@ -202,7 +202,9 @@ private fun BoxScope.ScreenHeader(
 private fun CloseViewer(viewer: MediaViewerState, reached: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
         CompositionLocalProvider(LocalStageReach provides reached) {
-            ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton) { viewer.showFullScreen(false) }
+            ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton, ground = ButtonGround.SCREEN) {
+                viewer.showFullScreen(false)
+            }
         }
     }
 }

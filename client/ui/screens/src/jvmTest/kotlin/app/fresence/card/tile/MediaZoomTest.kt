@@ -40,7 +40,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaScreen
@@ -432,17 +431,6 @@ class MediaZoomTest {
         assertEquals(MediaZoomPose(), zoom.pose)
         pinch(2f)
         assertEquals(2f, zoom.pose.scale, 0.02f)
-    }
-
-    @Test
-    fun aPausedClipsGlyphStaysUnscaledWhileTheClipZooms() = runSkikoComposeUiTest(PhoneWindow) {
-        open(clip = true)
-        onRoot().performTouchInput { click(frame().center) }
-        settle()
-        val before = onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        pinch(2f)
-        val after = onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals(before, after, "the play glyph keeps its size and center while the clip zooms")
     }
 
     @Test

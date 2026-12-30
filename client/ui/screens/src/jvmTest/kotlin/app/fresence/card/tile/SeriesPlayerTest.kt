@@ -80,6 +80,7 @@ import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_PANEL
 import app.fresence.card.media.VIEWER_SHARE
+import app.fresence.card.media.stageOffersPlay
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.UI_WAIT_MS
@@ -185,8 +186,7 @@ class SeriesPlayerTest {
         shows()
     }
 
-    private fun ComposeUiTest.advanceUntilTheReplayGlyphShows() =
-        advanceUntil { onAllNodesWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun ComposeUiTest.advanceUntilTheClipEnds() = advanceUntil { stageOffersPlay() }
 
     private fun ComposeUiTest.tap(at: Offset = Offset(0.5f, 0.3f)) {
         onRoot().performTouchInput { click(Offset(width * at.x, height * at.y)) }
@@ -389,8 +389,6 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.clipFrame(): IntRect = checkNotNull(liveBounds()) { "the clip shows no picture" }
 
-    private fun ComposeUiTest.squareClipUnderItsControls(): IntRect = clipFrame().let { it.copy(bottom = it.top + it.width) }
-
     private fun ComposeUiTest.meter(): Rect = onNodeWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.let {
         val edge = with(density) { 24.dp.toPx() }
         it.copy(left = it.left + edge, right = it.right - edge)
@@ -418,33 +416,19 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun aSeriesEndingOnAStepShowsTheReplayGlyphOnTheOpenClip() = runPhoneUiTest {
+    fun aSeriesEndingOnAStepOffersToPlayTheOpenClipAgainWithNoGlyphOverIt() = runPhoneUiTest {
         val end = CompletableDeferred<Unit>()
         val decoder = FakeClipDecoder(endsOn = end, playhead = 5.seconds, length = 10.seconds)
         openSeries(listOf(shot("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder))
         press(Key.PageDown)
         advance(1.seconds)
         end.complete(Unit)
-        advanceUntilTheReplayGlyphShows()
-
-        stage().assert(SemanticsMatcher("offers play") { it.config[SemanticsActions.OnClick].label == "Play" })
-        onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).assertExists()
-        assertEquals(1, decoder.starts.size)
-    }
-
-    @Test
-    fun theReplayGlyphSitsInTheMiddleOfTheClipNotOfTheScreen() = runPixelPhoneUiTest {
-        val end = CompletableDeferred<Unit>()
-        val decoder = FakeClipDecoder(endsOn = end, playhead = 5.seconds, length = 10.seconds, frame = { solid(Color.Green) }, mutedShows = true)
-        openSeries(listOf(shot("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder))
-        press(Key.PageDown)
+        advanceUntilTheClipEnds()
         advance(1.seconds)
-        val clip = squareClipUnderItsControls()
-        end.complete(Unit)
-        advanceUntilTheReplayGlyphShows()
 
-        val glyph = onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
-        assertTrue(abs(glyph.x - clip.center.x) <= 2f && abs(glyph.y - clip.center.y) <= 2f, "the glyph at $glyph is off the clip $clip")
+        assertTrue(stageOffersPlay())
+        onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(1, decoder.starts.size)
     }
 
     private fun ComposeUiTest.openEndedClipAfterAPhoto(): IntRect {
@@ -455,7 +439,7 @@ class SeriesPlayerTest {
         advance(1.seconds)
         val clip = clipFrame()
         end.complete(Unit)
-        advanceUntilTheReplayGlyphShows()
+        advanceUntilTheClipEnds()
         advance(2.seconds)
         return clip
     }
@@ -470,15 +454,6 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.filmTakesTouches(): Boolean =
         onAllNodesWithTag(VIEWER_METER, useUnmergedTree = true).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
-
-    @Test
-    fun anEndedClipsReplayGlyphLeavesWithItsPageInsteadOfStayingOverThePhoto() = runPixelPhoneUiTest {
-        val clip = openEndedClipAfterAPhoto()
-        holdSwipeBack(0.6f)
-        val node = onNodeWithTag(CLIP_GLYPH_TAG, useUnmergedTree = true).fetchSemanticsNode()
-        val glyph = node.positionInRoot + Offset(node.size.width / 2f, node.size.height / 2f)
-        assertTrue(glyph.x - clip.center.x > clip.width / 3f, "the glyph stayed at $glyph while the clip $clip slid away")
-    }
 
     @Test
     fun theFilmStopsTakingTouchesAsItsPageLeaves() = runPhoneUiTest {
@@ -602,7 +577,7 @@ class SeriesPlayerTest {
         val decoder = FakeClipDecoder(endingPlays = 1, playhead = 5.seconds, length = 10.seconds)
         openTileless(listOf(shot("a", 2, start), reel("b", 1, start)), CardAmbient(decoder))
         press(Key.PageDown)
-        advanceUntilTheReplayGlyphShows()
+        advanceUntilTheClipEnds()
         press(Key.PageUp)
         val starts = decoder.starts.size
         press(Key.PageDown)
@@ -640,7 +615,7 @@ class SeriesPlayerTest {
 
     private fun ComposeUiTest.assertAnEndedLastClipPlaysAgainWhenDraggedAwayAndBack(decoder: FakeClipDecoder) {
         press(Key.PageDown)
-        advanceUntilTheReplayGlyphShows()
+        advanceUntilTheClipEnds()
         val starts = decoder.starts.size
         onRoot().performTouchInput {
             down(Offset(width * 0.1f, height * 0.3f))
@@ -1359,7 +1334,7 @@ class SeriesPlayerTest {
         val decoder = FakeClipDecoder(endingPlays = 1, playhead = 5.seconds, length = 10.seconds)
         openSeries(listOf(shot("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(decoder))
         press(Key.PageDown)
-        advanceUntilTheReplayGlyphShows()
+        advanceUntilTheClipEnds()
         val starts = decoder.starts.size
         val meter = meter()
         onRoot().performTouchInput { click(Offset(meter.left + meter.width * 0.25f, meter.center.y)) }
@@ -1531,7 +1506,7 @@ class SeriesPlayerTest {
     private fun isStill(pixel: Color) = pixel.red > 0.8f && pixel.green < 0.1f && pixel.blue > 0.8f
 
     @Test
-    fun aPausedClipKeepsItsPlayDiscUntilItResumes() = runPixelPhoneUiTest {
+    fun aPausedClipOnAPhoneIsNotCoveredByAPlayGlyph() = runPixelPhoneUiTest {
         openSeries(listOf(reel("a", 2, start), reel("b", 1, start)), mutableListOf(), cards = CardAmbient(liveDecoder()))
         val clip = clipFrame()
         pause()
@@ -1548,10 +1523,7 @@ class SeriesPlayerTest {
             }
             return tinted
         }
-        assertTrue(glyphPixels() > 0, "the paused clip lost its play glyph")
-        press(Key.Spacebar)
-        advance(1.seconds)
-        assertEquals(0, glyphPixels())
+        assertEquals(0, glyphPixels(), "a glyph covers the paused clip, the figure of the row already shows the pause")
     }
 
     @Test

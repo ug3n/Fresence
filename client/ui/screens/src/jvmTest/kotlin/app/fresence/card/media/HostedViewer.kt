@@ -13,8 +13,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpSize
@@ -66,6 +69,13 @@ fun HostedViewer(
     ) {
         viewing.ThumbPicture(viewing.current.id)
     }
+}
+
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.stageOffersPlay(): Boolean = onAllNodes(StageOfferingPlay, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+private val StageOfferingPlay = SemanticsMatcher("the stage offers to play its clip") {
+    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Play"
 }
 
 @OptIn(ExperimentalTestApi::class)

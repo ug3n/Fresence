@@ -42,7 +42,7 @@ internal class PostRowState(private val viewer: MediaViewerState, private val sc
         return if (whole > 0f) shares.map { it / whole } else sharesAt(viewer.within(friend, viewer.position), posts.size)
     }
 
-    fun startOf(friend: TileSite, row: List<PreviewCell>, room: Float): Float {
+    fun startOf(friend: TileSite, row: List<PreviewCell>, room: RowRoom): Float {
         held?.takeIf { it.friend === friend }?.let { return it.scrub.startOf(row) }
         val left = drift?.takeIf { it.friend === friend }?.by ?: 0f
         return row.leftAtRest(room) + left * (1f - stack.risen)
@@ -78,12 +78,12 @@ internal class PostRowState(private val viewer: MediaViewerState, private val sc
         held = held?.let { it.copy(scrub = it.scrub.copy(finger = it.scrub.finger + by)) }
     }
 
-    fun release(row: List<PreviewCell>, room: Float) {
+    fun release(row: List<PreviewCell>, room: RowRoom) {
         val friend = held?.friend ?: return
         pick(friend, near(friend), row, room)
     }
 
-    fun pick(friend: TileSite, post: Int, row: List<PreviewCell>, room: Float) {
+    fun pick(friend: TileSite, post: Int, row: List<PreviewCell>, room: RowRoom) {
         holding?.cancel()
         val page = firstPageBeside(friend) + scrubbedPost(post.toFloat(), viewer.postsOf(friend).size)
         stack.fade(landed = page, way = viewer.pager.restPitch)

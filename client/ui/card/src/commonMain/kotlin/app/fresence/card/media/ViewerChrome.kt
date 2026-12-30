@@ -397,8 +397,7 @@ private fun ButtonGround.glyphSize(symbol: String): Dp = if (this == ButtonGroun
 
 @Composable
 private fun ButtonGround.ink(): Color = when (this) {
-    ButtonGround.PAGE -> Color.White
-    ButtonGround.SCREEN -> MaterialTheme.colorScheme.onSurface
+    ButtonGround.PAGE, ButtonGround.SCREEN -> Color.White
     ButtonGround.PHOTO -> PhotoInk
     ButtonGround.CARD -> MaterialTheme.colorScheme.onSurface
 }
@@ -406,8 +405,8 @@ private fun ButtonGround.ink(): Color = when (this) {
 @Composable
 private fun Modifier.restingFill(ground: ButtonGround): Modifier {
     val colors = MaterialTheme.colorScheme
-    if (ground == ButtonGround.PAGE || ground == ButtonGround.SCREEN) return background(colors.surfaceContainerHigh, CircleShape)
-    if (ground == ButtonGround.CARD) return this
+    if (ground == ButtonGround.PAGE) return background(colors.surfaceContainerHigh, CircleShape)
+    if (ground == ButtonGround.CARD || ground == ButtonGround.SCREEN) return this
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
     val alpha = animateFloatAsState(
@@ -477,7 +476,7 @@ internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = Button
                 host.muted = !muted
             },
             Modifier.size(SoundToggleSize)
-                .then(if (ground == ButtonGround.PHOTO || ground == ButtonGround.SCREEN) Modifier.restingFill(ground) else Modifier)
+                .then(if (ground == ButtonGround.PHOTO) Modifier.restingFill(ground) else Modifier)
                 .focusProperties { canFocus = false }
                 .semantics {
                     role = Role.Switch

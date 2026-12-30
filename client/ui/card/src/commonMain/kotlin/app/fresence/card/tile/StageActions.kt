@@ -510,14 +510,7 @@ internal fun EdgeSeek(playback: SeriesPlayback, modifier: Modifier) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-internal fun ToggleGlyph(
-    playback: SeriesPlayback,
-    modifier: Modifier,
-    disc: Dp = GlyphDisc,
-    size: Dp = StageGlyphSize,
-    bare: Boolean = false,
-    ink: Color? = null,
-) {
+internal fun ToggleGlyph(playback: SeriesPlayback, modifier: Modifier, disc: Dp = GlyphDisc, size: Dp = StageGlyphSize, bare: Boolean = false) {
     val now = playback.glyph()
     val fade = remember { Animatable(0f) }
     val effects = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
@@ -535,6 +528,5 @@ internal fun ToggleGlyph(
         }.testTag(CLIP_GLYPH_TAG),
         disc,
         size,
-        ink = ink,
     )
 }

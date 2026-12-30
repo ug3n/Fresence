@@ -7,14 +7,13 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import app.fresence.card.media.CLIP_GLYPH_TAG
 import app.fresence.card.media.capturedWithoutControls
+import app.fresence.card.media.stageOffersPlay
 import app.fresence.media.ClipDecoder
 import app.fresence.ui.rooms.FileFrameRecorder
 import app.fresence.ui.rooms.FileFrameRecorder.Trace
@@ -113,11 +112,11 @@ class ClipPlayheadReturnTest : ClipPlayheadRig() {
     }
 
     @Test
-    fun aClipThatEndedInTheViewerAndLoopedInItsTileReopensPlayingOnFromTheTilesFrameInsteadOfItsFirstFrameWithTheReplayIcon() = runPhoneUiTest {
+    fun aClipThatEndedInTheViewerAndLoopedInItsTileReopensPlayingOnFromTheTilesFrameInsteadOfStandingOnItsFirstFrame() = runPhoneUiTest {
         openCounterTile(decoder = endingCounterClips())
         openViewer()
-        repeat(ENDING_FRAMES * 2) { if (!glyphShown()) frame() }
-        if (!glyphShown()) fail("the clip never ended in the viewer")
+        repeat(ENDING_FRAMES * 2) { if (!stageOffersPlay()) frame() }
+        if (!stageOffersPlay()) fail("the clip never ended in the viewer")
         onNodeWithContentDescription(CLOSE).tap()
         settle()
         tilesShown.value = false
@@ -128,7 +127,7 @@ class ClipPlayheadReturnTest : ClipPlayheadRig() {
         if (!loopsAgain(played)) fail("the tile did not loop the clip again after it came back on screen, it shows $played")
         val player = cards.media.store.players[COUNTER_FILE]
         assertPlayheadKeepsOn("reopen after the end", played) { if (it == 0) openViewer() }
-        if (glyphShown()) fail("reopen after the end: the viewer shows the replay or play icon over a clip its tile plays")
+        if (stageOffersPlay()) fail("reopen after the end: the viewer offers to play a clip its tile plays")
         if (cards.media.store.players[COUNTER_FILE] !== player) fail("reopen after the end: the viewer plays another player than the tile's")
     }
 
@@ -199,8 +198,6 @@ class ClipPlayheadReturnTest : ClipPlayheadRig() {
 
 @OptIn(ExperimentalTestApi::class)
 abstract class ClipPlayheadRig : MediaFlickerRig() {
-    protected fun ComposeUiTest.glyphShown() = onAllNodesWithTag(CLIP_GLYPH_TAG).fetchSemanticsNodes().isNotEmpty()
-
     protected fun loopsAgain(at: Int?) = at != null && at in MIN_PLAYED until ENDING_FRAMES / 2
 
     protected fun ComposeUiTest.openCounterTile(withPhoto: Boolean = false, decoder: ClipDecoder = counterClips()) {

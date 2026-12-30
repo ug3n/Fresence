@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -59,20 +60,22 @@ private val PreviewGap = 4.dp
 private val PreviewShape = RoundedCornerShape(16.dp)
 private val PreviewRing = 3.dp
 private val PreviewGlyph = 24.dp
-private val FadesBelow = 10.dp
+internal val FadesBelow = 10.dp
 private val Heads = BiasAlignment(0f, -0.6f)
 
 @Composable
 internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, modifier: Modifier = Modifier) {
     val posts = viewer.postsOf(friend)
     val alone = posts.size < 2
-    if (alone && posts.none { it.hasFilm }) return
+    val beside = viewer.friendsBeside(friend) != null
+    val figured = posts.needFigure()
+    if (posts.isEmpty() || !figured && !beside) return
     val density = LocalDensity.current
     val sizes = remember(density) { with(density) { PreviewSizes(SlimPreview.toPx(), WidePreview.toPx(), PreviewGap.toPx()) } }
     val unrolled = animateFloatAsState(if (viewer.row.scrubs(friend)) 0f else 1f, Motion.panel(Motion.RestFraction))
     BoxWithConstraints(modifier.height(ScreenRowHeight)) {
-        val room = constraints.maxWidth.toFloat()
-        val film = with(density) { FilmStripSize.width.toPx() }.coerceAtMost(room)
+        val width = constraints.maxWidth.toFloat()
+        val (film, room) = density.rowFit(posts, width, sizes, if (beside) density.pillSizes() else null)
         val laid = remember(viewer, friend, room, sizes, film) {
             derivedStateOf {
                 val shown = viewer.postsOf(friend)
@@ -80,7 +83,7 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
                 laidCells(viewer.row.shares(friend), sizes, opened) { viewer.row.startOf(friend, it, room) }
             }
         }
-        val cells = remember(laid) { derivedStateOf { laid.value.onScreen(room) } }
+        val cells = remember(laid) { derivedStateOf { laid.value.onScreen(width) } }
         val onScreen by remember(cells) { derivedStateOf { cells.value.map { it.at } } }
         val pick = { at: Int -> viewer.row.pick(friend, at, laid.value, room) }
         val touches = if (alone) Modifier else Modifier.steps(viewer.row, friend, posts.size, pick).scrubs(viewer.row, friend, sizes, room) { laid.value }
@@ -88,7 +91,7 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
             onScreen.forEach { at ->
                 val item = posts.getOrNull(at) ?: return@forEach
                 key(item.id) {
-                    Preview(item, room, { unrolled.value }, onClick = { pick(at) }) { cells.value.firstOrNull { it.at == at } }
+                    Preview(item, width, { unrolled.value }, onClick = { pick(at) }) { cells.value.firstOrNull { it.at == at } }
                 }
             }
             val playback = opening.series
@@ -96,13 +99,25 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
             if (playback != null && playing >= 0) {
                 key(playback) {
                     val cell = { cells.value.firstOrNull { it.at == playing } }
-                    FilmSeek(playback, room, { (cell()?.weight ?: 0f) * unrolled.value }, cell)
+                    FilmSeek(playback, width, { (cell()?.weight ?: 0f) * unrolled.value }, cell)
                 }
             }
             val placed = remember(laid) { { laid.value } }
-            RowFigure(posts, placed, { unrolled.value }, playback, playing)
+            FriendPills(viewer, friend, room, placed)
+            if (figured) RowFigure(posts, placed, { unrolled.value }, playback, playing)
         }
     }
+}
+
+private fun List<SeriesItem>.needFigure() = size > 1 || any { it.hasFilm }
+
+private data class RowFit(val film: Float, val room: RowRoom)
+
+private fun Density.rowFit(posts: List<SeriesItem>, width: Float, sizes: PreviewSizes, pills: PillSizes?): RowFit {
+    val taken = if (posts.size < 2 && pills != null) 2 * (pills.closed + pills.gap) else 0f
+    val film = FilmStripSize.width.toPx().coerceAtMost(width - taken)
+    val last = if (posts.last().hasFilm) film else sizes.wide
+    return RowFit(film, RowRoom(width, pills?.beside(width, posts.size, last)))
 }
 
 private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int, pick: (Int) -> Unit) = testTag(VIEWER_DOTS).semantics {
@@ -116,7 +131,7 @@ private fun Modifier.steps(row: PostRowState, friend: TileSite, count: Int, pick
 }
 
 @Composable
-private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes, room: Float, cells: () -> List<PreviewCell>): Modifier {
+private fun Modifier.scrubs(row: PostRowState, friend: TileSite, sizes: PreviewSizes, room: RowRoom, cells: () -> List<PreviewCell>): Modifier {
     val haptics = rememberHaptics()
     LaunchedEffect(row, friend, haptics) {
         snapshotFlow { row.scrubs(friend) }.collectLatest { scrubs ->

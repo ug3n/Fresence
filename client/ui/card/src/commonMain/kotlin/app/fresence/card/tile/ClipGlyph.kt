@@ -35,19 +35,11 @@ internal fun SeriesPlayback.glyph(): ClipGlyph? = when {
 }
 
 @Composable
-fun ClipGlyphDisc(
-    glyph: ClipGlyph,
-    modifier: Modifier = Modifier,
-    disc: Dp = GlyphDisc,
-    size: Dp = StageGlyphSize,
-    bare: Boolean = false,
-    ink: Color? = null,
-) {
-    val discless = bare || ink != null
+fun ClipGlyphDisc(glyph: ClipGlyph, modifier: Modifier = Modifier, disc: Dp = GlyphDisc, size: Dp = StageGlyphSize, bare: Boolean = false) {
     Box(
-        modifier.size(disc).then(if (discless) Modifier else Modifier.background(stageGlyphScrim(MaterialTheme.colorScheme.scrim), CircleShape)),
+        modifier.size(disc).then(if (bare) Modifier else Modifier.background(stageGlyphScrim(MaterialTheme.colorScheme.scrim), CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
-        Symbol(glyph.symbol, size = size, tint = ink ?: if (bare) BareGlyphInk else StageGlyphTint, shadow = BareGlyphHalo.takeIf { bare })
+        Symbol(glyph.symbol, size = size, tint = if (bare) BareGlyphInk else StageGlyphTint, shadow = BareGlyphHalo.takeIf { bare })
     }
 }

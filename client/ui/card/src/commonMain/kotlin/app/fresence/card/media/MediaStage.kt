@@ -106,7 +106,6 @@ import app.fresence.uikit.scroll.stepPerWheelGesture
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Armed
 import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.OnMedia
 import app.fresence.uikit.theme.SettleOffset
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
@@ -236,7 +235,7 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
         }
         if (fullscreen) {
             ViewerMediaSpace(opening.mediaFooter, framed, pulled) {
-                ClipState(playback, framed, { latestFrame }, Modifier.onPage(pager, opening, playback.id).risesInPlace(viewer).then(shown))
+                ClipState(playback, framed, Modifier.onPage(pager, opening, playback.id).risesInPlace(viewer).then(shown))
             }
         } else {
             val onMedia = Modifier.centredOn { latestFrame }.onPage(pager, opening, playback.id)
@@ -247,12 +246,11 @@ internal fun BoxScope.MediaStage(opening: TileOpening, fullscreen: Boolean, fram
 }
 
 @Composable
-private fun ClipState(playback: SeriesPlayback, framed: Boolean, clip: () -> Rect?, modifier: Modifier = Modifier) {
+private fun ClipState(playback: SeriesPlayback, framed: Boolean, modifier: Modifier = Modifier) {
     if (framed) {
         key(playback) { ToggleGlyph(playback, modifier) }
         PlaybackFailedPill(playback.failed, modifier)
     } else {
-        key(playback) { ToggleGlyph(playback, Modifier.centredOn(clip).then(modifier), ScreenGlyphDisc, ScreenGlyphSize, ink = OnMedia) }
         PlaybackBroken(playback.failed, modifier)
     }
 }

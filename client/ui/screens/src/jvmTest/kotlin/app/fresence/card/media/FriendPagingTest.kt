@@ -166,6 +166,25 @@ class FriendPagingTest {
     }
 
     @Test
+    fun thePillsAtBothEndsOfTheRowTurnToTheFriendsRoundTheRoom() = phone {
+        tapsPill(VIEWER_PREVIOUS_FRIEND)
+        assertEquals("Dan_0", shownPost(), "the pill before the first friend does not lead to the last one")
+        tapsPill(VIEWER_NEXT_FRIEND)
+        assertEquals("Ann_0", shownPost())
+        swipes(-1)
+        assertEquals("Ann_1", shownPost())
+        tapsPill(VIEWER_NEXT_FRIEND)
+        assertEquals("Bob_0", shownPost())
+        tapsPill(VIEWER_PREVIOUS_FRIEND)
+        assertEquals("Ann_1", shownPost(), "the pill does not lead where a swipe back does")
+    }
+
+    @Test
+    fun aViewerOfOneFriendHasNoPills() = phone(friends = false) {
+        listOf(VIEWER_PREVIOUS_FRIEND, VIEWER_NEXT_FRIEND).forEach { onNodeWithTag(it).assertDoesNotExist() }
+    }
+
+    @Test
     fun aRoomOfTwoShowsTheOtherFriendOnBothSides() = phone(room = listOf(ann, bob)) {
         turnsFriend(-1)
         frames(FRAMES)
@@ -743,6 +762,12 @@ class FriendPagingTest {
     private fun ComposeUiTest.turnsFriend(by: Int) {
         val step = friendSteps().single { it.label.startsWith(if (by > 0) "Next:" else "Previous:") }
         runOnIdle { step.action() }
+    }
+
+    private fun ComposeUiTest.tapsPill(tag: String) {
+        val pill = onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.boundsInRoot }.single { it.width > 0f }
+        onRoot().performTouchInput { click(pill.center) }
+        frames(FRAMES)
     }
 
     private fun ComposeUiTest.headerName(): String? =

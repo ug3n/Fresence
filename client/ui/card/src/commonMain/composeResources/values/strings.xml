@@ -155,6 +155,7 @@
     <string name="media_share_copied">Copied</string>
     <string name="media_share_saved">Saved</string>
     <string name="viewer_controls">Show or hide controls</string>
+    <string name="viewer_next">Next</string>
     <string name="viewer_next_friend">Next: %1$s</string>
     <string name="viewer_previous_friend">Previous: %1$s</string>
     <string name="viewer_delete_photo">Delete photo</string>
