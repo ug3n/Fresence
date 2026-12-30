@@ -45,7 +45,6 @@ import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.photo_source_gallery
 import app.fresence.ui.resources.posts_photo
 import app.fresence.ui.room.CameraGlyph
-import app.fresence.ui.room.clip.haloLevel
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -66,27 +65,7 @@ private val ShutterIcon = 40.dp
 private const val LENS_HIDDEN_UNDER = 18f
 private const val LENS_FADES_OVER = 14f
 private const val SHUTTER_OFF = 0.5f
-private const val VOICE_FLOOR = 0.08f
-private const val VOICE_WOBBLE = 0.08f
 private const val FLIP_TURN = 180f
-
-internal class VoiceMeter {
-    var level = 0f
-        private set
-    var spec = Motion.voiceRise
-        private set
-
-    fun hear(peak: Float) {
-        val heard = haloLevel(peak, dead = false)
-        val next = when {
-            heard < VOICE_FLOOR -> 0f
-            abs(heard - level) <= VOICE_WOBBLE -> level
-            else -> heard
-        }
-        if (next != level) spec = if (next > level) Motion.voiceRise else Motion.voiceFall
-        level = next
-    }
-}
 
 @Composable
 internal fun FlashTile(scene: CaptureScene) {
@@ -147,11 +126,8 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
     val (ink, phase) = scene.ink to scene.phase
     val muted by shownWhen(meter.silent)
     val seconds = meter.elapsed.inWholeSeconds
-    val mic = remember { VoiceMeter() }
-    mic.hear(meter.voice)
-    val voiced by animateFloatAsState(mic.level, mic.spec)
-    val voice = Modifier.testTag(CAPTURE_MODE_TAG).filled(ink.fill) { voiced * (1f - muted) * phase.recording }
-    Tile(scene.geometry.mode, { ink.tile }, voice, shown = { phase.grid * phase.dimmed(phase.blocked) }) {
+    val voice = rememberVoiceEnvelope(meter.voice, listening = scene.state.recording && !meter.silent)
+    Tile(scene.geometry.mode, { ink.tile }, Modifier.testTag(CAPTURE_MODE_TAG), shown = { phase.grid * phase.dimmed(phase.blocked) }) {
         Shown({ phase.recording }, Modifier.align(Alignment.TopCenter).padding(top = 22.dp)) {
             Numeral("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 50, ink.ink, width = 62f)
         }
@@ -162,7 +138,8 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
             Modifier
         }
         val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp).testTag(CAPTURE_SOUND_TAG)
-        Box(place.then(sound), contentAlignment = Alignment.Center) {
+        val ringed = place.voiceRing(voice, ink.solid) { (1f - muted) * phase.recording }
+        Box(ringed.then(sound), contentAlignment = Alignment.Center) {
             Shown({ phase.recording * leaving(muted) }) { Face("mic", null, ink.ink, 30.dp) }
             Shown({ phase.recording * coming(muted) }) {
                 Face("mic_off", stringResource(Res.string.clip_no_sound), MaterialTheme.colorScheme.error, 30.dp)

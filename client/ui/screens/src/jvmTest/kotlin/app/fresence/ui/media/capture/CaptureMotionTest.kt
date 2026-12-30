@@ -1,8 +1,5 @@
 package app.fresence.ui.media.capture
 
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.TargetBasedAnimation
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -104,6 +101,7 @@ class CaptureMotionTest : MainClockTest() {
     private var thrownCount by mutableIntStateOf(0)
     private var snappedCount by mutableIntStateOf(0)
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
+    private var meter by mutableStateOf(CaptureMeter())
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
         StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase, retryable = phase is ShotPhase.Failed))
@@ -122,7 +120,7 @@ class CaptureMotionTest : MainClockTest() {
                             state,
                             shots,
                             geometry,
-                            CaptureMeter(),
+                            meter,
                             listOf(1f, 2f),
                             "Friends",
                             CaptureActions(),
@@ -475,35 +473,16 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
-    fun theVoiceRisesAtOnceAndFallsSlowly() {
-        val shown = voiceShown(List(200) { 0.06f } + List(400) { 0f })
-        assertEquals(0.75f, shown[60], 0.01f)
-        assertTrue(shown[260] > 0.2f, "60 ms after the voice stops the fill is already at ${shown[260]}")
-        assertEquals(0f, shown[500], 0.01f)
-    }
-
-    @Test
-    fun aSteadyVoiceDoesNotShakeTheFill() {
-        val peaks = listOf(0.025f, 0.028f, 0.023f, 0.027f, 0.022f)
-        val shown = voiceShown(List(600) { peaks[it / 20 % peaks.size] })
-        assertEquals(1, shown.drop(60).distinct().size, "the fill moves through ${shown.drop(60).distinct()}")
-    }
-
-    private fun voiceShown(peaks: List<Float>): List<Float> {
-        val mic = VoiceMeter()
-        var move: TargetBasedAnimation<Float, AnimationVector1D>? = null
-        var movedAt = 0
-        var shown = 0f
-        return peaks.mapIndexed { millis, peak ->
-            move?.let { shown = it.getValueFromNanos((millis - movedAt) * 1_000_000L) }
-            val before = mic.level
-            mic.hear(peak)
-            if (mic.level != before) {
-                move = TargetBasedAnimation(mic.spec, Float.VectorConverter, shown, mic.level)
-                movedAt = millis
-            }
-            shown
-        }
+    fun theVoiceRingFadesOutWhenTheSoundIsTurnedOff() = runOnMainClock {
+        meter = CaptureMeter(voice = 0.2f)
+        show(rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.HandsFree))
+        val off = trace(CAPTURE_SOUND_TAG, pixels = true) { meter = meter.copy(silent = true) }
+        val glyph = off.regionOf(CAPTURE_SOUND_TAG).center
+        val loudRing = glyph.x - 39f * off.density
+        off.assertNoPop("voice ring", Rect(loudRing - off.density, glyph.y - off.density, loudRing + off.density, glyph.y + off.density))
+        val gone = off.images.last()
+        val y = glyph.y.toInt()
+        assertEquals(gone[(glyph.x - 45f * off.density).toInt(), y], gone[loudRing.toInt(), y], "the ring stayed with the sound off")
     }
 
     @Test

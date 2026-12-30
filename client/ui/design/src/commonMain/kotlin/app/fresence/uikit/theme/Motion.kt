@@ -121,10 +121,6 @@ object Motion {
 
     val shutterTurn: DurationBasedAnimationSpec<Float> = tween(12_000, easing = LinearEasing)
 
-    val voiceRise: FiniteAnimationSpec<Float> = tween(60, easing = LinearOutSlowInEasing)
-
-    val voiceFall: FiniteAnimationSpec<Float> = tween(300, easing = FastOutSlowInEasing)
-
     val swapOut: FiniteAnimationSpec<Float> = tween(SWAP_OUT_MS, easing = FastOutLinearInEasing)
 
     val swapIn: FiniteAnimationSpec<Float> = tween(150, delayMillis = 90, easing = LinearOutSlowInEasing)
