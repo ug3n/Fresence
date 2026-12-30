@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
@@ -65,8 +66,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -134,6 +135,7 @@ import app.fresence.ui.room.sticker.StickerPile
 import app.fresence.ui.room.sticker.StickerRow
 import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
+import app.fresence.ui.room.sticker.WIDTH_TAG
 import app.fresence.ui.room.sticker.draw
 import app.fresence.ui.room.sticker.reconcileOrder
 import app.fresence.ui.room.sticker.stickerEdge
@@ -1857,10 +1859,21 @@ class StickerTest {
     @Test
     fun eachStrokeKeepsTheMarkerWidthItWasDrawnWith() = runBare {
         val draft = editor { true }
-        onNodeWithTag("sticker-wedge").performTouchInput { swipeRight() }
+        slideWidth { swipeUp() }
         strokeOnPaper(Offset(0.2f, 0.6f), Offset(0.8f, 0.6f))
-        onNodeWithTag("sticker-wedge").performTouchInput { swipeLeft() }
+        slideWidth { swipeDown() }
         strokeOnPaper(Offset(0.2f, 0.8f), Offset(0.8f, 0.8f))
         assertEquals(listOf(widthAt(1f), widthAt(0f)), draft.strokes().map { it.width })
+    }
+
+    private fun ComposeUiTest.slideWidth(slide: TouchInjectionScope.() -> Unit) {
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        val button = onNode(hasContentDescription("Line width") and hasClickAction())
+        button.performClick()
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(WIDTH_TAG).performTouchInput(slide)
+        button.performClick()
+        mainClock.advanceTimeBy(500)
     }
 }

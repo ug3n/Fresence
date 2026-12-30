@@ -17,12 +17,11 @@ import app.fresence.model.PendingKind
 import app.fresence.model.stickerStacks
 import app.fresence.model.unpackStrokes
 import app.fresence.ui.room.sticker.PLACE_PAPER_TAG
-import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 
 private val FriendCard = SemanticsMatcher("friend card") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Sticker" }
 private val Canvas = hasTestTag("sticker-canvas") or hasTestTag(PLACE_PAPER_TAG)
-private val Marker = hasContentDescription("Marker") and hasClickAction()
+private val Keyboard = hasContentDescription("Text") and hasClickAction()
 private val Stick = hasText("Stick") and hasClickAction()
 
 internal fun Device.holdsTheFriendsCard() = step("holds the friend's card") {
@@ -31,7 +30,7 @@ internal fun Device.holdsTheFriendsCard() = step("holds the friend's card") {
 }
 
 internal fun Device.drawsAStroke() = step("draws a stroke") {
-    press(Marker)
+    press(Keyboard)
     strokesTheCanvas()
 }
 
@@ -52,10 +51,6 @@ internal fun Device.cannotStick() = step("cannot stick an empty sticker") {
     await("a disabled Stick") { shows(Stick and isNotEnabled()) }
     touches(Stick) { click() }
     check(shows(Stick)) { "the editor closed on an empty sticker" }
-}
-
-internal fun Device.takesPaper(name: String) = step("takes the $name paper") {
-    press(hasContentDescription("$name paper") and hasClickAction())
 }
 
 internal fun Device.sticks() = step("sticks") {
@@ -126,10 +121,6 @@ internal fun Device.hasNoStickerLeftToSend() = step("has no sticker left to send
 
 internal fun Device.hasADrawnSticker(words: String) = step("has a drawn sticker \"$words\"") {
     await("a stroke under \"$words\"") { stickersOn(this).any { it.words() == words && it.strokeCount() == 1 } }
-}
-
-internal fun Device.hasAStickerOnPaper(words: String, paper: Paper) = step("has \"$words\" on $paper") {
-    await("$paper under \"$words\"") { stickersOn(this).any { it.words() == words && it.paper == paper } }
 }
 
 private fun Sticker.words() = items.mapNotNull { it.text?.text }.joinToString(" ").split(Regex("\\s+")).joinToString(" ").trim()

@@ -21,6 +21,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -401,17 +403,21 @@ class StickerEditorCancelTest {
     }
 
     @Test
-    fun noDotShowsOnThePaperWhileTheWedgeMoves() = runComposeUiTest {
+    fun noDotShowsOnThePaperWhileTheWidthSliderMoves() = runComposeUiTest {
         val rig = host()
         rig.draft.addStroke(listOf(GridPoint(100, 100), GridPoint(200, 100)))
         mainClock.advanceTimeBy(1000)
+        onNode(hasContentDescription("Line width") and hasClickAction()).performClick()
+        mainClock.advanceTimeBy(1000)
         val blank = canvasPixels()
-        val wedge = onNodeWithTag("sticker-wedge")
-        wedge.performTouchInput { down(Offset(width * 0.5f, height / 2f)) }
-        wedge.performTouchInput { moveTo(Offset(width * 0.95f, height / 2f)) }
+        val slider = onNodeWithTag(WIDTH_TAG)
+        slider.performTouchInput { down(Offset(width / 2f, height * 0.5f)) }
+        slider.performTouchInput { moveTo(Offset(width / 2f, height * 0.05f)) }
         mainClock.advanceTimeBy(500)
-        assertEquals(0, inked(canvasPixels(), blank).size)
-        wedge.performTouchInput { up() }
+        val canvas = onNodeWithTag(CANVAS).fetchSemanticsNode().boundsInRoot.topLeft
+        val popup = slider.fetchSemanticsNode().boundsInRoot.inflate(SLIDER_AIR)
+        assertEquals(0, inked(canvasPixels(), blank).count { !popup.contains(canvas + it) })
+        slider.performTouchInput { up() }
     }
 
     @Test
@@ -552,6 +558,7 @@ class StickerEditorCancelTest {
         val OnPaper = Offset(0.5f, 0.5f)
         val OffPaper = Offset(0.5f, 0.02f)
         const val CANVAS = "sticker-canvas"
+        const val SLIDER_AIR = 24f
         const val CHAOS_SEED = 20261121
         const val CHAOS_TOUCHES = 120
         const val CHAOS_REACH = 150f

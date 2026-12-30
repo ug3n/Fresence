@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -21,9 +22,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -52,10 +51,12 @@ import app.fresence.ui.season.Season
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.runComposeUiTest
+import app.fresence.uikit.traceFrames
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.runBlocking
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -135,22 +136,27 @@ class StickerPhoneEditorTest {
     }
 
     @Test
-    fun aSwatchColoursThePaperAndTheSeasonAddsItsShapes() = runComposeUiTest {
-        card(stickers = 0)
-        hold()
-        onNodeWithTag("card").performTouchInput { up() }
-        mainClock.advanceTimeBy(1000)
-        onAllNodesWithContentDescription("Star shape").assertCountEquals(0)
-        onNodeWithContentDescription("Green paper").performClick()
-        mainClock.advanceTimeBy(100)
-        onNodeWithContentDescription("Green paper").assertIsSelected()
-        assertEquals(Paper.PAPER_GREEN, draft?.paper)
-        season = Season.NEW_YEAR
-        mainClock.advanceTimeBy(100)
-        onNodeWithContentDescription("Star shape").performClick()
-        mainClock.advanceTimeBy(100)
-        onNodeWithContentDescription("Star shape").assertIsSelected()
-        assertEquals(StickerShape.STICKER_SHAPE_STAR, draft?.shape)
+    fun onlyAFreshStickerIsDealtAPaper() {
+        val kinds = paperKinds(listOf(StickerShape.STICKER_SHAPE_STAR))
+        fun StickerDraft.dealt(seed: Int) = dealPaper(kinds, Random(seed)).let { it.paper to it.shape }
+        fun fresh() = StickerDraft(Sample.friends, Sample.theo, "Theo")
+        assertEquals(kinds.map { it.paper to it.shape }.toSet(), List(64) { fresh().dealt(it) }.toSet())
+
+        val blue = Sticker(paper = Paper.PAPER_BLUE)
+        val kept = fresh().also {
+            it.paper = Paper.PAPER_BLUE
+            it.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+            it.keep()
+        }.kept
+        val held = listOf(
+            StickerDraft(Sample.friends, Sample.theo, "Theo", continued = Continued("Ann", blue, Rect.Zero, 0f)),
+            StickerDraft(Sample.friends, Sample.theo, "Theo", kept = assertNotNull(kept)),
+            StickerDraft(Sample.friends, Sample.theo, "Theo", inPlace = true),
+        )
+        held.forEach { draft ->
+            val before = draft.paper to draft.shape
+            repeat(64) { assertEquals(before, draft.dealt(it)) }
+        }
     }
 
     @Test
@@ -264,7 +270,8 @@ class StickerPhoneEditorTest {
     }
 
     private fun ComposeUiTest.ask(question: String) {
-        pressIcon(STEP)
+        onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
+        settle()
         press(question)
     }
 
@@ -327,22 +334,26 @@ class StickerPhoneEditorTest {
         editor()
         draft?.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
         settle()
-        repeat(2) {
-            onNodeWithContentDescription(STEP).performClick()
-            mainClock.advanceTimeByFrame()
-        }
+        onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Sticker").performClick()
         settle()
         press("Stick")
         assertNotNull(stuck?.items?.single()?.strokes)
     }
 
     @Test
-    fun withoutACameraThereIsNoStepToTheExchange() = runComposeUiTest {
-        editor(camera = null)
-        onNodeWithContentDescription(STEP).assertDoesNotExist()
+    fun theModeButtonStaysUnderTheFingerThereAndBack() = runComposeUiTest {
+        editor()
+        traceFrames(frames = 80, tags = listOf(EXCHANGE_MODE_TAG)) { frame ->
+            if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
+            if (frame == 40) onNodeWithText("Sticker").performClick()
+        }.assertContinuous(bystanders = listOf(EXCHANGE_MODE_TAG))
     }
 
-    private companion object {
-        const val STEP = "Change the kind of sticker"
+    @Test
+    fun withoutACameraThereIsNoStepToTheExchange() = runComposeUiTest {
+        editor(camera = null)
+        onNodeWithTag(EXCHANGE_MODE_TAG).assertDoesNotExist()
     }
 }

@@ -1,6 +1,5 @@
 package app.fresence.desktop.journey
 
-import fresence.content.v1.Paper
 import kotlin.test.Test
 
 class StickerJourneyTest {
@@ -23,10 +22,8 @@ class StickerJourneyTest {
 
         bob.holdsTheFriendsCard()
         bob.sees("lunch at one")
-        bob.takesPaper("Green")
         bob.sticks()
         ann.hasADrawnSticker("lunch at one")
-        ann.hasAStickerOnPaper("lunch at one", Paper.PAPER_GREEN)
         ann.sees("lunch at one")
 
         bob.holdsTheFriendsCard()

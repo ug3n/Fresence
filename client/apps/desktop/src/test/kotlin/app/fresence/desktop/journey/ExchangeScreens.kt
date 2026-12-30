@@ -19,7 +19,7 @@ import java.awt.Color
 private const val FAST_TAP_GAP_MS = 50L
 private const val PANE_SHARE = 0.004
 private val FriendCard = SemanticsMatcher("friend card") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Sticker" }
-private val PaperButton = hasContentDescription("Change the kind of sticker") and hasClickAction()
+private val SwapButton = hasTestTag("sticker-mode-exchange") and hasClickAction()
 private val ToTheCamera = hasText("Take your photo") and hasClickAction()
 private val Shutter = hasContentDescription("Take the photo") and hasClickAction()
 private val Retake = hasContentDescription("Retake") and hasClickAction()
@@ -33,7 +33,7 @@ internal fun Device.holdsTheCardOf(name: String) = step("holds the card of $name
 }
 
 internal fun Device.stepsToTheExchange() = step("steps to the exchange") {
-    press(PaperButton)
+    press(SwapButton)
     await("the exchange") { shows(ToTheCamera) }
 }
 
