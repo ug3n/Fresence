@@ -15,6 +15,7 @@ import app.fresence.client.media.PHOTO_QUALITY
 import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.model.photoFormat
+import app.fresence.thumbhash.thumbHashImage
 import fresence.content.v1.PhotoMime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,6 +86,23 @@ class BitmapPhotoEncoderTest {
     }
 
     private fun png(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+    @Test
+    fun aPostedPhotoGetsAThumbhashOfItsShapeAndColours() {
+        val picture = Bitmap.createBitmap(1500, 2000, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(picture)
+        canvas.drawColor(Color.RED)
+        canvas.drawRect(0f, 1000f, 1500f, 2000f, Paint().apply { color = Color.BLUE })
+        val sent = encoder.encode(png(picture), MAX_PHOTO_SIDE, PHOTO_QUALITY, PhotoEncoding.AVIF)!!
+        picture.recycle()
+        val blur = thumbHashImage(encoder.thumbhash(sent)!!)!!
+        assertTrue("a portrait photo gave ${blur.width}x${blur.height}", blur.width < blur.height)
+        fun at(share: Float) = ((blur.height * share).toInt() * blur.width + blur.width / 2) * 4
+        fun red(share: Float) = blur.rgba[at(share)].toInt() and 0xff
+        fun blue(share: Float) = blur.rgba[at(share) + 2].toInt() and 0xff
+        assertTrue("top red ${red(0.15f)} blue ${blue(0.15f)}", red(0.15f) > blue(0.15f) + 80)
+        assertTrue("bottom red ${red(0.85f)} blue ${blue(0.85f)}", blue(0.85f) > red(0.85f) + 80)
+    }
 
     @Test
     fun aFailedAvifEncodeStillPostsTheWebpAndLogsAWarning() {
