@@ -12,10 +12,12 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Load
 import fresence.content.v1.LookRows
 import fresence.content.v1.Media
 import fresence.content.v1.Scene
 import fresence.content.v1.Steps
+import fresence.content.v1.Storage
 import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -182,6 +184,25 @@ class TileRuntimeTest {
         val looks = look.bench.drawnLooks.map { checkNotNull(it) }
         assertEquals(listOf(laptopRow, phoneRow), looks.last().refs)
         assertEquals(2, looks.map { it.values }.toSet().size)
+    }
+
+    @Test
+    fun aLookOfTheComputerTileGetsItsLoadsAndABatteryLookIsNotDrawnFromThem() = runTest {
+        val loads = "tile({ sample: { rows: [] }, render: ({ data }) => " +
+            "[text(data.rows.map(row => [row.kind, row.load, row.stale].join(' ')).join(), 0, 0, 12)] });"
+        val look = LookBench(this, loads)
+        val at = look.bench.env.clock.now().toJavaInstant()
+        val cpu = Element(id = "cpu", observed_at = at, valid_for = durationOfSeconds(600, 0), load = Load(fraction = 0.34f))
+        val disk = Element(id = "disk", observed_at = at, valid_for = durationOfSeconds(600, 0), storage = Storage(used_bytes = 3, total_bytes = 4))
+        look.bench.edit { it.copy(rows = listOf("cpu", "disk").map { id -> ElementRef(element = id, device = laptopRow.device) }) }
+        look.bench.account.value = AccountReadings(mapOf(DeviceId(laptopRow.device) to mapOf("cpu" to cpu, "disk" to disk)))
+        runCurrent()
+        assertEquals(emptyList(), look.bench.texts)
+
+        look.bench.edit { it.copy(program = it.program.copy(source = "source({ look: 'computer' });")) }
+        runCurrent()
+
+        assertEquals("cpu 34 false,disk 75 false", look.bench.texts.last())
     }
 
     @Test

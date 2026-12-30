@@ -59,9 +59,10 @@ message SceneDrawing {
 // `values` with the hash of the readings it holds, so the hash never changes for a kind once it is in use.
 message LookRows {
   repeated ElementRef refs = 1;
-  // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n": `<level>:<charging>:<off>`. The level
-  // is a rounded percent, empty without one; the other two are 0 or 1. Off is a reading past its validity or an accessory
-  // with seen_at.
+  // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n": `<level>:<charging>:<off>` for a
+  // battery, `<load>:<off>` for cpu, memory and disk. The level is a rounded percent, empty without one; the load is a
+  // rounded percent, 0 for a storage with no total; charging and off are 0 or 1. Off is a reading past its validity or an
+  // accessory with seen_at.
   fixed64 values = 2;
 }
 

@@ -5,9 +5,12 @@ import com.squareup.wire.ofEpochSecond
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.ComputerTile
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Load
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Storage
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
@@ -65,10 +68,29 @@ class LookValuesTest {
         assertEquals("50:0:0".encodeUtf8().sha256().hex().take(16), values(charge(0.5f)).toULong().toString(16).padStart(16, '0'))
     }
 
+    private fun hashOf(line: String) = line.encodeUtf8().sha256().hex().take(16)
+
+    private fun hash(element: Element, at: Instant = now) = values(element, at).toULong().toString(16).padStart(16, '0')
+
     @Test
-    fun onlyABatteryTileHasRowsForALook() {
-        val tile = Widget(battery = BatteryTile(devices = listOf(laptop.device), accessories = listOf(mouse)))
-        assertEquals(listOf(laptop, mouse), tile.lookRefs)
+    fun theHashOfALoadIsTheOneOfTheWire() {
+        val cpu = charge(0f).copy(id = "cpu", battery = null, load = Load(fraction = 0.346f))
+        val disk = charge(0f).copy(id = "disk", battery = null, storage = Storage(used_bytes = 3, total_bytes = 4))
+        assertEquals(hashOf("35:0"), hash(cpu))
+        assertEquals(hashOf("75:0"), hash(disk))
+        assertEquals(hashOf("0:0"), hash(disk.copy(storage = Storage())))
+        assertEquals(hashOf("35:1"), hash(cpu, Instant.fromEpochSeconds(NOON + VALID)))
+    }
+
+    @Test
+    fun aTileHasTheRowsItShows() {
+        val battery = Widget(battery = BatteryTile(devices = listOf(laptop.device), accessories = listOf(mouse)))
+        assertEquals(listOf(laptop, mouse), battery.lookRefs)
+        assertEquals("battery", battery.lookRefs?.lookOf)
+        val computer = Widget(computer = ComputerTile(device = laptop.device, elements = listOf("cpu", "disk")))
+        assertEquals(listOf("cpu", "disk").map { ElementRef(element = it, device = laptop.device) }, computer.lookRefs)
+        assertEquals("computer", computer.lookRefs?.lookOf)
+        assertNull(Widget(computer = ComputerTile(elements = listOf("cpu", "disk"))).lookRefs)
         assertNull(Widget(measure = MeasureTile(ref = laptop)).lookRefs)
     }
 }

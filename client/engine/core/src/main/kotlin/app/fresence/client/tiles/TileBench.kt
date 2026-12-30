@@ -4,7 +4,6 @@ import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountContent
-import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
 import app.fresence.model.drawingDevice
@@ -13,7 +12,6 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileSize
-import app.fresence.model.scene.batteryTileSizes
 import app.fresence.model.tileVersions
 import app.fresence.model.withDraft
 import app.fresence.model.writtenToSets
@@ -673,25 +671,24 @@ class TileBench(
         }
     }
 
-    private suspend fun sampleLookSizes(runner: TileRunner, now: Long): List<TileSize> =
-        batteryTileSizes((sampleOf(runner, now)[LOOK_ROWS] as? JsonArray)?.size ?: 0)
+    private suspend fun LookSamples.sizesOfSample(runner: TileRunner, now: Long): List<TileSize> =
+        sizes((sampleOf(runner, now)[LOOK_ROWS] as? JsonArray)?.size ?: 0)
 
-    /** Draws a look with every count of rows in the sizes the built-in tile has for it. */
-    private suspend fun drawRows(drawings: Drawings, own: Boolean, sizes: List<TileSize>) {
-        for (count in 1..BATTERY_ROWS_MAX) {
-            val rows = SampleRow.entries.take(count)
-            for (size in batteryTileSizes(count).filter { it in sizes }) {
-                val place = TilePlace(size, living = false, "rows: $count")
+    /** Draws a look with every set of rows in the sizes the built-in tile has for it. */
+    private suspend fun LookSamples.drawRows(drawings: Drawings, own: Boolean) {
+        for ((name, rows) in sets) {
+            for (size in sizes(rows.size)) {
+                val place = TilePlace(size, living = false, "rows: $name")
                 val scene = drawings.draw(place, data = lookData(rows.map { it.data() })) ?: continue
                 drawings.look(place, scene, own)
-                val off = TilePlace(size, living = false, "rows: $count, the last one off")
+                val off = TilePlace(size, living = false, "rows: $name, the last one off")
                 drawings.draw(off, data = lookData(rows.dropLast(1).map { it.data() } + rows.last().off()))
                     ?.let { drawings.look(off, it, own) }
                 for (row in rows) {
                     val stays = PROBED_LEVELS.any { level ->
                         drawings.draw(place, data = lookData(rows.map { if (it == row) it.data(level) else it.data() })) == scene
                     }
-                    if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $count"), place)
+                    if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $name"), place)
                 }
             }
         }
@@ -734,7 +731,8 @@ class TileBench(
         schemes: Map<String, TilePalette> = emptyMap(),
         sizes: List<TileSize> = TILE_SIZES,
     ): Check {
-        val drawings = Drawings(now, runner, schemes, if (declared.lookOf == null) sizes else sizes.filter { it in sampleLookSizes(runner, now) })
+        val samples = declared.lookSamples
+        val drawings = Drawings(now, runner, schemes, samples?.sizesOfSample(runner, now) ?: sizes)
         val states = when (val named = runner.states(now)) {
             is TileResult.Ok -> named.value
             is TileResult.Failed -> emptyMap<String, JsonObject>().also { drawings.found.add(named.problem) }
@@ -745,7 +743,7 @@ class TileBench(
             }
         }
         drawGaps(drawings, declared, now)
-        if (declared.lookOf != null) drawRows(drawings, declared.own, sizes)
+        samples?.drawRows(drawings, declared.own)
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
         runner.actEngine().use { kept ->
             for (act in declared.acts.keys) {

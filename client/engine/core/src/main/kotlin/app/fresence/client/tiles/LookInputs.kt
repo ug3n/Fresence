@@ -7,6 +7,9 @@ import app.fresence.client.runtime.RoomElements
 import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.DeviceId
 import app.fresence.model.scene.LookValue
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.batteryTileSizes
+import app.fresence.model.scene.computerTileSizes
 import app.fresence.model.scene.lookRows
 import app.fresence.model.scene.lookValue
 import fresence.content.v1.Device
@@ -42,13 +45,19 @@ private fun newest(held: List<Element>): Map<String, Element> =
 
 /** One moment of what a look is drawn from, so that the hash in its drawing is of the values its program got. */
 internal class LookInput(val rows: LookRows, private val held: List<Element>, private val at: Instant) {
-    /** What the program gets: a row for each device and accessory the tile shows, in the order of the tile. */
+    /** What the program gets: a row for each reading the tile shows, in the order of the tile. */
     fun data(devices: List<Device>): JsonObject = lookData(
         rows.refs.zip(held).mapNotNull { (ref, element) ->
-            val device = devices.firstOrNull { it.device_id == ref.device }
-            val name = element.accessory?.name ?: device?.name
-            val kind = element.accessory?.kind ?: device?.kind?.let { word(it.name, "DEVICE_KIND_") }
-            element.lookValue(at)?.let { lookRow(name.orEmpty(), kind.orEmpty(), it) }
+            when (val value = element.lookValue(at)) {
+                null -> null
+                is LookValue.Load -> loadRow(ref.element, value)
+                is LookValue.Charge -> {
+                    val device = devices.firstOrNull { it.device_id == ref.device }
+                    val name = element.accessory?.name ?: device?.name
+                    val kind = element.accessory?.kind ?: device?.kind?.let { word(it.name, "DEVICE_KIND_") }
+                    chargeRow(name.orEmpty(), kind.orEmpty(), value)
+                }
+            }
         },
     )
 }
@@ -57,7 +66,7 @@ internal const val LOOK_ROWS = "rows"
 
 internal fun lookData(rows: List<JsonObject>) = JsonObject(mapOf(LOOK_ROWS to JsonArray(rows)))
 
-internal fun lookRow(name: String, kind: String, value: LookValue): JsonObject = buildJsonObject {
+private fun chargeRow(name: String, kind: String, value: LookValue.Charge): JsonObject = buildJsonObject {
     put("name", name)
     put("kind", kind)
     value.level?.let { put("level", it) }
@@ -65,22 +74,61 @@ internal fun lookRow(name: String, kind: String, value: LookValue): JsonObject =
     put("stale", value.off)
 }
 
-/** The rows the check draws a look with. The levels are apart from each other and from both of [PROBED_LEVELS]. */
-internal enum class SampleRow(private val called: String, private val kind: String, private val level: Int, private val charging: Boolean = false) {
-    LAPTOP("ThinkPad X1", "laptop", 62, charging = true),
-    PHONE("Pixel 9 Pro", "phone", 38),
-    HEADPHONES("WH-1000XM5", "headphones", 74),
-    MOUSE("MX Master 3S", "mouse", 51),
-    ;
-
-    fun data(at: Int = level) = lookRow(called, kind, LookValue(at, charging, off = false))
-
-    fun off() = lookRow(called, kind, LookValue(null, charging = false, off = true))
+private fun loadRow(kind: String, value: LookValue.Load): JsonObject = buildJsonObject {
+    put("kind", kind)
+    put("load", value.load)
+    put("stale", value.off)
 }
 
-internal fun Widget.lookSample(): LookSample? = battery?.let { tile ->
-    val rows = (tile.devices.size + tile.accessories.size).coerceIn(1, BATTERY_ROWS_MAX)
-    LookSample("battery", lookData(SampleRow.entries.take(rows).map { it.data() }))
+/** A row the check draws a look with. The levels in one look are apart from each other and from both of [PROBED_LEVELS]. */
+internal sealed interface SampleRow {
+    val kind: String
+
+    fun data(at: Int? = null): JsonObject
+
+    fun off(): JsonObject
+}
+
+private class SampleCharge(private val called: String, override val kind: String, private val level: Int, private val charging: Boolean = false) : SampleRow {
+    override fun data(at: Int?) = chargeRow(called, kind, LookValue.Charge(at ?: level, charging, off = false))
+
+    override fun off() = chargeRow(called, kind, LookValue.Charge(null, charging = false, off = true))
+}
+
+private class SampleLoad(override val kind: String, private val load: Int) : SampleRow {
+    override fun data(at: Int?) = loadRow(kind, LookValue.Load(at ?: load, off = false))
+
+    override fun off() = loadRow(kind, LookValue.Load(load, off = true))
+}
+
+private val SampleCharges = listOf(
+    SampleCharge("ThinkPad X1", "laptop", 62, charging = true),
+    SampleCharge("Pixel 9 Pro", "phone", 38),
+    SampleCharge("WH-1000XM5", "headphones", 74),
+    SampleCharge("MX Master 3S", "mouse", 51),
+)
+
+private val Cpu = SampleLoad("cpu", 34)
+private val Memory = SampleLoad("memory", 61)
+private val Disk = SampleLoad("disk", 47)
+
+/** What the check draws a look of the built-in tile `of` with: every set of rows that tile allows, by name. */
+internal enum class LookSamples(val of: String, val sets: Map<String, List<SampleRow>>, val sizes: (rows: Int) -> List<TileSize>) {
+    BATTERY("battery", (1..BATTERY_ROWS_MAX).associate { "$it" to SampleCharges.take(it) }, ::batteryTileSizes),
+    COMPUTER(
+        "computer",
+        listOf(listOf(Cpu, Memory), listOf(Cpu, Disk), listOf(Memory, Disk), listOf(Cpu, Memory, Disk)).associateBy { set -> set.joinToString { it.kind } },
+        ::computerTileSizes,
+    ),
+}
+
+internal val TileDeclaration.lookSamples: LookSamples? get() = LookSamples.entries.firstOrNull { it.of == lookOf }
+
+internal fun Widget.lookSample(): LookSample? {
+    val (look, rows) = battery?.let { LookSamples.BATTERY to SampleCharges.take((it.devices.size + it.accessories.size).coerceIn(1, BATTERY_ROWS_MAX)) }
+        ?: computer?.let { LookSamples.COMPUTER to listOf(Cpu, Memory, Disk).filter { row -> row.kind in it.elements } }
+        ?: return null
+    return LookSample(look.of, lookData(rows.map { it.data() }))
 }
 
 /** A drawing that stays the same with a row at either of these does not show the row. */

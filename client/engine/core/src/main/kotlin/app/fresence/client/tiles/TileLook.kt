@@ -186,7 +186,7 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
 
 private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
-    is TileLook.RowMissing -> "$node is not drawn: its charge changes and the drawing does not, show every device the user chose"
+    is TileLook.RowMissing -> "$node is not drawn: its value changes and the drawing does not, show every row the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source(${source()})` already reads $reading " +
         "of ${if (ofOtherDevices) "the user's devices" else "this device"} with no line to approve"
 }

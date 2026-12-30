@@ -20,6 +20,7 @@ import app.fresence.model.computerElements
 import app.fresence.model.rowCount
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.batteryTileSizes
+import app.fresence.model.scene.computerTileSizes
 import app.fresence.model.scene.sceneFor
 import fresence.content.v1.Background
 import fresence.content.v1.Element
@@ -132,7 +133,7 @@ val Widget.shownShape: TileShape
 
 fun batterySizes(count: Int): List<GridSize> = batteryTileSizes(count).map { GridSize(it.cols, it.rows) }
 
-fun computerSizes(parts: Int): List<GridSize> = if (parts in 2..computerElements.size) listOf(GridSize(parts, 1)) else emptyList()
+fun computerSizes(parts: Int): List<GridSize> = computerTileSizes(parts).map { GridSize(it.cols, it.rows) }
 
 fun Widget.fits(size: GridSize): Boolean = when (kind) {
     WidgetKind.BATTERY -> size in batterySizes(battery?.rowCount ?: 0)

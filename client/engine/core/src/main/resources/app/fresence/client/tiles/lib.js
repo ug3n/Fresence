@@ -384,9 +384,11 @@ function __describeNeeds(needs) {
   return { app: [...new Set(app)], needs: Object.fromEntries(entries) };
 }
 
+const __LOOKS = ["battery", "computer"];
+
 function __describeLook(kind) {
   if (kind === "own") throw new Error('look: "own" belongs in tile.js, inside tile({ ... })');
-  if (kind !== "battery") throw new Error(`source.look: there is no look of "${kind}", only of "battery"; make a separate tile of the user's own`);
+  if (!__LOOKS.includes(kind)) throw new Error(`source.look: there is no look of "${kind}", only of ${__LOOKS.map((look) => `"${look}"`).join(", ")}; make a separate tile of the user's own`);
   if (Object.keys(__src).length > 1) throw new Error("source: look stands alone, it draws only what the built-in tile shows; for anything more make a separate tile of the user's own, with needs");
   return { lookOf: kind };
 }

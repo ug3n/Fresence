@@ -9,6 +9,7 @@ import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
 import app.fresence.ui.factory.TileArrival
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.ComputerTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
@@ -118,6 +119,26 @@ class MadeTileArrivalTest {
 
         assertEquals(onAComputerWithNoBattery.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.detail.single())
         assertEquals(emptyList(), card.row)
+    }
+
+    @Test
+    fun aRemadeComputerTileKeepsItsRowsAlsoWhileItHasNoDevice() {
+        val load = Widget(id = "load", place = Place(cols = 2, rows = 1), computer = ComputerTile(elements = listOf("cpu", "disk")))
+        card = Layout(row = listOf(load))
+
+        arrive(ref("bars", "mine"), WIDE, from = load.id, lookOf = "computer")
+
+        assertEquals(load.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.row.single())
+    }
+
+    @Test
+    fun aLookOfAnotherKindGoesBesideItsTile() {
+        card = Layout(detail = listOf(battery))
+
+        arrive(ref("bars", "mine"), WIDE, from = battery.id, lookOf = "computer")
+
+        assertEquals(battery, card.detail.single())
+        assertEquals(ref("bars", "mine"), card.row.single { it.computer != null }.drawn?.ref)
     }
 
     @Test

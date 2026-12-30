@@ -4,6 +4,7 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.tileVersions
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Color
+import fresence.content.v1.ComputerTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
@@ -152,6 +153,16 @@ internal class TileAgentCardTest : ServedAgent() {
             assertEquals(3, told.split(""""level":""").size - 1, told)
         }
         assertTrue("request_kind with id r1 and kind tile." in open, open)
+    }
+
+    @Test
+    fun aRemakeOfAComputerTileTellsTheRowsItShows() {
+        askAbout(Widget(id = "w", place = Place(cols = 2, rows = 1), computer = ComputerTile(elements = listOf("cpu", "disk"))))
+
+        val open = answer("tile_wishes", "{}").text
+
+        assertTrue("""source({ look: "computer" })""" in open, open)
+        assertEquals(listOf("cpu", "disk"), Regex(""""kind":"(\w+)","load":""").findAll(open).map { it.groupValues[1] }.toList(), open)
     }
 
     @Test

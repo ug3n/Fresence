@@ -159,15 +159,16 @@ source({ needs: {
 
 ### A look of a built-in tile
 
-The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far the battery tile has looks:
+The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far the battery and the computer tile have looks:
 
 ```js
-source({ look: "battery" });
+source({ look: "battery" }); // or "computer"
 ```
 
-- `render` gets `data.rows`, one to four rows `{ name, kind, level, charging, stale }` in the order the user chose. They are computers, phones and accessories; `kind` is `laptop`, `desktop`, `phone`, `tablet`, `headphones`, `mouse` and the like, draw one you do not know as a plain device. A row with `stale: true` is off: dim it, its `level` is the last one known or `undefined`.
-- Draw every row. The check draws 1 and 2 rows at 1x1 and 2x1, 3 at 2x2, 4 at 2x2 and 4x1, and names a row whose charge changes nothing. `sample` holds `rows` too, one to four of them.
-- `look` stands alone in `source`. Music, a shell line or an address on a battery tile is a separate tile of the user's own with `needs`: say so and offer it.
+- `render` gets `data.rows` in the order of the tile. A look of `battery` gets one to four rows `{ name, kind, level, charging, stale }`. They are computers, phones and accessories; `kind` is `laptop`, `desktop`, `phone`, `tablet`, `headphones`, `mouse` and the like, draw one you do not know as a plain device. A row with `stale: true` is off: dim it, its `level` is the last one known or `undefined`.
+- A look of `computer` gets two or three rows `{ kind, load, stale }`, `kind` is `cpu`, `memory` or `disk` and `load` 0-100. The user may leave out any one of the three, so go by `kind` and never by the place in the list. With `stale: true` the computer is off and `load` is the last one known.
+- Draw every row. The check draws a battery look with 1 and 2 rows at 1x1 and 2x1, 3 at 2x2, 4 at 2x2 and 4x1, a computer look with each pair at 2x1 and all three at 3x1, and names a row whose value changes nothing. `sample` holds `rows` too, as many as the tile can have.
+- `look` stands alone in `source`. Music, a shell line or an address on such a tile is a separate tile of the user's own with `needs`: say so and offer it.
 
 ### What a friend can read
 

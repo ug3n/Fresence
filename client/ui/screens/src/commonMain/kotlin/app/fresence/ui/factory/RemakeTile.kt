@@ -20,7 +20,11 @@ internal val Widget.remakable: Boolean
     }
 
 /** The kind of tile a program that says it is a look of `lookOf` is drawn over. */
-internal fun lookKind(lookOf: String?): WidgetKind? = WidgetKind.BATTERY.takeIf { lookOf == "battery" }
+internal fun lookKind(lookOf: String?): WidgetKind? = when (lookOf) {
+    "battery" -> WidgetKind.BATTERY
+    "computer" -> WidgetKind.COMPUTER
+    else -> null
+}
 
 internal fun Widget.takesLook(lookOf: String?): Boolean = kind == lookKind(lookOf)
 

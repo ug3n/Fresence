@@ -175,6 +175,34 @@ class TileBenchTest {
         assertTrue(put.findings.any { "row 1 of 2" in it.problem.describe() })
     }
 
+    private fun computerLook(shown: String) = "tile({ sample: { rows: [{ kind: 'cpu', load: 20, stale: false }, { kind: 'disk', load: 70, stale: false }] }, " +
+        "render: ({ data, w, h }) => $shown.map((row, i, all) => rect(0, i * h / all.length, w * row.load / 100, h / all.length - 2, 2, { fill: 'primary' })) });"
+
+    @Test
+    fun aComputerLookIsDrawnWithEveryPairAndAllThree() = runTest {
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", computerLook("data.rows"), source = "source({ look: 'computer' });"))
+
+        assertEquals(emptyList(), put.findings.filter { it.problem is TileLook.RowMissing || it.problem is TileProblem.Thrown })
+        assertEquals(
+            mapOf(
+                "rows: cpu, memory" to TileSize(2, 1),
+                "rows: cpu, disk" to TileSize(2, 1),
+                "rows: memory, disk" to TileSize(2, 1),
+                "rows: cpu, memory, disk" to TileSize(3, 1),
+            ),
+            put.drawings.associate { it.place.state.orEmpty() to it.place.size }.filterKeys { it.startsWith("rows: ") && !it.endsWith("off") },
+        )
+    }
+
+    @Test
+    fun aComputerLookThatNeverDrawsTheDiskIsToldSo() = runTest {
+        val noDisk = computerLook("data.rows.filter((row) => row.kind !== 'disk')")
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", noDisk, source = "source({ look: 'computer' });"))
+
+        val missing = put.findings.filter { it.problem is TileLook.RowMissing }.map { it.problem.describe().substringBefore(" is not drawn") }
+        assertEquals(listOf("row 2 of cpu, disk", "row 2 of memory, disk", "row 3 of cpu, memory, disk"), missing)
+    }
+
     @Test
     fun musicOnALookOfTheBatteryTileIsRefusedWithTheWayToHaveIt() = runTest {
         val put = Workbench(this).bench.put("cups", rowsLook("data.rows"), source = "source({ look: 'battery', app: 'media' });")

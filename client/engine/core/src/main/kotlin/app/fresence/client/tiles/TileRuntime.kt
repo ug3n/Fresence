@@ -10,6 +10,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.lookOf
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -284,7 +285,7 @@ internal class TileRuntime(
                 .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes) }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
                 when {
-                    (rows != null) != (declared.lookOf != null) -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
+                    rows?.lookOf != declared.lookOf -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
                     rows == null -> insides(declared)
                     else -> lookInsides(rows)
                 }
