@@ -8,6 +8,7 @@ import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
 import app.fresence.model.drawingDevice
+import app.fresence.model.mixingDevice
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
@@ -622,7 +623,12 @@ class TileBench(
 
     private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
         val here = device() ?: return null
-        if (declared.app.isEmpty() || devices.drawingDevice(here, declared.lines.isNotEmpty(), declared.app) != null) return null
+        if (declared.app.isEmpty() || devices.drawerOf(declared, here) != null) return null
+        if (declared.isShared() && devices.mixingDevice(here, declared.lines.isNotEmpty(), declared.app) != null) {
+            return "a tile friends can tap takes readings of the device that draws it only, its data goes to the room, " +
+                "and no device of the user has all of ${declared.app.joinToString { "`$it`" }}" +
+                (if (declared.lines.isNotEmpty()) " and runs the shell line" else "") + ": leave out `friends` or the reading"
+        }
         val missing = declared.app.filter { devices.drawingDevice(here, false, listOf(it)) == null }
         val named = missing.ifEmpty { declared.app.filter { it in READ_BY } }
         val where = named.joinToString { "`$it` is read by ${READ_BY[it].orEmpty().words()}" }

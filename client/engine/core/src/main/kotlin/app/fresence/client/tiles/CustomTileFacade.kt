@@ -6,7 +6,6 @@ import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileReads
 import app.fresence.model.TileRebinding
-import app.fresence.model.drawingDevice
 import app.fresence.model.heldBySet
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
@@ -380,13 +379,13 @@ internal class CustomTileFacade(
         val program = stored.with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
-        val preferred = when (declared?.let { tileReads(it.lines.firstOrNull(), it.app) }) {
+        val preferred = when (declared?.reads()) {
             null, TileReads.ANY -> null
             TileReads.SHELL -> shellDevice(here)
             TileReads.PER_DEVICE -> here
         }
         val devices = content.value?.devices.orEmpty()
-        val bound = preferred?.let { devices.drawingDevice(it, declared?.lines.orEmpty().isNotEmpty(), declared?.app.orEmpty()) ?: it }
+        val bound = if (declared == null) null else preferred?.let { devices.drawerOf(declared, it) ?: it }
         return Placement(program, declared, here, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
     }
 
@@ -397,11 +396,15 @@ internal class CustomTileFacade(
         if (before.code == after.code && before.source == after.source) return null
         val old = declared(tile, before) ?: return null
         val new = declared(tile, after) ?: return null
-        val reads = tileReads(new.lines.firstOrNull(), new.app)
-        if (reads == tileReads(old.lines.firstOrNull(), old.app) && new.app == old.app) return null
+        val reads = new.reads()
+        if (reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
         val here = checkNotNull(device()) { "no account" }
-        return TileRebinding(tile, after, reads, here, placement.ref.device.takeIf { it.size > 0 }, new.app)
+        val app = content.value?.devices.orEmpty().readAtDrawer(new, here)
+        return TileRebinding(tile, after, reads, here, placement.ref.device.takeIf { it.size > 0 }, app)
     }
+
+    // An optional reading binds the tile too: two drawers would show two of them in turn.
+    private fun TileDeclaration.reads(): TileReads = tileReads(lines.firstOrNull(), readings.toList())
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]
 

@@ -41,6 +41,12 @@ fun List<Device>.drawingDevice(preferred: ByteString, shell: Boolean, app: List<
     return filter { it.kind != DeviceKind.DEVICE_KIND_UNSPECIFIED && it.kind.draws(shell, app) }.minByOrNull { it.kind.value }?.device_id
 }
 
+/** The one device that draws a tile which may take readings of the others: one that has them all, else one the others send them to. */
+fun List<Device>.mixingDevice(preferred: ByteString, shell: Boolean, app: List<String>): ByteString? {
+    val eachIsRead = app.all { drawingDevice(preferred, shell = false, listOf(it)) != null }
+    return drawingDevice(preferred, shell, app) ?: drawingDevice(preferred, shell, emptyList()).takeIf { eachIsRead }
+}
+
 enum class TileReads { ANY, PER_DEVICE, SHELL }
 
 fun tileReads(shell: String?, app: List<String>): TileReads = when {

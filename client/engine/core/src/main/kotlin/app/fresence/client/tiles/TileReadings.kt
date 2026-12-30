@@ -28,11 +28,14 @@ val TILE_READINGS = setOf(
     "battery", "cpu", "memory", "disk", "uptime", "steps", "sleep", "app", "media", "game", "weather", "chess", "air", "dnd", "time_zone",
 )
 
-/** A command line tool that reads what `app:` already gives, and that reading. */
-private val TOOLS = mapOf("upower" to "battery", "playerctl" to "media")
+/** The command line tools that read what a source already gives. */
+private val TOOLS = listOf(
+    TileLook.ReadHere("upower", "battery"),
+    TileLook.ReadHere("playerctl", "media"),
+    TileLook.ReadHere("kdeconnect", "battery", ofOtherDevices = true),
+)
 
-internal fun readByTools(line: String): List<TileLook.ReadHere> =
-    TOOLS.filterKeys { Regex("""\b$it\b""").containsMatchIn(line) }.map { (tool, reading) -> TileLook.ReadHere(tool, reading) }
+internal fun readByTools(line: String): List<TileLook.ReadHere> = TOOLS.filter { Regex("""\b${it.node}\b""").containsMatchIn(line) }
 
 private val nothingNow = mapOf(
     "app" to buildJsonObject { put("name", "") },
@@ -55,7 +58,7 @@ internal fun tileData(declared: TileDeclaration, readings: Map<String, Element>,
 internal fun needData(name: String, need: TileNeed, readings: Map<String, Element>, now: Long, inputs: TileInputs): JsonObject? {
     val reading = need.app.orEmpty()
     fun dataOf(element: Element?) = (element?.tileData(now) ?: nothingNow[reading])?.let { TileReading(it, element?.observed_at?.toEpochMilli() ?: now) }
-    val data = if (need.many) inputs.rows(name, reading, readings, ::dataOf) else dataOf(inputs.single(name, reading, readings))?.data
+    val data = if (need.many) inputs.rows(name, reading, readings, ::dataOf) else inputs.single(name, reading, readings, ::dataOf)?.data
     return if (data != null) JsonObject(mapOf(name to data)) else JsonObject(emptyMap()).takeIf { need.optional }
 }
 

@@ -456,6 +456,23 @@ class TileRuntimeTest {
     }
 
     @Test
+    fun theReadingOfAChosenDeviceThatLeftIsNotReplacedByTheDrawersOwn() = runTest {
+        val song = "tile({ sample: { song: {} }, render: ({ data }) => [text(data.song.title || 'silence', 0, 0, 12)] });"
+        val program = TileProgram(code = song, source = "source({ needs: { song: { app: 'media' } } });", choices = fromPhone("song", "media"))
+        val bench = bench(program, line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("media" to Element(media = Media(title = "Theirs"))))
+        bench.readings.value = mapOf("media" to Element(media = Media(title = "Mine")))
+        runCurrent()
+
+        bench.edit { it.copy(devices = listOf(laptop)) }
+        bench.elsewhere.value = emptyMap()
+        advanceTimeBy(1.minutes)
+
+        assertEquals(listOf("Theirs"), bench.texts.distinct())
+    }
+
+    @Test
     fun aTileOpenToTapsNeverTakesTheReadingOfAnotherDevice() = runTest {
         val open = "tile({ sample: { walk: { steps: 0 } }, state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => s } }, " +
             "render: ({ data }) => [text(data.walk.steps + ' steps', 0, 0, 12)] });"

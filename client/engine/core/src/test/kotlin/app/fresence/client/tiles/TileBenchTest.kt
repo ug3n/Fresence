@@ -91,10 +91,41 @@ class TileBenchTest {
         assertTrue("`cpu`, `steps` at once" in put.reason, put.reason)
     }
 
+    private val walkAndLine = "source({ needs: { walk: { app: 'steps' }, gpu: { shell: 'gpu-load' } } });"
+
+    @Test
+    fun stepsOfThePhoneStandBesideAShellLineOfTheComputer() = runTest {
+        val held = Workbench(this)
+        held.account.value = devices(DeviceKind.DEVICE_KIND_DESKTOP, DeviceKind.DEVICE_KIND_PHONE)
+        assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = walkAndLine))
+
+        held.account.value = devices(DeviceKind.DEVICE_KIND_DESKTOP, DeviceKind.DEVICE_KIND_LAPTOP)
+        val put = assertIs<TilePut.Refused>(held.bench.put("walk", DRAWS, source = walkAndLine))
+        assertTrue("`steps` is read by a phone or a tablet" in put.reason, put.reason)
+    }
+
+    @Test
+    fun aTileOpenToTapsIsRefusedTheStepsOfThePhoneBesideAShellLine() = runTest {
+        val open = "tile({ state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => ({ n: s.n + 1 }) } }, " +
+            "render: ({ data }) => [text('cups', 0, 0, 12)] });"
+        val held = Workbench(this)
+        held.account.value = devices(DeviceKind.DEVICE_KIND_DESKTOP, DeviceKind.DEVICE_KIND_PHONE)
+
+        val put = assertIs<TilePut.Refused>(held.bench.put("cups", open, source = walkAndLine))
+
+        assertTrue("a tile friends can tap" in put.reason && "`steps`" in put.reason, put.reason)
+        assertEquals(emptyList(), held.account.value!!.tileVersions("cups"))
+    }
+
     @Test
     fun aShellLineThatReadsWhatFresenceReadsNamesTheReading() = runTest {
         val held = Workbench(this)
-        for ((line, reading) in listOf("upower -i /org/freedesktop/UPower/devices/battery_BAT0" to "battery", "x=$(playerctl status)" to "media")) {
+        val lines = listOf(
+            "upower -i /org/freedesktop/UPower/devices/battery_BAT0" to "battery",
+            "x=$(playerctl status)" to "media",
+            "busctl --user get-property org.kde.kdeconnect /modules/kdeconnect/devices/1/battery" to "battery",
+        )
+        for ((line, reading) in lines) {
             val put = assertIs<TilePut.Added>(held.bench.put("cups", DRAWS, source = "source({ shell: '$line' });"))
 
             val found = put.findings.single { it.problem is TileLook.ReadHere }

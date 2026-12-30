@@ -1,8 +1,10 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.PER_DEVICE
+import app.fresence.model.drawingDevice
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.mayRead
+import app.fresence.model.mixingDevice
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -27,7 +29,11 @@ internal data class TileInputs(
     val devices: List<Device> = emptyList(),
     val elsewhere: ReadingsByDevice = emptyMap(),
 ) {
-    fun ownOnly() = copy(devices = emptyList(), elsewhere = emptyMap())
+    fun ownOnly() = copy(
+        choices = choices.filterValues { choice -> choice.from.isEmpty() || choice.from.any { it.device == here?.device_id } },
+        devices = emptyList(),
+        elsewhere = emptyMap(),
+    )
 
     /** The rows of a list input, null while no chosen device has a reading. */
     fun rows(input: String, reading: String, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): JsonArray? {
@@ -41,10 +47,11 @@ internal data class TileInputs(
         return rows.takeIf { it.isNotEmpty() }?.let(::JsonArray)
     }
 
-    /** The reading of the chosen device; this one's when nothing is chosen or the chosen device left the account. */
-    fun single(input: String, reading: String, own: Map<String, Element>): Element? {
-        val chosen = choices[input]?.from?.firstOrNull()?.let { other(it.device) } ?: return own[reading]
-        return elsewhere[chosen.device_id]?.get(reading)
+    /** The reading of the chosen device, this one's when nothing is chosen; null once the chosen device left the account. */
+    fun single(input: String, reading: String, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): TileReading? {
+        val chosen = choices[input]?.from?.firstOrNull()?.device
+        if (chosen == null || chosen == here?.device_id) return dataOf(own[reading])
+        return other(chosen)?.let { dataOf(elsewhere[it.device_id]?.get(reading)) }
     }
 
     private fun other(device: ByteString): Device? = devices.firstOrNull { it.device_id == device && device != here?.device_id }
@@ -63,6 +70,20 @@ internal data class TileInputs(
     private companion object {
         const val DEVICE_NAME = "name"
     }
+}
+
+/** Whether readings of the account's other devices may fill its inputs: the data of a tile open to taps goes to the room. */
+internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !isShared()
+
+internal fun List<Device>.drawerOf(declared: TileDeclaration, preferred: ByteString): ByteString? {
+    val shell = declared.lines.isNotEmpty()
+    return if (declared.mixesDevices()) mixingDevice(preferred, shell, declared.app) else drawingDevice(preferred, shell, declared.app)
+}
+
+/** The readings its drawer has to have itself. */
+internal fun List<Device>.readAtDrawer(declared: TileDeclaration, preferred: ByteString): List<String> {
+    val byOne = drawingDevice(preferred, declared.lines.isNotEmpty(), declared.app) != null
+    return if (byOne || !declared.mixesDevices()) declared.app else emptyList()
 }
 
 /**

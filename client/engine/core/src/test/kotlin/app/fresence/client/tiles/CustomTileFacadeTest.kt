@@ -636,6 +636,46 @@ class CustomTileFacadeTest {
         assertEquals(listOf(ElementRef(element = "battery", device = phone)), held.chosen("power"), "the tablet stays off, the laptop is gone")
     }
 
+    private fun mixed(needs: String, friends: Boolean = false) =
+        "```js\ntile({ state: { n: 0 }, on: { cup: { label: 'Cup', friends: $friends, run: s => s } }, render: () => [text('mix', 0, 0, 12)] });\n```\n" +
+            "```js\nsource({ needs: { $needs } });\n```"
+
+    @Test
+    fun aMixedTileIsDrawnByOneDeviceAndTakesTheRestFromTheOthers() = runTest {
+        val held = Factory(this)
+        val steps = listOf(ElementRef(element = "steps", device = phone))
+        for ((tile, needs) in listOf(
+            "line" to "walk: { app: 'steps' }, gpu: { shell: 'gpu-load' }",
+            "load" to "walk: { app: 'steps' }, cpu: { app: 'cpu' }",
+            "maybe" to "walk: { app: 'steps', optional: true }, sky: { app: 'weather' }",
+        )) {
+            val version = held.pasted(tile, mixed(needs))
+            val devices = listOf(
+                Device(device_id = held.here, kind = DeviceKind.DEVICE_KIND_DESKTOP),
+                Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+            )
+            held.account.update { it!!.copy(devices = devices) }
+
+            assertEquals(held.here, held.tiles.placeTile(look(tile, version), emptyList()).device, tile)
+            assertEquals(steps, held.account.value!!.tiles.getValue(tile).choices.getValue("walk").from, tile)
+        }
+    }
+
+    @Test
+    fun aTileOpenToTapsGoesToTheDeviceThatHasItsReadingAndNamesNoOther() = runTest {
+        val held = Factory(this)
+        val version = held.pasted("open", mixed("walk: { app: 'steps' }, power: { app: 'battery', from: 'many' }", friends = true))
+        val devices = listOf(
+            Device(device_id = held.here, kind = DeviceKind.DEVICE_KIND_LAPTOP),
+            Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+        )
+        held.account.update { it!!.copy(devices = devices) }
+
+        assertEquals(phone, held.tiles.placeTile(look("open", version), emptyList()).device)
+        val choices = held.account.value!!.tiles.getValue("open").choices.values
+        assertEquals(setOf(phone), choices.flatMap { it.from }.map { it.device }.toSet())
+    }
+
     @Test
     fun placingTheSameVersionLeavesTheDevicesOfOtherCards() = runTest {
         val held = Factory(this, hasShell = false)
