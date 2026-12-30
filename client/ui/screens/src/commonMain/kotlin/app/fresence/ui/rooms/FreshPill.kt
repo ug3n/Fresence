@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -211,10 +212,10 @@ private fun FreshThumb(item: SeriesItem, ring: () -> Color, viewing: MediaViewin
         val picture = Modifier.matchParentSize()
         val waited = remember { item.file == null }
         var drawn by remember(item.file) { mutableStateOf(false) }
-        if (item is SeriesItem.Shot && (item.file == null || viewing == null && waited && !drawn)) {
-            Box(picture.background(colors.outlineVariant), contentAlignment = Alignment.Center) {
-                Symbol(UNFETCHED_PHOTO_SYMBOL, size = UnfetchedSymbolSize, tint = colors.onSurfaceVariant)
-            }
+        if (item is SeriesItem.Shot) {
+            val blur = remember(item.photo.thumbhash) { clipPreview(item.photo.thumbhash) }
+            val undrawn = if (viewing == null) !drawn else blur != null && !viewing.drawn
+            if (item.file == null || waited && undrawn) UnfetchedPhoto(blur, picture)
         }
         if (viewing != null) {
             viewing.ThumbPicture(item.id, picture)
@@ -236,6 +237,18 @@ private fun FreshThumb(item: SeriesItem, ring: () -> Color, viewing: MediaViewin
                 tint = Color.White,
             )
         }
+    }
+}
+
+@Composable
+private fun UnfetchedPhoto(blur: ImageBitmap?, modifier: Modifier = Modifier) {
+    if (blur != null) {
+        ClipStill(blur, modifier)
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.background(colors.outlineVariant), contentAlignment = Alignment.Center) {
+        Symbol(UNFETCHED_PHOTO_SYMBOL, size = UnfetchedSymbolSize, tint = colors.onSurfaceVariant)
     }
 }
 

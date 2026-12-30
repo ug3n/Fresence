@@ -13,6 +13,7 @@ import app.fresence.model.UploadId
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.room.SendChoice
+import okio.ByteString
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -53,6 +54,7 @@ data class PostRow(
     val expiresAt: Instant,
     val awaitsSpace: Boolean,
     val clip: ClipPost? = null,
+    val photoThumbhash: ByteString = ByteString.EMPTY,
 ) {
     val kind: MediaKind get() = ref.kind
 }

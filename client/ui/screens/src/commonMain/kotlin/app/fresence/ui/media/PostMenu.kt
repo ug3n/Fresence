@@ -261,7 +261,8 @@ private fun PostThumb(post: PostState, row: PostRow, viewing: MediaViewing?, sca
             .pressable(onClickLabel = stringResource(Res.string.posts_open_full), role = null, hover = false) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        val shown = if (clip != null) still else bitmap
+        val blur = remember(row.photoThumbhash) { clipPreview(row.photoThumbhash) }
+        val shown = if (clip != null) still else bitmap ?: blur
         if (shown != null && picture) {
             ThumbStill(post, row, shown)
         } else if (shown == null && picture && (failed || row.kind == Kind.KIND_CLIP)) {

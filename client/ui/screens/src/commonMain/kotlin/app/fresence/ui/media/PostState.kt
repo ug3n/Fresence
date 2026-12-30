@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
@@ -551,8 +552,17 @@ class PostState(
                 val item = entries.first().second
                 if (item.expiresAt <= now) return@mapNotNull null
                 val rooms = model.rooms.mapNotNull { view -> choices[view.id]?.takeIf { entries.any { (room, _) -> room == view.id } } }
-                val clip = (ownItem(model, id, item.postedAt, file = null) as? SeriesItem.Reel)?.post
-                PostRow(id, item.ref, rooms, item.postedAt, item.expiresAt, awaitsSpace = id in awaitingSpace, clip = clip)
+                val own = ownItem(model, id, item.postedAt, file = null)
+                PostRow(
+                    id,
+                    item.ref,
+                    rooms,
+                    item.postedAt,
+                    item.expiresAt,
+                    awaitsSpace = id in awaitingSpace,
+                    clip = (own as? SeriesItem.Reel)?.post,
+                    photoThumbhash = (own as? SeriesItem.Shot)?.photo?.thumbhash ?: ByteString.EMPTY,
+                )
             }
             .sortedWith(compareBy<PostRow> { it.postedAt ?: it.expiresAt }.thenBy { it.media.bytes })
         val sending = model.media.uploads.count { it.status !is UploadStatus.Failed }
