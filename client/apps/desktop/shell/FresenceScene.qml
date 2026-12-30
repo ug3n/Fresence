@@ -29,7 +29,7 @@ Item {
     readonly property string family: String(style?.font ?? "")
 
     signal tapped(var tap)
-    /** It appeared, was uncovered, changed or was tapped while shown. */
+    /** It appeared, was uncovered or was tapped while shown, or its loops began within 15 s of that. */
     signal woken
 
     property var targets: []
@@ -66,6 +66,10 @@ Item {
     onDarkChanged: show()
     onStyleChanged: show()
     onAwakeChanged: drive()
+    onLoopsChanged: {
+        if (loops && living.running)
+            woken();
+    }
     onTurnedChanged: {
         if (turned && !(shown && scene?.back)) {
             turned = false;
@@ -104,7 +108,6 @@ Item {
         if (!ready || !scene || next === taken)
             return;
         taken = next;
-        wake();
         if (turned && !scene.back)
             turned = false;
         else
@@ -134,6 +137,8 @@ Item {
         targets = shownSide.targets;
         frames++;
         drive();
+        if (shownSide.appeared)
+            wake();
     }
 
     function hang(animate) {

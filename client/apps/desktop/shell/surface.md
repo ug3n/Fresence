@@ -102,7 +102,7 @@ the objects from JSON.
 | `viewData(player, node, unit, reach, measure)` | what to draw for a node; the same object as before when nothing in it changed, so skip that node, and never write to it |
 | `tapTargets(side, wallMs)` | nodes that take a tap |
 | `targetAt(scene, targets, x, y, width, height, least)` | the target under a point of the plate, or null; sizes in px, `least` 48 |
-| `present(player, scene, turned, palette, dark, style, now, animate)` | `paint` and `show` of the side that faces the user; `{files, targets}` to load and to aim at |
+| `present(player, scene, turned, palette, dark, style, now, animate)` | `paint` and `show` of the side that faces the user; `{files, targets, appeared}`: to load, to aim at, and whether the tile drew nothing before |
 | `aim(scene, targets, x, y, width, height)` | a press at a point of the plate, sizes in px: `{hit, dip}`, `hit` null for the whole tile; null when nothing takes a tap there |
 | `tapAction(scene, aimed)` | what a finished press does: `{kind}` is `send` with its `tap`, `turn` or `none` |
 | `schedule(player, seen, awake)` | `{wait, forget}`: ms to the next frame or null, and whether to drop the time of the last one |
@@ -161,9 +161,10 @@ toolkit reports nothing, take a tile as unseen when a frame it asked for does no
 it comes; a compositor may tell it over IPC (sway: `visible` of the window in `swaymsg -t get_tree`). A hidden tile
 draws nothing and turns back to its front.
 
-In calm motion one tile of the surface is awake, for 15 s. A tile takes that claim when it appears, is uncovered,
-changes or is tapped, after it is presented and only when `player.loops()` and the app is not closed; schedule the
-tile that lost it again. With motion "always", which the user chooses, every seen tile is awake. While the app is
+In calm motion one tile of the surface is awake, for 15 s. A tile takes that claim when it appears (`appeared`
+of `present`), is uncovered or is tapped, after it is presented and only when `player.loops()` and the app is not
+closed; schedule the tile that lost it again. New data plays its change and leaves the claim alone, or a tile with
+data every few seconds would never rest. With motion "always", which the user chooses, every seen tile is awake. While the app is
 closed none is: loops stop, ticking texts and spans go on.
 
 ## Taps
@@ -195,7 +196,7 @@ a running app.
 - the custom tiles look like the same file in Quickshell, if there is one, light and dark;
 - change a number, a text and a colour in a copy of the file: the change moves and then rests;
 - every hidden tile, and every tile at rest with no ticking text or span, schedules no frame; count them;
-- loops stop 15 s after the last change;
+- loops stop 15 s after the tile appeared or was tapped, also while its data goes on changing;
 - a change made while hidden appears without motion;
 - `"version": 2` in a scene shows the label and asks to reload;
 - text from a card stays plain text and never becomes a path, a command or markup.

@@ -1801,9 +1801,10 @@ function tapAction(scene, aimed) {
 /** Shows the side of `scene` that faces the user. `files` are to be loaded for player.hang(), `targets` are for aim(). */
 function present(player, scene, turned, palette, dark, style, now, animate) {
     var side = sideOf(scene, turned);
+    var wasShown = player.shown;
     player.paint(palette, dark, style);
     player.show(side, now, animate);
-    return { files: picturesOf(side), targets: tapTargets(side, now) };
+    return { files: picturesOf(side), targets: tapTargets(side, now), appeared: player.shown && !wasShown };
 }
 
 /** `wait` is player.due(), or null for a tile not seen; `forget` drops the time of the last frame. */

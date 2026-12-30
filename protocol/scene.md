@@ -84,8 +84,9 @@ change of a ticking text or span, or never.
 The player has no window, timer or input. The surface:
 
 - draws only while the tile is seen, and no frame the player did not ask for;
-- in calm motion, the default, keeps a tile awake for 15 s after it appears, is uncovered, changes or is tapped,
-  and only the last such tile with loops; "always" motion keeps every seen tile awake; the user chooses;
+- on a desktop, in calm motion, the default, keeps a tile awake for 15 s after it appears, is uncovered or is tapped,
+  and only the last such tile with loops; new data plays its change and does not keep it awake; "always" motion
+  keeps every seen tile awake; the user chooses;
 - shows a scene that arrived while the tile was hidden without playing the change;
 - while the app is closed, keeps it at 0.45 opacity with its loops stopped, ticking texts and spans going on; a
   `stale` tile is at 0.45 too;

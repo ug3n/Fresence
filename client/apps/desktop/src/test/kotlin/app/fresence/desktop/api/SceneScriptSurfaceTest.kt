@@ -56,6 +56,40 @@ class SceneScriptSurfaceTest {
     }
 
     @Test
+    fun aTileWhoseDataKeepsChangingComesToRestInCalmMotion() {
+        val seen = asked(
+            """
+            var player = createPlayer();
+            var awake = false;
+            function newData(size) {
+                var beats = { id: "beats", scale: { loop: { keys: [1, 2], seconds: 3 } }, shape: { w: size } };
+                var scene = { width: 152, height: 72, plate: "surface", nodes: [beats] };
+                awake = present(player, scene, false, null, false, null, 0, true).appeared || awake;
+            }
+            function framesOfTenSeconds() {
+                var frames = 0;
+                for (var ms = 0; ms < 10000; frames++) {
+                    var wait = schedule(player, true, awake).wait;
+                    if (wait === null) break;
+                    ms += wait || 16;
+                    player.step((wait || 16) / 1000, awake, ms);
+                }
+                return frames;
+            }
+            newData(40);
+            var first = awake;
+            framesOfTenSeconds();
+            awake = false;
+            framesOfTenSeconds();
+            newData(48);
+            [first, awake, framesOfTenSeconds() < 150, String(schedule(player, true, awake).wait)].join(" ");
+            """,
+        )
+
+        assertEquals("true false true null", seen)
+    }
+
+    @Test
     fun aTileNotSeenOrAtRestForgetsWhenItsLastFrameWas() {
         val seen = asked(
             """
