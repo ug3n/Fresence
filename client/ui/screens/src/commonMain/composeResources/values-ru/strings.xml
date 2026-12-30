@@ -1323,13 +1323,11 @@
     <string name="sticker_mode_plain">Стикер</string>
     <string name="sticker_mode_exchange">Обмен</string>
     <string name="sticker_ink_colour">Цвет чернил</string>
-    <string name="exchange_ask_title">Спроси %1$s - и снимите оба</string>
-    <string name="exchange_ask_opens">Кадры откроются, когда будут два</string>
     <string name="exchange_ask_needs_camera">Для обмена нужна камера</string>
     <string name="exchange_ask_unseen">Твой кадр %1$s пока не увидит</string>
-    <string name="exchange_ask_shoot">Снять свой кадр</string>
+    <string name="exchange_ask_shoot">Снять кадр</string>
+    <string name="exchange_ask_prompt">спроси %1$s о чем-нибудь</string>
     <string name="exchange_ask_own">свой вопрос</string>
-    <string name="exchange_ask_ready">Готовые вопросы</string>
     <string name="exchange_ask_window">что за окном?</string>
     <string name="exchange_ask_dinner">что на ужин?</string>
     <string name="exchange_ask_where">где ты сейчас?</string>

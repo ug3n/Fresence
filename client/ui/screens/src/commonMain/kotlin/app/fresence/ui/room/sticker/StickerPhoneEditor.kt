@@ -121,8 +121,8 @@ const val PHONE_KNOB_TAG = "sticker-knob"
 
 private const val DIM = 0.6f
 internal const val OVER_DIM = 0.8f
-private val DrawnPaper = 304.dp
-private val PaperMargin = 12.dp
+internal val DrawnPaper = 304.dp
+internal val PaperMargin = 12.dp
 private val TitleRoom = 48.dp
 private val RiseFrom = 24.dp
 private val CaretWidth = 2.dp
@@ -293,14 +293,17 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
                 val placed = { at: LayoutCoordinates -> stage.placed(mechanic, at) }
                 when (mechanic) {
                     Mechanic.PLAIN -> PlainSticker(draft, stage, focus, placed)
-                    Mechanic.EXCHANGE -> ExchangeAskPanel(draft, stage.live && !filming.on, filming.refused, placed) {
-                        focus.rest()
-                        filming.start()
-                    }
+                    Mechanic.EXCHANGE -> ExchangeAskPanel(draft, filming.refused, placed, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
-        EditorDock(draft, popups, insets.only(WindowInsetsSides.Bottom), stage.chrome) {
+        val shoot = {
+            if (stage.live && !filming.on) {
+                focus.rest()
+                filming.start()
+            }
+        }
+        EditorDock(draft, popups, insets.only(WindowInsetsSides.Bottom), shoot, stage.chrome) {
             popups.open = null
             stage.send(focus, { haptics.play(Haptic.STICKER_LANDED) }) { sent, sticker -> stick(sent, sticker) }
         }
@@ -477,7 +480,7 @@ private fun PaperCanvas(draft: StickerDraft, stage: PhoneStage, modifier: Modifi
     }
 }
 
-private fun Modifier.square(side: Dp, above: Dp) = layout { measurable, constraints ->
+internal fun Modifier.square(side: Dp, above: Dp) = layout { measurable, constraints ->
     val margin = PaperMargin.roundToPx()
     val px = minOf(side.roundToPx(), constraints.maxWidth - margin * 2, constraints.maxHeight - maxOf(margin, above.roundToPx())).coerceAtLeast(0)
     val placeable = measurable.measure(Constraints.fixed(px, px))

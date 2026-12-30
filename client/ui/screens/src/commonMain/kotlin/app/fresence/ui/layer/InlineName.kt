@@ -116,7 +116,7 @@ private fun Modifier.nameKeys(onEnter: () -> Unit, onEscape: () -> Unit): Modifi
 }
 
 @Composable
-private fun OnKeyboardClose(onClose: () -> Unit) {
+internal fun OnKeyboardClose(onClose: () -> Unit) {
     val close by rememberUpdatedState(onClose)
     val keyboard = keyboardIsOpen()
     var seen by remember { mutableStateOf(false) }

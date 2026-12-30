@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import app.fresence.card.sticker.FittedWords
 import app.fresence.card.sticker.QuestionLobe
 import app.fresence.card.sticker.WordsLayout
@@ -25,6 +26,9 @@ internal class ExchangeAsk(private val paper: () -> Paper, private val layout: (
         private set
     var shot by mutableStateOf<TakenShot?>(null)
         private set
+
+    val field = FocusRequester()
+    var typing by mutableStateOf(false)
 
     val empty: Boolean get() = question.isBlank() && shot == null
     val ready: Boolean get() = shot != null && items.isNotEmpty()

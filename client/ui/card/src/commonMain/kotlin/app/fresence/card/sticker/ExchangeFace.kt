@@ -48,7 +48,7 @@ data class ExchangeFace(
 )
 
 // The question is laid out once on a die cut this wide and scaled with the sticker, so it never rewraps as it grows.
-private const val SHEET = 1000f
+internal const val SHEET = 1000f
 internal const val EXCHANGE_QUESTION_WIDTH = 0.36f
 internal const val EXCHANGE_QUESTION_HEIGHT = 0.27f
 private const val QUESTION_TEXT = 0.082f
@@ -65,8 +65,8 @@ private const val WORDS_OVER_DP = 60f
 private const val GLYPH = 0.15f
 private const val WAITING_TINT = 0.17f
 
-internal fun exchangeQuestion(measurer: TextMeasurer, font: FontFamily, text: String): TextLayoutResult {
-    var size = QUESTION_TEXT * SHEET
+internal fun exchangeQuestion(measurer: TextMeasurer, font: FontFamily, text: String, share: Float = QUESTION_TEXT): TextLayoutResult {
+    var size = share * SHEET
     fun laid() = lobeText(measurer, font, text, size)
     var layout = laid()
     while (layout.size.height > EXCHANGE_QUESTION_HEIGHT * SHEET && size > QUESTION_TEXT_MIN * SHEET) {
@@ -148,7 +148,7 @@ private fun DrawScope.centreCropped(image: ImageBitmap, area: Rect) {
     )
 }
 
-private fun DrawScope.inLobe(layout: TextLayoutResult, ink: Color, alpha: Float) {
+internal fun DrawScope.inLobe(layout: TextLayoutResult, ink: Color, alpha: Float) {
     scale(size.width / SHEET, Offset.Zero) {
         val centre = ExchangeAskCentre * SHEET
         drawText(layout, ink, centre - Offset(layout.size.width / 2f, layout.size.height / 2f), alpha)

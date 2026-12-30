@@ -142,7 +142,7 @@ internal class DockPopups {
 }
 
 @Composable
-internal fun EditorDock(draft: StickerDraft, popups: DockPopups, insets: WindowInsets, modifier: Modifier = Modifier, send: () -> Unit) {
+internal fun EditorDock(draft: StickerDraft, popups: DockPopups, insets: WindowInsets, shoot: () -> Unit, modifier: Modifier = Modifier, send: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     Surface(
         modifier.widthIn(max = EditorMaxWidth).fillMaxWidth().testTag("sticker-dock"),
@@ -157,7 +157,14 @@ internal fun EditorDock(draft: StickerDraft, popups: DockPopups, insets: WindowI
             ) {
                 InkToolbar(draft, popups, Modifier.padding(bottom = DockEdge))
             }
-            ModeRow(draft, popups, send)
+            AnimatedVisibility(
+                draft.mechanic == Mechanic.EXCHANGE,
+                enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
+            ) {
+                AskQuestions(draft.ask, Modifier.padding(bottom = DockEdge))
+            }
+            ModeRow(draft, popups, shoot, send)
         }
     }
 }
@@ -244,7 +251,7 @@ private fun InkButton(draft: StickerDraft, popups: DockPopups) {
 }
 
 @Composable
-private fun ModeRow(draft: StickerDraft, popups: DockPopups, send: () -> Unit) {
+private fun ModeRow(draft: StickerDraft, popups: DockPopups, shoot: () -> Unit, send: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = ModeRowHeight), verticalAlignment = Alignment.CenterVertically) {
         val camera = draft.camera != null
         if (draft.mechanics(camera).size > 1) {
@@ -268,7 +275,7 @@ private fun ModeRow(draft: StickerDraft, popups: DockPopups, send: () -> Unit) {
             }
         }
         Spacer(Modifier.weight(1f))
-        StickButton(draft, send)
+        if (draft.mechanic == Mechanic.EXCHANGE) AskButtons(draft, shoot, send) else StickButton(draft, send)
     }
 }
 

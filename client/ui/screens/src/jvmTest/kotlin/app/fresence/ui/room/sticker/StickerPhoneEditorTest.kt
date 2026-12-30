@@ -20,7 +20,6 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -279,12 +278,12 @@ class StickerPhoneEditorTest {
     fun aReadyQuestionAndAPhotoAreStuckTogether() = runComposeUiTest {
         editor()
         ask("what's for dinner?")
-        onNodeWithText("Stick").assertIsNotEnabled()
-        press("Take your photo")
+        onNodeWithText("Stick").assertDoesNotExist()
+        press("Take photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertExists()
         pressIcon("Take the photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
-        onNodeWithText("Retake").assertExists()
+        onNodeWithContentDescription("Retake").assertExists()
         press("Stick")
         assertEquals("what's for dinner?", stuck?.items?.joinToString(" ") { it.text?.text.orEmpty().trim() })
         assertEquals(1, lens.shots)
@@ -308,7 +307,7 @@ class StickerPhoneEditorTest {
     fun backInTheCameraClosesOnlyTheCameraAndKeepsTheQuestion() = runComposeUiTest {
         editor()
         ask("where are you now?")
-        press("Take your photo")
+        press("Take photo")
         runOnUiThread { input.back() }
         settle()
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
@@ -321,7 +320,7 @@ class StickerPhoneEditorTest {
         lens.grants = false
         editor()
         ask("what's on the table?")
-        press("Take your photo")
+        press("Take photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
         onNodeWithText("The exchange needs the camera").assertExists()
         assertEquals("what's on the table?", draft?.ask?.question)

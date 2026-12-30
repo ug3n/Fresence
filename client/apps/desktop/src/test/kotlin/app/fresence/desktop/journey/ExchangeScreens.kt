@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.longClick
 import app.fresence.model.StickerExchange
 import app.fresence.model.stickerStacks
@@ -20,7 +19,7 @@ private const val FAST_TAP_GAP_MS = 50L
 private const val PANE_SHARE = 0.004
 private val FriendCard = SemanticsMatcher("friend card") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "Sticker" }
 private val SwapButton = hasTestTag("sticker-mode-exchange") and hasClickAction()
-private val ToTheCamera = hasText("Take your photo") and hasClickAction()
+private val ToTheCamera = hasText("Take photo") and hasClickAction()
 private val Shutter = hasContentDescription("Take the photo") and hasClickAction()
 private val Retake = hasContentDescription("Retake") and hasClickAction()
 private val Stick = hasText("Stick") and hasClickAction()
@@ -39,7 +38,7 @@ internal fun Device.stepsToTheExchange() = step("steps to the exchange") {
 
 internal fun Device.asksReady(question: String) = step("asks \"$question\"") { press(hasText(question) and hasClickAction()) }
 
-internal fun Device.cannotStickWithoutAPhoto() = step("cannot stick without a photo") { await("a disabled Stick") { shows(Stick and isNotEnabled()) } }
+internal fun Device.cannotStickWithoutAPhoto() = step("cannot stick without a photo") { await("no Stick yet") { shows(ToTheCamera) && !shows(Stick) } }
 
 internal fun Device.opensTheAskCamera() = step("opens the camera of the question") {
     press(ToTheCamera)

@@ -1286,13 +1286,11 @@
     <string name="sticker_mode_plain">Sticker</string>
     <string name="sticker_mode_exchange">Swap</string>
     <string name="sticker_ink_colour">Ink colour</string>
-    <string name="exchange_ask_title">Ask %1$s - and both take a photo</string>
-    <string name="exchange_ask_opens">The photos open once there are two</string>
     <string name="exchange_ask_needs_camera">The exchange needs the camera</string>
     <string name="exchange_ask_unseen">%1$s won't see your photo yet</string>
-    <string name="exchange_ask_shoot">Take your photo</string>
+    <string name="exchange_ask_shoot">Take photo</string>
+    <string name="exchange_ask_prompt">ask %1$s something</string>
     <string name="exchange_ask_own">your own question</string>
-    <string name="exchange_ask_ready">Ready questions</string>
     <string name="exchange_ask_window">what's out the window?</string>
     <string name="exchange_ask_dinner">what's for dinner?</string>
     <string name="exchange_ask_where">where are you now?</string>
