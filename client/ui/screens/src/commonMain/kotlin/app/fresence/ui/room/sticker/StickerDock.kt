@@ -87,6 +87,7 @@ import app.fresence.card.sticker.inkColor
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.sticker_eraser
+import app.fresence.ui.resources.sticker_full
 import app.fresence.ui.resources.sticker_ink_colour
 import app.fresence.ui.resources.sticker_line_width
 import app.fresence.ui.resources.sticker_mode_exchange
@@ -415,5 +416,15 @@ private fun WidthChoice(draft: StickerDraft) {
     }
     Box(Modifier.size(WidthPopupWidth, WidthPopupHeight), Alignment.Center) {
         VerticalSlider(state, Modifier.height(SliderLength).testTag(WIDTH_TAG).semantics { contentDescription = name }, reverseDirection = true)
+    }
+}
+
+@Composable
+internal fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(draft.full, modifier, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
+            Text(stringResource(Res.string.sticker_full), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

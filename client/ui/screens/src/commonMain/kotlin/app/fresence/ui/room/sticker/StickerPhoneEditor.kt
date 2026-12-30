@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,7 +92,6 @@ import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.input.excludeSystemGestures
 import app.fresence.ui.layer.OnKeyboardClose
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.sticker_full
 import app.fresence.ui.resources.sticker_on_title
 import app.fresence.ui.resources.sticker_remove_text
 import app.fresence.ui.resources.sticker_turn_text
@@ -591,14 +589,4 @@ private fun Knob(symbol: String, label: StringResource, at: Offset, modifier: Mo
         },
         contentAlignment = Alignment.Center,
     ) { Symbol(symbol, size = 16.dp, tint = inkColor(Ink.INK_BLACK)) }
-}
-
-@Composable
-internal fun FullNote(draft: StickerDraft, modifier: Modifier = Modifier) {
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(draft.full, modifier, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.errorContainer) {
-            Text(stringResource(Res.string.sticker_full), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
-        }
-    }
 }

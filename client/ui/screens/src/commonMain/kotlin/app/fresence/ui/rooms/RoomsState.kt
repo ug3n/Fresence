@@ -25,7 +25,6 @@ import app.fresence.ui.cat.CatDirector
 import app.fresence.ui.model.JoinRowItem
 import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
-import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.model.ownElements
@@ -590,15 +589,4 @@ private fun AppModel.firstFriend(pick: RoomId?): AccountId? {
     val mine = me?.account
     val room = currentRoom(pick)?.takeIf { it.inviter == null } ?: return null
     return cards[room.id]?.entries?.firstOrNull { (account, card) -> account != mine && !card.sealed }?.key
-}
-
-internal fun personCardOf(room: RoomId, owner: AccountId, roomUi: RoomUiState?, samples: List<RoomCardUi>): PersonUi? {
-    val cards = if (room == SamplesRoom) samples else roomUi?.cards.orEmpty()
-    return cards.filterIsInstance<PersonUi>().firstOrNull { it.account == owner }
-}
-
-internal fun stickerPlaceOf(ui: RoomsUiState, samples: List<RoomCardUi>, owner: AccountId): Pair<RoomId, String?>? {
-    if (ui.samples && samples.filterIsInstance<PersonUi>().any { it.account == owner }) return SamplesRoom to null
-    val room = ui.rooms.firstOrNull { it.id == ui.current } ?: return null
-    return room.id to room.name.ifBlank { null }
 }

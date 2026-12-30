@@ -8,6 +8,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.StickerId
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.HoldTarget
@@ -52,6 +53,17 @@ internal fun stickBackOn(
             }
         },
     )
+}
+
+internal fun personCardOf(room: RoomId, owner: AccountId, roomUi: RoomUiState?, samples: List<RoomCardUi>): PersonUi? {
+    val cards = if (room == SamplesRoom) samples else roomUi?.cards.orEmpty()
+    return cards.filterIsInstance<PersonUi>().firstOrNull { it.account == owner }
+}
+
+internal fun stickerPlaceOf(ui: RoomsUiState, samples: List<RoomCardUi>, owner: AccountId): Pair<RoomId, String?>? {
+    if (ui.samples && samples.filterIsInstance<PersonUi>().any { it.account == owner }) return SamplesRoom to null
+    val room = ui.rooms.firstOrNull { it.id == ui.current } ?: return null
+    return room.id to room.name.ifBlank { null }
 }
 
 internal fun StickerActions.openFreshSticker(
