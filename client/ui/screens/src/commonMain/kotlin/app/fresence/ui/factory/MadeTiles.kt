@@ -80,7 +80,7 @@ internal fun CustomTiles.tileSketches(looks: Flow<TileLook>): Flow<TileSketches>
 private fun CustomTile.madeLook() = TileLook(id, versions.last().number.takeIf { setup == null }, MadeTileSize, state = null, setup = setup ?: TileSetup())
 
 @Composable
-private fun CustomTiles.agentRun() = remember(this) { tileAgentHost?.run ?: flowOf(null) }.collectAsStateWithLifecycle(tileAgentHost?.run?.value)
+private fun CustomTiles.agentRun() = tileAgentHost?.run?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
 
 /** The tiles that have a version, each drawn by its own program; one still being drawn for the first time is not made yet. */
 @Composable
