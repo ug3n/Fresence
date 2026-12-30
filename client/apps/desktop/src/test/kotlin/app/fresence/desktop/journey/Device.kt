@@ -71,6 +71,7 @@ import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
 import app.fresence.desktop.hostDevice
 import app.fresence.desktop.linux.PoweredMice
+import app.fresence.desktop.start.StartReveal
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
 import app.fresence.model.AppModel
@@ -81,8 +82,10 @@ import app.fresence.ui.app.IncomingLink
 import app.fresence.ui.app.Shell
 import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.feedback.LogReports
+import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.FeedbackChannel
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -90,10 +93,12 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.QrScanner
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.report.SentReports
 import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.plainText
+import app.fresence.uikit.theme.fallbackColorScheme
 import fresence.content.v1.Battery
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
@@ -108,6 +113,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -126,6 +134,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private val days = PassingDays()
     val lens = JourneyLens()
     private val storage = memoryDir("fresence-journey").toPath()
+    private val buildBroken = AtomicBoolean()
+    private var everBroken = false
+    private val built = AtomicInteger()
+    val builds get() = built.get()
+    val unexpectedErrors get() = log.errors.filterNot { everBroken && it == "desktop_start_failed" }
     private var scope = CheckedScope()
     private var mouse = opensTheMouse()
     private var core = newCore()
@@ -149,7 +162,8 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private fun opensTheMouse() = spec.powerSupply?.let { DesktopAccessories.of(storage, log, nearby = PoweredMice(it)::read) }
 
     private fun platformOver(desktop: DesktopPlatform): Platform {
-        val computer = ChooserPlatform(desktop, { shell }) { chosenFile }
+        val chooser = ChooserPlatform(desktop, { shell }) { chosenFile }
+        val computer = spec.reportsFailedStartsTo?.let { ReportingPlatform(chooser, it, storage.resolve("sent-reports.json")) } ?: chooser
         spec.camera?.elapsed = { window.mainClock.currentTime.milliseconds }
         return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera, lens) else computer
     }
@@ -178,9 +192,27 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     val model: AppModel get() = agent.model.value
 
     fun opensTheApp() = step("opens the app") {
+        showsTheWindow()
+        startsTheCore()
+    }
+
+    fun breaksItsBuild() {
+        everBroken = true
+        buildBroken.set(true)
+    }
+
+    fun mendsItsBuild() = buildBroken.set(false)
+
+    fun launchesTheApp() = step("launches the app") {
+        if (!isOpen) showsTheWindow()
+        runsTheCore()
+    }
+
+    fun reachesHome() = step("reaches home") { awaitsHome() }
+
+    private fun showsTheWindow() {
         window.setContent { running?.let { key(it) { Content(it) } } }
         isOpen = true
-        startsTheCore()
     }
 
     fun restartsTheApp() = step("restarts the app") {
@@ -215,7 +247,14 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         networkSignal = network.signal,
         sources = spec.sensors?.let { DesktopSources(media = it, system = it, accessories = spec.headphones ?: mouse) } ?: sources(),
         agentSearch = journeyAgentSearch(agentFolder),
-        graph = CoreGraph(wrapStream = days::wrap),
+        graph = CoreGraph(
+            wrapStream = days::wrap,
+            wrapRoomService = { rooms ->
+                check(!buildBroken.get()) { "the journey broke this build" }
+                built.incrementAndGet()
+                rooms
+            },
+        ),
         thisDevice = thisDevice(),
     ).also { it.coverLookup.set(false) }
 
@@ -235,8 +274,16 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     )
 
     private fun startsTheCore() = network.carries {
+        runsTheCore()
+        awaitsHome()
+    }
+
+    private fun runsTheCore() {
         core.start()
         window.runOnUiThread { running = core }
+    }
+
+    private fun awaitsHome() {
         await("engine") { core.client.value != null }
         await("account") { model.me?.content?.main_card != null }
         await("first room") { model.rooms.isNotEmpty() }
@@ -251,10 +298,17 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
             onDispose { dispatcher.removeInput(back) }
         }
         SideEffect { composedClient = client?.id }
-        client?.let {
-            CompositionLocalProvider(LocalClipboard provides clipboard) {
-                if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, links = openedLinks, clock = clock)
+        val app: @Composable () -> Unit = {
+            client?.let {
+                CompositionLocalProvider(LocalClipboard provides clipboard) {
+                    if (spec.phone) PhoneContent(it.state) else MainContent(it.state, platform, scope, shown = true, links = openedLinks, clock = clock)
+                }
             }
+        }
+        if (spec.reportsFailedStartsTo == null) {
+            app()
+        } else {
+            StartReveal(running, platform, scope, { true }, fallbackColorScheme(false).surface, zoom = 1f, app)
         }
     }
 
@@ -521,6 +575,10 @@ private class PhonePlatform(
     override val deviceKind = DeviceKind.DEVICE_KIND_PHONE
     override val hasHover = false
     override val hasShortcuts = false
+}
+
+private class ReportingPlatform(desktop: Platform, override val feedback: FeedbackChannel, reports: Path) : Platform by desktop {
+    override val sentReports: SentReports = SentReportsFile(reports) { throw it }
 }
 
 private class ChooserPlatform(desktop: Platform, private val shell: () -> ShellHost?, private val chosen: () -> String?) : Platform by desktop {

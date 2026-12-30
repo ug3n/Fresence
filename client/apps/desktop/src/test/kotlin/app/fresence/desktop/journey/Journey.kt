@@ -5,6 +5,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import app.fresence.client.NextHarness
 import app.fresence.desktop.installTestMediaDecoders
+import app.fresence.ui.platform.FeedbackChannel
 import app.fresence.uikit.runDesktopComposeUiTest
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,10 +26,11 @@ internal class DeviceSpec(
     val powerSupply: Path? = null,
     val camera: ShootingCamera? = null,
     val sensors: Sensors? = null,
+    val reportsFailedStartsTo: FeedbackChannel? = null,
 )
 
-internal fun computer(name: String, powerSupply: Path? = null, sensors: Sensors? = null) =
-    DeviceSpec(name, phone = false, song = null, powerSupply = powerSupply, sensors = sensors)
+internal fun computer(name: String, powerSupply: Path? = null, sensors: Sensors? = null, reportsFailedStartsTo: FeedbackChannel? = null) =
+    DeviceSpec(name, phone = false, song = null, powerSupply = powerSupply, sensors = sensors, reportsFailedStartsTo = reportsFailedStartsTo)
 
 internal fun phone(name: String, song: String? = null, headphones: PairedHeadphones? = null, camera: ShootingCamera? = null, sensors: Sensors? = null) =
     DeviceSpec(name, phone = true, song, headphones, camera = camera, sensors = sensors)
@@ -49,7 +51,7 @@ internal fun journey(
             journey.open(server.url, devices.toList()) {
                 scenario(journey.devices)
                 journey.step("no device logged an error") {
-                    val errors = journey.devices.flatMap { device -> device.log.errors.map { "$device $it" } }
+                    val errors = journey.devices.flatMap { device -> device.unexpectedErrors.map { "$device $it" } }
                     if (errors.isNotEmpty()) throw AssertionError(errors.joinToString())
                 }
             }
