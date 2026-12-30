@@ -2,6 +2,7 @@ package app.fresence.model
 
 import app.fresence.model.scene.LookValues
 import app.fresence.model.scene.lookScene
+import app.fresence.model.scene.lookScenes
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.Device
@@ -68,6 +69,7 @@ data class WidgetView(
     val device: DeviceLabel?,
     val batteries: List<BatteryRow> = emptyList(),
     val look: Scene? = null,
+    val lookSizes: List<Scene> = emptyList(),
 )
 
 // An offline row keeps its last reading however old. On the row of an accessory device is the one that reports it,
@@ -140,7 +142,10 @@ private class Resolver(
         element != null && !stale(element) && (until == null || until > now)
     }
 
-    fun widget(widget: Widget): WidgetView = plain(widget).copy(look = widget.lookScene(elements.filterKeys { it in eligible }, now, behind))
+    fun widget(widget: Widget): WidgetView {
+        val held = elements.filterKeys { it in eligible }
+        return plain(widget).copy(look = widget.lookScene(held, now, behind), lookSizes = widget.lookScenes(held, now, behind))
+    }
 
     private fun plain(widget: Widget): WidgetView {
         if (widget.battery != null) return battery(widget)

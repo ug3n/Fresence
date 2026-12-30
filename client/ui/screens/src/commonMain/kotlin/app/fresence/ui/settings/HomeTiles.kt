@@ -6,8 +6,10 @@ import app.fresence.model.AccountId
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
 import app.fresence.model.WidgetState
+import app.fresence.model.WidgetView
 import app.fresence.model.scene.TileSize
-import app.fresence.ui.factory.ownTile
+import app.fresence.model.scene.hasLook
+import app.fresence.model.scene.programTile
 import app.fresence.ui.factory.tileSize
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
@@ -19,7 +21,15 @@ import kotlin.time.Instant
 
 private const val KEY_SEPARATOR = '/'
 
-/** A custom tile on a card. [scene] is what the card shows at [size], [scenes] are all the sizes drawn of it. */
+sealed interface HomeTileDrawing {
+    /** [scene] is what the card shows, [scenes] are all the sizes drawn of it. */
+    data class Drawn(val scene: Scene, val scenes: List<Scene>, val takesTaps: Boolean) : HomeTileDrawing
+
+    /** The built-in tile under a look, while the card shows it instead of the look. */
+    data class Builtin(val view: WidgetView) : HomeTileDrawing
+}
+
+/** A tile on a card that a program draws, [size] is the one it has there. */
 data class HomeTile(
     val room: RoomId,
     val owner: AccountId,
@@ -27,8 +37,7 @@ data class HomeTile(
     val me: Boolean,
     val tile: String,
     val size: TileSize,
-    val scene: Scene,
-    val scenes: List<Scene>,
+    val drawing: HomeTileDrawing,
 ) {
     /** The same in every room, so a widget outlives the room its tile was picked in. */
     val key: String get() = "${owner.bytes.hex()}$KEY_SEPARATOR$tile"
@@ -75,14 +84,27 @@ private val RoomCardUi.incognito: Boolean
     }
 
 private fun RoomCardUi.mayHold(tile: String?): Boolean = when (this) {
-    is PersonUi -> (card.row + card.detail).any { it.widget.ownTile == tile }
+    is PersonUi -> (card.row + card.detail).any { it.widget.programTile == tile }
     is SealedUi -> true
 }
 
 private fun PersonUi.homeTiles(room: RoomId): List<HomeTile> = (card.row + card.detail).mapNotNull { view ->
-    val tile = view.widget.ownTile ?: return@mapNotNull null
-    val elements = (view.state as? WidgetState.Shown)?.elements?.values ?: return@mapNotNull null
-    val scene = view.widget.sceneDrawing(elements)?.takeIf { sceneOf(it) != null } ?: return@mapNotNull null
-    val scenes = elements.flatMap { it.element.scene?.drawings.orEmpty() }.mapNotNull { it.scene }
-    HomeTile(room, account, card.name.value, me, tile, view.widget.tileSize, scene, scenes)
+    val tile = view.widget.programTile ?: return@mapNotNull null
+    val drawing = (if (view.widget.hasLook) view.lookDrawing() else view.ownDrawing()) ?: return@mapNotNull null
+    HomeTile(room, account, card.name.value, me, tile, view.widget.tileSize, drawing)
+}
+
+private fun WidgetView.ownDrawing(): HomeTileDrawing? {
+    val elements = (state as? WidgetState.Shown)?.elements?.values ?: return null
+    val scene = widget.sceneDrawing(elements)?.takeIf { sceneOf(it) != null } ?: return null
+    return HomeTileDrawing.Drawn(scene, elements.flatMap { it.element.scene?.drawings.orEmpty() }.mapNotNull { it.scene }, takesTaps = true)
+}
+
+private fun WidgetView.lookDrawing(): HomeTileDrawing? {
+    val shown = look?.takeIf { sceneOf(it) != null }
+    return when {
+        shown != null -> HomeTileDrawing.Drawn(shown, lookSizes.filter { sceneOf(it) != null }, takesTaps = false)
+        batteries.isNotEmpty() -> HomeTileDrawing.Builtin(this)
+        else -> null
+    }
 }

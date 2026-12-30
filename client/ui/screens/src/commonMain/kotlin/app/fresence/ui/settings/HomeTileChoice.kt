@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.fresence.card.builtin.rememberBatteryStill
 import app.fresence.card.scene.SceneStill
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.sceneSpan
@@ -65,6 +66,9 @@ private fun ownerLabel(tile: HomeTile): String =
 
 @Composable
 internal fun HomeTileStill(tile: HomeTile, modifier: Modifier = Modifier, corner: Dp = ThumbCorner) {
-    val scene = remember(tile.scene) { sceneOf(tile.scene) } ?: return
+    val scene = when (val drawing = tile.drawing) {
+        is HomeTileDrawing.Drawn -> remember(drawing) { sceneOf(drawing.scene) }
+        is HomeTileDrawing.Builtin -> rememberBatteryStill(drawing.view)
+    } ?: return
     SceneStill(scene, modifier.aspectRatio(sceneSpan(tile.size.cols) / sceneSpan(tile.size.rows)).clip(RoundedCornerShape(corner)))
 }

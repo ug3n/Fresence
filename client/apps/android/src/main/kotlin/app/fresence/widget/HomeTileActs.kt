@@ -17,6 +17,7 @@ import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.knob
 import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileDrawing
 import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.attempt
@@ -60,12 +61,12 @@ internal class HomeTileActs(private val model: StateFlow<AppModel>, private val 
     suspend fun act(key: String, tap: Tap): Boolean {
         val tapped = order.withLock { run(key, tap) } ?: return false
         if (!tapped.me) return false
-        return withTimeoutOrNull(DrawingWait) { model.first { it.tile(key)?.scenes != tapped.scenes } } != null
+        return withTimeoutOrNull(DrawingWait) { model.first { it.tile(key)?.drawing != tapped.drawing } } != null
     }
 
     private suspend fun run(key: String, tap: Tap): HomeTile? {
         val tile = withTimeoutOrNull(TileWait) { ready(key) }
-        val offered = tile?.scenes.orEmpty().mapNotNull(::sceneOf).any { tap in it.taps() }
+        val offered = tile?.tappedScenes.orEmpty().mapNotNull(::sceneOf).any { tap in it.taps() }
         if (tile == null || !offered) {
             log.warn("tile_act_refused", "tile" to key)
             return null
@@ -76,6 +77,8 @@ internal class HomeTileActs(private val model: StateFlow<AppModel>, private val 
         if (!taken) log.warn("tile_act_refused", "tile" to tile.tile)
         return tile.takeIf { taken }
     }
+
+    private val HomeTile.tappedScenes get() = (drawing as? HomeTileDrawing.Drawn)?.takeIf { it.takesTaps }?.scenes
 
     private suspend fun touch(tile: HomeTile, tap: Tap): Boolean =
         tap.friends && tiles.touchTile(FriendTile(tile.room, tile.owner, tile.tile), tap.act, tap.knob) is TileTouched.Taken

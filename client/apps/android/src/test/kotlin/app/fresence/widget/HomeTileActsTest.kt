@@ -75,6 +75,14 @@ class HomeTileActsTest {
     }
 
     @Test
+    fun aLookTakesNoTaps() = runTest {
+        source.value = model.withOwnLook(waterScene(add))
+
+        assertFalse(acts.act(OwnWater, add))
+        assertEquals(emptyList(), tiles.acts)
+    }
+
+    @Test
     fun aFriendsTileTakesOnlyTheActsMeantForFriends() = runTest {
         acts.act(TheosWater, add)
         assertEquals(emptyList(), tiles.touches)

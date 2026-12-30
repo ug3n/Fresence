@@ -52,6 +52,9 @@ import androidx.glance.text.TextStyle
 import app.fresence.FresenceActivity
 import app.fresence.R
 import app.fresence.app
+import app.fresence.card.builtin.SceneStrings
+import app.fresence.card.builtin.builtinBatteryScene
+import app.fresence.card.builtin.loadSceneStrings
 import app.fresence.card.scene.CellTap
 import app.fresence.card.scene.SceneCell
 import app.fresence.card.scene.sceneOf
@@ -63,6 +66,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.status_incognito
 import app.fresence.ui.resources.status_updating
 import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileDrawing
 import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.now
@@ -91,8 +95,9 @@ class TileWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val choose = actionStartActivity(chooseTile(context, GlanceAppWidgetManager(context).getAppWidgetId(id)))
+        val strings = loadSceneStrings()
         provideFeedContent(context, HomeWidget.TILE, { homeTile(accountOf(it), Clock.System.now()) }) { view, joinHint ->
-            TileContent(view, joinHint, choose)
+            TileContent(view, joinHint, choose, strings)
         }
     }
 
@@ -111,19 +116,26 @@ private fun chooseTile(context: Context, widgetId: Int): Intent =
 /** What a placed tile looks like now, with [now] only where time alone changes the picture. */
 internal fun AppModel.tileLook(choice: String?, now: Instant): List<Any?> {
     val view = homeTile(accountOf(choice), now)
-    val ticks = view is HomeTileView.Shown && view.tile.scenes.any { it.ticks(now) }
+    val ticks = view is HomeTileView.Shown && view.tile.drawing.ticks(now)
     return listOf(view, now.takeIf { ticks })
+}
+
+/** The built-in tile says how long ago a device that is off was seen. */
+private fun HomeTileDrawing.ticks(now: Instant): Boolean = when (this) {
+    is HomeTileDrawing.Drawn -> scenes.any { it.ticks(now) }
+    is HomeTileDrawing.Builtin -> view.batteries.any { it.offline }
 }
 
 private fun WireScene.ticks(now: Instant): Boolean = sceneOf(this)?.ticks(now.toEpochMilliseconds()) == true
 
 /** The drawing whose sides are closest to the cell. */
-internal fun HomeTile.sceneFor(cell: DpSize): WireScene = scenes.minBy { abs(ln(cell.width.value / it.width)) + abs(ln(cell.height.value / it.height)) }
+internal fun HomeTileDrawing.Drawn.sceneFor(cell: DpSize): WireScene =
+    scenes.minBy { abs(ln(cell.width.value / it.width)) + abs(ln(cell.height.value / it.height)) }
 
 @Composable
-private fun TileContent(view: HomeTileView, joinHint: String, choose: Action) {
+private fun TileContent(view: HomeTileView, joinHint: String, choose: Action, strings: SceneStrings) {
     when (view) {
-        is HomeTileView.Shown -> DrawnTile(view.tile)
+        is HomeTileView.Shown -> DrawnTile(view.tile, strings)
         HomeTileView.Joining -> TileNote(joinHint, actionStartActivity<FresenceActivity>())
         HomeTileView.Incognito -> TileNote(stringResource(Res.string.status_incognito))
         HomeTileView.Waiting -> TileNote(stringResource(Res.string.status_updating))
@@ -155,28 +167,38 @@ private fun TileNote(text: String, action: Action? = null, button: String? = nul
 }
 
 @Composable
-private fun DrawnTile(tile: HomeTile) {
+private fun DrawnTile(tile: HomeTile, strings: SceneStrings) {
     val context = LocalContext.current
     val feed = context.app.widgets
     val night by feed.night.collectAsState()
     val palette = LocalPalette.current
     val size = LocalSize.current
-    val scene = tile.sceneFor(size)
-    val minute = now().takeIf(scene::ticks)
+    val drawing = when (val whole = tile.drawing) {
+        is HomeTileDrawing.Drawn -> whole.sceneFor(size).let { whole.copy(scene = it, scenes = listOf(it)) }
+        is HomeTileDrawing.Builtin -> whole
+    }
+    val minute = now().takeIf(drawing::ticks)
     val metrics = context.resources.displayMetrics
     val pixels = remember(size, metrics) { CellPixels(size, metrics) }
-    val drawn = remember(scene, pixels, palette, night, minute) {
+    val drawn = remember(drawing, pixels, palette, night, minute) {
         val corner = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) * pixels.perPixel
-        val wallMs = Clock.System.now().toEpochMilliseconds()
+        val wall = Clock.System.now()
         orNoPicture(context.app.log, tile.tile) {
-            feed.scenes.draw(scene, palette.scheme(night), pixels.width, pixels.height, corner, pixels.of(LeastTapSide), wallMs)
+            val scene = when (drawing) {
+                is HomeTileDrawing.Drawn -> sceneOf(drawing.scene)
+                is HomeTileDrawing.Builtin -> builtinBatteryScene(drawing.view, strings, feed.scenes::widthOf, wall)
+            }
+            scene?.let {
+                feed.scenes.draw(it, palette.scheme(night), pixels.width, pixels.height, corner, pixels.of(LeastTapSide), wall.toEpochMilliseconds())
+            }
         }
     }
     if (drawn == null) {
         TileNote(context.getString(R.string.widget_tile_failed))
         return
     }
-    val areas = drawn.taps.filter { tile.me || it.tap.friends }.take((MOST_CHILDREN - 1) * MOST_CHILDREN)
+    val taps = if (drawing is HomeTileDrawing.Drawn && drawing.takesTaps) drawn.taps else emptyList()
+    val areas = taps.filter { tile.me || it.tap.friends }.take((MOST_CHILDREN - 1) * MOST_CHILDREN)
     Box(GlanceModifier.cell()) {
         Image(ImageProvider(drawn.bitmap), drawn.spoken, GlanceModifier.fillMaxSize(), ContentScale.FillBounds)
         for (some in areas.chunked(MOST_CHILDREN)) {

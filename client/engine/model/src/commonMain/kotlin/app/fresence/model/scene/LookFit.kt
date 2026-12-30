@@ -33,10 +33,18 @@ private fun ElementRef.valuesOf(drawing: SceneDrawing): LookValues? = drawing.lo
  * values: a viewer whose clock is off would call a device off, and drop the look, at another moment than the others.
  */
 fun Widget.lookScene(elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): Scene? {
-    val ref = lookRef ?: return null
-    val held = lookRows(lookRefs ?: return null, now, elements::of) ?: return null
-    val drawing = elements.of(ref)?.scene?.drawingFor(TileSize(place?.cols ?: 1, place?.rows ?: 1)) ?: return null
-    return drawing.scene.takeIf { drawing.look?.refs == held.refs && ref.valuesOf(drawing) !in behind }
+    val drawing = lookRef?.let(elements::of)?.scene?.drawingFor(TileSize(place?.cols ?: 1, place?.rows ?: 1)) ?: return null
+    return drawing.scene.takeIf { drawing in fittingDrawings(elements, now, behind) }
+}
+
+/** The drawings of a look at every size that [lookScene] would show, for a place that picks a size of its own. */
+fun Widget.lookScenes(elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): List<Scene> =
+    fittingDrawings(elements, now, behind).mapNotNull { it.scene }
+
+private fun Widget.fittingDrawings(elements: DeviceElements, now: Instant, behind: Set<LookValues>): List<SceneDrawing> {
+    val ref = lookRef ?: return emptyList()
+    val held = lookRows(lookRefs ?: return emptyList(), now, elements::of) ?: return emptyList()
+    return elements.of(ref)?.scene?.drawings.orEmpty().filter { it.look?.refs == held.refs && ref.valuesOf(it) !in behind }
 }
 
 /** Whether a drawing of any look on the card has arrived. */

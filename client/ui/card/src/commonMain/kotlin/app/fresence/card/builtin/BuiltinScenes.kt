@@ -1,10 +1,15 @@
 package app.fresence.card.builtin
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import app.fresence.card.media.MediaRule
 import app.fresence.card.media.asMedia
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.tile_nothing_playing
 import app.fresence.card.scene.Scene
+import app.fresence.card.scene.rememberSceneTexts
 import app.fresence.card.scene.sceneSpan
 import app.fresence.card.tile.Backdrop
 import app.fresence.card.tile.FitReports
@@ -79,6 +84,14 @@ fun builtinBatteryScene(
     }
     val (plate, content) = tileRoles(view.widget.color)
     return batteryScene(view.batteries, space, BatteryInks(plate, content), texts, parked, measure)
+}
+
+/** Null until the strings are read. */
+@Composable
+fun rememberBatteryStill(view: WidgetView): Scene? {
+    val texts = rememberSceneTexts()
+    val strings by produceState<SceneStrings?>(null) { value = loadSceneStrings() }
+    return remember(view, texts, strings) { strings?.let { builtinBatteryScene(view, it, texts::widthOf) } }
 }
 
 /**

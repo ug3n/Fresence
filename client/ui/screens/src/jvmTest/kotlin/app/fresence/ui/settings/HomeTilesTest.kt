@@ -1,17 +1,36 @@
 package app.fresence.ui.settings
 
+import app.fresence.card.scene.sceneSpan
 import app.fresence.demo.DEMO_START
 import app.fresence.demo.withSceneTiles
 import app.fresence.model.AppModel
+import app.fresence.model.ElementId
 import app.fresence.model.MemberCard
+import app.fresence.model.scene.LookValues
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.lookRefs
+import app.fresence.model.scene.lookRows
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.regularModel
+import fresence.content.v1.Battery
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
+import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Incognito
+import fresence.content.v1.Layout
+import fresence.content.v1.Place
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneSizes
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Widget
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.toJavaDuration
+import kotlin.time.toJavaInstant
 
 class HomeTilesTest {
     private val now = DEMO_START
@@ -82,6 +101,49 @@ class HomeTilesTest {
 
         assertEquals(HomeTileView.Incognito, model.anton { copy(card = card.copy(incognito = Incognito())) }.homeTile(commits, now))
         assertEquals(HomeTileView.Incognito, model.withOwnTiles(Incognito()).homeTile(own, now))
+    }
+
+    private val charge = "${Sample.anton.bytes.hex()}/charge"
+    private val square = SceneDrawing(cols = 2, rows = 2, scene = Scene(version = 1, width = sceneSpan(2), height = sceneSpan(2)))
+    private val wide = SceneDrawing(cols = 4, rows = 2, scene = Scene(version = 1, width = sceneSpan(4), height = sceneSpan(2)))
+
+    /** Anton's battery tile at 2x2 with a look, whose drawings named in [behind] differ from the charge for too long. */
+    private fun withLook(vararg behind: SceneDrawing): AppModel = model.anton {
+        val pc = Sample.antonPc
+        val ref = ElementRef(element = "tile_charge", device = pc.bytes)
+        val tile = Widget(battery = BatteryTile(devices = listOf(pc.bytes)), drawn = SceneTile(ref = ref), place = Place(cols = 2, rows = 2))
+        val reading = Element(id = "battery", observed_at = now.toJavaInstant(), valid_for = 1.hours.toJavaDuration(), battery = Battery(level = 0.5f))
+        val rows = checkNotNull(lookRows(checkNotNull(tile.lookRefs), now) { reading })
+        val drawings = listOf(square, wide).map { if (it in behind) it.copy(look = rows.copy(values = rows.values + 1)) else it.copy(look = rows) }
+        val drawn = Element(id = ref.element, observed_at = now.toJavaInstant(), scene = SceneSizes(drawings))
+        copy(
+            card = card.copy(layout = Layout(detail = listOf(tile))),
+            elements = elements + (pc to listOf(reading, drawn).associateBy { ElementId(it.id) }),
+            behind = setOf(LookValues(pc, ElementId(ref.element), rows.values + 1)),
+        )
+    }
+
+    private fun AppModel.chargeDrawing() = assertIs<HomeTileView.Shown>(homeTile(charge, now)).tile.drawing
+
+    @Test
+    fun aLookIsOfferedInItsSizesWithNoTaps() {
+        assertEquals(listOf(charge), withLook().homeTiles(now).filter { it.owner == Sample.anton }.map { it.key })
+        assertEquals(
+            HomeTileDrawing.Drawn(checkNotNull(square.scene), listOfNotNull(square.scene, wide.scene), takesTaps = false),
+            withLook().chargeDrawing(),
+        )
+    }
+
+    @Test
+    fun aSizeThatIsBehindIsLeftOut() {
+        assertEquals(listOf(square.scene), assertIs<HomeTileDrawing.Drawn>(withLook(wide).chargeDrawing()).scenes)
+    }
+
+    @Test
+    fun theWidgetTurnsPlainTogetherWithTheCard() {
+        val plain = assertIs<HomeTileDrawing.Builtin>(withLook(square).chargeDrawing())
+
+        assertEquals(0.5f, plain.view.batteries.single().element?.element?.battery?.level)
     }
 
     @Test

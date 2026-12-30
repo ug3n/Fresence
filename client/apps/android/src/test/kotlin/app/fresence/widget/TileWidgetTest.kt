@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.client.RecordingLogger
 import app.fresence.ui.settings.HomeTile
+import app.fresence.ui.settings.HomeTileDrawing
 import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.homeTile
 import fresence.content.v1.Scene
@@ -14,6 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
 private const val PHONE_PIXELS = 1080 * 2400
@@ -45,13 +47,22 @@ class TileWidgetTest {
     }
 
     @Test
+    fun aPlainTileIsRedrawnWithTheMinuteOnlyWhileItSaysWhenADeviceWasSeen() {
+        val on = model.withOwnLook()
+        val off = model.withOwnLook(readAt = now - 2.days)
+
+        assertEquals(on.tileLook(OwnWater, now), on.tileLook(OwnWater, now + 1.minutes))
+        assertNotEquals(off.tileLook(OwnWater, now), off.tileLook(OwnWater, now + 1.minutes))
+    }
+
+    @Test
     fun aWideCellTakesTheWideDrawing() {
         val square = waterScene()
         val wide = waterScene(cols = 4)
-        val tile = tile(square, wide)
+        val drawing = assertIs<HomeTileDrawing.Drawn>(tile(square, wide).drawing)
 
-        assertEquals(wide, tile.sceneFor(DpSize(374.dp, 198.dp)))
-        assertEquals(square, tile.sceneFor(DpSize(179.dp, 198.dp)))
+        assertEquals(wide, drawing.sceneFor(DpSize(374.dp, 198.dp)))
+        assertEquals(square, drawing.sceneFor(DpSize(179.dp, 198.dp)))
     }
 
     @Test

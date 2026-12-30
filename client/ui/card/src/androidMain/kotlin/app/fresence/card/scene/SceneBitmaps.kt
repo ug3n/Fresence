@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import app.fresence.uikit.theme.assetFamily
 import app.fresence.uikit.theme.assetFlexFamily
-import fresence.content.v1.Scene as WireScene
 
 class SceneCell(val bitmap: Bitmap, val taps: List<CellTap>, val spoken: String)
 
@@ -25,10 +24,12 @@ class SceneBitmaps(context: Context) {
         cyrillic = assetFamily(context, "google_sans"),
     )
 
+    @Synchronized
+    fun widthOf(text: String, face: String): Float = texts.widthOf(text, face)
+
     /** [leastTap] is the smallest side of a tap area in pixels. */
     @Synchronized
-    fun draw(wire: WireScene, colors: ColorScheme, width: Int, height: Int, corner: Float, leastTap: Float, wallMs: Long): SceneCell? {
-        val scene = sceneOf(wire) ?: return null
+    fun draw(scene: Scene, colors: ColorScheme, width: Int, height: Int, corner: Float, leastTap: Float, wallMs: Long): SceneCell {
         val player = ScenePlayer(texts)
         player.show(scene, colors, wallMs, animate = false)
         player.step(0f, awake = true, wallMs = wallMs)
