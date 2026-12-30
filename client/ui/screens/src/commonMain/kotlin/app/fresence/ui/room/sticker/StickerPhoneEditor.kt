@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -154,9 +155,9 @@ private class EditorFocus(private val field: FocusRequester, private val focus: 
     }
 }
 
-internal fun veilOverViewer(shown: Float): Float {
+internal fun veilOverViewer(shown: Float, editor: Float = OVER_DIM): Float {
     val clear = shown.coerceIn(0f, 1f)
-    val together = lerp(VEIL_ALPHA, OVER_DIM, clear)
+    val together = lerp(VEIL_ALPHA, editor, clear)
     return (1f - (1f - together) / (1f - VEIL_ALPHA * (1f - clear))).coerceIn(0f, 1f)
 }
 
@@ -179,12 +180,10 @@ private class PhoneStage(private val draft: StickerDraft, val flight: Flight, pr
     private val clear: Float get() = shown.coerceIn(0f, 1f)
     val visible: Float get() = clear * flight.chrome.value
 
-    // Over the sticker viewer the two veils together go straight from the viewer's shade to the editor's.
-    val veil: Float
-        get() {
-            if (over == null) return DIM * visible * (1f - (back.value / area.height.coerceAtLeast(1f)).coerceIn(0f, 1f))
-            return veilOverViewer(clear) * flight.chrome.value
-        }
+    fun veil(asking: Float): Float {
+        if (over == null) return lerp(DIM, VEIL_ALPHA, asking) * visible * (1f - (back.value / area.height.coerceAtLeast(1f)).coerceIn(0f, 1f))
+        return veilOverViewer(clear, lerp(OVER_DIM, VEIL_ALPHA, asking)) * flight.chrome.value
+    }
 
     val sheet: Modifier = if (over != null) {
         Modifier
@@ -288,10 +287,11 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
     val focus = remember(draft, focusManager, keyboard) { EditorFocus(draft.field, focusManager, keyboard) }
     val scrim = MaterialTheme.colorScheme.scrim
     val filming = remember(draft) { AskFilming() }
+    val asking = animateFloatAsState(if (draft.mechanic == Mechanic.EXCHANGE) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     StageMotion(draft, stage, focus, onClose)
     Box(
         Modifier.matchParentSize().onGloballyPositioned { stage.area = Rect(it.positionInRoot(), it.size.toSize()) }.drawBehind {
-            drawRect(scrim, alpha = stage.veil)
+            drawRect(scrim, alpha = stage.veil(asking.value))
         }.pressable(role = null, hover = false, indication = null) { stage.leave(focus) },
     )
     Column(
