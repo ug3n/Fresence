@@ -150,6 +150,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString
 import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
@@ -1150,8 +1151,8 @@ class ViewerEntryParityTest : MainClockTest() {
             val room = if (sample) SamplesRoom else Sample.friends
             fun theo() = checkNotNull(state.personCard(room, Sample.theo))
             val before = theo()
-            val sticker = before.stickers.first().sticker
-            assertTrue(state.stick(room, Sample.theo, sticker))
+            val copy = before.stickers.first().sticker.copy(id = ByteString.EMPTY)
+            assertTrue(state.stick(room, Sample.theo, copy))
             runCurrent()
             val stuck = theo()
             val torn = state.tear(room, stuck, StickerId(stuck.stickers.last().sticker.id))
