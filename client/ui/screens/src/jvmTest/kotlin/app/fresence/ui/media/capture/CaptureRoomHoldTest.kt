@@ -30,6 +30,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.media.MAX_POSTS
+import app.fresence.ui.media.PostRequest
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
@@ -41,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
@@ -100,6 +102,36 @@ class CaptureRoomHoldTest : MainClockTest() {
     private fun ComposeUiTest.lift(finger: Int) {
         onRoot().performTouchInput { up(finger) }
         mainClock.advanceTimeBy(HOLD_MS)
+    }
+
+    private fun ComposeUiTest.coldStartWith(request: PostRequest) {
+        state.preparePost(request)
+        mainClock.autoAdvance = false
+        setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                TestShell(state, platform, actions, computer = false, clock = clock)
+            }
+        }
+        mainClock.advanceTimeBy(HOLD_MS)
+    }
+
+    @Test
+    fun aQueuedPhotoShortcutOpensTheCameraOnAColdStart() = runSkikoOnMainClock {
+        coldStartWith(PostRequest.TakePhoto)
+
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(0, session.started)
+        assertNull(state.posting)
+    }
+
+    @Test
+    fun aQueuedClipShortcutOpensTheCameraAlreadyRecording() = runSkikoOnMainClock {
+        coldStartWith(PostRequest.RecordClip)
+
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(1, session.started)
+        assertEquals(0, session.detached)
+        assertNull(state.posting)
     }
 
     @Test

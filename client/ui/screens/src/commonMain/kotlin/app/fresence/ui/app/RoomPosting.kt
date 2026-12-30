@@ -29,15 +29,16 @@ internal fun rememberRoomPosting(
     computer: Boolean,
 ): RoomPosts? {
     val outbox = viewModelOf<OutboxState>(graph.outbox)
-    val clips = platform.clipRecorder?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
+    val clips = platform.clipRecorder?.takeIf { computer }?.let { recorder -> viewModelOf<ClipRecorderState>(graph.clips(recorder), recorder) }
     val capturing = platform.clipRecorder.takeUnless { computer }
     val capture = capturing?.let { viewModelOf<CaptureCameraState>(graph.capture(it), it) }
     val shots = capturing?.let { viewModelOf<CaptureShots>(graph.captureShots) }
-    if (post == null || clips == null && post.photoSources.isEmpty() && platform.mediaPicker == null && posts.head == null) return null
+    val records = clips != null || capture != null
+    if (post == null || !records && post.photoSources.isEmpty() && platform.mediaPicker == null && posts.head == null) return null
     return RoomPosts(post) {
         val owner = rooms.roomState(post.room).uiState.collectAsStateWithLifecycle().value
             ?.cards?.firstOrNull { it is PersonUi && it.me } as? PersonUi
-        CaptureRoom(capture, shots, post, platform) { button ->
+        CaptureRoom(capture, shots, post, platform) { camera ->
             PostLayer(
                 post,
                 outbox,
@@ -47,7 +48,7 @@ internal fun rememberRoomPosting(
                 posts = posts,
                 owner = owner,
                 connection = connection,
-                button = button,
+                camera = camera,
             )
         }
     }

@@ -87,6 +87,14 @@ data class CaptureState(
         is CaptureStage.Pressed, is CaptureStage.Holding, CaptureStage.Looking -> this
     }
 
+    // Asked from outside the app: no finger is down, so a clip starts as a tapped one and stops by a tap.
+    fun openFor(asked: CaptureMode): CaptureStep = when {
+        recording || fingerDown -> CaptureStep(this)
+        asked == CaptureMode.VIDEO && blocked == null ->
+            CaptureStep(copy(stage = CaptureStage.HandsFree, mode = asked, startedByTap = true), CaptureOrder.RECORD)
+        else -> rest().let { CaptureStep(it.state.copy(mode = asked)) }
+    }
+
     fun drag(pull: DpOffset): CaptureState = when (stage) {
         is CaptureStage.Pressed -> copy(stage = stage.copy(pull = pull))
         is CaptureStage.Holding -> pulled(stage, pull)

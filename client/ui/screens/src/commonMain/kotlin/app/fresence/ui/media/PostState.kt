@@ -187,7 +187,8 @@ class PostState(
         chosen = if (choice.id in chosen) chosen - choice.id else chosen + choice.id
     }
 
-    fun pick(source: PhotoSource, overLayers: Boolean = false) {
+    fun pick(source: PhotoSource, overLayers: Boolean = false, camera: RoomCamera? = null) {
+        if (camera != null && source == PhotoSource.CAMERA) return open(camera, PostRequest.TakePhoto)
         if (!ui.canCapture) return
         expect(Kind.KIND_PHOTO, overLayers)
         work.launch {
@@ -210,7 +211,12 @@ class PostState(
 
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
     // Arrived media needs no ready room to be shown: its send step only has Send disabled.
-    fun accept(request: PostRequest, maker: ClipMaker?, overLayers: Boolean = false, record: () -> Unit): Boolean {
+    fun accept(request: PostRequest, maker: ClipMaker?, overLayers: Boolean = false, camera: RoomCamera? = null, record: () -> Unit): Boolean {
+        if (camera != null && request !is PostRequest.Share) {
+            // The camera shows for itself why nothing can be posted, but it would open over a send step that is up.
+            if (!ui.stepUp) open(camera, request)
+            return !ui.stepUp
+        }
         if (ui.stepUp && request.waitsItsTurn()) return false
         if (request is PostRequest.Share && request.media !is TakenMedia.Rejected && !isNewest(request)) return true
         if (request.waitsForAPost()) {
@@ -226,6 +232,11 @@ class PostState(
             }
         }
         return true
+    }
+
+    private fun open(camera: RoomCamera, request: PostRequest) {
+        on(PostEvent.MenuClosed)
+        if (request == PostRequest.RecordClip) camera.recordClip() else camera.takePhoto()
     }
 
     private fun isNewest(request: PostRequest.Share): Boolean {

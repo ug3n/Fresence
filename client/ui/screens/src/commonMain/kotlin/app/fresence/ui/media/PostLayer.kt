@@ -61,6 +61,7 @@ import app.fresence.card.tile.cardAmbient
 import app.fresence.ui.clip.ClipAnswer
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
@@ -113,12 +114,22 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import app.fresence.uikit.resources.Res as KitRes
 
-typealias RoomButton = @Composable (menuOpen: Boolean, onMenu: () -> Unit) -> Unit
+// The phone's camera of a room. The desktop has none and keeps its own recorder and send step.
+interface RoomCamera {
+    val side: ClipCamera
+
+    fun takePhoto()
+
+    fun recordClip()
+
+    @Composable
+    fun Button(menuOpen: Boolean, onMenu: () -> Unit)
+}
 
 @Composable
-private fun RoomFab(button: RoomButton?, clips: ClipRecorderState?, menuOpen: Boolean, busy: Boolean, answer: Answer<ClipAnswer>, onTap: () -> Unit) {
-    if (button != null) {
-        button(menuOpen, onTap)
+private fun RoomFab(camera: RoomCamera?, clips: ClipRecorderState?, menuOpen: Boolean, busy: Boolean, answer: Answer<ClipAnswer>, onTap: () -> Unit) {
+    if (camera != null) {
+        camera.Button(menuOpen, onTap)
     } else if (clips != null) {
         ClipFab(clips.recorder, clips.control, menuOpen = menuOpen, onTap = onTap, sending = busy)
     } else {
@@ -137,7 +148,7 @@ fun BoxScope.PostLayer(
     clips: ClipRecorderState?,
     platform: Platform,
     desktop: Boolean,
-    button: RoomButton? = null,
+    camera: RoomCamera? = null,
     posts: PostLine? = null,
     owner: PersonUi? = null,
     connection: ConnectionPanelHost? = null,
@@ -149,7 +160,7 @@ fun BoxScope.PostLayer(
     DisposableEffect(post) { onDispose(post::closeSend) }
     var fabBounds by remember { mutableStateOf<Rect?>(null) }
     val maker = platform.clipMaker
-    val lift = if (clips != null) ClipFabLift else 0.dp
+    val lift = if (camera != null || clips != null) ClipFabLift else 0.dp
     val bottom = WindowInsets.safeDrawingWithoutKeyboard.asPaddingValues().calculateBottomPadding()
     val posted = post.uiState.collectAsStateWithLifecycle()
     val ui by remember(post) { derivedStateOf(SamePending) { posted.value.let { if (it.pending == null) it.copy(chosen = emptySet()) else it } } }
@@ -167,9 +178,9 @@ fun BoxScope.PostLayer(
 
     val request = posts?.head
     LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, phase.cutting) {
-        if (request != null && post.accept(request, maker, own.layers?.anyAround == true) { clips?.start() }) posts.handled(request)
+        if (request != null && post.accept(request, maker, own.layers?.anyAround == true, camera) { clips?.start() }) posts.handled(request)
     }
-    PostEvents(post, outbox, clips, fabAnswer.takeIf { button == null })
+    PostEvents(post, outbox, clips, fabAnswer.takeIf { camera == null })
 
     val dip = LocalRoomSwipe.current?.fabDip
     val dipRoom = with(LocalDensity.current) { (FabMargin + lift).toPx() }
@@ -177,9 +188,9 @@ fun BoxScope.PostLayer(
     Box(Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dip?.value?.roundToInt() ?: 0) }.padding(bottom = bottom + FabMargin + lift)) {
         NoticeAnchor {
             AnimatedVisibility(!hidesFab(LocalRoomSwipe.current, LocalMediaScreen.current), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                val hinting = LocalRoomSwipe.current?.takeIf { clips != null }
+                val hinting = LocalRoomSwipe.current?.takeIf { camera != null || clips != null }
                 val hidden = (if (hinting != null) Modifier.hiddenWhileHinting(hinting) else Modifier).alpha(if (phase.cutting != null) 0f else 1f)
-                if (hinting != null && clips != null) SideEffect { hinting.fabCamera = clips.control.camera }
+                if (hinting != null) SideEffect { (camera?.side ?: clips?.control?.camera)?.let { hinting.fabCamera = it } }
                 if (dip != null) DisposableEffect(dip) { onDispose { dip.homeTop = Float.NaN } }
                 Box(
                     hidden.onGloballyPositioned {
@@ -190,7 +201,7 @@ fun BoxScope.PostLayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     val sending by outbox.uiState.collectAsStateWithLifecycle()
-                    RoomFab(button, clips, phase.menuOpen, sending.underWay || phase.arriving, fabAnswer) { toggleMenu() }
+                    RoomFab(camera, clips, phase.menuOpen, sending.underWay || phase.arriving, fabAnswer) { toggleMenu() }
                     val clipLanding = clips?.control?.gesture?.stage == ClipStage.SENT
                     (phase.arrival as? ArrivalPhase.Flying)?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
                         key(it.sent) {
@@ -225,7 +236,7 @@ fun BoxScope.PostLayer(
                 desktop = desktop,
                 onSource = { source ->
                     val picker = platform.mediaPicker.takeIf { source != PhotoSource.CAMERA && maker != null }
-                    if (picker != null) pickMedia(picker) else post.pick(source)
+                    if (picker != null) pickMedia(picker) else post.pick(source, camera = camera)
                 },
                 onOpenConnection = connection?.let { host ->
                     {

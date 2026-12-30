@@ -104,6 +104,12 @@ class CaptureControl(
         foreground()
     }
 
+    fun openFor(mode: CaptureMode) {
+        // On a cold start the request comes before watch() has told whether the camera is full.
+        seen(shots.ui)
+        go(state.openFor(mode))
+    }
+
     fun press(finger: PointerId? = null) {
         val pressed = state.press(now)
         if (pressed != state) holder = finger

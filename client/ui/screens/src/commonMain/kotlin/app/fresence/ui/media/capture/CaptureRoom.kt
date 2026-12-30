@@ -49,7 +49,7 @@ import app.fresence.ui.media.PostMediaFile
 import app.fresence.ui.media.PostRow
 import app.fresence.ui.media.PostState
 import app.fresence.ui.media.PostUiState
-import app.fresence.ui.media.RoomButton
+import app.fresence.ui.media.RoomCamera
 import app.fresence.ui.media.rememberPostedStill
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.platform.ClipCamera
@@ -114,12 +114,12 @@ fun BoxScope.CaptureRoom(
     shots: CaptureShots?,
     post: PostState,
     platform: Platform,
-    layer: @Composable BoxScope.(RoomButton?) -> Unit,
+    layer: @Composable BoxScope.(RoomCamera?) -> Unit,
 ) {
     val haptics = rememberHaptics()
     val control = remember(holder, shots) { shots?.let { holder?.control(it, haptics, post) } }
-    val button: RoomButton? = control?.let { { menuOpen, onMenu -> CaptureButton(it, menuOpen, onMenu) } }
-    layer(button)
+    val camera = remember(control) { control?.let(::CaptureRoomCamera) }
+    layer(camera)
     if (holder == null || shots == null || control == null) return
     SideEffect { control.enter(post.room) }
     // The room button holds the recording too, so the limit is watched while no camera is on screen.
@@ -127,6 +127,17 @@ fun BoxScope.CaptureRoom(
     LaunchedEffect(post, shots) { post.removed.collect(shots::hide) }
     LaunchedEffect(holder, control) { snapshotFlow { control.state.camera }.collect { holder.recorder.camera = it } }
     CaptureOverlay(holder.recorder, control, shots, post, platform, holder.viewfinder)
+}
+
+private class CaptureRoomCamera(private val control: CaptureControl) : RoomCamera {
+    override val side get() = control.state.camera
+
+    override fun takePhoto() = control.openFor(CaptureMode.PHOTO)
+
+    override fun recordClip() = control.openFor(CaptureMode.VIDEO)
+
+    @Composable
+    override fun Button(menuOpen: Boolean, onMenu: () -> Unit) = CaptureButton(control, menuOpen, onMenu)
 }
 
 @Composable

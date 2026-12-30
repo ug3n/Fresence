@@ -56,6 +56,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.platform.FeedbackChannel
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
@@ -1088,11 +1089,12 @@ class PostEntryTest : MainClockTest() {
     @Test
     fun aClipShortcutRequestsPermissionThroughTheRecorder() = runBare {
         var requests = 0
+        val session = FakeClipSession()
         val recorder = object : ClipRecorder {
             override val permitted = false
 
             @Composable
-            override fun rememberSession(): ClipSession = error("permission denied")
+            override fun rememberSession(): ClipSession = session
 
             override suspend fun requestPermissions(): Boolean {
                 requests++
@@ -1107,6 +1109,7 @@ class PostEntryTest : MainClockTest() {
         waitForIdle()
 
         assertEquals(1, requests)
+        assertEquals(0, session.started)
         assertNull(state.posting)
         onNodeWithText("Needs camera and mic").assertExists()
     }
