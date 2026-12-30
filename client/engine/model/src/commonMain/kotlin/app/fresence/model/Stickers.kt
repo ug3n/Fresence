@@ -39,6 +39,54 @@ private const val VARINT_MAX_BYTES = 5
 private const val VARINT_PAYLOAD = 0x7f
 private const val VARINT_MORE = 0x80
 private const val VARINT_SHIFT = 7
+private const val RGB_MAX = 0xFFFFFF
+private const val GREY_CHROMA = 0x30
+private const val HUE_TURN = 360f
+private const val HUE_SIXTH = 60f
+
+val InkRgb: Map<Ink, Int> = mapOf(
+    Ink.INK_BLACK to 0x202124,
+    Ink.INK_BLUE to 0x1A62D6,
+    Ink.INK_RED to 0xD32F2F,
+    Ink.INK_GREEN to 0x1E8E3E,
+)
+
+val StickerItem.rgb: Int? get() = color?.takeIf { it in 0..RGB_MAX }
+
+// An alpha byte is dropped, so an ARGB value is accepted as it is.
+fun StickerItem.painted(argb: Int?): StickerItem {
+    if (argb == null) return this
+    val rgb = argb and RGB_MAX
+    return copy(ink = nearestInk(rgb), color = rgb)
+}
+
+// By hue, with every grey taken for black: by plain colour distance white would land on green.
+fun nearestInk(rgb: Int): Ink {
+    if (chroma(rgb) < GREY_CHROMA) return Ink.INK_BLACK
+    val hue = hue(rgb)
+    return InkRgb.filterKeys { it != Ink.INK_BLACK }.minBy { (_, ink) ->
+        val apart = abs(hue - hue(ink))
+        minOf(apart, HUE_TURN - apart)
+    }.key
+}
+
+private fun channels(rgb: Int): Triple<Int, Int, Int> = Triple(rgb shr 16 and 0xff, rgb shr 8 and 0xff, rgb and 0xff)
+
+private fun chroma(rgb: Int): Int {
+    val (red, green, blue) = channels(rgb)
+    return maxOf(red, green, blue) - minOf(red, green, blue)
+}
+
+private fun hue(rgb: Int): Float {
+    val (red, green, blue) = channels(rgb)
+    val chroma = chroma(rgb).toFloat()
+    val sixths = when (maxOf(red, green, blue)) {
+        red -> (green - blue) / chroma
+        green -> (blue - red) / chroma + 2
+        else -> (red - green) / chroma + 4
+    }
+    return (sixths * HUE_SIXTH + HUE_TURN) % HUE_TURN
+}
 
 data class GridPoint(val x: Int, val y: Int)
 

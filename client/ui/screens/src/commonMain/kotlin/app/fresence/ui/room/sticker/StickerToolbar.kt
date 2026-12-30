@@ -84,7 +84,7 @@ internal fun RestoreButton(onClick: () -> Unit) {
 @Composable
 internal fun InkDot(draft: StickerDraft, ink: Ink) {
     val colors = MaterialTheme.colorScheme
-    val picked = draft.ink == ink
+    val picked = draft.ink == ink && draft.color == null
     val label = stringResource(InkNames.getValue(ink))
     val width = stringResource(WidthNames[MarkerWidths.indices.minBy { abs(MarkerWidths[it] - draft.width) }])
     Box(

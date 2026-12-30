@@ -107,7 +107,7 @@ private fun RowScope.Cell(content: @Composable () -> Unit) = Box(Modifier.weight
 @Composable
 private fun InkCircle(draft: StickerDraft, ink: Ink, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val picked = draft.ink == ink
+    val picked = draft.ink == ink && draft.color == null
     val label = stringResource(InkNames.getValue(ink))
     Box(
         modifier.size(CellHeight).clip(CircleShape).pressable(role = Role.RadioButton) { draft.useInk(ink) }.semantics {

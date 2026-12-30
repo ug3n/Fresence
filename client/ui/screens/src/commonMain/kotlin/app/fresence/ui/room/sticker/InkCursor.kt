@@ -39,7 +39,7 @@ internal fun Modifier.mousePen(draft: StickerDraft, haptics: Haptics, open: Bool
 
 @Composable
 internal fun InkCursor(draft: StickerDraft, modifier: Modifier = Modifier) {
-    val ink = paperInk(draft.ink, draft.paper)
+    val ink = paperInk(draft.ink, draft.paper, draft.color)
     val black = paperInk(Ink.INK_BLACK, draft.paper)
     Canvas(modifier) {
         val at = draft.mouse ?: return@Canvas

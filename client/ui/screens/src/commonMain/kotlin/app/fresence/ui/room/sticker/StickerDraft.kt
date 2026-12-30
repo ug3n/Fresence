@@ -18,6 +18,7 @@ import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.STICKER_MAX_BYTES
 import app.fresence.model.Stroke
 import app.fresence.model.packStrokes
+import app.fresence.model.painted
 import app.fresence.model.stickerSize
 import app.fresence.model.toWire
 import app.fresence.model.unpackStrokes
@@ -51,6 +52,7 @@ class KeptSticker internal constructor(
     val shape: StickerShape,
     val mechanic: Mechanic,
     internal val ask: KeptAsk,
+    internal val wordsColor: Int?,
 )
 
 private sealed interface UndoStep {
@@ -85,7 +87,15 @@ class StickerDraft(
     private var undoneBeforeErase = emptyList<UndoStep>()
     internal var rubbing by mutableStateOf(false)
     internal var mouse by mutableStateOf<Offset?>(null)
-    var ink by mutableStateOf(Ink.INK_BLACK)
+    private var preset by mutableStateOf(Ink.INK_BLACK)
+    var ink: Ink
+        get() = preset
+        set(value) {
+            preset = value
+            color = null
+        }
+    var color by mutableStateOf<Int?>(null)
+        private set
     private val under = continued?.sticker?.items.orEmpty()
     var paper by mutableStateOf(continued?.sticker?.paper ?: Paper.PAPER_YELLOW)
     var shape by mutableStateOf(continued?.sticker?.shape ?: StickerShape.STICKER_SHAPE_UNSPECIFIED)
@@ -165,11 +175,11 @@ class StickerDraft(
         if (points.isEmpty() || full) return false
         val stroke = Stroke(width, points)
         val last = items.lastOrNull()
-        val merged = last?.strokes?.takeIf { last.ink == ink }?.let(::unpackStrokes)
+        val merged = last?.strokes?.takeIf { last.ink == ink && last.color == color }?.let(::unpackStrokes)
         val next = if (last != null && merged != null) {
             items.dropLast(1) + last.copy(strokes = packStrokes(merged + stroke))
         } else {
-            items + StickerItem(ink = ink, strokes = packStrokes(listOf(stroke)))
+            items + StickerItem(ink = ink, strokes = packStrokes(listOf(stroke))).painted(color)
         }
         if (!fits(next)) return false
         commit(next)
@@ -183,7 +193,7 @@ class StickerDraft(
     }
 
     fun pickInk(next: Ink) {
-        if (next == ink && tool == StickerTool.PEN) {
+        if (next == ink && color == null && tool == StickerTool.PEN) {
             width = MarkerWidths.firstOrNull { it > width } ?: MarkerWidths.first()
         } else {
             useInk(next)
@@ -197,6 +207,20 @@ class StickerDraft(
     internal fun useInk(next: Ink) {
         ink = next
         if (tool == StickerTool.ERASER) tool = StickerTool.PEN
+    }
+
+    fun useColor(argb: Int) {
+        val pen = StickerItem().painted(argb)
+        useInk(pen.ink)
+        color = pen.color
+    }
+
+    fun useWordsColor(argb: Int?): Boolean {
+        val before = words.color
+        words.color = StickerItem().painted(argb).color
+        full = stickerSize(sticker()) > STICKER_MAX_BYTES
+        if (full) words.color = before
+        return !full
     }
 
     fun erase(at: GridPoint): Boolean {
@@ -218,9 +242,10 @@ class StickerDraft(
 
     internal fun keep() {
         if (empty) return
-        kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape, mechanic, ask.kept())
+        kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape, mechanic, ask.kept(), words.color)
         items.clear()
         words.write("", null)
+        words.color = null
         ask.clear()
         history.clear()
         undone.clear()
@@ -231,6 +256,7 @@ class StickerDraft(
         val back = kept ?: return
         kept = null
         words.write(back.typed, back.place)
+        words.color = back.wordsColor
         if (back.items.isNotEmpty() && fits(back.items)) commit(back.items)
     }
 
@@ -239,6 +265,7 @@ class StickerDraft(
         kept = null
         replace(back.items)
         words.write(back.typed, back.place)
+        words.color = back.wordsColor
         paper = back.paper
         shape = back.shape
         mechanic = back.mechanic

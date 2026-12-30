@@ -173,7 +173,7 @@ internal suspend fun AwaitPointerEventScope.draw(draft: StickerDraft, haptics: H
 @Composable
 internal fun DraftPaper(draft: StickerDraft, modifier: Modifier = Modifier, drawn: () -> Float = { 1f }) {
     val line = draft.line
-    val ink = paperInk(draft.ink, draft.paper)
+    val ink = paperInk(draft.ink, draft.paper, draft.color)
     val shape = stickerShape(draft.shape)
     StickerPaper(draft.art(), modifier, drawn = drawn) { square ->
         if (line != null) {

@@ -36,6 +36,9 @@ message StickerItem {
   }
   reserved 4;
   reserved "flow";
+  // 0xRRGGBB, drawn instead of ink; a viewer ignores a larger value. A writer also sets ink to the nearest of the four: an
+  // older viewer draws that, and drops the whole sticker on an ink it does not know.
+  optional uint32 color = 5;
 }
 
 message StickerText {

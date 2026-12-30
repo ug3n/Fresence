@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.toIntSize
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.RoundedPolygon
 import app.fresence.card.tile.PolygonShape
+import app.fresence.model.InkRgb
 import app.fresence.model.STICKER_GRID
 import app.fresence.model.Stroke
 import app.fresence.model.isValid
+import app.fresence.model.rgb
 import app.fresence.model.unpackStrokes
 import com.materialkolor.PaletteStyle
 import com.materialkolor.material3.dynamicColorScheme
@@ -176,12 +178,9 @@ private val Papers = mapOf(
     Paper.PAPER_GREEN to Color(0xFFA4DD98),
 )
 
-private val Inks = mapOf(
-    Ink.INK_BLACK to Color(0xFF202124),
-    Ink.INK_BLUE to Color(0xFF1A62D6),
-    Ink.INK_RED to Color(0xFFD32F2F),
-    Ink.INK_GREEN to Color(0xFF1E8E3E),
-)
+private fun opaque(rgb: Int) = Color(0xFF000000.toInt() or rgb)
+
+private val Inks = InkRgb.mapValues { opaque(it.value) }
 
 val StickerPapers: List<Paper> = Papers.keys.toList()
 val StickerInks: List<Ink> = Inks.keys.toList()
@@ -221,12 +220,12 @@ private fun tonalRole(paper: Paper, colors: ColorScheme, dark: Boolean): Pair<Co
 
 private const val DARK_BLUE_MIX = 0.35f
 
-fun inkColor(ink: Ink): Color = Inks[ink] ?: Color.Transparent
+fun inkColor(ink: Ink, rgb: Int? = null): Color = rgb?.let(::opaque) ?: Inks[ink] ?: Color.Transparent
 
 @Composable
-fun paperInk(ink: Ink, paper: Paper): Color {
+fun paperInk(ink: Ink, paper: Paper, rgb: Int? = null): Color {
     val scheme = tonalScheme()
-    if (ink != Ink.INK_BLACK || scheme == null) return inkColor(ink)
+    if (rgb != null || ink != Ink.INK_BLACK || scheme == null) return inkColor(ink, rgb)
     return tonalRole(paper, scheme, MaterialTheme.colorScheme.surface.luminance() < HALF_LUMINANCE).second
 }
 
@@ -265,10 +264,11 @@ fun stickerFont(): FontFamily = MaterialTheme.typography.bodyLarge.fontFamily ?:
 
 sealed interface StickerMark {
     val ink: Ink
+    val rgb: Int?
 
-    class Lines(override val ink: Ink, val strokes: List<Stroke>) : StickerMark
+    class Lines(override val ink: Ink, val strokes: List<Stroke>, override val rgb: Int? = null) : StickerMark
 
-    class Words(override val ink: Ink, val text: StickerText) : StickerMark
+    class Words(override val ink: Ink, val text: StickerText, override val rgb: Int? = null) : StickerMark
 }
 
 class StickerArt(
@@ -292,8 +292,8 @@ fun stickerMark(item: StickerItem): StickerMark? {
     val strokes = item.strokes
     val text = item.text
     return when {
-        strokes != null -> unpackStrokes(strokes)?.let { StickerMark.Lines(item.ink, it) }
-        text != null -> StickerMark.Words(item.ink, text)
+        strokes != null -> unpackStrokes(strokes)?.let { StickerMark.Lines(item.ink, it, item.rgb) }
+        text != null -> StickerMark.Words(item.ink, text, item.rgb)
         else -> null
     }
 }
@@ -433,7 +433,7 @@ fun DrawScope.drawMarks(
 ) {
     val unit = square.width / STICKER_GRID
     marks.forEachIndexed { i, mark ->
-        val color = inkOf(mark.ink)
+        val color = mark.rgb?.let(::opaque) ?: inkOf(mark.ink)
         val share = shareOf(i)
         when (mark) {
             is StickerMark.Lines -> drawStrokes(mark.strokes, color, square, unit, share)

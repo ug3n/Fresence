@@ -12,6 +12,7 @@ import app.fresence.card.sticker.WordsLayout
 import app.fresence.card.sticker.WordsSizes
 import app.fresence.card.sticker.turned
 import app.fresence.model.STICKER_GRID
+import app.fresence.model.painted
 import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.StickerItem
@@ -54,6 +55,8 @@ class DraftWords internal constructor(private val paper: () -> Paper, private va
         private set
     var place by mutableStateOf<WordsPlace?>(null)
         internal set
+    var color by mutableStateOf<Int?>(null)
+        internal set
 
     private val fitted by derivedStateOf { fit(typed) }
 
@@ -66,7 +69,7 @@ class DraftWords internal constructor(private val paper: () -> Paper, private va
 
     internal val items: List<StickerItem> by derivedStateOf {
         val lines = laid?.let { layout?.split(it, paper(), shape()) }.orEmpty()
-        lines.map { StickerItem(ink = Ink.INK_BLACK, text = it) }
+        lines.map { StickerItem(ink = Ink.INK_BLACK, text = it).painted(color) }
     }
 
     private fun fit(text: String) = layout?.takeIf { text.isNotBlank() }?.fit(text, paper(), shape())
