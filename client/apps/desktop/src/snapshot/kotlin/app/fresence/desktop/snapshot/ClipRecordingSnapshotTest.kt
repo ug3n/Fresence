@@ -36,6 +36,8 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.ui.room.PhotoFab
@@ -107,6 +109,10 @@ internal class SnapshotClipSession(torchUnit: Boolean, private val now: () -> Du
         since = null
         carried = Duration.ZERO
     }
+
+    override suspend fun shoot(): StillShot? = null
+
+    override suspend fun detach(): DetachedClip? = null
 }
 
 internal class SnapshotClipRecorder(val session: ClipSession) : ClipRecorder {

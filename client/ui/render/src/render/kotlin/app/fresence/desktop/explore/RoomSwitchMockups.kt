@@ -44,7 +44,9 @@ import app.fresence.ui.platform.ClipOutcome
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.platform.Platform
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.rooms.RoomPosts
 import app.fresence.ui.rooms.RoomsScreen
 import app.fresence.uikit.LocalNow
@@ -118,6 +120,10 @@ private object IdleSession : ClipSession {
     override suspend fun delivered() {}
 
     override suspend fun discard() {}
+
+    override suspend fun shoot(): StillShot? = null
+
+    override suspend fun detach(): DetachedClip? = null
 }
 
 private class ClipPlatform(base: Platform) : Platform by base {

@@ -68,6 +68,8 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.room.MEDIA_MENU_TAG
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
@@ -151,6 +153,10 @@ private class FlowSession(private val take: CueTake) : ClipSession {
     override suspend fun delivered() {}
 
     override suspend fun discard() = take.clear()
+
+    override suspend fun shoot(): StillShot? = null
+
+    override suspend fun detach(): DetachedClip? = null
 }
 
 private val CatFrame by lazy { SkiaImage.makeFromEncoded(File(PHOTO_PATH).readBytes()).toComposeImageBitmap() }

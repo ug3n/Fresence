@@ -153,10 +153,10 @@ interface ClipSession : ClipFrames {
     suspend fun discard()
 
     // Null when this session takes no photo.
-    suspend fun shoot(): StillShot? = null
+    suspend fun shoot(): StillShot?
 
     // Ends the recording and keeps the camera open, so the next start need not wait for this clip's file.
-    suspend fun detach(): DetachedClip? = null
+    suspend fun detach(): DetachedClip?
 }
 
 interface DetachedClip {

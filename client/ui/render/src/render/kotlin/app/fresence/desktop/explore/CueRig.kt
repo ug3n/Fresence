@@ -48,6 +48,8 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.room.clip.ClipControl
 import app.fresence.ui.room.clip.ClipFab
 import app.fresence.ui.room.clip.ClipOverlay
@@ -139,6 +141,10 @@ private class CueSession(hasTorch: Boolean, private val levelAt: (() -> Float)?,
     override suspend fun delivered() {}
 
     override suspend fun discard() = take.clear()
+
+    override suspend fun shoot(): StillShot? = null
+
+    override suspend fun detach(): DetachedClip? = null
 }
 
 private const val CUE_CLIP = "scene-clip.mp4"
