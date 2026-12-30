@@ -2,7 +2,6 @@ package app.fresence.desktop
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -11,7 +10,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.platform.LocalWindowInfo
 import app.fresence.client.runtime.Logger
 import app.fresence.desktop.ffmpeg.FfmpegClipMaker
 import app.fresence.desktop.ffmpeg.ffmpegPhoto
@@ -147,10 +145,6 @@ private val INTERNET_PROBES = listOf(
 private val INTERNET_PROBE_TIMEOUT = 3.seconds
 private val INTERNET_PROBE_INTERVAL = 10.seconds
 private val DAY_CHECK = 1.hours
-
-internal fun interface AccentSource {
-    fun current(): Color?
-}
 
 class DesktopPlatform(
     private val agentApps: suspend () -> List<HelperApp> = { emptyList() },
@@ -408,16 +402,11 @@ class DesktopPlatform(
 
     private val accent = MutableStateFlow<Color?>(null)
 
-    suspend fun refreshAccent() {
-        val source = osCapabilities.accent ?: return
-        accent.value = withContext(Dispatchers.IO) { source.current() }
-    }
+    suspend fun followAccent() = osCapabilities.accent.colors().collect { accent.value = it }
 
     override val dynamicColors: DynamicColors = object : DynamicColors {
         @Composable
         override fun scheme(dark: Boolean): ColorScheme? {
-            val focused = LocalWindowInfo.current.isWindowFocused
-            LaunchedEffect(focused) { if (focused) refreshAccent() }
             val seed by accent.collectAsState()
             return seed?.let { remember(it, dark) { dynamicColorScheme(seedColor = it, isDark = dark) } }
         }

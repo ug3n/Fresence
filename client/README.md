@@ -234,6 +234,18 @@ Record the replies your class parses into `client/apps/desktop/src/test/resource
 
 Exemplar: `client/apps/desktop/src/main/kotlin/app/fresence/desktop/linux/Hyprland.kt`.
 
+#### Add an accent colour source
+
+1. In its own file in `linux/` or `windows/` of `:desktopApp`, write a function that returns an `AccentSource`: a flow of the colour now and after every change, null while there is none. For a file or a registry key use `polledAccent { read() }`; a throwing read keeps the last colour.
+2. List it in `accent` of `capabilitiesOf` (`os/OsCapabilities.kt`). The earlier source wins while it has a colour.
+3. Test it over a temporary file or a private D-Bus, without the program installed.
+
+```bash
+./gradlew :desktopApp:test --tests '*Accent*Test'
+```
+
+Exemplar: `client/apps/desktop/src/main/kotlin/app/fresence/desktop/linux/IllogicalImpulseAccent.kt`.
+
 #### Add a cover source
 
 1. Create `<Name>Covers.kt` beside `Covers.kt` with two functions: `search<Name>`, a `CoverSearch`, and `decode<Name>(body, query)`, which returns the https URL of the first result that passes `query.matches(artists, title)`, or null.

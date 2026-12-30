@@ -24,6 +24,7 @@ import app.fresence.desktop.WindowsSystem
 import app.fresence.desktop.ZoneSource
 import app.fresence.desktop.api.serveDesktopApi
 import app.fresence.desktop.desktopLogPath
+import app.fresence.desktop.firstAccent
 import app.fresence.desktop.keyring.CredentialManagerKeyring
 import app.fresence.desktop.keyring.StateKeyring
 import app.fresence.desktop.keyring.unixKeyring
@@ -40,7 +41,9 @@ import app.fresence.desktop.linux.TiltWheel
 import app.fresence.desktop.linux.XdgDirs
 import app.fresence.desktop.linux.compositor
 import app.fresence.desktop.linux.ensureCliLink
+import app.fresence.desktop.linux.illogicalImpulseAccent
 import app.fresence.desktop.linux.linuxAway
+import app.fresence.desktop.linux.portalAccent
 import app.fresence.desktop.linux.sessionWindows
 import app.fresence.desktop.linux.xwaylandDisplayScale
 import app.fresence.desktop.sessionBus
@@ -51,7 +54,6 @@ import app.fresence.desktop.userConfigDir
 import app.fresence.desktop.windows.AwtTrayHost
 import app.fresence.desktop.windows.CmdShell
 import app.fresence.desktop.windows.SmtcSource
-import app.fresence.desktop.windows.WindowsAccent
 import app.fresence.desktop.windows.WindowsBadge
 import app.fresence.desktop.windows.WindowsDirs
 import app.fresence.desktop.windows.WindowsDwm
@@ -64,6 +66,7 @@ import app.fresence.desktop.windows.WindowsWindowSource
 import app.fresence.desktop.windows.WindowsWindowStartup
 import app.fresence.desktop.windows.WindowsZone
 import app.fresence.desktop.windows.reportWerCrashes
+import app.fresence.desktop.windows.windowsAccent
 import app.fresence.desktop.windows.windowsAway
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -96,7 +99,7 @@ internal class OsCapabilities(
     val windowDecoration: WindowDecoration?,
     val wheel: WheelForwarding,
     val scaleCorrection: (() -> Float)?,
-    val accent: AccentSource?,
+    val accent: AccentSource,
     val tray: TrayHost,
     val appInstall: AppInstall,
     val autostart: ((launcher: String) -> Autostart)?,
@@ -135,7 +138,7 @@ private fun linuxCapabilities() = OsCapabilities(
     windowDecoration = null,
     wheel = TiltWheel,
     scaleCorrection = ::xwaylandDisplayScale,
-    accent = null,
+    accent = firstAccent(portalAccent(), illogicalImpulseAccent()),
     tray = StatusNotifierHost,
     appInstall = ArchiveInstall,
     autostart = { launcher -> Autostart(userConfigDir(XdgDirs).resolve("autostart"), launcher, compositor::arrangeAutostart) },
@@ -169,7 +172,7 @@ private fun windowsCapabilities() = OsCapabilities(
     windowDecoration = WindowsDwm,
     wheel = WindowsWheel,
     scaleCorrection = null,
-    accent = WindowsAccent,
+    accent = firstAccent(windowsAccent()),
     tray = AwtTrayHost,
     appInstall = SetupInstall,
     autostart = null,

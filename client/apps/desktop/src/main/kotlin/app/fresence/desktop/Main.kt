@@ -186,7 +186,7 @@ fun main(args: Array<String>) {
         )
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }
-    scope.launch { platform.refreshAccent() }
+    scope.launch { platform.followAccent() }
     scope.prepareInBackground(core.client, presence.seen, platform, coreLog, !launch.opensWindow) { app.everShown }
     installMediaDecoders(
         ImageFailureListener(Clock.System::now) { event, fields, cause -> coreLog.warn(event, *fields, cause = cause) },
