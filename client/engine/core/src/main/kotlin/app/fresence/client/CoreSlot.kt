@@ -1,8 +1,12 @@
 package app.fresence.client
 
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -26,9 +30,11 @@ class CoreSlot<T : Any>(
 
     private val held = MutableStateFlow(Held(first?.let { 1 } ?: 0, first?.invoke(1), Phase.Open))
 
-    val current: T? get() = held.value.value
+    val values: StateFlow<T?> = Values()
 
-    val changes: Flow<T> get() = held.map { it.value }.filterNotNull().distinctUntilChanged()
+    val current: T? get() = values.value
+
+    val changes: Flow<T> get() = values.filterNotNull()
 
     suspend fun await(): T = changes.first()
 
@@ -76,4 +82,16 @@ class CoreSlot<T : Any>(
     }
 
     private fun Held<T>.claimedBy(generation: Int) = phase == Phase.Open && this.generation == generation
+
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private inner class Values : StateFlow<T?> {
+        override val value: T? get() = held.value.value
+
+        override val replayCache: List<T?> get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<T?>): Nothing {
+            held.map { it.value }.distinctUntilChanged().collect(collector)
+            awaitCancellation()
+        }
+    }
 }

@@ -78,7 +78,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -171,7 +170,6 @@ internal class DesktopCore(
     private val sources = sourcesOf(http, hostScope, log, cacheDir, helper)
     private val commandPushes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val keyFile = dir.resolve(STATE_KEY_FILE)
-    private val published = MutableStateFlow<DesktopClient?>(null)
     private val slot = CoreSlot<DesktopClient>(
         close = {
             withTimeoutOrNull(RUN_STOP_WAIT) { it.tileAgent.stop() }
@@ -198,14 +196,14 @@ internal class DesktopCore(
     private val keyLost = KeyringNotice.KeyLost { link -> startOverRequests.trySend(StartOver(link)) }
     private val unlockKeyring: () -> Unit = { keyring?.promptUnlock() }
 
-    val client: StateFlow<DesktopClient?> = published.asStateFlow()
+    val client: StateFlow<DesktopClient?> = slot.values
     private val agentTurn = AgentTurn()
     val shellHost: DesktopShellHost? = shellModuleDir().takeIf { osCapabilities.localApi != null }?.let { module ->
         DesktopShellHost(
             CoreEnv(hostScope, dispatchers, SystemClock, log), module, userConfigDir(), dir.resolve(SHELL_DIR), cacheDir.resolve(SHELL_RUN_DIR),
             placed = dir.resolve(PLACED_TILES_FILE),
-            config = { published.value?.core?.model?.value?.config ?: Config() },
-            editConfig = { change -> published.filterNotNull().first().core.editConfig(change) },
+            config = { client.value?.core?.model?.value?.config ?: Config() },
+            editConfig = { change -> client.filterNotNull().first().core.editConfig(change) },
             turn = agentTurn,
         )
     }
@@ -240,13 +238,13 @@ internal class DesktopCore(
         notifier.start()
         shellHost?.let { host -> hostScope.launch { host.start() } }
         hostScope.launch {
-            published.filterNotNull().collectLatest { current -> away.followPresence(log, current.core::setPresent) }
+            client.filterNotNull().collectLatest { current -> away.followPresence(log, current.core::setPresent) }
         }
         hostScope.launch {
-            published.filterNotNull().collectLatest { current -> networkSignal.followNetwork(log, current.core::setNetwork) }
+            client.filterNotNull().collectLatest { current -> networkSignal.followNetwork(log, current.core::setNetwork) }
         }
         hostScope.launch {
-            published.filterNotNull().collectLatest { current -> windowShown.followRefreshHost(current.core::setRefreshHost) }
+            client.filterNotNull().collectLatest { current -> windowShown.followRefreshHost(current.core::setRefreshHost) }
         }
         return scope.launch(dispatchers.io) {
             try {
@@ -260,7 +258,6 @@ internal class DesktopCore(
             updates?.start(scope, away)
             stateKey = key
             slot.open { build(key, it) }
-            publishCurrent()
         }.also { starting = it }
     }
 
@@ -311,10 +308,7 @@ internal class DesktopCore(
     internal suspend fun startOver(id: Int) {
         val key = stateKey ?: return
         withContext(dispatchers.io) { slot.startOver(id) { build(key, it) } }
-        publishCurrent()
     }
-
-    private fun publishCurrent() = published.update { slot.current }
 
     // Starting over is asked of the keyring once more first: a key that came back opens the state instead.
     private suspend fun readStateKey(): ByteArray =
