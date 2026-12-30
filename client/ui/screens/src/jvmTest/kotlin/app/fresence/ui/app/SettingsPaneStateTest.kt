@@ -24,8 +24,8 @@ class SettingsPaneStateTest {
 
     @Test
     fun selectingASectionReplacesTheOneBeforeAndItsNestedPages() {
-        pane.select(SettingsSection.Advanced)
-        pages.open(HomeRoute.View)
+        pane.select(SettingsSection.App)
+        pages.open(HomeRoute.Shortcuts)
 
         pane.select(SettingsSection.About)
 
@@ -36,15 +36,15 @@ class SettingsPaneStateTest {
 
     @Test
     fun backFromANestedPageReturnsToItsSection() {
-        pane.select(SettingsSection.Advanced)
+        pane.select(SettingsSection.App)
         pages.open(HomeRoute.Integrations)
         assertTrue(pane.nested)
         assertEquals(HomeRoute.Integrations, pane.shown)
-        assertEquals(SettingsSection.Advanced, pane.section)
+        assertEquals(SettingsSection.App, pane.section)
 
         pages.pop()
 
-        assertEquals(HomeRoute.Advanced, pane.shown)
+        assertEquals(HomeRoute.App, pane.shown)
         assertFalse(pane.nested)
     }
 
@@ -63,14 +63,14 @@ class SettingsPaneStateTest {
     @Test
     fun aChangeOfWidthDoesNotChangeWhatThePaneShows() {
         pages.layOut(ListDetailPages)
-        pane.select(SettingsSection.Advanced)
-        pages.open(HomeRoute.View)
+        pane.select(SettingsSection.App)
+        pages.open(HomeRoute.Shortcuts)
 
         pages.layOut(pages.asPushed)
-        assertEquals(HomeRoute.View, pages.top)
+        assertEquals(HomeRoute.Shortcuts, pages.top)
         pages.layOut(ListDetailPages)
 
-        assertEquals(HomeRoute.View, pane.shown)
-        assertEquals(SettingsSection.Advanced, pane.section)
+        assertEquals(HomeRoute.Shortcuts, pane.shown)
+        assertEquals(SettingsSection.App, pane.section)
     }
 }

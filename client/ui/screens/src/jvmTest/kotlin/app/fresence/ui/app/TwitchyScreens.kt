@@ -53,7 +53,7 @@ internal val TwitchyScreens: Map<KClass<out HomeRoute>, TwitchyCoverage> = mapOf
     HomeRoute.Report::class to optedOut("the screenshot markup $NO_TWITCH_YET"),
     HomeRoute.Settings::class to optedOut(PLAIN_PAGE),
     HomeRoute.Rooms::class to optedOut(PLAIN_PAGE),
-    HomeRoute.Advanced::class to optedOut(PLAIN_PAGE),
+    HomeRoute.App::class to optedOut(PLAIN_PAGE),
     HomeRoute.Devices::class to optedOut(PLAIN_PAGE),
     HomeRoute.Hide::class to optedOut(PLAIN_PAGE),
     HomeRoute.Lifetimes::class to optedOut(PLAIN_PAGE),

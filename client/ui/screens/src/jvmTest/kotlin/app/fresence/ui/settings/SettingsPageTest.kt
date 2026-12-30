@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performScrollTo
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
-import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.IntegrationsState
 import app.fresence.model.SessionState
@@ -26,7 +25,6 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
-import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -51,8 +49,8 @@ private const val PHONE_WIDTH = 360f
 private const val PHONE_HEIGHT = 640f
 private const val SETTLE_FRAMES = 12
 private const val ROWS_PER_FRAME_BOUND = 3
-private val RowTitles = listOf("Rooms", "Devices", "Photos and clips", "Widgets", "Advanced", "About Fresence")
-private val AdvancedTitles = listOf("Hidden", "Integrations", "View and gestures", "Keyboard shortcuts", "Wake friends' phones")
+private val RowTitles = listOf("Rooms", "Devices", "Photos and clips", "Widgets", "App", "About")
+private val AppTitles = listOf("Integrations", "Keyboard shortcuts", "Wake friends' phones")
 
 @OptIn(InternalComposeTracingApi::class)
 private class RowRuns : CompositionTracer {
@@ -127,8 +125,8 @@ class SettingsPageTest : MainClockTest() {
         onNodeWithText("Rooms").assertExists()
         onNodeWithText("Devices").assertExists()
         onNodeWithText("Photos and clips").assertDoesNotExist()
-        onNodeWithText("Advanced").assertDoesNotExist()
-        onNodeWithText("About Fresence").assertDoesNotExist()
+        onNodeWithText("App").assertDoesNotExist()
+        onNodeWithText("About").assertDoesNotExist()
     }
 
     @Test
@@ -136,24 +134,24 @@ class SettingsPageTest : MainClockTest() {
         show(onMedia = {}, onAbout = {})
 
         onNodeWithText("Photos and clips").assertExists()
-        onNodeWithText("About Fresence").assertExists()
-        onNodeWithText("Advanced").assertDoesNotExist()
+        onNodeWithText("About").assertExists()
+        onNodeWithText("App").assertDoesNotExist()
     }
 
     @Test
-    fun theTopLevelKeepsTheAdvancedRowsOneLevelDeeper() = runSkikoOnMainClock {
+    fun theTopLevelKeepsTheAppRowsOneLevelDeeper() = runSkikoOnMainClock {
         val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))
         setContent {
             MaterialTheme {
                 WithRunner {
-                    SettingsPage(state, BarePlatform(), onBack = {}, onRooms = {}, onDevices = {}, onMedia = {}, onAdvanced = {}, onWidgets = {}, onAbout = {})
+                    SettingsPage(state, BarePlatform(), onBack = {}, onRooms = {}, onDevices = {}, onMedia = {}, onApp = {}, onWidgets = {}, onAbout = {})
                 }
             }
         }
         repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
 
         RowTitles.forEach { onNodeWithText(it).assertExists() }
-        AdvancedTitles.forEach { onNodeWithText(it).assertDoesNotExist() }
+        AppTitles.forEach { onNodeWithText(it).assertDoesNotExist() }
     }
 
     @Test
@@ -183,40 +181,27 @@ class SettingsPageTest : MainClockTest() {
 
         listOf("Name", "Tag", "Delete account").forEach { onNodeWithText(it).assertExists() }
         onNodeWithContentDescription("Profile photo").assertExists()
-        listOf("Rooms", "Devices", "Advanced").forEach { onNodeWithText(it).assertDoesNotExist() }
+        listOf("Rooms", "Devices", "App").forEach { onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    private fun ComposeUiTest.app(agent: Agent, onServer: (() -> Unit)? = null) {
+        val state = closing(SettingsState(agent, "0.9.0"))
+        val links = AppLinks(onEnergy = {}, onServer = onServer, onIntegrations = {}, onShortcuts = {})
+        setContent { MaterialTheme { WithRunner { AppPage(state, BarePlatform(), links, onBack = {}) } } }
+        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
     }
 
     @Test
-    fun theAdvancedPageHoldsTheRowsTheTopLevelDropped() = runSkikoOnMainClock {
-        val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))
-        setContent {
-            MaterialTheme {
-                WithRunner {
-                    AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}, onShortcuts = {})
-                }
-            }
-        }
-        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
+    fun theAppPageHoldsTheRowsTheTopLevelDropped() = runSkikoOnMainClock {
+        app(SampleAgent(DemoClock()))
 
-        AdvancedTitles.forEach { onNodeWithText(it).assertExists() }
-        listOf("Rooms", "Devices", "Photos and clips", "About Fresence").forEach { onNodeWithText(it).assertDoesNotExist() }
-    }
-
-    private fun androidx.compose.ui.test.ComposeUiTest.advanced(agent: Agent) {
-        val state = closing(SettingsState(agent, "0.9.0"))
-        setContent {
-            MaterialTheme {
-                WithRunner {
-                    AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}, onShortcuts = {})
-                }
-            }
-        }
-        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
+        AppTitles.forEach { onNodeWithText(it).assertExists() }
+        listOf("Rooms", "Devices", "Photos and clips", "About").forEach { onNodeWithText(it).assertDoesNotExist() }
     }
 
     @Test
     fun theIntegrationsRowNamesTheConnectedProviders() = runSkikoOnMainClock {
-        advanced(SampleAgent(DemoClock()))
+        app(SampleAgent(DemoClock()))
 
         onNodeWithText("IQAir").assertExists()
         onNodeWithText("Not connected").assertDoesNotExist()
@@ -225,7 +210,7 @@ class SettingsPageTest : MainClockTest() {
     @Test
     fun theIntegrationsRowSaysNotConnectedWhenNoKeyIsHeld() = runSkikoOnMainClock {
         val sample = SampleAgent(DemoClock())
-        advanced(object : Agent by sample {
+        app(object : Agent by sample {
             override val integrations = MutableStateFlow(IntegrationsState())
         })
 
@@ -234,26 +219,20 @@ class SettingsPageTest : MainClockTest() {
     }
 
     @Test
-    fun theViewRowHasASummaryLikeTheOthers() = runSkikoOnMainClock {
-        advanced(SampleAgent(DemoClock()))
-
-        onNodeWithText("Holiday look, room cat").assertExists()
-    }
-
-    private fun ComposeUiTest.about(model: AppModel, onServer: () -> Unit) {
-        val agent = SampleAgent(DemoClock(), model)
-        val state = closing(SettingsState(agent, "0.9.0"))
-        val feedback = closing(FeedbackState(agent, null, state.version))
+    fun theLookRowHasASummaryLikeTheOthers() = runSkikoOnMainClock {
+        val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))
         setContent {
-            MaterialTheme { WithRunner { AboutPage(state, feedback, BarePlatform(), {}, {}, {}, {}, onBack = {}, onServer = onServer) } }
+            MaterialTheme { WithRunner { SettingsPage(state, BarePlatform(), onBack = {}, onRooms = {}, onDevices = {}, onView = {}) } }
         }
-        waitForIdle()
+        repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
+
+        onNodeWithText("Quick buttons, cat, app icon").assertExists()
     }
 
     @Test
-    fun theServerRowOnAboutNamesTheServerAndAsksForTheSheet() = runSkikoOnMainClock {
+    fun theServerRowOnAppNamesTheServerAndAsksForTheSheet() = runSkikoOnMainClock {
         var asked = 0
-        about(sampleModel(DemoClock().now()).copy(server = "https://fresence.example.com")) { asked++ }
+        app(SampleAgent(DemoClock(), sampleModel(DemoClock().now()).copy(server = "https://fresence.example.com"))) { asked++ }
 
         onNodeWithText("fresence.example.com").assertExists()
         onNodeWithText("Server").performScrollTo().performClick()
@@ -262,10 +241,10 @@ class SettingsPageTest : MainClockTest() {
     }
 
     @Test
-    fun aDeviceWithoutAnAccountStillReachesTheServerThroughAbout() = runSkikoOnMainClock {
+    fun aDeviceWithoutAnAccountStillReachesTheServerThroughApp() = runSkikoOnMainClock {
         var asked = 0
         val model = sampleModel(DemoClock().now()).copy(me = null, session = SessionState.NoAccount)
-        about(model) { asked++ }
+        app(SampleAgent(DemoClock(), model)) { asked++ }
 
         onNodeWithText("Server").performScrollTo().performClick()
 
@@ -283,7 +262,7 @@ class SettingsPageTest : MainClockTest() {
         waitForIdle()
 
         onNodeWithContentDescription("Back").assertExists()
-        onNodeWithText("About Fresence").performClick()
+        onNodeWithText("About").performClick()
 
         assertEquals(1, opened)
     }
@@ -307,7 +286,7 @@ class SettingsPageTest : MainClockTest() {
                     WithRunner {
                         SettingsPage(
                             state, BarePlatform(), onBack = {}, onRooms = {}, onDevices = {},
-                            onMedia = {}, onAdvanced = {}, onWidgets = {}, onAbout = {},
+                            onMedia = {}, onApp = {}, onWidgets = {}, onAbout = {},
                         )
                     }
                 }
@@ -326,7 +305,7 @@ class SettingsPageTest : MainClockTest() {
         assertTrue(composing.first() <= inView, "the first frame composing rows composed ${composing.first()} rows, $inView are in view: ${runs.rows}")
         assertTrue(composing.size > 1, "the rows arrive in more than one frame: ${runs.rows}")
         assertTrue(composing.all { it <= ROWS_PER_FRAME_BOUND }, "no frame composes more than $ROWS_PER_FRAME_BOUND rows: ${runs.rows}")
-        onNodeWithText("About Fresence").assertExists()
+        onNodeWithText("About").assertExists()
     }
 
     @OptIn(InternalResourceApi::class, ExperimentalResourceApi::class)
@@ -352,14 +331,14 @@ class SettingsPageTest : MainClockTest() {
                         WithRunner {
                             SettingsPage(
                                 state, BarePlatform(), onBack = {}, onRooms = {}, onDevices = {},
-                                onMedia = {}, onAdvanced = {}, onWidgets = {}, onAbout = {},
+                                onMedia = {}, onApp = {}, onWidgets = {}, onAbout = {},
                             )
                         }
                     }
                 }
             }
             repeat(SETTLE_FRAMES) { mainClock.advanceTimeByFrame() }
-            onNodeWithText("About Fresence").assertExists()
+            onNodeWithText("About").assertExists()
         }
         return reads
     }

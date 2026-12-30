@@ -322,7 +322,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
     @Test
     fun aFailedWakeFriendsSwitchTurnsItsRowRedWithTheReason() = runOnMainClock {
         val state = settings()
-        page { AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}) }
+        page { AppPage(state, BarePlatform(), AppLinks(onEnergy = {}), onBack = {}) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         runOnIdle { state.setWakeFriends(false) }
         waitForIdle()
@@ -335,7 +335,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
     @Test
     fun aFailedUpdateTurnsTheUpdatesRowRedWithRetryThatRunsItAgain() = runOnMainClock {
         val state = settings()
-        page { AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}) }
+        page { AppPage(state, BarePlatform(), AppLinks(onEnergy = {}), onBack = {}) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         runOnIdle { state.update() }
         waitForIdle()
@@ -350,7 +350,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
     @Test
     fun theNextSettingsChangeClearsTheFailedRow() = runOnMainClock {
         val state = settings()
-        page { AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}) }
+        page { AppPage(state, BarePlatform(), AppLinks(onEnergy = {}), onBack = {}) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         runOnIdle { state.setWakeFriends(false) }
         waitForIdle()
@@ -487,7 +487,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
     @Test
     fun aFailedWakeFriendsSwitchKeepsItsTitleAndRetryWritesTheSameChange() = runOnMainClock {
         val state = settings()
-        page { AdvancedPage(state, BarePlatform(), onBack = {}, onHide = {}, onIntegrations = {}, onView = {}) }
+        page { AppPage(state, BarePlatform(), AppLinks(onEnergy = {}), onBack = {}) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         runOnIdle { state.setWakeFriends(false) }
         waitForIdle()
