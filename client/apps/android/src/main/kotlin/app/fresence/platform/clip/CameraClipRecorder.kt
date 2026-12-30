@@ -197,8 +197,13 @@ private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Record
 // CameraX 1.7.0 squeezes a refused combination into one shared stream, where the video of a persistent recording never
 // comes back after a camera switch: its surface is already closed.
 @SuppressLint("RestrictedApi")
-private fun CameraInfo.requireOwnStreams(vararg useCases: UseCase) =
+private fun CameraInfo.requireOwnStreams(vararg useCases: UseCase) {
+    if (cameraId in withOwnStreams) return
     require((this as CameraInfoInternal).isUseCaseCombinationSupported(useCases.toList())) { "the camera has no stream for each use case" }
+    withOwnStreams += cameraId
+}
+
+private val withOwnStreams = mutableSetOf<String>()
 
 private val hearing = setOf(AudioStats.AUDIO_STATE_ACTIVE, AudioStats.AUDIO_STATE_MUTED)
 
