@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -30,6 +31,8 @@ import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.offer.OfferTicket
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.AppOnly
+import app.fresence.ui.platform.InstalledApp
+import app.fresence.ui.platform.InstalledApps
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.uikit.LocalRunner
@@ -52,7 +55,7 @@ import kotlin.test.assertTrue
 private const val UNREACHABLE = "No connection to the server"
 private const val RETRY = "Retry"
 private const val SEASON_HINT = "Snow, holiday stickers and the wreath icon around New Year"
-private const val DND_HINT = "Friends see when this phone is in"
+private const val DND_HINT = "Shown while the phone is silent"
 private const val NOT_SAVED = "Not saved"
 private const val PHOTO_TOO_LARGE = "Photo too large"
 private const val APP_ONLY = "In the app only"
@@ -168,6 +171,27 @@ class SettingsAnswerTest : MainClockTest() {
         onNodeWithText(UNREACHABLE, substring = true).assertExists()
         onAllNodesWithText(DND_HINT, substring = true).assertCountEquals(0)
         assertNull(runner.notices.shown)
+    }
+
+    @Test
+    fun anAppAddedFromTheAppsZoneOfWhatFriendsSeeIsShared() = runOnMainClock {
+        failing = false
+        val state = closing(HideState(agent))
+        val installed = object : BarePlatform() {
+            override val installedApps = object : InstalledApps {
+                override suspend fun list() = listOf(InstalledApp("com.strava", "Strava", icon = null))
+            }
+        }
+        page { FriendsSeePage(state, installed, onBack = {}) }
+        waitForIdle()
+        onAllNodesWithText("Strava").assertCountEquals(0)
+
+        onNodeWithContentDescription("Add an app").performClick()
+        waitForIdle()
+        onNodeWithText("Strava").performClick()
+        waitForIdle()
+
+        assertTrue("com.strava" in state.ui.view.shownApps)
     }
 
     @Test

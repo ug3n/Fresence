@@ -428,10 +428,10 @@
     <string name="settings_viewfinder_square">Square</string>
     <string name="settings_privacy_photo">photos %1$s</string>
     <string name="settings_privacy_clip">clips %1$s</string>
-    <string name="settings_detect_dnd">Show "Do not disturb"</string>
-    <string name="settings_detect_dnd_hint">Friends see when this phone is in "Do not disturb" mode</string>
-    <string name="settings_background_sharing">Keep sharing when the app is closed</string>
-    <string name="settings_background_sharing_hint">Off: friends see you only while the app is open</string>
+    <string name="settings_detect_dnd">Do not disturb</string>
+    <string name="settings_detect_dnd_hint">Shown while the phone is silent</string>
+    <string name="settings_background_sharing">Keep sharing</string>
+    <string name="settings_background_sharing_hint">Also while the app is closed</string>
     <string name="settings_view">View and gestures</string>
     <string name="settings_view_hint">Holiday look, room cat</string>
     <string name="settings_app_icon">App icon</string>
@@ -637,8 +637,9 @@
     <string name="friends_see_music">Music</string>
     <string name="friends_see_nothing">Nothing</string>
     <string name="friends_see_not_on_card">Not on the card</string>
-    <string name="friends_see_rule">Friends see your card and when you are online. What is not on the card does not leave this phone.</string>
-    <string name="friends_see_online">While the phone is unlocked, then the time you were last online</string>
+    <string name="friends_see_always">Always</string>
+    <string name="friends_see_add_music">Add a player</string>
+    <string name="friends_see_add_app">Add an app</string>
     <plurals name="settings_rooms_count">
         <item quantity="one">%1$d room</item>
         <item quantity="other">%1$d rooms</item>

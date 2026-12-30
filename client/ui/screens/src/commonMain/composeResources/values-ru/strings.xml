@@ -439,10 +439,10 @@
     <string name="settings_viewfinder_square">Квадрат</string>
     <string name="settings_privacy_photo">фото %1$s</string>
     <string name="settings_privacy_clip">видео %1$s</string>
-    <string name="settings_detect_dnd">Показывать "Не беспокоить"</string>
-    <string name="settings_detect_dnd_hint">Друзья видят, что на этом телефоне включен режим "Не беспокоить"</string>
-    <string name="settings_background_sharing">Делиться, когда приложение закрыто</string>
-    <string name="settings_background_sharing_hint">Выключено: друзья видят вас только пока приложение открыто</string>
+    <string name="settings_detect_dnd">Не беспокоить</string>
+    <string name="settings_detect_dnd_hint">Видно, пока на телефоне включен этот режим</string>
+    <string name="settings_background_sharing">Делиться всегда</string>
+    <string name="settings_background_sharing_hint">И когда приложение закрыто</string>
     <string name="settings_view">Вид и жесты</string>
     <string name="settings_view_hint">Праздничный вид, кот в комнате</string>
     <string name="settings_app_icon">Иконка приложения</string>
@@ -652,8 +652,9 @@
     <string name="friends_see_music">Музыка</string>
     <string name="friends_see_nothing">Ничего</string>
     <string name="friends_see_not_on_card">Нет на карточке</string>
-    <string name="friends_see_rule">Друзья видят вашу карточку и когда вы в сети. Чего нет на карточке, то с телефона не уходит.</string>
-    <string name="friends_see_online">Пока телефон разблокирован, потом время последнего входа</string>
+    <string name="friends_see_always">Всегда</string>
+    <string name="friends_see_add_music">Добавить плеер</string>
+    <string name="friends_see_add_app">Добавить приложение</string>
     <plurals name="settings_rooms_count">
         <item quantity="one">%1$d комната</item>
         <item quantity="few">%1$d комнаты</item>

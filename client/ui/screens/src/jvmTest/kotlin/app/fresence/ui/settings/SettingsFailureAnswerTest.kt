@@ -514,7 +514,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         waitForIdle()
 
-        onNodeWithText("Show \"Do not disturb\"").assertExists()
+        onNodeWithText("Do not disturb").assertExists()
         onNodeWithText("No connection to the server").assertExists()
         failing = false
         onNodeWithText(RETRY).performClick()

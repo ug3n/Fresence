@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,11 +31,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -51,7 +55,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -60,11 +66,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.elementName
 import app.fresence.card.tile.elementSymbol
-import app.fresence.card.tile.elementText
 import app.fresence.model.ClientError
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
 import app.fresence.ui.PageLoading
+import app.fresence.ui.RetryAction
 import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
 import app.fresence.ui.SettingsItem
@@ -77,11 +83,12 @@ import app.fresence.ui.platform.InstalledApp
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.reasonOr
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.friends_see_add_app
+import app.fresence.ui.resources.friends_see_add_music
+import app.fresence.ui.resources.friends_see_always
 import app.fresence.ui.resources.friends_see_music
 import app.fresence.ui.resources.friends_see_not_on_card
 import app.fresence.ui.resources.friends_see_nothing
-import app.fresence.ui.resources.friends_see_online
-import app.fresence.ui.resources.friends_see_rule
 import app.fresence.ui.resources.friends_see_title
 import app.fresence.ui.resources.hide_add
 import app.fresence.ui.resources.hide_add_placeholder
@@ -104,7 +111,6 @@ import app.fresence.ui.resources.hide_category_video
 import app.fresence.ui.resources.hide_how_title
 import app.fresence.ui.resources.hide_remove
 import app.fresence.ui.resources.hide_rules
-import app.fresence.ui.resources.hide_title
 import app.fresence.ui.resources.hide_window_title
 import app.fresence.ui.resources.settings_background_sharing
 import app.fresence.ui.resources.settings_background_sharing_hint
@@ -116,6 +122,7 @@ import app.fresence.ui.resources.status_online
 import app.fresence.ui.viewmodel.roomErrorText
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FieldShape
+import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.FilterChip
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.FresenceTopBar
@@ -125,11 +132,13 @@ import app.fresence.uikit.SectionTitle
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
 import app.fresence.uikit.Tooltip
+import app.fresence.uikit.failedTint
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.rememberDisclosure
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import app.fresence.uikit.steadyKeyboard
 import app.fresence.uikit.theme.Motion
+import fresence.content.v1.Element
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -137,12 +146,12 @@ import org.jetbrains.compose.resources.stringResource
 internal val ChipCorner = 8.dp
 internal const val CHIP_ALPHA = 0.12f
 internal const val HIDE_SELECT_ALL_TAG = "hide_select_all"
-private const val FIXED_ROWS = 3
-private const val ROW_ICONS = 2
-private const val ROW_NAMES = 2
-private val RowIconsBox = 40.dp
-private val RowIcon = 28.dp
-private val RowIconStep = 12.dp
+private val ZoneCorner = 32.dp
+private val SourceWidth = 72.dp
+private val SourceSize = 64.dp
+private val SourceIcon = 56.dp
+private val SourceSymbol = 28.dp
+private val SourceCorner = 16.dp
 
 private val CategoryLabels: Map<AppCategory, StringResource> = mapOf(
     AppCategory.SOCIAL to Res.string.hide_category_social,
@@ -193,7 +202,7 @@ private fun DetectDnd(ui: HideUiState, events: HideEvents, platform: Platform) {
             SwitchItem(
                 groupPosition(index++, count),
                 "bedtime",
-                IconTone.TERTIARY,
+                IconTone.PRIMARY,
                 stringResource(Res.string.settings_detect_dnd),
                 ui.failure(HideRow.DND)?.let { roomErrorText(it) } ?: stringResource(Res.string.settings_detect_dnd_hint),
                 ui.view.detectDnd,
@@ -211,8 +220,8 @@ private fun BackgroundSharingItem(position: GroupPosition, setting: BackgroundSh
     val enabled by setting.enabled.collectAsStateWithLifecycle()
     SwitchItem(
         position,
-        "cloud_sync",
-        IconTone.NEUTRAL,
+        "sync",
+        IconTone.PRIMARY,
         stringResource(Res.string.settings_background_sharing),
         stringResource(Res.string.settings_background_sharing_hint),
         enabled,
@@ -241,14 +250,28 @@ fun FriendsSeeContent(ui: HideUiState, events: HideEvents, platform: Platform, o
     var open by remember { mutableStateOf<ShareSheet?>(null) }
     PageLoading(loaded == null)
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.friends_see_title)) } }) { padding ->
-        SettingsColumn(Modifier.padding(padding).consumeWindowInsets(padding), gap = 24.dp) {
-            Text(
-                stringResource(Res.string.friends_see_rule),
-                Modifier.padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SharedRows(ui, players, apps) { open = it }
+        SettingsColumn(Modifier.padding(padding).consumeWindowInsets(padding)) {
+            PickedZone(
+                stringResource(Res.string.friends_see_music),
+                "music_note",
+                stringResource(Res.string.friends_see_add_music),
+                players,
+                loaded != null,
+                view.musicOnCard,
+                ui.failure(HideRow.MUSIC),
+                ui.retry(HideRow.MUSIC),
+            ) { open = ShareSheet.MUSIC }
+            PickedZone(
+                stringResource(Res.string.hide_apps),
+                "apps",
+                stringResource(Res.string.friends_see_add_app),
+                apps,
+                loaded != null,
+                view.appOnCard,
+                ui.failure(HideRow.APPS),
+                ui.retry(HideRow.APPS),
+            ) { open = ShareSheet.APPS }
+            AlwaysZone(view.readings)
             DetectDnd(ui, events, platform)
         }
     }
@@ -261,41 +284,106 @@ fun FriendsSeeContent(ui: HideUiState, events: HideEvents, platform: Platform, o
     LeaveEffect(events.leave)
 }
 
+private data class ZoneNote(val text: String, val failed: Boolean = false, val retry: (() -> Unit)? = null)
+
 @Composable
-private fun SharedRows(ui: HideUiState, players: List<InstalledApp>, apps: List<InstalledApp>, onOpen: (ShareSheet) -> Unit) {
-    val view = ui.view
-    val count = view.readings.size + FIXED_ROWS
-    SettingsGroup {
-        view.readings.forEachIndexed { i, element ->
-            key(element.id) {
-                SettingsItem(groupPosition(i, count), elementSymbol(element), IconTone.PRIMARY, elementName(element), elementText(element))
+private fun PickedZone(
+    title: String,
+    icon: String,
+    add: String,
+    apps: List<InstalledApp>,
+    loaded: Boolean,
+    onCard: Boolean,
+    failure: ClientError?,
+    retry: (() -> Unit)?,
+    onPick: () -> Unit,
+) {
+    val note = when {
+        failure != null -> ZoneNote(roomErrorText(failure), failed = true, retry)
+        !onCard -> ZoneNote(stringResource(Res.string.friends_see_not_on_card))
+        loaded && apps.isEmpty() -> ZoneNote(stringResource(Res.string.friends_see_nothing))
+        else -> null
+    }
+    Zone(title, note) {
+        apps.forEach { app ->
+            key(app.id) {
+                Source(app.label, onPick) { app.icon?.let { AppIcon(it, SourceIcon) } ?: SourceDisc(icon) }
             }
         }
-        SharedAppsRow(
-            groupPosition(view.readings.size, count),
-            "music_note",
-            stringResource(Res.string.friends_see_music),
-            players,
-            view.musicOnCard,
-            ui.failure(HideRow.MUSIC),
-            ui.retry(HideRow.MUSIC),
-        ) { onOpen(ShareSheet.MUSIC) }
-        SharedAppsRow(
-            groupPosition(view.readings.size + 1, count),
-            "apps",
-            stringResource(Res.string.hide_apps),
-            apps,
-            view.appOnCard,
-            ui.failure(HideRow.APPS),
-            ui.retry(HideRow.APPS),
-        ) { onOpen(ShareSheet.APPS) }
-        SettingsItem(
-            GroupPosition.LAST,
-            "circle",
-            IconTone.PRIMARY,
-            stringResource(Res.string.status_online),
-            stringResource(Res.string.friends_see_online),
-        )
+        AddSource(add, onPick)
+    }
+}
+
+@Composable
+private fun AlwaysZone(readings: List<Element>) = Zone(stringResource(Res.string.friends_see_always), note = null) {
+    readings.forEach { element ->
+        key(element.id) {
+            Source(elementName(element)) { SourceDisc(elementSymbol(element)) }
+        }
+    }
+    Source(stringResource(Res.string.status_online)) { SourceDisc("circle") }
+}
+
+@Composable
+private fun Zone(title: String, note: ZoneNote?, sources: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val fill = scheme.surfaceContainer
+    val color = if (note?.failed == true) scheme.failedTint(fill) else fill
+    Surface(shape = RoundedCornerShape(ZoneCorner), color = color, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Disclosed(note) { NoteLine(it) }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth().animateContentSize(Motion.panel(IntSize.VisibilityThreshold)),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { sources() }
+        }
+    }
+}
+
+@Composable
+private fun NoteLine(note: ZoneNote) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val scheme = MaterialTheme.colorScheme
+    val ink = if (note.failed) scheme.onSurface else scheme.onSurfaceVariant
+    Text(note.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = ink)
+    note.retry?.let { RetryAction(it) }
+}
+
+@Composable
+private fun Source(label: String, onClick: (() -> Unit)? = null, icon: @Composable () -> Unit) {
+    val tap = if (onClick == null) Modifier else Modifier.clip(RoundedCornerShape(SourceCorner)).clickable(onClick = onClick)
+    Column(
+        tap.width(SourceWidth).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(SourceSize), contentAlignment = Alignment.Center) { icon() }
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SourceDisc(icon: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = MaterialShapes.Cookie9Sided.toShape(), color = scheme.primary, contentColor = scheme.onPrimary) {
+        Box(Modifier.size(SourceSize), contentAlignment = Alignment.Center) { Symbol(icon, size = SourceSymbol) }
+    }
+}
+
+@Composable
+private fun AddSource(description: String, onClick: () -> Unit) = Box(Modifier.width(SourceWidth), contentAlignment = Alignment.Center) {
+    val scheme = MaterialTheme.colorScheme
+    Tooltip(description) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(SourceSize),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHighest, contentColor = scheme.onSurface),
+        ) { Symbol("add", size = SourceSymbol, contentDescription = description) }
     }
 }
 
@@ -311,38 +399,6 @@ fun ShownAppsContent(ui: HideUiState, events: HideEvents, platform: Platform, on
     val shown = ui.view.shownApps
     installed?.let { AppPicker(pickable(it, shown), shown.toSet(), ui.failure(HideRow.APPS), onClose, events.setShownApps) }
     LeaveEffect(events.leave)
-}
-
-@Composable
-@Suppress("ktlint:standard:max-line-length")
-private fun SharedAppsRow(
-    position: GroupPosition,
-    icon: String,
-    title: String,
-    apps: List<InstalledApp>,
-    onCard: Boolean,
-    failure: ClientError?,
-    retry: (() -> Unit)?,
-    onClick: () -> Unit,
-) {
-    val icons = apps.mapNotNull { it.icon }.take(ROW_ICONS)
-    val more = apps.size - ROW_NAMES
-    val names = apps.take(ROW_NAMES).joinToString { it.label } + if (more > 0) " +$more" else ""
-    val shared = if (onCard) names.ifEmpty { stringResource(Res.string.friends_see_nothing) } else stringResource(Res.string.friends_see_not_on_card)
-    val summary = failure?.let { roomErrorText(it) } ?: shared
-    val failed = failure != null
-    if (icons.isEmpty()) {
-        SettingsItem(position, icon, IconTone.NEUTRAL, title, summary, onClick = onClick, navigates = true, failed = failed, retry = retry)
-    } else {
-        val leading = @Composable {
-            Box(Modifier.size(RowIconsBox)) {
-                icons.forEachIndexed { i, it -> AppIcon(it, RowIcon, Modifier.align(Alignment.CenterStart).offset(x = RowIconStep * i)) }
-            }
-        }
-        SettingsItem(position, leading, title, summary, onClick = onClick, failed = failed, retry = retry) {
-            Symbol("chevron_right", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -363,7 +419,7 @@ private fun HideBody(
     val focus = LocalFocusManager.current
     Scaffold(
         topBar = {
-            FresenceTopBar(onBack) { Text(stringResource(Res.string.hide_title)) }
+            FresenceTopBar(onBack) { Text(stringResource(Res.string.friends_see_title)) }
         },
     ) { padding ->
         SettingsColumn(Modifier.padding(padding).consumeWindowInsets(padding).windowInsetsPadding(steadyKeyboard()), gap = 24.dp) {
