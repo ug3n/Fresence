@@ -2,28 +2,23 @@ package app.fresence.ui.room.sticker
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -34,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -84,7 +78,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
@@ -94,12 +87,9 @@ import app.fresence.card.sticker.paperInk
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.input.excludeSystemGestures
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.exchange_step
 import app.fresence.ui.resources.sticker_full
 import app.fresence.ui.resources.sticker_on_title
-import app.fresence.ui.resources.sticker_pen
 import app.fresence.ui.resources.sticker_remove_text
-import app.fresence.ui.resources.sticker_text
 import app.fresence.ui.resources.sticker_turn_text
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.FrameAction
@@ -131,7 +121,6 @@ const val PHONE_KNOB_TAG = "sticker-knob"
 
 private const val DIM = 0.6f
 internal const val OVER_DIM = 0.8f
-private val WrittenPaper = 250.dp
 private val DrawnPaper = 304.dp
 private val PaperMargin = 12.dp
 private val TitleRoom = 48.dp
@@ -141,7 +130,6 @@ private val FrameLine = 1.5.dp
 private val FrameCorner = 12.dp
 private val FrameDash = 6.dp
 private val FrameGap = 4.dp
-private val ButtonGap = 8.dp
 
 private class EditorFocus(private val field: FocusRequester, private val focus: FocusManager, private val keyboard: SoftwareKeyboardController?) {
     fun type() {
@@ -294,8 +282,10 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
             drawRect(scrim, alpha = stage.veil(asking.value))
         }.pressable(role = null, hover = false, indication = null) { stage.leave(focus) },
     )
+    val popups = remember(draft) { DockPopups() }
+    val insets = WindowInsets.safeDrawingAboveKeyboard
     Column(
-        Modifier.matchParentSize().then(stage.sheet).windowInsetsPadding(WindowInsets.safeDrawingAboveKeyboard),
+        Modifier.matchParentSize().then(stage.sheet).windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Crossfade(draft.mechanic, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.motionScheme.fastEffectsSpec()) { mechanic ->
@@ -310,8 +300,12 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
                 }
             }
         }
-        EditorButtons(draft, stage.chrome) { stage.send(focus, { haptics.play(Haptic.STICKER_LANDED) }) { sent, sticker -> stick(sent, sticker) } }
+        EditorDock(draft, popups, insets.only(WindowInsetsSides.Bottom), stage.chrome) {
+            popups.open = null
+            stage.send(focus, { haptics.play(Haptic.STICKER_LANDED) }) { sent, sticker -> stick(sent, sticker) }
+        }
     }
+    if (stage.live) DockPopupLayer(draft, popups)
     AskCameraLayer(draft, filming)
     if (stage.flight.lifted) FlyingPaper(draft, stage.flight)
 }
@@ -330,8 +324,6 @@ private fun ColumnScope.PlainSticker(draft: StickerDraft, stage: PhoneStage, foc
         placed,
         Modifier.weight(1f).fillMaxWidth(),
     )
-    PanelSlot(draft, stage.chrome)
-    if (draft.continued == null) PaperSwatches(draft)
 }
 
 @Composable
@@ -366,42 +358,6 @@ private fun StageMotion(draft: StickerDraft, stage: PhoneStage, focus: EditorFoc
         closed = closed,
     )
     BackHandler(stage.flight.lifted) {}
-}
-
-@Composable
-private fun PanelSlot(draft: StickerDraft, modifier: Modifier = Modifier) {
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        draft.tool != StickerTool.TEXT,
-        modifier,
-        enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
-        exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
-    ) {
-        Box(Modifier.widthIn(max = EditorMaxWidth).padding(horizontal = PaperMargin).height(InkPanelHeight), Alignment.BottomCenter) { InkPanel(draft) }
-    }
-}
-
-@Composable
-private fun EditorButtons(draft: StickerDraft, modifier: Modifier = Modifier, send: () -> Unit) = Row(
-    modifier.widthIn(max = EditorMaxWidth).fillMaxWidth().padding(horizontal = PaperMargin, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    if (draft.mechanic == Mechanic.PLAIN) ToolButton(draft, Modifier.padding(end = ButtonGap))
-    val camera = draft.camera != null
-    if (draft.mechanics(camera).size > 1) {
-        RoundButton("note_stack", Res.string.exchange_step, { draft.step(camera) }, enabled = !draft.flying)
-    }
-    Spacer(Modifier.weight(1f))
-    StickButton(draft) { send() }
-}
-
-@Composable
-private fun ToolButton(draft: StickerDraft, modifier: Modifier = Modifier) {
-    if (draft.tool == StickerTool.TEXT) {
-        RoundButton("draw", Res.string.sticker_pen, { draft.pickTool(StickerTool.PEN) }, modifier)
-    } else {
-        RoundButton("keyboard", Res.string.sticker_text, { draft.pickTool(StickerTool.TEXT) }, modifier)
-    }
 }
 
 internal fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
@@ -508,11 +464,10 @@ internal fun OnTitle(by: String, modifier: Modifier = Modifier) {
 @Composable
 private fun PaperCanvas(draft: StickerDraft, stage: PhoneStage, modifier: Modifier = Modifier, caret: @Composable BoxScope.() -> Unit) {
     val writing = draft.tool == StickerTool.TEXT
-    val side = animateDpAsState(if (writing) WrittenPaper else DrawnPaper, Motion.panel(Dp.VisibilityThreshold))
     val drawing = if (stage.live && !writing) Modifier.drawsOn(draft, rememberHaptics()) else Modifier
     val above = if (stage.over == null) 0.dp else TitleRoom
     Box(
-        Modifier.padding(bottom = PaperMargin).square(side, above).then(modifier).testTag("sticker-canvas")
+        Modifier.padding(bottom = PaperMargin).square(DrawnPaper, above).then(modifier).testTag("sticker-canvas")
             .excludeSystemGestures(Density::strokeBand).then(drawing).then(stage.arrives),
     ) {
         if (!draft.flying) {
@@ -522,9 +477,9 @@ private fun PaperCanvas(draft: StickerDraft, stage: PhoneStage, modifier: Modifi
     }
 }
 
-private fun Modifier.square(side: State<Dp>, above: Dp) = layout { measurable, constraints ->
+private fun Modifier.square(side: Dp, above: Dp) = layout { measurable, constraints ->
     val margin = PaperMargin.roundToPx()
-    val px = minOf(side.value.roundToPx(), constraints.maxWidth - margin * 2, constraints.maxHeight - maxOf(margin, above.roundToPx())).coerceAtLeast(0)
+    val px = minOf(side.roundToPx(), constraints.maxWidth - margin * 2, constraints.maxHeight - maxOf(margin, above.roundToPx())).coerceAtLeast(0)
     val placeable = measurable.measure(Constraints.fixed(px, px))
     layout(px, px) { placeable.place(0, 0) }
 }

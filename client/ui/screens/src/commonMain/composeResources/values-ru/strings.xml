@@ -1320,7 +1320,9 @@
     <string name="exchange_waiting_network">Ждет сети</string>
     <string name="exchange_gone">Стикера больше нет</string>
     <string name="exchange_server_old">Сервер слишком старый для этого</string>
-    <string name="exchange_step">Сменить вид стикера</string>
+    <string name="sticker_mode_plain">Стикер</string>
+    <string name="sticker_mode_exchange">Обмен</string>
+    <string name="sticker_ink_colour">Цвет чернил</string>
     <string name="exchange_ask_title">Спроси %1$s - и снимите оба</string>
     <string name="exchange_ask_opens">Кадры откроются, когда будут два</string>
     <string name="exchange_ask_needs_camera">Для обмена нужна камера</string>

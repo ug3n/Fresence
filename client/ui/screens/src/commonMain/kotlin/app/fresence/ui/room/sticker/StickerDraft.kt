@@ -29,6 +29,7 @@ import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
 import okio.ByteString.Companion.toByteString
+import kotlin.random.Random
 import kotlin.time.Instant
 
 val MarkerWidths = listOf(8, 14, 28)
@@ -79,6 +80,7 @@ class StickerDraft(
     tool: StickerTool = StickerTool.PEN,
     internal val shots: ShotFiles = deviceShots,
 ) {
+    private val fresh = continued == null && kept == null && !inPlace
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     private val history = mutableStateListOf<UndoStep>()
     private val undone = mutableStateListOf<UndoStep>()
@@ -132,6 +134,13 @@ class StickerDraft(
         }
 
     internal fun filmedBy(camera: StillCamera?) = also { it.camera = camera }
+
+    internal fun dealPaper(kinds: List<PaperKind>, random: Random = Random) = also {
+        if (!fresh) return@also
+        val dealt = kinds.random(random)
+        paper = dealt.paper
+        shape = dealt.shape
+    }
 
     internal fun mechanics(camera: Boolean): List<Mechanic> = if (camera && continued == null && !inPlace) Mechanic.entries else listOf(Mechanic.PLAIN)
 

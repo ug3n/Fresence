@@ -1,6 +1,7 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import app.fresence.model.AccountId
 import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
@@ -9,12 +10,16 @@ import app.fresence.model.StickerId
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.StickerUi
 import app.fresence.ui.room.HoldMenu
+import app.fresence.ui.room.HoldTarget
 import app.fresence.ui.room.sticker.Continued
 import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.StickBack
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.hasDrawingRoom
+import app.fresence.ui.room.sticker.paperKinds
 import fresence.content.v1.Sticker
+import fresence.content.v1.StickerShape
 import okio.ByteString
 
 internal fun stickBackOn(
@@ -49,6 +54,27 @@ internal fun stickBackOn(
         },
     )
 }
+
+internal fun StickerActions.openFreshSticker(
+    room: RoomId,
+    friend: HoldTarget.Friend,
+    roomName: String?,
+    card: LayoutCoordinates?,
+    inPlace: Boolean,
+    shapes: List<StickerShape>,
+) = openDraft(
+    StickerDraft(
+        room,
+        friend.account,
+        friend.name,
+        card,
+        roomName,
+        friend.stickers,
+        inPlace = inPlace,
+        kept = keptSticker(room, friend.account),
+        tool = if (inPlace) StickerTool.PEN else StickerTool.TEXT,
+    ).dealPaper(paperKinds(shapes)),
+)
 
 interface StickerActions {
     fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)

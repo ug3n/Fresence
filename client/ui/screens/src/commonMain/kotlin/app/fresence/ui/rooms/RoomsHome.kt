@@ -155,9 +155,7 @@ import app.fresence.ui.room.sticker.FrontActions
 import app.fresence.ui.room.sticker.PhotoAnswer
 import app.fresence.ui.room.sticker.RefusedActions
 import app.fresence.ui.room.sticker.SavedOrder
-import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.room.sticker.StickerDraftLayers
-import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.StickerViewer
 import app.fresence.ui.room.sticker.deviceShots
 import app.fresence.ui.season.LocalSeason
@@ -480,6 +478,7 @@ fun RoomsContent(
         RoomPanelLayer(roomPanel)
         val runner = LocalRunner.current
         val noRoom = stringResource(Res.string.hold_sticker_full)
+        val shapes = LocalSeason.current?.shapes.orEmpty()
         HoldMenuOverlay(
             hold,
             status,
@@ -491,13 +490,7 @@ fun RoomsContent(
             onEditCard = { tile -> onEditCard(EditorVisit(current?.id, tile)) },
             onSticker = { friend ->
                 stickerPlaceOf(ui, sampleCards, friend.account)?.let { (room, name) ->
-                    actions.openDraft(
-                        StickerDraft(
-                            room, friend.account, friend.name, hold.card, name, friend.stickers, inPlace = platform.hasHover,
-                            kept = actions.keptSticker(room, friend.account),
-                            tool = if (platform.hasHover) StickerTool.PEN else StickerTool.TEXT,
-                        ),
-                    )
+                    actions.openFreshSticker(room, friend, name, hold.card, platform.hasHover, shapes)
                 }
             },
         )

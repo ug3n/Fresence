@@ -1283,7 +1283,9 @@
     <string name="exchange_waiting_network">Waiting for the network</string>
     <string name="exchange_gone">The sticker is gone</string>
     <string name="exchange_server_old">The server is too old for this</string>
-    <string name="exchange_step">Change the kind of sticker</string>
+    <string name="sticker_mode_plain">Sticker</string>
+    <string name="sticker_mode_exchange">Swap</string>
+    <string name="sticker_ink_colour">Ink colour</string>
     <string name="exchange_ask_title">Ask %1$s - and both take a photo</string>
     <string name="exchange_ask_opens">The photos open once there are two</string>
     <string name="exchange_ask_needs_camera">The exchange needs the camera</string>
