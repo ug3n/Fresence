@@ -1323,6 +1323,8 @@
     <string name="sticker_mode_plain">Стикер</string>
     <string name="sticker_mode_exchange">Обмен</string>
     <string name="sticker_ink_colour">Цвет чернил</string>
+    <string name="sticker_colour_any">Любой цвет</string>
+    <string name="sticker_colour_greys">Оттенки серого</string>
     <string name="exchange_ask_needs_camera">Для обмена нужна камера</string>
     <string name="exchange_ask_unseen">Твой кадр %1$s пока не увидит</string>
     <string name="exchange_ask_shoot">Снять кадр</string>

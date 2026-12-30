@@ -1286,6 +1286,8 @@
     <string name="sticker_mode_plain">Sticker</string>
     <string name="sticker_mode_exchange">Swap</string>
     <string name="sticker_ink_colour">Ink colour</string>
+    <string name="sticker_colour_any">Any colour</string>
+    <string name="sticker_colour_greys">Shades of grey</string>
     <string name="exchange_ask_needs_camera">The exchange needs the camera</string>
     <string name="exchange_ask_unseen">%1$s won't see your photo yet</string>
     <string name="exchange_ask_shoot">Take photo</string>

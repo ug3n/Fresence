@@ -151,6 +151,9 @@ val QrPlate = Color.White
 
 val PaperKnob = Color.White.copy(alpha = 0.95f)
 
+val PaletteLightest = Color.White
+val PaletteDarkest = Color.Black
+
 internal val BundledWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
 
 @Composable

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
@@ -30,10 +31,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ import app.fresence.uikit.channelDistance
 import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.traceFrames
+import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
@@ -410,6 +414,88 @@ class StickerPhoneEditorTest {
         val label = onNodeWithText("Stick", useUnmergedTree = true).fetchSemanticsNode()
         assertNotNull(label.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action).invoke(layouts)
         assertEquals(1, layouts.single().lineCount)
+    }
+
+    private fun ComposeUiTest.dragColour(tag: String, from: Float, to: Float) {
+        onNodeWithTag(tag).performTouchInput {
+            down(percentOffset(from, 0.5f))
+            moveTo(percentOffset(to, 0.5f))
+            up()
+        }
+        settle()
+    }
+
+    private fun ComposeUiTest.tapOutsideThePopup() {
+        onRoot().performTouchInput { click(Offset(340.dp.toPx(), 100.dp.toPx())) }
+        settle()
+    }
+
+    private fun rgbAt(palette: Palette, share: Float) = palette.colourAt(Offset(share, 0.5f)).toArgb() and 0xFFFFFF
+
+    @Test
+    fun aPickedColourPaintsTheNextStrokeAndOnlyATapOutsideClosesThePicker() = runComposeUiTest {
+        editor()
+        pressIcon("Ink colour")
+        dragColour(COLOUR_FIELD_TAG, 0.75f, 0.25f)
+        onNodeWithTag(COLOUR_FIELD_TAG).assertExists()
+        tapOutsideThePopup()
+        onNodeWithTag(COLOUR_FIELD_TAG).assertDoesNotExist()
+        onRoot().performTouchInput { swipe(Offset(100.dp.toPx(), 448.dp.toPx()), Offset(260.dp.toPx(), 448.dp.toPx())) }
+        settle()
+        assertEquals(rgbAt(Palette.FIELD, 0.25f), draft?.items?.single()?.color)
+    }
+
+    @Test
+    fun theLoupeFollowsAHeldFingerAndLeavesWithIt() = runComposeUiTest {
+        editor()
+        pressIcon("Ink colour")
+        onNodeWithTag(COLOUR_FIELD_TAG).performTouchInput { down(center) }
+        settle()
+        onNodeWithTag(COLOUR_LOUPE_TAG).assertIsDisplayed()
+        onNodeWithTag(COLOUR_FIELD_TAG).performTouchInput { up() }
+        settle()
+        onNodeWithTag(COLOUR_LOUPE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun backClosesTheColourPickerAndKeepsTheDraft() = runComposeUiTest {
+        editor()
+        pressIcon("Ink colour")
+        onNodeWithTag(COLOUR_FIELD_TAG).assertExists()
+        runOnUiThread { input.back() }
+        settle()
+        onNodeWithTag(COLOUR_FIELD_TAG).assertDoesNotExist()
+        assertNotNull(draft)
+    }
+
+    @Test
+    fun theTypedWordsTakeTheColourPickedWhileTyping() = runComposeUiTest {
+        editor()
+        pressIcon("Text")
+        onNodeWithTag(PHONE_FIELD_TAG).performTextInput("hi")
+        settle()
+        pressIcon("Ink colour")
+        dragColour(COLOUR_GREYS_TAG, 0.5f, 0.25f)
+        assertEquals(rgbAt(Palette.GREYS, 0.25f), draft?.words?.items?.single()?.color)
+        dragColour(COLOUR_FIELD_TAG, 0.5f, 0.25f)
+        assertEquals(rgbAt(Palette.FIELD, 0.25f), draft?.words?.items?.single()?.color)
+        pressIcon("Red ink")
+        onNodeWithTag(COLOUR_FIELD_TAG).assertDoesNotExist()
+        assertEquals(Ink.INK_RED, draft?.words?.items?.single()?.ink)
+        pressIcon("Ink colour")
+        pressIcon("Black ink")
+        assertNull(draft?.words?.items?.single()?.color)
+    }
+
+    @Test
+    fun aColourPickedForDrawingLeavesTheTypedWordsAlone() = runComposeUiTest {
+        editor()
+        draft?.write("hi")
+        settle()
+        pressIcon("Ink colour")
+        dragColour(COLOUR_FIELD_TAG, 0.5f, 0.25f)
+        assertEquals(rgbAt(Palette.FIELD, 0.25f), draft?.color)
+        assertNull(draft?.words?.items?.single()?.color)
     }
 
     @Test

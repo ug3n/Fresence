@@ -83,7 +83,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import app.fresence.card.sticker.StickerInks
 import app.fresence.card.sticker.inkColor
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
@@ -100,9 +99,7 @@ import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.PaperKnob
 import app.fresence.uikit.theme.cardSurface
-import fresence.content.v1.Ink
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.log10
@@ -128,11 +125,9 @@ private val InkSide = 28.dp
 private val InkOpenSide = 44.dp
 private val InkOpenShape = RoundedCornerShape(14.dp)
 private val InkOutline = 1.5.dp
-private val SwatchSide = 34.dp
 private val PopupShape = RoundedCornerShape(32.dp)
 private val PopupGap = 20.dp
 private val PopupShadow = 8.dp
-private val PopupAir = 8.dp
 private val WidthPopupWidth = 64.dp
 private val WidthPopupHeight = 232.dp
 private val SliderLength = 200.dp
@@ -147,6 +142,7 @@ internal enum class DockPick { INK, WIDTH }
 internal class DockPopups {
     var open by mutableStateOf<DockPick?>(null)
     val buttons = mutableStateMapOf<DockPick, Rect>()
+    var spot by mutableStateOf<PickerSpot?>(null)
 
     fun toggle(pick: DockPick) {
         open = pick.takeIf { it != open }
@@ -368,11 +364,12 @@ internal fun BoxScope.DockPopupLayer(draft: StickerDraft, popups: DockPopups) {
         DockPick.entries.forEach { pick ->
             DockPopup(popups, pick, { origin.value }) {
                 when (pick) {
-                    DockPick.INK -> InkChoice(draft) { popups.open = null }
+                    DockPick.INK -> ColourPicker(draft, popups) { popups.open = null }
                     DockPick.WIDTH -> WidthChoice(draft)
                 }
             }
         }
+        PickerLoupe(popups) { origin.value }
     }
 }
 
@@ -405,35 +402,6 @@ private fun DockPopup(popups: DockPopups, pick: DockPick, origin: () -> Offset, 
             shadowElevation = PopupShadow,
             content = content,
         )
-    }
-}
-
-@Composable
-private fun InkChoice(draft: StickerDraft, picked: () -> Unit) {
-    Row(Modifier.selectableGroup().padding(PopupAir)) {
-        StickerInks.forEach { ink -> InkSwatch(draft, ink, picked) }
-    }
-}
-
-@Composable
-private fun InkSwatch(draft: StickerDraft, ink: Ink, picked: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val current = draft.ink == ink && draft.color == null
-    val label = stringResource(InkNames.getValue(ink))
-    Box(
-        Modifier.size(ToolCell).clip(CircleShape).pressable(role = Role.RadioButton) {
-            draft.useInk(ink)
-            picked()
-        }.semantics {
-            contentDescription = label
-            selected = current
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        val color = inkColor(ink)
-        Box(Modifier.size(SwatchSide).background(colors.outline, CircleShape).padding(InkOutline).background(color, CircleShape), Alignment.Center) {
-            if (current) Symbol("check", size = 20.dp, tint = PaperKnob)
-        }
     }
 }
 
