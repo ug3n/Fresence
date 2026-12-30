@@ -418,7 +418,18 @@ class StickerPhoneEditorTest {
 
     @Test
     fun theModeButtonStaysUnderTheFingerThereAndBack() = runComposeUiTest {
+        editor()
+        onNodeWithText("Swap").assertDoesNotExist()
+        traceFrames(frames = 80, tags = listOf(EXCHANGE_MODE_TAG)) { frame ->
+            if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
+            if (frame == 40) onNodeWithContentDescription("Sticker").performClick()
+        }.assertContinuous(bystanders = listOf(EXCHANGE_MODE_TAG))
+    }
+
+    @Test
+    fun theNamedModeButtonsStayUnderTheFingerOnAWiderPhone() = runComposeUiTest {
         editor(width = 412.dp)
+        onNodeWithText("Sticker").assertExists()
         traceFrames(frames = 80, tags = listOf(EXCHANGE_MODE_TAG)) { frame ->
             if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
             if (frame == 40) onNodeWithText("Sticker").performClick()

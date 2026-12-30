@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,7 +38,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -45,10 +49,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import app.fresence.card.sticker.StickerPaper
 import app.fresence.card.sticker.exchangeAskMarks
 import app.fresence.card.sticker.questionOf
@@ -64,6 +71,8 @@ import app.fresence.ui.resources.exchange_ask_shoot
 import app.fresence.ui.resources.exchange_ask_up_to
 import app.fresence.ui.resources.exchange_ask_where
 import app.fresence.ui.resources.exchange_retake
+import app.fresence.ui.resources.sticker_stick
+import app.fresence.ui.resources.sticker_stick_back
 import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.Symbol
@@ -239,6 +248,22 @@ private fun QuestionChip(text: String, picked: Boolean, onClick: () -> Unit, mod
         }
         Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+internal fun labelWidth(label: String): Dp {
+    val measured = rememberTextMeasurer().measure(label, MaterialTheme.typography.labelLarge)
+    return with(LocalDensity.current) { measured.size.width.toDp() }
+}
+
+@Composable
+internal fun widestModeAction(draft: StickerDraft): Dp {
+    val direction = LocalLayoutDirection.current
+    val padding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight)
+    val frame = padding.calculateStartPadding(direction) + padding.calculateEndPadding(direction) + ButtonIcon + ChipGap
+    val shoot = frame + labelWidth(stringResource(Res.string.exchange_ask_shoot))
+    val stick = frame + labelWidth(stringResource(if (draft.continued != null) Res.string.sticker_stick_back else Res.string.sticker_stick))
+    return max(shoot, ChipHeight + ChipGap + stick)
 }
 
 /** The dock's main button while asking: the photo first, then Stick with a retake beside it. */

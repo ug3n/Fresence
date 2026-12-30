@@ -69,14 +69,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -263,41 +261,28 @@ private fun InkButton(draft: StickerDraft, popups: DockPopups) {
 
 @Composable
 private fun ModeRow(draft: StickerDraft, popups: DockPopups, shoot: () -> Unit, send: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = ModeRowHeight), verticalAlignment = Alignment.CenterVertically) {
-        val camera = draft.camera != null
-        if (draft.mechanics(camera).size > 1) ModeSwitch(draft, popups, camera, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-        if (draft.mechanic == Mechanic.EXCHANGE) AskButtons(draft, shoot, send) else StickButton(draft, send)
-    }
-}
-
-/** The action beside it is measured first: where the rest is too narrow the labels go, the resting mode's first. */
-@Composable
-private fun ModeSwitch(draft: StickerDraft, popups: DockPopups, camera: Boolean, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier) {
-        val labels = fittingLabels(draft.mechanic, maxWidth)
-        Row(Modifier.selectableGroup(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            val step = { to: Mechanic ->
-                if (draft.mechanic != to) {
-                    popups.open = null
-                    draft.step(camera)
-                }
-            }
-            val button: @Composable (Mechanic, ToggleButtonShapes, Modifier) -> Unit = { mode, shapes, tagged ->
-                ModeButton(draft, mode, labels.names(mode == draft.mechanic), shapes, step, tagged)
-            }
-            button(Mechanic.PLAIN, ButtonGroupDefaults.connectedLeadingButtonShapes(), Modifier)
-            button(Mechanic.EXCHANGE, ButtonGroupDefaults.connectedTrailingButtonShapes(), Modifier.testTag(EXCHANGE_MODE_TAG))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val named = modeNamesFit(maxWidth - widestModeAction(draft))
+        Row(Modifier.fillMaxWidth().heightIn(min = ModeRowHeight), verticalAlignment = Alignment.CenterVertically) {
+            val camera = draft.camera != null
+            if (draft.mechanics(camera).size > 1) ModeSwitch(draft, popups, camera, named, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            if (draft.mechanic == Mechanic.EXCHANGE) AskButtons(draft, shoot, send) else StickButton(draft, send)
         }
     }
 }
 
-private enum class ModeLabels {
-    BOTH,
-    PICKED,
-    NONE,
-    ;
-
-    fun names(picked: Boolean): Boolean = this == BOTH || this == PICKED && picked
+@Composable
+private fun ModeSwitch(draft: StickerDraft, popups: DockPopups, camera: Boolean, named: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.selectableGroup(), Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        val step = { to: Mechanic ->
+            if (draft.mechanic != to) {
+                popups.open = null
+                draft.step(camera)
+            }
+        }
+        ModeButton(draft, Mechanic.PLAIN, named, ButtonGroupDefaults.connectedLeadingButtonShapes(), step)
+        ModeButton(draft, Mechanic.EXCHANGE, named, ButtonGroupDefaults.connectedTrailingButtonShapes(), step, Modifier.testTag(EXCHANGE_MODE_TAG))
+    }
 }
 
 private val Mechanic.symbol: String
@@ -313,20 +298,14 @@ private val Mechanic.label: StringResource
     }
 
 @Composable
-private fun fittingLabels(picked: Mechanic, room: Dp): ModeLabels {
-    val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelLarge
+private fun modeNamesFit(room: Dp): Boolean {
     val direction = LocalLayoutDirection.current
     val sides = ModePadding.calculateStartPadding(direction) + ModePadding.calculateEndPadding(direction)
-    val names = Mechanic.entries.associateWith { mode ->
-        val name = stringResource(mode.label)
-        with(LocalDensity.current) { measurer.measure(name, style).size.width.toDp() }
+    var width = ButtonGroupDefaults.ConnectedSpaceBetween
+    for (mode in Mechanic.entries) {
+        width += max(sides + ModeIcon + ModeIconGap + labelWidth(stringResource(mode.label)), ButtonDefaults.MinWidth)
     }
-    fun width(labels: ModeLabels): Dp = Mechanic.entries.fold(ButtonGroupDefaults.ConnectedSpaceBetween) { sum, mode ->
-        val name = if (labels.names(mode == picked)) ModeIconGap + names.getValue(mode) else 0.dp
-        sum + max(sides + ModeIcon + name, ButtonDefaults.MinWidth)
-    }
-    return ModeLabels.entries.firstOrNull { width(it) <= room } ?: ModeLabels.NONE
+    return width <= room
 }
 
 @Composable
