@@ -124,9 +124,9 @@ class UpdateScreenMotionTest : MainClockTest() {
         waiting.value = false
         notice.value = null
         mainClock.advanceTimeBy(FRAME_MS * 2)
-        onNodeWithText("Keyring is locked").assertExists()
+        onNodeWithText("Unlock to continue").assertExists()
         mainClock.advanceTimeBy(1000)
-        onNodeWithText("Keyring is locked").assertDoesNotExist()
+        onNodeWithText("Unlock to continue").assertDoesNotExist()
     }
 
     private fun ComposeUiTest.lostKey(): List<Boolean> {

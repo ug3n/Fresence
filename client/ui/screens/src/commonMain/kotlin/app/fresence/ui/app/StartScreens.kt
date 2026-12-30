@@ -4,6 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -24,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,19 +43,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.RoundedPolygon
 import app.fresence.model.GoneReason
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsItem
 import app.fresence.ui.platform.KeyringNotice
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.connecting_title
+import app.fresence.ui.resources.app_name
 import app.fresence.ui.resources.keyring_locked_body
 import app.fresence.ui.resources.keyring_locked_title
 import app.fresence.ui.resources.keyring_lost_body
@@ -87,7 +94,6 @@ import app.fresence.ui.resources.shell_update_body
 import app.fresence.ui.resources.shell_update_failed
 import app.fresence.ui.resources.shell_update_store
 import app.fresence.ui.resources.shell_update_title
-import app.fresence.ui.resources.shell_update_versions
 import app.fresence.ui.resources.update_now
 import app.fresence.ui.settings.ReadyUpdate
 import app.fresence.uikit.BackHandler
@@ -108,15 +114,15 @@ import kotlinx.coroutines.CoroutineScope
 import org.jetbrains.compose.resources.stringResource
 import app.fresence.uikit.resources.Res as KitRes
 
-private val PageWidth = 480.dp
+private val PageWidth = 400.dp
 private val WideFrom = 600.dp
-private val MarkSize = 88.dp
-
-// LoadingIndicator draws its shape at 38/48 of its size.
-private val WaitingMarkSize = MarkSize * 48 / 38
-private val PhoneTop = 48.dp
-private val ButtonHeight = 48.dp
-private val StatusHeight = 56.dp
+private val MarkSize = 128.dp
+private val OpeningMarkSize = 160.dp
+private const val MARK_STROKE = 0.057f
+private const val MARK_SYMBOL = 0.22f
+private val PhoneTop = 40.dp
+private val ButtonHeight = 56.dp
+private val StatusHeight = 40.dp
 private const val DOUBLE_CLICK_GUARD_MS = 700
 private const val RELEASES_URL = "https://github.com/ug3n/Fresence/releases/latest"
 
@@ -131,10 +137,10 @@ private fun StartSurface(dynamicColors: DynamicColors?, actions: CoroutineScope,
 }
 
 // Every screen that stands in for the app: the mark and the text, then the actions, at the bottom edge of a phone and
-// right under the text in a window. The mark moves while the app works on it by itself.
+// right under the text in a window. The mark turns while the app works on it by itself.
 @Composable
 private fun StartPage(
-    symbol: String,
+    symbol: String?,
     title: String,
     body: String?,
     working: Boolean = false,
@@ -148,15 +154,19 @@ private fun StartPage(
             if (wide) Arrangement.Center else Arrangement.SpaceBetween,
             Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.padding(top = if (wide) 0.dp else PhoneTop).widthIn(max = PageWidth).fillMaxWidth()) {
+            Column(
+                Modifier.padding(top = if (wide) 0.dp else PhoneTop).widthIn(max = PageWidth).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Mark(symbol, working)
-                Text(title, Modifier.padding(top = 24.dp), style = MaterialTheme.typography.headlineMedium)
+                Text(title, Modifier.padding(top = 32.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 body?.let {
                     Text(
                         it,
                         Modifier.padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
                 detail?.let {
@@ -165,6 +175,7 @@ private fun StartPage(
                         Modifier.padding(top = 12.dp),
                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -174,22 +185,45 @@ private fun StartPage(
 }
 
 @Composable
-private fun Mark(symbol: String, working: Boolean) {
+private fun OpeningPage() {
+    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Mark(symbol = null, working = true, size = OpeningMarkSize)
+        Text(stringResource(Res.string.app_name), Modifier.padding(top = 32.dp), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+private class MarkLayer(val polygon: RoundedPolygon, val scale: Float, val alpha: Float, val turn: Float, val filled: Boolean = false)
+
+// The rings of the app icon. Each turn is a whole number of the layer's lobes, so the loop closes without a jump.
+private val MarkLayers = listOf(
+    MarkLayer(MaterialShapes.Cookie12Sided, scale = 1f, alpha = 0.3f, turn = 60f),
+    MarkLayer(MaterialShapes.Cookie9Sided, scale = 0.67f, alpha = 0.6f, turn = -80f),
+    MarkLayer(MaterialShapes.Cookie6Sided, scale = 0.38f, alpha = 1f, turn = 120f, filled = true),
+)
+
+@Composable
+private fun Mark(symbol: String?, working: Boolean, size: Dp = MarkSize) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(MarkSize), contentAlignment = Alignment.Center) {
-        if (working) {
-            LoadingIndicator(Modifier.requiredSize(WaitingMarkSize), color = colors.secondaryContainer)
-        } else {
-            Surface(Modifier.fillMaxSize(), MaterialShapes.Cookie9Sided.toShape(), colors.secondaryContainer) {}
+    val loop = if (working) {
+        rememberInfiniteTransition(label = "mark").animateFloat(0f, 1f, infiniteRepeatable(Motion.markTurn), label = "mark_turn")
+    } else {
+        null
+    }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        MarkLayers.forEach { layer ->
+            val shape = layer.polygon.toShape()
+            val ink = colors.primary.copy(alpha = layer.alpha)
+            val turned = Modifier.size(size * layer.scale).graphicsLayer { rotationZ = (loop?.value ?: 0f) * layer.turn }
+            Box(if (layer.filled) turned.background(ink, shape) else turned.border(size * MARK_STROKE, ink, shape))
         }
-        Symbol(symbol, size = 36.dp, tint = colors.onSecondaryContainer)
+        symbol?.let { Symbol(it, size = size * MARK_SYMBOL, tint = colors.onPrimary) }
     }
 }
 
 // The gap above the button. A note or a progress bar comes into it, so the button stays where it is.
 @Composable
 private fun StatusSlot(content: @Composable () -> Unit = {}) {
-    Box(Modifier.fillMaxWidth().heightIn(min = StatusHeight).padding(vertical = 12.dp), contentAlignment = Alignment.BottomStart) { content() }
+    Box(Modifier.fillMaxWidth().heightIn(min = StatusHeight), contentAlignment = Alignment.Center) { content() }
 }
 
 @Composable
@@ -205,7 +239,13 @@ private fun MainAction(text: String, onClick: () -> Unit, modifier: Modifier = M
 
 @Composable
 private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = color)
+    Text(
+        text,
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        textAlign = TextAlign.Center,
+    )
 }
 
 private enum class KeyringFace { HIDDEN, OPENING, PROMPTING, LOCKED, UNAVAILABLE, LOST }
@@ -234,9 +274,13 @@ fun KeyringWaitScreen(waiting: Boolean, notice: KeyringNotice?, dynamicColors: D
                         MainAction(stringResource(Res.string.keyring_unlock), { (notice as? KeyringNotice.Locked)?.unlock?.invoke() })
                     }
                     KeyringFace.LOST -> KeyLost { link -> (notice as? KeyringNotice.KeyLost)?.startOver?.invoke(link) }
-                    KeyringFace.UNAVAILABLE ->
-                        StartPage("key", stringResource(Res.string.keyring_waiting_title), stringResource(Res.string.keyring_waiting_body), working = true)
-                    else -> StartPage("key", stringResource(Res.string.connecting_title), body = null, working = true)
+                    KeyringFace.UNAVAILABLE -> StartPage(
+                        symbol = null,
+                        title = stringResource(Res.string.keyring_waiting_title),
+                        body = stringResource(Res.string.keyring_waiting_body),
+                        working = true,
+                    )
+                    else -> OpeningPage()
                 }
             }
         }
@@ -265,8 +309,8 @@ private fun KeyLost(onStartOver: (link: Boolean) -> Unit) {
 
 @Composable
 private fun KeyLostChoice(onChoose: (KeyLostStep) -> Unit) {
-    StartPage("key", stringResource(Res.string.keyring_lost_title), stringResource(Res.string.keyring_lost_body), working = true) {
-        Column(Modifier.padding(top = 32.dp), Arrangement.spacedBy(2.dp)) {
+    StartPage("devices", stringResource(Res.string.keyring_lost_title), stringResource(Res.string.keyring_lost_body)) {
+        Column(Modifier.padding(top = StatusHeight), Arrangement.spacedBy(2.dp)) {
             SettingsItem(
                 GroupPosition.FIRST,
                 "devices",
@@ -340,7 +384,6 @@ fun UpdateRequiredScreen(stage: AppStage.UpdateRequired, onUpdate: () -> Unit, d
         "system_update",
         stringResource(Res.string.shell_update_title),
         stringResource(Res.string.shell_update_body),
-        detail = stringResource(Res.string.shell_update_versions, stage.current, stage.needed),
     ) {
         KeyedContent(
             downloaded ?: stage.update,

@@ -95,7 +95,7 @@ class StageSwapTest : MainClockTest() {
         runBlocking { agent.deleteAccount() }
         mainClock.advanceTimeUntil(UI_WAIT_MS) { showsText(SIGNED_OUT_START_OVER) }
         assertTrue(showsText("Account deleted"))
-        assertTrue(showsText("Keys on this phone are erased"))
+        assertTrue(showsText("Nothing of it is left on this phone"))
         assertFalse(showsText("This phone was signed out"))
     }
 
@@ -111,7 +111,7 @@ class StageSwapTest : MainClockTest() {
         agent.state.value = agent.state.value.copy(session = SessionState.Gone(GoneReason.DeviceRevoked))
         mainClock.advanceTimeUntil(UI_WAIT_MS) { showsText(SIGNED_OUT_START_OVER) }
         assertTrue(showsText("This phone was signed out"))
-        assertTrue(showsText("Another device of your account removed it, or the account was deleted. Keys on this phone are erased"))
+        assertTrue(showsText("Another device of your account removed it, or the account was deleted"))
         assertFalse(showsText("Account deleted"))
     }
 
