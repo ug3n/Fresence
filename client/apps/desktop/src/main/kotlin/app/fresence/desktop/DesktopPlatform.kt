@@ -74,6 +74,7 @@ import app.fresence.ui.room.SeenMediaFile
 import app.fresence.ui.season.activeSeason
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.HapticEngine
+import app.fresence.uikit.theme.RepaintFade
 import com.materialkolor.material3.dynamicColorScheme
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.PhotoMime
@@ -400,9 +401,13 @@ class DesktopPlatform(
 
     override fun takeCrashedLastRun(): Boolean = Sentry.isEnabled() && Sentry.isCrashedLastRun() == true
 
+    val accentFade = RepaintFade()
     private val accent = MutableStateFlow<Color?>(null)
 
-    suspend fun followAccent() = osCapabilities.accent.colors().collect { accent.value = it }
+    suspend fun followAccent() = osCapabilities.accent.colors().collect {
+        if (it != accent.value) accentFade.cover()
+        accent.value = it
+    }
 
     override val dynamicColors: DynamicColors = object : DynamicColors {
         @Composable

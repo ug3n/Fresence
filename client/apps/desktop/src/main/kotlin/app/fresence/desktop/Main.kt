@@ -186,7 +186,7 @@ fun main(args: Array<String>) {
         )
     val models = core.client.filterNotNull().flatMapLatest { it.core.model }
     autostart?.let { scope.launch { it.start(models) } }
-    scope.launch { platform.followAccent() }
+    actions.launch { platform.followAccent() }
     scope.prepareInBackground(core.client, presence.seen, platform, coreLog, !launch.opensWindow) { app.everShown }
     installMediaDecoders(
         ImageFailureListener(Clock.System::now) { event, fields, cause -> coreLog.warn(event, *fields, cause = cause) },
@@ -324,7 +324,7 @@ private fun ApplicationScope.AppWindow(
                 LaunchedEffect(Unit) { presence.seen.collect { now -> if (!now) slowFrames.flushWindow() } }
                 WhileSeen(shown) {
                     DarkWhenForced {
-                        Box(Modifier.backOnSideButton()) {
+                        platform.accentFade.Frame(Modifier.backOnSideButton()) {
                             StartReveal(core, platform, actions, window::isShowing, fallbackColorScheme(dark).surface, app.zoom * displayScale) {
                                 WindowMediaDrop(window, mediaIntake, enabled = platform.mediaPicker.takesDrops) {
                                     client?.let { MainContent(it.state, platform, actions, shown, linkFlow, editCardFlow) }
