@@ -128,7 +128,7 @@ private fun drawFrame(source: JsAny, context: JsAny, width: Int, height: Int, ad
     })()""",
 )
 
-private fun grabFrame(source: JsAny, context: JsAny, side: Int): Bitmap? {
+private fun grabFrame(source: JsAny, context: JsAny, side: Int?): Bitmap? {
     val width = sourceWidth(source)
     val height = sourceHeight(source)
     if (width <= 0 || height <= 0) return null
@@ -145,6 +145,8 @@ private fun grabFrame(source: JsAny, context: JsAny, side: Int): Bitmap? {
     bitmap.setImmutable()
     return bitmap
 }
+
+fun canvasFrame(canvas: JsAny): ImageBitmap? = grabFrame(canvas, frameContext(), side = null)?.asComposeImageBitmap()
 
 private class FrameSlot {
     var shown by mutableStateOf<ImageBitmap?>(null)
@@ -166,7 +168,7 @@ private class FrameSlot {
     }
 }
 
-fun clipFrames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = flow {
+fun clipFrames(file: String, times: List<Duration>, side: Int?): Flow<ImageBitmap?> = flow {
     val video = openVideo(file, muted = true, loop = false)
     try {
         if (!loaded(video).await<JsBoolean>().toBoolean()) return@flow times.forEach { _ -> emit(null) }

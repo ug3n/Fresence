@@ -163,9 +163,9 @@ interface ClipDecoder {
     ) = play(file, sound, limit, pausedAt, show)
 }
 
-fun coverSize(width: Int, height: Int, side: Int): IntSize? {
+fun coverSize(width: Int, height: Int, side: Int?): IntSize? {
     val shorter = minOf(width, height)
-    if (shorter <= side) return null
+    if (side == null || shorter <= side) return null
     return IntSize(width * side / shorter, height * side / shorter)
 }
 

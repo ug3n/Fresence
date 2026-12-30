@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.media.CanvasView
+import app.fresence.media.canvasFrame
 import app.fresence.media.clipFrames
 import app.fresence.media.cutClipUrl
 import app.fresence.ui.clip.ClipAnswer
@@ -394,6 +395,8 @@ private class WebClipSession : ClipSession {
             val mark = since ?: return if (starting) ClipCapture.Starting else ClipCapture.Idle
             return if (isRecording(rig)) ClipCapture.Recording(recorded + mark.elapsedNow()) else ClipCapture.Failed
         }
+
+    override fun shownFrame(): ImageBitmap? = opened?.let { canvasFrame(rigCanvas(rig)) }
 
     override suspend fun use(camera: ClipCamera): ClipOutcome = mutex.withLock {
         if (opened == camera) return@withLock ClipOutcome.DONE

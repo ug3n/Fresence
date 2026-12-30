@@ -25,7 +25,7 @@ actual fun RgbaImage.toImageBitmap(): ImageBitmap =
 
 actual suspend fun clipFirstFrame(file: String, side: Int?, decoder: ClipDecoder?): ImageBitmap? {
     val source = clipSource(file)
-    return clipFrames(source.url, listOf(source.start.seconds), side ?: 0).first()
+    return clipFrames(source.url, listOf(source.start.seconds), side).first()
 }
 
 // A browser cannot tell cheaply whether a video has an audio track; clips here come from the microphone-recording demo.

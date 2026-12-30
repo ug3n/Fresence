@@ -14,6 +14,11 @@ class FrameCacheTest {
     }
 
     @Test
+    fun aFrameAskedForWithNoSideKeepsItsSize() {
+        assertNull(coverSize(480, 480, side = null))
+    }
+
+    @Test
     fun frameDecodedForALargerTileServesSmallerOnes() {
         val cache = FrameCache<String>(capacity = 2)
         cache.put("clip", side = 400, frame = "large")
