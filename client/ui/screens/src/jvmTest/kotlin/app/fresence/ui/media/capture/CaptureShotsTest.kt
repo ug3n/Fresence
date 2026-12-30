@@ -365,7 +365,7 @@ class CaptureShotsTest : MainClockTest() {
         val shots = shots()
         val deleted = mutableListOf<String>()
         sample.uploadsHeld = true
-        shots.add(PhotoShot(StillShot("/tmp/photo.jpg"), deleted::add), Sample.friends, cover = null)
+        shots.add(PhotoShot(CompletableDeferred(StillShot("/tmp/photo.jpg")), deleted::add), Sample.friends, cover = null)
         runCurrent()
         assertEquals(emptyList(), deleted)
 

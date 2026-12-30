@@ -33,6 +33,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var still: ImageBitmap? = null
     var shown: ImageBitmap? = null
     var photoFile = "still.jpg"
+    var photographs = true
     var viewfinder: @Composable (Modifier) -> Unit = { Box(it) }
     var onFocus: (Offset) -> Unit = {}
 
@@ -141,7 +142,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     override suspend fun shoot(): StillShot? {
         photographed++
         onShoot()
-        return StillShot(photoFile)
+        return StillShot(photoFile).takeIf { photographs }
     }
 
     override suspend fun detach(): DetachedClip? {

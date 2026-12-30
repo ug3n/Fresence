@@ -28,6 +28,7 @@ import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -73,14 +74,16 @@ class ClipShot(private val clip: DetachedClip) : ShotSource {
     override suspend fun discard() = clip.discard()
 }
 
-class PhotoShot(private val still: StillShot, private val deleteFile: suspend (String) -> Unit) : ShotSource {
+class PhotoShot(private val still: Deferred<StillShot?>, private val deleteFile: suspend (String) -> Unit) : ShotSource {
     override val kind = Kind.KIND_PHOTO
 
-    override suspend fun finish() = ClipResult.Done(still.file)
+    override suspend fun finish() = still.await()?.let { ClipResult.Done(it.file) } ?: ClipResult.Empty
 
     override suspend fun delivered() = Unit
 
-    override suspend fun discard() = deleteFile(still.file)
+    override suspend fun discard() {
+        still.await()?.let { deleteFile(it.file) }
+    }
 }
 
 @JvmInline

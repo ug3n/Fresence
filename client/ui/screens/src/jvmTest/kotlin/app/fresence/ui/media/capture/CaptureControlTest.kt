@@ -39,6 +39,7 @@ class CaptureControlTest : MainClockTest() {
     private val session = FakeClipSession { now }
     private lateinit var shots: CaptureShots
     private val felt = mutableListOf<HapticFeedbackType>()
+    private val deleted = mutableListOf<String>()
     private val haptics = Haptics(
         null,
         object : HapticFeedback {
@@ -50,7 +51,7 @@ class CaptureControlTest : MainClockTest() {
 
     private fun TestScope.camera(): CaptureControl {
         shots = closing(CaptureShots(agent, clock))
-        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, backgroundScope, {}).also {
+        return CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, backgroundScope, deleted::add).also {
             it.attach(session, 64.dp)
             backgroundScope.launch { it.watch() }
             runCurrent()
@@ -99,6 +100,57 @@ class CaptureControlTest : MainClockTest() {
         runCurrent()
 
         assertEquals(setOf(photoFrame, firstClipFrame), shots.ui.shots.map { it.cover }.toSet())
+    }
+
+    @Test
+    fun aPhotoIsInTheStripAtTheTapBeforeItsFileIsWritten() = runTestOnMain {
+        val control = camera()
+        val written = CompletableDeferred<Unit>()
+        session.onShoot = { written.await() }
+        session.shown = ImageBitmap(1, 1)
+        control.press()
+        control.release()
+        runCurrent()
+        val shot = shots.ui.shots.single()
+        assertEquals(ShotPhase.Finishing, shot.phase)
+        assertEquals(session.shown, shot.cover)
+        written.complete(Unit)
+        runCurrent()
+        assertEquals(session.photoFile, shots.ui.shots.single { it.key == shot.key }.file)
+    }
+
+    @Test
+    fun aPhotoTheCameraCouldNotTakeLeavesTheStripAndFeelsLikeAFailure() = runTestOnMain {
+        val control = camera()
+        val answered = CompletableDeferred<Unit>()
+        session.onShoot = { answered.await() }
+        session.photographs = false
+        control.press()
+        control.release()
+        runCurrent()
+        assertEquals(1, shots.ui.shots.size)
+        felt.clear()
+        answered.complete(Unit)
+        runCurrent()
+        assertEquals(emptyList(), shots.ui.shots)
+        assertEquals(listOf(HapticFeedbackType.Reject), felt)
+    }
+
+    @Test
+    fun aPhotoTakenBackBeforeItsFileIsWrittenIsNotSentAndItsFileIsDeleted() = runTestOnMain {
+        val control = camera()
+        val queued = agent.model.value.media.uploads
+        val written = CompletableDeferred<Unit>()
+        session.onShoot = { written.await() }
+        control.press()
+        control.release()
+        runCurrent()
+        shots.undo(shots.ui.shots.single().key)
+        written.complete(Unit)
+        runCurrent()
+        assertEquals(emptyList(), shots.ui.shots)
+        assertEquals(listOf(session.photoFile), deleted)
+        assertEquals(queued, agent.model.value.media.uploads)
     }
 
     @Test

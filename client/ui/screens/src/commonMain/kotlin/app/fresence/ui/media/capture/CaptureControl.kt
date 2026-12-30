@@ -27,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -356,10 +357,12 @@ class CaptureControl(
         val next = attaching
         val visit = shots.visit
         val takenAt = shots.now()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val still = turns.withLock { sessionFor(given, next, visit, capture = true) }?.shoot()
-            if (still == null) haptics.play(Haptic.SEND_FAILED) else shots.add(PhotoShot(still, deleteFile), room, picture, visit, takenAt)
+        val still = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            val written = turns.withLock { sessionFor(given, next, visit, capture = true) }?.shoot()
+            if (written == null) haptics.play(Haptic.SEND_FAILED)
+            written
         }
+        shots.add(PhotoShot(still, deleteFile), room, picture, visit, takenAt)
     }
 
     private fun onCamera(capture: Boolean = false, dropped: () -> Unit = {}, work: suspend (ClipSession) -> Unit) {
