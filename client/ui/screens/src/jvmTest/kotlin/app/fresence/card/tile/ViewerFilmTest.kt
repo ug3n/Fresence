@@ -35,6 +35,7 @@ import app.fresence.media.strip.ClipStripDecoder
 import app.fresence.media.strip.ClipStripReader
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.runSkikoComposeUiTest
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
@@ -258,6 +259,23 @@ class ViewerFilmTest {
     }
 
     @Test
+    fun theLiftedNumberStaysReadableWhereverTheFingerStops() = runSkikoComposeUiTest(PhoneWindow) {
+        open(List(6) { shot("p$it", 9 - it, start) })
+        val resting = figure().fetchSemanticsNode().boundsInRoot.center
+        onRoot().performTouchInput {
+            down(Offset(resting.x, resting.y - 28f))
+            moveBy(Offset(viewConfiguration.touchSlop + 1f, 0f))
+        }
+        settle(1.seconds)
+        val inks = List(12) {
+            onRoot().performTouchInput { moveBy(Offset(7f, 0f), delayMillis = 16) }
+            settle(1.seconds)
+            inkOnTheFigure()
+        }
+        assertTrue(inks.min() > inks.max() * SAME_INK, "the number pales between two previews: $inks")
+    }
+
+    @Test
     fun aSingleClipShowsItsFilmAloneWithTimeAndSound() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start)))
         onNodeWithTag(VIEWER_DOTS).assertDoesNotExist()
@@ -298,6 +316,14 @@ class ViewerFilmTest {
             val angle = 2 * PI * it / EDGE_SAMPLES
             drawn[(figure.center.x + reach * cos(angle)).toInt(), (figure.center.y + reach * sin(angle)).toInt()] == fill
         }
+    }
+
+    private fun ComposeUiTest.inkOnTheFigure(): Float {
+        val figure = figure().fetchSemanticsNode().boundsInRoot
+        val drawn = onRoot().captureToImage().toPixelMap()
+        val fill = drawn[figure.center.x.toInt(), (figure.center.y - LIFTED_SIDE * FILL_SAMPLE).toInt()]
+        val reach = -TEXT_REACH..TEXT_REACH
+        return reach.maxOf { x -> reach.maxOf { y -> oklabDistance(drawn[figure.center.x.toInt() + x, figure.center.y.toInt() + y], fill) } }
     }
 
     private fun ComposeUiTest.film(): Rect = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().boundsInRoot
@@ -341,6 +367,8 @@ class ViewerFilmTest {
         const val EDGE_SAMPLES = 72
         const val EDGE_REACH = 0.93f
         const val FILL_SAMPLE = 0.36f
+        const val TEXT_REACH = 10
+        const val SAME_INK = 0.8f
         const val HELD_SIDE = 44f
         const val LIFTED_SIDE = 68f
         val LENGTH = 10.seconds

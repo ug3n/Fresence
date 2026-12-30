@@ -148,7 +148,9 @@ private fun FigureNumber(pose: () -> FigurePose, lift: () -> Float) {
     val shown by remember { derivedStateOf { latest().film < 0.5f } }
     val number by remember { derivedStateOf { latest().post + 1 } }
     if (!shown) return
-    FigureText("$number", { lerp(COUNTED_TEXT, 1f, lift()) }) { pose().whole * (1f - 2 * pose().film).coerceAtLeast(0f) }
+    FigureText("$number", { lerp(COUNTED_TEXT, 1f, lift()) }) {
+        lerp(pose().whole, 1f, lift()) * (1f - 2 * pose().film).coerceAtLeast(0f)
+    }
 }
 
 @Composable
