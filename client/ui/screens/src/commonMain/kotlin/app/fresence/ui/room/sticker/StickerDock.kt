@@ -12,7 +12,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -238,7 +237,7 @@ private fun InkButton(draft: StickerDraft, popups: DockPopups) {
         Box(Modifier.size(InkOpenSide).background(ring, if (open) InkOpenShape else CircleShape), Alignment.Center) {
             Box(
                 Modifier.size(InkSide).alpha(if (draft.tool == StickerTool.ERASER) INKS_DIMMED else 1f)
-                    .background(inkColor(draft.ink, draft.color), CircleShape).border(InkOutline, colors.outline, CircleShape),
+                    .background(colors.outline, CircleShape).padding(InkOutline).background(inkColor(draft.ink, draft.color), CircleShape),
             )
         }
     }
@@ -380,7 +379,7 @@ private fun InkSwatch(draft: StickerDraft, ink: Ink, picked: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         val color = inkColor(ink)
-        Box(Modifier.size(SwatchSide).background(color, CircleShape).border(InkOutline, colors.outline, CircleShape), Alignment.Center) {
+        Box(Modifier.size(SwatchSide).background(colors.outline, CircleShape).padding(InkOutline).background(color, CircleShape), Alignment.Center) {
             if (current) Symbol("check", size = 20.dp, tint = PaperKnob)
         }
     }
