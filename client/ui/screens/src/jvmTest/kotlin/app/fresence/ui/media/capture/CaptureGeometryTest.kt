@@ -172,6 +172,15 @@ class CaptureGeometryTest {
     }
 
     @Test
+    fun thePageOfOneRoomLeavesNoEmptyRowUnderThePosts() {
+        val page = PageGeometry(of(390, 844), rooms = 1)
+        assertNear(at(20, 277, 350, 350), page.frame, "picture")
+        assertNear(at(20, 635, 350, 109), page.posts, "strip")
+        assertNear(at(32, 647, 85, 85), page.postCell(0), "first post")
+        assertNear(at(20, 752, 111, 64), page.delete, "delete")
+    }
+
+    @Test
     fun thePageHasNoOverlapAndAFingerHitsItsTiles() = everyPage { _, rooms ->
         assertApart(tiles(rooms) + frame)
         tiles(rooms).forEach { assertTrue(it.width >= Finger - Slack && it.height >= Finger - Slack, "$it is under 48 dp") }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.fresence.model.MediaKind
 import app.fresence.ui.model.RoomChoice
+import app.fresence.ui.model.offersChoice
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.capture_video
 import app.fresence.ui.resources.posts_photo
@@ -72,11 +72,11 @@ internal fun BoxScope.ShotPage(
     }
     Shown({ scene.phase.page }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize()) {
-            if (page.rooms.size > 1) {
-                ShotStrip(scene, held, cell)
-                if (page.rooms.size <= ROOMS_WITHOUT_SCROLL) RoomColumns(scene, page.rooms, chosen) else RoomRow(scene, page.rooms, chosen)
-            } else {
-                ShotGrid(scene, held, cell)
+            ShotStrip(scene, held, cell)
+            when {
+                !page.rooms.offersChoice -> Unit
+                page.rooms.size <= ROOMS_WITHOUT_SCROLL -> RoomColumns(scene, page.rooms, chosen)
+                else -> RoomRow(scene, page.rooms, chosen)
             }
         }
     }
@@ -134,18 +134,6 @@ private fun ShotStrip(scene: CaptureScene, held: List<HeldShot>, cell: @Composab
         Box(Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState())) {
             val inset = scene.page.postCell(0).left - area.left
             Box(Modifier.size(last.right - area.left + inset, area.height)) { ShotCells(held, area, scene.page::postCell, cell) }
-        }
-    }
-}
-
-@Composable
-private fun ShotGrid(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
-    val area = scene.page.posts
-    val last = scene.page.postCell((held.size - 1).coerceAtLeast(0))
-    Tile(area, { scene.ink.tile }) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            val inset = scene.page.postCell(0).top - area.top
-            Box(Modifier.size(area.width, last.bottom - area.top + inset)) { ShotCells(held, area, scene.page::postCell, cell) }
         }
     }
 }
