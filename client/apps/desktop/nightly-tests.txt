@@ -3,3 +3,5 @@
 AgentSearchTest
 # failed with no input moved at c4f9880497e3 and passed again: master set red at c4f988049, the rerun at c4f988049 passed with no input moved
 AskCardJourneyTest
+# failed with no input moved at b75353aabf7f and passed again: master set red at b75353aab, the rerun at b75353aab passed with no input moved
+ScreenSizesTest
