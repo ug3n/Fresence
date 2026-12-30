@@ -432,10 +432,6 @@
     <string name="settings_detect_dnd_hint">Shown while the phone is silent</string>
     <string name="settings_background_sharing">Keep sharing</string>
     <string name="settings_background_sharing_hint">Also while the app is closed</string>
-    <string name="settings_view">View and gestures</string>
-    <string name="settings_view_hint">Holiday look, room cat</string>
-    <string name="settings_app_icon">App icon</string>
-    <string name="settings_app_icon_hint">On the home screen and at launch</string>
     <string name="app_icon_rings">Rings</string>
     <string name="app_icon_ghost">Ghost</string>
     <string name="app_icon_wreath">Wreath</string>
@@ -444,7 +440,7 @@
     <string name="settings_view_motion_always">motion always</string>
     <string name="settings_name">Name</string>
     <string name="settings_tag_hint">Friends see it next to your name in rooms</string>
-    <string name="about_title">About Fresence</string>
+    <string name="about_title">About</string>
     <string name="about_summary">Version %1$s · Telegram, feedback</string>
     <string name="about_latest">Version %1$s · latest</string>
     <string name="about_telegram">Telegram</string>
@@ -532,19 +528,8 @@
     <string name="look_cat">Cat</string>
     <string name="look_holiday">Holiday</string>
     <string name="look_stickers">Stickers</string>
-    <string name="settings_season">Holiday look</string>
-    <string name="settings_season_hint">Snow, holiday stickers and the wreath icon around New Year</string>
-    <string name="settings_cat">Room cat</string>
-    <string name="settings_cat_hint">Now and then a cat walks over the cards. Only you see it</string>
-    <string name="settings_quick">Quick actions on this device</string>
-    <string name="settings_quick_own">On your card</string>
-    <string name="settings_quick_own_hint">A button next to your name</string>
-    <string name="settings_quick_own_hover_hint">A button next to your name. On hover: Edit shows while the pointer is over the card</string>
     <string name="settings_quick_hover">On hover</string>
-    <string name="settings_quick_off">Off</string>
     <string name="settings_quick_edit">Edit</string>
-    <string name="settings_quick_sticker">Sticker on friends' cards</string>
-    <string name="settings_quick_sticker_hint">A button next to a friend's name</string>
     <string name="settings_widgets">Widgets</string>
     <string name="settings_widgets_hint">Friends on the home screen</string>
     <string name="settings_shortcuts">Keyboard shortcuts</string>
@@ -610,7 +595,6 @@
     <string name="health_connect_install">Install Health Connect</string>
     <string name="health_case_huawei">Huawei</string>
     <string name="health_case_huawei_body">Huawei Health does not pass data to Health Connect. The phone will count steps, sleep will not come through.</string>
-    <string name="hide_title">Hidden</string>
     <string name="hide_nothing">Nothing is hidden</string>
     <string name="hide_window_title">Friends see the app name, never the window title</string>
     <string name="hide_how">Words are matched against the app name, the game and what is playing.</string>
@@ -1185,9 +1169,7 @@
     <string name="account_leave_waiting_hint">Continues when you're back online. Closing the app cancels it</string>
     <string name="account_leave_sent">Leaving the account</string>
     <string name="account_leave_sent_hint">Request sent, waiting for the server</string>
-    <string name="account_device_named">This device: %1$s</string>
     <string name="account_updates">Updates</string>
-    <string name="account_updating">Downloading the update</string>
     <string name="devices_line_this">%1$s · this device</string>
     <string name="devices_line_online">%1$s · online</string>
     <string name="devices_line_seen">%1$s · last seen %2$s</string>

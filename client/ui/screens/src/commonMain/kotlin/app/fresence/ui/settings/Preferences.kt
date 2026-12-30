@@ -171,12 +171,6 @@ fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (
 }
 
 @Composable
-fun ViewFolded(state: ViewState, platform: Platform) {
-    val ui by state.uiState.collectAsStateWithLifecycle()
-    LookControls(ui, platform, remember(state) { state.edits() })
-}
-
-@Composable
 private fun OwnPreview(own: PersonUi, quick: OwnQuickAction, computer: Boolean) {
     val colors = MaterialTheme.colorScheme
     val symbol = when (quick) {

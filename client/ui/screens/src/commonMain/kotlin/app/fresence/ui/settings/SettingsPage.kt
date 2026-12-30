@@ -11,8 +11,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.AccountLeaving
 import app.fresence.model.MediaKind
@@ -93,8 +98,10 @@ import app.fresence.ui.resources.device_unnamed
 import app.fresence.ui.resources.friends_see_hint
 import app.fresence.ui.resources.friends_see_title
 import app.fresence.ui.resources.hide_nothing
+import app.fresence.ui.resources.link_show_link_computer
 import app.fresence.ui.resources.profile_tag
 import app.fresence.ui.resources.profile_title
+import app.fresence.ui.resources.room_invite_friends
 import app.fresence.ui.resources.settings
 import app.fresence.ui.resources.settings_app
 import app.fresence.ui.resources.settings_app_hint
@@ -133,6 +140,8 @@ import app.fresence.uikit.resources.Res as KitRes
 private val ProfileCardAvatarSize: Dp = 80.dp
 private val ProfileArrowSize: Dp = 56.dp
 private const val ProfileTagAlpha = 0.7f
+private val DayOneCardHeight: Dp = 148.dp
+private val DayOneDiscSize: Dp = 64.dp
 private val ProfilePageAvatarSize: Dp = 128.dp
 private val PhotoBadgeSize: Dp = 36.dp
 private const val FIRST_ROWS = 2
@@ -183,7 +192,10 @@ private class RootLink(
     val news: Boolean = false,
 )
 
+private class DayOneCard(val icon: String, val title: StringResource, val tone: IconTone, val disc: RoundedPolygon, val open: () -> Unit)
+
 private class SettingsActions(
+    val onInvite: () -> Unit = {},
     val onRooms: () -> Unit = {},
     val onDevices: () -> Unit = {},
     val onHide: (() -> Unit)? = null,
@@ -237,8 +249,16 @@ private class SettingsActions(
             "${view.deviceNames.size} · " + view.deviceNames.joinToString(", ") { it.ifBlank { unnamed } }
         }
         val devices = RootLink(SettingsRowId.DEVICES, "devices", IconTone.PRIMARY, Res.string.settings_devices, devicesSummary, onDevices)
-        return listOfNotNull(rooms.takeIf { view.rooms > 0 }, devices)
+        return listOfNotNull(rooms.takeIf { view.rooms > 0 }, devices.takeIf { view.deviceNames.size > 1 })
     }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    fun dayOne(view: SettingsView): List<DayOneCard> = listOfNotNull(
+        DayOneCard("person_add", Res.string.room_invite_friends, IconTone.TERTIARY, MaterialShapes.Cookie9Sided, onInvite)
+            .takeIf { view.rooms == 0 },
+        DayOneCard("computer", Res.string.link_show_link_computer, IconTone.SECONDARY, MaterialShapes.Sunny, onDevices)
+            .takeIf { view.deviceNames.size <= 1 },
+    )
 
     fun rest(version: String, news: Set<SettingsSection>): List<RootLink> = listOfNotNull(
         onWidgets?.let {
@@ -307,11 +327,12 @@ fun SettingsPage(
     onHide: (() -> Unit)? = null,
     onView: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
+    onInvite: () -> Unit = {},
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     SettingsContent(
         ui, remember(state) { state.events() }, platform, onBack, onRooms, onDevices, modifier, onMedia, onApp, onAbout, onWidgets,
-        onConnectShell, onProfile, reportNews, onHide, onView, hideIsFriendsSee,
+        onConnectShell, onProfile, reportNews, onHide, onView, hideIsFriendsSee, onInvite,
     )
 }
 
@@ -335,8 +356,10 @@ fun SettingsContent(
     onHide: (() -> Unit)? = null,
     onView: (() -> Unit)? = null,
     hideIsFriendsSee: Boolean = false,
+    onInvite: () -> Unit = {},
 ) {
     val actions = SettingsActions(
+        onInvite,
         onRooms,
         onDevices,
         onHide = onHide,
@@ -402,6 +425,7 @@ private fun SettingsLevelPage(
                             actions.onProfile?.let { ProfileCard(view, it) }
                             if (view.pairNewAccount) SyncRefusedStrip(events.askPairNewAccount)
                         }
+                        DayOneCards(actions.dayOne(view))
                         LinkGroup(actions.seeAndLook(view), spread)
                         LinkGroup(actions.roomsAndDevices(view), spread)
                         if (!platform.loginRowsInApp) platform.DeviceSettings("")
@@ -435,6 +459,25 @@ private fun LinkGroup(links: List<RootLink>, spread: RowSpread) {
                     navigates = true,
                     trailing = { if (link.news) NewsDot() },
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DayOneCards(cards: List<DayOneCard>) {
+    if (cards.isEmpty()) return
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        cards.forEach { card ->
+            val (fill, ink) = card.tone.colors()
+            PressSurface(card.open, RoundedCornerShape(32.dp), fill, Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.heightIn(min = DayOneCardHeight).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Surface(shape = card.disc.toShape(), color = ink, contentColor = fill) {
+                        Box(Modifier.size(DayOneDiscSize), contentAlignment = Alignment.Center) { Symbol(card.icon, size = DayOneDiscSize / 2) }
+                    }
+                    Text(stringResource(card.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                }
             }
         }
     }

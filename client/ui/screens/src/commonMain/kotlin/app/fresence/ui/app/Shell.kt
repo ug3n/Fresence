@@ -728,6 +728,7 @@ private fun HomeScreen(
             if (wide()) {
                 SettingsBesideList(pages, sectionsOn(platform), settings, feedbackUi.news > 0)
             } else {
+                val roomName = stringResource(Res.string.home_default_room)
                 SettingsPage(
                     settings,
                     platform,
@@ -744,6 +745,10 @@ private fun HomeScreen(
                     onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
                     onConnectShell = { pages.open(HomeRoute.ConnectShell) }.takeIf { platform.shellHost != null },
                     reportNews = feedbackUi.news > 0,
+                    onInvite = {
+                        rooms.inviteFriend(roomName)
+                        pages.reset(HomePath)
+                    },
                 )
             }
         }

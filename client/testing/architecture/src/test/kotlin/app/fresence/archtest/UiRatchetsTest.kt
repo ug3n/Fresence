@@ -677,7 +677,7 @@ class UiRatchetsTest {
                 ThumbHash.kt thumbHashToRgba 97/0/1
             """,
             "screens" to """
-                About.kt AboutContent 93/0/7
+                About.kt AboutContent 91/0/7
                 About.kt AboutHeader 60/0/10
                 Avatar.kt Avatar 76/0/7
                 AvatarCropScreen.kt AvatarCropScreen 115/0/8

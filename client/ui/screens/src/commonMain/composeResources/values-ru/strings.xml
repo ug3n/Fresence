@@ -443,10 +443,6 @@
     <string name="settings_detect_dnd_hint">Видно, пока на телефоне включен этот режим</string>
     <string name="settings_background_sharing">Делиться всегда</string>
     <string name="settings_background_sharing_hint">И когда приложение закрыто</string>
-    <string name="settings_view">Вид и жесты</string>
-    <string name="settings_view_hint">Праздничный вид, кот в комнате</string>
-    <string name="settings_app_icon">Иконка приложения</string>
-    <string name="settings_app_icon_hint">На главном экране и при запуске</string>
     <string name="app_icon_rings">Кольца</string>
     <string name="app_icon_ghost">Привидение</string>
     <string name="app_icon_wreath">Венок</string>
@@ -455,7 +451,7 @@
     <string name="settings_view_motion_always">движение всегда</string>
     <string name="settings_name">Имя</string>
     <string name="settings_tag_hint">Друзья видят его рядом с вашим именем в комнатах</string>
-    <string name="about_title">О Fresence</string>
+    <string name="about_title">О приложении</string>
     <string name="about_summary">Версия %1$s · Telegram, обратная связь</string>
     <string name="about_latest">Версия %1$s · последняя</string>
     <string name="about_telegram">Telegram</string>
@@ -547,19 +543,8 @@
     <string name="look_cat">Кот</string>
     <string name="look_holiday">Праздник</string>
     <string name="look_stickers">Стикеры</string>
-    <string name="settings_season">Праздничный вид</string>
-    <string name="settings_season_hint">Снег, праздничные стикеры и иконка-венок под Новый год</string>
-    <string name="settings_cat">Кот в комнате</string>
-    <string name="settings_cat_hint">Иногда по карточкам гуляет кот. Видишь его только ты</string>
-    <string name="settings_quick">Быстрые действия на этом устройстве</string>
-    <string name="settings_quick_own">На своей карточке</string>
-    <string name="settings_quick_own_hint">Кнопка рядом с именем</string>
-    <string name="settings_quick_own_hover_hint">Кнопка рядом с именем. При наведении: "Изменить" видно, пока курсор над карточкой</string>
     <string name="settings_quick_hover">При наведении</string>
-    <string name="settings_quick_off">Нет</string>
     <string name="settings_quick_edit">Изменить</string>
-    <string name="settings_quick_sticker">Стикер на карточках друзей</string>
-    <string name="settings_quick_sticker_hint">Кнопка рядом с именем друга</string>
     <string name="settings_widgets">Виджеты</string>
     <string name="settings_widgets_hint">Друзья на главном экране</string>
     <string name="settings_shortcuts">Горячие клавиши</string>
@@ -625,7 +610,6 @@
     <string name="health_connect_install">Установить Health Connect</string>
     <string name="health_case_huawei">Huawei</string>
     <string name="health_case_huawei_body">Huawei Health не передает данные в Health Connect. Шаги посчитает телефон, сна не будет.</string>
-    <string name="hide_title">Скрытое</string>
     <string name="hide_nothing">Ничего не скрыто</string>
     <string name="hide_window_title">Друзья видят название приложения, заголовок окна им не уходит</string>
     <string name="hide_how">Слова ищутся в названии приложения, игры и в том, что играет.</string>
@@ -1218,9 +1202,7 @@
     <string name="account_leave_waiting_hint">Перейдем, когда она появится. Если закрыть приложение, отменится</string>
     <string name="account_leave_sent">Выходим из аккаунта</string>
     <string name="account_leave_sent_hint">Запрос отправлен, ждем ответ сервера</string>
-    <string name="account_device_named">Это устройство: %1$s</string>
     <string name="account_updates">Обновления</string>
-    <string name="account_updating">Скачиваем обновление</string>
     <string name="devices_line_this">%1$s · это устройство</string>
     <string name="devices_line_online">%1$s · в сети</string>
     <string name="devices_line_seen">%1$s · был в сети %2$s</string>
