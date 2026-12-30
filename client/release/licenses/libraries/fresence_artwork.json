@@ -6,6 +6,7 @@
   "developers": [{ "name": "Fresence" }],
   "licenses": ["AGPL-3.0-only"],
   "files": [
+    "client/apps/android/src/androidTest/assets/amr-part.3gp",
     "client/apps/android/src/androidTest/assets/phone-grid.avif",
     "client/apps/android/src/main/res/drawable-nodpi/widget_preview_*.webp",
     "client/apps/android/src/main/res/drawable-ru-nodpi/widget_preview_*.webp",
