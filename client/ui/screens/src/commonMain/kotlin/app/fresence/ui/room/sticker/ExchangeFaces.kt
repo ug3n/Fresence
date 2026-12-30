@@ -19,7 +19,6 @@ import kotlinx.coroutines.withContext
 import okio.ByteString
 import okio.buffer
 import okio.use
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private data class WantedPhoto(val ref: MediaRef, val onDevice: Boolean)
 
@@ -70,6 +69,6 @@ internal fun exchangeFaces(model: Flow<AppModel>, decode: suspend (MediaRef) -> 
 internal suspend fun MediaPosting.decodedPhoto(ref: MediaRef, decode: ((ByteArray) -> ImageBitmap?)?): ImageBitmap? = attempt {
     withContext(DecodeDispatchers.decode) {
         val bytes = openMedia(ref).source.use { it.buffer().readByteArray() }
-        if (decode != null) decode(bytes) else bytes.decodeToImageBitmap()
+        if (decode != null) decode(bytes) else uprightImage(bytes)
     }
 }.getOrNull()

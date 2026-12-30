@@ -27,6 +27,7 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.RoomItem
+import app.fresence.ui.model.StickerUi
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.room.sticker.KeptSticker
@@ -247,7 +248,10 @@ class RoomsState(
     private suspend fun askExchange(stuck: StickerDraft, question: Sticker): Boolean {
         val shot = stuck.ask.shot ?: return false
         if (isSample(stuck.room)) return false
-        val sent = placed(stuck.room, stuck.owner) { agent.askExchange(stuck.room, stuck.owner, question, LocalFile(shot.file)) }
+        // The flying paper shows the own photo, so it hands over only to a note that can draw it.
+        val sent = placed(stuck.room, stuck.owner, shows = { it.exchange?.sender != null }) {
+            agent.askExchange(stuck.room, stuck.owner, question, LocalFile(shot.file))
+        }
         if (sent) work.launch { stuck.ask.discard(shot) }
         return sent
     }
@@ -381,11 +385,11 @@ class RoomsState(
         return placed(room, owner) { agent.stick(room, owner, sticker) }
     }
 
-    private suspend fun placed(room: RoomId, owner: AccountId, send: suspend () -> Sticker): Boolean {
+    private suspend fun placed(room: RoomId, owner: AccountId, shows: (StickerUi) -> Boolean = { true }, send: suspend () -> Sticker): Boolean {
         val made = work.async { attempt { send() }.onFailure { fail(it) }.getOrNull() }.await() ?: return false
         withTimeoutOrNull(STUCK_WAIT) {
             roomState(room).uiState.first { ui ->
-                personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == made.id }
+                personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == made.id && shows(it) }
             }
         }
         return true

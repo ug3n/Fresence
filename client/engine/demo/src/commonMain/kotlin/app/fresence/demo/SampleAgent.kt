@@ -571,7 +571,10 @@ class SampleAgent(
         val seed = nextSeed()
         val image = SampleImages.photos[seed % SampleImages.photos.size]
         val photo = checkNotNull(postedMedia.withPicture(photoElement(Stamp(now), now, seed, image, Duration.ZERO, EXCHANGE_MAX_LIFE), file).photo)
-        postedMedia.keep(MediaId(photo.media_id), file, Kind.KIND_PHOTO)
+        val id = MediaId(photo.media_id)
+        postedMedia.keep(id, file, Kind.KIND_PHOTO)
+        // As on a device: the own photo of an exchange is at hand from the start.
+        postedMedia.path(id)?.let { path -> change { m -> m.copy(media = m.media.copy(files = m.media.files + (id to path))) } }
         return photo
     }
 
@@ -734,9 +737,13 @@ class SampleAgent(
     override suspend fun deleteMedia(media: MediaId) = editMedia(media) { null }
 
     override suspend fun openMedia(item: MediaRef): MediaBytes {
-        if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")
-        val bytes = postedMedia.bytes(item.id) ?: Res.readBytes("files/${sampleImageOf(item.id, item.kind).file}")
+        val bytes = postedMedia.bytes(item.id) ?: sampleBytes(item)
         return MediaBytes(Buffer().apply { write(bytes) })
+    }
+
+    private suspend fun sampleBytes(item: MediaRef): ByteArray {
+        if (state.value.media.items.values.none { items -> items.any { it.ref.id == item.id } }) throw ClientError.NotFound("media")
+        return Res.readBytes("files/${sampleImageOf(item.id, item.kind).file}")
     }
 
     override fun mediaOnScreen(ids: Set<MediaId>) {

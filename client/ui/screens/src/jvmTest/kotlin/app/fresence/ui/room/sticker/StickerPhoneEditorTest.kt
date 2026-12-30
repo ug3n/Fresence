@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -92,7 +94,7 @@ class StickerPhoneEditorTest {
 
     private fun ComposeUiTest.card(stickers: Int) {
         val friend = HoldTarget.Friend(Sample.theo, "Theo", stickers)
-        menu.stickerEntry(onFull = { refusals++ }) { draft = StickerDraft(Sample.friends, it.account, it.name, tool = StickerTool.TEXT) }
+        menu.stickerEntry(onFull = { refusals++ }) { draft = StickerDraft(Sample.friends, it.account, it.name) }
         setContent {
             MaterialTheme(motionScheme = MotionScheme.expressive()) {
                 val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
@@ -123,12 +125,14 @@ class StickerPhoneEditorTest {
     }
 
     @Test
-    fun aHoldOnAFriendsCardOpensTheEditorReadyToType() = runComposeUiTest {
+    fun aNewStickerKeepsTheKeyboardAwayUntilItIsAskedFor() = runComposeUiTest {
         card(stickers = 0)
         hold()
         onNodeWithTag("card").performTouchInput { up() }
         mainClock.advanceTimeBy(1000)
         assertEquals(false, menu.open)
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsNotFocused()
+        askForKeyboard()
         onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
         onNodeWithTag(PHONE_FIELD_TAG).performTextInput("hi")
         assertEquals("hi", draft?.words?.typed)
@@ -140,6 +144,7 @@ class StickerPhoneEditorTest {
         hold()
         onNodeWithTag("card").performTouchInput { up() }
         mainClock.advanceTimeBy(1000)
+        askForKeyboard()
         onNodeWithTag(PHONE_FIELD_TAG).performTextInput("hi")
         onAllNodesWithTag(CARET_TAG).assertCountEquals(1)
         onNodeWithTag(PHONE_FIELD_TAG).performImeAction()
@@ -202,6 +207,7 @@ class StickerPhoneEditorTest {
         onNodeWithTag("card").performTouchInput { up() }
         mainClock.advanceTimeBy(1000)
         val open = assertNotNull(draft)
+        askForKeyboard()
         open.write("coffee")
         mainClock.advanceTimeBy(100)
         onNodeWithTag("sticker-canvas").performTouchInput {
@@ -509,6 +515,59 @@ class StickerPhoneEditorTest {
         settle()
         press("Stick")
         assertNotNull(stuck?.items?.single()?.strokes)
+    }
+
+    @Test
+    fun theKeyboardStaysUpThroughAModeSwitch() = runComposeUiTest {
+        editor()
+        pressIcon("Text")
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
+        switchMode(onNodeWithTag(EXCHANGE_MODE_TAG))
+        onNodeWithTag(ASK_FIELD_TAG).assertIsFocused()
+        switchMode(onNodeWithContentDescription("Sticker"))
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun theKeyboardPutAwayStaysAwayThroughAModeSwitch() = runComposeUiTest {
+        editor()
+        pressIcon("Text")
+        onNodeWithTag(PHONE_FIELD_TAG).performImeAction()
+        settle()
+        switchMode(onNodeWithTag(EXCHANGE_MODE_TAG))
+        onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
+        switchMode(onNodeWithContentDescription("Sticker"))
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsNotFocused()
+    }
+
+    @Test
+    fun theExchangeQuestionsNeverShowTheirKeyboardDownRowWhileTheKeyboardStays() = runComposeUiTest {
+        editor()
+        pressIcon("Text")
+        onNodeWithTag(EXCHANGE_MODE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("your own question").assertDoesNotExist()
+    }
+
+    @Test
+    fun theKeyboardSurvivesASwitchBackBeforeTheOtherTabTookIt() = runComposeUiTest {
+        editor()
+        pressIcon("Text")
+        onNodeWithTag(EXCHANGE_MODE_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithContentDescription("Sticker").performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+        onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
+    }
+
+    // A desktop test's click is a mouse, which takes the focus from the field; a finger does not.
+    private fun ComposeUiTest.switchMode(button: SemanticsNodeInteraction) {
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        settle()
+    }
+
+    private fun ComposeUiTest.askForKeyboard() {
+        onNodeWithContentDescription("Text").performClick()
+        mainClock.advanceTimeBy(500)
     }
 
     @Test

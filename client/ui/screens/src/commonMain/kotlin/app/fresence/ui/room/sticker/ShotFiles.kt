@@ -9,3 +9,6 @@ interface ShotFiles {
 }
 
 internal expect val deviceShots: ShotFiles
+
+/** Turned the way the picture was taken, whether its pixels are or only its EXIF says so. */
+expect fun uprightImage(bytes: ByteArray): ImageBitmap

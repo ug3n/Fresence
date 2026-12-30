@@ -166,7 +166,7 @@ internal fun EditorDock(
     ) {
         Column(Modifier.windowInsetsPadding(insets).padding(DockEdge)) {
             mode.Tools(Mechanic.PLAIN) { InkToolbar(draft, popups, Modifier.padding(bottom = DockEdge)) }
-            mode.Tools(Mechanic.EXCHANGE) { AskQuestions(draft.ask, Modifier.padding(bottom = DockEdge)) }
+            mode.Tools(Mechanic.EXCHANGE) { AskQuestions(draft, Modifier.padding(bottom = DockEdge)) }
             ModeRow(draft, mode, popups, shoot, send)
         }
     }

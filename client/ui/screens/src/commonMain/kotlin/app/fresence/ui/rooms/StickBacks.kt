@@ -15,7 +15,6 @@ import app.fresence.ui.room.sticker.Continued
 import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.StickBack
 import app.fresence.ui.room.sticker.StickerDraft
-import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.hasDrawingRoom
 import app.fresence.ui.room.sticker.paperKinds
 import fresence.content.v1.Sticker
@@ -72,7 +71,6 @@ internal fun StickerActions.openFreshSticker(
         friend.stickers,
         inPlace = inPlace,
         kept = keptSticker(room, friend.account),
-        tool = if (inPlace) StickerTool.PEN else StickerTool.TEXT,
     ).dealPaper(paperKinds(shapes)),
 )
 

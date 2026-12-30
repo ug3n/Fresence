@@ -113,6 +113,9 @@ class StickerDraft(
     internal val ask = ExchangeAsk({ paper }, { words.layout }, shots)
     internal var camera: StillCamera? = null
     internal val field = FocusRequester()
+
+    /** The phone editor's keyboard as its user left it: focus and both papers follow it. */
+    internal var keyboard by mutableStateOf(false)
     internal var arrival by mutableStateOf({ 0f })
     var flying by mutableStateOf(false)
         internal set
@@ -147,6 +150,7 @@ class StickerDraft(
     internal fun step(camera: Boolean) {
         val offered = mechanics(camera)
         mechanic = offered[(offered.indexOf(mechanic) + 1) % offered.size]
+        if (keyboard) tool = StickerTool.TEXT
         words.picked = false
         full = false
     }
@@ -197,6 +201,7 @@ class StickerDraft(
 
     fun pickTool(next: StickerTool) {
         tool = next
+        keyboard = next == StickerTool.TEXT
         words.picked = false
         full = false
     }
@@ -250,6 +255,7 @@ class StickerDraft(
     }
 
     internal fun keep() {
+        keyboard = false
         if (empty) return
         kept = KeptSticker(items.toList(), words.typed, words.place, paper, shape, mechanic, ask.kept(), words.color)
         items.clear()

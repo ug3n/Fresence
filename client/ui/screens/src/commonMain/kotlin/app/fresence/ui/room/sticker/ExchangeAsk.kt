@@ -28,7 +28,6 @@ internal class ExchangeAsk(private val paper: () -> Paper, private val layout: (
         private set
 
     val field = FocusRequester()
-    var typing by mutableStateOf(false)
 
     val empty: Boolean get() = question.isBlank() && shot == null
     val ready: Boolean get() = shot != null && items.isNotEmpty()

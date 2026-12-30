@@ -1,6 +1,7 @@
 package app.fresence.ui.room.sticker
 
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -13,13 +14,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -124,11 +125,11 @@ fun BoxScope.StickerDraftLayers(draft: StickerDraft, onStick: suspend (StickerDr
 
 @Composable
 internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
-    val drawn = remember { flight.slot.size }
+    val slot = remember { flight.slot.size.width }
+    val drawn = with(LocalDensity.current) { slot.toDp() }
     val art = draft.art()
     val shadow = paperShadowAlpha()
-    NotePaper(
-        art,
+    Box(
         Modifier.offset { flight.rect.topLeft.let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
             .graphicsLayer {
                 alpha = if (flight.fading) flight.chrome.value else 1f
@@ -138,16 +139,13 @@ internal fun FlyingPaper(draft: StickerDraft, flight: Flight) {
             }.paperShadow(stickerShape(art.shape, art.mechanic)) { shadow }
             .layout { measurable, _ ->
                 val shown = flight.rect.size
-                val placeable = measurable.measure(Constraints.fixed(drawn.width.roundToInt().coerceAtLeast(1), drawn.height.roundToInt().coerceAtLeast(1)))
-                layout(shown.width.roundToInt(), shown.height.roundToInt()) {
-                    placeable.placeWithLayer(0, 0) {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = shown.width / placeable.width
-                        scaleY = shown.height / placeable.height
-                    }
-                }
+                val placeable = measurable.measure(Constraints.fixed(shown.width.roundToInt(), shown.height.roundToInt()))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             },
-    )
+    ) {
+        // What a note draws depends on its size, so the flight turns into the note it lands as.
+        NoteFaces(art, byline = null, big = BigNote(drawn, rowShare = { flight.travel.value }), closed = false)
+    }
 }
 
 internal fun Density.strokeBand(canvas: Size): Rect {

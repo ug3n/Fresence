@@ -325,7 +325,7 @@ internal fun StickerNote(
 private fun Modifier.noteShadow(shape: Shape, alpha: Float, resting: Boolean) = if (resting) restingPaperShadow(shape, alpha) else paperShadow(shape) { alpha }
 
 @Composable
-private fun BoxScope.NoteFaces(art: StickerArt, byline: String?, big: BigNote?, closed: Boolean) {
+internal fun BoxScope.NoteFaces(art: StickerArt, byline: String?, big: BigNote?, closed: Boolean) {
     val drawn = { if (closed) 0f else big?.drawn?.invoke() ?: 1f }
     if (big == null) {
         NotePaper(art, Modifier.matchParentSize(), byline, drawn)

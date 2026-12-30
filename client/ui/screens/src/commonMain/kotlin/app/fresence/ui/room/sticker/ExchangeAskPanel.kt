@@ -18,13 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,14 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -63,7 +61,6 @@ import app.fresence.card.sticker.exchangeAskMarks
 import app.fresence.card.sticker.questionOf
 import app.fresence.card.sticker.rememberQuestionLobe
 import app.fresence.card.sticker.rememberWordsLayout
-import app.fresence.ui.layer.OnKeyboardClose
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.exchange_ask_how
 import app.fresence.ui.resources.exchange_ask_needs_camera
@@ -79,7 +76,6 @@ import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
-import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.StringResource
@@ -108,7 +104,7 @@ internal fun ExchangeAskPanel(draft: StickerDraft, refused: Boolean, papered: Bo
         draft.ask.lobe = lobe
     }
     Box(modifier, Alignment.BottomCenter) {
-        AskField(draft.ask, Modifier.align(Alignment.Center))
+        AskField(draft, Modifier.align(Alignment.Center))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CameraNeeded(refused, Modifier.weight(1f, fill = false))
             AskPaper(draft, papered, placed)
@@ -140,6 +136,7 @@ private fun AskPaper(draft: StickerDraft, papered: Boolean, placed: (LayoutCoord
     Box(
         Modifier.paperSlot().onGloballyPositioned(placed)
             .pressable(role = null, hover = false, indication = null) {
+                draft.keyboard = true
                 ask.field.requestFocus()
                 keyboard?.show()
             }.semantics { contentDescription = own }.testTag(ASK_PAPER_TAG),
@@ -154,42 +151,40 @@ internal fun askMarks(draft: StickerDraft): DrawScope.(Rect) -> Unit {
     val blink = caretBlink()
     val prompt = stringResource(Res.string.exchange_ask_prompt, draft.name)
     val question = questionOf(ask.items.mapNotNull { it.text })
-    return exchangeAskMarks(draft.paper, question, prompt, ask.typing, ask.question.endsWith(' ')) { blink.value }
+    return exchangeAskMarks(draft.paper, question, prompt, draft.keyboard, ask.question.endsWith(' ')) { blink.value }
 }
 
 /** Never seen: the words and the caret are drawn on the sticker. */
 @Composable
-private fun AskField(ask: ExchangeAsk, modifier: Modifier = Modifier) {
-    val focus = LocalFocusManager.current
+private fun AskField(draft: StickerDraft, modifier: Modifier = Modifier) {
+    val ask = draft.ask
     var value by remember { mutableStateOf(TextFieldValue()) }
     val shown = value.takeIf { it.text == ask.question } ?: TextFieldValue(ask.question, TextRange(ask.question.length))
-    DisposableEffect(ask) { onDispose { ask.typing = false } }
-    if (ask.typing) OnKeyboardClose { focus.clearFocus() }
     BasicTextField(
         value = shown,
         onValueChange = { if (it.text == ask.question || ask.write(it.text)) value = it },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = leaveOnDone(),
-        modifier = modifier.size(1.dp).alpha(0f).focusRequester(ask.field).onFocusChanged { ask.typing = it.isFocused }.testTag(ASK_FIELD_TAG),
+        keyboardActions = KeyboardActions(onDone = { draft.keyboard = false }),
+        modifier = modifier.size(1.dp).alpha(0f).focusRequester(ask.field).testTag(ASK_FIELD_TAG),
     )
 }
 
 @Composable
-internal fun AskQuestions(ask: ExchangeAsk, modifier: Modifier = Modifier) {
+internal fun AskQuestions(draft: StickerDraft, modifier: Modifier = Modifier) {
+    val ask = draft.ask
     val keyboard = LocalSoftwareKeyboardController.current
-    val focus = LocalFocusManager.current
     val ready = ReadyQuestions.map { stringResource(it) }
     val own = ask.question.isNotBlank() && ask.question !in ready
     val motion = MaterialTheme.motionScheme
     val pick = { question: String ->
         ask.write(question)
-        focus.clearFocus()
+        draft.keyboard = false
     }
     Column(modifier.fillMaxWidth()) {
         ChipRow(ready.take(CHIPS_IN_ROW), ask.question, pick)
         AnimatedVisibility(
-            !ask.typing,
+            !draft.keyboard,
             enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
             exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
         ) {
@@ -199,6 +194,7 @@ internal fun AskQuestions(ask: ExchangeAsk, modifier: Modifier = Modifier) {
                     QuestionChip(last, last == ask.question, { pick(last) })
                     QuestionChip(stringResource(Res.string.exchange_ask_own), own, {
                         if (!own) ask.write("")
+                        draft.keyboard = true
                         ask.field.requestFocus()
                         keyboard?.show()
                     }, symbol = "keyboard")

@@ -2,6 +2,7 @@ package app.fresence.ui.rooms
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import app.fresence.card.sticker.ExchangeFace
 import app.fresence.card.tile.Visibility
 import app.fresence.card.tile.kind
 import app.fresence.card.tile.showsSeries
@@ -52,9 +53,11 @@ import app.fresence.ui.onboarding.sample.sampleStickerId
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
 import app.fresence.ui.room.HoldMenu
+import app.fresence.ui.room.HoldTarget
 import app.fresence.ui.room.sticker.Continued
 import app.fresence.ui.room.sticker.ShotFiles
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.room.sticker.StickerTool
 import app.fresence.ui.room.sticker.TakenShot
 import app.fresence.ui.settings.roomListRows
 import fresence.content.v1.BatteryTile
@@ -68,6 +71,7 @@ import fresence.content.v1.StickerText
 import fresence.content.v1.Widget
 import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -470,6 +474,43 @@ class RoomsStateTest : MainClockTest() {
         assertEquals(1, state.ui.events.size)
         assertFalse(state.answerExchange(SamplesRoom, Sample.theo, asked, "sample.jpg"))
         assertEquals(1, state.ui.events.size)
+    }
+
+    @Test
+    fun aNewStickerOnAPhoneOpensWithoutTheKeyboard() = runTestOnMain {
+        val state = closing(RoomsState(SampleAgent(clock), clock, awaitedJoin = AwaitedJoin()))
+
+        state.openFreshSticker(Sample.friends, HoldTarget.Friend(Sample.theo, "Theo"), null, null, inPlace = false, shapes = emptyList())
+
+        assertEquals(StickerTool.PEN, state.draft?.tool)
+    }
+
+    @Test
+    fun anAskedExchangeStaysInFlightUntilItsNoteCanDrawTheOwnPhoto() = runTestOnMain {
+        val source = SampleAgent(clock)
+        var made: Sticker? = null
+        val asking = object : Agent by source {
+            override suspend fun askExchange(room: RoomId, owner: AccountId, question: Sticker, file: LocalFile): Sticker =
+                source.stick(room, owner, question).also { made = it }
+        }
+        val files = object : ShotFiles {
+            override suspend fun picture(file: String): ImageBitmap? = null
+
+            override suspend fun delete(file: String) = Unit
+        }
+        val faces = MutableStateFlow(emptyMap<ByteString, ExchangeFace>())
+        val state = closing(RoomsState(asking, clock, awaitedJoin = AwaitedJoin(), exchanges = faces))
+        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", shots = files).apply { step(camera = true) }
+        val question = StickerDraft(Sample.friends, Sample.theo, "Theo").apply { addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500))) }.sticker()
+        draft.ask.take(TakenShot("shot.jpg", ImageBitmap(1, 1)))
+        state.openDraft(draft)
+
+        val sent = async { state.stickDraft(draft, question) }
+        runCurrent()
+        assertFalse(sent.isCompleted, "the flying paper let go before the note had its photo")
+
+        faces.value = mapOf(checkNotNull(made).id to ExchangeFace(sender = ImageBitmap(1, 1), mine = true))
+        assertTrue(sent.await())
     }
 
     @Test

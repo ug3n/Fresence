@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +49,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -91,6 +91,7 @@ import app.fresence.card.sticker.inkColor
 import app.fresence.card.sticker.paperInk
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.input.excludeSystemGestures
+import app.fresence.ui.layer.OnKeyboardClose
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.sticker_full
 import app.fresence.ui.resources.sticker_on_title
@@ -106,7 +107,6 @@ import app.fresence.uikit.NoticeSlot
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.awaitDrawn
 import app.fresence.uikit.fingerTaps
-import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingAboveKeyboard
@@ -257,6 +257,7 @@ private class PhoneStage(private val draft: StickerDraft, val mode: Transition<M
         flight.slot = if (over == null) slot else between(over, slot)
         val sticker = draft.toStick()
         draft.flying = true
+        draft.keyboard = false
         focus.rest()
         flight.release(stickerTilt(draft.stack), onContact = onContact) {
             stick(draft, sticker).also { draft.flying = it }
@@ -313,6 +314,7 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
         }
         val shoot = {
             if (stage.live && !filming.on) {
+                draft.keyboard = false
                 focus.rest()
                 filming.start()
             }
@@ -351,7 +353,10 @@ private fun ColumnScope.PlainSticker(draft: StickerDraft, stage: PhoneStage, foc
         stage,
         onTap = { spot ->
             when {
-                tapped(draft, spot) -> focus.type()
+                tapped(draft, spot) -> {
+                    draft.keyboard = true
+                    focus.type()
+                }
                 spot == PaperSpot.OUTSIDE -> stage.leave(focus)
             }
         },
@@ -362,13 +367,23 @@ private fun ColumnScope.PlainSticker(draft: StickerDraft, stage: PhoneStage, foc
 
 @Composable
 private fun StageMotion(draft: StickerDraft, stage: PhoneStage, focus: EditorFocus, onClose: () -> Unit) {
-    val writing = draft.mechanic == Mechanic.PLAIN && draft.tool == StickerTool.TEXT
+    val typing = draft.keyboard && (draft.mechanic == Mechanic.EXCHANGE || draft.tool == StickerTool.TEXT)
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(stage) {
         awaitDrawn()
         stage.arrive()
     }
-    LaunchedEffect(draft, writing) { if (writing) focus.type() else focus.rest() }
+    LaunchedEffect(draft, draft.mechanic, typing) {
+        when {
+            !typing -> focus.rest()
+            draft.mechanic == Mechanic.PLAIN -> focus.type()
+            else -> {
+                awaitDrawn()
+                draft.ask.field.requestFocus()
+            }
+        }
+    }
+    if (typing) OnKeyboardClose { draft.keyboard = false }
     MarkFrames(FrameAction.EDITOR_SHEET) { stage.arriving }
     val closed = {
         draft.keep()
@@ -404,7 +419,6 @@ internal fun tapped(draft: StickerDraft, spot: PaperSpot): Boolean {
 @Stable
 internal class PaperField(private val draft: StickerDraft) {
     private var value by mutableStateOf(atEnd())
-    var focused by mutableStateOf(false)
 
     val typed: TextFieldValue get() = value.takeIf { it.text == draft.words.typed } ?: atEnd()
 
@@ -440,9 +454,8 @@ private fun PaperArea(draft: StickerDraft, stage: PhoneStage, onTap: (PaperSpot)
             onValueChange = field::change,
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = leaveOnDone(),
-            modifier = Modifier.align(Alignment.Center).size(1.dp).alpha(0f).focusRequester(draft.field)
-                .onFocusChanged { field.focused = it.isFocused }.testTag(PHONE_FIELD_TAG),
+            keyboardActions = KeyboardActions(onDone = { draft.keyboard = false }),
+            modifier = Modifier.align(Alignment.Center).size(1.dp).alpha(0f).focusRequester(draft.field).testTag(PHONE_FIELD_TAG),
         )
         Box(
             Modifier.matchParentSize().onSizeChanged { room.room = it.toSize() }.testTag("sticker-area").fingerTaps(draft, live && !writing) { fingers ->
@@ -453,7 +466,7 @@ private fun PaperArea(draft: StickerDraft, stage: PhoneStage, onTap: (PaperSpot)
             contentAlignment = Alignment.BottomCenter,
         ) {
             PaperCanvas(draft, stage, Modifier.onSizeChanged { room.side = it.width.toFloat() }.onGloballyPositioned(placed)) {
-                if (writing && field.focused && !words.picked) PaperCaret(draft, field.typed.selection.end)
+                if (writing && draft.keyboard && !words.picked) PaperCaret(draft, field.typed.selection.end)
             }
             if (writing && words.picked && room.side > 0f) PickedFrame(draft, PaperTouch(room.paper, density))
         }
