@@ -51,7 +51,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
@@ -66,7 +65,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -1857,22 +1855,39 @@ class StickerTest {
     }
 
     @Test
+    fun theWidthPopupStaysOpenAfterADragOrATapOnItsEdge() = runBare {
+        editor { true }
+        mainClock.advanceTimeBy(1000)
+        val button = onNode(hasContentDescription("Line width") and hasClickAction())
+        button.performClick()
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(WIDTH_TAG).performTouchInput { swipeUp() }
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(WIDTH_TAG).performTouchInput { click(Offset(-5f, centerY)) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(WIDTH_TAG).assertExists()
+        button.performClick()
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(WIDTH_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun eachStrokeKeepsTheMarkerWidthItWasDrawnWith() = runBare {
         val draft = editor { true }
-        slideWidth { swipeUp() }
+        slideWidth(pastEnd = -1f)
         strokeOnPaper(Offset(0.2f, 0.6f), Offset(0.8f, 0.6f))
-        slideWidth { swipeDown() }
+        slideWidth(pastEnd = 1f)
         strokeOnPaper(Offset(0.2f, 0.8f), Offset(0.8f, 0.8f))
         assertEquals(listOf(widthAt(1f), widthAt(0f)), draft.strokes().map { it.width })
     }
 
-    private fun ComposeUiTest.slideWidth(slide: TouchInjectionScope.() -> Unit) {
+    private fun ComposeUiTest.slideWidth(pastEnd: Float) {
         mainClock.advanceTimeBy(1000)
         waitForIdle()
         val button = onNode(hasContentDescription("Line width") and hasClickAction())
         button.performClick()
         mainClock.advanceTimeBy(500)
-        onNodeWithTag(WIDTH_TAG).performTouchInput(slide)
+        onNodeWithTag(WIDTH_TAG).performTouchInput { swipe(center, center + Offset(0f, pastEnd * height)) }
         button.performClick()
         mainClock.advanceTimeBy(500)
     }

@@ -304,8 +304,11 @@ internal fun BoxScope.DockPopupLayer(draft: StickerDraft, popups: DockPopups) {
     val origin = remember { mutableStateOf(Offset.Zero) }
     val open = popups.open
     BackHandler(open != null) { popups.open = null }
-    val outside = if (open == null) Modifier else Modifier.pressable(role = null, hover = false, indication = null) { popups.open = null }
-    Box(Modifier.matchParentSize().onGloballyPositioned { origin.value = it.positionInRoot() }.then(outside)) {
+    Box(Modifier.matchParentSize().onGloballyPositioned { origin.value = it.positionInRoot() }) {
+        // A sibling under the popups: as their parent it would take every release they leave unconsumed for an outside tap.
+        if (open != null) {
+            Box(Modifier.matchParentSize().pressable(role = null, hover = false, indication = null) { popups.open = null })
+        }
         DockPick.entries.forEach { pick ->
             DockPopup(popups, pick, { origin.value }) {
                 when (pick) {
