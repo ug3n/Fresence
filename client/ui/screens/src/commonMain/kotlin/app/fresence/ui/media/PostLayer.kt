@@ -178,9 +178,9 @@ fun BoxScope.PostLayer(
 
     val request = posts?.head
     LaunchedEffect(request, posts?.newest, post, ui.canCapture, ui.submitting, ui.stepUp, phase.cutting) {
-        if (request != null && post.accept(request, maker, own.layers?.anyAround == true, camera) { clips?.start() }) posts.handled(request)
+        if (request != null && post.accept(request, maker, own.layers?.anyAround == true, camera)) posts.handled(request)
     }
-    PostEvents(post, outbox, clips, fabAnswer.takeIf { camera == null })
+    PostEvents(post, outbox, fabAnswer.takeIf { camera == null })
 
     val dip = LocalRoomSwipe.current?.fabDip
     val dipRoom = with(LocalDensity.current) { (FabMargin + lift).toPx() }
@@ -343,7 +343,7 @@ private fun BoxScope.SendLayer(post: PostState, ui: PostUiState, desktop: Boolea
 }
 
 @Composable
-private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorderState?, fabAnswer: Answer<ClipAnswer>?) {
+private fun PostEvents(post: PostState, outbox: OutboxState, fabAnswer: Answer<ClipAnswer>?) {
     OutboxEvents(post, outbox)
     val posted by post.uiState.collectAsStateWithLifecycle()
     val say = rememberSay(post, fabAnswer)
@@ -360,7 +360,6 @@ private fun PostEvents(post: PostState, outbox: OutboxState, clips: ClipRecorder
             post.consumed(event)
         }
     }
-    if (clips != null) ClipEvents(post, clips, clips.control.answer.takeIf { fabAnswer != null })
     DisposableEffect(post) {
         post.removals.offerUndo(true)
         onDispose { post.removals.offerUndo(false) }
@@ -423,18 +422,6 @@ private suspend fun Runner.offerDelete(post: PostState, failed: MediaEvent.Delet
     val text = loadString(Res.string.settings_failed_deleted, loadString(failed.error.shortReason()))
     offer(text, loadString(KitRes.string.action_retry), NoticeKind.ERROR) {
         if (post.ui.posts.any { it.media == failed.media }) post.deleteAgain(failed.media)
-    }
-}
-
-@Composable
-private fun ClipEvents(post: PostState, clips: ClipRecorderState, answer: Answer<ClipAnswer>?) {
-    val recorded by clips.uiState.collectAsStateWithLifecycle()
-    val say = rememberSay(post, answer)
-    recorded.events.firstOrNull()?.let { event ->
-        LaunchedEffect(recorded.events) {
-            say(if (event == ClipEvent.PermissionDenied) ClipAnswer.DENIED else ClipAnswer.FAILED)
-            clips.consumed(event)
-        }
     }
 }
 

@@ -211,7 +211,7 @@ class PostState(
 
     // False leaves the request with the caller: the menu opens to show why nothing can be posted now.
     // Arrived media needs no ready room to be shown: its send step only has Send disabled.
-    fun accept(request: PostRequest, maker: ClipMaker?, overLayers: Boolean = false, camera: RoomCamera? = null, record: () -> Unit): Boolean {
+    fun accept(request: PostRequest, maker: ClipMaker?, overLayers: Boolean = false, camera: RoomCamera? = null): Boolean {
         if (camera != null && request !is PostRequest.Share) {
             // The camera shows for itself why nothing can be posted, but it would open over a send step that is up.
             if (!ui.stepUp) open(camera, request)
@@ -225,7 +225,7 @@ class PostState(
         }
         when (request) {
             PostRequest.TakePhoto -> pick(PhotoSource.CAMERA, overLayers)
-            PostRequest.RecordClip -> record()
+            PostRequest.RecordClip -> Unit
             is PostRequest.Share -> {
                 take(request.media, maker, overLayers)
                 if (request.inTurn) turnArrival = arrivals

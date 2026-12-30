@@ -32,7 +32,6 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
-import app.fresence.ui.room.clip.ClipStage
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -70,14 +69,15 @@ class MediaStatesTest : MainClockTest() {
         override suspend fun pick(source: PhotoSource): String? = path
     }
 
-    private class Recorder(override var permitted: Boolean, private val grants: Boolean) : ClipRecorder {
+    private class Recorder : ClipRecorder {
+        override val permitted = true
         var released = 0
 
         override fun release() {
             released++
         }
 
-        override suspend fun requestPermissions(): Boolean = grants.also { permitted = it }
+        override suspend fun requestPermissions(): Boolean = true
 
         @Composable
         override fun rememberSession(): ClipSession = error("no camera in a holder test")
@@ -384,13 +384,13 @@ class MediaStatesTest : MainClockTest() {
         runCurrent()
         val arrived = PostRequest.Share(TakenMedia.Photo("/tmp/second.jpg"))
 
-        assertFalse(state.accept(arrived, null) {}, "the send under way took the photo")
+        assertFalse(state.accept(arrived, null), "the send under way took the photo")
         assertFalse(state.ui.flow.post.menuOpen, "a menu opened under the send step")
 
         slow.released.complete(Unit)
         runCurrent()
 
-        assertTrue(state.accept(arrived, null) {})
+        assertTrue(state.accept(arrived, null))
         assertEquals("/tmp/second.jpg", state.ui.pending?.file?.path)
     }
 
@@ -416,7 +416,7 @@ class MediaStatesTest : MainClockTest() {
         }
     }
 
-    private fun PostState.arrive(media: TakenMedia, maker: ClipMaker? = null) = assertTrue(accept(PostRequest.Share(media), maker) {})
+    private fun PostState.arrive(media: TakenMedia, maker: ClipMaker? = null) = assertTrue(accept(PostRequest.Share(media), maker))
 
     @Test
     fun aVideoArrivingOverAWaitingPhotoTakesItsPlace() = runTestOnMain {
@@ -464,15 +464,15 @@ class MediaStatesTest : MainClockTest() {
     fun aPhotoOfABatchWaitsUntilTheOneBeforeItIsClosed() = runTestOnMain {
         val state = post()
         val second = inTurn("second")
-        assertTrue(state.accept(inTurn("first"), null) {})
+        assertTrue(state.accept(inTurn("first"), null))
         runCurrent()
 
-        assertFalse(state.accept(second, null) {})
+        assertFalse(state.accept(second, null))
         assertEquals("/tmp/first.jpg", state.ui.pending?.file?.path)
 
         state.dismissPending()
         state.closeSend()
-        assertTrue(state.accept(second, null) {})
+        assertTrue(state.accept(second, null))
         assertEquals("/tmp/second.jpg", state.ui.pending?.file?.path)
     }
 
@@ -480,10 +480,10 @@ class MediaStatesTest : MainClockTest() {
     fun aVideoOfABatchThatIsStillOpeningIsNotReplacedByTheNextFile() = runTestOnMain {
         val state = post()
         val videos = Videos().apply { gate = CompletableDeferred() }
-        assertTrue(state.accept(PostRequest.Share(TakenMedia.Video(videos.video.file, inLine = true)), videos) {})
+        assertTrue(state.accept(PostRequest.Share(TakenMedia.Video(videos.video.file, inLine = true)), videos))
         runCurrent()
 
-        assertFalse(state.accept(inTurn("second"), videos) {})
+        assertFalse(state.accept(inTurn("second"), videos))
         opens(videos)
 
         assertEquals(videos.video, state.ui.flow.post.cutting)
@@ -492,10 +492,10 @@ class MediaStatesTest : MainClockTest() {
     @Test
     fun aDropOverTheLastFileOfABatchDoesNotReplaceIt() = runTestOnMain {
         val state = post()
-        assertTrue(state.accept(inTurn("last"), null) {})
+        assertTrue(state.accept(inTurn("last"), null))
         runCurrent()
 
-        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null) {})
+        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null))
 
         assertEquals("/tmp/last.jpg", state.ui.pending?.file?.path)
     }
@@ -507,7 +507,7 @@ class MediaStatesTest : MainClockTest() {
         repeat(10) { agent.post(LocalFile("/tmp/$it.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.days, notify = false) }
         runCurrent()
 
-        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null) {})
+        assertFalse(state.accept(PostRequest.Share(TakenMedia.Photo("/tmp/newer.jpg")), null))
         runCurrent()
 
         assertFalse(state.ui.stepUp, "the cancelled video still counts as opening and holds every waiting file")
@@ -710,7 +710,7 @@ class MediaStatesTest : MainClockTest() {
         state.send()
         runCurrent()
         val shared = PostRequest.Share(TakenMedia.Photo("/tmp/shared.jpg"))
-        assertFalse(state.accept(shared, null) {})
+        assertFalse(state.accept(shared, null))
         val picker = object : MediaPicker {
             override val takesDrops = false
             override val taken = emptyFlow<TakenMedia>()
@@ -723,7 +723,7 @@ class MediaStatesTest : MainClockTest() {
         slow.released.complete(Unit)
         runCurrent()
 
-        assertTrue(state.accept(shared, null) {})
+        assertTrue(state.accept(shared, null))
         assertEquals("/tmp/picked.jpg", state.ui.pending?.file?.path)
     }
 
@@ -747,12 +747,12 @@ class MediaStatesTest : MainClockTest() {
         runCurrent()
         val videos = Videos()
         val request = PostRequest.Share(TakenMedia.Video(videos.video.file))
-        assertFalse(state.accept(request, videos) {})
+        assertFalse(state.accept(request, videos))
         assertTrue(state.ui.flow.post.menuOpen)
 
         state.ui.posts.forEach { state.delete(it.media) }
         runCurrent()
-        assertTrue(state.accept(request, videos) {})
+        assertTrue(state.accept(request, videos))
         runCurrent()
 
         assertEquals(videos.video, state.ui.flow.post.cutting)
@@ -1208,34 +1208,12 @@ class MediaStatesTest : MainClockTest() {
 
     @Test
     fun aClosedOrRecreatedRecorderStateOnlyReleasesTheTake() = runTestOnMain {
-        val recorder = Recorder(permitted = true, grants = true)
+        val recorder = Recorder()
 
         closing(ClipRecorderState(recorder)).close()
         closing(ClipRecorderState(recorder))
 
         assertEquals(3, recorder.released)
-    }
-
-    @Test
-    fun aDeniedMicrophoneOrCameraStartsNoRecordingAndSaysSo() = runTestOnMain {
-        val state = closing(ClipRecorderState(Recorder(permitted = false, grants = false)))
-
-        state.start()
-        runCurrent()
-
-        assertEquals(listOf(ClipEvent.PermissionDenied), state.events)
-        assertEquals(ClipStage.IDLE, state.control.steady.stage)
-    }
-
-    @Test
-    fun aGrantedPermissionStartsALockedRecording() = runTestOnMain {
-        val state = closing(ClipRecorderState(Recorder(permitted = false, grants = true)))
-
-        state.start()
-        runCurrent()
-
-        assertTrue(state.events.isEmpty())
-        assertNotNull(state.control.steady.stage.takeIf { it != ClipStage.IDLE })
     }
 
     @Test
