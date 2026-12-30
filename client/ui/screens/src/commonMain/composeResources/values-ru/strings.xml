@@ -48,6 +48,12 @@
     <string name="newer_data_body">Здесь уже запускали более новую версию Fresence. Все останется как есть, пока вы не обновитесь</string>
     <string name="newer_data_version">Установлена %1$s</string>
     <string name="newer_data_open">Открыть релизы</string>
+    <string name="start_failed_title">Не удалось открыть Fresence</string>
+    <string name="start_failed_body">При запуске что-то пошло не так. Попробуйте снова, а если повторится, сообщите о проблеме.</string>
+    <string name="start_failed_retry">Попробовать снова</string>
+    <string name="start_failed_retry_line">Запустить Fresence еще раз</string>
+    <string name="start_failed_report">Сообщить о проблеме</string>
+    <string name="start_failed_report_line">Расскажите, что случилось</string>
     <string name="not_running_title">Агент не запущен</string>
     <string name="not_running_body">Fresence на компьютере работает через фоновый агент. Запустите его и окно подключится само:</string>
     <string name="not_running_install">Если агента еще нет, установите его скриптом packaging/install.sh.</string>

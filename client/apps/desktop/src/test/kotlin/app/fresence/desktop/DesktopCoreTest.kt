@@ -2,6 +2,7 @@ package app.fresence.desktop
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import app.fresence.client.CoreGraph
 import app.fresence.client.RecordingLog
 import app.fresence.client.refresh.RefreshHost
 import app.fresence.client.runtime.PhotoEncoding
@@ -10,6 +11,8 @@ import app.fresence.desktop.keyring.KeyringKind
 import app.fresence.desktop.keyring.KeyringLock
 import app.fresence.desktop.keyring.StateKeyring
 import app.fresence.desktop.keyring.newStateKey
+import app.fresence.desktop.start.StartStage
+import app.fresence.desktop.start.startStages
 import app.fresence.model.AVATAR_MAX_BYTES
 import app.fresence.model.ClientError
 import app.fresence.model.CropRect
@@ -317,6 +320,41 @@ class DesktopCoreTest {
         assertNull(desktop.client.value)
         assertEquals(0, asked.get())
         assertEquals(listOf("mls.db"), state.listDirectoryEntries().map { it.name })
+    }
+
+    @Test
+    fun aCoreThatFailsToBuildLeavesTheWaitingScreenAndOpensOnRetry(): Unit = runBlocking {
+        val broken = AtomicBoolean(true)
+        val graph = CoreGraph(wrapRoomService = { if (broken.get()) error("broken build") else it })
+        val desktop = testDesktopCore(dir, scope, graph = graph).also { cores += it }
+
+        desktop.start()
+
+        val stage = withTimeout(20.seconds) { desktop.startStages().first { it != StartStage.Quiet && it !is StartStage.Waiting } }
+        assertEquals(StartStage.Failed, stage)
+        assertNull(desktop.client.value)
+        broken.set(false)
+        desktop.retryStart()
+        desktop.awaitClient()
+    }
+
+    @Test
+    fun aRebuildThatFailsOnStartingOverShowsTheFailureAndOpensOnRetry(): Unit = runBlocking {
+        val broken = AtomicBoolean(false)
+        val graph = CoreGraph(wrapRoomService = { if (broken.get()) error("broken build") else it })
+        val desktop = testDesktopCore(dir, scope, graph = graph).also { cores += it }
+        desktop.start()
+        val first = desktop.awaitClient()
+
+        broken.set(true)
+        desktop.startOver(first.id)
+
+        val stage = withTimeout(20.seconds) { desktop.startStages().first { it != StartStage.Quiet && it !is StartStage.Waiting } }
+        assertEquals(StartStage.Failed, stage)
+        assertNull(desktop.client.value)
+        broken.set(false)
+        desktop.retryStart()
+        desktop.awaitClient()
     }
 
     @Test

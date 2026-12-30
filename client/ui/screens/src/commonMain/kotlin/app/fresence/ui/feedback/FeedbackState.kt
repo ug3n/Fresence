@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,18 +59,18 @@ sealed interface ReportDelivery {
 
 private data class FormDelivery(val form: Int, val delivery: ReportDelivery)
 
-class FeedbackState(private val agent: Agent, private val sent: SentReports?, val version: String) : UiViewModel() {
+class FeedbackState(private val agent: Agent?, private val sent: SentReports?, val version: String) : UiViewModel() {
     private var forms = 0
     private var latest by mutableStateOf(FormDelivery(0, ReportDelivery.Writing))
     val sending: Boolean get() = latest.delivery == ReportDelivery.Sending
-    private val state = MutableStateFlow(project(agent.model.value, sent?.all?.value.orEmpty()))
+    private val state = MutableStateFlow(project(agent?.model?.value, sent?.all?.value.orEmpty()))
     val ui: StateFlow<FeedbackUi> = state.asStateFlow()
 
     val account: FeedbackAccount get() = FeedbackAccount(state.value.identity.accountId, version)
 
     init {
         work.launch {
-            combine(agent.model, sent?.all ?: emptyFlow()) { model, reports -> project(model, reports) }
+            combine(agent?.model ?: flowOf(null), sent?.all ?: emptyFlow()) { model, reports -> project(model, reports) }
                 .distinctUntilChanged()
                 .collect { next -> state.update { next.copy(request = it.request, crashed = it.crashed) } }
         }
@@ -143,7 +144,7 @@ class FeedbackState(private val agent: Agent, private val sent: SentReports?, va
         val reports = sent ?: return
         val unclaimed = reports.all.value.filterNot { it.claimed }.mapTo(mutableSetOf()) { it.code }
         val claimed = if (claim(unclaimed)) unclaimed else emptySet()
-        val answers = attempt { agent.feedback() }.getOrNull()?.map(AnswerReport::toServerReport)
+        val answers = attempt { agent?.feedback() }.getOrNull()?.map(AnswerReport::toServerReport)
         reports.update { mergeReports(it, claimed, answers) }
     }
 
@@ -152,7 +153,7 @@ class FeedbackState(private val agent: Agent, private val sent: SentReports?, va
         val seen = reports.all.value.filter { it.code in codes }.mapNotNull { r -> r.server?.let { r.code to it.updatedAt } }.toMap()
         reports.update { all -> all.map { r -> seen[r.code]?.let { r.copy(seenAt = it) } ?: r } }
         attempt {
-            agent.editAccount(null) { content ->
+            agent?.editAccount(null) { content ->
                 content.copy(feedback_seen = latestSeen(content.feedback_seen.mapValues { it.value.toInstant() }, seen).mapValues { it.value.toWire() })
             }
         }
@@ -160,17 +161,18 @@ class FeedbackState(private val agent: Agent, private val sent: SentReports?, va
 
     private suspend fun claim(codes: Set<String>): Boolean {
         if (codes.isEmpty()) return true
+        val account = agent ?: return false
         val device = state.value.identity.deviceName.orEmpty()
         return attempt {
-            agent.editAccount(null) { content ->
+            account.editAccount(null) { content ->
                 val fresh = codes.filterNot { it in content.feedback_devices }
                 content.copy(feedback_devices = content.feedback_devices + fresh.associateWith { device })
             }
         }.isSuccess
     }
 
-    private fun project(model: AppModel, reports: List<SentReport>): FeedbackUi {
-        val me = model.me
+    private fun project(model: AppModel?, reports: List<SentReport>): FeedbackUi {
+        val me = model?.me
         val content = me?.content
         val seen = content?.feedback_seen?.mapValues { it.value.toInstant() }
         return FeedbackUi(

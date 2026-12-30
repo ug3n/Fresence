@@ -235,22 +235,25 @@ fun lastLines(text: String, count: Int): String = text.trimEnd().lines().takeLas
 class FeedbackAccount(val accountId: String?, val version: String?)
 
 @Composable
-fun FeedbackSheet(state: FeedbackState, platform: Platform, request: FeedbackRequest, onReports: () -> Unit, onDismiss: () -> Unit) = FresenceSheet(
+fun FeedbackSheet(state: FeedbackState, platform: Platform, request: FeedbackRequest, onReports: (() -> Unit)?, onDismiss: () -> Unit) = FresenceSheet(
     onDismiss,
     dismissible = !state.sending,
     padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
     spacing = FormGap,
     withKeyboard = true,
 ) {
-    FeedbackForm(state, platform, request, onDismiss, onReports = {
-        onReports()
-        onDismiss()
-    })
+    val openReports = onReports?.let { open ->
+        {
+            open()
+            onDismiss()
+        }
+    }
+    FeedbackForm(state, platform, request, onDismiss, onReports = openReports)
 }
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun ColumnScope.FeedbackForm(state: FeedbackState, platform: Platform, request: FeedbackRequest, onDone: () -> Unit, onReports: () -> Unit = {}) {
+fun ColumnScope.FeedbackForm(state: FeedbackState, platform: Platform, request: FeedbackRequest, onDone: () -> Unit, onReports: (() -> Unit)? = {}) {
     val initial = platform.sentReports?.draft?.value ?: FeedbackDraft()
     val runner = LocalRunner.current
     val haptics = rememberHaptics()

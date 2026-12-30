@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -40,6 +41,24 @@ class CoreSlotTest {
         fun build(generation: Int): Fake = Fake(generation).also(built::add)
 
         fun running() = built.filter { !it.closed }
+    }
+
+    @Test
+    fun `aFailedBuildCanBeOpenedAgain`() = runTest {
+        val slot = CoreSlot<Fake>(close = {}, erase = {})
+        assertFailsWith<IllegalStateException> { slot.open { error("broken build") } }
+
+        assertEquals(1, slot.open(::Fake)?.generation)
+    }
+
+    @Test
+    fun `aFailedEraseLeavesTheSlotToBeOpenedAgain`() = runTest {
+        val slot = CoreSlot<Fake>(close = {}, erase = { error("broken erase") })
+        val first = checkNotNull(slot.open(::Fake))
+        assertFailsWith<IllegalStateException> { slot.startOver(first.generation, ::Fake) }
+
+        assertNull(slot.current)
+        assertEquals(2, slot.open(::Fake)?.generation)
     }
 
     @Test

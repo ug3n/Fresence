@@ -61,6 +61,21 @@ class CoreTest {
     }
 
     @Test
+    fun aCoreThatFailsToBuildClosesTheStoresItOpened() = runTest {
+        val dir = tempDir()
+        var opened: Stores? = null
+
+        assertFailsWith<IllegalStateException> {
+            CoreGraph().core(testEnv(), dir, emptyList(), File(dir, "media"), key = { key }, platform = {
+                opened = it
+                error("broken build")
+            })
+        }
+
+        assertFailsWith<CancellationException> { checkNotNull(opened).config.edit { it } }
+    }
+
+    @Test
     fun aSettingWrittenLateByAClosedCoreDoesNotReachTheConfigOfTheNextOne() = runTest {
         val dir = tempDir()
         val (_, _, core) = build(dir)

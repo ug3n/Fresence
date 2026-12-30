@@ -17,6 +17,7 @@ import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.client.runtime.SystemClock
+import app.fresence.client.runtime.undoneOnFailure
 import app.fresence.client.selfupdate.GITHUB
 import app.fresence.client.store.NewerDataException
 import app.fresence.client.store.Stores
@@ -60,9 +61,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -221,6 +225,11 @@ internal class DesktopCore(
     // True when the data is a newer release's: no client is ever built and the keyring is not asked.
     val newerData: StateFlow<Boolean> = refused.asStateFlow()
 
+    private val failed = MutableStateFlow(false)
+    val startFailed: StateFlow<Boolean> = failed.asStateFlow()
+
+    private val startedUpdates = lazy { updates?.start(scope, away) }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val keyringNotice: StateFlow<KeyringNotice?> = combine(keyringLock.flatMapLatest { it }, keyringFailure) { lock, failure ->
         when {
@@ -246,24 +255,48 @@ internal class DesktopCore(
         hostScope.launch {
             client.filterNotNull().collectLatest { current -> windowShown.followRefreshHost(current.core::setRefreshHost) }
         }
-        return scope.launch(dispatchers.io) {
-            try {
-                Stores.requireReadable(dir.toFile(), log)
-            } catch (_: NewerDataException) {
-                updates?.start(scope, away)
-                refused.value = true
-                return@launch
-            }
-            val key = SecretKeySpec(readStateKey(), "AES")
-            updates?.start(scope, away)
-            stateKey = key
-            slot.open { build(key, it) }
-        }.also { starting = it }
+        return openState()
+    }
+
+    fun retryStart() {
+        if (failed.compareAndSet(expect = true, update = false)) openState()
+    }
+
+    private fun openState(): Job = scope.launch(dispatchers.io) { failingToStart { openStores() } }.also { starting = it }
+
+    private suspend fun failingToStart(open: suspend () -> Unit) {
+        try {
+            open()
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            log.error("desktop_start_failed", cause = e)
+            // A newer release may be what fixes it.
+            startedUpdates.value
+            failed.value = true
+        }
+    }
+
+    private suspend fun openStores() {
+        try {
+            Stores.requireReadable(dir.toFile(), log)
+        } catch (_: NewerDataException) {
+            startedUpdates.value
+            refused.value = true
+            return
+        }
+        val key = SecretKeySpec(readStateKey(), "AES")
+        startedUpdates.value
+        stateKey = key
+        slot.open { build(key, it) }
     }
 
     private fun build(key: SecretKey, id: Int): DesktopClient {
         Files.createDirectories(dir)
         val env = CoreEnv(CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + dispatchers.default), dispatchers, SystemClock, log)
+        return undoneOnFailure({ env.scope.cancel() }) { build(env, key, id) }
+    }
+
+    private fun build(env: CoreEnv, key: SecretKey, id: Int): DesktopClient {
         val collector = DesktopCollector(
             sources = sources,
             commands = CommandValues(env.scope, log, onChanged = { commandPushes.tryEmit(Unit) }),
@@ -291,6 +324,10 @@ internal class DesktopCore(
             thumbnails = FfmpegClipFrameExtractor, trimmer = FfmpegClipMaker, photos = SkiaPhotoEncoder,
             starterLayouts = { firstCardLayouts(device.kind.builtinSources(), it) },
         )
+        return undoneOnFailure({ runBlocking { core.close() } }) { host(env, core, collector, id) }
+    }
+
+    private fun host(env: CoreEnv, core: Core, collector: DesktopCollector, id: Int): DesktopClient {
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)
         val state = AppState(core, version, actions, linkCarry = linkCarry, decodePhoto = ::decodedImage) { startOver(id) }
         core.start()
@@ -307,7 +344,7 @@ internal class DesktopCore(
 
     internal suspend fun startOver(id: Int) {
         val key = stateKey ?: return
-        withContext(dispatchers.io) { slot.startOver(id) { build(key, it) } }
+        withContext(dispatchers.io) { failingToStart { slot.startOver(id) { build(key, it) } } }
     }
 
     // Starting over is asked of the keyring once more first: a key that came back opens the state instead.

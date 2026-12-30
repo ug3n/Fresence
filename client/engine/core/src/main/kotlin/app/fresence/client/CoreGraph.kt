@@ -12,6 +12,7 @@ import app.fresence.client.refresh.RefreshSetup
 import app.fresence.client.rpc.DEFAULT_READ_TIMEOUT
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.PhotoEncoder
+import app.fresence.client.runtime.undoneOnFailure
 import app.fresence.client.stickers.EXCHANGE_LIFE_ONCE_SEEN
 import app.fresence.client.store.Stores
 import app.fresence.model.DeviceId
@@ -22,7 +23,9 @@ import fresence.identity.v1.AccountServiceClient
 import fresence.identity.v1.SessionServiceClient
 import fresence.media.v1.MediaServiceClient
 import fresence.rooms.v1.RoomServiceClient
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.time.Duration
@@ -68,6 +71,8 @@ class CoreGraph(
         starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
     ): Core {
         val stores = Stores.open(env, dir, oldIn, mediaDir, copiesDir, key = key)
-        return Core(env, stores, platform(stores), collector, thumbnails, trimmer, photos, this, starterLayouts)
+        return undoneOnFailure({ env.scope.launch(start = CoroutineStart.UNDISPATCHED) { stores.close() } }) {
+            Core(env, stores, platform(stores), collector, thumbnails, trimmer, photos, this, starterLayouts)
+        }
     }
 }

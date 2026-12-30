@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +58,11 @@ import app.fresence.model.GoneReason
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsItem
+import app.fresence.ui.feedback.FeedbackSheet
+import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.platform.KeyringNotice
+import app.fresence.ui.platform.Platform
+import app.fresence.ui.report.FeedbackRequest
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.app_name
 import app.fresence.ui.resources.keyring_locked_body
@@ -94,16 +99,24 @@ import app.fresence.ui.resources.shell_update_body
 import app.fresence.ui.resources.shell_update_failed
 import app.fresence.ui.resources.shell_update_store
 import app.fresence.ui.resources.shell_update_title
+import app.fresence.ui.resources.start_failed_body
+import app.fresence.ui.resources.start_failed_report
+import app.fresence.ui.resources.start_failed_report_line
+import app.fresence.ui.resources.start_failed_retry
+import app.fresence.ui.resources.start_failed_retry_line
+import app.fresence.ui.resources.start_failed_title
 import app.fresence.ui.resources.update_now
 import app.fresence.ui.settings.ReadyUpdate
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.Button
 import app.fresence.uikit.DynamicColors
 import app.fresence.uikit.FilledTonalButton
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.rememberRunner
+import app.fresence.uikit.rememberTicker
 import app.fresence.uikit.resources.action_back
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
@@ -248,11 +261,21 @@ private fun Note(text: String, color: Color = MaterialTheme.colorScheme.onSurfac
     )
 }
 
-private enum class KeyringFace { HIDDEN, OPENING, PROMPTING, LOCKED, UNAVAILABLE, LOST }
+private enum class KeyringFace { HIDDEN, OPENING, PROMPTING, LOCKED, UNAVAILABLE, LOST, FAILED }
 
 @Composable
-fun KeyringWaitScreen(waiting: Boolean, notice: KeyringNotice?, dynamicColors: DynamicColors?, actions: CoroutineScope, modifier: Modifier = Modifier) {
-    val face = if (!waiting) {
+fun KeyringWaitScreen(
+    waiting: Boolean,
+    notice: KeyringNotice?,
+    dynamicColors: DynamicColors?,
+    actions: CoroutineScope,
+    modifier: Modifier = Modifier,
+    failed: Boolean = false,
+    failure: @Composable () -> Unit = {},
+) {
+    val face = if (failed) {
+        KeyringFace.FAILED
+    } else if (!waiting) {
         KeyringFace.HIDDEN
     } else {
         when (notice) {
@@ -265,6 +288,8 @@ fun KeyringWaitScreen(waiting: Boolean, notice: KeyringNotice?, dynamicColors: D
     AnimatedContent(face, modifier.fillMaxSize(), transitionSpec = { swapInPlace() }, label = "keyring_wait") { shown ->
         if (shown == KeyringFace.HIDDEN) {
             Box(Modifier.fillMaxSize())
+        } else if (shown == KeyringFace.FAILED) {
+            failure()
         } else {
             StartSurface(dynamicColors, actions) {
                 when (shown) {
@@ -359,6 +384,48 @@ private fun StepActions(onBack: () -> Unit, forward: String, onForward: () -> Un
 private fun SecondAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, ink: Color = MaterialTheme.colorScheme.onSecondaryContainer) {
     val colors = ButtonDefaults.filledTonalButtonColors(contentColor = ink)
     FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = ButtonHeight), shapes = ButtonDefaults.shapes(), colors = colors) { Text(text) }
+}
+
+@Composable
+fun StartFailedScreen(platform: Platform, version: String, onRetry: () -> Unit, actions: CoroutineScope, modifier: Modifier = Modifier) {
+    StartSurface(platform.dynamicColors, actions, modifier) {
+        val reportable = platform.feedback != null || platform.logSharing != null
+        var reporting by remember { mutableStateOf(false) }
+        StartPage("error", stringResource(Res.string.start_failed_title), stringResource(Res.string.start_failed_body)) {
+            Column(Modifier.padding(top = StatusHeight), Arrangement.spacedBy(2.dp)) {
+                SettingsItem(
+                    if (reportable) GroupPosition.FIRST else GroupPosition.SINGLE,
+                    "refresh",
+                    IconTone.PRIMARY,
+                    stringResource(Res.string.start_failed_retry),
+                    stringResource(Res.string.start_failed_retry_line),
+                    onClick = onRetry,
+                )
+                if (reportable) {
+                    SettingsItem(
+                        GroupPosition.LAST,
+                        "bug_report",
+                        IconTone.SECONDARY,
+                        stringResource(Res.string.start_failed_report),
+                        stringResource(Res.string.start_failed_report_line),
+                        onClick = { reporting = true },
+                        navigates = true,
+                    )
+                }
+            }
+        }
+        if (reporting) FailureReport(platform, version) { reporting = false }
+    }
+}
+
+// No core is built here, so the report goes without an account and there is no page of sent reports to open.
+@Composable
+private fun FailureReport(platform: Platform, version: String, onDismiss: () -> Unit) {
+    val state = remember { FeedbackState(null, platform.sentReports, version) }
+    DisposableEffect(state) { onDispose { state.close() } }
+    CompositionLocalProvider(LocalNow provides rememberTicker()) {
+        FeedbackSheet(state, platform, remember { FeedbackRequest() }, onReports = null, onDismiss = onDismiss)
+    }
 }
 
 @Composable

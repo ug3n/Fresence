@@ -1,5 +1,6 @@
 package app.fresence.client
 
+import app.fresence.client.runtime.undoneOnFailure
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -52,8 +53,10 @@ class CoreSlot<T : Any>(
         val before = held.getAndUpdate { if (it.claimedBy(generation)) it.copy(phase = Phase.Restarting) else it }
         val old = before.value
         if (!before.claimedBy(generation) || old == null) return false
-        close(old)
-        withContext(builds) { erase() }
+        undoneOnFailure(::unclaim) {
+            close(old)
+            withContext(builds) { erase() }
+        }
         return finish(before.copy(phase = Phase.Restarting), build) != null
     }
 
@@ -74,11 +77,20 @@ class CoreSlot<T : Any>(
 
     private suspend fun finish(restarting: Held<T>, build: (generation: Int) -> T): T? {
         val generation = restarting.generation + 1
-        val built = if (held.value.phase == Phase.Restarting) withContext(builds + NonCancellable) { build(generation) } else null
+        val built = undoneOnFailure(::unclaim) {
+            if (held.value.phase == Phase.Restarting) withContext(builds + NonCancellable) { build(generation) } else null
+        }
         if (built != null && held.compareAndSet(restarting, Held(generation, built, Phase.Open))) return built
-        built?.let { close(it) }
-        held.update { it.copy(phase = Phase.Stopped) }
+        try {
+            built?.let { close(it) }
+        } finally {
+            held.update { it.copy(phase = Phase.Stopped) }
+        }
         return null
+    }
+
+    private fun unclaim() = held.update {
+        it.copy(value = null, phase = if (it.phase == Phase.Restarting) Phase.Open else Phase.Stopped)
     }
 
     private fun Held<T>.claimedBy(generation: Int) = phase == Phase.Open && this.generation == generation

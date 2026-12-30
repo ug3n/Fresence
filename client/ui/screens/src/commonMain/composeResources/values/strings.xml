@@ -50,6 +50,12 @@
     <string name="newer_data_body">A newer version of Fresence has already run here. Nothing changes until you update</string>
     <string name="newer_data_version">You have %1$s</string>
     <string name="newer_data_open">Open releases</string>
+    <string name="start_failed_title">Fresence could not open</string>
+    <string name="start_failed_body">Something went wrong at startup. Try again, and report it if it happens again.</string>
+    <string name="start_failed_retry">Try again</string>
+    <string name="start_failed_retry_line">Start Fresence once more</string>
+    <string name="start_failed_report">Report a problem</string>
+    <string name="start_failed_report_line">Describe what happened</string>
     <string name="not_running_title">The agent is not running</string>
     <string name="not_running_body">On a computer Fresence works through a background agent. Start it and this window will connect by itself:</string>
     <string name="not_running_command">systemctl --user start fresence</string>

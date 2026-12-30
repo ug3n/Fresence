@@ -13,6 +13,7 @@ import app.fresence.desktop.LaunchReveal
 import app.fresence.desktop.Zoomed
 import app.fresence.ui.app.KeyringWaitScreen
 import app.fresence.ui.app.NewerDataScreen
+import app.fresence.ui.app.StartFailedScreen
 import app.fresence.ui.platform.KeyringNotice
 import app.fresence.ui.platform.Platform
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ internal sealed interface StartStage {
 
     data object NewerData : StartStage
 
+    data object Failed : StartStage
+
     data object Open : StartStage
 }
 
@@ -41,10 +44,11 @@ internal fun DesktopCore.startStages(): Flow<StartStage> {
         withTimeoutOrNull(QUIET_START) { keyringNotice.first { it != null } }
         emit(true)
     }
-    return combine(client, newerData, keyringNotice, stalls) { client, newer, notice, stalled ->
+    return combine(client, newerData, keyringNotice, stalls, startFailed) { client, newer, notice, stalled, failed ->
         when {
             client != null -> StartStage.Open
             newer -> StartStage.NewerData
+            failed -> StartStage.Failed
             stalled -> StartStage.Waiting(notice)
             else -> StartStage.Quiet
         }
@@ -69,7 +73,9 @@ internal fun StartReveal(
                 CompositionLocalProvider(LocalUriHandler provides BrowserUriHandler) { NewerDataScreen(core.version, platform.dynamicColors, actions) }
             }
             val waiting = stage as? StartStage.Waiting
-            KeyringWaitScreen(waiting != null, waiting?.notice, platform.dynamicColors, actions)
+            KeyringWaitScreen(waiting != null, waiting?.notice, platform.dynamicColors, actions, failed = stage == StartStage.Failed) {
+                StartFailedScreen(platform, core.version, core::retryStart, actions)
+            }
         }
     }
 }
