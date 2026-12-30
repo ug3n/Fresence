@@ -1,5 +1,6 @@
 package app.fresence.desktop.journey
 
+import java.awt.Color
 import kotlin.test.Test
 
 private const val ROOM = "Lisbon trip"
@@ -43,6 +44,21 @@ class OwnPhotosJourneyTest {
             ann.takesTheDeleteBack()
             ann.deletesTheShownPhoto()
             bob.hasPhotosOf(ann, 1)
+            ann.closesThePicture()
+        }
+
+    @Test
+    fun onAComputerAPhotoIsPickedFromTheThumbnailLinesInTheCard() =
+        journey("picking a photo from the thumbnail lines in the card", computer("ann"), computer("bob")) { (ann, bob) ->
+            listOf(ann, bob).forEach(Device::opensTheApp)
+            ann.isCalled("Ann")
+            bob.isCalled("Bob")
+            ann.hasFriend(bob)
+            ann.sendsAPhoto(Color.GREEN)
+            repeat(4) { ann.sendsAPhoto() }
+            bob.hasPhotosOf(ann, 5)
+            ann.opensItsFivePhotos()
+            ann.picksTheOldestThumbnail(Color.GREEN)
             ann.closesThePicture()
         }
 

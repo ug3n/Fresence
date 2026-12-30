@@ -148,8 +148,10 @@ fun LinearMeter(
     strokeWidth: Dp = BarStroke,
     color: Color = LocalContentColor.current,
     tickStep: Float = 0f,
+    follows: () -> Boolean = { false },
+    holdMs: Long = Motion.ChangeHoldMs,
 ) {
-    val fill = animatedFill(fraction, tickStep, holdMs = Motion.ChangeHoldMs)
+    val fill = animatedFill(fraction, tickStep, follows, holdMs)
     val waves = withinAnimationLimit(wavy)
     val presence = rememberScreenPresence()
     val shaped by remember { derivedStateOf { WavyProgressIndicatorDefaults.indicatorAmplitude(fill.value) } }

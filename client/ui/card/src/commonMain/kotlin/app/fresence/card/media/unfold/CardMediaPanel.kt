@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import app.fresence.card.geometry.GRID_COLUMNS
+import app.fresence.card.geometry.TileGap
 import app.fresence.card.media.FlightOutline
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.LocalViewerDecodeSize
@@ -75,17 +77,23 @@ import kotlin.math.roundToInt
 
 const val CARD_MEDIA_PHOTO = "card_media_photo"
 
-fun Density.unfoldSizes() = UnfoldSizes(
-    cell = 72.dp.toPx(),
-    cellHeight = 72.dp.toPx(),
-    cellGap = 8.dp.toPx(),
-    gap = 12.dp.toPx(),
-    inset = 12.dp.toPx(),
-    arrow = 28.dp.toPx(),
-    edge = 16.dp.toPx(),
-    minPhoto = 160.dp.toPx(),
-    actions = 56.dp.toPx(),
-)
+/** A thumbnail takes one cell of the tile grid of a card [width] pixels wide. */
+fun Density.unfoldSizes(width: Float): UnfoldSizes {
+    val inset = 12.dp.toPx()
+    val gap = TileGap.toPx()
+    val cell = ((width - 2 * inset - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS).coerceAtLeast(0f)
+    return UnfoldSizes(
+        cell = cell,
+        cellHeight = cell,
+        cellGap = gap,
+        gap = gap,
+        inset = inset,
+        arrow = 28.dp.toPx(),
+        edge = 16.dp.toPx(),
+        minPhoto = 160.dp.toPx(),
+        actions = 56.dp.toPx(),
+    )
+}
 
 private const val FILLS_WITHIN = 0.02f
 private val ShapeEase = Motion.disclose(visibilityThreshold = 0.001f)
@@ -103,7 +111,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
     val viewer = place.viewer?.takeIf { it.phase.fullScreen } ?: return
     val opening = viewer.tile.opening ?: return
     val playback = opening.series ?: return
-    val sizes = with(LocalDensity.current) { unfoldSizes() }
+    val density = LocalDensity.current
     val stillSide = opening.stillSide()
     key(viewer) {
         val shapes = opening.items.associate { item -> key(item.id) { item.id to item.shownAspect(stillSide) } }
@@ -111,6 +119,7 @@ fun CardMediaPanel(place: CardMediaPlace, modifier: Modifier = Modifier) {
         val eased = shapes.mapValues { (id, aspect) -> key(id) { animateFloatAsState(aspect, ShapeEase) } }
         BoxWithConstraints(modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
+            val sizes = remember(density, width) { density.unfoldSizes(width.toFloat()) }
             val limit = place.lift?.photoLimit ?: Float.POSITIVE_INFINITY
             val under = sizes.underPhoto(own = opening.ownActions != null)
             val mediaWidth = sizes.photoWidth(width.toFloat())

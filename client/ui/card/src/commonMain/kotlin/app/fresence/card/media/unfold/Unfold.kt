@@ -3,6 +3,7 @@ package app.fresence.card.media.unfold
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.util.lerp
+import app.fresence.card.geometry.GRID_COLUMNS
 import kotlin.math.max
 
 /**
@@ -34,7 +35,16 @@ internal fun UnfoldSizes.photoWidth(card: Float): Float = (card - 2 * inset).coe
 
 internal fun UnfoldSizes.underPhoto(own: Boolean): Float = if (own) actions else inset
 
-internal fun UnfoldSizes.rowRoom(posts: Int): Float = if (posts > 1) cellHeight + gap else 0f
+private const val MOST_LINES = 3
+
+internal fun thumbLines(posts: Int): Int = ((posts + GRID_COLUMNS - 1) / GRID_COLUMNS).coerceIn(1, MOST_LINES)
+
+/** A line holds as many thumbnails as the card has tile columns; past [MOST_LINES] the lines grow sideways and scroll. */
+internal fun thumbColumns(posts: Int): Int = if (thumbLines(posts) == 1) posts.coerceAtLeast(1) else maxOf(GRID_COLUMNS, (posts + MOST_LINES - 1) / MOST_LINES)
+
+internal fun UnfoldSizes.stripHeight(posts: Int): Float = thumbLines(posts) * (cellHeight + cellGap) - cellGap
+
+internal fun UnfoldSizes.rowRoom(posts: Int): Float = if (posts > 1) stripHeight(posts) + gap else 0f
 
 /** The heights the thumbnail [row] with its gap and the [post] take. */
 internal data class UnfoldRoom(val row: Float, val post: Float)
@@ -57,7 +67,7 @@ internal class Unfold(
 ) {
     private val photoWidth = sizes.photoWidth(width)
 
-    val row: Rect? = if (posts.size > 1) Rect(0f, foot, width, foot + sizes.cellHeight) else null
+    val row: Rect? = if (posts.size > 1) Rect(0f, foot, width, foot + sizes.stripHeight(posts.size)) else null
 
     private val rowTaken = settled(sizes.rowRoom(posts.size)) { it.row }
 

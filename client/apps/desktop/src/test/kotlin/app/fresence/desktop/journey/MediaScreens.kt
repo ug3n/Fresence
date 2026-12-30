@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.swipe
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.unfold.cardMediaThumbTag
 import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.desktop.tempDir
 import app.fresence.model.PHOTO_PREFIX
@@ -42,6 +43,10 @@ private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(Semantics
 private val Cancel = hasText("Cancel") and hasClickAction()
 private val Undo = hasText("Undo") and hasClickAction()
 private val Segments = hasTestTag(VIEWER_DOTS)
+private val FivePhotos = hasText("5 photos") and hasClickAction()
+private val Thumbnail = SemanticsMatcher("is a thumbnail of the card viewer") { node ->
+    node.config.getOrNull(SemanticsProperties.TestTag).orEmpty().startsWith(cardMediaThumbTag(""))
+}
 private const val NEXT_FRIEND = "Next:"
 private val NextFriend = SemanticsMatcher("offers a screen reader the next friend") { node ->
     node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label.startsWith(NEXT_FRIEND) }
@@ -50,8 +55,8 @@ private val PhotoColor = Color.ORANGE
 private const val COLOR_SLACK = 40
 private const val PHOTO_SHARE = 0.03
 
-internal fun Device.sendsAPhoto() = step("sends a photo") {
-    choosesNext(somePhoto())
+internal fun Device.sendsAPhoto(fill: Color = PhotoColor) = step("sends a photo") {
+    choosesNext(somePhoto(fill))
     press(PhotosAndClips)
     press(ChooseAFile)
     press(Send)
@@ -93,6 +98,17 @@ internal fun Device.closesThePicture() = step("closes the picture") { press(Clos
 internal fun Device.opensItsPhotoOnTheCard() = step("opens its photo on the card") { press(OwnPhoto) }
 
 internal fun Device.opensItsTwoPhotos() = step("opens its two photos") { press(TwoPhotos) }
+
+internal fun Device.opensItsFivePhotos() = step("opens its five photos") {
+    press(FivePhotos)
+    await("five thumbnails") { count(Thumbnail) == 5 }
+}
+
+internal fun Device.picksTheOldestThumbnail(photo: Color) = step("picks the oldest thumbnail, on the first line") {
+    check(picture().share(photo) < PHOTO_SHARE) { "the oldest photo is on screen before it is picked" }
+    pressTheFirstOf(Thumbnail)
+    await("the oldest photo") { picture().share(photo) > PHOTO_SHARE }
+}
 
 internal fun Device.swipesToTheOtherPhoto() = step("swipes to the other photo") {
     val onTheFirst = shows(Segments and stands("1 / 2"))

@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -33,9 +32,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.ButtonGround
 import app.fresence.card.media.LocalStageReach
+import app.fresence.card.media.METER_FRAME_STEP
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.NotDownloadedSlot
 import app.fresence.card.media.OwnDelete
@@ -55,6 +56,7 @@ import app.fresence.card.media.onPage
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.action_close
 import app.fresence.card.tile.Layers
+import app.fresence.card.tile.LinearMeter
 import app.fresence.card.tile.RoomsPlace
 import app.fresence.card.tile.RoundedTileRadius
 import app.fresence.card.tile.SeriesItem
@@ -65,6 +67,7 @@ import app.fresence.card.tile.meterSeek
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.LocalDarkColorScheme
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 internal val PhotoCorner = RoundedTileRadius
 private val PhotoShape = RoundedCornerShape(PhotoCorner)
@@ -77,9 +80,11 @@ private val ActionsGap = 4.dp
 private val OwnRowInset = 4.dp
 private val ReplayDisc = 48.dp
 private val ReplayGlyph = 28.dp
+internal const val VIEWER_WAVE = "viewer_wave"
 private val SeekTouch = 24.dp
-private val SeekLineHeight = 4.dp
-private const val SEEK_TRACK_ALPHA = 0.28f
+private val WaveSide = 14.dp
+private val WaveBottom = 2.dp
+private val AgeOverWave = 18.dp
 private val TopShadeHeight = 56.dp
 private val BottomShadeHeight = 48.dp
 private const val TOP_SHADE_ALPHA = 0.5f
@@ -102,7 +107,7 @@ internal fun BoxScope.PhotoChrome(viewer: MediaViewerState, opening: TileOpening
                 Box(Modifier.standingAt(picture).shadedEdges(MaterialTheme.colorScheme.scrim) { edgeWindow(viewer.flight.p) }) {
                     if (item?.postedAt != null) Age(viewer, opening, item)
                     Actions(opening, item, playback)
-                    ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) }
+                    ClipChrome(clip, { it != null }, Modifier.matchParentSize()) { of -> ClipControls(of) { viewer.clipShare(opening) } }
                 }
             }
         }
@@ -125,14 +130,27 @@ private fun MediaViewerState.shownIn(opening: TileOpening, playback: SeriesPlayb
 
 private fun SeriesPlayback.playsAClipOf(opening: TileOpening): Boolean = opening.items.any { it.id == id && it is SeriesItem.Reel && it.file != null }
 
+/** How much of what the drawn pictures show is a clip with its line under the age. */
+private fun MediaViewerState.clipShare(opening: TileOpening): Float {
+    val drawn = stack.drawn
+    val clips = drawn.entries.sumOf { (id, share) ->
+        if (opening.items.any { it.id == id && it is SeriesItem.Reel && it.file != null }) share.toDouble() else 0.0
+    }
+    return (clips / drawn.values.sum().coerceAtLeast(Float.MIN_VALUE)).toFloat()
+}
+
 @Composable
 private fun BoxScope.Age(viewer: MediaViewerState, opening: TileOpening, item: SeriesItem) {
+    val overWave = Modifier.offset {
+        val share = viewer.clipShare(opening)
+        IntOffset(((WaveSide - GlyphEdge).toPx() * share).roundToInt(), -(AgeOverWave.toPx() * share).roundToInt())
+    }
     ViewerAge(
         opening,
         item,
         viewer.screenPager,
         Alignment.CenterStart,
-        Modifier.align(Alignment.BottomStart).padding(start = GlyphEdge, bottom = GlyphEdge),
+        Modifier.align(Alignment.BottomStart).padding(start = GlyphEdge, bottom = GlyphEdge).then(overWave),
         MaterialTheme.typography.labelMedium,
         ButtonGround.PHOTO,
     )
@@ -154,27 +172,33 @@ private fun BoxScope.Actions(opening: TileOpening, item: SeriesItem?, playback: 
 }
 
 @Composable
-private fun BoxScope.ClipControls(playback: SeriesPlayback) {
+private fun BoxScope.ClipControls(playback: SeriesPlayback, share: () -> Float) {
     var sounds by remember { mutableStateOf(false) }
     SideEffect { if (playback.soundKnown) sounds = playback.hasSound }
     if (sounds) {
         Box(Modifier.align(Alignment.TopStart).offset(-TouchOut, -TouchOut)) { SoundToggle(playback, ButtonGround.PHOTO) }
     }
-    SeekLine(playback)
+    SeekLine(playback, share)
 }
 
+/** The line leaves through the foot of the picture by as far as the age comes down, so the two never cross. */
 @Composable
-private fun BoxScope.SeekLine(playback: SeriesPlayback) {
-    val haptics = rememberHaptics()
+private fun BoxScope.SeekLine(playback: SeriesPlayback, share: () -> Float) {
     Box(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SeekTouch).testTag(VIEWER_METER).meterSeek(playback, haptics)
-            .drawBehind {
-                val line = SeekLineHeight.toPx()
-                val from = Offset(0f, size.height - line)
-                drawRect(OnPhoto.copy(alpha = SEEK_TRACK_ALPHA), from, Size(size.width, line))
-                drawRect(OnPhoto, from, Size(size.width * playback.progress, line))
-            },
-    )
+        Modifier.align(Alignment.BottomCenter).padding(start = WaveSide, end = WaveSide, bottom = WaveBottom).fillMaxWidth().height(SeekTouch)
+            .testTag(VIEWER_METER).meterSeek(playback, rememberHaptics()),
+        contentAlignment = Alignment.Center,
+    ) {
+        LinearMeter(
+            { playback.progress },
+            wavy = !playback.paused && !playback.ended && !playback.failed,
+            modifier = Modifier.fillMaxWidth().graphicsLayer { translationY = AgeOverWave.toPx() * (1f - share()) }.testTag(VIEWER_WAVE),
+            color = OnPhoto,
+            tickStep = METER_FRAME_STEP,
+            follows = { playback.seeking },
+            holdMs = 0L,
+        )
+    }
 }
 
 @Composable

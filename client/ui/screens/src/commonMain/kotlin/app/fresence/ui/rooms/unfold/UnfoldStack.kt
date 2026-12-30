@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.fresence.card.geometry.TileGap
 import app.fresence.card.media.unfold.CardMediaPanel
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.media.unfold.closesCardMediaOnTap
@@ -74,7 +75,7 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
         stack?.takeIf { it.isAttached }?.let { foot = it.localPositionOf(at, Offset.Zero).y.roundToInt() }
     }
 
-    internal fun footIn(closed: Int, padding: Int): Int = (if (footer?.isAttached == true) foot + padding else closed - padding).also { stands = it }
+    internal fun footIn(closed: Int, under: Int, padding: Int): Int = (if (footer?.isAttached == true) foot + under else closed - padding).also { stands = it }
 
     internal fun grow(closed: Int, opened: Int): Int {
         extra = ((opened - closed) * place.p.coerceAtLeast(0f)).roundToInt()
@@ -89,7 +90,7 @@ class Unfolding internal constructor(internal val shape: Shape, internal val foo
 
     internal val measuring = MeasurePolicy { measurables, constraints ->
         val closed = measurables.first().measure(constraints)
-        val foot = footIn(closed.height, footPadding.roundToPx())
+        val foot = footIn(closed.height, TileGap.roundToPx(), footPadding.roundToPx())
         val panel = measurables.getOrNull(1)?.measure(Constraints.fixedWidth(closed.width))
         layout(closed.width, grow(closed.height, panel?.let { foot + it.height } ?: closed.height)) {
             closed.place(0, 0)

@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
 
 private const val POSTS = 10
 private const val FRAME = 16L
+private const val SETTLING_FRAMES = 120
 private const val MID_FADE_FRAMES = 6
 
 @OptIn(ExperimentalTestApi::class)
@@ -113,7 +114,7 @@ class FarFlipTest {
         }
         mainClock.advanceTimeBy(FRAME)
         val held = viewer.stack.drawn
-        assertEquals(setOf("p0", "p4", "p5"), held.keys)
+        assertEquals(setOf("p0", "p4"), held.keys)
         runOnUiThread { viewer.pick(1) }
         assertEquals("p1", viewer.shown?.id)
         assertEquals(held, viewer.stack.drawn)
@@ -122,6 +123,22 @@ class FarFlipTest {
         assertTrue(hand.isCancelled)
         assertEquals(mapOf("p1" to 1f), viewer.stack.drawn)
         assertEquals(ViewerPhase.Open(1), viewer.phase)
+    }
+
+    @Test
+    fun aFlipPushesThePostBeingLeftOutToItsSide() = runComposeUiTest {
+        openInCard()
+        mainClock.autoAdvance = false
+        for ((page, side) in listOf(4 to 1f, 1 to -1f)) {
+            val leaving = "p${viewer.heading}"
+            runOnUiThread { viewer.pick(page) }
+            repeat(MID_FADE_FRAMES) { mainClock.advanceTimeBy(FRAME) }
+            val stands = viewer.stack.stands
+            assertEquals(side, stands.getValue("p$page") - stands.getValue(leaving), 0.001f)
+            assertTrue(stands.getValue(leaving) * side < 0f, "$stands")
+            repeat(SETTLING_FRAMES) { mainClock.advanceTimeBy(FRAME) }
+            assertEquals(mapOf("p$page" to 1f), viewer.stack.drawn)
+        }
     }
 
     @Test

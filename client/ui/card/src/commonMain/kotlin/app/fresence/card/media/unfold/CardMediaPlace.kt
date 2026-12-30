@@ -30,7 +30,7 @@ class CardMediaPlace {
         val posts = items.map { UnfoldPost(openedShapes[it.id] ?: it.aspect() ?: 1f) }
         val under = sizes.underPhoto(own = opening.ownActions != null)
         val tallest = tallestPost(sizes.photoWidth(width), posts) + under
-        lift = listLift(rowTop, if (items.size > 1) sizes.cellHeight else 0f, tallest, tileRow, viewport, sizes)
+        lift = listLift(rowTop, if (items.size > 1) sizes.stripHeight(items.size) else 0f, tallest, tileRow, viewport, sizes)
     }
 
     internal var openedShapes: Map<String, Float> = emptyMap()

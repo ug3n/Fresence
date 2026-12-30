@@ -391,7 +391,11 @@ class MediaViewerState internal constructor(
 
     private fun fadeTo(page: Int, spec: FiniteAnimationSpec<Float> = LandingSpring) {
         val pager = pager
-        stack.fade(landed = landedPage, way = pager.restPitch, spec)
+        if (stacked) {
+            stack.slide(landed = landedPage, from = heading, to = page, pitch = pager.restPitch)
+        } else {
+            stack.fade(landed = landedPage, way = pager.restPitch, spec)
+        }
         if (pager.isScrollInProgress) scope.launch(start = CoroutineStart.UNDISPATCHED) { pager.endsDragAt(page) }
         pager.requestScrollToPage(page)
     }

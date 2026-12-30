@@ -12,7 +12,31 @@ import kotlin.test.assertTrue
 private const val ARROW_ZONE = 36f
 
 class ThumbRowTest {
-    private val many = ThumbRow(12, CARD, Sizes)
+    private val many = ThumbRow(36, CARD, Sizes)
+
+    @Test
+    fun postsPastOneLineWrapIntoLinesAndScrollOnlyPastThree() {
+        val two = ThumbRow(6, CARD, Sizes)
+        assertEquals(0f, two.maxScroll)
+        assertEquals(two.cell(0, 0f).left, two.cell(4, 0f).left)
+        assertEquals(two.cell(0, 0f).bottom + 8f, two.cell(4, 0f).top)
+
+        val full = ThumbRow(13, CARD, Sizes)
+        assertEquals(full.cell(0, 0f).left, full.cell(5, 0f).left)
+        assertEquals(full.cell(5, 0f).bottom + 8f, full.cell(10, 0f).top)
+        assertEquals(CARD - 12f, full.cell(4, full.maxScroll).right)
+    }
+
+    @Test
+    fun theCookieGoesDownWithTheMouseWithoutJumpingBetweenLines() {
+        val row = ThumbRow(6, CARD, Sizes)
+        val from = row.cell(0, 0f).center
+        val down = (0..64).map { row.along(Offset(from.x, from.y + it), 0f).y }
+        assertEquals(0f, down.first())
+        assertEquals(1f, down.last())
+        assertTrue(down.zipWithNext().all { (was, now) -> now - was in 0f..0.05f }, "$down")
+        assertEquals(Offset(1f, 1f), row.along(Offset(row.cell(3, 0f).center.x, row.cell(4, 0f).center.y), 0f))
+    }
 
     @Test
     fun aFewPostsStandFromTheLeftInCellsOfTheirOwnSize() {
@@ -41,9 +65,9 @@ class ThumbRowTest {
     }
 
     @Test
-    fun fivePostsScrollInTheSameCells() {
-        val row = ThumbRow(5, CARD, Sizes)
-        repeat(5) { assertEquals(Size(72f, 56f), row.cell(it, 0f).size) }
+    fun postsThatScrollStandInTheSameCells() {
+        val row = ThumbRow(15, CARD, Sizes)
+        repeat(15) { assertEquals(Size(72f, 56f), row.cell(it, 0f).size) }
         assertEquals(8f, row.cell(1, 0f).left - row.cell(0, 0f).right)
         assertEquals(CARD - 12f, row.cell(4, row.maxScroll).right)
     }
@@ -93,19 +117,19 @@ class ThumbRowTest {
     @Test
     fun thePointerUnderAnArrowIsOverNoThumbnail() {
         val scroll = 100f
-        assertNull(many.under(ARROW_ZONE - 1f, scroll))
-        assertNull(many.under(CARD - ARROW_ZONE + 1f, scroll))
-        assertEquals(2, many.under(many.cell(2, scroll).center.x, scroll))
-        assertEquals(0, many.under(20f, 0f))
+        assertNull(many.under(Offset(ARROW_ZONE - 1f, 0f), scroll))
+        assertNull(many.under(Offset(CARD - ARROW_ZONE + 1f, 0f), scroll))
+        assertEquals(2, many.under(Offset(many.cell(2, scroll).center.x, 0f), scroll))
+        assertEquals(0, many.under(Offset(20f, 0f), 0f))
     }
 
     @Test
     fun theGapBetweenThumbnailsBelongsToTheNearerOne() {
         val row = ThumbRow(3, CARD, Sizes)
         val edge = row.cell(0, 0f).right
-        assertEquals(0, row.under(edge + 3f, 0f))
-        assertEquals(1, row.under(edge + 5f, 0f))
-        assertNull(row.under(2f, 0f))
-        assertNull(row.under(CARD - 2f, 0f))
+        assertEquals(0, row.under(Offset(edge + 3f, 0f), 0f))
+        assertEquals(1, row.under(Offset(edge + 5f, 0f), 0f))
+        assertNull(row.under(Offset(2f, 0f), 0f))
+        assertNull(row.under(Offset(CARD - 2f, 0f), 0f))
     }
 }

@@ -557,7 +557,7 @@ class UiRatchetsTest {
             "Crossfade(" to 0,
             "AnimatedVisibility(" to 2,
             "snapTo(" to 10,
-            "Animatable(" to 15,
+            "Animatable(" to 16,
             "AnimatedContentScope" to 0,
             "EnterExitState" to 0,
             "animateEnterExit(" to 0,

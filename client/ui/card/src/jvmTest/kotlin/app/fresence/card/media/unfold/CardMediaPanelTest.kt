@@ -116,7 +116,8 @@ import kotlin.time.Instant
 
 private const val WIDTH = 400
 private const val PILL = 28
-private const val ROW_AND_GAP = 84
+private const val THUMB = 88
+private const val ROW_AND_GAP = THUMB + 8
 private const val INSET = 12
 private const val MEDIA = WIDTH - 2 * INSET
 private const val BAR = 56f
@@ -125,7 +126,7 @@ private const val SLIDE_FRAMES = 40
 private const val SCREEN = "screen"
 private const val DWELL_PASSED = 100L
 private const val ARROW_ZONE = 36f
-private const val FIRST_PLACE = 44f
+
 private const val NEIGHBOUR_LEFT = 600
 private const val NEIGHBOUR = "neighbour"
 private const val OTHER_TILE_TOP = 100
@@ -366,10 +367,10 @@ class CardMediaPanelTest {
         fun placed(node: SemanticsNode) = Rect(node.positionInRoot, node.size.toSize())
         fun at(node: SemanticsNodeInteraction) = placed(node.fetchSemanticsNode())
         fun buttons() = listOf(onNodeWithTag(VIEWER_CLOSE), onNodeWithTag(VIEWER_SHARE), onNode(isToggleable()), onNodeWithTag(VIEWER_METER)).map(::at)
-        fun assertAgeInTheCorner() = assertEquals(at(onNodeWithTag(MEDIA_ZOOM_TAG)).left + 6f, at(onNodeWithTag(POST_RING_AGE)).left, 3f)
+        fun assertAgeAboveTheWave() = assertEquals(at(onNodeWithTag(MEDIA_ZOOM_TAG)).left + 14f, at(onNodeWithTag(POST_RING_AGE)).left, 3f)
         val rest = buttons()
         var glyphs = 0
-        assertAgeInTheCorner()
+        assertAgeAboveTheWave()
         mainClock.autoAdvance = false
         fun watch() = repeat(SLIDE_FRAMES) {
             mainClock.advanceTimeBy(FRAME)
@@ -390,7 +391,7 @@ class CardMediaPanelTest {
         watch()
 
         assertTrue(glyphs > 0, "the pause glyph was never seen")
-        assertAgeInTheCorner()
+        assertAgeAboveTheWave()
     }
 
     @Test
@@ -576,7 +577,7 @@ class CardMediaPanelTest {
         val late = CompletableDeferred<ImageBitmap>()
         open(squareHashedClip(), decoder = TallStill(), stills = ClipStills { late.await() })
         fun lift(): ListLift {
-            place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 868f), Density(1f).unfoldSizes())
+            place.liftFor(rowTop = 300f, WIDTH.toFloat(), tileRow = 0f, Rect(0f, 0f, 1000f, 868f), Density(1f).unfoldSizes(392f))
             return checkNotNull(place.lift)
         }
         val atOpen = lift()
@@ -597,7 +598,7 @@ class CardMediaPanelTest {
         assertEquals(atOpen.lift, lift().lift, "the late still moved the list")
     }
 
-    private fun many() = Array(8) { shot("post$it", 400, 400) }
+    private fun many() = Array(24) { shot("post$it", 400, 400) }
 
     private fun ComposeUiTest.thumb(id: String) = onNodeWithTag(cardMediaThumbTag(id))
 
@@ -651,7 +652,7 @@ class CardMediaPanelTest {
 
         assertEquals(5, shown)
         assertTrue(centre("post0").x < rowStart)
-        assertEquals(72f, thumb("post6").fetchSemanticsNode().boundsInRoot.width)
+        assertEquals(THUMB.toFloat(), thumb("post6").fetchSemanticsNode().boundsInRoot.width)
     }
 
     @Test
@@ -676,7 +677,7 @@ class CardMediaPanelTest {
         checkNotNull(place.viewer).flipTo(7)
         waitForIdle()
 
-        assertEquals(72f, thumb("post7").fetchSemanticsNode().boundsInRoot.width)
+        assertEquals(THUMB.toFloat(), thumb("post7").fetchSemanticsNode().boundsInRoot.width)
     }
 
     @Test
@@ -698,9 +699,16 @@ class CardMediaPanelTest {
         assertEquals(shifted, centre("post3").x)
     }
 
-    private fun ComposeUiTest.assertWholeBetweenTheArrows(vararg ids: String) = ids.forEach {
+    private fun ComposeUiTest.assertWholeInTheRow(vararg ids: String) = ids.forEach {
         val cell = thumb(it).fetchSemanticsNode().boundsInRoot
-        assertTrue(cell.width == 72f && cell.left >= ARROW_ZONE && cell.right <= WIDTH - ARROW_ZONE, "$it at $cell")
+        assertTrue(cell.width == THUMB.toFloat() && cell.left >= INSET && cell.right <= WIDTH - INSET, "$it at $cell")
+    }
+
+    private fun ComposeUiTest.assertCurrentClearOfTheArrows() {
+        val cell = thumb("post$shown").fetchSemanticsNode().boundsInRoot
+        fun arrow(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        arrow(CARD_MEDIA_BACK)?.let { assertTrue(cell.left >= it.right, "post$shown at $cell under the back arrow $it") }
+        arrow(CARD_MEDIA_AHEAD)?.let { assertTrue(cell.right <= it.left, "post$shown at $cell under the ahead arrow $it") }
     }
 
     @Test
@@ -710,7 +718,8 @@ class CardMediaPanelTest {
         clickAt(Offset(thumb("post4").fetchSemanticsNode().boundsInRoot.left + 8f, centre("post0").y))
 
         assertEquals(4, shown)
-        assertWholeBetweenTheArrows("post4", "post5")
+        assertWholeInTheRow("post3", "post4", "post5")
+        assertCurrentClearOfTheArrows()
     }
 
     @Test
@@ -721,7 +730,7 @@ class CardMediaPanelTest {
         onNodeWithTag(CARD_MEDIA_AHEAD).performClick()
         waitForIdle()
 
-        assertEquals(FIRST_PLACE, left("post3"))
+        assertEquals(INSET.toFloat(), left("post3"))
     }
 
     @Test
@@ -729,7 +738,8 @@ class CardMediaPanelTest {
         open(*many())
         repeat(5) { press(Key.DirectionRight) }
         assertEquals(5, shown)
-        assertWholeBetweenTheArrows("post4", "post5", "post6")
+        assertWholeInTheRow("post4", "post5", "post6")
+        assertCurrentClearOfTheArrows()
 
         val stood = centre("post5").x
         press(Key.DirectionLeft)
@@ -739,14 +749,25 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun anArrowButtonDoesNotCoverAThumbnailThatIsWhollyInView() = runComposeUiTest {
+    fun theCurrentThumbnailIsNeverUnderAnArrowButton() = runComposeUiTest {
         open(*many())
-        repeat(4) { press(Key.DirectionRight) }
-        val back = onNodeWithTag(CARD_MEDIA_BACK).fetchSemanticsNode()
-        val ahead = onNodeWithTag(CARD_MEDIA_AHEAD).fetchSemanticsNode()
+        for (key in List(7) { Key.DirectionRight } + List(7) { Key.DirectionLeft }) {
+            press(key)
+            assertCurrentClearOfTheArrows()
+        }
+    }
 
-        assertTrue(back.positionInRoot.x + back.size.width <= ARROW_ZONE, "back at ${back.positionInRoot}, ${back.size}")
-        assertTrue(ahead.positionInRoot.x >= WIDTH - ARROW_ZONE, "ahead at ${ahead.positionInRoot}, ${ahead.size}")
+    @Test
+    fun theThumbnailsStandOnTheFourColumnsOfTheTiles() = runComposeUiTest {
+        open(*many())
+        fun columns(vararg ids: String) = ids.map { thumb(it).fetchSemanticsNode().boundsInRoot.run { left to right } }
+        val tiles = List(4) { INSET + it * (THUMB + 8f) to INSET + it * (THUMB + 8f) + THUMB }
+        assertEquals(tiles, columns("post0", "post1", "post2", "post3"))
+
+        onNodeWithTag(CARD_MEDIA_AHEAD).performClick()
+        waitForIdle()
+
+        assertEquals(tiles, columns("post3", "post4", "post5", "post6"))
     }
 
     @Test
@@ -878,7 +899,31 @@ class CardMediaPanelTest {
         assertTrue(photo().contains(age.center) && age.top > photo().center.y, "$age ${photo()}")
         assertTrue(photo().contains(share.center) && share.bottom < photo().center.y, "$share ${photo()}")
         assertTrue(photo().contains(meter.center), "$meter ${photo()}")
-        assertEquals(photo().bottom, meter.bottom, 1f)
+        assertEquals(photo().bottom - 2f, meter.bottom, 1f)
+        assertTrue(age.bottom <= meter.center.y, "$age on the wave of $meter")
+    }
+
+    @Test
+    fun theAgeGlidesDownFromAboveTheWaveWhenAClipFlipsToAPhoto() = runComposeUiTest {
+        val dated = SeriesItem.Shot("dated", Photo(width = 400, height = 400, posted_at = java.time.Instant.EPOCH), "dated.jpg")
+        open(squareHashedClip(), dated, decoder = TallStill())
+        fun lifts() = onAllNodesWithTag(POST_RING_AGE).fetchSemanticsNodes().map { photo().bottom - it.boundsInRoot.bottom }
+        val onClip = lifts().single()
+        mainClock.autoAdvance = false
+
+        checkNotNull(place.viewer).flipTo(1)
+        val frames = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeBy(FRAME)
+            onAllNodesWithTag(VIEWER_WAVE, useUnmergedTree = true).fetchSemanticsNodes().forEach { wave ->
+                val age = onAllNodesWithTag(POST_RING_AGE).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+                val top = wave.positionInRoot.y
+                assertTrue(age <= top + wave.size.height / 2f, "the age at $age crosses the wave from $top")
+            }
+            lifts().max()
+        }
+
+        assertEquals(onClip - 18f, frames.last(), 1f)
+        assertNoJump(listOf(onClip) + frames, 18f)
     }
 
     @Test
@@ -901,6 +946,19 @@ class CardMediaPanelTest {
     }
 
     @OptIn(DelicateCoilApi::class)
+    @Test
+    fun theCookieStandsOnTheCurrentThumbnailAndRollsAfterTheMouse() = runComposeUiTest {
+        open(*many())
+        fun cookie() = onNodeWithTag(CARD_MEDIA_COOKIE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        fun under(at: Int) = thumb("post$at").fetchSemanticsNode().boundsInRoot
+        assertEquals(under(0).center.x, cookie().x, 1f)
+
+        val halfWay = (under(0).center + under(1).center) / 2f
+        mouseTo(halfWay)
+
+        assertEquals(halfWay.x, cookie().x, 1f)
+    }
+
     @Test
     fun noFrameOfAFlipToOrFromAClipIsBlank() = runComposeUiTest {
         SingletonImageLoader.setUnsafe(
@@ -939,11 +997,11 @@ class CardMediaPanelTest {
                     mainClock.advanceTimeBy(FRAME)
                     val seen = sample()
                     assertTrue(seen.all { abs((it.red + it.green + it.blue) * it.alpha - 1f) < BLEND_ERROR }, "blank at frame $frame to $page: $seen")
-                    if (seen.any { maxOf(it.red, it.green, it.blue) < 1f - BLEND_ERROR }) mixed++
+                    if (seen.distinct().size > 1) mixed++
                 }
                 mainClock.autoAdvance = true
                 waitForIdle()
-                assertTrue(mixed > 0, "no frame of the fade to $page was seen")
+                assertTrue(mixed > 0, "the two pictures were never seen side by side on the way to $page")
                 assertShows(color)
             }
         } finally {

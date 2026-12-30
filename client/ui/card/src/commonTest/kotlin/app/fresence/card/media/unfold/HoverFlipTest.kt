@@ -13,7 +13,7 @@ class HoverFlipTest {
     private val hover = HoverFlip(slop = 6f).apply { opened(Pill) }
 
     private fun move(to: Offset, at: Long, scroll: Float = 0f) =
-        hover.moved(to, row.under(to.x, scroll).takeIf { to.y in ROW_TOP..ROW_TOP + Sizes.cellHeight }, at)
+        hover.moved(to, row.under(Offset(to.x, 0f), scroll).takeIf { to.y in ROW_TOP..ROW_TOP + Sizes.cellHeight }, at)
 
     @Test
     fun goingDownFromThePillToThePhotoFlipsNothing() {

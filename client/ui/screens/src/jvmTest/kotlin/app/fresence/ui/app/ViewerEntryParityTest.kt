@@ -385,7 +385,7 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aPillOpenedInItsCardPagesThroughEveryPostInAScrollingThumbnailRow() = ownPill(posts = 8, layout = LayoutClass.DESKTOP) { agent, _ ->
+    fun aPillOpenedInItsCardPagesThroughEveryPostInAScrollingThumbnailRow() = ownPill(posts = 24, layout = LayoutClass.DESKTOP) { agent, _ ->
         val oldestFirst = agent.ownPostsByAge()
         oldestFirst.forEach { onNodeWithTag(cardMediaThumbTag(it.bytes.hex()), useUnmergedTree = true).assertExists() }
         onAllNodesWithTag(CARD_MEDIA_AHEAD, useUnmergedTree = true).assertCountEquals(0)
@@ -598,24 +598,20 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun theAgeAndTheRoomsLineDoNotBlinkBetweenPostsThatSayTheSame() {
+    fun theRoomsLineDoesNotBlinkBetweenPostsThatSayTheSame() {
         val same = solidPictures(3).last()
         ownPill(posts = 3, layout = LayoutClass.DESKTOP, pictures = List(3) { same }) { agent, _ ->
             val oldest = cardMediaThumbTag(agent.ownPostsByAge().first().bytes.hex())
             onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
-            val corner = with(density) { RoundedTileRadius.toPx() }
-            val photo = photoBounds().let { it.copy(left = it.left + corner, right = it.right - corner) }
-            val still = listOf(photo, onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
+            val rooms = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val trace = fadeOf { if (it == 0) onNodeWithTag(oldest, useUnmergedTree = true).performClick() }
             trace.images.forEachIndexed { frame, image ->
-                for (area in still) {
-                    val changed = (area.left.toInt() until area.right.toInt()).flatMap { x ->
-                        (area.top.toInt() until area.bottom.toInt()).filter { y -> channelGap(image[x, y], trace.images.first()[x, y]) > SAME_CHANNEL }
-                            .map { x to it }
-                    }
-                    assertEquals(emptyList(), changed, "frame $frame of $area")
+                val changed = (rooms.left.toInt() until rooms.right.toInt()).flatMap { x ->
+                    (rooms.top.toInt() until rooms.bottom.toInt()).filter { y -> channelGap(image[x, y], trace.images.first()[x, y]) > SAME_CHANNEL }
+                        .map { x to it }
                 }
+                assertEquals(emptyList(), changed, "frame $frame of $rooms")
             }
         }
     }
@@ -629,7 +625,7 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aThumbnailMovingUnderAStillMouseFlipsNothing() = ownPill(posts = 8, layout = LayoutClass.DESKTOP) { agent, _ ->
+    fun aThumbnailMovingUnderAStillMouseFlipsNothing() = ownPill(posts = 24, layout = LayoutClass.DESKTOP) { agent, _ ->
         val oldestFirst = agent.ownPostsByAge()
         fun thumb(post: Int) = onNodeWithTag(thumbOf(oldestFirst[post]), useUnmergedTree = true)
         fun place() = thumb(HOVERED).fetchSemanticsNode().positionInRoot
@@ -929,29 +925,37 @@ class ViewerEntryParityTest : MainClockTest() {
         return part.takeIf { off < SAME_CHANNEL && it in -SAME_CHANNEL..1f + SAME_CHANNEL }
     }
 
-    private fun assertFadesInPlace(trace: FrameTrace, from: Int, to: Int) {
-        val chrome = CHROME_REACH * trace.density
-        val parts = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
+    private fun assertSlidesAcross(trace: FrameTrace, from: Int, to: Int) {
+        val shares = trace.images.zip(trace.bounds.getValue(CARD_MEDIA_PHOTO)).mapIndexed { frame, (image, bounds) ->
             val photo = checkNotNull(bounds) { "no photo on frame $frame" }
             val corner = RoundedTileRadius.value * trace.density
-            val rows = listOf(photo.top + chrome, photo.center.y, photo.bottom - chrome).map { it.toInt() }
-            val drawn = rows.flatMap { y ->
-                ((photo.left + corner).toInt() until (photo.right - corner).toInt()).map { x ->
-                    checkNotNull(image.partOf(x, y, pictureColor(from), pictureColor(to))) {
-                        "frame $frame draws ${image[x, y]} at ($x, $y), neither picture $from nor $to nor a blend of them"
-                    }
-                }
-            }
-            assertTrue(drawn.max() - drawn.min() < SAME_CHANNEL, "frame $frame draws $from and $to side by side")
-            drawn.average().toFloat()
+            val y = photo.center.y.toInt()
+            val row = (photo.left + corner).toInt() until (photo.right - corner).toInt()
+            val coming = row.count { image.isColor(it, y, pictureColor(to)) }
+            val leaving = row.count { image.isColor(it, y, pictureColor(from)) }
+            assertTrue(row.count() - coming - leaving <= GAP_REACH * trace.density, "frame $frame draws more than $from, $to and the gap between them")
+            coming.toFloat() / row.count()
         }
-        assertTrue(parts.any { it in 0.2f..0.8f }, "$to replaced $from without fading: $parts")
-        assertTrue(parts.zipWithNext().all { (was, now) -> now >= was - FADE_BACK_NOISE }, "$from came back: $parts")
+        assertTrue(shares.any { it in 0.2f..0.8f }, "$to replaced $from without sliding: $shares")
+        assertTrue(shares.zipWithNext().all { (was, now) -> now >= was - SLIDE_BACK_NOISE }, "$from came back: $shares")
     }
 
     private fun channelGap(one: Color, other: Color) = maxOf(abs(one.red - other.red), abs(one.green - other.green), abs(one.blue - other.blue))
 
-    private fun FrameTrace.largestStep(at: Offset) = images.map { it[at.x.toInt(), at.y.toInt()] }.zipWithNext(::channelGap).max()
+    // The photo grows between posts of different shapes, so the shade on its edges moves across a row.
+    private fun Color.unshaded(): Color {
+        val brightest = maxOf(red, green, blue).coerceAtLeast(1f / 255)
+        return Color(red / brightest, green / brightest, blue / brightest)
+    }
+
+    /** The most of the photo's middle row one frame redraws: a sliding seam redraws a little of it, a swap all of it. */
+    private fun FrameTrace.largestStep(photo: Rect) = images.zipWithNext { was, now -> redrawn(was, now, photo) }.max()
+
+    private fun redrawn(was: PixelMap, now: PixelMap, photo: Rect): Float {
+        val y = photo.center.y.toInt()
+        val row = photo.left.toInt() until photo.right.toInt()
+        return row.count { channelGap(was[it, y].unshaded(), now[it, y].unshaded()) > SAME_CHANNEL }.toFloat() / row.count()
+    }
 
     private fun cardViewer(check: ComposeUiTest.(thumb: (post: Int) -> SemanticsNodeInteraction) -> Unit) =
         ownPill(posts = 8, layout = LayoutClass.DESKTOP, pictures = solidPictures(8)) { agent, _ ->
@@ -965,22 +969,18 @@ class ViewerEntryParityTest : MainClockTest() {
     private fun ComposeUiTest.fadeOf(drive: (frame: Int) -> Unit) = traceFrames(FLIGHT_FRAMES, tags = listOf(CARD_MEDIA_PHOTO), pixels = true, drive = drive)
 
     @Test
-    fun aFlipInTheCardViewerFadesOnePictureIntoAnotherInPlaceWithoutTheOnesBetween() = cardViewer { thumb ->
+    fun aFlipInTheCardViewerSlidesOnePictureInAfterAnotherWithoutTheOnesBetween() = cardViewer { thumb ->
         fun flip(from: Int, to: Int) {
-            assertFadesInPlace(fadeOf { if (it == 0) thumb(to).performClick() }, from, to)
+            assertSlidesAcross(fadeOf { if (it == 0) thumb(to).performClick() }, from, to)
             assertEquals(to, shownPost(8))
         }
         flip(7, 6)
-        repeat(2) {
-            onNodeWithTag(CARD_MEDIA_BACK, useUnmergedTree = true).performClick()
-            mainClock.advanceTimeBy(SETTLE_MS)
-        }
         flip(6, 0)
     }
 
     @Test
-    fun aSecondThumbnailClickedMidFadeNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
-        val centre = photoBounds().center
+    fun aSecondThumbnailClickedMidFlipNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
+        val centre = photoBounds()
         val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(centre)
         fun retarget(first: Int, second: Int, after: Int) {
             val trace = fadeOf {
@@ -998,27 +998,20 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun closingTheCardViewerMidFadeNeverDrawsTheTwoPicturesSideBySide() {
+    fun closingTheCardViewerMidFlipNeverSwapsThePictureInOneFrame() {
         val back = TestBack()
         ownPill(posts = 3, back = back, layout = LayoutClass.DESKTOP, pictures = solidPictures(3)) { agent, _ ->
             val oldestFirst = agent.ownPostsByAge().map { cardMediaThumbTag(it.bytes.hex()) }
             onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             val photo = photoBounds()
-            val left = Offset(photo.left + photo.width / 4, photo.center.y)
-            val right = Offset(photo.right - photo.width / 4, photo.center.y)
-            val whole = fadeOf { if (it == 0) onNodeWithTag(oldestFirst[1], useUnmergedTree = true).performClick() }.largestStep(photo.center)
+            val whole = fadeOf { if (it == 0) onNodeWithTag(oldestFirst[1], useUnmergedTree = true).performClick() }.largestStep(photo)
             for (after in listOf(4, 9)) {
                 val trace = fadeOf {
                     if (it == 0) onNodeWithTag(oldestFirst[if (after == 4) 2 else 1], useUnmergedTree = true).performClick()
                     if (it == after) back.back()
                 }
-                val closing = trace.images.subList(after, after + CLOSING_FRAMES_IN_PLACE)
-                closing.forEachIndexed { frame, image ->
-                    val gap = channelGap(image[left.x.toInt(), left.y.toInt()], image[right.x.toInt(), right.y.toInt()])
-                    assertTrue(gap < SAME_CHANNEL, "closing after $after frames, frame $frame draws two pictures side by side")
-                }
-                val step = closing.map { it[photo.center.x.toInt(), photo.center.y.toInt()] }.zipWithNext(::channelGap).max()
+                val step = trace.images.subList(after, after + CLOSING_FRAMES_IN_PLACE).zipWithNext { was, now -> redrawn(was, now, photo) }.max()
                 assertTrue(step < whole * RETARGET_STEPS, "closing after $after frames jumps by $step, a whole flip steps by $whole")
                 onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).assertCountEquals(0)
                 onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
@@ -1028,8 +1021,8 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aWheelNotchMidFadeNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
-        val centre = photoBounds().center
+    fun aWheelNotchMidFlipNeverSwapsThePictureInOneFrame() = cardViewer { thumb ->
+        val centre = photoBounds()
         val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(centre)
         val trace = fadeOf {
             if (it == 0) thumb(4).performSemanticsAction(SemanticsActions.OnClick)
@@ -1041,14 +1034,14 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     @Test
-    fun aDragOverTheCardViewerFadesWithTheHandWithoutAStep() = cardViewer { _ ->
+    fun aDragOverTheCardViewerSlidesWithTheHandWithoutAStep() = cardViewer { _ ->
         assertTrue(dragBack().max() < DRAG_STEP, "the drag jumps")
         assertEquals(6, shownPost(8))
     }
 
     @Test
     fun aDragMidFadeTakesOverWithoutAStep() = cardViewer { thumb ->
-        val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(photoBounds().center)
+        val whole = fadeOf { if (it == 0) thumb(6).performClick() }.largestStep(photoBounds())
         thumb(4).performSemanticsAction(SemanticsActions.OnClick)
         repeat(4) { mainClock.advanceTimeByFrame() }
         val steps = dragBack()
@@ -1057,9 +1050,9 @@ class ViewerEntryParityTest : MainClockTest() {
     }
 
     private fun ComposeUiTest.dragBack(): List<Float> {
-        val centre = photoBounds().center
-        val stride = photoBounds().width / DRAG_MOVES
-        fun drawn() = captureWindowLayers()[centre.x.toInt(), centre.y.toInt()]
+        val photo = photoBounds()
+        val stride = photo.width / DRAG_MOVES
+        fun drawn() = captureWindowLayers()
         fun move(event: TouchInjectionScope.() -> Unit) {
             onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performTouchInput(event)
             mainClock.advanceTimeByFrame()
@@ -1076,7 +1069,7 @@ class ViewerEntryParityTest : MainClockTest() {
             seen += drawn()
             mainClock.advanceTimeByFrame()
         }
-        return seen.zipWithNext(::channelGap)
+        return seen.zipWithNext { was, now -> redrawn(was, now, photo) }
     }
 
     @Test
@@ -1085,10 +1078,6 @@ class ViewerEntryParityTest : MainClockTest() {
             val oldest = cardMediaThumbTag(agent.ownPostsByAge().first().bytes.hex())
             onNodeWithTag(FRESH_PILL_TAG, useUnmergedTree = true).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
-            repeat(2) {
-                onNodeWithTag(CARD_MEDIA_BACK, useUnmergedTree = true).performClick()
-                mainClock.advanceTimeBy(SETTLE_MS)
-            }
             onNodeWithTag(oldest, useUnmergedTree = true).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             assertEquals(0, shownPost(8))
@@ -1592,7 +1581,7 @@ class ViewerEntryParityTest : MainClockTest() {
             waitForIdle()
             val name = nameTextOf(friend)
             fun nameCovered() = onAllNodesWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
-                .any { it.top < name.top && it.bottom > name.bottom && it.left < name.left && it.right > name.right }
+                .any { it.top < name.top && it.bottom - name.height > name.bottom && it.left < name.left && it.right > name.right }
             mainClock.autoAdvance = false
             val trace = traceFrames(
                 TAKEOVER_FRAMES,
@@ -1733,10 +1722,11 @@ class ViewerEntryParityTest : MainClockTest() {
         const val HOVERED = 5
         const val HOVER_TRAVEL = 12f
         const val MID_FLIP_MS = 48L
-        const val FADE_BACK_NOISE = 0.02f
-        const val RETARGET_STEPS = 1.6f
+        const val RETARGET_STEPS = 2f
         const val CLOSING_FRAMES_IN_PLACE = 4
         const val DRAG_MOVES = 20
-        const val DRAG_STEP = 0.15f
+        const val DRAG_STEP = 0.35f
+        const val GAP_REACH = 10
+        const val SLIDE_BACK_NOISE = 0.02f
     }
 }

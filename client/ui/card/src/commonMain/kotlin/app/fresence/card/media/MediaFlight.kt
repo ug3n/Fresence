@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import app.fresence.card.geometry.TileGap
 import app.fresence.card.tile.TileOpening
 import app.fresence.media.FlightClip
 import app.fresence.media.FlightCut
@@ -72,13 +73,17 @@ internal fun Modifier.drawnInStack(screen: MediaScreen, viewer: MediaViewerState
     return onPlaced { space.at = it }.drawWithContent {
         val at = space.at?.takeIf { it.isAttached } ?: return@drawWithContent
         val seen = viewer.stack.drawn.alphaOf(itemId)
-        when {
-            seen <= 0f -> Unit
-            seen >= 1f -> drawContent()
-            else -> drawIntoCanvas { canvas ->
-                canvas.saveLayer(Rect(Offset.Zero, screen.window).translate(-at.positionInRoot()), Paint().apply { alpha = seen })
-                drawContent()
-                canvas.restore()
+        if (seen <= 0f) return@drawWithContent
+        val away = (viewer.stack.stands[itemId] ?: 0f) * (size.width + TileGap.toPx())
+        translate(left = away) {
+            when {
+                away != 0f -> clipRect { this@drawWithContent.drawContent() }
+                !viewer.flying || seen >= 1f -> this@drawWithContent.drawContent()
+                else -> drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(Offset.Zero, screen.window).translate(-at.positionInRoot()), Paint().apply { alpha = seen })
+                    this@drawWithContent.drawContent()
+                    canvas.restore()
+                }
             }
         }
     }

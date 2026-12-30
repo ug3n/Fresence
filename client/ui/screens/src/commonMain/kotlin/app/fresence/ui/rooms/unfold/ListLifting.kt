@@ -46,7 +46,7 @@ internal class ListLifting(val viewport: () -> Rect) {
         val rowTop = still.positionInRoot().y + list.localPositionOf(card, Offset.Zero).y + unfolding.stands
         with(density) {
             val tileRow = cellSize(card.size.width.toDp() - unfolding.footPadding * 2) + unfolding.footPadding
-            unfolding.place.liftFor(rowTop, card.size.width.toFloat(), tileRow.toPx(), viewport(), unfoldSizes())
+            unfolding.place.liftFor(rowTop, card.size.width.toFloat(), tileRow.toPx(), viewport(), unfoldSizes(card.size.width.toFloat()))
         }
     }
 
