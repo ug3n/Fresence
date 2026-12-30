@@ -279,6 +279,7 @@
   "desktopApp:AvifDecoderTest": 1.9,
   "desktopApp:CaptureBackJourneyTest": 20.3,
   "desktopApp:CaptureClosedCameraJourneyTest": 28.2,
+  "desktopApp:CaptureEditJourneyTest": 45.4,
   "desktopApp:CaptureFullJourneyTest": 21.1,
   "desktopApp:CaptureSendsJourneyTest": 16.2,
   "desktopApp:CardJourneyTest": 32.2,
