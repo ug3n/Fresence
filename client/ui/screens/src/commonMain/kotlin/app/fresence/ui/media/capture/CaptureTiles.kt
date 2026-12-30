@@ -118,7 +118,6 @@ fun CaptureTiles(
                 ClipEditTiles(scene, shots, picture)
             }
         }
-        ShutterSocket(scene)
         ShutterTile(scene, shutterModifier)
         if (!closed) {
             Box(Modifier.matchParentSize().insideCard(scene)) {

@@ -372,6 +372,30 @@ class CaptureMotionTest : MainClockTest() {
 
     private fun held(pull: Int) = rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.Holding(pull = DpOffset(pull.dp, 0.dp)))
 
+    @Test
+    fun aSideTileKeepsItsPlaceWhileTheCookieRollsOntoIt() = runOnMainClock {
+        show(from = held(0))
+        listOf(-80 to CAPTURE_LEFT_TAG, 80 to CAPTURE_RIGHT_TAG).forEach { (pull, tag) ->
+            trace(tag) { state = held(pull) }.assertContinuous(bystanders = listOf(tag))
+        }
+    }
+
+    @Test
+    fun nothingShowsWhereTheCookieWasWhileItIsPulledAway() = runOnMainClock {
+        show(from = held(0))
+        fun seatCornerBehind(pull: DpOffset): Color {
+            state = rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.Holding(pull = pull))
+            mainClock.advanceTimeBy(SETTLED_MS)
+            val corner = if (pull.x < 0.dp) geometry.shutter.right - 12.dp else geometry.shutter.left + 12.dp
+            val (x, y) = with(density) { corner.roundToPx() to (geometry.shutter.top + 12.dp).roundToPx() }
+            return onRoot().captureToImage().toPixelMap()[x, y]
+        }
+        val card = seatCornerBehind(DpOffset.Zero)
+        val aside = listOf(-80, -50, -26, 26, 50, 80).map { DpOffset(it.dp, 0.dp) }
+        val zooming = listOf(-60, -26, 60).map { DpOffset(it.dp, (-120).dp) }
+        (aside + zooming).forEach { pull -> assertEquals(card, seatCornerBehind(pull), "a plate shows under a pull of $pull") }
+    }
+
     private fun FrameTrace.assertShutterSize(atMost: DpRect) {
         val wanted = px(atMost)
         val grown = bounds.getValue(CAPTURE_SHUTTER_TAG).filterNotNull().filter { it.width > wanted.width + 1f || it.height > wanted.height + 1f }

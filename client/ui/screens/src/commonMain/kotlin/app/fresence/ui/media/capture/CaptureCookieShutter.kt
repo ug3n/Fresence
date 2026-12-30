@@ -4,11 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -54,7 +51,6 @@ private const val TAKEN_FROM = 0.3f
 private const val TAKEN_OVER = 0.6f
 private const val BACK_FROM = 0.6f
 private const val FLIP_KICK = 40f
-private const val SOCKET_COMES = 1.6f
 private const val RETURNS_FROM = 0.55f
 private const val RETURN_FADES = 1.6f
 private const val FACES_GONE = 66f
@@ -97,16 +93,6 @@ internal class CookieShutter(
     fun place(geometry: CaptureGeometry): CookiePlace {
         val pulled = cookiePlace(flip, discard, spin.value, geometry.cookieTravel, geometry.cookieRadius)
         return CookiePlace(pulled.shift * settled, pulled.turn * settled)
-    }
-
-    fun leftBox(box: DpRect): DpRect {
-        val by = takenLeft
-        return DpRect(box.left - 6.dp * by, box.top - 4.dp * by, box.right + 8.dp * by, box.bottom + 4.dp * by)
-    }
-
-    fun rightBox(box: DpRect): DpRect {
-        val by = takenRight
-        return DpRect(box.left - 8.dp * by, box.top - 4.dp * by, box.right + 6.dp * by, box.bottom + 4.dp * by)
     }
 
     val takenLeft get() = lerp(1f, takenBy(discard), settled)
@@ -186,14 +172,6 @@ internal fun rememberCookieShutter(state: CaptureState, geometry: CaptureGeometr
     return cookie
 }
 
-// The empty seat the cookie leaves while it rolls to a side tile or falls.
-@Composable
-internal fun ShutterSocket(scene: CaptureScene) {
-    val cookie = scene.cookie
-    val left = { if (cookie.dropping) 1f else (maxOf(cookie.flip, cookie.discard) * cookie.settled * SOCKET_COMES).coerceIn(0f, 1f) }
-    Shown(left, Modifier.at(scene.geometry.shutter).clip(RoundedCornerShape(ShutterCorner)).background(scene.ink.tile)) {}
-}
-
 @Composable
 internal fun DroppedCookie(scene: CaptureScene) {
     val cookie = scene.cookie
@@ -220,8 +198,8 @@ internal fun IconsOnCookie(scene: CaptureScene) {
     val inside = Modifier.fillMaxSize().drawWithContent { clipPath(cookie.outline(scene.geometry, this)) { this@drawWithContent.drawContent() } }
     Shown(away, inside) {
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.at { cookie.leftBox(scene.geometry.left) }) { HeldDeleteFaces(scene, tint) }
-            Box(Modifier.at { cookie.rightBox(scene.geometry.right) }) { FlipFace(scene) { tint } }
+            Box(Modifier.at(scene.geometry.left)) { HeldDeleteFaces(scene, tint) }
+            Box(Modifier.at(scene.geometry.right)) { FlipFace(scene) { tint } }
         }
     }
 }

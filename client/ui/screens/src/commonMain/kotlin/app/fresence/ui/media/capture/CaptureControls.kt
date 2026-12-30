@@ -57,12 +57,12 @@ internal const val CAPTURE_MODE_TAG = "capture-mode"
 internal const val CAPTURE_LEFT_TAG = "capture-left"
 internal const val CAPTURE_RIGHT_TAG = "capture-right"
 internal const val CAPTURE_SHUTTER_TAG = "capture-shutter"
-private val LensHalf = 27.5.dp
+private val LensHalf = 20.dp
 private val LensTarget = 48.dp
 private val RoomIcon = 24.dp
 private val ShutterIcon = 40.dp
-private const val LENS_HIDDEN_UNDER = 32f
-private const val LENS_FADES_OVER = 20f
+private const val LENS_HIDDEN_UNDER = 18f
+private const val LENS_FADES_OVER = 14f
 private const val SHUTTER_OFF = 0.5f
 private const val VOICE_FLOOR = 0.08f
 private const val VOICE_WOBBLE = 0.08f
@@ -119,11 +119,11 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
                 val figure = zoomFigure(lens)
                 Tile(box, { ink.tile.copy(alpha = 0f) }, onClick = scene.onCamera { scene.actions.lens(lens) }, label = "${figure}x") {
                     val shown = ((apart - LENS_HIDDEN_UNDER) / fadesOver).coerceIn(0f, 1f)
-                    if (shown > 0f) Box(Modifier.alpha(shown)) { Numeral(figure, 20, ink.muted) }
+                    if (shown > 0f) Box(Modifier.alpha(shown)) { Numeral(figure, 17, ink.muted) }
                 }
             }
             Box(Modifier.at(DpRect(column.left, y - LensHalf, column.right, y + LensHalf)), contentAlignment = Alignment.Center) {
-                Numeral(zoomFigure(at), 40, ink.ink, "x")
+                Numeral(zoomFigure(at), 24, ink.ink, "x")
             }
         }
     }
@@ -206,7 +206,6 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
         shown = { phase.controls },
         onClick = press,
         label = name,
-        placed = { cookie.leftBox(scene.geometry.left) },
     ) {
         Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) * phase.unedited * cookie.settled }) {
             Face("photo_library", null, ink.ink)
@@ -265,7 +264,6 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
         shown = { phase.controls },
         onClick = press,
         label = name,
-        placed = { cookie.rightBox(scene.geometry.right) },
     ) {
         Shown({ coming(phase.edit) }) {
             val label = stringResource(if (muted) Res.string.capture_sound_off else Res.string.capture_sound_on)
