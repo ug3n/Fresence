@@ -10,12 +10,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -41,6 +45,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.model.GridPoint
@@ -62,6 +67,7 @@ import app.fresence.ui.season.Season
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.LocalKeyboardInsets
+import app.fresence.uikit.captureToImage
 import app.fresence.uikit.channelDistance
 import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.runComposeUiTest
@@ -70,8 +76,10 @@ import fresence.content.v1.Ink
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -557,6 +565,59 @@ class StickerPhoneEditorTest {
         onNodeWithContentDescription("Sticker").performSemanticsAction(SemanticsActions.OnClick)
         settle()
         onNodeWithTag(PHONE_FIELD_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun theLandedPaperDoesNotChangeItsFaceWhenTheNoteTakesOver() = runComposeUiTest {
+        val asking = StickerDraft(Sample.friends, Sample.theo, "Theo", shots = AskFiles()).apply {
+            step(camera = true)
+            ask.write("where are you?")
+        }
+        var flying by mutableStateOf(true)
+        var landing = Rect.Zero
+        setContent {
+            MaterialTheme(motionScheme = MotionScheme.expressive()) {
+                val density = LocalDensity.current
+                val scope = rememberCoroutineScope()
+                val spec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                val flight = remember {
+                    Flight(scope, density, spec).also {
+                        it.slot = Rect(0f, 0f, 300f, 300f)
+                        it.card = { Rect(0f, 0f, 320f, 320f) }
+                        scope.launch {
+                            it.bounds.snapTo(it.slot)
+                            it.travel.snapTo(1f)
+                        }
+                    }
+                }
+                landing = checkNotNull(flight.landing)
+                Box(Modifier.size(400.dp)) {
+                    if (flying) {
+                        FlyingPaper(asking, flight)
+                    } else {
+                        val side = with(density) { landing.width.toDp() }
+                        NotePaper(asking.art(), Modifier.offset { IntOffset(landing.left.roundToInt(), landing.top.roundToInt()) }.size(side))
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        val flown = onRoot().captureToImage().toPixelMap()
+        flying = false
+        waitForIdle()
+        val stuck = onRoot().captureToImage().toPixelMap()
+
+        val changed = changedInMiddle(flown, stuck, landing)
+
+        assertTrue(changed < 0.02f, "the face changed at the hand-over: ${(changed * 100).roundToInt()}% of the paper's middle")
+    }
+
+    private fun changedInMiddle(before: PixelMap, after: PixelMap, paper: Rect): Float {
+        val middle = paper.deflate(paper.width * 0.2f)
+        val columns = middle.left.toInt() until middle.right.toInt()
+        val rows = middle.top.toInt() until middle.bottom.toInt()
+        val changed = rows.sumOf { y -> columns.count { x -> channelDistance(before[x, y].toArgb(), after[x, y].toArgb()) > PAPER_TOLERANCE } }
+        return changed.toFloat() / (columns.count() * rows.count())
     }
 
     // A desktop test's click is a mouse, which takes the focus from the field; a finger does not.
