@@ -9,6 +9,8 @@ import android.media.ExifInterface
 import android.media.MediaCodecList
 import android.os.Handler
 import android.os.HandlerThread
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.heifwriter.AvifWriter
 import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoder
@@ -124,6 +126,8 @@ private fun writeAvif(cacheDir: File, bitmap: Bitmap): ByteArray {
         target.delete()
     }
 }
+
+fun uprightImage(image: ByteArray): ImageBitmap = requireNotNull(decodeUpright(image, Int.MAX_VALUE)) { "photo_unreadable" }.asImageBitmap()
 
 fun decodeUpright(image: ByteArray, maxSide: Int, crop: CropRect? = null): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

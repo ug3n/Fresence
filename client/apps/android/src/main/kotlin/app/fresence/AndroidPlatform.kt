@@ -37,6 +37,7 @@ import app.fresence.platform.perf.SlowFrames
 import app.fresence.platform.photo.PhotoPicker
 import app.fresence.platform.photo.ResultLauncher
 import app.fresence.platform.photo.decodeUpright
+import app.fresence.platform.photo.uprightImage
 import app.fresence.platform.qr.InlineQrScanner
 import app.fresence.platform.qr.ScanQr
 import app.fresence.platform.settings.AndroidNotificationPrompt
@@ -102,7 +103,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.BufferedSource
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import app.fresence.platform.settings.DeviceSettings as AndroidDeviceSettings
@@ -172,7 +172,7 @@ class AndroidPlatform(
                 PhotoSource.FILE -> null
             }?.path
 
-            override suspend fun decode(source: BufferedSource): ImageBitmap = withContext(app.dispatchers.io) { source.readByteArray().decodeToImageBitmap() }
+            override suspend fun decode(source: BufferedSource): ImageBitmap = withContext(app.dispatchers.io) { uprightImage(source.readByteArray()) }
         }
     }
 

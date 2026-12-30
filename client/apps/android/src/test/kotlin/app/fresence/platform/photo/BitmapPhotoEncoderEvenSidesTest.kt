@@ -2,12 +2,14 @@ package app.fresence.platform.photo
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.media.ExifInterface
 import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoding
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.ByteArrayOutputStream
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.createTempFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.robolectric.annotation.Config as RobolectricConfig
@@ -44,5 +46,17 @@ class BitmapPhotoEncoderEvenSidesTest {
     @Test
     fun anEvenSidedPhotoReachesTheAvifWriterUntouched() {
         assertEquals(1366 to 2048, sidesGivenToTheAvifWriter(1366, 2048))
+    }
+
+    @Test
+    fun aPhotoTakenUprightIsDrawnUprightAndNotAsTheSensorLaidIt() {
+        val picture = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
+        val file = createTempFile("still", ".jpg").toFile()
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 100, it) }
+        val turned = ExifInterface(file.path)
+        turned.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+        turned.saveAttributes()
+        val shown = uprightImage(file.readBytes())
+        assertEquals(20 to 40, shown.width to shown.height)
     }
 }
