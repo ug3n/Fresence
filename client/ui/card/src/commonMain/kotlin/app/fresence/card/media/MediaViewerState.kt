@@ -71,12 +71,16 @@ class MediaViewerState internal constructor(
     page: Int,
     initial: ViewerPhase,
     private val scope: CoroutineScope,
-    internal val items: () -> List<SeriesItem>,
+    source: () -> List<SeriesItem>,
     internal val restSlop: Float,
     private val host: MediaScreen?,
     place: CardMediaPlace? = null,
     internal val path: ViewerPath? = null,
 ) {
+    // Every read goes through a derived state: the composer drops a plain read's invalidation, written earlier in the same
+    // pass, when a derived state of the same scope depends on the same value and has not changed.
+    private val listed by derivedStateOf(source)
+    internal val items: () -> List<SeriesItem> = { listed }
     private val onlySite = TileSite()
     internal val tile: TileSite get() = shownPage?.site ?: onlySite
     internal val firstPage: Int get() = firstPageOf(tile)
