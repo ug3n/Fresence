@@ -668,7 +668,7 @@ class CustomTileFacadeTest {
     fun thePanelNamesTheInputsOfADeviceAndANewVersionKeepsWhatWasChosenThere() = runTest {
         val held = Factory(this)
         fun version(color: String, steps: String) = "```js\ntile({ render: () => [text('$color', 0, 0, 12)] });\n```\n" +
-            "```js\nsource({ needs: { power: { app: 'battery', from: 'many', label: 'Batteries' }, $steps: { app: 'steps' }, sky: { app: 'weather' } } });\n```"
+            "```js\nsource({ needs: { power: { app: 'battery', from: 'many', accessories: true, label: 'Batteries' }, $steps: { app: 'steps' }, sky: { app: 'weather' } } });\n```"
         val ofAccount = listOf(
             Device(device_id = otherComputer, kind = DeviceKind.DEVICE_KIND_LAPTOP),
             Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
@@ -678,7 +678,10 @@ class CustomTileFacadeTest {
         val placed = look("power", version = null).copy(setup = held.tiles.view.first { it.tiles.single().setup != null }.tiles.single().setup!!)
         assertEquals(setOf("power", "walk"), placed.setup.devices.keys)
         assertEquals(
-            listOf(DeviceInput("power", "Batteries", "battery", many = true), DeviceInput("walk", "", "steps", many = false)),
+            listOf(
+                DeviceInput("power", "Batteries", "battery", many = true, accessories = true),
+                DeviceInput("walk", "", "steps", many = false),
+            ),
             held.tiles.tilePreview(flowOf(placed)).first().inputs,
         )
 

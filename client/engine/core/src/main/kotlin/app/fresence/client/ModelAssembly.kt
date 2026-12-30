@@ -72,6 +72,7 @@ internal class ModelAssembly(
     private val catalog: StateFlow<CatalogState>,
     private val roomless: StateFlow<Map<ElementId, Element>>,
     private val roomlessBehind: StateFlow<Set<LookValues>>,
+    private val readingsElsewhere: StateFlow<Map<DeviceId, Map<ElementId, Element>>>,
     private val unpublished: StateFlow<Set<RoomId>>,
     private val ownSections: () -> Map<RoomId, SectionContent>,
     private val sectionsElsewhere: () -> List<Map<ByteString, SectionContent>>,
@@ -91,7 +92,7 @@ internal class ModelAssembly(
     private val sources: List<StateFlow<*>> = listOf(
         config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, roomlessBehind, unpublished, network, syncedAt,
         outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, acceptedSections, firstTries,
-        fullGroups, *uploadSteps.toTypedArray(),
+        fullGroups, readingsElsewhere, *uploadSteps.toTypedArray(),
     )
 
     val model: StateFlow<AppModel> = env.derived(*sources.toTypedArray(), compute = ::assemble)
@@ -150,6 +151,7 @@ internal class ModelAssembly(
             feedSyncedAt = feedView.syncedAt,
             roomlessReadings = roomlessOf(id, read(roomless)),
             roomlessBehind = read(roomlessBehind),
+            readingsElsewhere = read(readingsElsewhere),
             connection = connectionOf(read(network), state, link.link is StreamLink.Online),
             syncedAt = read(syncedAt),
             pending = pendingNow(box, joins, feedView.queued, mediaState.uploads),

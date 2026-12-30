@@ -64,6 +64,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 class BatteryDevicesTest {
     private val devices = List(5) { "device-$it".encodeUtf8() }
@@ -311,7 +312,7 @@ class WidgetPanelBatteryTest {
         val many = androidx.compose.runtime.mutableStateOf(true)
         setContent {
             androidx.compose.material3.MaterialTheme {
-                InputDevices(DeviceInput("walk", "Walks", "steps", many.value), chosen.value, readings) { chosen.value = it }
+                InputDevices(DeviceInput("walk", "Walks", "steps", many.value), chosen.value, readings, Instant.DISTANT_PAST, null) { chosen.value = it }
             }
         }
         onNodeWithText("Walks").assertExists()
@@ -324,6 +325,34 @@ class WidgetPanelBatteryTest {
         many.value = false
         onNodeWithContentDescription("Pixel 8").performClick()
         assertEquals(listOf(of(phones[0])), chosen.value)
+    }
+
+    @Test
+    fun aListInputWithAccessoriesOffersThemByNameAndOneWithoutThemDoesNot() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val now = Instant.fromEpochSeconds(1_800_000_000)
+        val phone = Device(device_id = "Pixel 8".encodeUtf8(), name = "Pixel 8", kind = DeviceKind.DEVICE_KIND_PHONE)
+        val battery = ElementRef(element = "battery", device = phone.device_id)
+        val buds = ElementRef(element = "accessory:01:battery", device = phone.device_id)
+        val heard = Element(id = buds.element, accessory = Accessory(name = "Buds", kind = "headphones", battery = Battery(level = 0.4f)))
+        val sent = mapOf(ElementId(buds.element) to heard.copy(observed_at = now.toWire(), valid_for = 10.minutes.toWire()))
+        val model = SampleAgent(DemoClock()).model.value.copy(readingsElsewhere = mapOf(DeviceId(phone.device_id) to sent))
+        val readings = OwnReadings(listOf(phone), setOf(DeviceId(phone.device_id)), currentDevice = DeviceId(phone.device_id))
+            .withAccessories(ownAccessories(model).filterKeys { it == buds })
+        val chosen = androidx.compose.runtime.mutableStateOf(listOf(battery))
+        val takes = androidx.compose.runtime.mutableStateOf(true)
+        setContent {
+            androidx.compose.material3.MaterialTheme {
+                val input = DeviceInput("power", "Power", "battery", many = true, accessories = takes.value)
+                InputDevices(input, chosen.value, readings, now, null) { chosen.value = it }
+            }
+        }
+        onNodeWithContentDescription("Buds").performClick()
+        assertEquals(listOf(battery, buds), chosen.value)
+        onNodeWithContentDescription("Pixel 8").performClick()
+        assertEquals(listOf(buds), chosen.value)
+        onNodeWithContentDescription("Buds").assertIsNotEnabled()
+        takes.value = false
+        onNodeWithContentDescription("Buds").assertDoesNotExist()
     }
 
     @Test

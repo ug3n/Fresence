@@ -239,7 +239,7 @@ class Core(
         cards = shownCards, media = media.state, uploadsOf = media::uploadsOf, uploadSteps = media.uploadSteps,
         sendingOp = media.sendingOp, catalog = catalog.state,
         roomless = publisher.roomless, roomlessBehind = roomlessBehind, unpublished = publisher.unpublished, ownSections = { publisher.ownSections() },
-        sectionsElsewhere = publisher::sectionsElsewhere, acceptedSections = group.writer.acceptedSections,
+        readingsElsewhere = publish.readingsElsewhere, sectionsElsewhere = publisher::sectionsElsewhere, acceptedSections = group.writer.acceptedSections,
         firstTries = publisher.firstTries, fullGroups = group.writer.fullGroups,
         network = network, pushed = pushed.values, accountLeaving = deletion.step, holdsFiles = holdsFiles, serverNow = serverClock::now,
     ).model

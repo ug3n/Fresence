@@ -49,8 +49,11 @@ sealed interface TileTone {
     data class Hue(val degrees: Int) : TileTone
 }
 
-/** A `reading` the program takes from the user's devices, from several of them with `many`; `label` is empty when it has none. */
-data class DeviceInput(val id: String, val label: String, val reading: String, val many: Boolean)
+/**
+ * A `reading` the program takes from the user's devices, from several of them with `many` and from their `accessories` too;
+ * `label` is empty when it has none.
+ */
+data class DeviceInput(val id: String, val label: String, val reading: String, val many: Boolean, val accessories: Boolean = false)
 
 /**
  * What the user set on a tile; a knob left out has the program's default, a null `tone` or `living` is the program's own.

@@ -31,7 +31,8 @@ class AccessoryOption(
 internal fun ownAccessories(model: AppModel, added: Map<ElementId, Element> = emptyMap()): Map<ElementRef, Element?> {
     val me = model.me ?: return emptyMap()
     val listed = (listOfNotNull(me.content.main_card) + me.content.room_cards.values).flatMap(Card::accessories)
-    val read = (model.cards.values.mapNotNull { it[me.account]?.elements } + model.roomlessReadings).flatMap { byDevice ->
+    val ofCards = model.cards.values.mapNotNull { it[me.account]?.elements }
+    val read = (ofCards + model.roomlessReadings + model.readingsElsewhere).flatMap { byDevice ->
         byDevice.flatMap { (device, elements) ->
             elements.filterKeys { isAccessoryBattery(it.value) }.map { (id, element) -> ElementRef(element = id.value, device = device.bytes) to element }
         }

@@ -108,7 +108,9 @@ internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !is
 /** The inputs whose devices the user may choose. */
 internal fun TileDeclaration.deviceInputs(): List<DeviceInput> {
     if (!mixesDevices()) return emptyList()
-    return needs.mapNotNull { (name, need) -> need.app?.takeIf { it in PER_DEVICE }?.let { DeviceInput(name, need.label.orEmpty(), it, need.many) } }
+    return needs.mapNotNull { (name, need) ->
+        need.app?.takeIf { it in PER_DEVICE }?.let { DeviceInput(name, need.label.orEmpty(), it, need.many, need.accessories) }
+    }
 }
 
 /** A choice for an input the program no longer has is left out: the panel may still show the version before. */

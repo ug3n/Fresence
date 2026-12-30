@@ -2,9 +2,11 @@ package app.fresence.desktop.journey
 
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import app.fresence.desktop.tempDir
 import fresence.content.v1.Element
 import kotlin.test.Test
 
+private const val MOUSE = "Logitech MX Master 3S Wireless Performance Mouse of Ann"
 private const val DAY_VIEW = """tile({
   name: "Day",
   sample: {
@@ -21,7 +23,7 @@ private const val DAY_VIEW = """tile({
   ],
 });"""
 private const val DAY_SOURCE = """source({ needs: {
-  power: { app: "battery", from: "many", label: "Batteries" },
+  power: { app: "battery", from: "many", accessories: true, label: "Batteries" },
   songs: { app: "media", from: "many" },
   work: { app: "cpu" },
   walk: { app: "steps" },
@@ -29,11 +31,12 @@ private const val DAY_SOURCE = """source({ needs: {
 
 class TwoDeviceTileJourneyTest {
     private val ofPhone = Sensors(battery = 0.8f, song = "Night Drive")
+    private val powerSupply = tempDir("fresence-journey-power")
 
     @Test
     fun aTileOfTheComputerAndThePhoneWaitsForStepsAndThenFollowsBoth() = journey(
         "a tile of two devices",
-        computer("ann", sensors = Sensors(battery = 0.5f, load = 0.25f)),
+        computer("ann", powerSupply, Sensors(battery = 0.5f, load = 0.25f)),
         phone("ann.phone", sensors = ofPhone),
         computer("bob"),
     ) { (ann, phone, bob) ->
@@ -61,6 +64,10 @@ class TwoDeviceTileJourneyTest {
         ann.choosesTheOwnTileOnTheCard()
         ann.turnsOffInTheFirstInput("ann.phone")
         bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone: nothing now", without = "ann.phone 80%")
+        powerSupply.holdsAMouse()
+        ann.asksForAMouse()
+        ann.picksTheMouse()
+        bob.seesOnTheTileOf(ann, "ann 50%", "$MOUSE 42%")
         bob.holdsNoReadingOf(ann)
     }
 }
@@ -95,6 +102,6 @@ private fun Device.seesOnTheTileOf(friend: Device, vararg lines: String, without
 }
 
 private fun Device.holdsNoReadingOf(friend: Device) = step("holds no reading of $friend") {
-    val held = elementsOf(friend).filter { it.steps != null || it.media != null || it.battery != null || it.load != null }
+    val held = elementsOf(friend).filter { it.steps != null || it.media != null || it.battery != null || it.load != null || it.accessory != null }
     check(held.isEmpty()) { "the friend got the values: ${held.map { it.id }}" }
 }

@@ -49,7 +49,6 @@ import app.fresence.card.tile.GAME_ELEMENT
 import app.fresence.card.tile.MEDIA_ELEMENT
 import app.fresence.card.tile.ValueShape
 import app.fresence.card.tile.WidgetKind
-import app.fresence.card.tile.accessoryIcon
 import app.fresence.card.tile.builtinSymbol
 import app.fresence.card.tile.deviceKindName
 import app.fresence.card.tile.kind
@@ -77,10 +76,12 @@ import app.fresence.ui.editor.battery.DeviceOption
 import app.fresence.ui.editor.battery.DeviceOptions
 import app.fresence.ui.editor.battery.DeviceReason
 import app.fresence.ui.editor.battery.InputDevices
+import app.fresence.ui.editor.battery.option
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.OwnTilePanel
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_background_url
 import app.fresence.ui.resources.editor_battery_keeps_one
@@ -95,12 +96,10 @@ import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FieldShape
 import app.fresence.uikit.LocalZone
 import app.fresence.uikit.SegmentedChoice
-import app.fresence.uikit.Symbol
 import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.leaveOnDone
 import fresence.content.v1.Background
 import fresence.content.v1.BatteryTile
-import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
 import fresence.content.v1.OnMissing
@@ -115,13 +114,14 @@ import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 private val PanelGap = 8.dp
 internal val ShapeGlyph = 18.dp
 internal val ShapeGlyphEdge = 2.dp
 private val RoundedGlyphCorner = 5.dp
 
-class OwnTileContent(val tiles: EditorTiles, val readings: OwnReadings)
+class OwnTileContent(val tiles: EditorTiles, val readings: OwnReadings, val now: Instant, val accessories: Accessories?)
 
 class PanelContent(
     val shape: ValueShape? = null,
@@ -321,16 +321,7 @@ private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions):
         toggle = { actions.onBatteryToggle(id) },
     )
 } + accessories.map { accessory ->
-    DeviceOption(
-        name = accessory.name.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) },
-        kind = accessory.kind,
-        on = accessory.ref in battery.accessories,
-        gone = accessory.gone,
-        unavailable = accessory.unavailable,
-        lastSeen = accessory.lastSeen,
-        glyph = { Symbol(accessoryIcon(accessory.kind)) },
-        toggle = { actions.onAccessoryToggle(accessory.ref) },
-    )
+    accessory.option(on = accessory.ref in battery.accessories) { actions.onAccessoryToggle(accessory.ref) }
 }
 
 private fun BatteryChoices.lacksRoom(options: List<DeviceOption>, full: Boolean): Boolean =
@@ -340,7 +331,7 @@ private fun BatteryChoices.lacksRoom(options: List<DeviceOption>, full: Boolean)
 private fun ProgramFields(widget: Widget, own: OwnTileContent?, onChange: (Widget) -> Unit) {
     own?.let {
         Box(Modifier.padding(top = PanelGap)) {
-            OwnTilePanel(it.tiles, widget) { input, chosen, onChoice -> InputDevices(input, chosen, it.readings, onChoice) }
+            OwnTilePanel(it.tiles, widget) { input, chosen, onChoice -> InputDevices(input, chosen, it.readings, it.now, it.accessories, onChoice) }
         }
     }
     Disclosed(Unit.takeIf { widget.hasLook }, gap = PanelGap) {

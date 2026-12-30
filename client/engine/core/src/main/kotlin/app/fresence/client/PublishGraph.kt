@@ -38,6 +38,7 @@ import app.fresence.client.tiles.OwnTileRooms
 import app.fresence.client.tiles.OwnTiles
 import app.fresence.client.tiles.withPictures
 import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.MemberCard
 import app.fresence.model.RoomId
@@ -45,8 +46,10 @@ import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.local.v1.Config
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 internal class PublishGraph(
     base: BaseGraph,
@@ -100,6 +103,10 @@ internal class PublishGraph(
     val refreshView = RefreshView()
 
     private val deviceReadings = DeviceReadings(env, shown, base.contentStore, writer, publisher)
+
+    val readingsElsewhere: StateFlow<Map<DeviceId, Map<ElementId, Element>>> = deviceReadings.ofOthers
+        .map { all -> all.entries.associate { (device, held) -> DeviceId(device) to held.mapKeys { ElementId(it.key) } } }
+        .stateIn(env.scope, SharingStarted.Eagerly, emptyMap())
 
     val tiles = OwnTiles(
         env, shown, stores.config.state, data.privacy, data.delivery.present, refreshView.state, serverClock, publisher, data.accountData, tileReads,

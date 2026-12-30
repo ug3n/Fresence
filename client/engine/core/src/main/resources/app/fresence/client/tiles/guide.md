@@ -156,6 +156,7 @@ source({ needs: {
 - A line or an address that fails stops only its own input: `data.gpu` keeps its last values with `failed: true`, or is `{ failed: true }` when there were none. A line the user has not allowed is the same. Draw the rest and a quiet mark in its place. The user is asked about every line apart, so take one line when one prints it all.
 - An `app` input may come from another device of the user: steps of the phone stand beside a shell line of the computer. A tile with an act of `friends: true` takes the readings of the device that draws it only, since its `data` goes to the room.
 - The user picks the device of an `app` input in the tile's settings, under its `label`. With `from: "many"` they pick several and `data.<name>` is a list of rows, each with the device's `name` and `kind`. Do not make a knob for it.
+- Headphones and mice: `power: { app: "battery", from: "many", accessories: true }` lets the user add them to the list too. Their rows come beside the devices with `kind` `headphones`, `mouse` and the like, and `stale: true` when one is not connected: dim it, its `level` is the last one known. None is there until the user adds it, and a tile with an act of `friends: true` gets none.
 - The tile is not drawn until every input came or failed. An `optional` reading the device does not have is `undefined` and holds nothing back.
 
 ### A look of a built-in tile

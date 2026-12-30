@@ -52,6 +52,8 @@ data class AppModel(
     val serverNotice: ServerNoticeView? = null,
     val roomlessBehind: Set<LookValues> = emptySet(),
     val accountLeaving: AccountLeaving? = null,
+    // What the account's other devices sent this one for its tiles; no room gets it.
+    val readingsElsewhere: Map<DeviceId, Map<ElementId, Element>> = emptyMap(),
 ) {
     companion object {
         fun initial(config: Config) = AppModel(

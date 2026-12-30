@@ -11,19 +11,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.DeviceKindGlyph
+import app.fresence.card.tile.accessoryIcon
 import app.fresence.card.tile.deviceKindName
 import app.fresence.card.tile.sourceName
 import app.fresence.model.DeviceId
+import app.fresence.model.isAccessoryBattery
 import app.fresence.model.mayRead
 import app.fresence.model.scene.DeviceInput
 import app.fresence.ui.editor.Field
 import app.fresence.ui.editor.OwnReadings
+import app.fresence.ui.platform.Accessories
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_battery_keeps_one
 import app.fresence.uikit.SegmentedChoice
+import app.fresence.uikit.Symbol
 import app.fresence.uikit.derivedAtMinute
 import app.fresence.uikit.time.shortSpanText
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
@@ -79,14 +85,48 @@ internal fun DeviceReason(reason: StringResource) {
     )
 }
 
-/** The devices one input of an own tile is read from; nothing while there is no other device to choose. */
 @Composable
-internal fun InputDevices(input: DeviceInput, chosen: List<ElementRef>?, readings: OwnReadings, onChange: (List<ElementRef>) -> Unit) {
+internal fun AccessoryOption.option(on: Boolean, toggle: () -> Unit) = DeviceOption(
+    name = name.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) },
+    kind = kind,
+    on = on,
+    gone = gone,
+    unavailable = unavailable,
+    lastSeen = lastSeen,
+    glyph = { Symbol(accessoryIcon(kind)) },
+    toggle = toggle,
+)
+
+/** The devices and accessories one input of an own tile is read from; nothing while there is no other to choose or add. */
+@Composable
+internal fun InputDevices(
+    input: DeviceInput,
+    chosen: List<ElementRef>?,
+    readings: OwnReadings,
+    now: Instant,
+    accessories: Accessories?,
+    onChange: (List<ElementRef>) -> Unit,
+) {
     val from = chosen ?: listOfNotNull(readings.currentDevice?.let { ElementRef(element = input.reading, device = it.bytes) })
-    val having = readings.having(input.reading)
+    val worn = if (input.accessories) readings.accessoriesFor(from, now) else emptyList()
+    val options = readings.deviceOptions(input, from, onChange) + worn.map { it.optionIn(from, onChange) }
+    val adder = accessories?.takeIf { input.accessories }?.let(readings::adderOf)
+    if (options.size < 2 && adder == null) return
+    val live = options.count { it.on && !it.gone }
+    fun enabled(option: DeviceOption) = !input.many || !option.on || live > if (option.gone) 0 else 1
+    Field(input.label.ifBlank { sourceName(input.reading) }) {
+        if (options.isNotEmpty()) DeviceOptions(options, input.many) { enabled(it) }
+        adder?.let { AddAccessory(it) { added -> if (added !in from) onChange(from + added) } }
+        if (options.any { !enabled(it) }) DeviceReason(Res.string.editor_battery_keeps_one)
+    }
+}
+
+@Composable
+private fun OwnReadings.deviceOptions(input: DeviceInput, from: List<ElementRef>, onChange: (List<ElementRef>) -> Unit): List<DeviceOption> {
+    val having = having(input.reading)
     val shown = from.filter { it.element == input.reading }.map { it.device }.distinct()
-    val gone = shown.filter { id -> having.none { it.device_id == id } }.map(readings::named)
-    val options = (having + gone).map { device ->
+    val gone = shown.filter { id -> having.none { it.device_id == id } }.map(::named)
+    return (having + gone).map { device ->
         val ref = ElementRef(element = input.reading, device = device.device_id)
         val on = ref.device in shown
         DeviceOption(
@@ -106,14 +146,18 @@ internal fun InputDevices(input: DeviceInput, chosen: List<ElementRef>?, reading
             },
         )
     }
-    if (options.size < 2) return
-    val live = options.count { it.on && !it.gone }
-    fun enabled(option: DeviceOption) = !input.many || !option.on || live > if (option.gone) 0 else 1
-    Field(input.label.ifBlank { sourceName(input.reading) }) {
-        DeviceOptions(options, input.many) { enabled(it) }
-        if (options.any { !enabled(it) }) DeviceReason(Res.string.editor_battery_keeps_one)
-    }
 }
+
+@Composable
+private fun AccessoryOption.optionIn(from: List<ElementRef>, onChange: (List<ElementRef>) -> Unit): DeviceOption {
+    val on = ref in from
+    return option(on) { onChange(if (on) from - ref else from + ref) }
+}
+
+private fun OwnReadings.adderOf(accessories: Accessories): AccessoryAdder? = currentDevice?.let { AccessoryAdder(accessories, it.bytes, hasRoom = true) }
+
+private fun OwnReadings.accessoriesFor(chosen: List<ElementRef>, now: Instant): List<AccessoryOption> =
+    accessoryOptions(BatteryTile(accessories = chosen.filter { isAccessoryBattery(it.element) }), now) { false }
 
 private fun OwnReadings.having(reading: String): List<Device> = listed.filter { DeviceId(it.device_id) in active && it.kind.mayRead(reading) }
 
