@@ -38,6 +38,7 @@ data class CaptureMeter(val zoom: Float = 1f, val elapsed: Duration = Duration.Z
 data class CaptureActions(
     val look: () -> Unit = {},
     val undo: (ShotKey) -> Unit = {},
+    val edit: ((ShotKey) -> Unit)? = null,
     val retry: (ShotKey) -> Unit = {},
     val mode: (CaptureMode) -> Unit = {},
     val lens: (Float) -> Unit = {},

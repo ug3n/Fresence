@@ -229,7 +229,7 @@ private fun CaptureScreen(
         val chosen = taken.items.firstOrNull { it.id == control.chosen } ?: taken.items.firstOrNull()
         posted.rowOf(chosen?.media)?.let { row -> key(row.media) { PostMediaFile(post, row) } }
     }
-    val outside = rememberOutside(recorder, control, post, platform, rememberMediaShare(platform.mediaShare))
+    val outside = rememberOutside(recorder, control, shots, post, platform, rememberMediaShare(platform.mediaShare))
     val name = posted.targets.firstOrNull { it.id == post.room }?.name.orEmpty()
     val bright = remember { litScheme() }
     MaterialTheme(colorScheme = if (lit) bright else MaterialTheme.colorScheme) {
@@ -260,10 +260,18 @@ private fun CaptureScreen(
 }
 
 @Composable
-private fun rememberOutside(recorder: ClipRecorder, control: CaptureControl, post: PostState, platform: Platform, share: ShareAction?): CaptureActions {
+private fun rememberOutside(
+    recorder: ClipRecorder,
+    control: CaptureControl,
+    shots: CaptureShots,
+    post: PostState,
+    platform: Platform,
+    share: ShareAction?,
+): CaptureActions {
     val runner = LocalRunner.current
-    return remember(recorder, control, post, platform, share) {
+    return remember(recorder, control, shots, post, platform, share) {
         CaptureActions(
+            edit = platform.clipMaker?.let { maker -> { key -> shots.edit(key, maker) } },
             gallery = {
                 control.back()
                 val maker = platform.clipMaker

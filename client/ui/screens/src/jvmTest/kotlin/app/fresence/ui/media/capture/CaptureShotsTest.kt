@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
@@ -12,17 +13,22 @@ import app.fresence.model.UploadId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.platform.StillShot
+import app.fresence.ui.platform.VideoFile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -37,13 +43,38 @@ class CaptureShotsTest : MainClockTest() {
     private var takeBackFails = false
     private var roomsFail = false
 
+    private var holdFails = false
+    private val held = mutableSetOf<UploadId>()
+    private val posted = mutableListOf<String>()
+    private val maker = Maker()
+
     private val agent = object : Agent by sample {
         override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
             if (postWaits) postGate.await()
+            posted += file.path
             return sample.post(file, kind, rooms, ttl, notify)
         }
 
-        override suspend fun takeBackUpload(id: UploadId) = if (takeBackFails) throw ClientError.Offline else sample.takeBackUpload(id)
+        override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+            if (holdFails) throw ClientError.Offline
+            return sample.postHeld(file, kind, rooms, ttl, notify).also { held += it }
+        }
+
+        override suspend fun releaseUpload(id: UploadId) {
+            held -= id
+            sample.releaseUpload(id)
+        }
+
+        override suspend fun cancelUpload(id: UploadId) {
+            held -= id
+            sample.cancelUpload(id)
+        }
+
+        override suspend fun takeBackUpload(id: UploadId) {
+            if (takeBackFails) throw ClientError.Offline
+            held -= id
+            sample.takeBackUpload(id)
+        }
 
         override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) =
             if (roomsFail) throw ClientError.Offline else sample.setMediaRooms(media, rooms)
@@ -67,6 +98,188 @@ class CaptureShotsTest : MainClockTest() {
         override suspend fun discard() {
             discards++
         }
+    }
+
+    private class Maker : ClipMaker {
+        var fails = false
+        val cuts = mutableListOf<ClipCut>()
+
+        override suspend fun open(file: String) = VideoFile(file, 5.seconds, 720, 720)
+
+        override fun frames(file: String, times: List<Duration>, side: Int) = emptyFlow<ImageBitmap?>()
+
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
+            if (fails) throw ClientError.Failed("clip_export")
+            cuts += cut
+            return use("/tmp/cut.mp4")
+        }
+    }
+
+    private fun TestScope.editing(shots: CaptureShots, clip: Clip = finished()): ShotKey {
+        val key = shots.take(clip)
+        runCurrent()
+        shots.edit(key, maker)
+        runCurrent()
+        return key
+    }
+
+    private fun CaptureShots.trim() = ui.editing!!.editor.let { it.edits = it.edits.toggleSound() }
+
+    @Test
+    fun editTakesAPostBackAndKeepsItsFileAndPlace() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val count = shots.ui.count
+        val clip = finished()
+        val older = shots.take(clip)
+        val newer = shots.take(finished())
+        runCurrent()
+        shots.edit(older, maker)
+        runCurrent()
+        assertEquals(older, shots.ui.editing?.key)
+        assertEquals(ShotPhase.Editing, shots.phase(older))
+        assertEquals(listOf(newer, older), shots.ui.shots.map { it.key })
+        assertEquals(1, (myPosts - before).size, "only the newer clip stays posted")
+        assertEquals(count + 2, shots.ui.count)
+        assertEquals(1, held.size)
+        assertEquals(0, clip.discards)
+    }
+
+    @Test
+    fun editOfAQueuedClipHoldsItInsteadOfSendingIt() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        sample.uploadsHeld = true
+        val key = editing(shots)
+        sample.uploadsHeld = false
+        runCurrent()
+        assertEquals(before, myPosts)
+        assertEquals(ShotPhase.Editing, shots.phase(key))
+    }
+
+    @Test
+    fun editTappedBeforeTheClipIsFinishedOpensOnceItIsQueued() = runTestOnMain {
+        val shots = shots()
+        val clip = Clip()
+        val key = shots.take(clip)
+        shots.edit(key, maker)
+        runCurrent()
+        assertNull(shots.ui.editing)
+        clip.ready.complete(Unit)
+        runCurrent()
+        assertEquals(key, shots.ui.editing?.key)
+    }
+
+    @Test
+    fun backFromTheEditorSendsTheClipAsItWas() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val key = editing(shots)
+        assertTrue(shots.keepEdit())
+        runCurrent()
+        assertNull(shots.ui.editing)
+        assertIs<ShotPhase.Posted>(shots.phase(key))
+        assertEquals(1, (myPosts - before).size)
+        assertTrue(held.isEmpty())
+    }
+
+    @Test
+    fun sendWithAnUnchangedCutExportsNothing() = runTestOnMain {
+        val shots = shots()
+        val key = editing(shots)
+        shots.sendEdit()
+        runCurrent()
+        assertTrue(maker.cuts.isEmpty())
+        assertIs<ShotPhase.Posted>(shots.phase(key))
+        assertTrue(held.isEmpty())
+    }
+
+    @Test
+    fun sendWithAChangedCutPostsTheExportAndDropsTheHeldOne() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val clip = finished()
+        val key = editing(shots, clip)
+        shots.trim()
+        shots.sendEdit()
+        runCurrent()
+        assertEquals("/tmp/cut.mp4", posted.last())
+        assertEquals(1, (myPosts - before).size)
+        assertTrue(held.isEmpty())
+        assertEquals(1, clip.discards)
+        assertIs<ShotPhase.Posted>(shots.phase(key))
+        assertFalse(shots.ui.shots.single().editable)
+        shots.undo(key)
+        runCurrent()
+        assertEquals(before, myPosts)
+        assertEquals(1, clip.discards)
+    }
+
+    @Test
+    fun aFailedExportReturnsToTheEditorWithTheClipStillHeld() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val key = editing(shots)
+        shots.trim()
+        maker.fails = true
+        shots.sendEdit()
+        runCurrent()
+        assertEquals(key, shots.ui.editing?.key)
+        assertEquals(ClientError.Failed("clip_export"), shots.ui.shots.single().refusal)
+        assertEquals(before, myPosts)
+        assertEquals(1, held.size)
+    }
+
+    @Test
+    fun deleteInTheEditorCancelsThePostAndDiscardsTheFile() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val clip = finished()
+        editing(shots, clip)
+        shots.deleteEdit()
+        runCurrent()
+        assertNull(shots.ui.editing)
+        assertTrue(shots.ui.shots.isEmpty())
+        assertEquals(before, myPosts)
+        assertTrue(held.isEmpty())
+        assertEquals(1, clip.discards)
+    }
+
+    @Test
+    fun aRefusedHoldOrTakeBackLeavesTheClipSentAndNothingHeld() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        holdFails = true
+        val key = editing(shots)
+        fun assertStillSent() {
+            assertNull(shots.ui.editing)
+            assertIs<ShotPhase.Posted>(shots.phase(key))
+            assertEquals(ClientError.Offline, shots.ui.shots.single().refusal)
+            assertEquals(1, (myPosts - before).size)
+            assertTrue(held.isEmpty())
+        }
+        assertStillSent()
+
+        holdFails = false
+        takeBackFails = true
+        shots.edit(key, maker)
+        runCurrent()
+        assertStillSent()
+    }
+
+    @Test
+    fun leavingTheCameraWithTheEditorOpenSendsTheClipAsItWas() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val clip = finished()
+        editing(shots, clip)
+        shots.endVisit()
+        runCurrent()
+        assertNull(shots.ui.editing)
+        assertTrue(shots.ui.shots.isEmpty())
+        assertEquals(1, (myPosts - before).size)
+        assertTrue(held.isEmpty())
+        assertEquals(1, clip.discards)
     }
 
     private val myPosts get() = sample.model.value.let { model ->

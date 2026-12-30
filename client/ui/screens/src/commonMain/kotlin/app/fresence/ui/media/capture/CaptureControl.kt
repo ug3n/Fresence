@@ -125,7 +125,10 @@ class CaptureControl(
         if (held) haptics.play(Haptic.CLIP_RELEASED)
     }
 
-    fun back() = go(state.back())
+    // Back on the clip editor closes the editor, not the camera.
+    fun back() {
+        if (!shots.keepEdit()) go(state.back())
+    }
 
     fun background() {
         go(state.background(), quiet = true)

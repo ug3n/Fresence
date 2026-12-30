@@ -22,10 +22,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
 import app.fresence.ui.resources.capture_allow
+import app.fresence.ui.resources.capture_edit
 import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.capture_your_posts
 import app.fresence.ui.resources.clip_denied
@@ -40,6 +42,8 @@ import app.fresence.uikit.resources.action_retry as kitRetry
 private const val UPLOAD_SHADE = 0.4f
 private val CountSize = 26.dp
 private val CountInset = 7.dp
+private val SplitGap = 4.dp
+private val SplitIcon = 22.dp
 
 private val shade = VideoPalette.CameraBackdrop.copy(alpha = UPLOAD_SHADE)
 
@@ -80,14 +84,14 @@ internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
 internal fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, landed: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
-    val waits = landed && !failed && shot.phase !is ShotPhase.Posted
+    val waits = landed && !failed && shot.phase !is ShotPhase.Posted && shot.phase != ShotPhase.Editing
     val trouble by shownWhen(failed)
     val waiting by shownWhen(waits)
     val offline by shownWhen(waits && !online)
     val progress = when (val phase = shot.phase) {
         is ShotPhase.Sending -> phase.progress
         is ShotPhase.Posted -> 1f
-        ShotPhase.Finishing, ShotPhase.Waiting, is ShotPhase.Failed -> 0f
+        ShotPhase.Finishing, ShotPhase.Waiting, ShotPhase.Editing, is ShotPhase.Failed -> 0f
     }
     val sent by animateFloatAsState(progress, Motion.uploadFollow)
     Shown({ waiting }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().filled(shade) { 1f - sent }) }
@@ -108,7 +112,24 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
     val undoable by shownWhen(shot != null)
     val trouble by shownWhen(failed)
     val act = shot?.let { scene.onCamera { if (failed) scene.actions.retry(it.key) else scene.actions.undo(it.key) } }
-    Tile(scene.geometry.undo, { lerp(ink.tile, colors.errorContainer, trouble) }, corner = SmallCorner, shown = shown, onClick = act) {
+    val edit = shot?.takeIf { it.editable && !failed }?.let { editable ->
+        scene.actions.edit?.let { edit -> scene.onCamera { edit(editable.key) } }
+    }
+    val splits = shot?.editable == true && !failed && scene.actions.edit != null
+    val split by shownWhen(splits)
+    val whole = scene.geometry.undo
+    val half = (whole.width - SplitGap) / 2
+    val undo = DpRect(whole.left, whole.top, whole.right - (whole.width - half) * split, whole.bottom)
+    Tile(
+        DpRect(whole.right - half, whole.top, whole.right, whole.bottom),
+        { ink.tile },
+        corner = SmallCorner,
+        shown = { shown() * split },
+        onClick = edit,
+    ) {
+        Symbol("edit", size = SplitIcon, tint = ink.ink, contentDescription = stringResource(Res.string.capture_edit))
+    }
+    Tile(undo, { lerp(ink.tile, colors.errorContainer, trouble) }, corner = SmallCorner, shown = shown, onClick = act) {
         Shown({ leaving(undoable) }) {
             Text(
                 roomName,
@@ -119,7 +140,11 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Shown({ coming(undoable) * leaving(trouble) }) { SlotFace("undo", stringResource(Res.string.action_undo), scene) }
+        val label = stringResource(Res.string.action_undo)
+        Shown({ coming(undoable) * leaving(trouble) * leaving(split) }) { SlotFace("undo", label, scene) }
+        Shown({ coming(undoable) * leaving(trouble) * coming(split) }) {
+            Symbol("undo", size = SplitIcon, tint = ink.ink, contentDescription = label)
+        }
         Shown({ coming(undoable) * coming(trouble) }) { SlotFace("refresh", stringResource(KitRes.string.kitRetry), scene, onError = true) }
     }
 }

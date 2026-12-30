@@ -16,6 +16,7 @@ import app.fresence.model.UploadStatus
 import app.fresence.ui.media.CATCH_UP
 import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.media.fraction
+import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.platform.StillShot
@@ -47,6 +48,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.jvm.JvmInline
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 interface ShotSource {
@@ -92,6 +94,8 @@ sealed interface ShotPhase {
     data class Failed(val error: ClientError) : ShotPhase
 
     data class Posted(val media: MediaId) : ShotPhase
+
+    data object Editing : ShotPhase
 }
 
 @Immutable
@@ -106,7 +110,11 @@ data class CaptureShot(
     val ofThisVisit: Boolean = true,
     val refusal: ClientError? = null,
     val file: String? = null,
-)
+    val edited: Boolean = false,
+) {
+    // Only the trimmed copy of an edited clip was posted and it is not kept, so there is nothing to edit again.
+    val editable: Boolean get() = kind == Kind.KIND_CLIP && !edited
+}
 
 sealed interface StripItem {
     val id: Any
@@ -131,7 +139,7 @@ val StripItem.media: MediaId?
     }
 
 @Immutable
-data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: Int = 0, val online: Boolean = true) {
+data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: Int = 0, val online: Boolean = true, val editing: ClipEditing? = null) {
     val full: Boolean get() = count >= MAX_POSTS
     val shots: List<CaptureShot> get() = items.mapNotNull { (it as? StripItem.Shot)?.shot }
     val undoable: CaptureShot? get() = (items.firstOrNull() as? StripItem.Shot)?.shot?.takeIf { it.ofThisVisit }
@@ -142,9 +150,22 @@ private data class Taken(
     val takenBack: Set<UploadId> = emptySet(),
     val forgottenPosts: Map<MediaId, ShotKey> = emptyMap(),
     val removed: Set<String> = emptySet(),
-)
+    // Taken from the tap on Edit until the held post is released or replaced: one clip is edited at a time.
+    val underEdit: ShotKey? = null,
+    val editing: ClipEditing? = null,
+) {
+    fun freed(key: ShotKey) = copy(underEdit = underEdit.takeIf { it != key }, editing = editing?.takeIf { it.key != key })
+}
 
 private class Delivery(val source: ShotSource) {
+    private var discarded = false
+
+    suspend fun discard() {
+        if (discarded) return
+        discarded = true
+        attempt { source.discard() }
+    }
+
     var file: String? = null
     var upload: UploadId? = null
     var postedTo: Set<RoomId> = emptySet()
@@ -190,23 +211,148 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     fun undo(key: ShotKey) {
         val undone = shot(key) ?: return
         val delivery = deliveries.getValue(key)
-        taken.update { now -> now.copy(shots = now.shots.filter { it.key != key }, takenBack = now.takenBack + setOfNotNull(undone.upload)) }
+        taken.update { now ->
+            now.freed(key).copy(shots = now.shots.filter { it.key != key }, takenBack = now.takenBack + setOfNotNull(undone.upload))
+        }
         settle {
             delivery.job?.cancelAndJoin()
             val upload = delivery.upload
             if (upload == null) {
                 deliveries -= key
-                attempt { delivery.source.discard() }
+                delivery.discard()
                 return@settle
             }
             taken.update { it.copy(takenBack = it.takenBack + upload) }
             attempt { agent.takeBackUpload(upload) }
                 .onSuccess {
                     deliveries -= key
-                    attempt { delivery.source.discard() }
+                    delivery.discard()
                 }
                 .onFailure { error -> bringBack(undone.copy(upload = upload, refusal = error.asClientError()), upload) }
         }
+    }
+
+    // Takes the post back as undo does, but keeps the file and a held copy of the post for the editor.
+    fun edit(key: ShotKey, maker: ClipMaker) {
+        if (taken.value.underEdit != null) return
+        if (shot(key)?.takeIf { it.editable && it.phase !is ShotPhase.Failed } == null) return
+        taken.update { it.copy(underEdit = key) }
+        settle {
+            val queued = taken.map { now -> now.shots.firstOrNull { it.key == key } }
+                .first { it == null || it.upload != null || it.phase is ShotPhase.Failed }
+            val upload = queued?.upload
+            if (upload != null && queued.phase !is ShotPhase.Failed && queued.ofThisVisit) hold(key, upload, maker)
+            if (taken.value.editing?.key != key) free(key)
+        }
+    }
+
+    // Sends the clip as it was.
+    fun keepEdit(): Boolean {
+        val editing = closeEditor() ?: return false
+        release(editing)
+        return true
+    }
+
+    fun sendEdit() {
+        val editing = closeEditor() ?: return
+        val cut = editing.editor.sent ?: return release(editing)
+        val key = editing.key
+        val delivery = deliveries[key] ?: return
+        change(key) { copy(phase = ShotPhase.Finishing, refusal = null) }
+        delivery.job = work.launch {
+            attempt {
+                editing.maker.make(editing.video, cut, {}) { clip ->
+                    currentCoroutineContext().ensureActive()
+                    withContext(NonCancellable) { replaceHeld(key, delivery, clip) }
+                }
+            }
+                .onSuccess { upload ->
+                    free(key)
+                    follow(key, upload)
+                }
+                .onFailure { error -> reopen(editing, error.asClientError()) }
+        }
+    }
+
+    fun deleteEdit() {
+        taken.value.editing?.let { undo(it.key) }
+    }
+
+    private suspend fun hold(key: ShotKey, sent: UploadId, maker: ClipMaker) {
+        val delivery = deliveries[key] ?: return
+        val file = delivery.file ?: return
+        // The follower would forget the shot once its upload leaves the model.
+        delivery.job?.cancelAndJoin()
+        val shot = shot(key) ?: return
+        val rooms = shot.rooms
+        val prepared = attempt {
+            val video = maker.open(file) ?: throw ClientError.Failed("clip_unreadable")
+            video to agent.postHeld(LocalFile(file), shot.kind, rooms, lifeOf(shot.kind), notify = true)
+        }.getOrElse { error ->
+            change(key) { copy(refusal = error.asClientError()) }
+            resume(key, sent)
+            return
+        }
+        val (video, held) = prepared
+        change(key) { copy(phase = ShotPhase.Editing, refusal = null) }
+        taken.update { it.copy(takenBack = it.takenBack + sent) }
+        val back = attempt { agent.takeBackUpload(sent) }
+        if (shot(key) == null) {
+            attempt { agent.cancelUpload(held) }
+            return
+        }
+        back
+            .onSuccess {
+                delivery.upload = held
+                delivery.postedTo = rooms
+                change(key) { copy(upload = held) }
+                val editing = ClipEditing(key, video, maker)
+                if (shot(key)?.ofThisVisit == true) taken.update { it.copy(editing = editing) } else release(editing)
+            }
+            .onFailure { error ->
+                attempt { agent.cancelUpload(held) }
+                taken.update { it.copy(takenBack = it.takenBack - sent) }
+                change(key) { copy(refusal = error.asClientError()) }
+                resume(key, sent)
+            }
+    }
+
+    private fun closeEditor(): ClipEditing? = taken.value.editing?.also { taken.update { it.copy(editing = null) } }
+
+    private fun reopen(editing: ClipEditing, error: ClientError) {
+        change(editing.key) { copy(phase = ShotPhase.Editing, refusal = error) }
+        taken.update { it.copy(editing = editing) }
+    }
+
+    private fun release(editing: ClipEditing) {
+        val key = editing.key
+        val held = deliveries[key]?.upload ?: return
+        change(key) { copy(phase = ShotPhase.Waiting) }
+        settle {
+            attempt { agent.releaseUpload(held) }
+                .onSuccess {
+                    free(key)
+                    if (shot(key) != null) resume(key, held)
+                }
+                .onFailure { error -> reopen(editing, error.asClientError()) }
+        }
+    }
+
+    private suspend fun replaceHeld(key: ShotKey, delivery: Delivery, clip: String): UploadId {
+        val shot = checkNotNull(shot(key))
+        val held = checkNotNull(delivery.upload)
+        val upload = agent.post(LocalFile(clip), shot.kind, shot.rooms, lifeOf(shot.kind), notify = true)
+        delivery.upload = upload
+        delivery.postedTo = shot.rooms
+        change(key) { copy(phase = ShotPhase.Waiting, upload = upload, file = null, edited = true) }
+        attempt { agent.cancelUpload(held) }.onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
+        delivery.discard()
+        return upload
+    }
+
+    private fun free(key: ShotKey) {
+        taken.update { it.freed(key) }
+        if (shot(key)?.isLeftToOthers == true) forget(key)
     }
 
     fun setRooms(key: ShotKey, rooms: Set<RoomId>) {
@@ -219,12 +365,14 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     fun endVisit() {
         visit++
         taken.update { now -> now.copy(shots = now.shots.map { it.copy(ofThisVisit = false) }) }
+        keepEdit()
         taken.value.shots.filter { it.isLeftToOthers }.forEach { forget(it.key) }
     }
 
     fun hide(removed: Set<String>) = taken.update { it.copy(removed = removed) }
 
-    private val CaptureShot.isLeftToOthers get() = !ofThisVisit && (phase is ShotPhase.Posted || phase is ShotPhase.Failed && upload != null)
+    private val CaptureShot.isLeftToOthers
+        get() = !ofThisVisit && key != taken.value.underEdit && (phase is ShotPhase.Posted || phase is ShotPhase.Failed && upload != null)
 
     private fun shot(key: ShotKey) = taken.value.shots.firstOrNull { it.key == key }
 
@@ -262,8 +410,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
 
     private suspend fun post(key: ShotKey, delivery: Delivery, file: String): UploadId? {
         val shot = shot(key) ?: return null
-        val life = lifetimeOf(agent.model.value.me?.content?.settings, shot.kind).duration
-        return attempt { agent.post(LocalFile(file), shot.kind, shot.rooms, life, notify = true) }
+        return attempt { agent.post(LocalFile(file), shot.kind, shot.rooms, lifeOf(shot.kind), notify = true) }
             .onSuccess { upload ->
                 delivery.postedTo = shot.rooms
                 delivery.upload = upload
@@ -274,7 +421,13 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
             .getOrNull()
     }
 
-    // The model lags the return of post(), and an upload may leave it a moment before its post is there.
+    private fun lifeOf(kind: MediaKind): Duration = lifetimeOf(agent.model.value.me?.content?.settings, kind).duration
+
+    private fun resume(key: ShotKey, upload: UploadId) {
+        deliveries[key]?.job = work.launch { follow(key, upload) }
+    }
+
+    // The model lags the return of post(),and an upload may leave it a moment before its post is there.
     private suspend fun follow(key: ShotKey, upload: UploadId) {
         agent.model.map { phaseOf(it, upload) }.distinctUntilChanged().collectLatest { phase ->
             if (phase == null) {
@@ -307,18 +460,18 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
         val delivery = deliveries.remove(key)
         val media = (shot(key)?.phase as? ShotPhase.Posted)?.media
         taken.update { now ->
-            now.copy(
+            now.freed(key).copy(
                 shots = now.shots.filter { it.key != key },
                 forgottenPosts = if (media == null) now.forgottenPosts else now.forgottenPosts + (media to key),
             )
         }
         delivery?.job?.cancel()
-        delivery?.let { settle { attempt { it.source.discard() } } }
+        delivery?.let { settle { it.discard() } }
     }
 
     private fun bringBack(shot: CaptureShot, upload: UploadId) {
         taken.update { now -> now.copy(shots = (now.shots + shot).sortedBy { it.key.value }, takenBack = now.takenBack - upload) }
-        deliveries.getValue(shot.key).job = work.launch { follow(shot.key, upload) }
+        resume(shot.key, upload)
     }
 
     // The answer to a tap outlives the camera and the room it was given in.
@@ -356,12 +509,13 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
     val notInModelYet = taken.shots.count { shot ->
         val upload = shot.upload
         val counted = upload != null && (model.media.uploads.any { it.id == upload } || model.media.postIds[upload] in live)
-        !counted && (shot.phase == ShotPhase.Finishing || shot.phase == ShotPhase.Waiting)
+        !counted && (shot.phase == ShotPhase.Finishing || shot.phase == ShotPhase.Waiting || shot.phase == ShotPhase.Editing)
     }
     val removed = live.keys.filterTo(mutableSetOf()) { it.bytes.hex() in taken.removed }
     return CaptureShotsUi(
         items = (shots + posts).filterNot { it.media in removed }.sortedByDescending { it.at },
         count = live.size - removed.size + underWay + notInModelYet,
         online = model.session is SessionState.Online,
+        editing = taken.editing,
     )
 }

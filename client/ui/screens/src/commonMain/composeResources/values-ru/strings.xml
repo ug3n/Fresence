@@ -369,6 +369,7 @@
     <string name="capture_allow">Разрешить</string>
     <string name="capture_full">Удалите пост, чтобы добавить новый</string>
     <string name="capture_your_posts">Ваши посты</string>
+    <string name="capture_edit">Изменить</string>
     <string name="clip_denied">Нужны камера и микрофон</string>
     <string name="clip_failed">Не удалось записать</string>
     <string name="media_pick_failed">Не удалось открыть фото</string>
