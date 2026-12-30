@@ -57,8 +57,11 @@ internal fun tileData(declared: TileDeclaration, readings: Map<String, Element>,
 /** The reading under the name of its input, nothing for an optional one that is not there, null for a missing one. */
 internal fun needData(name: String, need: TileNeed, readings: Map<String, Element>, now: Long, inputs: TileInputs): JsonObject? {
     val reading = need.app.orEmpty()
-    fun dataOf(element: Element?) = (element?.tileData(now) ?: nothingNow[reading])?.let { TileReading(it, element?.observed_at?.toEpochMilli() ?: now) }
-    val data = if (need.many) inputs.rows(name, reading, readings, ::dataOf) else inputs.single(name, reading, readings, ::dataOf)?.data
+    fun dataOf(element: Element?): TileReading? {
+        val readAt = element?.accessory?.seen_at ?: element?.observed_at
+        return (element?.tileData(now) ?: nothingNow[reading])?.let { TileReading(it, readAt?.toEpochMilli() ?: now, element?.accessory) }
+    }
+    val data = if (need.many) inputs.rows(name, need, readings, ::dataOf) else inputs.single(name, reading, readings, ::dataOf)?.data
     return if (data != null) JsonObject(mapOf(name to data)) else JsonObject(emptyMap()).takeIf { need.optional }
 }
 
@@ -91,7 +94,7 @@ private fun Element.tileData(now: Long): JsonObject? = buildJsonObject {
 }.takeIf { it.isNotEmpty() }
 
 private fun JsonObjectBuilder.computer(element: Element) {
-    element.battery?.let {
+    (element.battery ?: element.accessory?.battery)?.let {
         put("level", percent(it.level))
         put("charging", it.charging)
     }

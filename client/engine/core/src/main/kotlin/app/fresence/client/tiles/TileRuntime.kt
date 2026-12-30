@@ -164,8 +164,10 @@ internal class TileRuntime(
     /** The data the running programs drew last. */
     val data: StateFlow<Map<String, JsonObject>> = held.asStateFlow()
 
-    /** The readings the programs ask for. */
-    val reads: Flow<Set<String>> = combine(named, previewed) { placed, seen -> (placed.values + seen).flatten().toSet() }.distinctUntilChanged()
+    /** The readings the programs ask for, and the accessories the user chose for them. */
+    val reads: Flow<Set<String>> = combine(named, previewed, tiles) { placed, seen, own ->
+        (placed.values + seen).flatten().toSet() + placed.keys.flatMap { own[it]?.inputs?.ownAccessories().orEmpty() }
+    }.distinctUntilChanged()
 
     /** This device's readings for a program drawn off the card, collected for as long as someone looks. */
     fun readingsFor(names: Set<String>): Flow<Map<String, Element>> = flow {

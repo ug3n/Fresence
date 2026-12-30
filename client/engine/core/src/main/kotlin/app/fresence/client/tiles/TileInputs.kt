@@ -9,6 +9,7 @@ import app.fresence.model.mayRead
 import app.fresence.model.mixingDevice
 import app.fresence.model.scene.DeviceInput
 import app.fresence.model.tileReads
+import fresence.content.v1.Accessory
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -21,8 +22,8 @@ import okio.ByteString
 
 internal typealias ReadingsByDevice = Map<ByteString, Map<String, Element>>
 
-/** What a program gets of one reading, and when it was read. */
-internal class TileReading(val data: JsonObject, val at: Long)
+/** What a program gets of one reading, when it was read and the accessory it is of, null for the device itself. */
+internal class TileReading(val data: JsonObject, val at: Long, val accessory: Accessory? = null)
 
 /**
  * `here` is the device that draws, null while the account does not list it; `choices` are the owner's, by input name;
@@ -35,20 +36,25 @@ internal data class TileInputs(
     val devices: List<Device> = emptyList(),
     val elsewhere: ReadingsByDevice = emptyMap(),
 ) {
-    fun ownOnly() = copy(
-        choices = choices.filterValues { choice -> choice.from.isEmpty() || choice.from.any { it.device == here?.device_id } },
-        devices = emptyList(),
-        elsewhere = emptyMap(),
-    )
+    fun ownOnly(): TileInputs {
+        val ofDevices = choices.mapValues { (_, choice) -> choice.copy(from = choice.from.filterNot { isAccessoryBattery(it.element) }) }
+        val kept = ofDevices.filter { (input, choice) -> choices[input]?.from.isNullOrEmpty() || choice.from.any { it.device == here?.device_id } }
+        return copy(choices = kept, devices = emptyList(), elsewhere = emptyMap())
+    }
 
-    /** The rows of a list input, null while no chosen device has a reading. */
-    fun rows(input: String, reading: String, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): JsonArray? {
+    /** The accessories of the device that draws, by the id of their element. */
+    fun ownAccessories(): Set<String> = choices.values.flatMap { it.from }
+        .filter { it.device == here?.device_id && isAccessoryBattery(it.element) }.mapTo(HashSet()) { it.element }
+
+    /** The rows of a list input, null while nothing chosen has a reading. */
+    fun rows(input: String, need: TileNeed, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): JsonArray? {
+        val reading = need.app.orEmpty()
         val chosen = choices[input]?.from ?: return dataOf(own[reading])?.let { JsonArray(listOf(row(here, reading, it))) }
         if (chosen.isEmpty()) return JsonArray(emptyList())
-        val rows = chosen.filter { it.element == reading }.mapNotNull { ref ->
+        val rows = chosen.filter { need.takes(it.element) }.mapNotNull { ref ->
             val other = other(ref.device)
             if (other == null && ref.device != here?.device_id) return@mapNotNull null
-            val read = if (other == null) dataOf(own[reading]) else said(other, reading)?.let(dataOf)
+            val read = if (other == null) dataOf(own[ref.element]) else said(other, ref.element)?.let(dataOf)
             read?.let { row(other ?: here, reading, it) }
         }
         return rows.takeIf { it.isNotEmpty() }?.let(::JsonArray)
@@ -78,10 +84,10 @@ internal data class TileInputs(
     private fun row(device: Device?, reading: String, read: TileReading): JsonObject {
         val renamed = read.data.mapKeys { (key, _) -> if (key == DEVICE_NAME) reading else key }
         val about = mapOf(
-            DEVICE_NAME to JsonPrimitive(device?.name.orEmpty()),
-            "kind" to JsonPrimitive(device?.kind?.let { word(it.name, "DEVICE_KIND_") }.orEmpty()),
+            DEVICE_NAME to JsonPrimitive((read.accessory?.name ?: device?.name).orEmpty()),
+            "kind" to JsonPrimitive((read.accessory?.kind ?: device?.kind?.let { word(it.name, "DEVICE_KIND_") }).orEmpty()),
             "at" to JsonPrimitive(read.at),
-            "stale" to JsonPrimitive(false),
+            "stale" to JsonPrimitive(read.accessory?.seen_at != null),
         )
         return JsonObject(renamed + about)
     }
@@ -124,11 +130,14 @@ internal fun List<Device>.readAtDrawer(declared: TileDeclaration, preferred: Byt
 
 /**
  * The choices of a tile that `drawer` draws: what the owner had for an input of the same name, else the default. A tile
- * open to taps takes readings of its drawer only.
+ * open to taps takes readings of its drawer itself only.
  */
 private fun TileDeclaration.choicesOn(devices: List<Device>, drawer: ByteString, before: Map<String, TileChoice>): Map<String, TileChoice> {
     val from = if (isShared()) devices.filter { it.device_id == drawer } else devices
-    return needs.filterValues { it.app in PER_DEVICE }.mapValues { (name, need) -> before[name]?.keptFor(need, from) ?: need.defaultChoice(from, drawer) }
+    return needs.filterValues { it.app in PER_DEVICE }.mapValues { (name, declared) ->
+        val need = if (isShared()) declared.copy(accessories = false) else declared
+        before[name]?.keptFor(need, from) ?: need.defaultChoice(from, drawer)
+    }
 }
 
 // An optional reading binds the tile too: two drawers would show two of them in turn.

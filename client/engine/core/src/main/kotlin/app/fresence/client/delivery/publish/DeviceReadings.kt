@@ -13,6 +13,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.pause
 import app.fresence.model.ClientError
 import app.fresence.model.PER_DEVICE
+import app.fresence.model.isAccessoryBattery
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.programRef
@@ -156,7 +157,7 @@ internal fun IdentityState.Ready.askedByOwnDevices(): Set<String> {
         .filter { ref -> if (ref.device.size == 0) others.isNotEmpty() else ref.device in others }
         .mapNotNull { content.tiles[it.element.removePrefix(TILE_PREFIX)] }
         .flatMap { program -> program.choices.values.flatMap { it.from } }
-        .filter { it.device == device.bytes && it.element in PER_DEVICE }
+        .filter { it.device == device.bytes && (it.element in PER_DEVICE || isAccessoryBattery(it.element)) }
         .mapTo(HashSet()) { it.element }
 }
 

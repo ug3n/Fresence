@@ -9,6 +9,8 @@ import app.fresence.client.identity.accountGroupId
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import fresence.content.v1.Accessory
+import fresence.content.v1.Battery
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.HideSettings
@@ -131,6 +133,28 @@ class DeviceReadingsScenarioTest {
             val ofPhone = ContentStore(stage.friend.core.stores.mls, RecordingLogger()).all(stage.room.bytes)
                 .flatMap { written -> written.content.section?.elements.orEmpty().map { it.id } + listOfNotNull(written.content.reading?.element?.id) }
             assertEquals(emptyList(), ofPhone.filter { it == "steps" }, "the room got the value itself")
+
+            stage.laptop.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout())) }
+            stage.laptopHolds()
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aChosenAccessoryReachesTheOwnDeviceThatDrawsAndNoRoom() = scenario {
+        try {
+            val buds = Element(id = "accessory:01:battery", accessory = Accessory(name = "Buds", kind = "headphones", battery = Battery(level = 0.3f)))
+            val stage = stage(buds)
+            val source = "source({ needs: { power: { app: 'battery', from: 'many', accessories: true } } });"
+            val view = "tile({ sample: { power: [] }, render: ({ data }) => [text(data.power.map(row => row.name + ' ' + row.level).join(), 0, 0, 12)] });"
+            stage.place("worn", view, source, "power", buds.id)
+
+            stage.friendSees("Buds 30")
+            stage.laptopHolds(buds.id)
+            val sentToRoom = ContentStore(stage.friend.core.stores.mls, RecordingLogger()).all(stage.room.bytes)
+                .flatMap { written -> written.content.section?.elements.orEmpty().map { it.id } + listOfNotNull(written.content.reading?.element?.id) }
+            assertEquals(emptyList(), sentToRoom.filter { it == buds.id }, "the room got the value itself")
 
             stage.laptop.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout())) }
             stage.laptopHolds()

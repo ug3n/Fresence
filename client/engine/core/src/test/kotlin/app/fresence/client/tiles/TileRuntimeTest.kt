@@ -42,6 +42,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 
 private val small = TileSize(2, 1)
@@ -476,6 +477,43 @@ class TileRuntimeTest {
         bench.elsewhere.value = mapOf(phone.device_id to mapOf("battery" to Element(battery = Battery(level = 0.9f))))
         runCurrent()
         assertEquals("Phone phone 90,Laptop laptop 50", bench.texts.last())
+    }
+
+    private val mouse = ElementRef(element = "accessory:01:battery", device = laptop.device_id)
+    private val buds = ElementRef(element = "accessory:02:battery", device = phone.device_id)
+
+    private fun charged(name: String, kind: String, level: Float, seenAt: Instant? = null) =
+        Element(accessory = Accessory(name = name, kind = kind, battery = Battery(level = level), seen_at = seenAt?.toJavaInstant()))
+
+    private fun worn(needs: String, view: String = "") = TileProgram(
+        code = "tile({ sample: { power: [] }, $view render: ({ data }) => " +
+            "[text(data.power.map(row => [row.name, row.kind, row.level, row.stale].join(' ')).join() || 'none', 0, 0, 12)] });",
+        source = "source({ needs: { power: { app: 'battery', from: 'many'$needs } } });",
+        choices = mapOf("power" to TileChoice(from = listOf(ElementRef(element = "battery", device = laptop.device_id), mouse, buds))),
+    )
+
+    @Test
+    fun aListInputHoldsTheChosenAccessoriesOfEveryDevice() = runTest {
+        val bench = bench(worn(", accessories: true"), line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)), mouse.element to charged("MX", "mouse", 0.7f))
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf(buds.element to charged("Buds", "headphones", 0.3f, bench.env.clock.now())))
+        runCurrent()
+
+        assertEquals("Laptop laptop 50 false,MX mouse 70 false,Buds headphones 30 true", bench.texts.last())
+        assertEquals(setOf("battery", mouse.element), bench.runtime.reads.first(), "only the mouse is of the device that draws")
+    }
+
+    @Test
+    fun accessoriesStayOutOfAnInputWithoutThemAndOfATileOpenToTaps() = runTest {
+        val open = "state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => s } },"
+        for (program in listOf(worn(""), worn(", accessories: true", open))) {
+            val bench = bench(program, line = null)
+            bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+            bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)), mouse.element to charged("MX", "mouse", 0.7f))
+            runCurrent()
+            assertEquals("Laptop laptop 50 false", bench.texts.last(), program.source)
+        }
     }
 
     @Test
