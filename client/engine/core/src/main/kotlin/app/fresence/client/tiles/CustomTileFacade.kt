@@ -4,7 +4,6 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
-import app.fresence.model.TileReads
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.scene.CardMakeup
@@ -32,7 +31,6 @@ import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
-import app.fresence.model.tileReads
 import app.fresence.model.tileVersions
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
@@ -132,11 +130,10 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
 
 private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean)
 
-private class Placement(val program: TileProgram, val declared: TileDeclaration?, val here: ByteString, val ref: ElementRef) {
+private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
     fun programOver(held: AccountContent, tile: String): TileProgram {
         val before = held.tiles[tile]?.choices.orEmpty()
-        val drawer = ref.device.takeIf { it.size > 0 } ?: here
-        return program.copy(choices = if (declared == null) before else declared.choicesOn(held.devices, drawer, before))
+        return program.copy(choices = if (binding == null) before else binding.choicesIn(held, before))
     }
 }
 
@@ -396,18 +393,9 @@ internal class CustomTileFacade(
         val program = stored.with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
-        val preferred = when (declared?.reads()) {
-            null -> null
-            TileReads.ANY -> here.takeIf { declared.lookOf != null }
-            TileReads.SHELL -> shellDevice(here)
-            TileReads.PER_DEVICE -> here
-        }
-        val devices = content.value?.devices.orEmpty()
-        val bound = if (declared == null) null else preferred?.let { devices.drawerOf(declared, it) ?: it }
-        return Placement(program, declared, here, ElementRef(element = TILE_PREFIX + look.tile, device = bound ?: ByteString.EMPTY))
+        val binding = declared?.boundIn(checkNotNull(content.value) { "no account" }, here, hasShell)
+        return Placement(program, declared, binding, ElementRef(element = TILE_PREFIX + look.tile, device = binding?.drawer ?: ByteString.EMPTY))
     }
-
-    private fun shellDevice(here: ByteString) = if (hasShell) here else content.value?.tile_agent?.device
 
     private suspend fun rebinding(tile: String, before: TileProgram, placement: Placement): TileRebinding? {
         val after = placement.program
@@ -418,11 +406,8 @@ internal class CustomTileFacade(
         if (reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
         val here = checkNotNull(device()) { "no account" }
         val app = content.value?.devices.orEmpty().readAtDrawer(new, here)
-        return TileRebinding(tile, after, reads, here, placement.ref.device.takeIf { it.size > 0 }, app)
+        return TileRebinding(tile, after, reads, here, placement.binding?.drawer, app)
     }
-
-    // An optional reading binds the tile too: two drawers would show two of them in turn.
-    private fun TileDeclaration.reads(): TileReads = tileReads(lines.firstOrNull(), readings.toList())
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]
 

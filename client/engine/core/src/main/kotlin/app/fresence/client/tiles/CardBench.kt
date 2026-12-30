@@ -9,7 +9,9 @@ import app.fresence.model.customTiles
 import app.fresence.model.keepingHandMade
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
+import app.fresence.model.scene.withProgramRef
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.Layout
@@ -18,6 +20,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileWish
+import fresence.content.v1.Widget
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
@@ -32,7 +36,7 @@ import kotlin.time.toKotlinInstant
 import fresence.content.v1.CardMakeup as WireMakeup
 
 /** A custom tile as it was last put for a card that is not stored yet. */
-data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null)
+data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null, val drawer: ByteString? = null)
 
 /** What is known of a card: the set that is saved and the request that stands for it, either of them may be missing. */
 data class CardRequest(val card: String, val makeup: CardMakeup, val theme: String, val wish: TileWishHeld?, val saved: SavedCard?)
@@ -163,18 +167,31 @@ class CardBench internal constructor(
         if (check.drawings.isEmpty()) return refused("the program does not draw in ${size.cols}x${size.rows}", check.findings)
         val wish = bench.wishInWork(card)
         if (!bench.stillAsked(card, session, taken)) return takenBack(tile)
-        val program = TileProgram(
-            name = title ?: declared.name,
-            request = wish?.text ?: request.theme,
-            code = code,
-            source = declared.kept(source),
-        )
+        val account = content.value ?: return takenBack(tile)
+        val unbound = TileProgram(name = title ?: declared.name, request = wish?.text ?: request.theme, code = code, source = declared.kept(source))
+        val (program, drawer) = boundHere(account, declared, unbound, card, tile)
         val key = Put(requestNow(card), session)
-        put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene))) }
+        put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene, drawer))) }
         if (wish != null) renew(card, wish, session)
         val unapproved = declared.lines - approvedLines(tile)
-        val read = printed?.let { runner.readPrinted(it, declared, now) }
+        val read = readOf(runner, declared, printed, now)
         return TilePut.Added(tile, 0, check.findings, unapproved, read, check.drawings, declared.lines, program)
+    }
+
+    private suspend fun readOf(runner: TileRunner, declared: TileDeclaration, printed: String?, now: Long) =
+        printed?.let { runner.readPrinted(it, declared, now) }
+
+    /** `program` with its device choices, and the device that draws it. */
+    private fun boundHere(
+        account: AccountContent,
+        declared: TileDeclaration,
+        program: TileProgram,
+        card: String,
+        tile: String,
+    ): Pair<TileProgram, ByteString?> {
+        val binding = bench.device()?.let { here -> declared.boundIn(account, here, bench.hasShell) } ?: return program to null
+        val before = account.saved_cards[card]?.tiles?.get(tile)?.choices.orEmpty()
+        return program.copy(choices = binding.choicesIn(account, before)) to binding.drawer
     }
 
     private fun unfit(tile: String, code: String, source: String): String? = when {
@@ -221,7 +238,8 @@ class CardBench internal constructor(
         // A set made for this request carries its time, so any other time is a set from before it.
         val correction = saved != null && (wish == null || saved.made_at != wish.made_at)
         val before = if (correction) saved else corrected.value[request]
-        val draft = SavedCard(name = name, plan = plan, layout = layout, tiles = programs.mapValues { checkNotNull(it.value) })
+        val bound = layout.drawnBy(tiles(card, session), saved?.layout)
+        val draft = SavedCard(name = name, plan = plan, layout = bound, tiles = programs.mapValues { checkNotNull(it.value) })
         val set = try {
             keep(card, draft, wish, correction)
         } catch (e: ClientError.Limit) {
@@ -273,6 +291,17 @@ class CardBench internal constructor(
     private fun takenBack(tile: String) = TilePut.Refused(tile, emptyList(), "the request was taken back", takenBack = true)
 
     private fun cardTakenBack() = CardStored.Refused("the request was taken back", takenBack = true)
+}
+
+/** The layout with each tile on the device that draws it: as it was put, else as the saved card has it. */
+private fun Layout.drawnBy(put: Map<String, CardTile>, saved: Layout?): Layout {
+    val before = saved?.let { it.row + it.detail }.orEmpty().associate { it.programTile to it.programRef?.device }
+    fun Widget.bound(): Widget {
+        val tile = programTile
+        val drawer = if (tile in put) put[tile]?.drawer else before[tile]
+        return if (drawer == null) this else withProgramRef { it.copy(device = drawer) }
+    }
+    return copy(row = row.map { it.bound() }, detail = detail.map { it.bound() })
 }
 
 internal fun cardsFull() = ClientError.Limit("cards_full", null)

@@ -1,10 +1,13 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.AccountContent
 import app.fresence.model.PER_DEVICE
+import app.fresence.model.TileReads
 import app.fresence.model.drawingDevice
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.mayRead
 import app.fresence.model.mixingDevice
+import app.fresence.model.tileReads
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -109,9 +112,27 @@ internal fun List<Device>.readAtDrawer(declared: TileDeclaration, preferred: Byt
  * The choices of a tile that `drawer` draws: what the owner had for an input of the same name, else the default. A tile
  * open to taps takes readings of its drawer only.
  */
-internal fun TileDeclaration.choicesOn(devices: List<Device>, drawer: ByteString, before: Map<String, TileChoice>): Map<String, TileChoice> {
+private fun TileDeclaration.choicesOn(devices: List<Device>, drawer: ByteString, before: Map<String, TileChoice>): Map<String, TileChoice> {
     val from = if (isShared()) devices.filter { it.device_id == drawer } else devices
     return needs.filterValues { it.app in PER_DEVICE }.mapValues { (name, need) -> before[name]?.keptFor(need, from) ?: need.defaultChoice(from, drawer) }
+}
+
+// An optional reading binds the tile too: two drawers would show two of them in turn.
+internal fun TileDeclaration.reads(): TileReads = tileReads(lines.firstOrNull(), readings.toList())
+
+/** `drawer` is null for a tile that any device may draw, and for a shell line while no computer is known to run it. */
+internal class TileBinding(private val declared: TileDeclaration, private val here: ByteString, val drawer: ByteString?) {
+    fun choicesIn(held: AccountContent, before: Map<String, TileChoice>): Map<String, TileChoice> = declared.choicesOn(held.devices, drawer ?: here, before)
+}
+
+/** How a tile put or placed on the device `here` is bound in the account. */
+internal fun TileDeclaration.boundIn(held: AccountContent, here: ByteString, hasShell: Boolean): TileBinding {
+    val preferred = when (reads()) {
+        TileReads.ANY -> here.takeIf { lookOf != null }
+        TileReads.SHELL -> if (hasShell) here else held.tile_agent?.device?.takeIf { it.size > 0 }
+        TileReads.PER_DEVICE -> here
+    }
+    return TileBinding(this, here, preferred?.let { held.devices.drawerOf(this, it) ?: it })
 }
 
 private fun TileChoice.keptFor(need: TileNeed, devices: List<Device>): TileChoice? {

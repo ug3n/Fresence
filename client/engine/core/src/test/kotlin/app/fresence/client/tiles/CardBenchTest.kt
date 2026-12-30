@@ -8,6 +8,8 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
 import app.fresence.protocol.SAVED_CARDS_MAX
 import fresence.content.v1.Card
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
@@ -21,6 +23,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -43,8 +47,15 @@ private fun layoutOf(vararg tiles: String) = Layout(
     },
 )
 
-private class CardWork(val scope: TestScope) {
-    val held = Workbench(scope)
+private const val SHELL_ONLY = "source({ shell: 'gpu-load' });"
+private val laptop = Device(device_id = "device".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_LAPTOP)
+private val desktop = Device(device_id = "desktop".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_DESKTOP)
+private val phone = Device(device_id = "phone".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_PHONE)
+
+private val SavedCard.drawer get() = layout!!.detail.single().scene!!.ref!!.device
+
+private class CardWork(val scope: TestScope, shell: TileShell? = null) {
+    val held = Workbench(scope, shell = shell)
     val cards = held.bench.cards
     val screen = OwnCards(held.env, held.account, cards, { edit -> held.account.update { edit(it!!) } })
 
@@ -64,6 +75,14 @@ private class CardWork(val scope: TestScope) {
         held.bench.wishes(ZERO, RUN)
         for (name in names) put(card, name)
         return assertIs<CardStored.Stored>(store(card, *names.map { "$card-$it" }.toTypedArray()))
+    }
+
+    suspend fun madeOf(source: String, vararg devices: Device): SavedCard {
+        held.account.update { it!!.copy(devices = devices.toList()) }
+        ask("c1")
+        held.bench.wishes(ZERO, RUN)
+        assertIs<TilePut.Added>(cards.putTile("c1", "day", small, CUPS, source, session = RUN))
+        return assertIs<CardStored.Stored>(store("c1", "c1-day")).saved
     }
 
     fun use(card: String) = held.account.update {
@@ -115,6 +134,40 @@ class CardBenchTest {
         assertEquals(1, work.account.tile_wishes.getValue("c1").version)
         assertEquals("Tea", work.view("c1").name)
         assertFalse(work.view("c1").usedOrCorrected)
+    }
+
+    @Test
+    fun aTileOfACardTakesStepsFromThePhoneAndIsDrawnByTheComputer() = runTest {
+        val work = CardWork(this)
+        val saved = work.madeOf("source({ needs: { load: { app: 'cpu' }, walk: { app: 'steps' } } });", laptop, phone)
+
+        val from = saved.tiles.getValue("c1-day").choices.mapValues { (_, choice) -> choice.from.map { it.device } }
+        assertEquals(mapOf("load" to listOf(laptop.device_id), "walk" to listOf(phone.device_id)), from)
+        assertEquals(laptop.device_id, saved.drawer)
+
+        val restored = assertIs<CardStored.Stored>(work.store("c1", "c1-day")).saved
+        assertEquals(laptop.device_id, restored.drawer)
+    }
+
+    @Test
+    fun aTileOfACardWithStepsInTheOldFormIsDrawnByThePhone() = runTest {
+        val saved = CardWork(this).madeOf("source({ app: 'steps' });", laptop, phone)
+
+        assertEquals(phone.device_id, saved.drawer)
+        assertEquals(emptyMap(), saved.tiles.getValue("c1-day").choices)
+    }
+
+    @Test
+    fun aTileOfACardWithAShellLineIsDrawnByTheComputerItWasMadeOn() = runTest {
+        val saved = CardWork(this, shell = { _, _ -> "5" }).madeOf(SHELL_ONLY, laptop, desktop)
+
+        assertEquals(laptop.device_id, saved.drawer)
+        assertEquals(emptyMap(), saved.tiles.getValue("c1-day").choices)
+    }
+
+    @Test
+    fun aTileOfACardThatReadsNothingOfADeviceIsLeftToAnyOfThem() = runTest {
+        assertEquals(ByteString.EMPTY, CardWork(this).madeOf("source({ app: 'weather' });", laptop, phone).drawer)
     }
 
     @Test

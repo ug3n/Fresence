@@ -162,11 +162,13 @@ class TileBench(
     private val env: CoreEnv,
     private val content: StateFlow<AccountContent?>,
     private val approvedLines: (tile: String) -> Set<String>,
-    private val device: () -> ByteString?,
+    internal val device: () -> ByteString?,
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val shell: TileShell? = null,
 ) {
+    internal val hasShell get() = shell != null
+
     val lines = TileLines()
 
     /** The end of a call; an `idle` one was a wait that brought nothing, so the agent asks again or stops. */
