@@ -75,8 +75,11 @@ internal fun Device.cancelsTheDeletion() = step("cancels the deletion") {
     sees("Leaves every room")
 }
 
+private fun Device.ownName() = model.me?.content?.main_card?.name
+
 internal fun Device.hasFriend(friend: Device) = step("has $friend in its room") {
     val room = model.rooms.first().id
+    if (friend.ownName() == ownName()) friend.engine { rename("$friend by another name") }
     val link = engine { invite(room, maxUses = 1, ttl = 1.days) }
     friend.engine { join(link) }
     listOf(this, friend).forEach { device ->
