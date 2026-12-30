@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import app.fresence.card.media.LocalDrawnAlpha
 import app.fresence.card.media.MediaViewing
 import app.fresence.card.media.ThumbPicture
@@ -124,7 +125,7 @@ internal fun FreshPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(PillGap),
         ) {
-            PillThumbs(stack.items, { ring.value }, viewing) { item, leaving ->
+            PillThumbs(stack, { ring.value }, viewing) { item, leaving ->
                 Modifier
                     .focusProperties { canFocus = false }
                     .pressable(enabled = !leaving, onClickLabel = openLabel, interactionSource = press, indication = null) { onOpen(item) }
@@ -138,12 +139,12 @@ internal fun FreshPill(
 }
 
 @Composable
-private fun PillThumbs(items: List<SeriesItem>, ring: () -> Color, viewed: () -> MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
-    val (thumbs, drawn) = rememberThumbs(items)
+private fun PillThumbs(stack: PillStack, ring: () -> Color, viewed: () -> MediaViewing?, tap: @Composable (SeriesItem, leaving: Boolean) -> Modifier) {
+    val (thumbs, drawn) = rememberThumbs(stack.items)
     ThumbTouchTargets {
         val viewing = viewed()
         Row(Modifier.padding(end = ThumbOverlap)) {
-            drawn.forEach { (item, leaving) ->
+            drawn.forEachIndexed { index, (item, leaving) ->
                 key(item.id) {
                     val hosting = viewing?.takeIf { it.current.id == item.id }
                     val leaves = leaving && hosting == null
@@ -154,8 +155,10 @@ private fun PillThumbs(items: List<SeriesItem>, ring: () -> Color, viewed: () ->
                         if (leaves) thumbs.left(item.id)
                     }
                     val glyph = animateFloatAsState(if (hosting?.overlayShows == true) 0f else 1f, Motion.handoffFade, label = "pill_glyph")
+                    // A flight draws over the whole pill, so the face a tap on the pill opens lies on top of its neighbour.
+                    val depth = if (stack.opensNewest) index.toFloat() else -index.toFloat()
                     key(hosting?.generation) {
-                        val face = Modifier.thumbSlot { presence.value }.then(tap(item, leaving)).cardMediaFace(viewing, item.id)
+                        val face = Modifier.zIndex(depth).thumbSlot { presence.value }.then(tap(item, leaving)).cardMediaFace(viewing, item.id)
                         FreshThumb(item, ring, hosting, { glyph.value }, face)
                     }
                 }
@@ -252,13 +255,15 @@ private fun UnfetchedPhoto(blur: ImageBitmap?, modifier: Modifier = Modifier) {
     }
 }
 
-internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean, val all: List<SeriesItem>) {
+internal data class PillStack(val items: List<SeriesItem>, val fresh: Boolean, val all: List<SeriesItem>, val opensNewest: Boolean) {
     fun series(inCard: Boolean): List<SeriesItem> = if (inCard) all else items
+
+    fun opened(posts: List<SeriesItem>): SeriesItem = if (opensNewest) all.last() else posts.first()
 }
 
-internal fun pillStack(offRow: List<SeriesItem>, seen: Set<String>?): PillStack {
+internal fun pillStack(offRow: List<SeriesItem>, seen: Set<String>?, opensNewest: Boolean = false): PillStack {
     val all = offRow.sortedWith(SeriesOrder)
-    return PillStack(all.takeLast(MAX_THUMBS), fresh = seen != null && all.any { it.id !in seen }, all)
+    return PillStack(all.takeLast(MAX_THUMBS), fresh = seen != null && all.any { it.id !in seen }, all, opensNewest)
 }
 
 private class Thumbs {

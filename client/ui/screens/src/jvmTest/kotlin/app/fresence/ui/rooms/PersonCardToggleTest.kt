@@ -1318,7 +1318,7 @@ class PersonCardToggleTest {
         val posts = ilyaPosts()
         val seen = MemorySeenMedia()
         cards(this, seen, fetched = true, only = Sample.ilya)
-        onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)[1].performTouchInput { click() }
+        pillThumbs()[1].performTouchInput { click() }
         awaitViewerOpen()
         assertEquals(1, mediaScreen?.opened?.single()?.screenPager?.settledPage)
         assertEquals(setOf(posts[1].id), seen.expiries.value.keys)
@@ -1652,7 +1652,7 @@ class PersonCardToggleTest {
     private fun solid(color: Color) = ImageBitmap(8, 8).apply { Canvas(this).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color }) }
 
     private fun ComposeUiTest.newestThumbCentre(): IntRect {
-        val bounds = onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast().getUnclippedBoundsInRoot()
+        val bounds = pillThumbs().last().getUnclippedBoundsInRoot()
         return with(density) {
             val quarter = (bounds.right - bounds.left) / 4
             val inner = bounds.copy(left = bounds.left + quarter, top = bounds.top + quarter, right = bounds.right - quarter, bottom = bounds.bottom - quarter)
@@ -2015,7 +2015,7 @@ class PersonCardToggleTest {
     }
 
     private fun ComposeUiTest.openNewestThumb() {
-        onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.OnClick)
+        pillThumbs().last().performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun ComposeUiTest.openAndClose(page: Int, paged: ComposeUiTest.() -> Unit) {

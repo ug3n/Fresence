@@ -13,9 +13,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.ClipPost
@@ -45,6 +45,14 @@ private const val HASH_SIDE = 32
 private const val RED_ARGB = 0xFFFF0000.toInt()
 private const val BLUE_ARGB = 0xFF0000FF.toInt()
 
+// The pill stacks its faces by zIndex, so the order of their semantics nodes is not the order on screen.
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.pillThumbs(): List<SemanticsNodeInteraction> {
+    val all = onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)
+    val nodes = all.fetchSemanticsNodes()
+    return nodes.indices.sortedBy { nodes[it].boundsInRoot.left }.map { all[it] }
+}
+
 @OptIn(ExperimentalTestApi::class)
 class FreshPillLayoutTest : MainClockTest() {
     private val items = listOf(SeriesItem.Shot("a", Photo(), null), SeriesItem.Reel(ClipPost("b", Clip()), null))
@@ -71,7 +79,7 @@ class FreshPillLayoutTest : MainClockTest() {
         mainClock.advanceTimeBy(SETTLE_MS)
     }
 
-    private fun ComposeUiTest.thumb() = onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true).onLast()
+    private fun ComposeUiTest.thumb() = pillThumbs().last()
 
     private fun ComposeUiTest.thumbPixels(): List<Color> {
         val pixels = thumb().captureToImage().toPixelMap()

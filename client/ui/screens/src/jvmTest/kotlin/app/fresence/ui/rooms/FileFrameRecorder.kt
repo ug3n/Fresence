@@ -168,7 +168,7 @@ internal class FileFrameRecorder {
         }
 
         fun clipThumbTap() {
-            with(test) { onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)[clipThumb].performSemanticsAction(SemanticsActions.OnClick) }
+            with(test) { pillThumbs()[clipThumb].performSemanticsAction(SemanticsActions.OnClick) }
         }
 
         fun swipeStart(toLeft: Boolean) {

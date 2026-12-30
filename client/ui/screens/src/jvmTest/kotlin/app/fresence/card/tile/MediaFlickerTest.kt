@@ -14,17 +14,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +72,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -88,11 +93,13 @@ import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.PLAYBACK_EDGE_TAG
 import app.fresence.card.media.PLAYBACK_RIM_TAG
+import app.fresence.card.media.Registers
 import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.ScreenCorner
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.media.headerShade
+import app.fresence.card.media.rememberMediaViewing
 import app.fresence.card.media.withoutHeaderShade
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.demo.DEMO_START
@@ -111,8 +118,12 @@ import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.room.composedFrames
 import app.fresence.ui.rooms.FRESH_PILL_TAG
 import app.fresence.ui.rooms.FRESH_THUMB_TAG
+import app.fresence.ui.rooms.FreshPill
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.PersonCard
+import app.fresence.ui.rooms.ThumbRing
+import app.fresence.ui.rooms.ThumbSize
+import app.fresence.ui.rooms.pillStack
 import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.ColorMatch
@@ -126,6 +137,7 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.MotionLog
 import app.fresence.uikit.boundsOf
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.channelDistance
 import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runSkikoComposeUiTest
@@ -1107,6 +1119,7 @@ abstract class MediaFlickerRig {
         val FrameRows = 1..4
         const val RECORDED_FRAMES = 60
         const val LANDING_FRAMES = 40
+        const val COVER_STEP = 0.5f
         const val FRAME_MS = 16
         const val LONG_PRESS_FRAMES = 40
         const val CLOVER_CORNER = 0.08f
@@ -1379,6 +1392,74 @@ class MediaFlickerTest : MediaFlickerRig() {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun theThumbAFriendsPillOpensDoesNotJumpOverItsNeighbour() = runPhoneUiTest { assertOpenedThumbKeepsItsPlace(opensNewest = false) }
+
+    @Test
+    fun theThumbYourOwnPillOpensDoesNotJumpOverItsNeighbour() = runPhoneUiTest { assertOpenedThumbKeepsItsPlace(opensNewest = true) }
+
+    private fun ComposeUiTest.assertOpenedThumbKeepsItsPlace(opensNewest: Boolean) {
+        val items = photos().take(2)
+        mainClock.autoAdvance = false
+        setContent {
+            var opened by remember { mutableStateOf<String?>(null) }
+            val series = remember { TileSeries(items, emptySet()) }
+            TileTime(start, *LocalCardAmbient providesWithMedia cards) {
+                MaterialTheme(darkColorScheme()) {
+                    WithFullScreen(true) {
+                        media = LocalMediaScreen.current
+                        val size = DpSize(ThumbSize - ThumbRing * 2, ThumbSize - ThumbRing * 2)
+                        val viewing = opened?.let { rememberMediaViewing(series, it, size, { opened = null }) }
+                        viewing?.Registers()
+                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                            FreshPill(
+                                pillStack(items, emptySet(), opensNewest),
+                                expands = false,
+                                onOpen = { opened = it?.id },
+                                viewing = { viewing },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        settle()
+        val thumbs = onAllNodesWithTag(FRESH_THUMB_TAG, useUnmergedTree = true)
+        val bounds = thumbs.fetchSemanticsNodes().map { it.boundsInRoot }
+        val (opened, neighbour) = if (opensNewest) bounds.sortedByDescending { it.left } else bounds.sortedBy { it.left }
+        val ring = with(density) { ThumbRing.toPx() }
+        val shared = buildList {
+            for (x in maxOf(opened.left, neighbour.left).toInt()..minOf(opened.right, neighbour.right).toInt()) {
+                for (y in opened.top.toInt()..opened.bottom.toInt()) {
+                    val at = Offset(x + 0.5f, y + 0.5f)
+                    if ((at - neighbour.center).getDistance() < neighbour.width / 2 - 1 &&
+                        (at - opened.center).getDistance() < opened.width / 2 - ring - 1
+                    ) {
+                        add(x to y)
+                    }
+                }
+            }
+        }
+        val recorded = mutableListOf(onRoot().captureToImage())
+        fun record() = repeat(RECORDED_FRAMES + LANDING_FRAMES) {
+            frame()
+            recorded += onRoot().captureToImage()
+        }
+        thumbs[bounds.indexOf(opened)].tap()
+        record()
+        assertTrue(viewerUp(), "the thumb did not open the viewer")
+        onNodeWithContentDescription(CLOSE).tap()
+        record()
+        assertTrue(!viewerUp() && media?.flying != true, "the flight did not land")
+        val pixels = recorded.map { it.toPixelMap() }
+        val whole = channelDistance(PhotoColors[0].toArgb(), PhotoColors[1].toArgb())
+        val steps = pixels.zipWithNext { a, b ->
+            shared.map { (x, y) -> channelDistance(a[x, y].toArgb(), b[x, y].toArgb()).toFloat() }.average()
+        }
+        val jumps = steps.withIndex().filter { it.value > whole * COVER_STEP }.map { it.index to (it.value / whole * 100).toInt() }
+        assertEquals(emptyList(), jumps, "the thumb jumps over its neighbour: frame to percent of a whole swap")
     }
 
     @Test

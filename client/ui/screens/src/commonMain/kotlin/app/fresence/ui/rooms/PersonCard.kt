@@ -297,7 +297,7 @@ fun PersonCard(
     val viewer = remember { TilelessViewer({ send(it) }, { latestMedia.markOpened(it) }, { scroll.frame }) }
     val pillItems = allPosts.filter { shown && view.drawnSpot(it.id, expanded) == null }
     val pillSeen = seen.takeUnless { card.me }
-    val stack = pillStack(pillItems, pillSeen)
+    val stack = pillStack(pillItems, pillSeen, opensNewest = card.me)
     val offered = if (card.me || unfolding.offered != null) stack.series(unfolding.offered != null) else allPosts
     val viewed by rememberUpdatedState(ViewedCard(account, offered, allPosts, seen, posted, unfolding.offered, own?.posts))
     viewer.Views({ phase.value }) { viewed }
@@ -426,7 +426,7 @@ fun PersonCard(
                                                     expands = hasDetail,
                                                     modifier = Modifier.centredUnlessNotes { notesFootprint },
                                                     viewing = { viewer.viewing },
-                                                    onOpen = { send(CardEvent.PillPicked((it ?: if (card.me) drawn.all.last() else allPosts.first()).id)) },
+                                                    onOpen = { send(CardEvent.PillPicked((it ?: drawn.opened(allPosts)).id)) },
                                                 )
                                             } else {
                                                 Box(Modifier.clearOfNotes { notesFootprint }.fillMaxWidth(), contentAlignment = Alignment.Center) {
