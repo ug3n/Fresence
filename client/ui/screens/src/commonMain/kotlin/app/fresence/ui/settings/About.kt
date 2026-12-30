@@ -240,6 +240,7 @@ private fun UpdatesGroup(ui: SettingsUiState, events: SettingsEvents, platform: 
                 stringResource(Res.string.settings_update),
                 failure ?: installing?.let { stringResource(Res.string.update_started, it) } ?: updateSummary(ui, ready),
                 failed = failure != null,
+                retry = ui.failed[SettingsRow.UPDATE]?.retry,
                 below = { UpdateControl(ready, ui.download, canCheck, ui.updating, installing != null, events.update) },
             )
         }
