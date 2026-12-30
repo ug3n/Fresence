@@ -52,7 +52,6 @@ import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.KeyringNotice
-import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp

@@ -98,7 +98,8 @@ internal fun testDesktopCore(
     networkSignal = networkSignal,
     sourcesOf = { _, _, _, _, _ -> sources },
     agentSearch = agentSearch,
-    graph = graph,)
+    graph = graph,
+)
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }
 

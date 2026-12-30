@@ -65,7 +65,6 @@ import app.fresence.desktop.DesktopSources
 import app.fresence.desktop.MainContent
 import app.fresence.desktop.MediaSource
 import app.fresence.desktop.SystemSource
-import app.fresence.desktop.ThisDevice
 import app.fresence.desktop.WindowMediaIntake
 import app.fresence.desktop.accessories.DesktopAccessories
 import app.fresence.desktop.droppedFiles
