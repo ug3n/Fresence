@@ -105,8 +105,9 @@ class CaptureControl(
         val replaced = attached != null
         if (replaced && state.recording) go(state.background(), quiet = true)
         attached = session
-        attaching.complete(session)
         opened = null
+        // On the main thread the waiting orders run inside complete(), up to a finished open.
+        attaching.complete(session)
         foreground()
     }
 

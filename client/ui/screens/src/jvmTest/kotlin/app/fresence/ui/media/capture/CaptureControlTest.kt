@@ -17,9 +17,12 @@ import app.fresence.ui.room.clip.ClipMaxLength
 import app.fresence.uikit.Haptics
 import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -413,9 +416,19 @@ class CaptureControlTest : MainClockTest() {
         assertEquals(0, session.photographed)
     }
 
-    private fun TestScope.unattached(stage: CaptureStage = CaptureStage.Rest): CaptureControl {
+    @Test
+    fun aReopenedCameraIsBoundOnce() = runTestOnMain {
+        val control = unattached(CaptureStage.Closed, backgroundScope + UnconfinedTestDispatcher(testScheduler))
+        control.press()
+        control.release()
+        control.attach(session, 64.dp)
+        control.foreground()
+        assertEquals(1, session.used.size)
+    }
+
+    private fun TestScope.unattached(stage: CaptureStage = CaptureStage.Rest, scope: CoroutineScope = backgroundScope): CaptureControl {
         shots = closing(CaptureShots(agent, clock))
-        return CaptureControl(CaptureState(Sample.friends, stage), shots, haptics, backgroundScope, {})
+        return CaptureControl(CaptureState(Sample.friends, stage), shots, haptics, scope, {})
     }
 
     private fun CaptureControl.reopenAndAttach() {
