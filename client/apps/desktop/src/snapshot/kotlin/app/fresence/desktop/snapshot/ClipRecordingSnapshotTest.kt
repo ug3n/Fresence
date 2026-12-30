@@ -105,6 +105,8 @@ internal class SnapshotClipSession(torchUnit: Boolean, private val now: () -> Du
 
     override suspend fun delivered() {}
 
+    override suspend fun stop() = Unit
+
     override suspend fun discard() {
         since = null
         carried = Duration.ZERO

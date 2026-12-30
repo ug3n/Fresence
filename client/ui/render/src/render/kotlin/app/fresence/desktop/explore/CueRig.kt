@@ -140,6 +140,8 @@ private class CueSession(hasTorch: Boolean, private val levelAt: (() -> Float)?,
 
     override suspend fun delivered() {}
 
+    override suspend fun stop() = Unit
+
     override suspend fun discard() = take.clear()
 
     override suspend fun shoot(): StillShot? = null

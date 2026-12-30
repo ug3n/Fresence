@@ -2,6 +2,7 @@ package app.fresence.desktop.journey
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 private const val POSTS_A_PERSON_HOLDS = 10
 
@@ -21,6 +22,7 @@ class CaptureFullJourneyTest {
             ann.seesTheRoomButtonFull()
             ann.opensTheCamera()
             ann.sees("Delete a post to add a new one")
+            ann.step("has the camera off") { assertFalse(camera.on) }
             ann.tapsTheShutter()
             ann.step("took no shot with a full camera") { assertEquals(POSTS_A_PERSON_HOLDS, camera.stills.get()) }
         }

@@ -10,9 +10,11 @@ import app.fresence.demo.SampleAgent
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
+import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.FakeClipSession
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.room.clip.ClipMaxLength
 import app.fresence.uikit.Haptics
 import fresence.media.v1.Kind
@@ -476,6 +478,118 @@ class CaptureControlTest : MainClockTest() {
         control.attach(session, 64.dp)
         control.foreground()
         assertEquals(1, session.used.size)
+    }
+
+    private fun TestScope.fill(free: Int = 0): List<ShotKey> {
+        val count = MAX_POSTS - free - shots.ui.count
+        val added = List(count) { shots.add(PhotoShot(CompletableDeferred(StillShot("$it.jpg")), deleted::add), Sample.friends, cover = null) }
+        runCurrent()
+        return added
+    }
+
+    private fun TestScope.watched(): CaptureControl = unattached(CaptureStage.Closed).also {
+        backgroundScope.launch { it.watch() }
+        runCurrent()
+    }
+
+    private fun CaptureControl.open() {
+        press()
+        release()
+        attach(session, 64.dp)
+    }
+
+    @Test
+    fun theShotThatFillsTheStripTurnsTheCameraOffBehindIt() = runTestOnMain {
+        val control = camera()
+        fill(free = 1)
+        control.press()
+        control.release()
+        runCurrent()
+        assertEquals(CaptureBlock.FULL, control.state.blocked)
+        assertEquals(listOf("use", "shoot", "stop"), session.orders)
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aCameraOpenedBeforeTheStripLoadedTurnsOffOnceItIsFull() = runTestOnMain {
+        val control = watched()
+        control.openFor(CaptureMode.PHOTO)
+        control.attach(session, 64.dp)
+        runCurrent()
+        assertEquals(control.state.camera, session.live)
+        fill()
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aStripFilledWhileTheCameraOpensLeavesItOff() = runTestOnMain {
+        val control = watched()
+        val opening = CompletableDeferred<Unit>()
+        session.onUse = { opening.await() }
+        control.open()
+        fill()
+        opening.complete(Unit)
+        runCurrent()
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aFullCameraReopenedBeforeItsCloseEndedIsTurnedOff() = runTestOnMain {
+        val control = watched()
+        val opening = CompletableDeferred<Unit>()
+        session.onUse = { opening.await() }
+        control.open()
+        fill()
+        control.back()
+        control.open()
+        opening.complete(Unit)
+        runCurrent()
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aHandsFreeClipKeepsAFullCameraOnUntilItIsSent() = runTestOnMain {
+        val control = camera()
+        control.openFor(CaptureMode.VIDEO)
+        runCurrent()
+        fill()
+        control.actions(CaptureActions()).flip()
+        runCurrent()
+        assertEquals(control.state.camera, session.live)
+        control.press()
+        control.release()
+        runCurrent()
+        assertEquals(listOf("detach", "stop"), session.orders.takeLast(2))
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aHoldBegunBeforeTheStripFilledStillRecordsAndThenTheCameraTurnsOff() = runTestOnMain {
+        val control = watched()
+        control.press()
+        control.release()
+        control.hold()
+        fill()
+        control.attach(session, 64.dp)
+        runCurrent()
+        control.after(2.seconds)
+        control.release()
+        runCurrent()
+        assertEquals(1, session.detached)
+        assertNull(session.live)
+    }
+
+    @Test
+    fun aFullCameraStaysOffUntilAPostIsTakenBack() = runTestOnMain {
+        val control = watched()
+        val posts = fill()
+        control.open()
+        runCurrent()
+        assertEquals(emptyList(), session.used)
+
+        shots.undo(posts.last())
+        runCurrent()
+        assertEquals(control.state.camera, session.live)
     }
 
     private fun TestScope.unattached(stage: CaptureStage = CaptureStage.Rest, scope: CoroutineScope = backgroundScope): CaptureControl {

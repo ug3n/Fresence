@@ -30,6 +30,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var onFinish: suspend () -> Unit = {}
     var onStart: suspend () -> Unit = {}
     var onShoot: suspend () -> Unit = {}
+    var onUse: suspend () -> Unit = {}
     var still: ImageBitmap? = null
     var shown: ImageBitmap? = null
     var photoFile = "still.jpg"
@@ -38,6 +39,9 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var onFocus: (Offset) -> Unit = {}
 
     val used = mutableListOf<ClipCamera>()
+    val orders = mutableListOf<String>()
+    var live: ClipCamera? = null
+        private set
     val asked = mutableListOf<String>()
     var started = 0
         private set
@@ -90,7 +94,11 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
 
     override suspend fun use(camera: ClipCamera): ClipOutcome {
         used += camera
-        return if (opens && camera != refused) ClipOutcome.DONE else ClipOutcome.FAILED
+        orders += "use"
+        onUse()
+        if (!opens || camera == refused) return ClipOutcome.FAILED
+        live = camera
+        return ClipOutcome.DONE
     }
 
     override suspend fun start(): ClipOutcome {
@@ -139,8 +147,14 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
         clear()
     }
 
+    override suspend fun stop() {
+        orders += "stop"
+        live = null
+    }
+
     override suspend fun shoot(): StillShot? {
         photographed++
+        orders += "shoot"
         onShoot()
         return StillShot(photoFile).takeIf { photographs }
     }
@@ -151,6 +165,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
         val cover = firstFrame
         clear()
         detached++
+        orders += "detach"
         return FakeDetachedClip(cover)
     }
 
