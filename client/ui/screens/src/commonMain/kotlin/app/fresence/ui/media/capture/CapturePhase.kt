@@ -15,7 +15,6 @@ import app.fresence.uikit.theme.Motion
 
 private const val FRAME_COMES_AT = 0.1f
 private const val FRAME_COMES_OVER = 0.3f
-private const val REACH_AT_TOUCH_SLOP = 8f / 60f
 
 @Stable
 internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<Float>, blocked: State<Float>, edit: State<Float>) {
@@ -41,8 +40,6 @@ internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<
 internal fun leaving(progress: Float) = (1f - progress * 2f).coerceIn(0f, 1f)
 
 internal fun coming(progress: Float) = (progress * 2f - 1f).coerceIn(0f, 1f)
-
-internal fun filledAt(reach: Float) = ((reach - REACH_AT_TOUCH_SLOP) / (1f - REACH_AT_TOUCH_SLOP)).coerceIn(0f, 1f)
 
 @Composable
 internal fun shownWhen(visible: Boolean): State<Float> = animateFloatAsState(if (visible) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec())

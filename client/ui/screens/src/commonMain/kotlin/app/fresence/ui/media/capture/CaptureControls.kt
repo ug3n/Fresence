@@ -8,15 +8,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
@@ -61,12 +62,9 @@ private val RoomIcon = 24.dp
 private val ShutterIcon = 40.dp
 private const val LENS_HIDDEN_UNDER = 32f
 private const val LENS_FADES_OVER = 20f
-private const val TINT_TURNS_AT = 0.4f
-private const val TINT_TURNS_OVER = 0.2f
 private const val SHUTTER_OFF = 0.5f
 private const val VOICE_FLOOR = 0.08f
 private const val VOICE_WOBBLE = 0.08f
-private const val TRASH_TILT = -18f
 private const val FLIP_TURN = 180f
 
 internal class VoiceMeter {
@@ -188,9 +186,7 @@ private fun BoxScope.ModeFaces(scene: CaptureScene) {
 @Composable
 internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val (state, ink, phase) = Triple(scene.state, scene.ink, scene.phase)
-    val colors = MaterialTheme.colorScheme
-    val reach by pulledTo(filledAt(state.discardReach), byFinger = state.stage is CaptureStage.Holding)
-    val tilt by animateFloatAsState(if (state.discardReach >= 1f) 1f else 0f, Motion.bouncyPart())
+    val (colors, cookie) = MaterialTheme.colorScheme to scene.cookie
     val noRoom by shownWhen(full)
     val nothing by shownWhen(chosen == null)
     val editing = scene.editing != null
@@ -202,21 +198,52 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
         else -> scene.actions.gallery
     }
     val name = stringResource(if (editing || state.recording || scene.looking) Res.string.clip_delete else Res.string.photo_source_gallery)
-    val fill = Modifier.testTag(CAPTURE_LEFT_TAG).filled(colors.error, FillFrom.RIGHT) { reach }
-    Tile(scene.geometry.left, { ink.tile }, fill, shown = { phase.controls }, onClick = press, label = name) {
-        Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) * phase.unedited }) { Face("photo_library", null, ink.ink) }
-        Shown({ coming(phase.edit) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
-        Shown({ phase.recording * leaving(phase.list) }, Modifier.graphicsLayer { rotationZ = TRASH_TILT * tilt }) {
-            Face("delete", null, lerp(ink.ink, colors.onError, turned(reach)))
+    Tile(
+        scene.geometry.left,
+        { lerp(ink.tile, colors.errorContainer, cookie.takenLeft) },
+        Modifier.testTag(CAPTURE_LEFT_TAG),
+        shown = { phase.controls },
+        onClick = press,
+        label = name,
+        placed = { cookie.leftBox(scene.geometry.left) },
+    ) {
+        Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) * phase.unedited * cookie.settled }) {
+            Face("photo_library", null, ink.ink)
         }
+        Shown({ coming(phase.edit) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
+        HeldDeleteFaces(scene, ink.ink)
         Shown({ coming(phase.list) * (1f - (1f - DIMMED) * nothing) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
+    }
+}
+
+// A held recording has the can that the cookie drops into, hands-free the delete symbol.
+@Composable
+internal fun BoxScope.HeldDeleteFaces(scene: CaptureScene, tint: Color) {
+    val (state, phase, cookie) = Triple(scene.state, scene.phase, scene.cookie)
+    val byFinger = lastKnown(if (state.recording) state.stage is CaptureStage.Holding else null) ?: false
+    val can by shownWhen(byFinger)
+    val dropping by remember(cookie) { derivedStateOf { cookie.dropping } }
+    val recorded = { phase.recording * leaving(phase.list) }
+    Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
+        Shown({ if (cookie.settling) 1f - cookie.settled else recorded() * can }) { TrashCan(state.discardReach >= 1f || dropping, tint) }
+        Shown({ if (cookie.settling) 0f else recorded() * (1f - can) }) { Face("delete", null, tint) }
+    }
+}
+
+@Composable
+internal fun BoxScope.FlipFace(scene: CaptureScene, tint: () -> Color) {
+    val (phase, cookie) = scene.phase to scene.cookie
+    val turned = Modifier.align(Alignment.Center).flipBounce(cookie).graphicsLayer { rotationZ = FLIP_TURN * cookie.flip }
+    Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) * phase.unedited }, turned) {
+        Face("cameraswitch", null, tint())
     }
 }
 
 @Composable
 internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val (state, ink, phase) = Triple(scene.state, scene.ink, scene.phase)
-    val reach by pulledTo(filledAt(state.flipReach), byFinger = state.stage is CaptureStage.Holding)
+    val cookie = scene.cookie
+    val primary = MaterialTheme.colorScheme.primaryContainer
     val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.retryable }
     val trouble by shownWhen(failed != null)
     val nothing by shownWhen(chosen == null)
@@ -230,15 +257,20 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val name = if (scene.looking || editor != null) null else stringResource(Res.string.clip_camera)
     val muted = lastKnown(scene.editing)?.editor?.edits?.cut?.muted == true
     val silent by shownWhen(muted && editor != null)
-    val fill = Modifier.testTag(CAPTURE_RIGHT_TAG).filled(ink.solid, FillFrom.LEFT) { reach }
-    Tile(scene.geometry.right, { lerp(ink.tile, ink.fill, silent) }, fill, shown = { phase.controls }, onClick = press, label = name) {
+    Tile(
+        scene.geometry.right,
+        { lerp(lerp(ink.tile, ink.fill, silent), primary, cookie.takenRight) },
+        Modifier.testTag(CAPTURE_RIGHT_TAG),
+        shown = { phase.controls },
+        onClick = press,
+        label = name,
+        placed = { cookie.rightBox(scene.geometry.right) },
+    ) {
         Shown({ coming(phase.edit) }) {
             val label = stringResource(if (muted) Res.string.capture_sound_off else Res.string.capture_sound_on)
             Face(if (muted) "volume_off" else "volume_up", label, ink.ink)
         }
-        Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) * phase.unedited }, Modifier.graphicsLayer { rotationZ = FLIP_TURN * reach }) {
-            Face("cameraswitch", null, lerp(ink.ink, ink.onSolid, turned(reach)))
-        }
+        FlipFace(scene) { ink.ink }
         val present = { coming(phase.list) * (1f - (1f - DIMMED) * nothing) }
         Shown({ present() * leaving(trouble) }) { Face("share", stringResource(Res.string.action_share), ink.ink) }
         Shown({ present() * coming(trouble) }) { Face("refresh", stringResource(KitRes.string.kitRetry), ink.ink) }
@@ -246,10 +278,13 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
 }
 
 @Composable
-private fun pulledTo(reach: Float, byFinger: Boolean) =
+internal fun pulledTo(reach: Float, byFinger: Boolean) =
     animateFloatAsState(reach, if (byFinger) Motion.disclose(Motion.RestFraction) else Motion.panel(Motion.RestFraction))
 
-private fun turned(reach: Float) = ((reach - TINT_TURNS_AT) / TINT_TURNS_OVER).coerceIn(0f, 1f)
+private fun CaptureScene.glyphTint(colors: ColorScheme): Color {
+    val inside = lerp(ink.onSolid, ink.muted.copy(alpha = SHUTTER_OFF), phase.blocked)
+    return lerp(colors.onPrimaryContainer, inside, phase.open.coerceIn(0f, 1f))
+}
 
 @Composable
 internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
@@ -270,10 +305,7 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
         val inside = lerp(lerp(sends, ink.tile, off()), ink.fill, listed().coerceIn(0f, 1f))
         lerp(colors.primaryContainer, inside, phase.open.coerceIn(0f, 1f))
     }
-    val glyphTint = {
-        val inside = lerp(ink.onSolid, ink.muted.copy(alpha = SHUTTER_OFF), phase.blocked)
-        lerp(colors.onPrimaryContainer, inside, phase.open.coerceIn(0f, 1f))
-    }
+    val glyphTint = { scene.glyphTint(colors) }
     val full = state.blocked == CaptureBlock.FULL
     val editing = scene.editing != null
     val label = when {
@@ -294,20 +326,21 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
         val whole = DpRect(0.dp, 0.dp, place.right - place.left, place.bottom - place.top)
         Box(
             Modifier.at { lerp(button, whole, phase.open) }
-                .testTag(CAPTURE_SHUTTER_TAG)
-                .fade { if (full) FULL_BUTTON_ALPHA + (1f - FULL_BUTTON_ALPHA) * phase.open else 1f }
-                .clip(RoundedCornerShape(ShutterCorner))
-                .drawBehind { drawRect(plate()) },
+                .rollingPlate(scene, full, plate),
             contentAlignment = Alignment.Center,
         ) {
             val icon = lerp(RoomIcon, ShutterIcon, phase.open)
             val camera = { leaving(listed()) * leaving(edited()) }
-            Shown({ coming(edited()) }) { Face("send", stringResource(Res.string.capture_send), ink.onSolid, icon) }
-            Shown({ camera() * leaving(filmed()) }) { CameraGlyph(state.camera, glyphTint, size = icon) }
-            Shown({ camera() * coming(filmed()) * leaving(stop) }) { Face("videocam", null, lerp(colors.onErrorContainer, colors.onError, live), icon) }
-            Shown({ camera() * coming(filmed()) * coming(stop) }) { Face("stop", null, colors.onError, icon) }
-            Shown({ phase.page }) {
-                Face(stringResource(Res.string.photo_source_camera), ink.ink) { CameraGlyph(state.camera, { ink.ink }, size = FaceIcon) }
+            Box(Modifier.matchParentSize().goneBesideSides(scene), contentAlignment = Alignment.Center) {
+                Shown({ coming(edited()) }) { Face("send", stringResource(Res.string.capture_send), ink.onSolid, icon) }
+                Shown({ camera() * leaving(filmed()) }) { CameraGlyph(state.camera, glyphTint, size = icon) }
+                Shown({ camera() * coming(filmed()) * leaving(stop) }) {
+                    Face("videocam", null, lerp(colors.onErrorContainer, colors.onError, live), icon)
+                }
+                Shown({ camera() * coming(filmed()) * coming(stop) }) { Face("stop", null, colors.onError, icon) }
+                Shown({ phase.page }) {
+                    Face(stringResource(Res.string.photo_source_camera), ink.ink) { CameraGlyph(state.camera, { ink.ink }, size = FaceIcon) }
+                }
             }
         }
     }

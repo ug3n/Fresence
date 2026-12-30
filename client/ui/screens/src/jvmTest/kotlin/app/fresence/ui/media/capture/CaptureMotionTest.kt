@@ -102,6 +102,7 @@ class CaptureMotionTest : MainClockTest() {
     private var state by mutableStateOf(rest)
     private var shots by mutableStateOf(CaptureShotsUi())
     private var thrownCount by mutableIntStateOf(0)
+    private var snappedCount by mutableIntStateOf(0)
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
@@ -129,6 +130,7 @@ class CaptureMotionTest : MainClockTest() {
                             preview = { Box(it.background(Color.Green)) },
                             viewfinder = viewfinder,
                             thrown = thrownCount,
+                            snapped = snappedCount,
                         )
                     }
                 }
@@ -361,11 +363,79 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
-    fun aFillStartsEmptyAtTheTouchSlopAndIsWholeWhenArmed() {
-        fun fillAt(pull: Int) = filledAt(rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-pull).dp, 0.dp))).discardReach)
-        assertEquals(0f, fillAt(18), 0.001f)
-        assertTrue(fillAt(20) in 0.01f..0.05f, "the fill jumps to ${fillAt(20)}")
-        assertEquals(1f, fillAt(70), 0.001f)
+    fun aSideTileTakesTheColourOnTheWayAndIsWholeBeforeItIsArmed() {
+        fun takenAt(pull: Int) = takenBy(rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-pull).dp, 0.dp))).discardReach)
+        assertEquals(0f, takenAt(28), 0.001f)
+        assertTrue(takenAt(30) in 0.01f..0.1f, "the colour jumps to ${takenAt(30)}")
+        assertEquals(1f, takenAt(70), 0.001f)
+    }
+
+    private fun held(pull: Int) = rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.Holding(pull = DpOffset(pull.dp, 0.dp)))
+
+    private fun FrameTrace.assertShutterSize(atMost: DpRect) {
+        val wanted = px(atMost)
+        val grown = bounds.getValue(CAPTURE_SHUTTER_TAG).filterNotNull().filter { it.width > wanted.width + 1f || it.height > wanted.height + 1f }
+        assertTrue(grown.isEmpty(), "the shutter grew to $grown")
+    }
+
+    @Test
+    fun theShutterIsContinuousAndKeepsItsSizeOnATapAStartAndAStop() = runOnMainClock {
+        show()
+        val tapping = trace(CAPTURE_SHUTTER_TAG, pixels = true) { snappedCount++ }
+        tapping.assertContinuous(CAPTURE_SHUTTER_TAG)
+        tapping.assertNoPop("tapped shutter", tapping.px(geometry.shutter))
+        listOf(rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.HandsFree), rest.copy(mode = CaptureMode.VIDEO)).forEach { next ->
+            val trace = trace(CAPTURE_SHUTTER_TAG, pixels = true) { state = next }
+            trace.assertContinuous(CAPTURE_SHUTTER_TAG)
+            trace.assertShutterSize(geometry.shutter)
+            trace.assertNoPop("shutter into ${next.stage}", trace.px(geometry.shutter))
+        }
+    }
+
+    @Test
+    fun theShutterRollsOntoTheFlipTileAndBackWithoutAJump() = runOnMainClock {
+        show(from = held(0))
+        val out = trace(CAPTURE_SHUTTER_TAG) { state = held(80) }
+        out.assertContinuous(CAPTURE_SHUTTER_TAG)
+        out.assertShutterSize(geometry.shutter)
+        val there = out.bounds.getValue(CAPTURE_SHUTTER_TAG).last()!!
+        assertEquals(out.px(geometry.right).center.x, there.center.x, 2f * out.density)
+        val home = trace(CAPTURE_SHUTTER_TAG) { state = held(0) }
+        home.assertContinuous(CAPTURE_SHUTTER_TAG)
+        home.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
+    }
+
+    @Test
+    fun aDeletedClipsShutterDropsIntoTheCanAndComesBackInTheCentre() = runOnMainClock {
+        show(from = held(0))
+        state = armed
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val dropping = trace(CAPTURE_DROPPED_TAG, CAPTURE_SHUTTER_TAG, pixels = true) {
+            state = rest
+            thrownCount++
+        }
+        dropping.assertContinuous(CAPTURE_DROPPED_TAG)
+        val falling = dropping.bounds.getValue(CAPTURE_DROPPED_TAG).filterNotNull()
+        assertEquals(dropping.px(geometry.left).center.x, falling.first().center.x, 8f * dropping.density)
+        assertTrue(falling.last().width < dropping.px(geometry.left).width / 2, "the cookie ended at ${falling.last()}")
+        assertTrue(dropping.bounds.getValue(CAPTURE_DROPPED_TAG).last() == null, "the dropped cookie stayed")
+        dropping.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
+        dropping.assertNoPop("returning shutter", dropping.px(geometry.shutter))
+    }
+
+    @Test
+    fun anInterruptedPullLeavesTheShutterInTheCentre() = runOnMainClock {
+        listOf(-80, 80).forEach { pull ->
+            if (pull < 0) {
+                show(from = held(pull))
+            } else {
+                state = held(pull)
+                mainClock.advanceTimeBy(SETTLED_MS)
+            }
+            val trace = trace(CAPTURE_SHUTTER_TAG) { state = held(pull).copy(stage = CaptureStage.HandsFree) }
+            trace.assertContinuous(CAPTURE_SHUTTER_TAG)
+            trace.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
+        }
     }
 
     @Test

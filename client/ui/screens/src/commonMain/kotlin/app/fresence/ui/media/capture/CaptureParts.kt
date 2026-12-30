@@ -98,15 +98,9 @@ internal fun around(box: DpRect, size: Dp): DpRect {
     return DpRect(x - size / 2, y - size / 2, x + size / 2, y + size / 2)
 }
 
-internal enum class FillFrom { BOTTOM, LEFT, RIGHT }
-
-internal fun Modifier.filled(color: Color, from: FillFrom = FillFrom.BOTTOM, level: () -> Float) = drawBehind {
+internal fun Modifier.filled(color: Color, level: () -> Float) = drawBehind {
     val part = level().coerceIn(0f, 1f)
-    when (from) {
-        FillFrom.BOTTOM -> drawRect(color, Offset(0f, size.height * (1f - part)), Size(size.width, size.height * part))
-        FillFrom.LEFT -> drawRect(color, Offset.Zero, Size(size.width * part, size.height))
-        FillFrom.RIGHT -> drawRect(color, Offset(size.width * (1f - part), 0f), Size(size.width * part, size.height))
-    }
+    drawRect(color, Offset(0f, size.height * (1f - part)), Size(size.width, size.height * part))
 }
 
 @Composable
@@ -130,12 +124,14 @@ internal fun Tile(
     shown: () -> Float = { 1f },
     onClick: (() -> Unit)? = null,
     label: String? = null,
+    placed: (() -> DpRect)? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     if (!isSeen(shown)) return
     val named = if (label == null) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label }
     val pressed = if (onClick == null) Modifier else Modifier.pressable(onClick = onClick)
-    val shaped = Modifier.at(box).fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
+    val bounds = if (placed == null) Modifier.at(box) else Modifier.at(placed)
+    val shaped = bounds.fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
     Box(shaped, contentAlignment = Alignment.Center, content = content)
 }
 

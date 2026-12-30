@@ -76,6 +76,7 @@ fun CaptureCamera(
         CapturePage(rooms, control.chosen),
         viewfinder,
         control.thrown,
+        control.snapped,
     )
 }
 

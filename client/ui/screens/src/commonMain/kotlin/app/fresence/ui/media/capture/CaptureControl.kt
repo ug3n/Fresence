@@ -58,6 +58,8 @@ class CaptureControl(
         private set
     var thrown by mutableIntStateOf(0)
         private set
+    var snapped by mutableIntStateOf(0)
+        private set
     private var heard by mutableStateOf(CaptureMeter())
     private var doubling by mutableStateOf(1.dp)
 
@@ -259,7 +261,10 @@ class CaptureControl(
         if (state.open && (!was.open || state.camera != was.camera)) aim()
         if (zoom != zoomWas) attached?.zoomTo(zoom)
         when (step.order) {
-            CaptureOrder.PHOTO -> photo()
+            CaptureOrder.PHOTO -> {
+                snapped++
+                photo()
+            }
             CaptureOrder.RECORD -> record()
             CaptureOrder.SEND -> send()
             CaptureOrder.DISCARD -> {

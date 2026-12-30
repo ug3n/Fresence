@@ -71,6 +71,7 @@ internal data class CaptureScene(
     val phase: CapturePhase,
     val actions: CaptureActions,
     val editing: ClipEditing?,
+    val cookie: CookieShutter,
 ) {
     val looking get() = state.stage == CaptureStage.Looking
 
@@ -93,10 +94,12 @@ fun CaptureTiles(
     page: CapturePage = CapturePage(),
     viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
     thrown: Int = 0,
+    snapped: Int = 0,
 ) {
     val flight = rememberThrow(thrown)
     val frame = rememberGraphicsLayer()
-    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing)
+    val cookie = rememberCookieShutter(state, geometry, snapped, thrown)
+    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing, cookie)
     val held = rememberHeldShots(shots.items)
     val chosen = (if (scene.looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
     val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
@@ -115,10 +118,13 @@ fun CaptureTiles(
                 ClipEditTiles(scene, shots, picture)
             }
         }
+        ShutterSocket(scene)
         ShutterTile(scene, shutterModifier)
         if (!closed) {
             Box(Modifier.matchParentSize().insideCard(scene)) {
                 ThrownShot(scene, { flight.value }, frame)
+                DroppedCookie(scene)
+                IconsOnCookie(scene)
                 FlyingShots(scene, held, chosen, shots.online, picture)
                 SentCount(scene, held)
             }
