@@ -286,10 +286,10 @@ private fun ModeButton(
         enabled = !draft.flying,
         shapes = shapes,
         colors = ToggleButtonDefaults.toggleButtonColors(
-            containerColor = colors.surfaceContainerHigh,
+            containerColor = colors.surfaceBright,
             contentColor = colors.onSurface,
-            checkedContainerColor = colors.secondaryContainer,
-            checkedContentColor = colors.onSecondaryContainer,
+            checkedContainerColor = colors.secondary,
+            checkedContentColor = colors.onSecondary,
         ),
     ) {
         Symbol(symbol, size = 20.dp)
@@ -333,7 +333,8 @@ private fun DockPopup(popups: DockPopups, pick: DockPick, origin: () -> Offset, 
             val placeable = measurable.measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight))
             layout(constraints.maxWidth, constraints.maxHeight) {
                 val button = popups.buttons[pick]?.translate(-origin()) ?: return@layout
-                val x = (button.center.x.roundToInt() - placeable.width / 2).coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+                val edge = DockEdge.roundToPx()
+                val x = (button.center.x.roundToInt() - placeable.width / 2).coerceIn(edge, (constraints.maxWidth - placeable.width - edge).coerceAtLeast(edge))
                 val y = (button.top.roundToInt() - PopupGap.roundToPx() - placeable.height).coerceAtLeast(0)
                 placeable.place(x, y)
             }

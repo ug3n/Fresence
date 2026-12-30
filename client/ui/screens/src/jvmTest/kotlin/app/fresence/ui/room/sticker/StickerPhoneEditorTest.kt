@@ -291,6 +291,20 @@ class StickerPhoneEditorTest {
     }
 
     @Test
+    fun backClosesAnOpenPopupBeforeTheEditor() = runComposeUiTest {
+        editor()
+        pressIcon("Line width")
+        onNodeWithTag(WIDTH_TAG).assertExists()
+        runOnUiThread { input.back() }
+        settle()
+        onNodeWithTag(WIDTH_TAG).assertDoesNotExist()
+        assertNotNull(draft)
+        runOnUiThread { input.back() }
+        settle()
+        assertNull(draft)
+    }
+
+    @Test
     fun backInTheCameraClosesOnlyTheCameraAndKeepsTheQuestion() = runComposeUiTest {
         editor()
         ask("where are you now?")
