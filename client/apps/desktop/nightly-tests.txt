@@ -5,3 +5,5 @@ AgentSearchTest
 AskCardJourneyTest
 # failed with no input moved at b75353aabf7f and passed again: master set red at b75353aab, the rerun at b75353aab passed with no input moved
 ScreenSizesTest
+# failed with no input moved at df647aa36545 and passed again: master set red at df647aa36, the rerun at df647aa36 passed with no input moved
+HyprlandPresenceTest
