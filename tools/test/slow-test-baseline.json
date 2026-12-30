@@ -325,6 +325,7 @@
   "desktopApp:TilePictureTest": 1.3,
   "desktopApp:TileRunsTest": 9.8,
   "desktopApp:TileSettingsJourneyTest": 45.4,
+  "desktopApp:TwoDeviceTileJourneyTest": 20.1,
   "desktopApp:UnlinkJourneyTest": 55.0
  }
 }
