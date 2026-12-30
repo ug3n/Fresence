@@ -20,7 +20,7 @@ import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
-import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
@@ -101,11 +101,11 @@ class PhotoBlurTest {
     }
 
     private fun ComposeUiTest.arrives(shown: () -> Color, everyFrame: (Color) -> Unit) {
-        repeat(ARRIVAL_FRAMES) {
+        val frames = List(ARRIVAL_FRAMES) {
             mainClock.advanceTimeByFrame()
-            everyFrame(shown())
+            shown().also(everyFrame)
         }
-        assertTrue(shown().isBlue(), "the photo never covered its blur: ${shown()}")
+        assertTrue(frames.last().isBlue(), "the photo never covered its blur: ${frames.map { "%.2f/%.2f".format(it.red, it.blue) }}")
     }
 
     private fun ComposeUiTest.centre(): Color {
@@ -119,8 +119,8 @@ class PhotoBlurTest {
     }
 
     private fun ComposeUiTest.preview(): Color {
-        val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot.center
-        return onRoot().captureToImage().toPixelMap()[row.x.toInt(), row.y.toInt()]
+        val shown = onNodeWithTag(VIEWER_FIGURE).fetchSemanticsNode().boundsInRoot.center
+        return onRoot().captureToImage().toPixelMap()[shown.x.toInt(), shown.y.toInt()]
     }
 
     private fun Color.isRed() = red > RED_UNDER_THE_SHADE && blue < WEAK

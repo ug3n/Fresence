@@ -64,10 +64,9 @@ internal val FilmEdge = 24.dp
 private const val FILM_COVERS_BY = 0.2f
 private const val OPEN_ENOUGH = 0.5f
 private val HandleTouch = 48.dp
-private val TimeSide = 11.dp
-private val TimeFoot = 6.dp
-private val TimeShade = Brush.verticalGradient(0.45f to Color.Transparent, 1f to MediaDim)
-private val FilmShape = RoundedCornerShape(PreviewCorner - PreviewRing)
+private val TimeSide = 14.dp
+private val TimeShade = Brush.horizontalGradient(0f to MediaDim, 0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to MediaDim)
+private val FilmShape = RoundedCornerShape(PreviewCorner - CookieLine)
 private val TimeFreeFrom = 44.dp
 private val TimeFades = 10.dp
 private val TimeHalo = Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 8f)
@@ -101,29 +100,25 @@ private fun FilmFrame(still: ImageBitmap?, frame: ImageBitmap?, modifier: Modifi
 }
 
 @Composable
-internal fun FilmControls(playback: SeriesPlayback, room: Float, unrolled: () -> Float, cell: () -> PreviewCell?) {
+internal fun FilmControls(playback: SeriesPlayback, unrolled: () -> Float, cell: () -> PreviewCell?) {
     val open = { (cell()?.weight ?: 0f) * unrolled() }
+    val rowHeight = with(LocalDensity.current) { ScreenRowHeight.toPx() }
+    val overTheFilm = Modifier.standingAt { cell()?.let { Rect(it.left, 0f, it.right, rowHeight) } ?: Rect.Zero }
     Box(Modifier.fillMaxSize()) {
-        FilmTimes(playback, room, open, cell)
-        FilmSeek(playback, room, open, cell)
+        FilmTimes(playback, open, cell, overTheFilm.padding(vertical = PreviewInset))
+        FilmSeek(playback, open, cell, overTheFilm)
     }
 }
 
 @Composable
-private fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, cell: () -> PreviewCell?) {
+private fun FilmSeek(playback: SeriesPlayback, open: () -> Float, cell: () -> PreviewCell?, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
-    val height = with(LocalDensity.current) { ScreenRowHeight.toPx() }
     val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
     val length = playback.length
     val film by rememberUpdatedState(cell)
-    val handle = remember(playback, haptics, room) {
+    val handle = remember(playback, haptics) {
         SeekHandle(
-            holds = { at ->
-                film()?.let {
-                    val playhead = it.playheadAt(playback.progress, FilmEdge.toPx()) - it.squeezed(room).left
-                    abs(at.x - playhead) <= HandleTouch.toPx() / 2
-                } == true
-            },
+            holds = { at -> film()?.let { abs(at.x - it.playheadAt(playback.progress, FilmEdge.toPx()) + it.left) <= HandleTouch.toPx() / 2 } == true },
             tapped = {
                 playback.togglePause()
                 haptics.play(if (playback.paused) Haptic.CLIP_PAUSED else Haptic.CLIP_RESUMED)
@@ -135,7 +130,7 @@ private fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, c
     val seeks = if (LocalStageReach.current) Modifier.meterSeek(playback, haptics, FilmEdge, handle) else Modifier
     Box(
         Modifier.placedWhile { playback.seekable && (playback.seeking || open() >= OPEN_ENOUGH) }
-            .standingAt { cell()?.squeezed(room)?.let { Rect(it.left, 0f, it.right, height) } ?: Rect.Zero }
+            .then(modifier)
             .testTag(VIEWER_METER)
             .semantics {
                 stateDescription = playedOf(seconds, length)
@@ -155,17 +150,16 @@ private fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, c
 }
 
 @Composable
-private fun FilmTimes(playback: SeriesPlayback, room: Float, open: () -> Float, cell: () -> PreviewCell?) {
+private fun FilmTimes(playback: SeriesPlayback, open: () -> Float, cell: () -> PreviewCell?, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val height = with(density) { ScreenRowHeight.toPx() }
     val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
     val played = animatedFill({ playback.progress }, METER_FRAME_STEP, { playback.seeking })
     val corners = with(density) { FilmCorners(FilmEdge.toPx(), TimeFreeFrom.toPx(), TimeFades.toPx()) }
-    val seen = { clear: Float -> (if (playback.gripped) 1f else clear) * open() }
-    Box(Modifier.standingAt { cell()?.squeezed(room)?.let { Rect(it.left, 0f, it.right, height) } ?: Rect.Zero }) {
-        Box(Modifier.matchParentSize().padding(PreviewRing).graphicsLayer { alpha = open() }.background(TimeShade, FilmShape))
-        val start = Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = seen(cell()?.let { corners.startClear(it, played.value) } ?: 0f) }
-        val end = Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = seen(cell()?.let { corners.endClear(it, played.value) } ?: 0f) }
+    val seen = { clear: Float -> clear * open() }
+    Box(modifier) {
+        Box(Modifier.matchParentSize().padding(CookieLine).graphicsLayer { alpha = open() }.background(TimeShade, FilmShape))
+        val start = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = seen(cell()?.let { corners.startClear(it, played.value) } ?: 0f) }
+        val end = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = seen(cell()?.let { corners.endClear(it, played.value) } ?: 0f) }
         FilmTime("$seconds", start)
         FilmTime("${playback.length.inWholeSeconds}", end)
     }
@@ -183,7 +177,7 @@ internal class FilmCorners(private val edge: Float, private val freeFrom: Float,
 private fun FilmTime(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        modifier.padding(horizontal = TimeSide, vertical = TimeFoot),
+        modifier.padding(horizontal = TimeSide),
         color = OnMediaBright,
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", shadow = TimeHalo),
         maxLines = 1,

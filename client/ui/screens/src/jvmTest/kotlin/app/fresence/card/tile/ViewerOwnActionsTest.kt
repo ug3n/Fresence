@@ -73,16 +73,14 @@ class ViewerOwnActionsTest {
     }
 
     @Test
-    fun theOwnActionsStandAtTheBottomOfThePhoneAndTheHeaderKeepsTheAgeAndTheClose() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theDeleteStandsInTheHeaderOfThePhoneBetweenTheAgeAndTheClose() = runSkikoComposeUiTest(PhoneWindow) {
         show(actions)
         val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
         val delete = onNodeWithTag(VIEWER_DELETE).fetchSemanticsNode().boundsInRoot
         val age = onNodeWithTag(POST_RING_AGE).fetchSemanticsNode().boundsInRoot
-        assertTrue(delete.top > maxOf(age.bottom, close.bottom), "own actions stand in the header")
-        assertTrue(delete.top > PhoneWindow.height / 2, "own actions left the bottom of the screen")
-        assertTrue(delete.bottom <= PhoneWindow.height, "own actions overflow the phone height")
-        assertTrue(delete.left >= 0f && delete.right <= PhoneWindow.width, "own actions overflow the phone width")
-        assertTrue(age.right <= close.left && close.right <= PhoneWindow.width, "the header overflows the phone width")
+        assertEquals(close.center.y, delete.center.y, "the delete stands off the line of the close")
+        assertTrue(age.right <= delete.left && delete.right <= close.left, "the age, the delete and the close lie over each other")
+        assertTrue(close.right <= PhoneWindow.width, "the header overflows the phone width")
     }
 
     @Test

@@ -25,6 +25,7 @@ import app.fresence.card.grid.CardGrid
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.ScreenCorner
 import app.fresence.card.media.capturedWithoutStrip
+import app.fresence.card.media.viewerStrip
 import app.fresence.ui.app.TileTime
 import app.fresence.ui.editor.height
 import app.fresence.uikit.ColorMatch
@@ -321,11 +322,20 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
         )
     }
 
-    private class Shot(val time: Long, val landing: IntRect?, val left: IntRect?, val flying: Boolean = false, val subject: String? = null)
+    private class Shot(
+        val time: Long,
+        val landing: IntRect?,
+        val left: IntRect?,
+        val flying: Boolean = false,
+        val subject: String? = null,
+        val strip: Rect? = null,
+    ) {
+        fun hidesFootOf(place: Rect): Boolean = strip != null && place.bottom > strip.top && place.bottom - ScreenCorner.value < strip.bottom
+    }
 
     private fun ComposeUiTest.shot(landing: SeriesItem, left: SeriesItem): Shot {
         val map = capturedWithoutStrip()
-        return Shot(mainClock.currentTime, map.drawn(landing), map.drawn(left), media?.flying == true, pagedTo())
+        return Shot(mainClock.currentTime, map.drawn(landing), map.drawn(left), media?.flying == true, pagedTo(), viewerStrip())
     }
 
     private fun pagedTo(): String? {
@@ -385,7 +395,9 @@ class ViewerSettleCloseTest : MediaFlickerRig() {
             if (place.top < 0 || place.bottom > window.height) continue
             checked++
             val off = "$what: at ${shot.time} ms the page is drawn at $page, the flight places it at $place"
-            assertTrue(abs(page.top - place.top) <= PLACE_SLACK_PX && abs(page.bottom - place.bottom) <= PLACE_SLACK_PX, off)
+            assertTrue(abs(page.top - place.top) <= PLACE_SLACK_PX, off)
+            val foot = if (shot.hidesFootOf(place)) checkNotNull(shot.strip).top..place.bottom else place.bottom..place.bottom
+            assertTrue(page.bottom >= foot.start - PLACE_SLACK_PX && page.bottom <= foot.endInclusive + PLACE_SLACK_PX, off)
             if (page.left > 0 && page.right < window.width) assertTrue(abs(page.width - place.width) <= PLACE_SLACK_PX, off)
         }
         val times = shots.map { it.time }

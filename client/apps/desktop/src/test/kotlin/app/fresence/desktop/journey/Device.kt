@@ -339,6 +339,10 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun touches(target: SemanticsMatcher, gesture: TouchInjectionScope.() -> Unit) {
         awaitSettled(target.description, target)
+        touchesInMotion(target, gesture)
+    }
+
+    fun touchesInMotion(target: SemanticsMatcher, gesture: TouchInjectionScope.() -> Unit) {
         window.onNode(target).performTouchInput(gesture)
     }
 

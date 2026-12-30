@@ -66,7 +66,7 @@ class ViewerPictureRequestsTest : MediaStageRig() {
 
         val (previews, overlay) = loads.filter { it.size != tileSize }.partition { it.size == PreviewSize }
 
-        assertTrue(previews.isNotEmpty(), "no preview of the row is asked for at its own size: $overlay")
+        assertTrue(previews.isNotEmpty(), "no preview of the row is asked for at $PreviewSize: $overlay")
         assertTrue(previews.groupingBy { it.file }.eachCount().values.all { it <= LOAD_EVENTS }, "a preview is asked for again: $previews")
         assertTrue(onOpen.any { it.decoded && it.size == screen }, "the viewer decodes no page on open: $onOpen")
         assertEquals(setOf(screen), overlay.map(Load::size).toSet(), "a viewer page asks for a size other than the screen: $overlay")
@@ -77,7 +77,7 @@ class ViewerPictureRequestsTest : MediaStageRig() {
     }
 
     private companion object {
-        val PreviewSize = Size(Dimension(68), Dimension(64))
+        val PreviewSize = Size(Dimension(54), Dimension(54))
         const val LOAD_EVENTS = 2
         const val SETTLE_MS = 1_000L
     }

@@ -64,8 +64,8 @@ private val AvatarTop = 8.dp
 private val NameTop = 6.dp
 private val NameStart = 12.dp
 private val RoomsLineUp = 14.dp
-private val CloseTop = 4.dp
-private val CloseButton = 48.dp
+private val HeaderButtonTop = 4.dp
+private val HeaderButton = 48.dp
 private const val OUT_OF_SIGHT = 2f
 private const val HALF_A_PAGE = 0.5f
 
@@ -183,23 +183,49 @@ private fun BoxScope.ScreenHeader(
         Modifier.align(Alignment.TopCenter).hiddenWhile(current.opening?.series?.gripped == true)
             .fillMaxWidth().padding(horizontal = HeaderSides).zIndex(1f),
     ) {
-        Box(Modifier.padding(end = CloseButton).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {
+        val share = current.opening?.share
+        Box(Modifier.padding(end = if (share == null) HeaderButton else HeaderButton * 2).heightIn(min = HeaderHeight).testTag(VIEWER_HEADER)) {
             friends.forEach { chrome ->
                 key(viewer, chrome.friend) { FriendHeader(screen, position, viewer, chrome, reached && chrome.nearest) }
             }
         }
-        CloseViewer(viewer, reached, Modifier.align(Alignment.TopEnd).padding(top = CloseTop))
+        Row(Modifier.align(Alignment.TopEnd).padding(top = HeaderButtonTop)) {
+            if (viewer.chrome.has(ChromePart.FLOOR)) {
+                Box {
+                    friends.forEach { chrome ->
+                        key(viewer, chrome.friend) { DeleteShown(position, chrome, reached && chrome.current) }
+                    }
+                }
+            }
+            if (share != null) ShareShown(share, viewer.shownIn(current), reached)
+            CloseViewer(viewer, reached)
+        }
     }
+}
+
+@Composable
+private fun DeleteShown(position: FriendPosition, chrome: FriendChrome, reached: Boolean) {
+    val opening = chrome.opening ?: return
+    val own = opening.ownActions ?: return
+    val item = chrome.shown ?: return
+    val spoken = if (chrome.current) Modifier else Modifier.clearAndSetSemantics {}
+    val near = { 1f - abs(position.away(chrome.friend)) / HALF_A_PAGE }
+    CompositionLocalProvider(LocalStageReach provides reached) {
+        Box(spoken.placedWhile { near() > 0f }.graphicsLayer { alpha = near().coerceIn(0f, 1f) }) { OwnDelete(opening, own, item, ButtonGround.SCREEN) }
+    }
+}
+
+@Composable
+private fun ShareShown(share: (SeriesItem) -> Unit, item: SeriesItem?, reached: Boolean) {
+    CompositionLocalProvider(LocalStageReach provides reached) { ViewerShareButton(share, item, HeaderButton, ButtonGround.SCREEN) }
 }
 
 // A provider's content reruns with every run of the function around it, so each one lives in a function that can skip.
 @Composable
-private fun CloseViewer(viewer: MediaViewerState, reached: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier) {
-        CompositionLocalProvider(LocalStageReach provides reached) {
-            ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, CloseButton, ground = ButtonGround.SCREEN) {
-                viewer.showFullScreen(false)
-            }
+private fun CloseViewer(viewer: MediaViewerState, reached: Boolean) {
+    CompositionLocalProvider(LocalStageReach provides reached) {
+        ViewerButton("close", stringResource(Res.string.action_close), VIEWER_CLOSE, HeaderButton, ground = ButtonGround.SCREEN) {
+            viewer.showFullScreen(false)
         }
     }
 }
@@ -217,7 +243,7 @@ private fun BoxScope.FriendPanel(
     CompositionLocalProvider(LocalStageReach provides reached) {
         val spoken = if (current) Modifier else Modifier.clearAndSetSemantics {}
         Box(spoken.align(Alignment.BottomCenter)) {
-            ScreenPanel(viewer, friend, opening, item, opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) { position.away(friend) }
+            ScreenPanel(viewer, friend, opening, item) { position.away(friend) }
         }
     }
 }
@@ -233,7 +259,8 @@ private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: Med
     val nearest = chrome.nearest
     val owner = friend.owner
     val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
-    Row(spoken.ridesWith(viewer) { position.away(friend) }) {
+    val besideDelete = Modifier.padding(end = if (chrome.opening?.ownActions == null) 0.dp else HeaderButton)
+    Row(spoken.ridesWith(viewer) { position.away(friend) }.then(besideDelete)) {
         if (owner != null) {
             Box(Modifier.holdsTouches().padding(top = AvatarTop)) { owner.avatar(HeaderAvatar) }
         }

@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.theme.MediaDim
@@ -29,7 +28,6 @@ import kotlin.math.abs
 
 private val RoundButton = 48.dp
 private val PanelSides = 12.dp
-private val BesideButton = RoundButton + 8.dp
 private val AnswerOverRow = 8.dp
 private val HeaderFade = 96.dp
 private val HeaderShade = arrayOf(0f to MediaDim, 0.55f to MediaDim.copy(alpha = 0.5f), 1f to Color.Transparent)
@@ -37,7 +35,7 @@ private val PanelFade = 48.dp
 
 /** A friend's controls in the reach of the thumb. They stay in place between the friend's posts and ride with the friend's page, [away] pages off. */
 @Composable
-internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, own: OwnPostActions?, away: () -> Float) {
+internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, away: () -> Float) {
     val rides = Modifier.ridesWith(viewer, away)
     val current = Modifier.placedWhile { friend === viewer.tile }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -48,10 +46,7 @@ internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: Ti
         ) {
             ClipEdge(viewer, opening, away)
             Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
-                val row = Modifier.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton)
-                PostPreviews(viewer, friend, opening, row)
-                if (own != null && item != null) Box(Modifier.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
-                opening.share?.let { Box(Modifier.align(Alignment.CenterEnd)) { ViewerShareButton(it, item, RoundButton) } }
+                PostPreviews(viewer, friend, opening, Modifier.fillMaxWidth())
             }
         }
     }

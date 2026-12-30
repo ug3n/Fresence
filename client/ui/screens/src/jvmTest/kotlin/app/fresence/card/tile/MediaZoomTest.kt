@@ -46,7 +46,6 @@ import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
-import app.fresence.card.media.VIEWER_SHARE
 import app.fresence.media.MEDIA_ZOOM_TAG
 import app.fresence.media.MediaZoomPose
 import app.fresence.media.ViewerPhase
@@ -364,7 +363,7 @@ class MediaZoomTest {
         val rest = onRoot().captureToImage().toPixelMap()
         val under = Offset(frame().center.x, frame().bottom + 60f)
         val header = Offset(frame().center.x, 4f)
-        val buttons = Offset(4f, PhoneWindow.height - 60f)
+        val buttons = Offset(4f, PhoneWindow.height - INTO_THE_ROW)
         doubleTap(frame().topLeft + Offset(4f, frame().height / 2))
         shot("zoomed-past-frame")
         val zoomed = onRoot().captureToImage().toPixelMap()
@@ -391,19 +390,18 @@ class MediaZoomTest {
     }
 
     @Test
-    fun aZoomedPhotoReachesDownToItsButtonsWithoutAClipMeter() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aZoomedPhotoReachesDownIntoTheRowWithoutAClipMeter() = runSkikoComposeUiTest(PhoneWindow) {
         open()
-        val buttons = onNodeWithTag(VIEWER_SHARE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val at = Offset(frame().center.x, buttons.top - with(density) { 32.dp.toPx() })
+        val at = Offset(frame().center.x, PhoneWindow.height - INTO_THE_ROW)
         val rest = onRoot().captureToImage().toPixelMap()
         doubleTap()
-        shot("zoomed-to-buttons")
+        shot("zoomed-to-row")
         val zoomed = onRoot().captureToImage().toPixelMap()
-        assertTrue(zoomed[at.x.toInt(), at.y.toInt()] != rest[at.x.toInt(), at.y.toInt()], "the photo is cut well above the buttons")
+        assertTrue(zoomed[at.x.toInt(), at.y.toInt()] != rest[at.x.toInt(), at.y.toInt()], "the photo is cut above the row")
     }
 
     @Test
-    fun aPhotoPagedToFromAClipPansDownToItsButtons() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aPhotoPagedToFromAClipPansDownIntoTheRow() = runSkikoComposeUiTest(PhoneWindow) {
         open(clipFirst = true)
         step(1)
         settle()
@@ -411,8 +409,7 @@ class MediaZoomTest {
         pinch(4f)
         onRoot().performTouchInput { swipe(frame().center, frame().center - Offset(0f, 900f), 300) }
         settle()
-        val buttons = onNodeWithTag(VIEWER_SHARE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val at = Offset(frame().center.x, buttons.top - with(density) { 32.dp.toPx() })
+        val at = Offset(frame().center.x, PhoneWindow.height - INTO_THE_ROW)
         assertTrue(onRoot().captureToImage().toPixelMap()[at.x.toInt(), at.y.toInt()] != ScreenBackdrop, "a gap under the panned photo")
     }
 
@@ -659,5 +656,9 @@ class MediaZoomTest {
         }
         settle()
         assertEquals(2.5f, zoom.pose.scale)
+    }
+
+    private companion object {
+        const val INTO_THE_ROW = 60f
     }
 }

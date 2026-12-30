@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.unit.dp
 import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_METER
@@ -27,7 +28,7 @@ private const val SEEK_TO = 0.8f
 private const val SOUGHT_AT_LEAST = 20f
 private const val DRAG_MOVES = 8
 private const val SCRUBS_FROM = 0.85f
-private const val BESIDE_THE_FILM = 0.95f
+private val BesideTheFilm = 28.dp
 
 private val OwnPosts = hasText("Photo and clip") and hasClickAction()
 private val Row = hasTestTag(VIEWER_DOTS)
@@ -93,7 +94,7 @@ private fun postStands(at: Int, of: Int) = Row and SemanticsMatcher.expectValue(
 private fun Device.standsAt(post: Int, of: Int) = step("stands at post $post of $of") { await("post $post of $of") { shows(postStands(post, of)) } }
 
 private fun Device.tapsThePreviewBesideTheFilm() = step("taps the preview beside the film") {
-    touches(Row) { click(percentOffset(BESIDE_THE_FILM, 0.5f)) }
+    touches(Film) { click(centerRight + Offset(BesideTheFilm.toPx(), 0f)) }
     await("the post after the clip") { shows(postStands(CLIP_POST + 1, POSTS)) }
 }
 
@@ -127,7 +128,7 @@ private fun offers(action: String) = SemanticsMatcher("offers $action") { it.con
 
 private fun Device.pausesByTheFigure() = step("pauses by the figure") {
     await("a playing clip") { shows(Film and offers("Pause")) }
-    touches(Figure) { click() }
+    touchesInMotion(Figure) { click() }
     await("a paused clip") { shows(Film and offers("Play") and Sought) }
 }
 

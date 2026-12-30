@@ -1,6 +1,7 @@
 package app.fresence.card.tile
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -15,7 +16,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
@@ -39,6 +39,7 @@ import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.oklabDistance
 import app.fresence.uikit.runSkikoComposeUiTest
+import app.fresence.uikit.theme.LocalDarkColorScheme
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
 import kotlin.math.cos
@@ -109,9 +110,9 @@ class ViewerFilmTest {
         }
         settle(1.seconds)
         val from = number()
-        repeat(6) {
-            onRoot().performTouchInput { moveBy(Offset(16f, 0f), delayMillis = 16) }
-            finger += 16f
+        repeat(5) {
+            onRoot().performTouchInput { moveBy(Offset(2 * PREVIEW_PITCH / 5, 0f), delayMillis = 16) }
+            finger += 2 * PREVIEW_PITCH / 5
             settle(16.milliseconds)
             assertEquals(finger, figure().fetchSemanticsNode().boundsInRoot.center.x, 1.5f, "the figure left the finger")
         }
@@ -156,9 +157,11 @@ class ViewerFilmTest {
     }
 
     @Test
-    fun theNumberOfTheCurrentPostStandsOnItsPreview() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theCurrentPostIsOutlinedAndCarriesNoNumber() = runSkikoComposeUiTest(PhoneWindow) {
         open(List(4) { shot("p$it", 9 - it, start) }, page = 2)
-        figure().assertTextEquals("3")
+        assertEquals("3 / 4", post())
+        onNodeWithText("3").assertDoesNotExist()
+        assertTrue(outlinesAPreviewAt(figure().fetchSemanticsNode().boundsInRoot.center), "no outline around the current preview")
     }
 
     @Test
@@ -177,49 +180,40 @@ class ViewerFilmTest {
     fun thePauseTurnsIntoThePlayGlyphInFullInk() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val on = figure().fetchSemanticsNode().boundsInRoot.center
-        val resting = inkOnTheFigure(HELD_SIDE)
+        val resting = inkOnTheFigure(PLAYHEAD_SIDE)
         onRoot().performTouchInput { click(on) }
         val inks = List(GLYPH_FRAMES) {
             settle(16.milliseconds)
-            inkOnTheFigure(HELD_SIDE)
+            inkOnTheFigure(PLAYHEAD_SIDE)
         }
         assertTrue(inks.min() > resting * SAME_INK, "the glyph pales on its way: $inks, $resting at rest")
     }
 
     @Test
-    fun aSeekOfAPausedClipLiftsTheCookieWithTheTime() = runSkikoComposeUiTest(PhoneWindow) {
+    fun thePlayheadIsACookieWhileTheClipPlaysAndACircleWhileItIsPaused() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val on = figure().fetchSemanticsNode().boundsInRoot.center
+        val playing = coveredAtTheEdge(PLAYHEAD_SIDE)
+        assertTrue(playing < EDGE_SAMPLES * 3 / 4, "the playhead of a playing clip is round: $playing of $EDGE_SAMPLES of its edge covered")
         onRoot().performTouchInput { click(on) }
         settle(1.seconds)
-        assertEquals(EDGE_SAMPLES, coveredAtTheEdge(HELD_SIDE), "a paused clip rests as a circle")
-        onRoot().performTouchInput {
-            down(on)
-            repeat(4) { moveBy(Offset(16f, 0f), delayMillis = 16) }
-        }
-        settle(1.seconds)
-        val covered = coveredAtTheEdge(LIFTED_SIDE)
-        assertTrue(covered < EDGE_SAMPLES * 3 / 4, "the lifted figure is round: $covered of $EDGE_SAMPLES of its edge covered")
-        onRoot().performTouchInput { up() }
-        settle(1.seconds)
-        assertEquals(EDGE_SAMPLES, coveredAtTheEdge(HELD_SIDE), "the figure did not come back to a circle")
+        assertEquals(EDGE_SAMPLES, coveredAtTheEdge(PLAYHEAD_SIDE), "a paused clip rests as a circle")
     }
 
     @Test
-    fun aFingerHeldStillOnTheFilmDoesNotLiftTheFigureOrBlinkTheClipTime() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aFingerHeldStillOnTheFilmLiftsNothingAndKeepsTheTime() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val film = film()
         val resting = figure().fetchSemanticsNode().boundsInRoot.center.y
         onRoot().performTouchInput { down(film.center) }
         settle(300.milliseconds)
-        assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
-        onAllNodesWithText("5").onFirst().assertIsDisplayed()
         onNodeWithTag(VIEWER_HEADER).assertIsDisplayed()
+        onNodeWithText("5").assertIsDisplayed()
         settle(1.seconds)
-        assertEquals(resting - 82f, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f, "a long hold did not lift the figure")
-        onRoot().performTouchInput { up() }
-        settle(1.seconds)
+        onNodeWithText("5").assertIsDisplayed()
         assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        assertEquals(0, primaryDrawnOverTheRow(), "something is drawn over the row under a held finger")
+        onRoot().performTouchInput { up() }
     }
 
     @Test
@@ -241,7 +235,7 @@ class ViewerFilmTest {
     }
 
     @Test
-    fun theFigureRisesOverADragFromItAndDropsOnRelease() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aDragOfThePlayheadSeeksAndShowsNothingOverTheRow() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val resting = figure().fetchSemanticsNode().boundsInRoot.center
         onRoot().performTouchInput {
@@ -250,44 +244,29 @@ class ViewerFilmTest {
         }
         settle(1.seconds)
         assertNotNull(clip.pauses.getValue("a.mp4").value, "a drag from the figure did not seek")
-        assertEquals(resting.y - 82f, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
-        onRoot().performTouchInput { up() }
-        settle(1.seconds)
         assertEquals(resting.y, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
+        assertEquals(0, primaryDrawnOverTheRow(), "something is drawn over the row under a seek")
+        onRoot().performTouchInput { up() }
     }
 
     @Test
-    fun theFigureRisesOverAScrubOfTheRowWithTheNumberUnderTheFinger() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aScrubOfTheRowRollsTheOutlineAndShowsNothingOverTheRow() = runSkikoComposeUiTest(PhoneWindow) {
         open(List(6) { shot("p$it", 9 - it, start) })
         val resting = figure().fetchSemanticsNode().boundsInRoot.center
         onRoot().performTouchInput {
-            down(Offset(resting.x, resting.y - 28f))
+            down(resting)
             moveBy(Offset(viewConfiguration.touchSlop + 1f, 0f))
             repeat(4) { moveBy(Offset(20f, 0f), delayMillis = 16) }
         }
         settle(1.seconds)
-        figure().assertTextEquals("3")
-        assertTrue(figure().fetchSemanticsNode().boundsInRoot.center.y < resting.y - 60f, "the figure stayed down")
+        assertEquals("3 / 6", post())
+        onNodeWithText("3").assertDoesNotExist()
+        val rolled = figure().fetchSemanticsNode().boundsInRoot.center
+        assertEquals(resting.y, rolled.y, 1f)
+        assertTrue(rolled.x > resting.x + 60f, "the outline stayed at ${rolled.x}")
+        assertTrue(outlinesAPreviewAt(rolled), "no outline at the preview under the finger")
+        assertEquals(0, primaryDrawnOverTheRow(), "something is drawn over the row under a scrub")
         onRoot().performTouchInput { up() }
-        settle(1.seconds)
-        assertEquals(resting.y, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
-    }
-
-    @Test
-    fun theLiftedNumberStaysReadableWhereverTheFingerStops() = runSkikoComposeUiTest(PhoneWindow) {
-        open(List(6) { shot("p$it", 9 - it, start) })
-        val resting = figure().fetchSemanticsNode().boundsInRoot.center
-        onRoot().performTouchInput {
-            down(Offset(resting.x, resting.y - 28f))
-            moveBy(Offset(viewConfiguration.touchSlop + 1f, 0f))
-        }
-        settle(1.seconds)
-        val inks = List(12) {
-            onRoot().performTouchInput { moveBy(Offset(7f, 0f), delayMillis = 16) }
-            settle(1.seconds)
-            inkOnTheFigure(LIFTED_SIDE)
-        }
-        assertTrue(inks.min() > inks.max() * SAME_INK, "the number pales between two previews: $inks")
     }
 
     @Test
@@ -301,7 +280,7 @@ class ViewerFilmTest {
         val sound = onNode(isToggleable()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(sound.bottom < film.top, "the sound $sound over the film $film")
         assertTrue(played.left > film.left && length.right < film.right, "seconds $played and $length outside the film $film")
-        assertTrue(minOf(played.top, length.top) > film.center.y, "seconds $played and $length above the foot of the film $film")
+        listOf(played, length).forEach { assertEquals(film.center.y, it.center.y, 1f, "seconds $it are not in the middle of the film $film") }
         assertTrue(played.right < length.left, "seconds $played over the length $length")
     }
 
@@ -318,12 +297,27 @@ class ViewerFilmTest {
         open(listOf(shot("z", 10, start), reel("film", 9, start), shot("b", 8, start), shot("c", 7, start)), page = 1)
         val film = film()
         val drawn = onRoot().captureToImage().toPixelMap()
-        val y = (film.top + film.height / 10).toInt()
-        val seen = FrameColors.indices.map { drawn[(film.left + film.width * (it + 0.5f) / FrameColors.size).toInt(), y] }
+        val y = (film.center.y - OVER_THE_PLAYHEAD).toInt()
+        val seen = FrameColors.indices.map { drawn[(film.left + film.width * (it + 0.5f) / FrameColors.size).toInt(), y].withoutTheShade() }
         assertEquals(FrameColors, seen)
     }
 
+    private fun Color.withoutTheShade() = maxOf(red, green, blue).let { Color(red / it, green / it, blue / it) }
+
     private fun ComposeUiTest.figure() = onNodeWithTag(VIEWER_FIGURE)
+
+    private fun ComposeUiTest.outlinesAPreviewAt(centre: Offset): Boolean {
+        val drawn = onRoot().captureToImage().toPixelMap()
+        val edge = COOKIE_SIDE * 2 / 5..COOKIE_SIDE * 3 / 5
+        return edge.any { oklabDistance(drawn[centre.x.toInt() + it, centre.y.toInt()], Primary) < SAME_COLOR }
+    }
+
+    private fun ComposeUiTest.primaryDrawnOverTheRow(): Int {
+        val x = figure().fetchSemanticsNode().boundsInRoot.center.x.toInt()
+        val top = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot.top.toInt()
+        val drawn = onRoot().captureToImage().toPixelMap()
+        return (COOKIE_REACH_OVER..LOOKED_OVER).count { oklabDistance(drawn[x, top - it], Primary) < SAME_COLOR }
+    }
 
     private fun ComposeUiTest.coveredAtTheEdge(side: Float): Int {
         val figure = figure().fetchSemanticsNode().boundsInRoot
@@ -354,7 +348,7 @@ class ViewerFilmTest {
         mainClock.autoAdvance = false
         setContent {
             val series = remember(items) { TileSeries(items, emptySet()) {} }
-            TileTime(start, *LocalCardAmbient providesWithMedia CardAmbient(FilmDecoder(clip))) {
+            TileTime(start, *LocalCardAmbient providesWithMedia CardAmbient(FilmDecoder(clip)), LocalDarkColorScheme provides Scheme) {
                 MaterialTheme { WithFullScreen(on = true) { HostedViewer(series, page, Rect(0f, 0f, 100f, 100f), {}, {}) } }
             }
         }
@@ -383,13 +377,20 @@ class ViewerFilmTest {
 
     private companion object {
         const val EDGE_SAMPLES = 72
-        const val EDGE_REACH = 0.93f
+        const val EDGE_REACH = 0.9f
         const val FILL_SAMPLE = 0.36f
         const val TEXT_REACH = 10
         const val SAME_INK = 0.8f
         const val GLYPH_FRAMES = 30
-        const val HELD_SIDE = 44f
-        const val LIFTED_SIDE = 68f
+        const val PREVIEW_PITCH = 50f
+        const val OVER_THE_PLAYHEAD = 18f
+        const val PLAYHEAD_SIDE = 28f
+        const val COOKIE_SIDE = 54
+        const val COOKIE_REACH_OVER = 6
+        const val LOOKED_OVER = 120
+        const val SAME_COLOR = 0.05f
+        val Primary = Color(0xFF00FFAA)
+        val Scheme = darkColorScheme(primary = Primary, onPrimary = Color.Black)
         val LENGTH = 10.seconds
         val FrameColors = listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan)
 

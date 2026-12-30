@@ -127,6 +127,7 @@ private val SoundToggleSize = 48.dp
 internal val PhotoButtonSize = 40.dp
 internal val PhotoGlyphSize = 18.dp
 private val PhotoOpticalSizes = mapOf("close" to 22.dp, "share" to 16.dp, "content_copy" to 16.dp)
+private val ScreenOpticalSizes = mapOf("close" to 28.dp, "share" to 20.dp, "content_copy" to 20.dp, "delete" to 22.dp)
 private val ButtonGlyphSize = 24.dp
 private val CardGlyphSize = 20.dp
 private const val PHOTO_HOVER_ALPHA = 0.5f
@@ -393,7 +394,11 @@ private val ButtonGround.glyphSize: Dp
         ButtonGround.CARD -> CardGlyphSize
     }
 
-private fun ButtonGround.glyphSize(symbol: String): Dp = if (this == ButtonGround.PHOTO) PhotoOpticalSizes[symbol] ?: glyphSize else glyphSize
+private fun ButtonGround.glyphSize(symbol: String): Dp = when (this) {
+    ButtonGround.PHOTO -> PhotoOpticalSizes[symbol]
+    ButtonGround.SCREEN -> ScreenOpticalSizes[symbol]
+    ButtonGround.PAGE, ButtonGround.CARD -> null
+} ?: glyphSize
 
 @Composable
 private fun ButtonGround.ink(): Color = when (this) {

@@ -76,6 +76,7 @@ import app.fresence.card.media.MediaScreen
 import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.VIEWER_CLOSE
 import app.fresence.card.media.VIEWER_DOTS
+import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_PANEL
@@ -1159,22 +1160,28 @@ class SeriesPlayerTest {
         onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
     }
 
+    private fun ComposeUiTest.shownPreview() = onNodeWithTag(VIEWER_FIGURE).fetchSemanticsNode().boundsInRoot.center
+
+    private fun ComposeUiTest.threePreviewsOn() = with(density) { 154.dp.toPx() }
+
     private fun ComposeUiTest.dragFromTheFirstPreviewToTheFourth() {
-        val slim = with(density) { 48.dp.toPx() }
-        val wide = with(density) { 72.dp.toPx() }
-        val way = wide / 2 + slim * 2.5f
-        onNodeWithTag(VIEWER_DOTS).performTouchInput {
-            down(Offset(wide / 2, centerY))
+        val from = shownPreview()
+        val way = threePreviewsOn()
+        onRoot().performTouchInput {
+            down(from)
             repeat(8) { moveBy(Offset(way / 8, 0f), delayMillis = 16) }
         }
+    }
+
+    private fun ComposeUiTest.tapTheFourthPreview() {
+        val on = shownPreview() + Offset(threePreviewsOn(), 0f)
+        onRoot().performTouchInput { click(on) }
     }
 
     @Test
     fun aTapOnAFarPreviewOpensItsPost() = runPhoneUiTest {
         openSeries(List(12) { shot("p$it", 20 - it, start) }, mutableListOf())
-        val slim = with(density) { 48.dp.toPx() }
-        val wide = with(density) { 72.dp.toPx() }
-        onNodeWithTag(VIEWER_DOTS).performTouchInput { click(Offset(wide + slim * 2.4f, centerY)) }
+        tapTheFourthPreview()
         advance(2.seconds)
         assertEquals(3, openPager().currentPage)
         onNodeWithTag(VIEWER_DOTS).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "4 / 12"))
@@ -1199,13 +1206,15 @@ class SeriesPlayerTest {
         openSeries(posts, mutableListOf())
         advanceUntil {
             val seen = onRoot().captureToImage().toPixelMap()
-            seen[seen.width / 2, seen.height * 2 / 5] == Color.Red && Color.Blue in rowColors(seen)
+            seen[seen.width / 2, seen.height * 2 / 5] == Color.Red && rowColors(seen).any { it.isDimmedBlue() }
         }
     }
 
+    private fun Color.isDimmedBlue() = blue > 0.5f && red < 0.1f && green < 0.1f
+
     private fun ComposeUiTest.rowColors(seen: PixelMap): Set<Color> {
         val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
-        return (row.left.toInt() until row.right.toInt()).mapTo(mutableSetOf()) { seen[it, row.top.toInt() + 8] }
+        return (row.left.toInt() until row.right.toInt()).mapTo(mutableSetOf()) { seen[it, row.center.y.toInt()] }
     }
 
     private fun ComposeUiTest.fadeFrames(frames: Int, eachFrame: () -> Unit = {}): List<List<Color>> = List(frames) {
@@ -1228,9 +1237,7 @@ class SeriesPlayerTest {
     @Test
     fun aTapOnAFarPreviewFadesToItsPostOnTheSpotInsteadOfCuttingToIt() = runPhoneUiTest {
         openRedThenGreenAndBlueAt(3)
-        val slim = with(density) { 48.dp.toPx() }
-        val wide = with(density) { 72.dp.toPx() }
-        onNodeWithTag(VIEWER_DOTS).performTouchInput { click(Offset(wide + slim * 2.4f, centerY)) }
+        tapTheFourthPreview()
         assertFadesOnTheSpot(fadeFrames(20))
     }
 
@@ -1282,16 +1289,18 @@ class SeriesPlayerTest {
     }
 
     @Test
-    fun shareLiesAtTheRightEdgeUnderTheThumbBesideTheRowOfPreviews() = runPhoneUiTest {
+    fun shareStandsBesideCloseAndTheRowOfPreviewsTakesTheWholeWidth() = runPhoneUiTest {
         openSeries(listOf(shot("a", 2, start), shot("b", 1, start)), mutableListOf())
         val window = onRoot().fetchSemanticsNode().boundsInRoot
         val share = onNodeWithTag(VIEWER_SHARE).fetchSemanticsNode().boundsInRoot
+        val close = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
         val row = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().boundsInRoot
         val dp = density.density
-        assertEquals(window.right - 12 * dp, share.right, dp, "share is at $share in $window")
+        assertEquals(close.center.y, share.center.y, dp, "share at $share is not level with close at $close")
+        assertEquals(close.size, share.size, "share and close differ")
+        assertTrue(share.right <= close.left && close.left - share.right < 8 * dp, "share at $share is not beside close at $close")
         assertEquals(window.bottom - 16 * dp, row.bottom, dp, "the row is at $row in $window")
-        assertEquals(row.center.y, share.center.y, dp, "share at $share is not level with the row at $row")
-        assertTrue(row.right <= share.left, "the row at $row lies under share at $share")
+        assertEquals(window.center.x, row.center.x, dp, "the row at $row is off the middle of $window")
     }
 
     @Test

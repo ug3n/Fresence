@@ -3,14 +3,19 @@ package app.fresence.card.media
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -28,6 +33,8 @@ import kotlin.math.sqrt
 
 // Two of the nine lobes a post, so the cookie comes to rest on every post in the same position.
 internal const val COOKIE_TURN = 80f
+internal val CookieLine = 3.dp
+internal const val PREVIEW_DIMMED = 0.6f
 private const val DIRECTIONS = 360
 private const val POINTS_A_CUBIC = 64
 
@@ -50,6 +57,15 @@ internal fun cookiePath(frame: Rect, corner: Float, side: Float, cookie: Float, 
         if (at == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
     }
     close()
+}
+
+/** Where the outline of the current post stands: around the [frame] at [cookie] 0, a cookie [side] wide in its middle at 1. */
+internal data class CookiePose(val frame: Rect, val corner: Float, val side: Float, val cookie: Float, val turned: Float)
+
+internal fun Modifier.cookieOutline(color: Color, pose: DrawScope.() -> CookiePose?): Modifier = drawBehind {
+    val now = pose() ?: return@drawBehind
+    val line = CookieLine.toPx()
+    drawPath(cookiePath(now.frame.deflate(line / 2), now.corner - line / 2, now.side, now.cookie, now.turned), color, style = Stroke(line))
 }
 
 /** Cuts to the rounded rectangle at [cookie] 0 and to a cookie as wide as the height at 1. [inset] keeps the rectangle lower than the cookie. */

@@ -197,11 +197,9 @@ class ViewerRowChaosTest {
         val film = placed(VIEWER_METER)?.boundsInRoot
         val edge = placed(VIEWER_CLIP_EDGE)
         if (items[at] !is SeriesItem.Reel) {
-            val text = figure.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString("")
-            val stands = Offset(row.left + previewCentre(at, row.width), row.bottom - FIGURE_ABOVE_FOOT)
+            val stands = Offset(row.left + previewCentre(at, row.width), row.center.y)
             return when {
                 film != null || edge != null -> "a photo with a film $film or a sound button ${edge?.boundsInRoot}"
-                text != "${at + 1}" -> "the figure says $text on post ${at + 1}"
                 (on - stands).getDistance() > SLACK -> "the figure stands at $on, its place under photo ${at + 1} is $stands"
                 else -> null
             }
@@ -217,7 +215,8 @@ class ViewerRowChaosTest {
     private fun previewCentre(at: Int, room: Float): Float {
         val whole = (POSTS - 1) * (SLIM + GAP) + WIDE
         val centre = at * (SLIM + GAP) + WIDE / 2
-        val shift = if (whole <= room) (room - whole) / 2 else (room / 2 - centre).coerceIn(room - whole, 0f)
+        val fits = whole <= room - 2 * PANEL_END
+        val shift = if (fits) (room - whole) / 2 else (room / 2 - centre).coerceIn(room - PANEL_END - whole, PANEL_END)
         return centre + shift
     }
 
@@ -242,9 +241,9 @@ class ViewerRowChaosTest {
         const val SHORT_PULL = 30f
         const val FAR_PULL = 320f
         const val SLIM = 44f
-        const val WIDE = 68f
-        const val GAP = 4f
-        const val FIGURE_ABOVE_FOOT = 4f
+        const val WIDE = 54f
+        const val GAP = 6f
+        const val PANEL_END = 10f
         const val SLACK = 1.5f
         val MediaArea = Rect(30f, 110f, 330f, 430f)
         const val SCRUB = "scrub of the row"
