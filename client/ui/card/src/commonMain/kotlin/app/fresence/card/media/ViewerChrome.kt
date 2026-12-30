@@ -44,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -130,11 +129,9 @@ private val PhotoOpticalSizes = mapOf("close" to 22.dp, "share" to 16.dp, "conte
 private val ScreenOpticalSizes = mapOf("close" to 28.dp, "share" to 20.dp, "content_copy" to 20.dp, "delete" to 22.dp)
 private val ButtonGlyphSize = 24.dp
 private val CardGlyphSize = 20.dp
-private const val PHOTO_HOVER_ALPHA = 0.5f
 private const val PHOTO_ALPHA = 0.55f
 private val PhotoInk = Color.White.copy(alpha = 0.75f)
 internal val PhotoTouchSize = 48.dp
-private val PhotoHoverRadius = 16.dp
 private val PhotoAnswerHeight = 28.dp
 
 internal enum class ButtonGround { PAGE, PHOTO, CARD, SCREEN }
@@ -408,17 +405,30 @@ private fun ButtonGround.ink(): Color = when (this) {
 }
 
 @Composable
-private fun Modifier.restingFill(ground: ButtonGround): Modifier {
-    val colors = MaterialTheme.colorScheme
-    if (ground == ButtonGround.PAGE) return background(colors.surfaceContainerHigh, CircleShape)
-    if (ground == ButtonGround.CARD || ground == ButtonGround.SCREEN) return this
+private fun GroundButton(
+    label: String,
+    ground: ButtonGround,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    ink: Color = ground.ink(),
+    content: @Composable () -> Unit,
+) {
+    val onPhoto = ground == ButtonGround.PHOTO
     val pointed = remember { MutableInteractionSource() }
     val hovered by pointed.collectIsHoveredAsState()
-    val alpha = animateFloatAsState(
-        if (hovered) PHOTO_HOVER_ALPHA else 0f,
-        if (hovered) Motion.stateLayerIn else Motion.stateLayerOut,
-    )
-    return hoverable(pointed).drawBehind { drawCircle(colors.scrim, PhotoHoverRadius.toPx(), alpha = alpha.value) }
+    val lit = animateFloatAsState(if (hovered) 1f else 0f, if (hovered) Motion.stateLayerIn else Motion.stateLayerOut)
+    val glyph = if (onPhoto) modifier.hoverable(pointed).graphicsLayer { alpha = ink.alpha + (1f - ink.alpha) * lit.value } else modifier
+    Tooltip(label) {
+        IconButton(
+            onClick,
+            glyph,
+            enabled,
+            IconButtonDefaults.iconButtonColors(contentColor = if (onPhoto) ink.copy(alpha = 1f) else ink),
+            hover = !onPhoto,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -473,27 +483,25 @@ internal fun SoundToggle(playback: SeriesPlayback, ground: ButtonGround = Button
     val host = cardAmbient().media
     val muted = host.muted
     val label = stringResource(Res.string.clip_sound_on)
-    Tooltip(label) {
-        IconButton(
-            {
-                playback.interact()
-                haptics.play(if (muted) Haptic.SWITCH_ON else Haptic.SWITCH_OFF)
-                host.muted = !muted
+    val ink = if (muted && ground == ButtonGround.PAGE) MaterialTheme.colorScheme.onSurfaceVariant else ground.ink()
+    GroundButton(
+        label,
+        ground,
+        {
+            playback.interact()
+            haptics.play(if (muted) Haptic.SWITCH_ON else Haptic.SWITCH_OFF)
+            host.muted = !muted
+        },
+        Modifier.size(SoundToggleSize)
+            .focusProperties { canFocus = false }
+            .semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(!muted)
             },
-            Modifier.size(SoundToggleSize)
-                .then(if (ground == ButtonGround.PHOTO) Modifier.restingFill(ground) else Modifier)
-                .focusProperties { canFocus = false }
-                .semantics {
-                    role = Role.Switch
-                    toggleableState = ToggleableState(!muted)
-                },
-            enabled = LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = if (muted && ground == ButtonGround.PAGE) MaterialTheme.colorScheme.onSurfaceVariant else ground.ink(),
-            ),
-        ) {
-            Symbol(if (muted) "volume_off" else "volume_up", size = ground.glyphSize, contentDescription = label)
-        }
+        LocalStageReach.current,
+        ink,
+    ) {
+        Symbol(if (muted) "volume_off" else "volume_up", size = ground.glyphSize, contentDescription = label)
     }
 }
 
@@ -522,15 +530,8 @@ internal fun ViewerButton(
     ground: ButtonGround = ButtonGround.PAGE,
     onClick: () -> Unit,
 ) {
-    Tooltip(label) {
-        IconButton(
-            onClick,
-            Modifier.size(size).testTag(tag).restingFill(ground),
-            enabled =
-            enabled && LocalStageReach.current,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = ground.ink()),
-        ) {
-            Symbol(symbol, size = ground.glyphSize(symbol), contentDescription = label)
-        }
+    val fill = if (ground == ButtonGround.PAGE) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+    GroundButton(label, ground, onClick, Modifier.size(size).testTag(tag).background(fill, CircleShape), enabled && LocalStageReach.current) {
+        Symbol(symbol, size = ground.glyphSize(symbol), contentDescription = label)
     }
 }

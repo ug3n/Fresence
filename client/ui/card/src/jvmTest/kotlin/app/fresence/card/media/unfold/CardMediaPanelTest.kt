@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -416,6 +418,23 @@ class CardMediaPanelTest {
         waitForIdle()
 
         assertNull(place.viewer)
+    }
+
+    @Test
+    fun aButtonOnThePhotoLightsItsGlyphOnHoverAndDrawsNoCircle() = runComposeUiTest {
+        open(shot("tall", 400, 800), decoder = TallStill())
+        val button = onNodeWithTag(VIEWER_CLOSE).fetchSemanticsNode().boundsInRoot
+        fun pixels() = onNodeWithTag(SCREEN).captureToImage().toPixelMap()
+        fun brightest(map: PixelMap) = (-6..6).maxOf { x -> (-6..6).maxOf { map[button.center.x.toInt() + x, button.center.y.toInt() + it].luminance() } }
+        val beside = IntOffset(button.center.x.toInt() - 13, button.center.y.toInt())
+        val rest = pixels()
+
+        onNodeWithTag(VIEWER_CLOSE).performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(FRAME * SLIDE_FRAMES)
+        val hovered = pixels()
+
+        assertEquals(rest[beside.x, beside.y], hovered[beside.x, beside.y])
+        assertTrue(brightest(hovered) > brightest(rest), "${brightest(rest)} to ${brightest(hovered)}")
     }
 
     private fun shot(id: String, width: Int, height: Int) = SeriesItem.Shot(id, Photo(width = width, height = height), "$id.jpg")
