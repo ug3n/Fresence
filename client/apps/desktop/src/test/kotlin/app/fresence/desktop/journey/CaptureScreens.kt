@@ -1,5 +1,6 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,6 +9,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import fresence.media.v1.Kind
 import okio.ByteString
 import okio.buffer
@@ -19,6 +22,11 @@ private val RoomButton = hasContentDescription("Camera") and SemanticsMatcher.ex
 private val Shutter = hasTestTag("capture-shutter")
 private val DeleteTile = hasTestTag("capture-left")
 private val Undo = hasText("Undo") and hasClickAction()
+private val Edit = hasContentDescription("Edit") and hasClickAction()
+private val TrimEnd = hasContentDescription("Clip end")
+private val SoundOn = hasText("Sound on") and hasClickAction()
+private val SoundOff = hasText("Sound off") and hasClickAction()
+private val TRIM_PULL = 120.dp
 private val YourPosts = hasContentDescription("Your posts") and hasClickAction()
 private val VideoMode = hasText("Video") and hasClickAction()
 private val PhotoMode = hasText("Photo") and hasClickAction()
@@ -110,6 +118,41 @@ internal fun Device.tapsTheShutter() = step("taps the shutter") { touchesFor(Shu
 
 internal fun Device.takesTheLastShotBack() = step("takes the last shot back") {
     press(Undo)
+}
+
+internal fun Device.editsTheLastClip() = step("edits the last clip") {
+    press(Edit)
+    await("the clip editor") { count(TrimEnd) == 1 }
+}
+
+internal fun Device.trimsTheEndAndMutes() = step("cuts the end of the clip and mutes it") {
+    touches(TrimEnd) { swipe(center, center - Offset(TRIM_PULL.toPx(), 0f)) }
+    press(SoundOn)
+    await("the sound off") { count(SoundOff) == 1 }
+}
+
+internal fun Device.sendsTheEditedClip() = step("sends the edited clip") {
+    touchesFor(Shutter, TAP, unmerged = true)
+    await("no editor") { count(TrimEnd) == 0 }
+}
+
+internal fun Device.deletesTheEditedClip() = step("deletes the clip in the editor") {
+    press(DeleteTile)
+    await("no editor") { count(TrimEnd) == 0 }
+}
+
+internal fun Device.goesBackTwiceFast() = step("goes back twice in a row") {
+    onFrames {
+        goesBack()
+        passes(BETWEEN_FAST_TAPS)
+        goesBack()
+        passes(AFTER_THE_FINGER)
+    }
+    await("no camera") { count(Shutter, unmerged = true) == 0 }
+}
+
+internal fun Device.hasNoUploadsLeft() = step("has no uploads left") {
+    await("no uploads") { model.media.uploads.isEmpty() }
 }
 
 internal fun Device.opensItsPosts() = step("opens its posts") { press(YourPosts) }
