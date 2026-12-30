@@ -68,6 +68,7 @@ private val AWAY_EVERY = 5.minutes
 private val FIRST_RETRY = 1.minutes
 private val LONGEST_RETRY = 1.hours
 private val MIDNIGHT_CHECK = 10.minutes
+private const val MISPLACED_LOOK = "source: a look of a built-in tile takes source({ look: ... }) and no other, and a tile of its own takes no look"
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
 
@@ -252,7 +253,11 @@ internal class TileRuntime(
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizes == new.second.sizes }
                 .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes) }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
-                if (rows == null) insides(declared) else lookInsides(declared, rows)
+                when {
+                    (rows != null) != (declared.lookOf != null) -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
+                    rows == null -> insides(declared)
+                    else -> lookInsides(rows)
+                }
             }
             combine(looks, memories(declared), inputs, outside, beat) { look, states, inside, outer, _ -> Frame(look, states, inside, outer) }
                 .conflate()
@@ -289,15 +294,12 @@ internal class TileRuntime(
             }
         }
 
-        private fun lookInsides(declared: TileDeclaration, rows: List<ElementRef>): Flow<Reading?> = this@TileRuntime.looks(rows)
-            .map { input -> input?.let { held -> lookData(declared, held)?.let { it to held.rows } } }
-            .distinctUntilChanged()
-            .map { it?.let { (data, rows) -> Reading(data, look = rows) } }
-
-        private fun ownInputs() = tile.value.inputs.ownOnly()
-
-        private fun lookData(declared: TileDeclaration, held: LookInput): JsonObject? =
-            if (declared.readings.isEmpty()) JsonObject(emptyMap()) else tileData(declared, held.own, env.clock.now().toEpochMilliseconds(), ownInputs())
+        private fun lookInsides(rows: List<ElementRef>): Flow<Reading?> {
+            val devices = tile.map { it.devices }.distinctUntilChanged()
+            return combine(this@TileRuntime.looks(rows), devices) { input, known -> input?.let { it.data(known) to it.rows } }
+                .distinctUntilChanged()
+                .map { it?.let { (data, drawnFrom) -> Reading(data, look = drawnFrom) } }
+        }
 
         /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
         private fun paced(declared: TileDeclaration, every: Long?, dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?): Flow<Reading?> =
@@ -357,7 +359,7 @@ internal class TileRuntime(
 
         private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame) {
             val sources = sourcesOf(declared)
-            val readsInside = declared.readings.isNotEmpty() || tile.value.rows != null
+            val readsInside = declared.readings.isNotEmpty() || declared.lookOf != null || tile.value.rows != null
             if (sources.any { it.need !in frame.outside } || readsInside && frame.inside == null) return
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }

@@ -109,6 +109,9 @@ sealed interface TileLook : TileProblem {
         override val fault get() = false
     }
 
+    /** `node` tells the row and how many there are. */
+    data class RowMissing(override val node: String) : OfProgram
+
     data class ReadHere(override val node: String, val reading: String) : OfProgram {
         override val fault get() = false
     }
@@ -183,6 +186,7 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
 
 private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
+    is TileLook.RowMissing -> "$node is not drawn: its charge changes and the drawing does not, show every device the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source({ app: \"$reading\" })` already reads $reading of this device with no line to approve"
 }
 

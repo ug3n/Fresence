@@ -98,6 +98,8 @@ class TileDeclaration(
     val holdsRequest: Boolean = false,
     val needs: Map<String, TileNeed> = emptyMap(),
     val partKeys: Map<String, List<String>> = emptyMap(),
+    /** The built-in tile the program is drawn over; it reads the rows of that tile and nothing else. */
+    val lookOf: String? = null,
 ) {
     /** Every reading the program may draw, the optional ones too. */
     val readings: Set<String> get() = app.toSet() + needs.values.mapNotNull { it.app }
@@ -109,14 +111,16 @@ class TileDeclaration(
     val outsideNeeds: Set<String> get() = needs.filterValues { it.app == null }.keys
 
     /** A source part that asks for nothing is stored as none. */
-    fun kept(source: String) = if (every == null && shell == null && url == null && app.isEmpty() && needs.isEmpty()) "" else source
+    fun kept(source: String) = if (asksNothing) "" else source
+
+    private val asksNothing get() = listOfNotNull(every, shell, url, lookOf).isEmpty() && app.isEmpty() && needs.isEmpty()
 
     fun keysOf(need: String?): List<String> = if (need == null) keys else partKeys[need].orEmpty()
 
     /** Whether data collected for one draws the other. */
     fun readsLike(other: TileDeclaration) = reads == other.reads
 
-    private val reads get() = Triple(shell, app, needs.mapValues { Triple(it.value.app, it.value.shell, it.value.many) })
+    private val reads get() = listOf(shell, app, lookOf, needs.mapValues { Triple(it.value.app, it.value.shell, it.value.many) })
 }
 
 sealed interface TileProblem {

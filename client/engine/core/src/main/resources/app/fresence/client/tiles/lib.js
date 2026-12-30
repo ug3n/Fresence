@@ -384,14 +384,22 @@ function __describeNeeds(needs) {
   return { app: [...new Set(app)], needs: Object.fromEntries(entries) };
 }
 
+function __describeLook(kind) {
+  if (kind === "own") throw new Error('look: "own" belongs in tile.js, inside tile({ ... })');
+  if (kind !== "battery") throw new Error(`source.look: there is no look of "${kind}", only of "battery"; make a separate tile of the user's own`);
+  if (Object.keys(__src).length > 1) throw new Error("source: look stands alone, it draws only what the built-in tile shows; for anything more make a separate tile of the user's own, with needs");
+  return { lookOf: kind };
+}
+
 function __describeSource() {
   if (__def) throw new Error("tile(): belongs in tile.js, source.js has only source({ ... })");
   if (!__src) throw new Error("source.js has no source({ ... })");
-  const { every, shell, url, app, read, needs, ...unknown } = __src;
+  const { every, shell, url, app, read, needs, look, ...unknown } = __src;
   for (const key of Object.keys(unknown)) {
     if (__VIEW_KEYS.includes(key)) throw new Error(`${key}: belongs in tile.js, inside tile({ ... })`);
     throw new Error(`source: no "${key}", it takes every, shell, url, app or read, or needs alone; what the tile remembers is state, on and reset in tile.js`);
   }
+  if (look !== undefined) return JSON.stringify(__describeLook(look));
   if (needs !== undefined) return JSON.stringify(__describeNeeds(needs));
   if (shell && url) throw new Error("source: shell and url exclude each other");
   if (url && !/^https:\/\//.test(url)) throw new Error("source.url: only https:// is allowed");

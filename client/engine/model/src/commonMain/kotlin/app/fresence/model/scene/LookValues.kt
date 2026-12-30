@@ -23,18 +23,30 @@ val Widget.lookRefs: List<ElementRef>?
  * viewer compares it with its own; null while a row has no reading, and then no drawing covers the tile.
  */
 fun lookRows(refs: List<ElementRef>, now: Instant, held: (ElementRef) -> Element?): LookRows? {
-    val values = refs.map { ref -> held(ref)?.let { valueLine(it, now) } ?: return null }
+    val values = refs.map { ref -> held(ref)?.lookValue(now)?.line ?: return null }
     return LookRows(refs = refs, values = Buffer().write(values.joinToString("\n").encodeUtf8().sha256()).readLong())
 }
 
-private fun valueLine(element: Element, now: Instant): String? {
-    val observed = element.observed_at?.toInstant() ?: return null
-    val away = element.accessory?.seen_at != null
-    val battery = element.battery ?: element.accessory?.battery
-    if (battery == null && !away) return null
-    val off = away || now >= observed + (element.valid_for?.toDuration() ?: Duration.ZERO)
-    val level = battery?.let { (it.level * PERCENT).roundToInt() }
-    return listOf(level?.toString().orEmpty(), (battery?.charging == true).digit, off.digit).joinToString(":")
+/** What a look gets of one row, and all that its hash covers; `level` is in percent, null for a device that is off and left none. */
+class LookValue(val level: Int?, val charging: Boolean, val off: Boolean) {
+    internal val line get() = listOf(level?.toString().orEmpty(), charging.digit, off.digit).joinToString(":")
+}
+
+fun Element.lookValue(now: Instant): LookValue? {
+    val observed = observed_at?.toInstant() ?: return null
+    val away = accessory?.seen_at != null
+    val charge = battery ?: accessory?.battery
+    if (charge == null && !away) return null
+    val off = away || now >= observed + (valid_for?.toDuration() ?: Duration.ZERO)
+    return LookValue(charge?.let { (it.level * PERCENT).roundToInt() }, charge?.charging == true, off)
+}
+
+/** The sizes a battery tile of so many rows is offered in. */
+fun batteryTileSizes(rows: Int): List<TileSize> = when (rows) {
+    1, 2 -> listOf(TileSize(1, 1), TileSize(2, 1))
+    3 -> listOf(TileSize(2, 2))
+    4 -> listOf(TileSize(2, 2), TileSize(4, 1))
+    else -> emptyList()
 }
 
 private const val PERCENT = 100

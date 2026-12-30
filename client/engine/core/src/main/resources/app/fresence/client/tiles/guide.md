@@ -156,6 +156,18 @@ source({ needs: {
 - A line or an address that fails stops only its own input: `data.gpu` keeps its last values with `failed: true`, or is `{ failed: true }` when there were none. A line the user has not allowed is the same. Draw the rest and a quiet mark in its place. The user is asked about every line apart, so take one line when one prints it all.
 - The tile is not drawn until every input came or failed. An `optional` reading the device does not have is `undefined` and holds nothing back.
 
+### A look of a built-in tile
+
+The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far the battery tile has looks:
+
+```js
+source({ look: "battery" });
+```
+
+- `render` gets `data.rows`, one to four rows `{ name, kind, level, charging, stale }` in the order the user chose. They are computers, phones and accessories; `kind` is `laptop`, `desktop`, `phone`, `tablet`, `headphones`, `mouse` and the like, draw one you do not know as a plain device. A row with `stale: true` is off: dim it, its `level` is the last one known or `undefined`.
+- Draw every row. The check draws 1 and 2 rows at 1x1 and 2x1, 3 at 2x2, 4 at 2x2 and 4x1, and names a row whose charge changes nothing. `sample` holds `rows` too, one to four of them.
+- `look` stands alone in `source`. Music, a shell line or an address on a battery tile is a separate tile of the user's own with `needs`: say so and offer it.
+
 ### What a friend can read
 
 The whole room can read `tile.js`, its comments and `data`. So there is no address, key, token, name or private word in them: an address and a shell line go in `source.js`, which never leaves the user's devices, and `read` keeps only what the tile shows.

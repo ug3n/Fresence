@@ -5,6 +5,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import com.squareup.wire.durationOfSeconds
+import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -20,6 +21,7 @@ import fresence.content.v1.TileState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -131,14 +133,17 @@ private class Sharing(rooms: Map<RoomId, TileState>, people: Map<RoomId, Map<Str
     override fun states(tile: String) = held
 }
 
-private const val LEVELS = "tile({ sample: { level: 9 }, render: ({ data }) => { if (data.level === 13) throw new Error('no'); " +
-    "return [text(data.level > 50 ? 'full' : 'low', 0, 0, 12)]; } });"
+private const val LEVELS = "tile({ sample: { rows: [] }, render: ({ data }) => { if (data.rows[0].level === 13) throw new Error('no'); " +
+    "return [text(data.rows[0].level > 50 ? 'full' : 'low', 0, 0, 12)]; } });"
+
+private const val ROWS = "tile({ sample: { rows: [] }, render: ({ data }) => " +
+    "[text(data.rows.map(row => [row.name, row.kind, row.level, row.charging, row.stale].join(' ')).join(), 0, 0, 12)] });"
 
 private val laptopRow = ElementRef(element = "battery", device = "laptop".encodeUtf8())
 private val phoneRow = ElementRef(element = "battery", device = "phone".encodeUtf8())
 
-private class LookBench(private val scope: TestScope) {
-    private val program = TileProgram(code = LEVELS, source = "source({ app: 'battery', every: '1h' });")
+private class LookBench(private val scope: TestScope, code: String = LEVELS) {
+    private val program = TileProgram(code = code, source = "source({ look: 'battery' });")
     private val look = OwnTile(program, setOf(small), emptySet(), listOf(laptopRow, phoneRow))
     val bench = Bench(scope, look)
 
@@ -153,7 +158,7 @@ private class LookBench(private val scope: TestScope) {
         val own = mapOf("battery" to charge(laptop))
         val others = listOfNotNull(phone?.let { DeviceId(phoneRow.device) to mapOf("battery" to charge(it)) })
         bench.readings.value = own
-        bench.account.value = AccountReadings(own, mapOf(DeviceId(laptopRow.device) to own) + others)
+        bench.account.value = AccountReadings(mapOf(DeviceId(laptopRow.device) to own) + others)
         scope.runCurrent()
     }
 }
@@ -173,6 +178,54 @@ class TileRuntimeTest {
         val looks = look.bench.drawnLooks.map { checkNotNull(it) }
         assertEquals(listOf(laptopRow, phoneRow), looks.last().refs)
         assertEquals(2, looks.map { it.values }.toSet().size)
+    }
+
+    @Test
+    fun aLookGetsARowOfEachChosenDeviceAndAccessory() = runTest {
+        val look = LookBench(this, ROWS)
+        val mouse = ElementRef(element = "accessory:m1:battery", device = laptopRow.device)
+        look.bench.edit {
+            val devices = listOf(
+                Device(device_id = laptopRow.device, name = "Laptop", kind = DeviceKind.DEVICE_KIND_LAPTOP),
+                Device(device_id = phoneRow.device, name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE),
+            )
+            it.copy(rows = listOf(phoneRow, laptopRow, mouse), devices = devices)
+        }
+        look.held(laptop = 80, phone = 40)
+        assertEquals(emptyList(), look.bench.texts)
+
+        val away = Element(
+            id = mouse.element,
+            observed_at = look.bench.env.clock.now().toJavaInstant(),
+            accessory = Accessory(name = "MX", kind = "mouse", seen_at = look.bench.env.clock.now().toJavaInstant()),
+        )
+        look.bench.account.update { held ->
+            val laptop = DeviceId(laptopRow.device)
+            held!!.copy(devices = held.devices + (laptop to held.devices.getValue(laptop) + (mouse.element to away)))
+        }
+        runCurrent()
+
+        assertEquals("Phone phone 40 false false,Laptop laptop 80 false false,MX mouse  false true", look.bench.texts.last())
+    }
+
+    @Test
+    fun aProgramThatReadsPastTheRowsIsNotDrawnOverABuiltInTile() = runTest {
+        val look = LookBench(this)
+        look.bench.edit { it.copy(program = it.program.copy(source = "source({ app: 'battery' });")) }
+        look.held(laptop = 80, phone = 40)
+
+        assertEquals(emptyList(), look.bench.drawings)
+        assertIs<TileStatus.Failed>(look.bench.status)
+    }
+
+    @Test
+    fun aLookPutAsATileOfItsOwnDrawsNoSample() = runTest {
+        val look = LookBench(this)
+        look.bench.edit { it.copy(rows = null) }
+        look.held(laptop = 80, phone = 40)
+
+        assertEquals(emptyList(), look.bench.drawings)
+        assertIs<TileStatus.Failed>(look.bench.status)
     }
 
     @Test

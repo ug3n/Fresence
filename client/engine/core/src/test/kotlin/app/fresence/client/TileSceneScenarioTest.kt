@@ -321,7 +321,7 @@ class TileSceneScenarioTest {
                 it.copy(
                     main_card = it.main_card?.copy(layout = card(rows)),
                     room_cards = mapOf(one.bytes.hex() to checkNotNull(it.main_card).copy(layout = card(rows.drop(1)))),
-                    tiles = mapOf("rows" to TileProgram(code = "tile({ render: () => [text('look', 0, 0, 12)] });", source = "source({ app: 'battery' });")),
+                    tiles = mapOf("rows" to TileProgram(code = "tile({ render: () => [text('look', 0, 0, 12)] });", source = "source({ look: 'battery' });")),
                 )
             }
             bob.awaitModel { it.lookOf(both, annId)?.refs == rows }

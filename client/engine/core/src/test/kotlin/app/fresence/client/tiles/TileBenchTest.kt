@@ -105,6 +105,53 @@ class TileBenchTest {
         assertEquals(emptyList(), other.findings.filter { it.problem is TileLook.ReadHere })
     }
 
+    private fun rowsLook(shown: String) = "tile({ sample: { rows: [{ name: 'Phone', kind: 'phone', level: 40, charging: false, stale: false }] }, " +
+        "render: ({ data, w, h }) => $shown.map((row, i, all) => rect(0, i * h / all.length, w * (row.level ?? 1) / 100, h / all.length - 2, 2, { fill: 'primary' })) });"
+
+    @Test
+    fun aLookThatDrawsEveryRowIsTakenAtTheSizesTheBatteryTileHas() = runTest {
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", rowsLook("data.rows"), source = "source({ look: 'battery' });"))
+
+        assertEquals(emptyList(), put.findings.filter { it.problem is TileLook.RowMissing || it.problem is TileProblem.Thrown })
+        val drawn = put.drawings.filter { it.place.state?.startsWith("rows: ") == true }.groupBy({ it.place.state!!.substring(6, 7) }, { it.place.size })
+        assertEquals(
+            mapOf(
+                "1" to setOf(TileSize(1, 1), TileSize(2, 1)),
+                "2" to setOf(TileSize(1, 1), TileSize(2, 1)),
+                "3" to setOf(TileSize(2, 2)),
+                "4" to setOf(TileSize(2, 2), TileSize(4, 1)),
+            ),
+            drawn.mapValues { it.value.toSet() },
+        )
+        assertEquals("source({ look: 'battery' });", put.program?.source)
+    }
+
+    @Test
+    fun aLookThatLeavesOutTheFourthDeviceIsToldTheRowAndTheSizes() = runTest {
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", rowsLook("data.rows.slice(0, 3)"), source = "source({ look: 'battery' });"))
+
+        val missing = put.findings.single { it.problem is TileLook.RowMissing }
+        assertTrue(missing.fault)
+        assertTrue("row 4 of 4 is not drawn" in missing.problem.describe(), missing.problem.describe())
+        assertEquals(setOf(TileSize(2, 2), TileSize(4, 1)), missing.seen.map { it.size }.toSet())
+    }
+
+    @Test
+    fun aLookThatOnlyShowsTheLowestChargeMissesTheOthers() = runTest {
+        val lowest = "[data.rows.reduce((low, row) => (row.level ?? 100) < (low.level ?? 100) ? row : low)]"
+        val put = assertIs<TilePut.Added>(Workbench(this).bench.put("cups", rowsLook(lowest), source = "source({ look: 'battery' });"))
+
+        assertTrue(put.findings.any { "row 1 of 2" in it.problem.describe() })
+    }
+
+    @Test
+    fun musicOnALookOfTheBatteryTileIsRefusedWithTheWayToHaveIt() = runTest {
+        val put = Workbench(this).bench.put("cups", rowsLook("data.rows"), source = "source({ look: 'battery', app: 'media' });")
+
+        val problem = assertIs<TilePut.Refused>(put).findings.single().problem.describe()
+        assertTrue("separate tile of the user's own" in problem, problem)
+    }
+
     @Test
     fun aProgramThatDoesNotExpectAFailedInputIsToldSo() = runTest {
         val held = Workbench(this)
