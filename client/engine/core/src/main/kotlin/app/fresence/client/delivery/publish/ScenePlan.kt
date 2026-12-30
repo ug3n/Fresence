@@ -19,6 +19,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
+/** How long a drawing is current after its data came; one not `renewed` is not kept valid past that. */
+internal data class Life(val length: Duration, val renewed: Boolean = true)
+
 /** How long a drawing is current for its viewers. */
 internal sealed interface Lasting {
     fun until(now: Instant): Instant?
@@ -40,11 +43,17 @@ internal sealed interface Lasting {
         override fun takenOverAt(theirs: Instant?) = theirs?.minus(life / 4)
     }
 
-    /** Read back after a start: only a program that runs again renews it. */
+    /** Read back after a start, or its data stopped coming: only a program that draws from new data renews it. */
     data class AsHeld(val until: Instant?) : Lasting {
         override fun until(now: Instant) = until
         override fun dueAt(held: Instant?) = null
     }
+}
+
+internal fun Map<TileSize, Drawn>.lastingFor(life: Life?, now: Instant): Lasting = when {
+    life == null -> Lasting.Stands
+    life.renewed -> Lasting.Renewed(life.length)
+    else -> Lasting.AsHeld(values.firstNotNullOfOrNull { (it.lasting as? Lasting.AsHeld)?.until } ?: (now + life.length))
 }
 
 internal data class Drawn(val scene: Scene, val at: Instant, val state: Long = 0, val look: LookRows? = null, val lasting: Lasting = Lasting.Stands) {

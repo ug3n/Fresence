@@ -226,12 +226,19 @@ class PublisherQueueTest {
         val rig = PublisherRig(this)
         backgroundScope.launch { rig.writer.run() }
         rig.start()
-        rig.draw(life = 30.minutes)
+        rig.draw(Life(30.minutes))
         advanceTimeBy(5.minutes)
         assertEquals(1, rig.drawingsSent)
 
         advanceTimeBy(60.minutes)
         assertEquals(5, rig.drawingsSent)
+
+        rig.draw(Life(30.minutes, renewed = false))
+        advanceTimeBy(60.minutes)
+        assertEquals(5, rig.drawingsSent)
+        rig.draw(Life(30.minutes))
+        advanceTimeBy(1.minutes)
+        assertEquals(6, rig.drawingsSent)
 
         rig.goIncognito()
         advanceTimeBy(5.minutes)

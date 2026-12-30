@@ -313,7 +313,7 @@ internal class PublisherRig(scope: TestScope) {
         identity.value = IdentityState.Ready(me, device, emptyMap(), withTile.copy(incognito = Incognito().takeIf { on }))
     }
 
-    fun draw(life: Duration? = null) = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing), Duration.ZERO, null, 0, null, life)
+    fun draw(life: Life? = null) = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing), Duration.ZERO, null, 0, null, life)
 
     fun grow() {
         val huge = Media(title = "x".repeat(64 * 1024))

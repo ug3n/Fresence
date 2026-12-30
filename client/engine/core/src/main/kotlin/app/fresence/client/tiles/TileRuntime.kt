@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.collect.Elements
 import app.fresence.client.collect.INTERVAL_FACTOR
+import app.fresence.client.delivery.publish.Life
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
@@ -145,7 +146,7 @@ internal class TileRuntime(
     private val attention: StateFlow<TileAttention>,
     private val shell: TileShell?,
     private val fetch: suspend (String) -> String,
-    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Duration?) -> Unit,
+    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Life?) -> Unit,
     private val random: Random = Random.Default,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val sharing: TileSharing? = null,
@@ -194,8 +195,8 @@ internal class TileRuntime(
 
     private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>)
 
-    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null, val life: Duration? = null) {
-        fun lifeAfter(made: Collection<TileResult<Scene>>, declared: Duration?) = if (made.any { it is TileResult.Ok }) declared else life
+    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null, val life: Life? = null) {
+        fun lifeAfter(made: Collection<TileResult<Scene>>, drawn: Life?) = if (made.any { it is TileResult.Ok }) drawn else life?.copy(renewed = false)
     }
 
     /** `rooms` holds one entry per room of a shared tile, under no room that of any other tile. */
@@ -220,12 +221,22 @@ internal class TileRuntime(
 
         suspend fun run() = texts.collectLatest { (code, part) ->
             held.update { it - id }
+            stopRenewing()
             val runner = TileRunner(id, code, part, engine)
             when (val described = runner.describe(env.clock.now().toEpochMilliseconds())) {
                 is TileResult.Failed -> failed(described.problem)
                 is TileResult.Ok -> start(runner, described.value)
             }
         }
+
+        // The new program may never draw: it fails, waits for an approval or is drawn elsewhere.
+        private fun stopRenewing() {
+            drawn = drawn.mapValues { (room, last) ->
+                last.copy(life = last.life?.copy(renewed = false)).also { if (it != last) it.submit(room, Duration.ZERO) }
+            }
+        }
+
+        private fun Picture.submit(room: RoomId?, settle: Duration) = draw(id, scenes, settle, room, state, look, life)
 
         private suspend fun start(runner: TileRunner, declared: TileDeclaration) {
             named.update { it + (id to declared.readings) }
@@ -257,7 +268,7 @@ internal class TileRuntime(
             if (source.line == null || mayRun(source)) return
             unapproved += source.need to source.line
             report(sourceStatus())
-            if (source.need != null) outside.update { it.failing(source.need) }
+            outside.update { it.failing(source.need) }
             tile.first { source.line in it.approvedLines }
             unapproved -= source.need
             if (unapproved.isEmpty()) statuses.update { it - id } else report(sourceStatus())
@@ -380,16 +391,23 @@ internal class TileRuntime(
                         val message = if (source.need == null) why else "${source.need}: $why"
                         sourceFailures += source.need to message
                         report(sourceStatus())
-                        if (source.need != null) outside.update { it.failing(source.need) }
+                        outside.update { it.failing(source.need) }
                         pause(maxOf(pace, backoff.next()), since, source)
                     }
                 }
             }
         }
 
-        private fun Map<String?, Reading>.failing(need: String): Map<String?, Reading> {
+        // A program without named inputs is not told of the failure, and is not drawn before its first data.
+        private fun Map<String?, Reading>.failing(need: String?): Map<String?, Reading> {
             val last = this[need]
-            return if (last?.failed == true) this else this + (need to Reading(failedInput(last?.data ?: JsonObject(emptyMap())), failed = true))
+            val data = if (need == null) last?.data ?: return this else failedInput(last?.data ?: JsonObject(emptyMap()))
+            return if (last?.failed == true) this else this + (need to Reading(data, failed = true))
+        }
+
+        private fun Frame.hasNewData(declared: TileDeclaration): Boolean {
+            if (outside[null]?.failed == true) return false
+            return declared.readings.isNotEmpty() || outside.values.any { !it.failed }
         }
 
         private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame) {
@@ -406,7 +424,7 @@ internal class TileRuntime(
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
                 frame.look.sizes.associateWith { size -> runner.render(input(size, frame.look, data, now, remembered, room.people)) }
             }
-            show(frame, results, shared = share != null, life = lifeOf(declared))
+            show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
         }
 
         // Data over the bound of a shared state is not drawn; the last that fit stays.
@@ -428,7 +446,7 @@ internal class TileRuntime(
             people = people,
         )
 
-        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean, life: Duration?) {
+        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean, life: Life?) {
             val whole = reportAll(results.values.flatMap { it.values })
             val look = frame.inside?.look
             // One hash speaks for every size, so a look goes out whole or not at all.
@@ -446,7 +464,7 @@ internal class TileRuntime(
                 val next = Picture(scenes, state, look, before.lifeAfter(made.values, life))
                 if (scenes.isEmpty() || next == before) return@mapValues before
                 val byHand = last != null && (last.look !== frame.look || room in last.rooms && last.rooms[room]?.state != tile.state)
-                draw(id, scenes, if (byHand) TAPS_SETTLE else Duration.ZERO, room, state, look, next.life)
+                next.submit(room, if (byHand) TAPS_SETTLE else Duration.ZERO)
                 next
             }
         }

@@ -126,6 +126,17 @@ class ScenePlanTest {
     }
 
     @Test
+    fun aDrawingNoLongerRenewedAgesFromTheFirstSubmitThatSaysSo() {
+        val stopped = Life(30.minutes, renewed = false)
+
+        val first = mapOf(size to renewed).lastingFor(stopped, now)
+        assertEquals(Lasting.AsHeld(now + 30.minutes), first)
+        assertEquals(first, mapOf(size to lasting(first)).lastingFor(stopped, now + 20.minutes))
+        assertEquals(renewed.lasting, mapOf(size to lasting(first)).lastingFor(Life(30.minutes), now))
+        assertEquals(Lasting.AsHeld(now + 30.minutes), mapOf(size to lasting(Lasting.AsHeld(null))).lastingFor(stopped, now))
+    }
+
+    @Test
     fun aDeviceTakesOverADrawingAnotherOneStoppedRenewing() {
         val none = HeldScene()
 

@@ -289,14 +289,15 @@ class Publisher internal constructor(
     // The scenes a program drew for its tile, one per size, replacing all of them; none withdraws the tile. The rooms get
     // them while the card has the tile and the account the program, once `settle` passed with no newer scene of the tile.
     // A tile is drawn either once for all rooms or for each room apart; a scene of one kind drops those of the other.
-    // With a `life` this device keeps the scenes valid for that long ahead; with none they stand until withdrawn.
+    // With a renewed `life` this device keeps the scenes valid for that long ahead, with any other they age from the first
+    // submit that says so; with none they stand until withdrawn.
     fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0, null, null)
 
     fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0, null, null)
 
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Duration?) {
+    internal fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Life?) {
         val of = SceneOf(tile, room)
-        val lasting = life?.let(Lasting::Renewed) ?: Lasting.Stands
+        val lasting = scenes.value[of].orEmpty().lastingFor(life, serverClock.now())
         fun replaced(other: SceneOf) = other.tile == tile && (other.room == null) != (room == null)
         if (scenes.value[of]?.shows(sizes, look) == true && scenes.value.keys.none(::replaced)) {
             val sameLasting = scenes.value[of].orEmpty().values.all { it.lasting == lasting }

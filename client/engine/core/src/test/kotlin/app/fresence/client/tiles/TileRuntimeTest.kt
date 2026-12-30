@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.delivery.publish.Life
 import app.fresence.client.testEnv
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
@@ -67,7 +68,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val drawings = mutableListOf<Map<TileSize, Scene>>()
     val account = MutableStateFlow<AccountReadings?>(null)
     val drawnLooks = mutableListOf<LookRows?>()
-    val lives = mutableListOf<Duration?>()
+    val lives = mutableListOf<Life?>()
     val settles = mutableListOf<Duration>()
     val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
     val namedFor = mutableMapOf<RoomId?, Long>()
@@ -88,8 +89,9 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         { line, _ -> source(line) },
         { source(it) },
         { _, scenes, settle, room, state, look, life ->
-            drawnLooks += look
             lives += life
+            if (life?.renewed == false && drawnFor[room] == scenes) return@TileRuntime
+            drawnLooks += look
             namedFor[room] = state
             drawings += scenes
             drawnFor[room] = scenes
@@ -691,12 +693,60 @@ class TileRuntimeTest {
         fun lifeOf(program: TileProgram): Duration? {
             val bench = bench(program)
             runCurrent()
-            return bench.lives.last()
+            return bench.lives.last()?.length
         }
 
         assertEquals(6.hours, lifeOf(mixed("rate: { url: 'https://rate', every: '2h' }")))
         assertEquals(30.minutes, lifeOf(mixed("gpu: { shell: 'gpu', every: '1m' }, rate: { url: 'https://rate', every: '2h' }")))
         assertEquals(null, lifeOf(TileProgram(code = "tile({ render: () => [text('up', 0, 0, 12)] });")))
+    }
+
+    @Test
+    fun aTileWhoseSourceKeepsFailingIsNoLongerRenewedUntilItAnswers() = runTest {
+        val bench = bench()
+        assertEquals(true, bench.lives.last()?.renewed)
+
+        bench.answer = { error("exit 1") }
+        advanceTimeBy(1.hours)
+        assertEquals(false, bench.lives.last()?.renewed)
+        assertEquals(listOf("1 pct 2"), bench.texts)
+
+        bench.answer = { "1" }
+        advanceTimeBy(1.hours)
+        assertEquals(true, bench.lives.last()?.renewed)
+    }
+
+    @Test
+    fun aTileOfNamedInputsIsRenewedWhileOneOfThemIsFresh() = runTest {
+        fun renewedWith(needs: String, failing: Set<String>): Boolean? {
+            val bench = bench(mixed(needs))
+            bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+            runCurrent()
+            bench.answer = { if (bench.ran.last() in failing) error("exit 1") else "2" }
+            advanceTimeBy(1.minutes + 1.seconds)
+            return bench.lives.last()?.renewed
+        }
+
+        val two = "gpu: { shell: 'gpu', every: '1m' }, rate: { url: 'https://rate', every: '1m' }"
+        assertEquals(true, renewedWith(two, setOf("gpu")))
+        assertEquals(false, renewedWith(two, setOf("gpu", "https://rate")))
+        assertEquals(true, renewedWith("gpu: { shell: 'gpu', every: '1m' }, power: { app: 'battery' }", setOf("gpu")))
+    }
+
+    @Test
+    fun aProgramThatNoLongerDrawsLeavesADrawingNobodyRenews() = runTest {
+        val throwsOnTwo = "tile({ sample: { load: 9 }, render: ({ data }) => { if (data.load === 2) throw new Error('no'); return [text('up', 0, 0, 12)]; } });"
+        val rendering = bench(gpu.copy(code = throwsOnTwo))
+        assertEquals(true, rendering.lives.last()?.renewed)
+        advanceTimeBy(1.minutes + 1.seconds)
+        assertIs<TileStatus.Failed>(rendering.status)
+        assertEquals(false, rendering.lives.last()?.renewed)
+
+        val replaced = bench()
+        replaced.edit { it.copy(program = it.program.copy(code = "tile({")) }
+        runCurrent()
+        assertIs<TileStatus.Failed>(replaced.status)
+        assertEquals(false, replaced.lives.last()?.renewed)
     }
 
     @Test
