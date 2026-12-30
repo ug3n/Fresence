@@ -75,7 +75,7 @@ class AppGraph(
 ) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock) }
-    val view = factory { ViewState(agent) }
+    val view = factory { ViewState(agent, clock) }
     val hide = factory { HideState(agent) }
     val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }
     val agentsPage = factory { AgentsState(agent.customTiles.tileAgentHost) }

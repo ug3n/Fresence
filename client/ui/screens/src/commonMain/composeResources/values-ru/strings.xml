@@ -542,6 +542,11 @@
     <string name="report_done_in">Сделано в&#160;%1$s</string>
     <string name="report_fix_next">Войдет в следующее обновление.</string>
     <string name="about_footer">Сделано для друзей</string>
+    <string name="look_page_title">Вид</string>
+    <string name="look_no_button">Без кнопки</string>
+    <string name="look_cat">Кот</string>
+    <string name="look_holiday">Праздник</string>
+    <string name="look_stickers">Стикеры</string>
     <string name="settings_season">Праздничный вид</string>
     <string name="settings_season_hint">Снег, праздничные стикеры и иконка-венок под Новый год</string>
     <string name="settings_cat">Кот в комнате</string>

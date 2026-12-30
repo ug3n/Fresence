@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +43,7 @@ import app.fresence.ui.platform.InstalledApps
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Runner
 import app.fresence.uikit.assertInsideWindow
@@ -125,7 +127,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
             MaterialTheme {
                 WithRunner {
                     runner = LocalRunner.current
-                    content()
+                    CompositionLocalProvider(LocalNow provides rememberUpdatedState(DemoClock().now())) { content() }
                 }
             }
         }
@@ -533,7 +535,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         waitForIdle()
 
-        onNodeWithText("Holiday look").assertExists()
+        onNodeWithText("Holiday").assertExists()
         onNodeWithText("No connection to the server").assertExists()
         onAllNodesWithText("No connection to the server").assertCountEquals(1)
         onAllNodesWithText(RETRY).assertCountEquals(1)
@@ -557,7 +559,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
         waitForIdle()
 
-        onNodeWithText("Holiday look").assertExists()
+        onNodeWithText("Holiday").assertExists()
         onNodeWithText("Something went wrong", substring = true).assertExists()
         onAllNodesWithText(RETRY).assertCountEquals(0)
     }

@@ -3,6 +3,9 @@ package app.fresence.ui.settings
 import app.fresence.model.AccountEditing
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
+import app.fresence.model.RoomId
+import app.fresence.ui.model.PersonUi
+import app.fresence.ui.rooms.ownCardUi
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.ui.viewmodel.retryOn
@@ -17,14 +20,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import okio.ByteString
+import kotlin.time.Clock
 
-data class ViewView(val season: Boolean, val cat: Boolean, val quick: QuickActions = QuickActions())
+data class ViewView(val season: Boolean, val cat: Boolean, val quick: QuickActions = QuickActions(), val own: PersonUi? = null)
 
 enum class ViewRow { SEASON, CAT, QUICK_OWN, QUICK_STICKER }
 
 data class ViewUiState(val view: ViewView, val failure: ClientError? = null, val failedRow: ViewRow? = null, val retry: (() -> Unit)? = null)
 
-class ViewState(private val agent: AccountEditing) : UiViewModel() {
+private val MainCard = RoomId(ByteString.EMPTY)
+
+class ViewState(private val agent: AccountEditing, private val clock: Clock = Clock.System) : UiViewModel() {
     private val flow = MutableStateFlow(ViewUiState(project(agent.model.value)))
     val uiState: StateFlow<ViewUiState> = flow.asStateFlow()
     var ui: ViewUiState
@@ -62,5 +69,6 @@ class ViewState(private val agent: AccountEditing) : UiViewModel() {
         season = !model.config.season_off,
         cat = model.config.room_cat?.off != true,
         quick = model.config.quick_actions ?: QuickActions(),
+        own = model.me?.takeIf { it.content.main_card != null }?.let { ownCardUi(model, MainCard, clock.now()) },
     )
 }

@@ -1,6 +1,9 @@
 package app.fresence.ui.settings
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -30,47 +34,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.resources.demo_mountains
 import app.fresence.card.tile.outline
 import app.fresence.ui.GroupPosition
-import app.fresence.ui.IconTone
 import app.fresence.ui.RetryAction
 import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
-import app.fresence.ui.SettingsItem
-import app.fresence.ui.SwitchItem
+import app.fresence.ui.model.PersonUi
 import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.platform.AppIcons
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.hold_hide
-import app.fresence.ui.resources.settings_app_icon
-import app.fresence.ui.resources.settings_app_icon_hint
-import app.fresence.ui.resources.settings_cat
-import app.fresence.ui.resources.settings_cat_hint
+import app.fresence.ui.resources.look_cat
+import app.fresence.ui.resources.look_holiday
+import app.fresence.ui.resources.look_no_button
+import app.fresence.ui.resources.look_page_title
+import app.fresence.ui.resources.look_stickers
 import app.fresence.ui.resources.settings_clip_lifetime
 import app.fresence.ui.resources.settings_failed_saved_again
 import app.fresence.ui.resources.settings_media
 import app.fresence.ui.resources.settings_media_hint
 import app.fresence.ui.resources.settings_photo_lifetime
-import app.fresence.ui.resources.settings_quick
 import app.fresence.ui.resources.settings_quick_edit
 import app.fresence.ui.resources.settings_quick_hover
-import app.fresence.ui.resources.settings_quick_off
-import app.fresence.ui.resources.settings_quick_own
-import app.fresence.ui.resources.settings_quick_own_hint
-import app.fresence.ui.resources.settings_quick_own_hover_hint
-import app.fresence.ui.resources.settings_quick_sticker
-import app.fresence.ui.resources.settings_quick_sticker_hint
-import app.fresence.ui.resources.settings_season
-import app.fresence.ui.resources.settings_season_hint
-import app.fresence.ui.resources.settings_view
 import app.fresence.ui.resources.settings_viewfinder
 import app.fresence.ui.resources.settings_viewfinder_square
 import app.fresence.ui.resources.shape_circle
@@ -78,9 +76,11 @@ import app.fresence.ui.resources.shape_clover
 import app.fresence.ui.resources.shape_cookie
 import app.fresence.ui.room.Lifetime
 import app.fresence.ui.room.clip.tileShape
+import app.fresence.ui.rooms.PersonCard
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.Season
 import app.fresence.ui.viewmodel.roomErrorText
+import app.fresence.uikit.Disclosed
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.PressSurface
 import app.fresence.uikit.SegmentedChoice
@@ -98,6 +98,10 @@ import app.fresence.model.MediaKind as WireMediaKind
 private val ViewfinderThumb = 52.dp
 private val ViewfinderThumbCorner = 11.dp
 private const val SCRIM_ALPHA = 0.45f
+private val LookGap = 16.dp
+private val PreviewButton = 48.dp
+private val ToggleHeight = 112.dp
+private val ToggleCornerOn = 32.dp
 
 @Composable
 private fun LifetimeItem(
@@ -158,10 +162,10 @@ fun ViewPage(state: ViewState, platform: Platform, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_view)) } }) { padding ->
-        SettingsColumn(Modifier.padding(padding)) {
-            ViewGroup(ui, platform, edits, null)
-            QuickGroup(ui, platform.hasHover, edits)
+    Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.look_page_title)) } }) { padding ->
+        SettingsColumn(Modifier.padding(padding), gap = LookGap) {
+            ui.view.own?.let { OwnPreview(it, ui.view.quick.own, platform.hasHover) }
+            LookControls(ui, platform, edits)
         }
     }
 }
@@ -169,85 +173,112 @@ fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (
 @Composable
 fun ViewFolded(state: ViewState, platform: Platform) {
     val ui by state.uiState.collectAsStateWithLifecycle()
-    ViewGroup(ui, platform, remember(state) { state.edits() }, stringResource(Res.string.settings_view))
-    QuickGroup(ui, platform.hasHover, remember(state) { state.edits() })
+    LookControls(ui, platform, remember(state) { state.edits() })
 }
 
 @Composable
-private fun ViewGroup(ui: ViewUiState, platform: Platform, edits: ViewEdits, title: String?) {
-    SettingsGroup(title) {
-        val catPosition = if (platform.appIcons != null) GroupPosition.MIDDLE else GroupPosition.LAST
-        ViewSwitch(ui, ViewRow.SEASON, GroupPosition.FIRST, ui.view.season, edits.season)
-        ViewSwitch(ui, ViewRow.CAT, catPosition, ui.view.cat, edits.cat)
-        platform.appIcons?.let { AppIconItem(GroupPosition.LAST, it) }
+private fun OwnPreview(own: PersonUi, quick: OwnQuickAction, computer: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val symbol = when (quick) {
+        OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> "edit".takeIf { computer }
+        OwnQuickAction.OWN_QUICK_ACTION_NONE -> null
+        OwnQuickAction.OWN_QUICK_ACTION_EDIT -> "edit"
+        OwnQuickAction.OWN_QUICK_ACTION_HIDE -> "visibility_off"
+    }
+    val presence = animateFloatAsState(if (symbol != null) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    Box {
+        PersonCard(own, showStickers = false)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(12.dp).size(PreviewButton)
+                .graphicsLayer { alpha = presence.value }
+                .background(colors.primary, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(symbol ?: "edit", animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) {
+                Symbol(it, size = 22.dp, tint = colors.onPrimary)
+            }
+        }
     }
 }
 
-private val ViewRow.icon: String get() = when (this) {
-    ViewRow.SEASON -> "ac_unit"
-    ViewRow.CAT -> "pets"
-    ViewRow.QUICK_OWN -> "edit"
-    ViewRow.QUICK_STICKER -> "sticky_note_2"
+@Composable
+private fun LookControls(ui: ViewUiState, platform: Platform, edits: ViewEdits) {
+    val computer = platform.hasHover
+    Column(verticalArrangement = Arrangement.spacedBy(LookGap)) {
+        Column {
+            SegmentedChoice(ownQuickActions(computer), ui.view.quick.own, { stringResource(it.label(computer)) }, onSelect = edits.quickOwn)
+            FailureLine(ui, ViewRow.QUICK_OWN)
+        }
+        Column {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LookToggle("pets", Res.string.look_cat, ui.view.cat, edits.cat)
+                LookToggle("ac_unit", Res.string.look_holiday, ui.view.season, edits.season)
+                LookToggle("sticky_note_2", Res.string.look_stickers, ui.view.quick.sticker, edits.quickSticker)
+            }
+            listOf(ViewRow.CAT, ViewRow.SEASON, ViewRow.QUICK_STICKER).forEach { FailureLine(ui, it) }
+        }
+        platform.appIcons?.let { AppIconChoices(it) }
+    }
 }
 
-private val ViewRow.title: StringResource get() = when (this) {
-    ViewRow.SEASON -> Res.string.settings_season
-    ViewRow.CAT -> Res.string.settings_cat
-    ViewRow.QUICK_OWN -> Res.string.settings_quick_own
-    ViewRow.QUICK_STICKER -> Res.string.settings_quick_sticker
+@Composable
+private fun RowScope.LookToggle(icon: String, title: StringResource, on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val fill by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, effects, label = "look_toggle_fill")
+    val ink by animateColorAsState(if (on) colors.onPrimary else colors.onSurface, effects, label = "look_toggle_ink")
+    val corner by animateDpAsState(
+        if (on) ToggleCornerOn else ToggleHeight / 2,
+        MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "look_toggle_corner",
+    )
+    PressSurface(
+        onClick = { onChange(!on) },
+        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
+        color = fill,
+        contentColor = ink,
+        modifier = Modifier.weight(1f).semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(on)
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = ToggleHeight).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Symbol(icon, size = 40.dp)
+            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        }
+    }
 }
 
-private val ViewRow.hint: StringResource get() = when (this) {
-    ViewRow.SEASON -> Res.string.settings_season_hint
-    ViewRow.CAT -> Res.string.settings_cat_hint
-    ViewRow.QUICK_OWN -> Res.string.settings_quick_own_hint
-    ViewRow.QUICK_STICKER -> Res.string.settings_quick_sticker_hint
+@Composable
+private fun FailureLine(ui: ViewUiState, row: ViewRow) {
+    val colors = MaterialTheme.colorScheme
+    Disclosed(ui.failure?.takeIf { ui.failedRow == row }, gap = 8.dp) { failure ->
+        Surface(shape = RoundedCornerShape(16.dp), color = colors.failedTint(colors.surfaceContainer), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(roomErrorText(failure), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                ui.retry?.let { RetryAction(it) }
+            }
+        }
+    }
 }
 
 private fun OwnQuickAction.label(computer: Boolean): StringResource = when (this) {
-    OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> if (computer) Res.string.settings_quick_hover else Res.string.settings_quick_off
-    OwnQuickAction.OWN_QUICK_ACTION_NONE -> Res.string.settings_quick_off
+    OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> if (computer) Res.string.settings_quick_hover else Res.string.look_no_button
+    OwnQuickAction.OWN_QUICK_ACTION_NONE -> Res.string.look_no_button
     OwnQuickAction.OWN_QUICK_ACTION_EDIT -> Res.string.settings_quick_edit
     OwnQuickAction.OWN_QUICK_ACTION_HIDE -> Res.string.hold_hide
 }
 
 private fun ownQuickActions(computer: Boolean): List<OwnQuickAction> =
     if (computer) OwnQuickAction.entries else OwnQuickAction.entries - OwnQuickAction.OWN_QUICK_ACTION_NONE
-
-@Composable
-private fun QuickGroup(ui: ViewUiState, computer: Boolean, edits: ViewEdits) {
-    SettingsGroup(stringResource(Res.string.settings_quick)) {
-        val row = ViewRow.QUICK_OWN
-        val failure = ui.failure?.takeIf { ui.failedRow == row }?.let { roomErrorText(it) }
-        SettingsItem(
-            GroupPosition.FIRST,
-            row.icon,
-            IconTone.SECONDARY,
-            stringResource(row.title),
-            failure ?: stringResource(if (computer) Res.string.settings_quick_own_hover_hint else row.hint),
-            below = { SegmentedChoice(ownQuickActions(computer), ui.view.quick.own, { stringResource(it.label(computer)) }, onSelect = edits.quickOwn) },
-            failed = failure != null,
-            retry = ui.retry.takeIf { failure != null },
-        )
-        ViewSwitch(ui, ViewRow.QUICK_STICKER, GroupPosition.LAST, ui.view.quick.sticker, edits.quickSticker)
-    }
-}
-
-@Composable
-private fun ViewSwitch(ui: ViewUiState, row: ViewRow, position: GroupPosition, on: Boolean, onChange: (Boolean) -> Unit) {
-    val failure = ui.failure?.takeIf { ui.failedRow == row }?.let { roomErrorText(it) }
-    SwitchItem(
-        position,
-        row.icon,
-        IconTone.SECONDARY,
-        stringResource(row.title),
-        failure ?: stringResource(row.hint),
-        on,
-        onCheckedChange = onChange,
-        failed = failure != null,
-        retry = ui.retry.takeIf { failure != null },
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -330,24 +361,15 @@ private fun ViewfinderChoice(shape: ViewfinderShape, selected: Boolean, onClick:
 }
 
 @Composable
-private fun AppIconItem(position: GroupPosition, icons: AppIcons) {
+private fun AppIconChoices(icons: AppIcons) {
     val current by icons.current
     val seasonIcon = LocalSeason.current?.icon
     val choices = AppIcon.entries.filter { icon -> Season.entries.none { it.icon == icon } || icon == seasonIcon || icon == current }
-    SettingsItem(
-        position,
-        "apps",
-        IconTone.TERTIARY,
-        stringResource(Res.string.settings_app_icon),
-        stringResource(Res.string.settings_app_icon_hint),
-        below = {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                choices.forEach { icon ->
-                    AppIconChoice(icons, icon, selected = icon == current) { icons.select(icon) }
-                }
-            }
-        },
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        choices.forEach { icon ->
+            AppIconChoice(icons, icon, selected = icon == current) { icons.select(icon) }
+        }
+    }
 }
 
 @Composable

@@ -527,6 +527,11 @@
     <string name="report_done_in">Done in %1$s</string>
     <string name="report_fix_next">Ships with the next update.</string>
     <string name="about_footer">Made for friends</string>
+    <string name="look_page_title">Look</string>
+    <string name="look_no_button">No button</string>
+    <string name="look_cat">Cat</string>
+    <string name="look_holiday">Holiday</string>
+    <string name="look_stickers">Stickers</string>
     <string name="settings_season">Holiday look</string>
     <string name="settings_season_hint">Snow, holiday stickers and the wreath icon around New Year</string>
     <string name="settings_cat">Room cat</string>

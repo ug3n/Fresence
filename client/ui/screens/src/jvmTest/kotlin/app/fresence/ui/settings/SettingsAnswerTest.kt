@@ -3,6 +3,7 @@ package app.fresence.ui.settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
@@ -11,7 +12,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +35,7 @@ import app.fresence.ui.platform.InstalledApp
 import app.fresence.ui.platform.InstalledApps
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Runner
 import app.fresence.uikit.assertInsideWindow
@@ -54,7 +55,7 @@ import kotlin.test.assertTrue
 
 private const val UNREACHABLE = "No connection to the server"
 private const val RETRY = "Retry"
-private const val SEASON_HINT = "Snow, holiday stickers and the wreath icon around New Year"
+private const val SEASON_TOGGLE = "Holiday"
 private const val DND_HINT = "Shown while the phone is silent"
 private const val NOT_SAVED = "Not saved"
 private const val PHOTO_TOO_LARGE = "Photo too large"
@@ -99,21 +100,20 @@ class SettingsAnswerTest : MainClockTest() {
             MaterialTheme {
                 WithRunner {
                     runner = LocalRunner.current
-                    content()
+                    CompositionLocalProvider(LocalNow provides rememberUpdatedState(DemoClock().now())) { content() }
                 }
             }
         }
     }
 
     @Test
-    fun aFailedHolidayLookChangeShowsItsReasonInPlaceOfTheRowHintWithNoPill() = runOnMainClock {
+    fun aFailedHolidayLookChangeShowsItsReasonUnderTheTogglesWithNoPill() = runOnMainClock {
         val state = closing(ViewState(agent))
         page { ViewPage(state, BarePlatform(), onBack = {}) }
-        onAllNodes(isToggleable())[0].performClick()
+        onNodeWithText(SEASON_TOGGLE).performClick()
         waitForIdle()
 
         onNodeWithText(UNREACHABLE, substring = true).assertExists()
-        onAllNodesWithText(SEASON_HINT).assertCountEquals(0)
         assertNull(runner.notices.shown)
     }
 
@@ -121,14 +121,13 @@ class SettingsAnswerTest : MainClockTest() {
     fun aRetriedHolidayLookChangeClearsTheFailedRow() = runOnMainClock {
         val state = closing(ViewState(agent))
         page { ViewPage(state, BarePlatform(), onBack = {}) }
-        onAllNodes(isToggleable())[0].performClick()
+        onNodeWithText(SEASON_TOGGLE).performClick()
         waitForIdle()
         failing = false
         onNodeWithText(RETRY).performClick()
         waitForIdle()
 
         onAllNodesWithText(UNREACHABLE, substring = true).assertCountEquals(0)
-        onNodeWithText(SEASON_HINT).assertExists()
     }
 
     @Test
