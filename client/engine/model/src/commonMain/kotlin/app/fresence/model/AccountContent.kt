@@ -54,6 +54,7 @@ data class AccountContent(
     val tile_wishes: Map<String, TileWish> = emptyMap(),
     val tile_agent: TileAgentLink? = null,
     val saved_cards: Map<String, SavedCard> = emptyMap(),
+    val sends_readings: Map<String, Boolean> = emptyMap(),
     val privateUnknownFields: ByteString = ByteString.EMPTY,
     val foreign: Map<String, AccountEntry> = emptyMap(),
 ) {
@@ -84,6 +85,7 @@ data class AccountContent(
             tile_wishes = tile_wishes,
             tile_agent = tile_agent,
             saved_cards = saved_cards,
+            sends_readings = sends_readings,
             unknownFields = privateUnknownFields,
         )
 
@@ -114,6 +116,7 @@ fun assembleContent(content: ContentBlob, private: PrivateContent): AccountConte
     tile_wishes = private.tile_wishes,
     tile_agent = private.tile_agent,
     saved_cards = private.saved_cards,
+    sends_readings = private.sends_readings,
     privateUnknownFields = private.unknownFields,
 )
 
@@ -146,6 +149,7 @@ val AccountContent.entries: Map<String, AccountEntry>
         tile_wishes.forEach { (id, wish) -> add(privateEntry("tile_wishes", id, PrivateContent(tile_wishes = mapOf(id to wish)))) }
         tile_agent?.let { add(privateEntry("tile_agent", value = PrivateContent(tile_agent = it))) }
         saved_cards.forEach { (id, card) -> add(privateEntry("saved_cards", id, PrivateContent(saved_cards = mapOf(id to card)))) }
+        sends_readings.forEach { (device, sends) -> add(privateEntry("sends_readings", device, PrivateContent(sends_readings = mapOf(device to sends)))) }
     }.associateBy(::accountKey).let { known ->
         if (foreign.isEmpty()) known else (known.keys + foreign.keys).associateWith { key -> restated(known[key], foreign[key]) }
     }
@@ -203,6 +207,7 @@ fun assembleEntries(entries: Collection<AccountEntry>): AccountContent {
                 tile_wishes = private.tile_wishes + p.tile_wishes,
                 tile_agent = p.tile_agent ?: private.tile_agent,
                 saved_cards = private.saved_cards + p.saved_cards,
+                sends_readings = private.sends_readings + p.sends_readings,
             )
         }
     }

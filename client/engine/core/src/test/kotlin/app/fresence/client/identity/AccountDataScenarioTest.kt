@@ -15,6 +15,7 @@ import fresence.content.v1.Content
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Incognito
+import fresence.content.v1.PrivateContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -149,10 +150,12 @@ class AccountDataScenarioTest {
         val env = CoreEnv(scope, CoreDispatchers.Default, TestClock(TestCoroutineScheduler()), RecordingLogger())
 
         AccountData(env, phone.identity, objects, RandomSource { ByteArray(it) }, phone.core.stores.config)
-            .listOwnDevice(own.copy(name = "Pixel 8", sends_readings = true))
+            .listOwnDevice(own.copy(name = "Pixel 8"))
         scope.cancel()
 
-        assertEquals(listOf(listed(own.copy(sends_readings = true))), objects.written)
+        val id = own.device_id.hex()
+        val sends = AccountEntry(name = "sends_readings", key = id, private_content = PrivateContent(sends_readings = mapOf(id to true)))
+        assertEquals(listOf(Content(account = sends)), objects.written)
     }
 
     @Test

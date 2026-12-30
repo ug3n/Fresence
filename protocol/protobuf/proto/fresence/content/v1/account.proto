@@ -55,6 +55,7 @@ message PrivateContent {
   map<string, TileWish> tile_wishes = 12; // key = tile id or card id, which may name one that does not exist yet
   TileAgentLink tile_agent = 13;
   map<string, SavedCard> saved_cards = 14; // key = card id; the user's own sets
+  map<string, bool> sends_readings = 15; // key = device id in hex; its app sends readings to the account's other devices
 }
 
 // A whole card the user keeps, made by the agent or taken from the card on show. It holds the programs of its custom

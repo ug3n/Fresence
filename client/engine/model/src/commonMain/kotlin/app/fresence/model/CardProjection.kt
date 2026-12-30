@@ -18,10 +18,8 @@ fun cardFor(content: AccountContent, room: RoomId): Card {
         devices = content.devices,
         incognito = sealOf(content.incognito, content.room_incognito[room.bytes.hex()]),
         layout = source.layout,
-    ).withoutOwnerFields()
+    )
 }
-
-fun Card.withoutOwnerFields(): Card = copy(devices = devices.map { it.copy(sends_readings = false) })
 
 // A room's own card gives up the copy of the name an earlier version left in it and shows the main card's.
 fun AccountContent.named(name: String): AccountContent = copy(

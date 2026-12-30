@@ -121,7 +121,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
 }
 
 private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null) =
-    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line)), sharing)
+    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex())), sharing)
 
 private const val FEEDER =
     "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
@@ -454,7 +454,7 @@ class TileRuntimeTest {
     }
 
     private val laptop = Device(device_id = "here".encodeUtf8(), name = "Laptop", kind = DeviceKind.DEVICE_KIND_LAPTOP)
-    private val phone = Device(device_id = "there".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE, sends_readings = true)
+    private val phone = Device(device_id = "there".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE)
 
     private fun fromPhone(input: String, reading: String) = mapOf(input to TileChoice(from = listOf(ElementRef(element = reading, device = phone.device_id))))
 
@@ -559,12 +559,12 @@ class TileRuntimeTest {
     @Test
     fun aTileWaitingForADeviceWithAnOldAppSaysToUpdateItUntilItIsUpdated() = runTest {
         val bench = bench(mixed("walk: { app: 'steps' }").copy(choices = fromPhone("walk", "steps")), line = null)
-        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone.copy(sends_readings = false))) }
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone), senders = emptySet()) }
         bench.readings.value = emptyMap()
         runCurrent()
         assertEquals(TileStatus.AwaitsReading("steps", listOf("Phone"), toUpdate = listOf("Phone")), bench.status)
 
-        bench.edit { it.copy(devices = listOf(laptop, phone)) }
+        bench.edit { it.copy(senders = setOf(phone.device_id.hex())) }
         runCurrent()
         assertEquals(TileStatus.AwaitsReading("steps", listOf("Phone")), bench.status)
     }

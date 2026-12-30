@@ -88,8 +88,9 @@ internal data class OwnTile(
     val rows: List<ElementRef>? = null,
     val here: Device? = null,
     val devices: List<Device> = emptyList(),
+    val senders: Set<String> = emptySet(),
 ) {
-    val inputs get() = TileInputs(here, program.choices, devices)
+    val inputs get() = TileInputs(here, program.choices, devices, senders)
 }
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
@@ -100,10 +101,11 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         .groupBy({ it.key.removePrefix(TILE_PREFIX) }, { it.value })
         .mapValues { it.value.flatten() }
     val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
+    val senders = content.sends_readings.filterValues { it }.keys
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
         val rows = placed.getValue(tile).first().rows
         val sizes = placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices)
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders)
     }
 }
 

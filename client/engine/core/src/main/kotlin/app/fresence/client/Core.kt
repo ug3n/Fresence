@@ -415,7 +415,6 @@ class Core(
                 device_id = device.bytes,
                 name = platform.device.name.value,
                 kind = platform.device.kind,
-                sends_readings = true,
             ),
         )
     }

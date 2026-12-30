@@ -52,7 +52,7 @@ class CardProjectionTest {
 
     @Test
     fun `friends are not told which devices send readings`() {
-        val told = content.copy(devices = listOf(phone.copy(sends_readings = true)))
+        val told = content.copy(sends_readings = mapOf(phone.device_id.hex() to true))
 
         assertEquals(cardFor(content, room), cardFor(told, room))
     }

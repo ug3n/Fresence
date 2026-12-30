@@ -81,7 +81,7 @@ message Device {
   bytes device_id = 1;
   string name = 2;
   DeviceKind kind = 3;
-  bool sends_readings = 4; // its app sends readings to the account's other devices; only in the account, not in a room's card
+  bool sends_readings = 4 [deprecated = true]; // never set; see PrivateContent.sends_readings
 }
 
 message Incognito {

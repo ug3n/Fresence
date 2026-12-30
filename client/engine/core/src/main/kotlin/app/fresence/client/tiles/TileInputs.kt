@@ -28,12 +28,13 @@ internal class TileReading(val data: JsonObject, val at: Long, val accessory: Ac
 /**
  * `here` is the device that draws, null while the account does not list it; `choices` are the owner's, by input name;
  * `devices` are those of the account and `elsewhere` holds what the others sent: an element without a value from one that
- * has nothing now, no element from one that has not said.
+ * has nothing now, no element from one that has not said. `senders` are the ids, in hex, of the devices whose app sends readings.
  */
 internal data class TileInputs(
     val here: Device? = null,
     val choices: Map<String, TileChoice> = emptyMap(),
     val devices: List<Device> = emptyList(),
+    val senders: Set<String> = emptySet(),
     val elsewhere: ReadingsByDevice = emptyMap(),
 ) {
     fun ownOnly(): TileInputs {
@@ -77,7 +78,7 @@ internal data class TileInputs(
 
     /** The names of the other devices an input is read from whose app is too old to send readings. */
     fun namesToUpdateFor(input: String): List<String> =
-        choices[input]?.from.orEmpty().mapNotNull { other(it.device) }.filterNot { it.sends_readings }.map { it.name }.distinct()
+        choices[input]?.from.orEmpty().mapNotNull { other(it.device) }.filterNot { it.device_id.hex() in senders }.map { it.name }.distinct()
 
     private fun other(device: ByteString): Device? = devices.firstOrNull { it.device_id == device && device != here?.device_id }
 
