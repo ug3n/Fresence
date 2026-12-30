@@ -37,7 +37,6 @@ class TwoDeviceTileJourneyTest {
     ) { (ann, phone, bob) ->
         ann.installsAnAgentThatStaysAtWork()
         listOf(ann, phone, bob).forEach(Device::opensTheApp)
-        ann.hasFriend(bob)
         ann.showsACodeForANewDevice()
         phone.saysIAlreadyUseFresence()
         phone.scans(ann)
@@ -48,8 +47,10 @@ class TwoDeviceTileJourneyTest {
         ann.choosesTheOwnTileOnTheCard()
         ann.sees("Waiting for data: Steps from ann.phone")
         ofPhone.counts(steps = 4200)
-        bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone 80%", "ann: nothing now", "ann.phone: Night Drive", "load 25%", "4200 steps")
         ann.stopsSeeing("Waiting for data")
+        ann.goesBack()
+        ann.hasFriend(bob)
+        bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone 80%", "ann: nothing now", "ann.phone: Night Drive", "load 25%", "4200 steps")
 
         ofPhone.plays("Slow Rain")
         bob.seesOnTheTileOf(ann, "ann.phone: Slow Rain")
