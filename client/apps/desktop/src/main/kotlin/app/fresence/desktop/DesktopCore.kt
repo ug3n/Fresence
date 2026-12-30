@@ -149,6 +149,7 @@ internal class DesktopCore(
     private val updates: DesktopUpdates? = null,
     private val retryFirst: Duration = RETRY_FIRST,
     private val openKeyring: (keyFile: Path) -> StateKeyring = { systemKeyring(KEYRING_USER, it) },
+    private val thisDevice: () -> DeviceInfo = ::hostDevice,
     awaySignal: Flow<Boolean> = emptyFlow(),
     private val networkSignal: Flow<Network> = emptyFlow(),
     private val windowShown: Flow<Boolean> = emptyFlow(),
@@ -159,7 +160,6 @@ internal class DesktopCore(
     },
     private val agentSearch: AgentSearch = AgentSearch(),
     private val graph: CoreGraph? = null,
-    private val deviceKind: () -> DeviceKind = { ThisDevice.kind },
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
@@ -274,7 +274,7 @@ internal class DesktopCore(
             covers = sources.media?.let { CoverResolver(env, restClient, enabled = coverLookup.enabled::value) },
             pushes = commandPushes,
         )
-        val device = DeviceInfo(DeviceName(ThisDevice.name ?: HostOs.current.label), deviceKind())
+        val device = thisDevice()
         val core = (graph ?: IQAIR_API?.let { iqairAt(restClient, it) } ?: CoreGraph()).core(
             env, dir.toFile(), listOf(configDir.toFile(), cacheDir.toFile()), mediaDir.toFile(), { key },
             platform = { stores ->
@@ -458,6 +458,8 @@ internal class SkiaPhotoEncoder(private val avif: (Image) -> ByteArray = ::ffmpe
         }
     }
 }
+
+internal fun hostDevice() = DeviceInfo(DeviceName(ThisDevice.name ?: HostOs.current.label), ThisDevice.kind)
 
 private fun iqairAt(http: OkHttpClient, api: String) = CoreGraph(
     keyProviders = standardKeyProviders(http, api),

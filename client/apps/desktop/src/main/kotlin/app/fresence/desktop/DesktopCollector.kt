@@ -46,6 +46,8 @@ internal val SYSTEM_VALUES = setOf("cpu", "memory", "disk", "battery", "uptime")
 
 internal fun interface SystemSource {
     suspend fun reading(id: String): Element?
+
+    val values: Set<String> get() = SYSTEM_VALUES
 }
 
 internal data class ForegroundWindow(val title: String, val app: String, val appId: String = "", val exe: String = "", val windowClass: String = "")
@@ -149,7 +151,7 @@ internal class DesktopCollector(
         val elements = buildList {
             val system = sources.system
             if (system != null) {
-                SYSTEM_VALUES.filter { it in wanted }.forEach { id -> guard.read(id) { system.reading(id) }?.let(::add) }
+                system.values.filter { it in wanted }.forEach { id -> guard.read(id) { system.reading(id) }?.let(::add) }
             }
             window?.let { add(Element(id = "app", app = App(name = it.app))) }
             if ("media" in wanted) mediaElement(request, hidden, hiddenApps, now)?.let(::add)

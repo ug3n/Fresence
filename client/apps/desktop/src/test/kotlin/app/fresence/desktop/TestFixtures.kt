@@ -9,9 +9,9 @@ import app.fresence.desktop.keyring.FileKeyring
 import app.fresence.desktop.keyring.StateKeyring
 import app.fresence.desktop.linux.positionMs
 import app.fresence.desktop.tileagent.AgentSearch
+import app.fresence.model.DeviceInfo
 import app.fresence.protocol.Rfc3339
 import coil3.SingletonImageLoader
-import fresence.content.v1.DeviceKind
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +80,7 @@ internal fun testDesktopCore(
     sources: DesktopSources = DesktopSources(),
     agentSearch: AgentSearch = AgentSearch(programs = emptyList()),
     graph: CoreGraph? = null,
-    deviceKind: () -> DeviceKind = { ThisDevice.kind },
+    thisDevice: DeviceInfo = hostDevice(),
 ): DesktopCore = DesktopCore(
     log,
     scope,
@@ -93,13 +93,12 @@ internal fun testDesktopCore(
     helperCommand = null,
     retryFirst = retryFirst,
     openKeyring = openKeyring,
+    thisDevice = { thisDevice },
     awaySignal = awaySignal,
     networkSignal = networkSignal,
     sourcesOf = { _, _, _, _, _ -> sources },
     agentSearch = agentSearch,
-    graph = graph,
-    deviceKind = deviceKind,
-)
+    graph = graph,)
 
 internal suspend fun DesktopCore.awaitClient(): DesktopClient = withTimeout(CORE_AWAIT) { client.filterNotNull().first() }
 

@@ -24,12 +24,14 @@ internal class DeviceSpec(
     val headphones: PairedHeadphones? = null,
     val powerSupply: Path? = null,
     val camera: ShootingCamera? = null,
+    val sensors: Sensors? = null,
 )
 
-internal fun computer(name: String, powerSupply: Path? = null) = DeviceSpec(name, phone = false, song = null, powerSupply = powerSupply)
+internal fun computer(name: String, powerSupply: Path? = null, sensors: Sensors? = null) =
+    DeviceSpec(name, phone = false, song = null, powerSupply = powerSupply, sensors = sensors)
 
-internal fun phone(name: String, song: String? = null, headphones: PairedHeadphones? = null, camera: ShootingCamera? = null) =
-    DeviceSpec(name, phone = true, song, headphones, camera = camera)
+internal fun phone(name: String, song: String? = null, headphones: PairedHeadphones? = null, camera: ShootingCamera? = null, sensors: Sensors? = null) =
+    DeviceSpec(name, phone = true, song, headphones, camera = camera, sensors = sensors)
 
 internal class JourneyFailure(message: String, cause: Throwable) : AssertionError(message, cause)
 

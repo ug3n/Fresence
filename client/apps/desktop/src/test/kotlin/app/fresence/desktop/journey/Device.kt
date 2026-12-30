@@ -70,6 +70,7 @@ import app.fresence.desktop.WindowMediaIntake
 import app.fresence.desktop.accessories.DesktopAccessories
 import app.fresence.desktop.droppedFiles
 import app.fresence.desktop.ffmpeg.FfmpegClipDecoder
+import app.fresence.desktop.hostDevice
 import app.fresence.desktop.linux.PoweredMice
 import app.fresence.desktop.testDesktopCore
 import app.fresence.model.Agent
@@ -213,11 +214,20 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         log,
         origin = origin,
         networkSignal = network.signal,
-        sources = sources(),
+        sources = spec.sensors?.let { DesktopSources(media = it, system = it) } ?: sources(),
         agentSearch = journeyAgentSearch(agentFolder),
         graph = CoreGraph(wrapStream = days::wrap),
-        deviceKind = { if (spec.powerSupply != null) DeviceKind.DEVICE_KIND_DESKTOP else ThisDevice.kind },
+        thisDevice = thisDevice(),
     ).also { it.coverLookup.set(false) }
+
+    private fun thisDevice() = when {
+        spec.sensors != null -> spec.asItself()
+
+        // A computer with a fake power supply has no battery of its own, whatever the host is.
+        spec.powerSupply != null -> hostDevice().copy(kind = DeviceKind.DEVICE_KIND_DESKTOP)
+
+        else -> hostDevice()
+    }
 
     private fun sources() = DesktopSources(
         media = spec.song?.let { song -> MediaSource { _, _, _ -> Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = song) } },
