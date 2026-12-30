@@ -678,7 +678,7 @@ class UiRatchetsTest {
             """,
             "screens" to """
                 About.kt AboutContent 91/0/7
-                About.kt AboutHeader 60/0/10
+                About.kt AboutHeader 35/0/10
                 Avatar.kt Avatar 76/0/7
                 AvatarCropScreen.kt AvatarCropScreen 115/0/8
                 AvatarEdit.kt ColumnScope.AvatarActions 50/0/8
@@ -719,10 +719,8 @@ class UiRatchetsTest {
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
                 SendSheet.kt BoxScope.SendStep 107/2/7
                 SendSheet.kt SendSheet 54/0/5
-                SettingsPage.kt AccountGroup 77/0/4
-                SettingsPage.kt DeviceGroup 66/0/7
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 228/8/17
+                Shell.kt HomeScreen 204/8/17
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

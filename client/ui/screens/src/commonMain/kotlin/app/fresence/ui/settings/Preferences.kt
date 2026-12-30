@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -40,9 +43,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.resources.demo_mountains
@@ -87,6 +89,7 @@ import app.fresence.uikit.SegmentedChoice
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.failedTint
+import app.fresence.uikit.theme.Motion
 import fresence.local.v1.OwnQuickAction
 import fresence.local.v1.ViewfinderShape
 import org.jetbrains.compose.resources.StringResource
@@ -219,31 +222,33 @@ private fun LookControls(ui: ViewUiState, platform: Platform, edits: ViewEdits) 
 private fun RowScope.LookToggle(icon: String, title: StringResource, on: Boolean, onChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-    val fill by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, effects, label = "look_toggle_fill")
-    val ink by animateColorAsState(if (on) colors.onPrimary else colors.onSurface, effects, label = "look_toggle_ink")
-    val corner by animateDpAsState(
+    val fill = animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, effects, label = "look_toggle_fill")
+    val ink = animateColorAsState(if (on) colors.onPrimary else colors.onSurface, effects, label = "look_toggle_ink")
+    val corner = animateDpAsState(
         if (on) ToggleCornerOn else ToggleHeight / 2,
-        MaterialTheme.motionScheme.fastSpatialSpec(),
+        Motion.panel(Dp.VisibilityThreshold),
         label = "look_toggle_corner",
     )
-    PressSurface(
-        onClick = { onChange(!on) },
-        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
-        color = fill,
-        contentColor = ink,
-        modifier = Modifier.weight(1f).semantics {
-            role = Role.Switch
-            toggleableState = ToggleableState(on)
-        },
+    Column(
+        Modifier
+            .weight(1f)
+            .graphicsLayer {
+                shape = RoundedCornerShape(corner.value.coerceAtLeast(0.dp))
+                clip = true
+            }
+            .drawBehind { drawRect(fill.value) }
+            .toggleable(on, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = ToggleHeight)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(min = ToggleHeight).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Symbol(icon, size = 40.dp)
-            Text(stringResource(title), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
-        }
+        Symbol(icon, { ink.value }, size = 40.dp)
+        BasicText(
+            stringResource(title),
+            style = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center),
+            color = { ink.value },
+        )
     }
 }
 

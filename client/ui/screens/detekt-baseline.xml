@@ -79,8 +79,6 @@
     <ID>LongMethod:ScreenshotMarkup.kt:@Composable @Suppress("ktlint:compose:modifier-missing-check", "ktlint:standard:max-line-length") fun ScreenshotMarkup</ID>
     <ID>LongMethod:SendSheet.kt:@Composable fun BoxScope.SendStep</ID>
     <ID>LongMethod:SendSheet.kt:@Composable fun SendSheet</ID>
-    <ID>LongMethod:SettingsPage.kt:@Composable private fun AccountGroup</ID>
-    <ID>LongMethod:SettingsPage.kt:@Composable private fun DeviceGroup</ID>
     <ID>LongMethod:Shell.kt:@Composable fun Shell</ID>
     <ID>LongMethod:Shell.kt:@Composable private fun HomeScreen</ID>
     <ID>LongMethod:StickerPlace.kt:@Composable internal fun BoxScope.StickerPlaceEditor</ID>
