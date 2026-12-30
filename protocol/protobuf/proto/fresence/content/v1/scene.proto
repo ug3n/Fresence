@@ -58,11 +58,21 @@ message SceneDrawing {
 // What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order. A viewer compares
 // `values` with the hash of the readings it holds, so the hash never changes for a kind once it is in use.
 message LookRows {
+  // The device is never empty: for a widget's ref with no device it is the one the drawer took. A viewer that takes the
+  // newest element from another device shows the built-in tile.
   repeated ElementRef refs = 1;
-  // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n": `<level>:<charging>:<off>` for a
-  // battery, `<load>:<off>` for cpu, memory and disk. The level is a rounded percent, empty without one; the load is a
-  // rounded percent, 0 for a storage with no total; charging and off are 0 or 1. Off is a reading past its validity or an
-  // accessory with seen_at.
+  // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n". Its fields are joined by ":", an
+  // absent one is empty, a list is joined by ",", a time is in whole seconds since the epoch, a share is a rounded
+  // percent; charging and off are 0 or 1. Off is a reading past its validity, an accessory with seen_at or a dnd past
+  // its until.
+  //   battery             level:charging:off
+  //   cpu, memory, disk   load:off (load is 0 for a storage with no total)
+  //   uptime              since:off
+  //   steps               count:goal:per_hour:off
+  //   sleep               whole minutes:past_minutes:off
+  //   app                 name:off
+  //   dnd                 until:off
+  //   cmd_<id>            text:subtext:fill:used_bytes:total_bytes:time:since:count:max:off
   fixed64 values = 2;
 }
 

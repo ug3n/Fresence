@@ -159,6 +159,16 @@ class ScenePlanTest {
     }
 
     @Test
+    fun aRoomWhoseTileNamesNoDeviceGetsTheLookOfWhicheverOneItWasDrawnFrom() {
+        val (laptop, phone) = both.map(::listOf)
+        val newest = listOf(ElementRef(element = "battery"))
+
+        assertEquals(phone, planLook(look(phone, 1), newest, null).single().scene?.look?.refs)
+        assertEquals(laptop, planLook(look(laptop, 1), newest, heldLook(phone)).single().scene?.look?.refs)
+        assertEquals(emptyList(), planLook(look(phone, 1), newest, heldLook(phone)))
+    }
+
+    @Test
     fun aRoomWithOtherRowsGetsNoLookAndLosesTheOneItHad() {
         val phone = both.drop(1)
 

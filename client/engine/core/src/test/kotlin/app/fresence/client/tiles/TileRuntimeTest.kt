@@ -1,8 +1,12 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.TestClock
+import app.fresence.client.crypto.wireDuration
+import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.publish.Life
 import app.fresence.client.testEnv
 import app.fresence.model.DeviceId
+import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import com.squareup.wire.durationOfSeconds
@@ -31,6 +35,10 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.random.Random
 import kotlin.test.Test
@@ -162,15 +170,34 @@ private class LookBench(private val scope: TestScope, code: String = LEVELS) {
     )
 
     fun held(laptop: Int, phone: Int?) {
-        val own = mapOf("battery" to charge(laptop))
-        val others = listOfNotNull(phone?.let { DeviceId(phoneRow.device) to mapOf("battery" to charge(it)) })
-        bench.readings.value = own
+        val own = mapOf(ElementId("battery") to charge(laptop))
+        val others = listOfNotNull(phone?.let { DeviceId(phoneRow.device) to mapOf(ElementId("battery") to charge(it)) })
+        bench.readings.value = own.mapKeys { it.key.value }
         bench.account.value = AccountReadings(mapOf(DeviceId(laptopRow.device) to own) + others)
         scope.runCurrent()
     }
 }
 
 class TileRuntimeTest {
+    @Test
+    fun aLookOfATileWithNoChosenDeviceIsDrawnFromTheNewestReadingAndFollowsANewPhone() = runTest {
+        val now = TestClock(testScheduler)::now
+        fun steps(count: Int, ago: Duration) =
+            Element(id = "steps", observed_at = wireOf(now() - ago), valid_for = wireDuration(1.hours), steps = Steps(count = count))
+        val old = Device(device_id = "old".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_PHONE)
+        val new = old.copy(device_id = "new".encodeUtf8())
+        val held = mapOf(DeviceId(old.device_id) to mapOf(ElementId("steps") to steps(900, 5.minutes)))
+        val account = MutableStateFlow<AccountReadings?>(AccountReadings(held, listOf(old)))
+        val seen = mutableListOf<LookInput?>()
+        backgroundScope.launch { account.lookInputs(listOf(ElementRef(element = "steps")), now).collect(seen::add) }
+        runCurrent()
+        account.value = AccountReadings(held + (DeviceId(new.device_id) to mapOf(ElementId("steps") to steps(20, 1.minutes))), listOf(old, new))
+        runCurrent()
+
+        assertEquals(listOf(old.device_id, new.device_id), seen.map { checkNotNull(it).rows.refs.single().device })
+        assertEquals(20, checkNotNull(seen.last()).data(emptyList()).getValue("rows").jsonArray.single().jsonObject.getValue("count").jsonPrimitive.int)
+    }
+
     @Test
     fun aLookIsDrawnOnceEveryRowHasAReadingAndSaysItsValuesWithTheSameScene() = runTest {
         val look = LookBench(this)
@@ -196,7 +223,7 @@ class TileRuntimeTest {
         val cpu = Element(id = "cpu", observed_at = at, valid_for = durationOfSeconds(600, 0), load = Load(fraction = 0.34f))
         val disk = Element(id = "disk", observed_at = at, valid_for = durationOfSeconds(600, 0), storage = Storage(used_bytes = 3, total_bytes = 4))
         look.bench.edit { it.copy(rows = listOf("cpu", "disk").map { id -> ElementRef(element = id, device = laptopRow.device) }) }
-        look.bench.account.value = AccountReadings(mapOf(DeviceId(laptopRow.device) to mapOf("cpu" to cpu, "disk" to disk)))
+        look.bench.account.value = AccountReadings(mapOf(DeviceId(laptopRow.device) to mapOf(ElementId("cpu") to cpu, ElementId("disk") to disk)))
         runCurrent()
         assertEquals(emptyList(), look.bench.texts)
 
@@ -227,7 +254,7 @@ class TileRuntimeTest {
         )
         look.bench.account.update { held ->
             val laptop = DeviceId(laptopRow.device)
-            held!!.copy(devices = held.devices + (laptop to held.devices.getValue(laptop) + (mouse.element to away)))
+            held!!.copy(devices = held.devices + (laptop to held.devices.getValue(laptop) + (ElementId(mouse.element) to away)))
         }
         runCurrent()
 

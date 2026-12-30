@@ -5,6 +5,7 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.covers
 import app.fresence.model.scene.patchedBy
 import app.fresence.model.scene.sceneDiff
 import fresence.content.v1.Content
@@ -153,7 +154,7 @@ internal fun planScenes(
             coveredByAnotherDevice(tile, placed.sizesFor(null), here[tile].orEmpty(), objects, others[room].orEmpty(), now)
     }.keys
     val written = slots.mapNotNull { slot ->
-        val next = here[slot.tile]?.get(slot.size)?.takeIf { Placement(slot.size, it.look?.refs) in tiles.getValue(slot.tile) } ?: return@mapNotNull null
+        val next = here[slot.tile]?.get(slot.size)?.takeIf { slot.size in tiles.getValue(slot.tile).sizesFor(it.look?.refs) } ?: return@mapNotNull null
         val there = objects[slot]
         if (room !in forced) {
             if (slot.tile in covered || there?.drawing?.let { next.stands(it, now) } == true || !allowed(room, slot)) return@mapNotNull null
@@ -173,9 +174,9 @@ internal fun planScenes(
 }
 
 /** Whether a tile placed here may show a drawing made from `look`: a room never gets one made from other rows than its own. */
-internal fun Set<Placement>?.drawnFrom(look: LookRows?): Boolean = orEmpty().any { it.rows == look?.refs }
+internal fun Set<Placement>?.drawnFrom(look: LookRows?): Boolean = orEmpty().any { it.rows.covers(look?.refs) }
 
-private fun Set<Placement>.sizesFor(rows: List<ElementRef>?): Set<TileSize> = filter { it.rows == rows }.mapTo(HashSet()) { it.size }
+private fun Set<Placement>.sizesFor(drawn: List<ElementRef>?): Set<TileSize> = filter { it.rows.covers(drawn) }.mapTo(HashSet()) { it.size }
 
 private fun withdraws(slot: SceneSlot, sizes: Set<TileSize>, drawings: Map<TileSize, Drawn>?, complete: Set<SceneSlot>): Boolean = when {
     sizes.isEmpty() || drawings?.isEmpty() == true -> true

@@ -3,21 +3,33 @@ package app.fresence.model.scene
 import com.squareup.wire.durationOfSeconds
 import com.squareup.wire.ofEpochSecond
 import fresence.content.v1.Accessory
+import fresence.content.v1.App
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Bytes
 import fresence.content.v1.ComputerTile
+import fresence.content.v1.Dnd
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Fraction
 import fresence.content.v1.Load
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Sleep
+import fresence.content.v1.Steps
 import fresence.content.v1.Storage
+import fresence.content.v1.TextValue
+import fresence.content.v1.TimePoint
+import fresence.content.v1.Uptime
+import fresence.content.v1.Value
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private const val NOON = 1_800_000_000L
@@ -92,5 +104,37 @@ class LookValuesTest {
         assertEquals("computer", computer.lookRefs?.lookOf)
         assertNull(Widget(computer = ComputerTile(elements = listOf("cpu", "disk"))).lookRefs)
         assertNull(Widget(measure = MeasureTile(ref = laptop)).lookRefs)
+        val steps = Widget(measure = MeasureTile(ref = ElementRef(element = "steps")))
+        assertEquals(listOf(ElementRef(element = "steps")), steps.lookRefs)
+        assertEquals("measure", steps.lookRefs?.lookOf)
+        assertEquals("measure", Widget(measure = MeasureTile(ref = ElementRef(element = "cpu"))).lookRefs?.lookOf)
+        assertNull(Widget(measure = MeasureTile(ref = ElementRef(element = "time_zone"))).lookRefs)
+        assertNull(Widget(measure = MeasureTile(ref = ElementRef(element = "steps"), day = "2027-01-01")).lookRefs)
+    }
+
+    @Test
+    fun theHashOfOneValueIsTheOneOfTheWire() {
+        fun read(element: Element) = hash(element.copy(observed_at = ofEpochSecond(NOON, 0), valid_for = durationOfSeconds(VALID, 0)))
+        val bytes = Bytes(fraction = Fraction(label = TextValue(text = "Backup", subtext = "home"), fill = 0.257f), used_bytes = 5, total_bytes = 20)
+
+        assertEquals(hashOf("1799990000:0"), read(Element(uptime = Uptime(since = ofEpochSecond(1_799_990_000, 7)))))
+        assertEquals(hashOf("4200:8000:0,300,3900:0"), read(Element(steps = Steps(count = 4200, goal = 8000, per_hour = listOf(0, 300, 3900)))))
+        assertEquals(hashOf("431:400,395:0"), read(Element(sleep = Sleep(duration = durationOfSeconds(431 * 60 + 59, 0), past_minutes = listOf(400, 395)))))
+        assertEquals(hashOf("Krita:0"), read(Element(app = App(name = "Krita"))))
+        assertEquals(hashOf(":0"), read(Element(dnd = Dnd())))
+        assertEquals(hashOf("${NOON + 30}:1"), read(Element(dnd = Dnd(until = ofEpochSecond(NOON + 30, 0)))))
+        assertEquals(hashOf("Backup:home:26:5:20:::3:9:0"), read(Element(value_ = Value(bytes = bytes, count = 3, max = 9))))
+        val point = TimePoint(time = ofEpochSecond(NOON - 60, 0), since = ofEpochSecond(NOON - 90, 0))
+        assertEquals(hashOf(":::::${NOON - 60}:${NOON - 90}:0:0:0"), read(Element(value_ = Value(time = point))))
+    }
+
+    @Test
+    fun aRowWithNoDeviceTakesADrawingOfAnyAndAChosenOneOnlyItsOwn() {
+        val anySteps = listOf(ElementRef(element = "steps"))
+        val onPhone = listOf(ElementRef(element = "steps", device = "phone".encodeUtf8()))
+        assertTrue(anySteps.covers(onPhone))
+        assertFalse(onPhone.covers(listOf(ElementRef(element = "steps", device = "laptop".encodeUtf8()))))
+        assertFalse(anySteps.covers(listOf(laptop)))
+        assertFalse(anySteps.covers(null))
     }
 }

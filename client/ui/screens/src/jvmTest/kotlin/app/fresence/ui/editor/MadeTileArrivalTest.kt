@@ -12,6 +12,7 @@ import fresence.content.v1.BatteryTile
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.MeasureTile
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -21,6 +22,7 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private val SMALL = TileSize(2, 2)
@@ -129,6 +131,19 @@ class MadeTileArrivalTest {
         arrive(ref("bars", "mine"), WIDE, from = load.id, lookOf = "computer")
 
         assertEquals(load.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.row.single())
+    }
+
+    @Test
+    fun aRemadeStepsTileStaysOnTheNewestDeviceAndADateGetsItsTileBeside() {
+        val steps = Widget(id = "steps", place = Place(cols = 2, rows = 1), measure = MeasureTile(ref = ElementRef(element = "steps")))
+        card = Layout(row = listOf(steps))
+        arrive(ref("bars", "mine"), WIDE, from = steps.id, lookOf = "measure")
+        assertEquals(steps.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.row.single())
+
+        val date = steps.copy(measure = MeasureTile(day = "2027-01-01"))
+        card = Layout(row = listOf(date))
+        arrive(ref("bars", "mine"), WIDE, from = date.id, lookOf = "measure")
+        assertTrue(date in card.row + card.detail)
     }
 
     @Test

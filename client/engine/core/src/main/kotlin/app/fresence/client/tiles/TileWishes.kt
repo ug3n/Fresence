@@ -42,8 +42,8 @@ internal fun TileWish.madeAs(version: Int, now: Instant) = copy(version = versio
 /** A version that is there stays good whatever the agent tries after it. */
 internal fun TileWish.brokenBy(problem: String, now: Instant) = copy(problem = if (version > 0) "" else problem, taken_at = now.toJavaInstant())
 
-internal fun TileWish.held(id: String) =
-    TileWishHeld(id, text, problem, card.model(), open = open_ != null, remakes = remakes?.let { RemadeTile(it, it.lookSample()) })
+internal fun TileWish.held(id: String, now: Instant) =
+    TileWishHeld(id, text, problem, card.model(), open = open_ != null, remakes = remakes?.let { RemadeTile(it, it.lookSample(now)) })
 
 /** The id the request typed under `asked` stands at now: a change moved it to its card. */
 internal fun AccountContent.wishId(asked: String): String =

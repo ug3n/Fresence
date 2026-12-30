@@ -77,7 +77,7 @@ class OpenBench internal constructor(
         }
         val named = turned ?: return takenBack()
         bench.moved(request, named.id, session, named.wish)
-        return KindNamed.Named(named.wish.held(named.id))
+        return KindNamed.Named(named.wish.held(named.id, env.clock.now()))
     }
 
     private fun takenBack() = KindNamed.Refused("the request was taken back", takenBack = true)

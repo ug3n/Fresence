@@ -13,6 +13,8 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.Load
+import fresence.content.v1.MeasureTile
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -147,5 +149,24 @@ class LookFitTest {
         assertNull(Viewer().look(both.withDrawingOf(both, of = onlyPhone), 1.minutes))
         assertNull(Viewer(active = setOf(laptop)).look(both.withDrawingOf(both), 1.minutes))
         assertNull(Viewer(active = setOf(phone)).look(both.withDrawingOf(both), 1.minutes))
+    }
+
+    @Test
+    fun aLookOfAnotherDeviceThanTheViewerTakesNeverShowsHoweverOftenItIsRedrawn() {
+        val newest = Widget(measure = MeasureTile(ref = ElementRef(element = "cpu")), drawn = tile.drawn, place = tile.place)
+        fun load(share: Float, at: Instant) = charge(0f, at).copy(id = "cpu", battery = null, load = Load(fraction = share))
+        fun held(minute: Int, drawnOf: DeviceId): Map<DeviceId, Map<ElementId, Element>> {
+            val cpu = ElementId("cpu")
+            val onLaptop = load(minute / 100f, Noon + minute.minutes)
+            val onPhone = load(0.9f, Noon + minute.minutes + 1.seconds)
+            val rows = lookRows(listOf(ElementRef(element = "cpu", device = drawnOf.bytes)), Noon) { if (drawnOf == laptop) onLaptop else onPhone }
+            val drawing = SceneDrawing(tile = "look", scene = Scene(), cols = 2, rows = 2, observed_at = onLaptop.observed_at, look = rows)
+            val scenes = ElementId(drawnRef.element) to checkNotNull(sceneElement("look", listOf(drawing)))
+            return mapOf(laptop to mapOf(cpu to onLaptop, scenes), phone to mapOf(cpu to onPhone))
+        }
+        val viewer = Viewer(card.copy(layout = Layout(detail = listOf(newest))))
+
+        assertEquals(List(6) { null }, (1..6).map { viewer.look(held(it, drawnOf = laptop), it.minutes + 2.seconds) })
+        assertNotNull(viewer.look(held(7, drawnOf = phone), 7.minutes + 2.seconds))
     }
 }

@@ -167,12 +167,21 @@ internal class TileAgentCardTest : ServedAgent() {
 
     @Test
     fun aRemakeOfAKindWithNoLookIsToldToStandBesideItsTile() {
+        askAbout(Widget(id = "w", place = Place(cols = 2, rows = 1), measure = MeasureTile(ref = ElementRef(element = "time_zone"))))
+
+        val open = answer("tile_wishes", "{}").text
+
+        assertTrue("""{"kind":"time_zone","size":"2x1"}""" in open && "stands beside it" in open, open)
+        assertTrue("source({ look" !in open, open)
+    }
+
+    @Test
+    fun aRemakeOfAStepsTileCarriesASampleOfItsOneReading() {
         askAbout(Widget(id = "w", place = Place(cols = 2, rows = 1), measure = MeasureTile(ref = ElementRef(element = "steps"))))
 
         val open = answer("tile_wishes", "{}").text
 
-        assertTrue("""{"kind":"steps","size":"2x1"}""" in open && "stands beside it" in open, open)
-        assertTrue("source({ look" !in open, open)
+        assertTrue("""source({ look: "measure" })""" in open && "4200" in open, open)
     }
 
     @Test

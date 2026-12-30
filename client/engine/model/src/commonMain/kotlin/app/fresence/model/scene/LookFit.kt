@@ -2,7 +2,6 @@ package app.fresence.model.scene
 
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
-import app.fresence.model.toDuration
 import app.fresence.model.toInstant
 import fresence.content.v1.Card
 import fresence.content.v1.Element
@@ -29,21 +28,22 @@ data class LookValues(val device: DeviceId, val element: ElementId, val values: 
 private fun ElementRef.valuesOf(drawing: SceneDrawing): LookValues? = drawing.look?.let { LookValues(DeviceId(device), ElementId(element), it.values) }
 
 /**
- * The drawing to show instead of the built-in tile, null for the built-in tile. Only `behind`, from [LookLag], judges the
- * values: a viewer whose clock is off would call a device off, and drop the look, at another moment than the others.
+ * The drawing to show instead of the built-in tile, null for the built-in tile. `rows` name the devices this viewer would
+ * show: a drawing of another device is no look of the tile, from the first moment on. Only `behind`, from [LookLag], judges
+ * the values: a viewer whose clock is off would call a device off, and drop the look, at another moment than the others.
  */
-fun Widget.lookScene(elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): Scene? {
+fun Widget.lookScene(rows: List<ElementRef>?, elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): Scene? {
     val drawing = lookRef?.let(elements::of)?.scene?.drawingFor(TileSize(place?.cols ?: 1, place?.rows ?: 1)) ?: return null
-    return drawing.scene.takeIf { drawing in fittingDrawings(elements, now, behind) }
+    return drawing.scene.takeIf { drawing in fittingDrawings(rows, elements, now, behind) }
 }
 
 /** The drawings of a look at every size that [lookScene] would show, for a place that picks a size of its own. */
-fun Widget.lookScenes(elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): List<Scene> =
-    fittingDrawings(elements, now, behind).mapNotNull { it.scene }
+fun Widget.lookScenes(rows: List<ElementRef>?, elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): List<Scene> =
+    fittingDrawings(rows, elements, now, behind).mapNotNull { it.scene }
 
-private fun Widget.fittingDrawings(elements: DeviceElements, now: Instant, behind: Set<LookValues>): List<SceneDrawing> {
+private fun Widget.fittingDrawings(rows: List<ElementRef>?, elements: DeviceElements, now: Instant, behind: Set<LookValues>): List<SceneDrawing> {
     val ref = lookRef ?: return emptyList()
-    val held = lookRows(lookRefs ?: return emptyList(), now, elements::of) ?: return emptyList()
+    val held = lookRows(rows ?: return emptyList(), now, elements::of) ?: return emptyList()
     return elements.of(ref)?.scene?.drawings.orEmpty().filter { it.look?.refs == held.refs && ref.valuesOf(it) !in behind }
 }
 
@@ -65,12 +65,12 @@ fun lookLag(before: LookLag?, card: Card, elements: Map<DeviceId, Map<ElementId,
     val moments = mutableListOf<Instant>()
     for (widget in card.layout?.let { it.row + it.detail }.orEmpty()) {
         val ref = widget.lookRef ?: continue
-        val refs = widget.lookRefs ?: continue
-        val held = lookRows(refs, now, elements::of) ?: continue
-        val changes = refs.mapNotNull(elements::of).flatMap { it.changes() }
-        moments += changes
-        for (drawing in elements.of(ref)?.scene?.drawings.orEmpty()) {
-            val values = ref.valuesOf(drawing)?.takeIf { drawing.look?.refs == refs && it.values != held.values } ?: continue
+        for (drawing in widget.coveredDrawings(elements)) {
+            val drawnFrom = drawing.look?.refs.orEmpty()
+            val held = lookRows(drawnFrom, now, elements::of) ?: continue
+            val changes = drawnFrom.mapNotNull(elements::of).flatMap { it.changes() }
+            moments += changes
+            val values = ref.valuesOf(drawing)?.takeIf { it.values != held.values } ?: continue
             since[values] = if (before == null) changes.lastBy(now) else before.since[values] ?: now
         }
     }
@@ -78,9 +78,14 @@ fun lookLag(before: LookLag?, card: Card, elements: Map<DeviceId, Map<ElementId,
     return LookLag(since, moments.filter { it > now }.minOrNull())
 }
 
+private fun Widget.coveredDrawings(elements: DeviceElements): List<SceneDrawing> {
+    val rows = lookRefs ?: return emptyList()
+    return lookRef?.let(elements::of)?.scene?.drawings.orEmpty().filter { rows.covers(it.look?.refs) }
+}
+
 private fun List<Instant>.lastBy(now: Instant): Instant = filter { it <= now }.maxOrNull() ?: now
 
 private fun Element.changes(): List<Instant> {
     val observed = observed_at?.toInstant() ?: return emptyList()
-    return listOf(observed, observed + (valid_for?.toDuration() ?: Duration.ZERO))
+    return listOfNotNull(observed, offAt)
 }

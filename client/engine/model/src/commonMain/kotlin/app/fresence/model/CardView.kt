@@ -1,6 +1,7 @@
 package app.fresence.model
 
 import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookScene
 import app.fresence.model.scene.lookScenes
 import fresence.content.v1.BatteryTile
@@ -22,9 +23,9 @@ import kotlin.time.Instant
 
 val STALE_HIDE_AFTER: Duration = 24.hours
 
-private const val BATTERY = "battery"
+internal const val BATTERY = "battery"
 private const val WEATHER = "weather"
-private const val TIME_ZONE = "time_zone"
+internal const val TIME_ZONE = "time_zone"
 const val DND = "dnd"
 private val SAME_SONG_LENGTH = 2.seconds
 private val LONGEST_WEATHER_REFETCH_GAP = 6.hours
@@ -125,6 +126,10 @@ fun resolveCard(
     )
 }
 
+/** `refs` with the device a tile shows at `now` in place of each empty one; null while no device of `devices` has the reading. */
+fun boundRefs(refs: List<ElementRef>, devices: List<Device>, elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant): List<ElementRef>? =
+    Resolver(Card(devices = devices), devices.mapTo(HashSet()) { DeviceId(it.device_id) }, elements, now, emptySet()).bound(refs)
+
 private class Resolver(
     card: Card,
     private val active: Set<DeviceId>,
@@ -144,7 +149,12 @@ private class Resolver(
 
     fun widget(widget: Widget): WidgetView {
         val held = elements.filterKeys { it in eligible }
-        return plain(widget).copy(look = widget.lookScene(held, now, behind), lookSizes = widget.lookScenes(held, now, behind))
+        val rows = widget.lookRefs?.let(::bound)
+        return plain(widget).copy(look = widget.lookScene(rows, held, now, behind), lookSizes = widget.lookScenes(rows, held, now, behind))
+    }
+
+    fun bound(refs: List<ElementRef>): List<ElementRef>? = refs.map { ref ->
+        if (ref.device.size != 0) ref else (pick(ref) as? Pick.Found)?.let { ref.copy(device = it.element.device.bytes) } ?: return null
     }
 
     private fun plain(widget: Widget): WidgetView {

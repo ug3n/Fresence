@@ -88,7 +88,7 @@ class CardBench internal constructor(
             card = card,
             makeup = wish?.card.model() ?: saved?.makeup.model() ?: CardMakeup.MIX,
             theme = saved?.theme?.ifEmpty { null } ?: wish?.text.orEmpty(),
-            wish = wish?.held(card),
+            wish = wish?.held(card, now()),
             saved = saved,
         )
     }

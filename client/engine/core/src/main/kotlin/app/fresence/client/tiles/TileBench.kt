@@ -285,7 +285,7 @@ class TileBench(
     }
 
     /** What is still asked of the run that took it, null once nothing is. */
-    fun asked(taken: TileTaken): TileWishHeld? = content.value?.let { held -> held.wishOf(taken)?.held(held.wishId(taken.tile)) }
+    fun asked(taken: TileTaken): TileWishHeld? = content.value?.let { held -> held.wishOf(taken)?.held(held.wishId(taken.tile), env.clock.now()) }
 
     private fun AccountContent.wishOf(taken: TileTaken): TileWish? {
         val id = wishId(taken.tile)
@@ -390,7 +390,7 @@ class TileBench(
             edit { held ->
                 val waiting = held.tile_wishes.filterValues(::waits)
                 taken = waiting.entries.sortedBy { it.value.made_at }
-                    .map { it.value.held(it.key) }
+                    .map { it.value.held(it.key, env.clock.now()) }
                 held.copy(tile_wishes = held.tile_wishes + waiting.mapValues { it.value.copy(taken_at = now()) })
             }
         } catch (e: CancellationException) {
@@ -677,18 +677,21 @@ class TileBench(
         sizes((sampleOf(runner, now)[LOOK_ROWS] as? JsonArray)?.size ?: 0)
 
     /** Draws a look with every set of rows in the sizes the built-in tile has for it. */
-    private suspend fun LookSamples.drawRows(drawings: Drawings, own: Boolean) {
-        for ((name, rows) in sets) {
+    private suspend fun LookSamples.drawRows(drawings: Drawings, own: Boolean, millis: Long) {
+        val now = Instant.fromEpochMilliseconds(millis)
+        val drawnFor = setsLike((sampleOf(drawings.runner, millis)[LOOK_ROWS] as? JsonArray).orEmpty().filterIsInstance<JsonObject>())
+        if (drawnFor.isEmpty()) drawings.found.add(TileProblem.Thrown("sample: rows is one row with a kind, one of ${sets.keys.joinToString()}", null))
+        for ((name, rows) in drawnFor) {
             for (size in sizes(rows.size)) {
                 val place = TilePlace(size, living = false, "rows: $name")
-                val scene = drawings.draw(place, data = lookData(rows.map { it.data() })) ?: continue
+                val scene = drawings.draw(place, data = lookData(rows.map { it.data(now) })) ?: continue
                 drawings.look(place, scene, own)
                 val off = TilePlace(size, living = false, "rows: $name, the last one off")
-                drawings.draw(off, data = lookData(rows.dropLast(1).map { it.data() } + rows.last().off()))
+                drawings.draw(off, data = lookData(rows.dropLast(1).map { it.data(now) } + rows.last().off(now)))
                     ?.let { drawings.look(off, it, own) }
-                for (row in rows) {
+                for (row in rows.filter { it.probed }) {
                     val stays = PROBED_LEVELS.any { level ->
-                        drawings.draw(place, data = lookData(rows.map { if (it == row) it.data(level) else it.data() })) == scene
+                        drawings.draw(place, data = lookData(rows.map { if (it == row) it.data(now, level) else it.data(now) })) == scene
                     }
                     if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $name"), place)
                 }
@@ -745,7 +748,7 @@ class TileBench(
             }
         }
         drawGaps(drawings, declared, now)
-        samples?.drawRows(drawings, declared.own)
+        samples?.drawRows(drawings, declared.own, now)
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
         runner.actEngine().use { kept ->
             for (act in declared.acts.keys) {

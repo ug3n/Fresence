@@ -161,15 +161,16 @@ source({ needs: {
 
 ### A look of a built-in tile
 
-The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far the battery and the computer tile have looks:
+The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far the battery tile, the computer tile and the tile of one value have looks:
 
 ```js
-source({ look: "battery" }); // or "computer"
+source({ look: "battery" }); // or "computer", or "measure" for one value
 ```
 
 - `render` gets `data.rows` in the order of the tile. A look of `battery` gets one to four rows `{ name, kind, level, charging, stale }`. They are computers, phones and accessories; `kind` is `laptop`, `desktop`, `phone`, `tablet`, `headphones`, `mouse` and the like, draw one you do not know as a plain device. A row with `stale: true` is off: dim it, its `level` is the last one known or `undefined`.
 - A look of `computer` gets two or three rows `{ kind, load, stale }`, `kind` is `cpu`, `memory` or `disk` and `load` 0-100. The user may leave out any one of the three, so go by `kind` and never by the place in the list. With `stale: true` the computer is off and `load` is the last one known.
-- Draw every row. The check draws a battery look with 1 and 2 rows at 1x1 and 2x1, 3 at 2x2, 4 at 2x2 and 4x1, a computer look with each pair at 2x1 and all three at 3x1, and names a row whose value changes nothing. `sample` holds `rows` too, as many as the tile can have.
+- A look of `measure` gets one row, `{ kind, stale }` and what that kind has: `cpu`, `memory` and `disk` `load` 0-100; `uptime` `since`; `steps` `count`, `goal` and `hours`, today by local hour; `sleep` `minutes` of last night and `past`, the nights before it; `app` `name`; `dnd` `until` or nothing; `command`, the output of the user's own line, `text`, `subtext`, `share` 0-100, `used` and `total` in bytes, `time`, `since`, `count` and `max`, of which only `count` and `max` are always there. Times are in ms: write a running one as `{since:...}` or `{until:...}`, the look is not drawn again just because time passes. The look is for the one kind its `sample` names. A tile of a date or of the time of day takes no look: make a separate tile.
+- Draw every row. The check draws a battery look with 1 and 2 rows at 1x1 and 2x1, 3 at 2x2, 4 at 2x2 and 4x1, a computer look with each pair at 2x1 and all three at 3x1, a measure look at every size of an own tile, and names a row whose value changes nothing. `sample` holds `rows` too, as many as the tile can have.
 - `look` stands alone in `source`. Music, a shell line or an address on such a tile is a separate tile of the user's own with `needs`: say so and offer it.
 
 ### What a friend can read

@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
+import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tileVersions
@@ -201,6 +202,53 @@ class TileBenchTest {
 
         val missing = put.findings.filter { it.problem is TileLook.RowMissing }.map { it.problem.describe().substringBefore(" is not drawn") }
         assertEquals(listOf("row 2 of cpu, disk", "row 2 of memory, disk", "row 3 of cpu, memory, disk"), missing)
+    }
+
+    private suspend fun TestScope.measureLook(sample: String, share: String) = assertIs<TilePut.Added>(
+        Workbench(this).bench.put(
+            "cups",
+            "tile({ sample: { rows: [$sample] }, render: ({ data, w, h }) => [rect(0, 0, w * $share, h, 2, { fill: 'primary' })] });",
+            source = "source({ look: 'measure' });",
+        ),
+    )
+
+    private val TilePut.Added.shownRows get() = drawings.mapNotNull { it.place.state }.filter { it.startsWith("rows: ") && !it.endsWith("off") }.toSet()
+
+    @Test
+    fun aLookOfOneValueIsDrawnWithTheReadingItsSampleNamesAtEverySize() = runTest {
+        val put = measureLook("{ kind: 'steps', count: 4200, goal: 8000, hours: [], stale: false }", "Math.min(1, data.rows[0].count / data.rows[0].goal)")
+
+        assertEquals(emptyList(), put.findings.filter { it.problem is TileLook.RowMissing || it.problem is TileProblem.Thrown })
+        assertEquals(setOf("rows: steps"), put.shownRows)
+        assertEquals(TILE_SIZES.toSet(), put.drawings.filter { it.place.state == "rows: steps" }.map { it.place.size }.toSet())
+    }
+
+    @Test
+    fun everyKindOfOneValueHasASampleALookCanShow() = runTest {
+        val shares = mapOf(
+            "cpu" to "row.load / 100",
+            "memory" to "row.load / 100",
+            "disk" to "row.load / 100",
+            "uptime" to "(row.since % 86400000) / 86400000",
+            "sleep" to "row.minutes / 600",
+            "app" to "row.name.length / 30",
+            "dnd" to "(row.stale ? 0.2 : 0.9)",
+            "command" to "row.share / 100",
+        )
+        for ((kind, share) in shares) {
+            val put = measureLook("{ kind: '$kind', load: 1, since: 1, minutes: 1, name: 'a', share: 1, stale: false }", share.replace("row.", "data.rows[0]."))
+            assertEquals(emptyList(), put.findings.filter { it.problem is TileProblem.Thrown }, kind)
+            assertEquals(setOf("rows: $kind"), put.shownRows)
+        }
+    }
+
+    @Test
+    fun aLookOfOneValueThatIgnoresTheValueOrNamesNoKindIsToldSo() = runTest {
+        val still = measureLook("{ kind: 'sleep', minutes: 400, stale: false }", "0.5")
+        assertEquals(1, still.findings.count { it.problem is TileLook.RowMissing })
+
+        val nameless = measureLook("{ kind: 'heart', stale: false }", "0.5")
+        assertTrue(nameless.findings.any { "rows is one row with a kind" in it.problem.describe() })
     }
 
     @Test

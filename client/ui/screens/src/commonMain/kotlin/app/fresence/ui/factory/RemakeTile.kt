@@ -6,6 +6,7 @@ import app.fresence.card.tile.kind
 import app.fresence.card.tile.label
 import app.fresence.card.tile.source
 import app.fresence.card.tile.sourceName
+import app.fresence.model.scene.lookRefs
 import fresence.content.v1.Widget
 import org.jetbrains.compose.resources.stringResource
 
@@ -23,10 +24,12 @@ internal val Widget.remakable: Boolean
 internal fun lookKind(lookOf: String?): WidgetKind? = when (lookOf) {
     "battery" -> WidgetKind.BATTERY
     "computer" -> WidgetKind.COMPUTER
+    "measure" -> WidgetKind.MEASURE
     else -> null
 }
 
-internal fun Widget.takesLook(lookOf: String?): Boolean = kind == lookKind(lookOf)
+/** A measure tile of a date or of the time of day has no reading to draw a look from. */
+internal fun Widget.takesLook(lookOf: String?): Boolean = kind == lookKind(lookOf) && (measure == null || lookRefs != null)
 
 /** What the user calls a built-in tile. */
 @Composable
