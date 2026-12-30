@@ -240,10 +240,10 @@ class ViewerRowChaosTest {
         const val HOLD_STEPS = 6
         const val SHORT_PULL = 30f
         const val FAR_PULL = 320f
-        const val SLIM = 44f
-        const val WIDE = 54f
+        const val SLIM = 38f
+        const val WIDE = 46f
         const val GAP = 6f
-        const val PANEL_END = 10f
+        const val PANEL_END = 9f
         const val SLACK = 1.5f
         val MediaArea = Rect(30f, 110f, 330f, 430f)
         const val SCRUB = "scrub of the row"

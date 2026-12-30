@@ -37,26 +37,28 @@ import app.fresence.uikit.theme.Motion
 
 const val VIEWER_FIGURE = "viewer_figure"
 
-private val PlayheadSide = 28.dp
-private val HeldSide = 34.dp
-private val Mark = 20.dp
+private val PlayheadSide = 24.dp
+private val HeldSide = 29.dp
+private val Mark = 17.dp
 private val MarkRounding = 2.dp
 private const val GLYPH_UNITS = 24f
 private const val TURN_PER_CLIP = 720f
 
-/** Where the figure stands between the posts: the outline [width] wide around [centre], the playhead at [x], [film] is how much the post is an open film. */
-private data class FigurePose(val centre: Float, val width: Float, val x: Float, val page: Float, val film: Float, val played: Float) {
+/**
+ * Where the figure stands between the posts: the outline [width] wide around [centre], [film] is how much it is the frame of a film.
+ * The playhead at [x] is [head] of its size.
+ */
+private data class FigurePose(val centre: Float, val width: Float, val page: Float, val film: Float, val x: Float, val head: Float, val played: Float) {
     val turned: Float get() = page * COOKIE_TURN
 }
 
 private class FigureRoom(val preview: Float, val film: Float, val edge: Float)
 
-private fun figurePose(cells: List<PreviewCell>, unrolled: Float, filmed: (Int) -> Boolean, playing: Int, played: Float, room: FigureRoom): FigurePose? {
+private fun figurePose(cells: List<PreviewCell>, unrolled: Float, filmed: (Int) -> Boolean, playedOf: (Int) -> Float, room: FigureRoom): FigurePose? {
     val all = cells.fold(0f) { sum, cell -> sum + cell.weight }
     if (all <= 0f) return null
     var centre = 0f
     var width = 0f
-    var x = 0f
     var page = 0f
     var film = 0f
     cells.forEach { cell ->
@@ -64,26 +66,46 @@ private fun figurePose(cells: List<PreviewCell>, unrolled: Float, filmed: (Int) 
         val open = if (filmed(cell.at)) unrolled else 0f
         centre += share * cell.centre
         width += share * lerp(room.preview, room.film, open)
-        x += share * lerp(cell.centre, cell.playheadAt(if (cell.at == playing) played else 0f, room.edge), open)
         page += share * cell.at
         film += share * open
     }
-    return FigurePose(centre, width, x, page, film, played)
+    // The playhead belongs to one post and is gone by the half way to another, so it never travels between two films.
+    val leading = cells.maxBy { it.weight }
+    val open = if (filmed(leading.at)) unrolled else 0f
+    val played = playedOf(leading.at)
+    val head = open * (2 * leading.weight / all - 1).coerceAtLeast(0f)
+    val x = if (open > 0f) leading.playheadAt(played, room.edge) else centre
+    return FigurePose(centre, width, page, film, x, head, played)
 }
 
 /** The outline of the current post: a cookie that rolls over the previews and opens into the frame of a film, where a smaller one is the playhead. */
 @Composable
-internal fun RowFigure(posts: List<SeriesItem>, cells: () -> List<PreviewCell>, film: Float, unrolled: () -> Float, playback: SeriesPlayback?, playing: Int) {
+internal fun RowFigure(
+    posts: List<SeriesItem>,
+    cells: () -> List<PreviewCell>,
+    film: Float,
+    unrolled: () -> Float,
+    playback: SeriesPlayback?,
+    visited: (String) -> SeriesPlayback?,
+) {
     val latestPosts by rememberUpdatedState(posts)
-    val latestPlaying by rememberUpdatedState(playing)
     val grip = animateFloatAsState(if (playback?.gripped == true) 1f else 0f, Motion.panel(Motion.RestFraction))
     val paused = animateFloatAsState(if (playback != null && (playback.paused || playback.ended)) 1f else 0f, Motion.panel(Motion.RestFraction))
-    val fill = playback?.let { of -> key(of) { animatedFill({ of.progress }, METER_FRAME_STEP, { of.seeking }) } }
+    val fill = playback?.let { of -> key(of, of.restarts) { animatedFill({ of.progress }, METER_FRAME_STEP, { of.seeking }) } }
     val density = LocalDensity.current
     val room = remember(density, film) { with(density) { FigureRoom(WidePreview.toPx(), film, FilmEdge.toPx()) } }
     val pose = remember(cells, fill, room) {
         derivedStateOf {
-            figurePose(cells(), unrolled(), { latestPosts.getOrNull(it)?.hasFilm == true }, latestPlaying, fill?.value ?: 0f, room)
+            figurePose(
+                cells(),
+                unrolled(),
+                filmed = { latestPosts.getOrNull(it)?.hasFilm == true },
+                playedOf = { at ->
+                    val id = latestPosts.getOrNull(at)?.id
+                    if (id == playback?.id) fill?.value ?: 0f else id?.let(visited)?.progressOnReturn ?: 0f
+                },
+                room,
+            )
         }
     }
     val outline = Modifier.cookieOutline(MaterialTheme.colorScheme.primary) {
@@ -111,22 +133,22 @@ private fun Playhead(pose: () -> FigurePose?, grip: () -> Float, paused: () -> F
             .testTag(VIEWER_FIGURE)
             .semantics { hideFromAccessibility() }
             .drawBehind {
-                val now = pose()?.takeIf { it.film > 0f } ?: return@drawBehind
-                val side = now.film * lerp(PlayheadSide.toPx(), HeldSide.toPx(), grip())
+                val now = pose()?.takeIf { it.head > 0f } ?: return@drawBehind
+                val side = now.head * lerp(PlayheadSide.toPx(), HeldSide.toPx(), grip())
                 drawPath(cookiePath(Rect(size.center, side / 2), side / 2, side, cookie = 1f - paused(), now.turned + now.played * TURN_PER_CLIP), color)
             },
         contentAlignment = Alignment.Center,
-    ) { PlayheadMark({ pose()?.film ?: 0f }, paused) }
+    ) { PlayheadMark({ pose()?.head ?: 0f }, paused) }
 }
 
 @Composable
-private fun PlayheadMark(film: () -> Float, paused: () -> Float) {
-    val latest by rememberUpdatedState(film)
+private fun PlayheadMark(head: () -> Float, paused: () -> Float) {
+    val latest by rememberUpdatedState(head)
     val shown by remember { derivedStateOf { latest() > 0f } }
     if (!shown) return
     val ink = MaterialTheme.colorScheme.onPrimary
     val grown = Modifier.graphicsLayer {
-        scaleX = film()
+        scaleX = head()
         scaleY = scaleX
     }
     val glyph = Modifier.size(Mark).then(grown).drawWithCache {

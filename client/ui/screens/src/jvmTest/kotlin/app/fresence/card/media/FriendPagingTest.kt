@@ -180,6 +180,16 @@ class FriendPagingTest {
     }
 
     @Test
+    fun theNextFriendsButtonDoesNotGrowOnTheLastPost() = phone {
+        swipes(-1)
+        assertEquals("Ann_1", shownPost())
+        val (previous, next) = listOf(VIEWER_PREVIOUS_FRIEND, VIEWER_NEXT_FRIEND).map { tag ->
+            onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.boundsInRoot }.single { it.width > 0f }
+        }
+        assertEquals(previous.width, next.width, 1f)
+    }
+
+    @Test
     fun aViewerOfOneFriendHasNoPills() = phone(friends = false) {
         listOf(VIEWER_PREVIOUS_FRIEND, VIEWER_NEXT_FRIEND).forEach { onNodeWithTag(it).assertDoesNotExist() }
     }

@@ -553,8 +553,7 @@ class SeriesPlayerTest {
             shown.size == 2
         }
         advance(1.seconds)
-        onNodeWithText("3").assertExists()
-        onNodeWithText("8").assertDoesNotExist()
+        assertEquals("0:00 / 0:03", onNodeWithTag(VIEWER_METER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
     }
 
     @Test

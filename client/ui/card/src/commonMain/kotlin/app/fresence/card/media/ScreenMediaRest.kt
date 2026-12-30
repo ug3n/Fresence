@@ -12,7 +12,7 @@ import app.fresence.uikit.safeDrawingWithoutKeyboard
 import kotlin.math.roundToInt
 
 internal val ScreenHeaderBottom = 72.dp
-internal val ScreenRowHeight = 64.dp
+internal val ScreenRowHeight = 56.dp
 internal val ScreenRowBottom = 16.dp
 internal val MediaOverRow = 4.dp
 

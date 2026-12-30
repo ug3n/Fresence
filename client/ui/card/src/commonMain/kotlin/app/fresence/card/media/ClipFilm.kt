@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,18 +16,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -36,6 +33,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.unfold.standingAt
@@ -45,7 +43,6 @@ import app.fresence.card.resources.clip_preview_play
 import app.fresence.card.tile.SeekHandle
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
-import app.fresence.card.tile.animatedFill
 import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.meterSeek
 import app.fresence.card.tile.rememberClipStill
@@ -53,23 +50,20 @@ import app.fresence.media.strip.FilmStripSize
 import app.fresence.media.strip.rememberFilmStrip
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.rememberHaptics
-import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.Motion
-import app.fresence.uikit.theme.OnMediaBright
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 internal val FilmEdge = 24.dp
 private const val FILM_COVERS_BY = 0.2f
 private const val OPEN_ENOUGH = 0.5f
 private val HandleTouch = 48.dp
-private val TimeSide = 14.dp
-private val TimeShade = Brush.horizontalGradient(0f to MediaDim, 0.25f to Color.Transparent, 0.75f to Color.Transparent, 1f to MediaDim)
-private val FilmShape = RoundedCornerShape(PreviewCorner - CookieLine)
-private val TimeFreeFrom = 44.dp
-private val TimeFades = 10.dp
-private val TimeHalo = Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 8f)
+private val TimeSides = 12.dp
+private val TimeEnds = 6.dp
+private val TimeOverRow = 12.dp
+const val VIEWER_SEEK_TIME = "viewer_seek_time"
 
 internal val SeriesItem.hasFilm: Boolean get() = this is SeriesItem.Reel && file != null
 
@@ -105,7 +99,6 @@ internal fun FilmControls(playback: SeriesPlayback, unrolled: () -> Float, cell:
     val rowHeight = with(LocalDensity.current) { ScreenRowHeight.toPx() }
     val overTheFilm = Modifier.standingAt { cell()?.let { Rect(it.left, 0f, it.right, rowHeight) } ?: Rect.Zero }
     Box(Modifier.fillMaxSize()) {
-        FilmTimes(playback, open, cell, overTheFilm.padding(vertical = PreviewInset))
         FilmSeek(playback, open, cell, overTheFilm)
     }
 }
@@ -149,39 +142,30 @@ private fun FilmSeek(playback: SeriesPlayback, open: () -> Float, cell: () -> Pr
     ) {}
 }
 
+/** The time of a sought clip over the middle of its film, standing above the row. */
 @Composable
-private fun FilmTimes(playback: SeriesPlayback, open: () -> Float, cell: () -> PreviewCell?, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
+internal fun SeekTime(playback: SeriesPlayback, cell: () -> PreviewCell?) {
     val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
-    val played = animatedFill({ playback.progress }, METER_FRAME_STEP, { playback.seeking })
-    val corners = with(density) { FilmCorners(FilmEdge.toPx(), TimeFreeFrom.toPx(), TimeFades.toPx()) }
-    val seen = { clear: Float -> clear * open() }
-    Box(modifier) {
-        Box(Modifier.matchParentSize().padding(CookieLine).graphicsLayer { alpha = open() }.background(TimeShade, FilmShape))
-        val start = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = seen(cell()?.let { corners.startClear(it, played.value) } ?: 0f) }
-        val end = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = seen(cell()?.let { corners.endClear(it, played.value) } ?: 0f) }
-        FilmTime("$seconds", start)
-        FilmTime("${playback.length.inWholeSeconds}", end)
-    }
-}
-
-internal class FilmCorners(private val edge: Float, private val freeFrom: Float, private val fades: Float) {
-    fun startClear(film: PreviewCell, played: Float): Float = clear(film.playheadAt(played, edge) - film.left)
-
-    fun endClear(film: PreviewCell, played: Float): Float = clear(film.right - film.playheadAt(played, edge))
-
-    private fun clear(toPlayhead: Float) = ((toPlayhead - freeFrom) / fades).coerceIn(0f, 1f)
-}
-
-@Composable
-private fun FilmTime(text: String, modifier: Modifier = Modifier) {
+    val sought by remember(playback) { derivedStateOf { playback.gripped } }
     Text(
-        text,
-        modifier.padding(horizontal = TimeSide),
-        color = OnMediaBright,
-        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", shadow = TimeHalo),
+        playedOf(seconds, playback.length),
+        Modifier.aboveTheRow { cell()?.centre ?: 0f }
+            .hiddenWhile(!sought)
+            .testTag(VIEWER_SEEK_TIME)
+            .background(MaterialTheme.colorScheme.inverseSurface, CircleShape)
+            .padding(horizontal = TimeSides, vertical = TimeEnds),
+        color = MaterialTheme.colorScheme.inverseOnSurface,
+        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
         maxLines = 1,
     )
+}
+
+private fun Modifier.aboveTheRow(centre: () -> Float) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity))
+    layout(constraints.maxWidth, 0) {
+        val left = (centre() - placeable.width / 2).roundToInt().coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+        placeable.place(left, -placeable.height - TimeOverRow.roundToPx())
+    }
 }
 
 internal fun PreviewCell.playheadAt(played: Float, edge: Float): Float =

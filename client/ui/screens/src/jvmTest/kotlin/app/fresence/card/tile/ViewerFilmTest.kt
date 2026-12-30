@@ -16,15 +16,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.media.HostedViewer
@@ -32,16 +33,23 @@ import app.fresence.card.media.VIEWER_DOTS
 import app.fresence.card.media.VIEWER_FIGURE
 import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
+import app.fresence.card.media.VIEWER_SEEK_TIME
 import app.fresence.media.ClipDecoder
 import app.fresence.media.strip.ClipStripDecoder
 import app.fresence.media.strip.ClipStripReader
 import app.fresence.ui.app.TileTime
+import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.captureToImage
+import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.oklabDistance
+import app.fresence.uikit.retreatProblem
 import app.fresence.uikit.runSkikoComposeUiTest
 import app.fresence.uikit.theme.LocalDarkColorScheme
+import app.fresence.uikit.traceFrames
+import kotlinx.coroutines.awaitCancellation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.test.Test
@@ -49,6 +57,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -146,7 +155,7 @@ class ViewerFilmTest {
         val film = film()
         onRoot().performTouchInput { click(film.center) }
         settle(1.seconds)
-        onAllNodesWithText("5").onFirst().assertIsDisplayed()
+        assertEquals("0:05 / 0:10", onNodeWithTag(VIEWER_METER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         assertNull(clip.pauses.getValue("a.mp4").value, "a tap on the film paused the clip")
         onRoot().performTouchInput { click(Offset(centerX, centerY)) }
         settle(1.seconds)
@@ -201,16 +210,15 @@ class ViewerFilmTest {
     }
 
     @Test
-    fun aFingerHeldStillOnTheFilmLiftsNothingAndKeepsTheTime() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aFingerHeldStillOnTheFilmLiftsNothingOverTheRowAndShowsTheTime() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start), shot("b", 8, start)))
         val film = film()
         val resting = figure().fetchSemanticsNode().boundsInRoot.center.y
         onRoot().performTouchInput { down(film.center) }
         settle(300.milliseconds)
         onNodeWithTag(VIEWER_HEADER).assertIsDisplayed()
-        onNodeWithText("5").assertIsDisplayed()
         settle(1.seconds)
-        onNodeWithText("5").assertIsDisplayed()
+        onNodeWithTag(VIEWER_SEEK_TIME).assertIsDisplayed()
         assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
         assertEquals(0, primaryDrawnOverTheRow(), "something is drawn over the row under a held finger")
         onRoot().performTouchInput { up() }
@@ -270,18 +278,34 @@ class ViewerFilmTest {
     }
 
     @Test
-    fun aSingleClipShowsItsFilmAloneWithTimeAndSound() = runSkikoComposeUiTest(PhoneWindow) {
+    fun aSingleClipShowsItsFilmAloneWithSound() = runSkikoComposeUiTest(PhoneWindow) {
         open(listOf(reel("a", 9, start)))
         onNodeWithTag(VIEWER_DOTS).assertDoesNotExist()
         val film = film()
         assertEquals(196f, film.width, 1f)
-        val played = onNodeWithText("2").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val length = onNodeWithText("10").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val sound = onNode(isToggleable()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(sound.bottom < film.top, "the sound $sound over the film $film")
-        assertTrue(played.left > film.left && length.right < film.right, "seconds $played and $length outside the film $film")
-        listOf(played, length).forEach { assertEquals(film.center.y, it.center.y, 1f, "seconds $it are not in the middle of the film $film") }
-        assertTrue(played.right < length.left, "seconds $played over the length $length")
+    }
+
+    @Test
+    fun theTimeShowsAboveTheFilmOnlyWhileItIsSought() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val film = film()
+        onNodeWithTag(VIEWER_SEEK_TIME).assertIsNotDisplayed()
+        onRoot().performTouchInput {
+            down(film.center)
+            repeat(4) { moveBy(Offset(10f, 0f), delayMillis = 16) }
+        }
+        settle(1.seconds)
+        val time = onNodeWithTag(VIEWER_SEEK_TIME).assertIsDisplayed()
+        val sought = onNodeWithTag(VIEWER_METER).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        time.assertTextEquals(sought)
+        val bubble = time.fetchSemanticsNode().boundsInRoot
+        assertTrue(bubble.bottom <= film.top, "the time $bubble is over the film $film")
+        assertEquals(film.center.x, bubble.center.x, 1f)
+        onRoot().performTouchInput { up() }
+        settle(1.seconds)
+        onNodeWithTag(VIEWER_SEEK_TIME).assertIsNotDisplayed()
     }
 
     @Test
@@ -290,6 +314,78 @@ class ViewerFilmTest {
         onNodeWithTag(VIEWER_METER).performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
         settle(1.seconds)
         assertEquals("0:07 / 0:10", onNodeWithTag(VIEWER_METER).fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun thePlayheadDoesNotJumpWhenOneClipIsSwipedToTheNext() = swipesToTheNextPost(listOf(reel("a", 9, start), reel("b", 8, start)))
+
+    @Test
+    fun thePlayheadDoesNotDriftBetweenAPhotoAndTheClipItIsSwipedTo() =
+        swipesToTheNextPost(listOf(shot("a", 9, start), reel("b", 8, start))) { assertThePlayheadStandsAtTheStartOfItsFilm() }
+
+    @Test
+    fun thePlayheadOfAnEndedClipStandsAtTheStartWhenItIsSwipedBackTo() = runSkikoComposeUiTest(PhoneWindow * PIXELS, Density(PIXELS)) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)), decoder = endsOnce())
+        settle(1.seconds)
+        assertEquals("2 / 2", post(), "the ended clip did not give way to the next post")
+        val trace = traceASwipe(from = 0.2f, by = 0.6f)
+        assertEquals("1 / 2", post(), "the swipe did not turn the post back")
+        trace.assertThePlayheadHoldsItsWay()
+        trace.assertThePlayheadStandsAtTheStartOfItsFilm()
+    }
+
+    @Test
+    fun thePlayheadOfAClipLeftMidwayDoesNotJumpWhenItIsSwipedBackTo() = runSkikoComposeUiTest(PhoneWindow * PIXELS, Density(PIXELS)) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)), decoder = startsWhere(mapOf("a.mp4" to 7.seconds)))
+        traceASwipe(from = 0.8f, by = -0.6f)
+        assertEquals("2 / 2", post(), "the swipe did not turn the post")
+        val trace = traceASwipe(from = 0.2f, by = 0.6f)
+        assertEquals("1 / 2", post(), "the swipe did not turn the post back")
+        trace.assertThePlayheadHoldsItsWay()
+    }
+
+    private fun swipesToTheNextPost(items: List<SeriesItem>, page: Int = 0, also: FrameTrace.() -> Unit = {}) =
+        runSkikoComposeUiTest(PhoneWindow * PIXELS, Density(PIXELS)) {
+            open(items, page, startsWhere(mapOf("a.mp4" to 7.seconds)))
+            val trace = traceASwipe(from = 0.8f, by = -0.6f)
+            assertEquals("${page + 2} / ${items.size}", post(), "the swipe did not turn the post")
+            trace.assertThePlayheadHoldsItsWay()
+            trace.also()
+        }
+
+    private fun ComposeUiTest.traceASwipe(from: Float, by: Float): FrameTrace =
+        traceFrames(SWIPE_FRAMES + SETTLE_FRAMES, tags = listOf(VIEWER_FIGURE, VIEWER_METER), pixels = true) { frame ->
+            onRoot().performTouchInput {
+                if (frame == 0) down(Offset(width * from, height / 2f))
+                if (frame < SWIPE_FRAMES) moveBy(Offset(width * by / SWIPE_FRAMES, 0f))
+                if (frame == SWIPE_FRAMES) up()
+            }
+        }
+
+    private fun FrameTrace.assertThePlayheadHoldsItsWay() {
+        val shown = playheads()
+        assertNotNull(shown.last(), "no playhead on the clip the swipe landed on")
+        val seen = shown.indices.filter { shown[it] != null }
+        val stretches = seen.withIndex().groupBy { (nth, frame) -> frame - nth }.values.map { stretch -> stretch.map { shown[it.value] } }
+        stretches.forEach { path ->
+            jumpProblem("the playhead", path.zipWithNext { a, b -> abs(b!! - a!!) })?.let { fail(it) }
+            retreatProblem("the playhead", path)?.let { fail(it) }
+        }
+    }
+
+    private fun FrameTrace.assertThePlayheadStandsAtTheStartOfItsFilm() {
+        val film = bounds.getValue(VIEWER_METER)
+        playheads().forEachIndexed { frame, x ->
+            val from = film[frame]?.let { it.left / density + FILM_EDGE } ?: return@forEachIndexed
+            if (x != null) assertEquals(from, x, 1f, "frame $frame: the playhead is off the start of its film")
+        }
+    }
+
+    /** Where the playhead is drawn: between the bars of its mark it is filled at every size. */
+    private fun FrameTrace.playheads(): List<Float?> = images.indices.map { frame ->
+        val figure = bounds.getValue(VIEWER_FIGURE)[frame] ?: return@map null
+        val middle = images[frame][figure.center.x.toInt(), figure.center.y.toInt()]
+        (figure.center.x / density).takeIf { oklabDistance(middle, Primary) < SAME_COLOR }
     }
 
     @Test
@@ -344,11 +440,35 @@ class ViewerFilmTest {
 
     private fun ComposeUiTest.number(): Int = post().substringBefore(" /").toInt()
 
-    private fun ComposeUiTest.open(items: List<SeriesItem>, page: Int = 0) {
+    private fun startsWhere(played: Map<String, Duration>) = FakeClipDecoder(
+        soundIn = { true },
+        playing = { file, _, show ->
+            show(ImageBitmap(1, 1), played[file] ?: Duration.ZERO, LENGTH)
+            awaitCancellation()
+        },
+    )
+
+    private fun endsOnce(): FakeClipDecoder {
+        var ended = false
+        return FakeClipDecoder(
+            soundIn = { true },
+            playing = { _, _, show ->
+                if (!ended) {
+                    ended = true
+                    show(ImageBitmap(1, 1), LENGTH, LENGTH)
+                } else {
+                    show(ImageBitmap(1, 1), Duration.ZERO, LENGTH)
+                    awaitCancellation()
+                }
+            },
+        )
+    }
+
+    private fun ComposeUiTest.open(items: List<SeriesItem>, page: Int = 0, decoder: ClipDecoder = clip) {
         mainClock.autoAdvance = false
         setContent {
             val series = remember(items) { TileSeries(items, emptySet()) {} }
-            TileTime(start, *LocalCardAmbient providesWithMedia CardAmbient(FilmDecoder(clip)), LocalDarkColorScheme provides Scheme) {
+            TileTime(start, *LocalCardAmbient providesWithMedia CardAmbient(FilmDecoder(decoder)), LocalDarkColorScheme provides Scheme) {
                 MaterialTheme { WithFullScreen(on = true) { HostedViewer(series, page, Rect(0f, 0f, 100f, 100f), {}, {}) } }
             }
         }
@@ -382,13 +502,17 @@ class ViewerFilmTest {
         const val TEXT_REACH = 10
         const val SAME_INK = 0.8f
         const val GLYPH_FRAMES = 30
-        const val PREVIEW_PITCH = 50f
-        const val OVER_THE_PLAYHEAD = 18f
-        const val PLAYHEAD_SIDE = 28f
-        const val COOKIE_SIDE = 54
+        const val PREVIEW_PITCH = 44f
+        const val OVER_THE_PLAYHEAD = 15.5f
+        const val PLAYHEAD_SIDE = 24f
+        const val COOKIE_SIDE = 46
         const val COOKIE_REACH_OVER = 6
         const val LOOKED_OVER = 120
         const val SAME_COLOR = 0.05f
+        const val SWIPE_FRAMES = 12
+        const val SETTLE_FRAMES = 60
+        const val PIXELS = 3f
+        const val FILM_EDGE = 24f
         val Primary = Color(0xFF00FFAA)
         val Scheme = darkColorScheme(primary = Primary, onPrimary = Color.Black)
         val LENGTH = 10.seconds

@@ -13,26 +13,17 @@ private const val PAD = 10f
 private const val FILM = 196f
 private val Sizes = PreviewSizes(slim = 44f, wide = 54f, gap = 6f)
 private val Bare = RowRoom(ROOM)
-private val Pills = PillSizes(closed = 44f, readable = 104f, open = 140f, gap = 8f)
+private val Pills = RowPills(closed = 44f, gap = 8f)
 
 class PostRowTest {
-    private fun filmIn(width: Float, count: Int) =
-        Sizes.filmIn(RowRoom(width, PAD, RowPills(Pills.closed, Pills.readable, Pills.gap), named = 1f), count, asked = FILM)
+    private fun filmIn(width: Float, count: Int) = Sizes.filmIn(RowRoom(width, PAD, Pills), count, asked = FILM)
 
     @Test
     fun theNextPreviewShowsBesideTheFilmOfTheFirstPostOnEveryPhone() = listOf(240f, 280f, 336f, 366f).forEach { width ->
-        val room = between(width = width)
+        val room = RowRoom(width, PAD, Pills)
         val next = row(0f, count = 9, filmIn(width, count = 9), room).single { it.at == 1 }
         val shows = width - room.side - next.left
         assertTrue(shows >= Sizes.slim / 2, "only $shows of the next post shows in $width")
-    }
-
-    @Test
-    fun aTimeInTheCornerOfAFilmGivesWayToTheFigureOverIt() {
-        val film = PreviewCell(0, 10f, 206f, 1f)
-        val corners = FilmCorners(edge = 24f, freeFrom = 44f, fades = 10f)
-        assertEquals(listOf(0f, 1f, 1f), listOf(0f, 0.5f, 1f).map { corners.startClear(film, it) })
-        assertEquals(listOf(1f, 1f, 0f), listOf(0f, 0.5f, 1f).map { corners.endClear(film, it) })
     }
 
     private fun cells(position: Float, count: Int = 10, room: Float = ROOM) = previewCells(count, room, position, Sizes)
@@ -117,63 +108,34 @@ class PostRowTest {
         laidCells(shares, Sizes, { film }) { it.leftAtRest(room) }
     }
 
-    private fun between(film: Float = Sizes.wide, width: Float = WITH_PILLS, named: Float = 0f) = RowRoom(width, PAD, Pills.beside(width, PAD, film), named)
+    private fun between() = RowRoom(WITH_PILLS, PAD, Pills)
 
     @Test
     fun theFriendsKeepToTheSidesAndThePanelStandsBetweenThem() = listOf(1, 2, 3, 12).forEach { count ->
         listOf(Sizes.wide, filmIn(WITH_PILLS, count)).forEach { film ->
-            listOf(0f, 1f).forEach { named ->
-                (0 until count).forEach { at ->
-                    val room = between(film, named = named)
-                    val panel = room.panel(row(at.toFloat(), count, film, room))!!
-                    val told = "$count posts, film $film, post $at, named $named: $panel"
-                    assertEquals(RowSpan(0f, Pills.closed), room.previous, told)
-                    assertEquals(WITH_PILLS, room.next!!.right, SLACK, told)
-                    assertTrue(panel.left >= Pills.closed + Pills.gap - SLACK, told)
-                    assertTrue(panel.right <= room.next!!.left - Pills.gap + SLACK, told)
-                }
+            (0 until count).forEach { at ->
+                val room = between()
+                val panel = room.panel(row(at.toFloat(), count, film, room))!!
+                val told = "$count posts, film $film, post $at: $panel"
+                assertEquals(RowSpan(0f, Pills.closed), room.previous, told)
+                assertEquals(RowSpan(WITH_PILLS - Pills.closed, WITH_PILLS), room.next, told)
+                assertTrue(panel.left >= Pills.closed + Pills.gap - SLACK, told)
+                assertTrue(panel.right <= room.next!!.left - Pills.gap + SLACK, told)
             }
         }
-    }
-
-    @Test
-    fun theLastPostStaysWholeWhileTheNameOfTheNextFriendOpensBesideIt() = listOf(1, 2, 3, 5, 12).forEach { count ->
-        listOf(Sizes.wide, filmIn(WITH_PILLS, count)).forEach { film ->
-            val rows = (0..20).map { step ->
-                val room = between(film, named = step / 20f)
-                room to row(count - 1f, count, film, room).last()
-            }
-            rows.forEach { (room, last) ->
-                val panel = room.side - SLACK..room.width - room.after + SLACK
-                assertTrue(last.left in panel && last.right in panel, "$count posts, film $film: $last is cut by $panel")
-            }
-            rows.zipWithNext { (_, from), (_, to) -> assertTrue(from.left - to.left in 0f..5f, "$count posts: the last one jumped from $from to $to") }
-            assertTrue(rows.last().first.next!!.run { right - left } >= Pills.readable, "a name does not fit beside $count posts, film $film")
-        }
-    }
-
-    @Test
-    fun theNextFriendIsAnAvatarUntilTheNameOpens() = assertEquals(Pills.closed, between().next!!.run { right - left }, SLACK)
-
-    @Test
-    fun aPillWithNoRoomForANameStaysAnAvatar() {
-        val room = between(FILM, width = 280f, named = 1f)
-        assertEquals(Pills.closed, room.next!!.run { right - left }, SLACK)
     }
 
     @Test
     fun noPreviewJumpsBetweenTheFriendsWhileThePageMoves() = listOf(1, 2, 3, 5, 12).forEach { count ->
-        listOf(0f, 0.5f, 1f).forEach { named ->
-            val room = between(named = named)
-            (0..(count - 1) * 100).map { row(it / 100f, count, room = room).first().left }.zipWithNext { from, to ->
-                assertTrue(abs(to - from) < 4f, "the row of $count jumped from $from to $to")
-            }
+        val room = between()
+        (0..(count - 1) * 100).map { row(it / 100f, count, room = room).first().left }.zipWithNext { from, to ->
+            assertTrue(abs(to - from) < 4f, "the row of $count jumped from $from to $to")
         }
     }
 
     @Test
     fun aRowThatOutgrowsThePanelAsItsLastFilmOpensDoesNotJump() {
-        val room = between(FILM, named = 0.5f)
+        val room = between()
         val lefts = (0..1000).map { step -> row(2f + step / 1000f, count = 4, FILM, room).first().left }
         lefts.zipWithNext { from, to -> assertTrue(abs(to - from) < 1f, "the row jumped from $from to $to") }
     }

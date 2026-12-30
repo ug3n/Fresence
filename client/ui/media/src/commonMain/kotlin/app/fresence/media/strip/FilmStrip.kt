@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 const val FILM_STRIP_FRAMES = 5
 
-val FilmStripSize = DpSize(196.dp, 44.dp)
+val FilmStripSize = DpSize(196.dp, 38.dp)
 
 // The viewer opens its player first, and a post swiped past costs no decoding.
 internal val FilmStripSettle = 400.milliseconds

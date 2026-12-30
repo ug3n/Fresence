@@ -223,6 +223,7 @@ class SeriesPlayback internal constructor(
     val at: Int get() = atOf()
     val count: Int get() = countOf()
     val progress: Float get() = if (length > Duration.ZERO) (position / length).toFloat().coerceIn(0f, 1f) else 0f
+    internal val progressOnReturn: Float get() = if (ended && !keptEnded) 0f else progress
     val paused: Boolean
         get() = when (val now = phase) {
             is ClipPhase.Paused -> true

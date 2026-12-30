@@ -77,7 +77,7 @@ class ViewerPictureRequestsTest : MediaStageRig() {
     }
 
     private companion object {
-        val PreviewSize = Size(Dimension(54), Dimension(54))
+        val PreviewSize = Size(Dimension(46), Dimension(46))
         const val LOAD_EVENTS = 2
         const val SETTLE_MS = 1_000L
     }
