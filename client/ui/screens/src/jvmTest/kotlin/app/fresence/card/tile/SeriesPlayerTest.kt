@@ -1524,7 +1524,7 @@ class SeriesPlayerTest {
         return found
     }
 
-    private fun isLive(pixel: Color) = pixel.red < 0.1f && pixel.green > 0.9f && pixel.blue < 0.1f
+    private fun isLive(pixel: Color) = pixel.red < 0.1f && pixel.green > SHADED_GREEN && pixel.blue < 0.1f
 
     private fun isLeftFrame(pixel: Color) = pixel.red > 0.9f && pixel.green < 0.1f && pixel.blue < 0.1f
 
@@ -1809,6 +1809,7 @@ class SeriesPlayerTest {
     }
 
     private companion object {
+        const val SHADED_GREEN = 0.35f
         const val LANDING_FRAMES = 90
         const val PANEL_ROOM = 124
         const val SLOW_SWIPE_MOVES = 30

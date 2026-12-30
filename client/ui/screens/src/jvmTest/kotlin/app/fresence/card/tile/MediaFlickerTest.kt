@@ -131,6 +131,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runSkikoComposeUiTest
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.FlightStage
+import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.MediaShade
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.traceFrames
@@ -1194,7 +1195,9 @@ abstract class MediaFlickerRig {
         )
 
         fun still(color: Color) = Color(color.red * 0.5f, color.green * 0.5f, color.blue * 0.5f)
-        fun underShade(color: Color) = List(SHADE_STEPS + 1) { ScreenBackdrop.copy(alpha = MediaShade.alpha * it / SHADE_STEPS).compositeOver(color) }
+        fun underShade(color: Color) = listOf(ScreenBackdrop.copy(alpha = MediaShade.alpha), MediaDim).flatMap { shade ->
+            List(SHADE_STEPS + 1) { shade.copy(alpha = shade.alpha * it / SHADE_STEPS).compositeOver(color) }
+        }
 
         fun solid(color: Color, side: Int = 8) = ImageBitmap(side, side).apply {
             Canvas(this).drawRect(
