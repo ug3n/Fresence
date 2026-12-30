@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -55,12 +57,15 @@ import app.fresence.ui.season.Season
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.LocalKeyboardInsets
+import app.fresence.uikit.channelDistance
+import app.fresence.uikit.jumpProblem
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.traceFrames
 import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,6 +73,10 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
+
+private const val SWITCH_FRAMES = 30
+private const val PAPER_TOLERANCE = 6f / 255
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class StickerPhoneEditorTest {
@@ -424,6 +433,49 @@ class StickerPhoneEditorTest {
             if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
             if (frame == 40) onNodeWithContentDescription("Sticker").performClick()
         }.assertContinuous(bystanders = listOf(EXCHANGE_MODE_TAG))
+    }
+
+    @Test
+    fun theSheetStaysOneSolidPaperThroughTheSwitchThereAndBack() = runComposeUiTest {
+        editor(width = 412.dp)
+        val centre = onNodeWithTag("sticker-canvas").fetchSemanticsNode().boundsInRoot.center
+        val trace = traceFrames(frames = 2 * SWITCH_FRAMES, tags = listOf("sticker-dock"), pixels = true) { frame ->
+            if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
+            if (frame == SWITCH_FRAMES) onNodeWithText("Sticker").performClick()
+        }
+        val paper = trace.images.first()[centre.x.toInt(), centre.y.toInt()].toArgb()
+        val dock = trace.bounds.getValue("sticker-dock")
+        val sheets = trace.images.mapIndexed { frame, image -> sheetOf(image, paper, checkNotNull(dock[frame]).top.toInt()) }
+        val solid = minOf(sheets.first().pixels, sheets[SWITCH_FRAMES].pixels)
+        sheets.forEachIndexed { frame, sheet ->
+            assertTrue(sheet.pixels > solid / 2, "the sheet dissolved in frame $frame: ${sheet.pixels} paper pixels of $solid")
+        }
+        val edges = listOf<Pair<String, (Rect) -> Float>>("left" to { it.left }, "top" to { it.top }, "right" to { it.right }, "bottom" to { it.bottom })
+        for ((name, edge) in edges) {
+            val steps = sheets.zipWithNext { from, to -> abs(edge(to.bounds) - edge(from.bounds)) }
+            jumpProblem("the $name edge of the sheet", steps)?.let { fail(it) }
+        }
+    }
+
+    private class SheetPixels(val pixels: Int, val bounds: Rect)
+
+    private fun sheetOf(image: PixelMap, paper: Int, below: Int): SheetPixels {
+        var pixels = 0
+        var left = image.width
+        var top = image.height
+        var right = 0
+        var bottom = 0
+        for (y in 0 until minOf(below, image.height)) {
+            for (x in 0 until image.width) {
+                if (channelDistance(image[x, y].toArgb(), paper) > PAPER_TOLERANCE) continue
+                pixels++
+                left = minOf(left, x)
+                top = minOf(top, y)
+                right = maxOf(right, x + 1)
+                bottom = maxOf(bottom, y + 1)
+            }
+        }
+        return SheetPixels(pixels, Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))
     }
 
     @Test
