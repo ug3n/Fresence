@@ -119,8 +119,6 @@ private object IdleSession : ClipSession {
 
     override suspend fun delivered() {}
 
-    override suspend fun stop() = Unit
-
     override suspend fun discard() {}
 
     override suspend fun shoot(): StillShot? = null

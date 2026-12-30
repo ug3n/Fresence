@@ -71,6 +71,7 @@ class CaptureControl(
     // Answers the orders given with no session: the next one to attach, or none once the camera closes.
     private var attaching = CompletableDeferred<ClipSession?>()
     private var opened: ClipCamera? = null
+    private var denied = false
     private var now = Duration.ZERO
 
     // The room button and the shutter both hold the one recording; only the finger that began it may pull or end it.
@@ -153,11 +154,12 @@ class CaptureControl(
     }
 
     fun deny(refused: Boolean) {
-        seen(shots.ui, refused)
+        denied = refused
+        seen(shots.ui)
         foreground()
     }
 
-    suspend fun watch(): Nothing = shots.uiState.collect { seen(it) }
+    suspend fun watch(): Nothing = shots.uiState.collect(::seen)
 
     suspend fun follow() {
         val from = now
@@ -244,9 +246,9 @@ class CaptureControl(
         go(step, quiet = true, throws = false)
     }
 
-    private fun seen(ui: CaptureShotsUi, refused: Boolean = state.blocked == CaptureBlock.DENIED) {
+    private fun seen(ui: CaptureShotsUi) {
         val blocked = when {
-            refused -> CaptureBlock.DENIED
+            denied -> CaptureBlock.DENIED
             ui.full -> CaptureBlock.FULL
             else -> null
         }
@@ -264,24 +266,9 @@ class CaptureControl(
         val zoomWas = zoom
         state = step.state
         if (!quiet) feel(was, zoomWas, step.order)
-        val moved = state.movesCamera(was)
-        // A recording needs the camera opened before it, a send or a discard has to be in line before the stop.
-        if (moved && state.filming) aim()
+        if (state.open && (!was.open || state.camera != was.camera)) aim()
         if (zoom != zoomWas) attached?.zoomTo(zoom)
-        carryOut(step.order, throws)
-        if (moved && !state.filming) aim()
-        if (was.open && state.stage == CaptureStage.Closed) {
-            shots.endVisit()
-            onCamera { opened = null }
-            // The screen disposes its session here: the next hold must wait for the new one.
-            attached = null
-            attaching.complete(null)
-            attaching = CompletableDeferred()
-        }
-    }
-
-    private fun carryOut(order: CaptureOrder?, throws: Boolean) {
-        when (order) {
+        when (step.order) {
             CaptureOrder.PHOTO -> {
                 snapped++
                 photo()
@@ -293,6 +280,14 @@ class CaptureControl(
                 discard()
             }
             null -> Unit
+        }
+        if (was.open && state.stage == CaptureStage.Closed) {
+            shots.endVisit()
+            onCamera { opened = null }
+            // The screen disposes its session here: the next hold must wait for the new one.
+            attached = null
+            attaching.complete(null)
+            attaching = CompletableDeferred()
         }
     }
 
@@ -312,18 +307,9 @@ class CaptureControl(
     }
 
     private fun aim() = onCamera(capture = true) { session ->
-        if (state.filming) {
-            open(session)
-        } else {
-            session.stop()
-            opened = null
-        }
-    }
-
-    private suspend fun open(session: ClipSession) {
         val wanted = state.camera
         val before = opened
-        if (wanted == before) return
+        if (wanted == before || denied) return@onCamera
         if (session.use(wanted) == ClipOutcome.DONE) {
             opened = wanted
         } else {
@@ -379,11 +365,7 @@ class CaptureControl(
         val visit = shots.visit
         val takenAt = shots.now()
         val still = scope.async(start = CoroutineStart.UNDISPATCHED) {
-            // The shot starts inside the turn, so a stop ordered after it finds it under way.
-            val shot = turns.withLock {
-                sessionFor(given, next, visit, capture = true)?.let { async(start = CoroutineStart.UNDISPATCHED) { it.shoot() } }
-            }
-            val written = shot?.await()
+            val written = turns.withLock { sessionFor(given, next, visit, capture = true) }?.shoot()
             if (written == null) haptics.play(Haptic.SEND_FAILED)
             written
         }
