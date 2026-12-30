@@ -89,6 +89,7 @@ import app.fresence.uikit.BackHandler
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.ToggleButton
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.PaperKnob
@@ -187,7 +188,9 @@ private fun InkToolbar(draft: StickerDraft, popups: DockPopups, modifier: Modifi
                     draft.pickTool(if (erasing) StickerTool.PEN else StickerTool.ERASER)
                 }
                 val undo = stringResource(Res.string.action_undo)
-                IconButton(draft::undo, enabled = draft.canUndo) { Symbol("undo", size = ToolIcon, contentDescription = undo) }
+                Tooltip(undo) {
+                    IconButton(draft::undo, enabled = draft.canUndo) { Symbol("undo", size = ToolIcon, contentDescription = undo) }
+                }
                 val typing = draft.tool == StickerTool.TEXT
                 ToolToggle("keyboard", Res.string.sticker_text, typing) {
                     popups.open = null
@@ -202,18 +205,20 @@ private fun InkToolbar(draft: StickerDraft, popups: DockPopups, modifier: Modifi
 private fun ToolToggle(symbol: String, label: StringResource, on: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val name = stringResource(label)
-    FilledIconToggleButton(
-        on,
-        { toggle() },
-        IconButtonDefaults.toggleableShapes(),
-        modifier,
-        colors = IconButtonDefaults.filledIconToggleButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = colors.onSurface,
-            checkedContainerColor = colors.secondary,
-            checkedContentColor = colors.onSecondary,
-        ),
-    ) { Symbol(symbol, size = ToolIcon, contentDescription = name) }
+    Tooltip(name) {
+        FilledIconToggleButton(
+            on,
+            { toggle() },
+            IconButtonDefaults.toggleableShapes(),
+            modifier,
+            colors = IconButtonDefaults.filledIconToggleButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = colors.onSurface,
+                checkedContainerColor = colors.secondary,
+                checkedContentColor = colors.onSecondary,
+            ),
+        ) { Symbol(symbol, size = ToolIcon, contentDescription = name) }
+    }
 }
 
 @Composable
