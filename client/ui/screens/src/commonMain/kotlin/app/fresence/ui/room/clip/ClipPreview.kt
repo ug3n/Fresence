@@ -349,7 +349,7 @@ internal class FocusTap(val at: Offset, val camera: ClipCamera) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-private fun FocusRing(tap: FocusTap?, live: Boolean, modifier: Modifier) {
+internal fun FocusRing(tap: FocusTap?, live: Boolean, modifier: Modifier) {
     val alpha = remember { Animatable(0f) }
     val scale = remember { Animatable(1f) }
     val appear = MaterialTheme.motionScheme.fastEffectsSpec<Float>()

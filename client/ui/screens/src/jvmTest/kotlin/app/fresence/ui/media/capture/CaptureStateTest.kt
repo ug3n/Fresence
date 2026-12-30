@@ -99,7 +99,7 @@ class CaptureStateTest {
         assertEquals(4f, holding.pull(y = -104).zoom(Doubling, Zooms))
         assertEquals(5f, holding.pull(y = -400).zoom(Doubling, Zooms))
         assertEquals(2f, holding.pull(y = -104).release().state.zoom(Doubling, Zooms))
-        assertEquals(1f, chosen.fitTo(listOf(1f)).lens)
+        assertEquals(1f, chosen.fitTo(1f..1f).lens)
     }
 
     @Test

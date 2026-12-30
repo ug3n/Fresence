@@ -103,7 +103,7 @@ internal fun FlashTile(scene: CaptureScene) {
 internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
     val (geometry, ink, phase) = Triple(scene.geometry, scene.ink, scene.phase)
     val holding = scene.state.stage is CaptureStage.Holding
-    val at by movedTo(zoom, byFinger = holding)
+    val at by movedTo(zoom, byFinger = holding || scene.state.pinching)
     val hint by shownWhen(holding && !scene.state.zooming)
     val column = geometry.lensColumn
     Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.fillMaxSize()) {

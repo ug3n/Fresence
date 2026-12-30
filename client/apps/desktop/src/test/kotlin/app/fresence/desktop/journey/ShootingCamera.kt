@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import app.fresence.desktop.tempDir
 import app.fresence.ui.clip.ClipCut
@@ -41,6 +42,9 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     val clips = CopyOnWriteArrayList<ByteString>()
     val stills = AtomicInteger()
     private var written = CompletableDeferred(Unit)
+    var zoom = 1f
+        private set
+    val focused = CopyOnWriteArrayList<Offset>()
     private val template by lazy { File(someVideo()).readBytes() }
     private val folder = tempDir("fresence-camera")
     private val session = Session()
@@ -76,6 +80,16 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
         override fun Viewfinder(modifier: Modifier) = Box(modifier.background(Color.DarkGray))
 
         override suspend fun use(camera: ClipCamera) = ClipOutcome.DONE
+
+        override val maxZoom = 5f
+
+        override fun zoomTo(ratio: Float) {
+            zoom = ratio
+        }
+
+        override fun focus(fraction: Offset) {
+            focused += fraction
+        }
 
         override suspend fun start(): ClipOutcome {
             since = elapsed()

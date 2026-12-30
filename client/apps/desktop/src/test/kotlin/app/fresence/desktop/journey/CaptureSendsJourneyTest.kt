@@ -1,8 +1,10 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.geometry.Offset
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class CaptureSendsJourneyTest {
     @Test
@@ -17,6 +19,11 @@ class CaptureSendsJourneyTest {
 
             ann.holdsTheRoomButton()
             bob.hasPhotosOf(ann, 1)
+            ann.pinchesAndTapsTheLiveFrame()
+            ann.step("zoomed the camera and focused it in the middle") {
+                assertTrue(camera.zoom > 1f)
+                assertEquals(Offset(0.5f, 0.5f), camera.focused.single())
+            }
             ann.holdsTheShutter()
             bob.hasPhotosOf(ann, 2)
             bob.step("got both clips whole") { assertEquals(camera.clips.toSet(), bob.clipsOf(ann).toSet()) }

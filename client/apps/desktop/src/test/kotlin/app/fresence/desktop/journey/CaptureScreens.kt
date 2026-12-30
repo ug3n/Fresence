@@ -4,11 +4,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import fresence.media.v1.Kind
@@ -20,6 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 
 private val RoomButton = hasContentDescription("Camera") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 private val Shutter = hasTestTag("capture-shutter")
+private val LiveFrame = hasTestTag("capture-frame")
 private val DeleteTile = hasTestTag("capture-left")
 private val Undo = hasText("Undo") and hasClickAction()
 private val Edit = hasContentDescription("Edit") and hasClickAction()
@@ -110,6 +113,14 @@ internal fun Device.seesTheRoomButtonFull() = step("sees that the camera button 
 internal fun Device.holdsTheRoomButton() = step("holds the camera button of the room and lets go") {
     touchesFor(RoomButton, HOLD, unmerged = false)
     await("the camera left open") { count(Shutter, unmerged = true) == 1 }
+}
+
+internal fun Device.pinchesAndTapsTheLiveFrame() = step("pinches the live frame apart and taps its middle") {
+    touches(LiveFrame) {
+        val apart = Offset(width / 4f, 0f)
+        pinch(center - apart / 4f, center - apart, center + apart / 4f, center + apart)
+    }
+    touches(LiveFrame) { click(center) }
 }
 
 internal fun Device.holdsTheShutter() = step("holds the shutter and lets go") { touchesFor(Shutter, HOLD, unmerged = true) }

@@ -3,6 +3,7 @@ package app.fresence.uikit
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -401,6 +402,23 @@ fun Modifier.onPressAt(action: (Offset) -> Unit): Modifier = pointerInput(action
 }
 
 fun Modifier.onTap(key: Any, action: () -> Unit): Modifier = pointerInput(key) { detectTapGestures { action() } }
+
+// [onTap] gets the point as a fraction of the node; [onLift] runs when the last finger of a touch leaves or the node goes away under it.
+fun Modifier.tapAndPinch(key: Any, onTap: (Offset) -> Unit, onPinch: (Float) -> Unit, onLift: () -> Unit): Modifier =
+    pointerInput(key) { detectTapGestures { onTap(Offset(it.x / size.width, it.y / size.height)) } }
+        .pointerInput(key) { detectTransformGestures { _, _, zoom, _ -> onPinch(zoom) } }
+        .pointerInput(key) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                try {
+                    do {
+                        val pressed = awaitPointerEvent().changes.any { it.pressed }
+                    } while (pressed)
+                } finally {
+                    onLift()
+                }
+            }
+        }
 
 fun Modifier.closesOnTapOutside(key: Any, inside: (Offset) -> Boolean, close: () -> Unit): Modifier = pointerInput(key) {
     awaitEachGesture {

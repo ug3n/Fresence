@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -90,8 +91,11 @@ class CaptureControl(
         if (state.stage == CaptureStage.Closed && state.room != room) state = state.copy(room = room)
     }
 
+    private val cameraRange: ClosedFloatingPointRange<Float>
+        get() = attached?.let { it.minZoom..it.maxZoom } ?: 1f..1f
+
     private val zoom: Float
-        get() = attached.let { state.zoom(doubling, if (it == null) 1f..1f else it.minZoom..it.maxZoom) }
+        get() = state.zoom(doubling, cameraRange)
 
     fun attach(session: ClipSession, zoomDoubling: Dp) {
         doubling = zoomDoubling
@@ -187,6 +191,26 @@ class CaptureControl(
         camera = { go(CaptureStep(state.returnToCamera())) },
     )
 
+    fun pinch(factor: Float) {
+        val zoomWas = zoom
+        val held = state.stage is CaptureStage.Holding
+        go(CaptureStep(state.pinch(factor, doubling, cameraRange)))
+        // A held shutter ticks through [feel].
+        if (!held) tickOnLens(zoomWas)
+    }
+
+    fun pinchEnded() = go(CaptureStep(state.unpinch()))
+
+    fun focus(fraction: Offset): Boolean {
+        val session = attached?.takeIf { state.takesFrameTouch } ?: return false
+        session.focus(fraction)
+        return true
+    }
+
+    private fun tickOnLens(zoomWas: Float) {
+        if (zoomStepAt(zoom, lenses) != zoomStepAt(zoomWas, lenses)) haptics.play(Haptic.ZOOM_STEP)
+    }
+
     internal fun frame(at: Duration) {
         now = at
         go(state.tick(at))
@@ -266,7 +290,7 @@ class CaptureControl(
         val holds = state.stage as? CaptureStage.Holding ?: return
         val wasArmed = (was.stage as? CaptureStage.Holding)?.discardArmed == true
         if (holds.discardArmed != wasArmed) haptics.play(if (holds.discardArmed) Haptic.SWIPE_ARMED else Haptic.SWIPE_DISARMED)
-        if (zoomStepAt(zoom, lenses) != zoomStepAt(zoomWas, lenses)) haptics.play(Haptic.ZOOM_STEP)
+        tickOnLens(zoomWas)
     }
 
     private fun aim() = onCamera(capture = true) { session ->
@@ -281,7 +305,7 @@ class CaptureControl(
         }
         lenses = zoomSteps(session.minZoom, session.maxZoom).ifEmpty { listOf(1f) }
         zoomRange = session.minZoom..session.maxZoom
-        state = state.fitTo(zoomStops(lenses, session.maxZoom))
+        state = state.fitTo(zoomRange)
         session.zoomTo(zoom)
         light(session)
     }

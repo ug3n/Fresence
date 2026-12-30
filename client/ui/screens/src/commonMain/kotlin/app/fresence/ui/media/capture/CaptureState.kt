@@ -56,6 +56,7 @@ data class CaptureState(
     val flash: Boolean = false,
     val blocked: CaptureBlock? = null,
     val startedByTap: Boolean = false,
+    val pinching: Boolean = false,
 ) {
     private val holding get() = stage as? CaptureStage.Holding
 
@@ -148,7 +149,19 @@ data class CaptureState(
 
     fun toggleFlash(): CaptureState = if (takesSettings) copy(flash = !flash) else this
 
-    fun fitTo(lenses: List<Float>): CaptureState = if (lens in lenses) this else copy(lens = 1f)
+    val takesFrameTouch: Boolean
+        get() = recording || blocked == null && (stage == CaptureStage.Rest || (stage as? CaptureStage.Pressed)?.fromRoom == false)
+
+    // A pull of the shutter still multiplies the lens, so the pinch writes the lens that gives the zoom under the fingers.
+    fun pinch(factor: Float, doubling: Dp, range: ClosedFloatingPointRange<Float>): CaptureState {
+        if (factor == 1f || !takesFrameTouch) return this
+        val pulled = 2f.pow((holding?.climb ?: 0.dp) / doubling)
+        return copy(lens = (zoom(doubling, range) * factor).coerceIn(range) / pulled, pinching = true)
+    }
+
+    fun unpinch(): CaptureState = if (pinching) copy(pinching = false) else this
+
+    fun fitTo(range: ClosedFloatingPointRange<Float>): CaptureState = if (lens in range) this else copy(lens = 1f)
 
     private val takesSettings get() = stage == CaptureStage.HandsFree || stage == CaptureStage.Rest && blocked == null
 

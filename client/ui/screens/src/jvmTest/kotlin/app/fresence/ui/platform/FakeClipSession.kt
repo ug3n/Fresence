@@ -61,6 +61,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     private var firstFrame: ImageBitmap? = null
 
     override var maxZoom = 1f
+    override var minZoom = 1f
     override var torch: Boolean? by mutableStateOf(null)
 
     override fun torch(on: Boolean) {
@@ -68,6 +69,11 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     }
 
     override fun focus(fraction: Offset) = onFocus(fraction)
+    override var zoomRatio = 1f
+
+    override fun zoomTo(ratio: Float) {
+        zoomRatio = ratio
+    }
 
     override fun shownFrame(): ImageBitmap? = shown
 
