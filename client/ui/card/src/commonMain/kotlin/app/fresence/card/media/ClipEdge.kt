@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,11 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.layout
@@ -26,11 +20,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
-import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.OnMedia
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -43,8 +35,6 @@ private val SoundEnd = 12.dp
 private val EdgeBottom = 12.dp
 private val EdgeHeight = 48.dp
 private val TimeHalo = Shadow(Color.Black.copy(alpha = 0.5f), blurRadius = 8f)
-private val FootShade = 96.dp
-private val FootShadeColors = listOf(Color.Transparent, MediaDim)
 
 @Composable
 internal fun ClipEdge(viewer: MediaViewerState, opening: TileOpening, seen: () -> Float) {
@@ -57,8 +47,7 @@ internal fun ClipEdge(viewer: MediaViewerState, opening: TileOpening, seen: () -
     val side = with(LocalDensity.current) { ((window.width - rest.across(window.width.roundToInt(), height)) / 2).coerceAtLeast(0f).toDp() }
     Box(Modifier.fillMaxWidth().standsOver { rest.belowMedia(height) + MediaOverRow.roundToPx() }) {
         Row(
-            Modifier.crossesOver(seen).arrivesOnItsPage(opening, playback).fillMaxWidth().heightIn(min = FootShade)
-                .shadesFoot(side).wrapContentHeight(Alignment.Bottom).testTag(VIEWER_CLIP_EDGE)
+            Modifier.crossesOver(seen).arrivesOnItsPage(opening, playback).testTag(VIEWER_CLIP_EDGE).fillMaxWidth()
                 .padding(start = side + TimeStart, end = side + SoundEnd, bottom = EdgeBottom).heightIn(min = EdgeHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -66,16 +55,6 @@ internal fun ClipEdge(viewer: MediaViewerState, opening: TileOpening, seen: () -
             if (playback.hasSound) SoundToggle(playback, ButtonGround.SCREEN)
         }
     }
-}
-
-private fun Modifier.shadesFoot(side: Dp) = drawBehind {
-    val inset = side.toPx()
-    drawRoundRect(
-        Brush.verticalGradient(FootShadeColors),
-        topLeft = Offset(inset, 0f),
-        size = Size(size.width - 2 * inset, size.height),
-        cornerRadius = CornerRadius(ScreenMediaCorner.toPx()),
-    )
 }
 
 @Composable
