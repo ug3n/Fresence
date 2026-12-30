@@ -1,6 +1,7 @@
 package app.fresence.client.delivery.publish
 
 import app.fresence.client.collect.Placement
+import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.patchedBy
@@ -30,6 +31,7 @@ private val room = RoomId(ByteArray(32) { 1 }.toByteString())
 private val size = TileSize(2, 1)
 private val slot = SceneSlot("gpu", size)
 private val wanted = mapOf(room to mapOf("gpu" to setOf(Placement(size))))
+private val now = Instant.fromEpochSeconds(10_000)
 
 private fun scene(vararg texts: String) = Scene(version = 1, nodes = texts.mapIndexed { i, text -> SceneNode(id = "n$i", text = SceneText(text = text)) })
 
@@ -37,10 +39,10 @@ private val old = scene("GPU temperature", "of the workstation", "41%")
 
 private fun drawn(scene: Scene) = mapOf("gpu" to mapOf(size to Drawn(scene, Instant.fromEpochSeconds(1))))
 
-private val logged = HeldScene(full = drawn(old).getValue("gpu").getValue(size).drawing(slot).copy(rev = 7), logged = true)
+private val logged = HeldScene(full = drawn(old).getValue("gpu").getValue(size).drawing(slot, now).copy(rev = 7), logged = true)
 
 private fun writes(next: Scene, held: HeldScene): List<Content> =
-    planScenes(drawn(next), wanted, mapOf(room to mapOf(slot to held)), rev = { 8 }).map { it.content }
+    planScenes(drawn(next), wanted, mapOf(room to mapOf(slot to held)), now, rev = { 8 }).map { it.content }
 
 class ScenePlanTest {
     @Test
@@ -57,6 +59,7 @@ class ScenePlanTest {
             mapOf("gpu" to mapOf(size to Drawn(next, Instant.fromEpochSeconds(2), state = 5))),
             wanted,
             mapOf(room to mapOf(slot to logged)),
+            now,
             rev = { 8 },
         ).map { it.content }
 
@@ -70,14 +73,68 @@ class ScenePlanTest {
 
     private fun look(rows: List<ElementRef>, values: Long) = mapOf(size to Drawn(old, Instant.fromEpochSeconds(2), look = LookRows(rows, values)))
 
-    private fun heldLook(rows: List<ElementRef>) = HeldScene(full = look(rows, 1).getValue(size).drawing(slot).copy(rev = 7), logged = true)
+    private fun heldLook(rows: List<ElementRef>) = HeldScene(full = look(rows, 1).getValue(size).drawing(slot, now).copy(rev = 7), logged = true)
 
     private fun planLook(drawn: Map<TileSize, Drawn>, rows: List<ElementRef>, held: HeldScene?): List<Content> = planScenes(
         mapOf("gpu" to drawn),
         mapOf(room to mapOf("gpu" to setOf(Placement(size, rows)))),
         mapOf(room to listOfNotNull(held?.let { slot to it }).toMap()),
+        now,
         rev = { 8 },
     ).map { it.content }
+
+    private fun lasting(lasting: Lasting) = Drawn(old, Instant.fromEpochSeconds(1), lasting = lasting)
+
+    private val renewed = lasting(Lasting.Renewed(30.minutes))
+
+    private fun heldUntil(until: Instant?) = logged.copy(full = logged.full?.copy(valid_until = until?.let(::wireOf)))
+
+    private fun planLasting(drawn: Drawn, held: HeldScene, vararg others: Instant?, forced: Set<RoomId> = emptySet()) = planScenes(
+        mapOf("gpu" to mapOf(size to drawn)),
+        wanted,
+        mapOf(room to mapOf(slot to held)),
+        now,
+        others = mapOf(room to others.map { mapOf(slot to checkNotNull(heldUntil(it).full)) }),
+        forced = forced,
+    ).map { it.content }
+
+    @Test
+    fun anUnchangedDrawingIsRenewedAtHalfItsValidityByAPatchWithNoNodes() {
+        assertEquals(emptyList(), planLasting(renewed, heldUntil(now + 16.minutes)))
+
+        val patch = assertNotNull(planLasting(renewed, heldUntil(now + 15.minutes)).single().scene_patch)
+
+        assertEquals(emptyList(), patch.nodes)
+        assertEquals(wireOf(now + 30.minutes), patch.valid_until)
+        assertEquals(wireOf(renewed.at), patch.observed_at)
+        assertEquals(wireOf(now + 30.minutes), planLasting(renewed, heldUntil(null)).single().scene_patch?.valid_until)
+    }
+
+    @Test
+    fun aDrawingThatStopsAgingLosesItsValidity() {
+        assertNull(assertNotNull(planLasting(lasting(Lasting.Stands), heldUntil(now + 16.minutes)).single().scene_patch).valid_until)
+        assertEquals(emptyList(), planLasting(lasting(Lasting.Stands), heldUntil(null)))
+    }
+
+    @Test
+    fun aDrawingReadBackAfterAStartIsNotRenewedAndKeepsItsValidityInANewKey() {
+        val past = now - 1.hours
+        val readBack = lasting(Lasting.AsHeld(past))
+
+        assertEquals(emptyList(), planLasting(readBack, heldUntil(past)))
+        assertEquals(wireOf(past), planLasting(readBack, heldUntil(past), forced = setOf(room)).single().scene?.valid_until)
+    }
+
+    @Test
+    fun aDeviceTakesOverADrawingAnotherOneStoppedRenewing() {
+        val none = HeldScene()
+
+        assertEquals(emptyList(), planLasting(renewed, none, now + 8.minutes))
+        assertEquals(emptyList(), planLasting(renewed, none, null))
+        assertEquals(1, planLasting(renewed, none, now + 7.minutes).size)
+        val theirs = listOf(mapOf(slot to checkNotNull(heldUntil(now + 20.minutes).full)))
+        assertEquals(now + 12.5.minutes, nextRenewal(mapOf(slot to renewed), emptyMap(), theirs, now))
+    }
 
     @Test
     fun theSameLookOfNewValuesIsAPatchWithNoNodes() {
@@ -98,7 +155,7 @@ class ScenePlanTest {
         assertNotNull(planLook(look(both, 1), phone, heldLook(both)).single().tombstone)
         assertNotNull(planLook(look(both, 1), phone, heldLook(phone)).single().tombstone)
         assertEquals(phone, planLook(look(phone, 1), phone, heldLook(both)).single().scene?.look?.refs)
-        assertEquals(emptyList(), planScenes(mapOf("gpu" to look(both, 1)), wanted, mapOf(room to emptyMap())))
+        assertEquals(emptyList(), planScenes(mapOf("gpu" to look(both, 1)), wanted, mapOf(room to emptyMap()), now))
     }
 
     @Test
@@ -125,7 +182,7 @@ class ScenePlanTest {
     fun aWithdrawnSizeTakesItsPatchWithIt() {
         val held = logged.copy(patch = ScenePatch(tile = "gpu", cols = 2, rows = 1, rev = 7))
 
-        val removed = planScenes(drawn(old), emptyMap(), mapOf(room to mapOf(slot to held))).map { it.content.tombstone?.removed }
+        val removed = planScenes(drawn(old), emptyMap(), mapOf(room to mapOf(slot to held)), now).map { it.content.tombstone?.removed }
 
         assertEquals(listOf(true, false), removed.map { it?.scene != null })
         assertEquals(listOf(false, true), removed.map { it?.scene_patch != null })
@@ -146,7 +203,7 @@ class ScenePlanTest {
     @Test
     fun aRefusedWriteWaitsButAWithdrawalAndAForcedRoomDoNot() {
         fun plan(forced: Set<RoomId>, shown: Map<RoomId, Map<String, Set<Placement>>> = wanted) =
-            planScenes(drawn(scene("97%")), shown, mapOf(room to mapOf(slot to logged)), forced = forced, allowed = { _, _ -> false })
+            planScenes(drawn(scene("97%")), shown, mapOf(room to mapOf(slot to logged)), now, forced = forced, allowed = { _, _ -> false })
 
         assertEquals(emptyList(), plan(emptySet()))
         assertNull(plan(setOf(room)).single().charged)
@@ -156,11 +213,12 @@ class ScenePlanTest {
     @Test
     fun aTileAnotherDeviceAlreadyShowsIsNotWritten() {
         val next = scene("97%")
-        fun theirs(scene: Scene, at: Long) = mapOf(slot to Drawn(scene, Instant.fromEpochSeconds(at)).drawing(slot))
+        fun theirs(scene: Scene, at: Long) = mapOf(slot to Drawn(scene, Instant.fromEpochSeconds(at)).drawing(slot, now))
         fun plan(held: HeldScene, vararg others: Map<SceneSlot, SceneDrawing>, sizes: Set<TileSize> = setOf(size)) = planScenes(
             mapOf("gpu" to sizes.associateWith { Drawn(next, Instant.fromEpochSeconds(3)) }),
             mapOf(room to mapOf("gpu" to sizes.mapTo(HashSet()) { Placement(it) })),
             mapOf(room to mapOf(slot to held)),
+            now,
             others = mapOf(room to others.toList()),
         )
 

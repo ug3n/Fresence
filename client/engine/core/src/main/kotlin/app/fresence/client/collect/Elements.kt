@@ -23,7 +23,7 @@ const val COMMAND_PREFIX = "cmd_"
 const val PUSHED_PREFIX = app.fresence.model.PUSHED_PREFIX
 const val DND = app.fresence.model.DND
 
-private const val INTERVAL_FACTOR = 3
+internal const val INTERVAL_FACTOR = 3
 private val intervalScaled = setOf("cpu", "memory", "app", DND, "media", "game")
 
 fun isMedia(id: String): Boolean = isPostId(id)

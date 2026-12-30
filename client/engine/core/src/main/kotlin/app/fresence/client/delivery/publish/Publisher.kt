@@ -289,22 +289,26 @@ class Publisher internal constructor(
     // The scenes a program drew for its tile, one per size, replacing all of them; none withdraws the tile. The rooms get
     // them while the card has the tile and the account the program, once `settle` passed with no newer scene of the tile.
     // A tile is drawn either once for all rooms or for each room apart; a scene of one kind drops those of the other.
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0, null)
+    // With a `life` this device keeps the scenes valid for that long ahead; with none they stand until withdrawn.
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>) = submitScenes(tile, sizes, Duration.ZERO, null, 0, null, null)
 
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0, null)
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration) = submitScenes(tile, sizes, settle, null, 0, null, null)
 
-    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?) {
+    fun submitScenes(tile: String, sizes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Duration?) {
         val of = SceneOf(tile, room)
+        val lasting = life?.let(Lasting::Renewed) ?: Lasting.Stands
         fun replaced(other: SceneOf) = other.tile == tile && (other.room == null) != (room == null)
         if (scenes.value[of]?.shows(sizes, look) == true && scenes.value.keys.none(::replaced)) {
+            val sameLasting = scenes.value[of].orEmpty().values.all { it.lasting == lasting }
             // The new state goes with the next write of these scenes and is no reason for one.
-            scenes.update { all -> all + (of to all[of].orEmpty().mapValues { it.value.copy(state = state) }) }
+            scenes.update { all -> all + (of to all[of].orEmpty().mapValues { it.value.copy(state = state, lasting = lasting) }) }
+            if (!sameLasting) queue.wake()
             return
         }
         val now = serverClock.now()
         settledAt.update { it + (of to env.pace.now() + settle) }
         scenes.update { all ->
-            all.filterKeys { !replaced(it) } + (of to all[of].orEmpty().redrawn(sizes, Drawing(now, state, look)))
+            all.filterKeys { !replaced(it) } + (of to all[of].orEmpty().redrawn(sizes, Drawing(now, state, look, lasting)))
         }
         queue.wake()
     }
@@ -436,27 +440,7 @@ class Publisher internal constructor(
     internal fun sectionsElsewhere(): List<Map<ByteString, SectionContent>> =
         (identity.value as? IdentityState.Ready)?.let { store.sectionsOfOtherDevices(it, rooms.value.rooms.keys) }.orEmpty()
 
-    // What this device's scene objects of a room hold, queued writes counted as written.
-    private fun heldScenes(room: RoomId, me: IdentityState.Ready): Map<SceneSlot, HeldScene> {
-        val logged = store.all(room.bytes)
-            .filter { sceneKey(it.key) && it.author == me.account && it.device == me.device }
-            .associate { it.key to it.content }
-        val queued = writer.queued(room.bytes.toByteArray())
-            .mapNotNull { content -> objectKey(content)?.takeIf(::sceneKey)?.let { it to content } }
-            .toMap()
-        return scenesIn((logged + queued).values).mapValues { (_, held) ->
-            val key = held.full?.let { objectKey(Content(scene = it)) }
-            held.copy(logged = key != null && key in logged && key !in queued)
-        }
-    }
-
-    // The drawings of the account's other active devices in a room, one map per device.
-    private fun otherScenes(room: RoomId, me: IdentityState.Ready): List<Map<SceneSlot, SceneDrawing>> = store.all(room.bytes)
-        .filter { sceneKey(it.key) && it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
-        .groupBy({ it.device }, { it.content })
-        .values.map { contents ->
-            scenesIn(contents).mapNotNull { (slot, held) -> held.drawing?.let { slot to it } }.toMap()
-        }
+    private fun heldScenes(room: RoomId, me: IdentityState.Ready) = store.heldScenes(room, me, writer.queued(room.bytes.toByteArray()))
 
     // A room that holds a state of a tile has a scene of its own for it, which no other room gets.
     private fun recoverScenes(among: Set<RoomId>): Map<SceneOf, Map<TileSize, Drawn>> {
@@ -468,7 +452,7 @@ class Publisher internal constructor(
             .sortedBy { (_, drawing) -> instantOf(checkNotNull(drawing.observed_at)) }
             .groupBy({ (room, drawing) -> SceneOf(drawing.tile, room.takeIf { tileStateKey(drawing.tile) in perRoom }) }, { it.second })
             .mapValues { (_, drawings) ->
-                drawings.associate { it.size to Drawn(checkNotNull(it.scene), instantOf(checkNotNull(it.observed_at)), it.state, it.look) }
+                drawings.associate { it.size to it.readBack() }
             }
     }
 
@@ -487,15 +471,22 @@ class Publisher internal constructor(
     private fun scenePlan(view: AccountView, rooms: Set<RoomId>, forced: Set<RoomId>): List<SceneWrite> {
         val ready = view.ready ?: return emptyList()
         val now = env.pace.now()
+        val serverNow = serverClock.now()
         var heldUntil: Duration? = null
         val drawn = scenes.value.entries
+        val forAll = drawn.filter { it.key.room == null }.associate { it.key.tile to it.value }
+        val forRoom = drawn.filter { it.key.room != null }.groupBy { checkNotNull(it.key.room) }
+            .mapValues { (_, own) -> own.associate { it.key.tile to it.value } }
+        val audience = sceneAudience(view)
+        val held = rooms.associateWith { heldScenes(it, ready) }
+        val others = rooms.associateWith { store.otherScenes(it, ready) }
         val writes = planScenes(
-            drawn.filter { it.key.room == null }.associate { it.key.tile to it.value },
-            sceneAudience(view),
-            roomDrawn = drawn.filter { it.key.room != null }.groupBy { checkNotNull(it.key.room) }
-                .mapValues { (_, own) -> own.associate { it.key.tile to it.value } },
-            held = rooms.associateWith { heldScenes(it, ready) },
-            others = rooms.associateWith { otherScenes(it, ready) },
+            forAll,
+            audience,
+            roomDrawn = forRoom,
+            held = held,
+            now = serverNow,
+            others = others,
             forced = forced,
             allowed = { room, slot ->
                 val settled = settledAt.value[SceneOf(slot.tile, room)] ?: settledAt.value[SceneOf(slot.tile, null)]
@@ -504,7 +495,8 @@ class Publisher internal constructor(
                 at <= now
             },
         )
-        sceneHeldUntil.value = heldUntil
+        val renewal = rooms.mapNotNull { nextRenewal((forAll + forRoom[it].orEmpty()).slots(audience[it]), held.getValue(it), others.getValue(it), serverNow) }
+        sceneHeldUntil.value = listOfNotNull(heldUntil, renewal.minOrNull()?.let { now + (it - serverNow) }).minOrNull()
         return writes
     }
 
@@ -517,7 +509,7 @@ class Publisher internal constructor(
     private fun sceneElements(view: AccountView, audience: Map<String, Set<RoomId>>): List<Entry> {
         val programs = view.ready?.content?.tiles?.keys.orEmpty()
         return scenes.value.filterKeys { it.tile in programs }.mapNotNull { (of, sizes) ->
-            val drawings = sizes.map { (size, drawn) -> drawn.drawing(SceneSlot(of.tile, size)) }
+            val drawings = sizes.map { (size, drawn) -> drawn.shownHere(SceneSlot(of.tile, size)) }
             val element = sceneElement(of.tile, drawings) ?: return@mapNotNull null
             val reached = audience[element.id].orEmpty() - view.hidden
             Entry(element, of.room?.let { room -> reached.filterTo(HashSet()) { it == room } } ?: reached, observed = false)
@@ -838,6 +830,28 @@ class Publisher internal constructor(
         return PublishEpoch(ready, view.shownHide, view.incognito, view.hidden, memberRooms(view.rooms, ready))
     }
 }
+
+// What this device's scene objects of a room hold, queued writes counted as written.
+private fun ContentStore.heldScenes(room: RoomId, me: IdentityState.Ready, unsent: Collection<Content>): Map<SceneSlot, HeldScene> {
+    val logged = all(room.bytes)
+        .filter { sceneKey(it.key) && it.author == me.account && it.device == me.device }
+        .associate { it.key to it.content }
+    val queued = unsent
+        .mapNotNull { content -> objectKey(content)?.takeIf(::sceneKey)?.let { it to content } }
+        .toMap()
+    return scenesIn((logged + queued).values).mapValues { (_, held) ->
+        val key = held.full?.let { objectKey(Content(scene = it)) }
+        held.copy(logged = key != null && key in logged && key !in queued)
+    }
+}
+
+// The drawings of the account's other active devices in a room, one map per device.
+private fun ContentStore.otherScenes(room: RoomId, me: IdentityState.Ready): List<Map<SceneSlot, SceneDrawing>> = all(room.bytes)
+    .filter { sceneKey(it.key) && it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
+    .groupBy({ it.device }, { it.content })
+    .values.map { contents ->
+        scenesIn(contents).mapNotNull { (slot, held) -> held.drawing?.let { slot to it } }.toMap()
+    }
 
 private fun scenesIn(contents: Collection<Content>): Map<SceneSlot, HeldScene> {
     val objects = contents.filter { it.tombstone == null }

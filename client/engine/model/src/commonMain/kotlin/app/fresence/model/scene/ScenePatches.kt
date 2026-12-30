@@ -54,7 +54,13 @@ fun scenePatched(full: Scene, patch: ScenePatch): Scene {
 fun SceneDrawing.patchedBy(patch: ScenePatch?): SceneDrawing {
     val full = scene
     if (full == null || patch == null || patch.tile != tile || patch.cols != cols || patch.rows != rows || patch.rev != rev) return this
-    return copy(scene = scenePatched(full, patch), observed_at = patch.observed_at ?: observed_at, state = patch.state, look = patch.look)
+    return copy(
+        scene = scenePatched(full, patch),
+        observed_at = patch.observed_at ?: observed_at,
+        state = patch.state,
+        look = patch.look,
+        valid_until = patch.valid_until,
+    )
 }
 
 private fun List<SceneNode>.named(): Boolean = all { it.id.isNotEmpty() } && distinctBy { it.id }.size == size

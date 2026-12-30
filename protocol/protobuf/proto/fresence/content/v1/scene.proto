@@ -50,6 +50,9 @@ message SceneDrawing {
   fixed64 rev = 6; // random per write; a patch names the drawing it was made against by it
   fixed64 state = 7; // hash of the tile state of the room the scene was rendered from; 0 = not a shared tile, or unknown
   LookRows look = 8; // only on the look of a built-in tile (Widget.drawn)
+  // Server time up to which the drawing is current. The drawer moves it ahead while it is awake, with observed_at left as it
+  // is. A viewer dims the drawing after it and drops it 24 h later. Absent = stands until withdrawn.
+  google.protobuf.Timestamp valid_until = 9;
 }
 
 // What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order. A viewer compares
@@ -80,6 +83,7 @@ message ScenePatch {
   SceneBack back = 10; // whole, as tap
   fixed64 state = 11; // as in SceneDrawing, always present: that of the patched scene
   LookRows look = 12; // as state; a patch with no other change says that the drawing still stands for these values
+  google.protobuf.Timestamp valid_until = 13; // as state; a patch with no other change says that the drawing is still current
 }
 
 // A top-level node that is new, changed or moved.

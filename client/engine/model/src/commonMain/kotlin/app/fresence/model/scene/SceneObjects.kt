@@ -1,5 +1,6 @@
 package app.fresence.model.scene
 
+import app.fresence.model.toInstant
 import com.squareup.wire.Instant
 import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Element
@@ -9,6 +10,7 @@ import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneSizes
 import fresence.content.v1.Widget
 import kotlin.math.abs
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 
 const val TILE_PREFIX = "tile_"
@@ -25,7 +27,7 @@ fun Widget.withProgramRef(change: (ElementRef) -> ElementRef): Widget = when {
     else -> this
 }
 
-// A scene stands until it is withdrawn, so its element does not expire in practice.
+// A scene with no validity stands until it is withdrawn, so its element does not expire in practice.
 private val SCENE_STANDS = 3650.days
 
 data class TileSize(val cols: Int, val rows: Int)
@@ -39,8 +41,11 @@ val SceneDrawing.size: TileSize get() = TileSize(cols, rows)
 fun sceneElement(tile: String, drawings: List<SceneDrawing>): Element? {
     val drawn = drawings.filter { it.scene != null && it.observed_at != null }.sortedWith(compareBy({ it.cols }, { it.rows }))
     val observedAt: Instant = drawn.mapNotNull { it.observed_at }.maxWithOrNull(compareBy({ it.getEpochSecond() }, { it.getNano() })) ?: return null
-    return Element(id = TILE_PREFIX + tile, observed_at = observedAt, valid_for = durationOfSeconds(SCENE_STANDS.inWholeSeconds, 0L), scene = SceneSizes(drawn))
+    val validFor = drawn.map { it.valid_until?.toInstant()?.minus(observedAt.toInstant()) ?: SCENE_STANDS }.max()
+    return Element(id = TILE_PREFIX + tile, observed_at = observedAt, valid_for = validFor.toWire(), scene = SceneSizes(drawn))
 }
+
+private fun Duration.toWire() = coerceIn(Duration.ZERO, SCENE_STANDS).toComponents { seconds, nanoseconds -> durationOfSeconds(seconds, nanoseconds.toLong()) }
 
 /** The scene of the widget's own size, else of the closest width, which the viewer scales. */
 fun SceneSizes.sceneFor(size: TileSize): Scene? = drawingFor(size)?.scene

@@ -80,6 +80,7 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import java.lang.reflect.Proxy
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -127,7 +128,7 @@ internal class PublisherRig(scope: TestScope) {
 
     private fun sectionIds(row: ContentWrite): List<String>? = Content.ADAPTER.decode(row.content).section?.elements?.map { it.id }
 
-    private fun drawingOf(row: ContentWrite) = Content.ADAPTER.decode(row.content).scene
+    private fun drawingOf(row: ContentWrite) = Content.ADAPTER.decode(row.content).let { it.scene ?: it.scene_patch }
 
     fun drawingsQueued(): Int = stores.outbox.state.value.writes.count { drawingOf(it) != null }
 
@@ -312,7 +313,7 @@ internal class PublisherRig(scope: TestScope) {
         identity.value = IdentityState.Ready(me, device, emptyMap(), withTile.copy(incognito = Incognito().takeIf { on }))
     }
 
-    fun draw() = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing))
+    fun draw(life: Duration? = null) = publisher.submitScenes("gpu", mapOf(TileSize(2, 1) to drawing), Duration.ZERO, null, 0, null, life)
 
     fun grow() {
         val huge = Media(title = "x".repeat(64 * 1024))

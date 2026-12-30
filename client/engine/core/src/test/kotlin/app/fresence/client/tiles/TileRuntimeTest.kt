@@ -67,6 +67,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val drawings = mutableListOf<Map<TileSize, Scene>>()
     val account = MutableStateFlow<AccountReadings?>(null)
     val drawnLooks = mutableListOf<LookRows?>()
+    val lives = mutableListOf<Duration?>()
     val settles = mutableListOf<Duration>()
     val drawnFor = mutableMapOf<RoomId?, Map<TileSize, Scene>>()
     val namedFor = mutableMapOf<RoomId?, Long>()
@@ -86,8 +87,9 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         attention,
         { line, _ -> source(line) },
         { source(it) },
-        { _, scenes, settle, room, state, look ->
+        { _, scenes, settle, room, state, look, life ->
             drawnLooks += look
+            lives += life
             namedFor[room] = state
             drawings += scenes
             drawnFor[room] = scenes
@@ -627,6 +629,19 @@ class TileRuntimeTest {
             runCurrent()
         }
         assertEquals(listOf("100", "250"), bench.texts)
+    }
+
+    @Test
+    fun aDrawingLivesAsLongAsItsShortestLivedInputAndHalfAnHourAtLeast() = runTest {
+        fun lifeOf(program: TileProgram): Duration? {
+            val bench = bench(program)
+            runCurrent()
+            return bench.lives.last()
+        }
+
+        assertEquals(6.hours, lifeOf(mixed("rate: { url: 'https://rate', every: '2h' }")))
+        assertEquals(30.minutes, lifeOf(mixed("gpu: { shell: 'gpu', every: '1m' }, rate: { url: 'https://rate', every: '2h' }")))
+        assertEquals(null, lifeOf(TileProgram(code = "tile({ render: () => [text('up', 0, 0, 12)] });")))
     }
 
     @Test

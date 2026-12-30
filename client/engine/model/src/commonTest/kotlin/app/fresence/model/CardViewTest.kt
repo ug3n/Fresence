@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import app.fresence.model.scene.sceneElement
 import com.squareup.wire.ProtoAdapter
 import com.squareup.wire.ProtoWriter
 import fresence.content.v1.Accessory
@@ -34,6 +35,8 @@ import fresence.content.v1.Photo
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.RecentTrack
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TimeMode
 import fresence.content.v1.TimeZone
@@ -103,6 +106,24 @@ class CardViewTest {
         active: Set<DeviceId> = setOf(pc, phone),
         now: Instant = NOW,
     ) = resolveCard(card, active, elements, now)
+
+    @Test
+    fun aDrawingNobodyRenewsIsDimmedAfterItsValidityAndGoneADayLater() {
+        val tile = Widget(scene = SceneTile(ref = ElementRef(element = "tile_gpu", device = pc.bytes)))
+        fun stateAt(now: Instant, until: Instant?): WidgetState {
+            val drawing = SceneDrawing(tile = "gpu", scene = Scene(), observed_at = wire(NOW), cols = 1, rows = 1, valid_until = until?.let(::wire))
+            val element = checkNotNull(sceneElement("gpu", listOf(drawing)))
+            return resolve(card(tile), mapOf(pc to mapOf(ElementId(element.id) to element)), now = now).row.single().state
+        }
+        val until = NOW + 9.hours + 30.minutes
+
+        assertEquals(false, (stateAt(until - 1.seconds, until) as WidgetState.Shown).offline)
+        val dimmed = stateAt(until + 24.hours - 1.seconds, until) as WidgetState.Shown
+        assertEquals(true, dimmed.offline)
+        assertEquals(NOW, dimmed.lastSeen)
+        assertEquals(WidgetState.Absent, stateAt(until + 24.hours, until))
+        assertEquals(false, (stateAt(NOW + 300.days, null) as WidgetState.Shown).offline)
+    }
 
     private fun shown(view: PersonCardView) = assertIs<WidgetState.Shown>(view.row.single().state)
 

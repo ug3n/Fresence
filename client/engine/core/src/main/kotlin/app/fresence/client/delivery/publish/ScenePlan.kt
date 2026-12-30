@@ -1,6 +1,7 @@
 package app.fresence.client.delivery.publish
 
 import app.fresence.client.collect.Placement
+import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
@@ -18,21 +19,76 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-internal data class Drawn(val scene: Scene, val at: Instant, val state: Long = 0, val look: LookRows? = null) {
-    fun drawing(slot: SceneSlot) =
-        SceneDrawing(tile = slot.tile, scene = scene, observed_at = wireOf(at), cols = slot.size.cols, rows = slot.size.rows, state = state, look = look)
+/** How long a drawing is current for its viewers. */
+internal sealed interface Lasting {
+    fun until(now: Instant): Instant?
 
-    fun shows(scene: Scene?, look: LookRows?) = this.scene == scene && this.look == look
+    /** When a room that holds the drawing until `held` needs a write that changes nothing else, null for never. */
+    fun dueAt(held: Instant?): Instant?
+
+    /** When another device's equal drawing counts as abandoned; its own renewal comes earlier. */
+    fun takenOverAt(theirs: Instant?): Instant? = theirs
+
+    data object Stands : Lasting {
+        override fun until(now: Instant) = null
+        override fun dueAt(held: Instant?) = held?.let { Instant.DISTANT_PAST }
+    }
+
+    data class Renewed(val life: Duration) : Lasting {
+        override fun until(now: Instant) = now + life
+        override fun dueAt(held: Instant?) = held?.minus(life / 2) ?: Instant.DISTANT_PAST
+        override fun takenOverAt(theirs: Instant?) = theirs?.minus(life / 4)
+    }
+
+    /** Read back after a start: only a program that runs again renews it. */
+    data class AsHeld(val until: Instant?) : Lasting {
+        override fun until(now: Instant) = until
+        override fun dueAt(held: Instant?) = null
+    }
 }
 
-internal class Drawing(val at: Instant, val state: Long, val look: LookRows?)
+internal data class Drawn(val scene: Scene, val at: Instant, val state: Long = 0, val look: LookRows? = null, val lasting: Lasting = Lasting.Stands) {
+    fun drawing(slot: SceneSlot, now: Instant) = SceneDrawing(
+        tile = slot.tile,
+        scene = scene,
+        observed_at = wireOf(at),
+        cols = slot.size.cols,
+        rows = slot.size.rows,
+        state = state,
+        look = look,
+        valid_until = lasting.until(now)?.let(::wireOf),
+    )
+
+    /** On this device's own card, where a running program needs no renewal. */
+    fun shownHere(slot: SceneSlot) = (if (lasting is Lasting.Renewed) copy(lasting = Lasting.Stands) else this).drawing(slot, at)
+
+    fun shows(scene: Scene?, look: LookRows?) = this.scene == scene && this.look == look
+
+    fun stands(held: SceneDrawing, now: Instant) = shows(held.scene, held.look) && lasting.dueAt(held.validUntil)?.let { it <= now } != true
+}
+
+internal val SceneDrawing.validUntil: Instant? get() = valid_until?.let(::instantOf)
+
+internal fun SceneDrawing.readBack() = Drawn(checkNotNull(scene), instantOf(checkNotNull(observed_at)), state, look, Lasting.AsHeld(validUntil))
+
+internal fun Map<String, Map<TileSize, Drawn>>.slots(tiles: Map<String, Set<Placement>>?): Map<SceneSlot, Drawn> = filterKeys { it in tiles.orEmpty() }
+    .flatMap { (tile, sizes) -> sizes.map { (size, drawn) -> SceneSlot(tile, size) to drawn } }.toMap()
+
+internal class Drawing(val at: Instant, val state: Long, val look: LookRows?, val lasting: Lasting)
+
+/** The next moment after `now` at which time alone gives this device a scene to write in a room, null for none. */
+internal fun nextRenewal(drawn: Map<SceneSlot, Drawn>, held: Map<SceneSlot, HeldScene>, others: List<Map<SceneSlot, SceneDrawing>>, now: Instant): Instant? =
+    drawn.flatMap { (slot, next) ->
+        others.mapNotNull { next.lasting.takenOverAt(it[slot]?.validUntil) } + listOfNotNull(held[slot]?.drawing?.let { next.lasting.dueAt(it.validUntil) })
+    }.filter { it > now }.minOrNull()
 
 internal fun Map<TileSize, Drawn>.shows(sizes: Map<TileSize, Scene>, look: LookRows?) =
     keys == sizes.keys && all { (size, drawn) -> drawn.shows(sizes[size], look) }
 
 /** A size that shows the same keeps its time. */
 internal fun Map<TileSize, Drawn>.redrawn(sizes: Map<TileSize, Scene>, now: Drawing): Map<TileSize, Drawn> = sizes.mapValues { (size, scene) ->
-    this[size]?.takeIf { it.shows(scene, now.look) }?.copy(state = now.state) ?: Drawn(scene, now.at, now.state, now.look)
+    this[size]?.takeIf { it.shows(scene, now.look) }?.copy(state = now.state, lasting = now.lasting)
+        ?: Drawn(scene, now.at, now.state, now.look, now.lasting)
 }
 
 internal val Content.look: LookRows? get() = scene?.look ?: scene_patch?.look
@@ -71,6 +127,7 @@ internal fun planScenes(
     drawn: Map<String, Map<TileSize, Drawn>>,
     wanted: Map<RoomId, Map<String, Set<Placement>>>,
     held: Map<RoomId, Map<SceneSlot, HeldScene>>,
+    now: Instant,
     others: Map<RoomId, List<Map<SceneSlot, SceneDrawing>>> = emptyMap(),
     forced: Set<RoomId> = emptySet(),
     allowed: (RoomId, SceneSlot) -> Boolean = { _, _ -> true },
@@ -84,16 +141,16 @@ internal fun planScenes(
     }
     val covered = tiles.filter { (tile, placed) ->
         placed.all { it.rows == null } &&
-            coveredByAnotherDevice(tile, placed.sizesFor(null), here[tile].orEmpty(), objects, others[room].orEmpty())
+            coveredByAnotherDevice(tile, placed.sizesFor(null), here[tile].orEmpty(), objects, others[room].orEmpty(), now)
     }.keys
     val written = slots.mapNotNull { slot ->
         val next = here[slot.tile]?.get(slot.size)?.takeIf { Placement(slot.size, it.look?.refs) in tiles.getValue(slot.tile) } ?: return@mapNotNull null
         val there = objects[slot]
         if (room !in forced) {
-            if (slot.tile in covered || there?.drawing?.let { next.shows(it.scene, it.look) } == true || !allowed(room, slot)) return@mapNotNull null
+            if (slot.tile in covered || there?.drawing?.let { next.stands(it, now) } == true || !allowed(room, slot)) return@mapNotNull null
         }
-        val patch = there?.takeIf { it.logged && room !in forced }?.full?.let { patchOf(it, next) }
-        slot to if (patch != null) Content(scene_patch = patch) else Content(scene = next.drawing(slot).copy(rev = rev()))
+        val patch = there?.takeIf { it.logged && room !in forced }?.full?.let { patchOf(it, next, now) }
+        slot to if (patch != null) Content(scene_patch = patch) else Content(scene = next.drawing(slot, now).copy(rev = rev()))
     }
     val replaced = written.mapTo(HashSet()) { it.first }
     val elsewhere = if (room in forced) emptyList() else slots.filter { it.tile in covered }
@@ -126,19 +183,22 @@ private fun coveredByAnotherDevice(
     drawn: Map<TileSize, Drawn>,
     held: Map<SceneSlot, HeldScene>,
     others: List<Map<SceneSlot, SceneDrawing>>,
+    now: Instant,
 ): Boolean {
     val newest = held.filterKeys { it.tile == tile }.values.mapNotNull { it.drawing?.observed_at }.maxOrNull()
     return others.any { theirs ->
         sizes.all { size ->
             val drawing = theirs[SceneSlot(tile, size)] ?: return@all false
             val observed = drawing.observed_at ?: return@all false
-            drawing.scene == drawn[size]?.scene && drawing.scene != null && (newest == null || observed >= newest)
+            val mine = drawn[size] ?: return@all false
+            val abandoned = mine.lasting.takenOverAt(drawing.validUntil)?.let { it <= now } == true
+            drawing.scene == mine.scene && !abandoned && (newest == null || observed >= newest)
         }
     }
 }
 
 // A patch over half the size of the full scene costs about as much as the drawing it saves, so the drawing is sent anew.
-private fun patchOf(full: SceneDrawing, next: Drawn): ScenePatch? {
+private fun patchOf(full: SceneDrawing, next: Drawn, now: Instant): ScenePatch? {
     if (full.look?.refs != next.look?.refs) return null
     val changes = sceneDiff(full.scene ?: return null, next.scene) ?: return null
     if (ScenePatch.ADAPTER.encodedSize(changes) * 2 > Scene.ADAPTER.encodedSize(next.scene)) return null
@@ -150,6 +210,7 @@ private fun patchOf(full: SceneDrawing, next: Drawn): ScenePatch? {
         observed_at = wireOf(next.at),
         state = next.state,
         look = next.look,
+        valid_until = next.lasting.until(now)?.let(::wireOf),
     )
 }
 

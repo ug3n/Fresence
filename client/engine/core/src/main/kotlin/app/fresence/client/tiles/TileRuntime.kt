@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.collect.Elements
+import app.fresence.client.collect.INTERVAL_FACTOR
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
@@ -68,6 +69,7 @@ private val AWAY_EVERY = 5.minutes
 private val FIRST_RETRY = 1.minutes
 private val LONGEST_RETRY = 1.hours
 private val MIDNIGHT_CHECK = 10.minutes
+private val LEAST_LIFE = 30.minutes
 private const val MISPLACED_LOOK = "source: a look of a built-in tile takes source({ look: ... }) and no other, and a tile of its own takes no look"
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
@@ -138,7 +140,7 @@ internal class TileRuntime(
     private val attention: StateFlow<TileAttention>,
     private val shell: TileShell?,
     private val fetch: suspend (String) -> String,
-    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?) -> Unit,
+    private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Duration?) -> Unit,
     private val random: Random = Random.Default,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val sharing: TileSharing? = null,
@@ -187,7 +189,9 @@ internal class TileRuntime(
 
     private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>)
 
-    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null)
+    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null, val life: Duration? = null) {
+        fun lifeAfter(made: Collection<TileResult<Scene>>, declared: Duration?) = if (made.any { it is TileResult.Ok }) declared else life
+    }
 
     /** `rooms` holds one entry per room of a shared tile, under no room that of any other tile. */
     private class Frame(val look: Look, val rooms: Map<RoomId?, RoomTile>, val inside: Reading?, val outside: Map<String?, Reading>)
@@ -371,7 +375,7 @@ internal class TileRuntime(
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
                 frame.look.sizes.associateWith { size -> runner.render(input(size, frame.look, data, now, remembered, room.people)) }
             }
-            show(frame, results, shared = share != null)
+            show(frame, results, shared = share != null, life = lifeOf(declared))
         }
 
         // Data over the bound of a shared state is not drawn; the last that fit stays.
@@ -393,7 +397,7 @@ internal class TileRuntime(
             people = people,
         )
 
-        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean) {
+        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean, life: Duration?) {
             val whole = reportAll(results.values.flatMap { it.values })
             val look = frame.inside?.look
             // One hash speaks for every size, so a look goes out whole or not at all.
@@ -408,10 +412,10 @@ internal class TileRuntime(
                 }.toMap()
                 // A size that failed keeps its old scene, which this state did not render.
                 val state = if (shared && made.values.all { it is TileResult.Ok }) (tile.state ?: TileState()).stateHash() else 0L
-                val next = Picture(scenes, state, look)
+                val next = Picture(scenes, state, look, before.lifeAfter(made.values, life))
                 if (scenes.isEmpty() || next == before) return@mapValues before
                 val byHand = last != null && (last.look !== frame.look || room in last.rooms && last.rooms[room]?.state != tile.state)
-                draw(id, scenes, if (byHand) TAPS_SETTLE else Duration.ZERO, room, state, look)
+                draw(id, scenes, if (byHand) TAPS_SETTLE else Duration.ZERO, room, state, look, next.life)
                 next
             }
         }
@@ -479,6 +483,14 @@ internal class TileRuntime(
             delay(minOf(ahead - now, MIDNIGHT_CHECK))
         }
     }.distinctUntilChanged()
+
+    // Null for a tile whose drawing does not age: one with no input, and a look, which a viewer checks against the readings.
+    private fun lifeOf(declared: TileDeclaration): Duration? {
+        if (declared.lookOf != null) return null
+        val inputs = declared.readings.mapNotNull { Elements.validFor(it, Config()) } +
+            sourcesOf(declared).map { paceOf(it.every, it.least) * INTERVAL_FACTOR }
+        return inputs.minOrNull()?.coerceAtLeast(LEAST_LIFE)
+    }
 
     private fun paceOf(every: Long?, least: Duration): Duration = maxOf(every?.seconds ?: DEFAULT_EVERY, least)
 
