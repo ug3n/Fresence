@@ -45,8 +45,11 @@ internal const val TILE_RUNTIME = 1
 
 private val FOLD_AGAIN = 1.minutes
 
-/** A tile with an act friends may tap leaves the device as a view and a state per room. */
-internal fun TileDeclaration.isShared(): Boolean = !holdsRequest && acts.values.any { it.friends }
+/**
+ * A tile with an act friends may tap leaves the device as a view and a state per room. A look never does: its data is of
+ * one card, and only its drawings are kept from rooms with other rows, another label or color.
+ */
+internal fun TileDeclaration.isShared(): Boolean = lookOf == null && !holdsRequest && acts.values.any { it.friends }
 
 internal fun dataFits(data: JsonObject): Boolean = ProtoAdapter.STRUCT_MAP.encodedSize(data.toStruct()) <= TILE_SHARED_DATA_MAX_BYTES
 

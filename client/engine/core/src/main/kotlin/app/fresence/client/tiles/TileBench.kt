@@ -685,8 +685,8 @@ class TileBench(
         for ((name, rows) in drawnFor) {
             for (size in sizes(rows.size)) {
                 for (dress in SampleDresses) {
-                    val state = if (dress.color == null) "rows: $name" else "labelled ${dress.color}: $name"
-                    val shown = dress.color == null || dress == SampleDresses[1] && name == drawnFor.keys.last()
+                    val state = if (dress.colorName == null) "rows: $name" else "labelled ${dress.colorName}: $name"
+                    val shown = dress.colorName == null || dress == SampleDresses[1] && name == drawnFor.keys.last()
                     val place = TilePlace(size, living = false, state)
                     drawSet(drawings, place, rows, name, dress, own, shown, now)
                 }

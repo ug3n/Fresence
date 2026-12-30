@@ -5,8 +5,10 @@ import app.fresence.model.DeviceId
 import app.fresence.model.elementRefs
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.covers
 import app.fresence.model.scene.dress
 import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.lookRefs
@@ -14,6 +16,7 @@ import app.fresence.model.scene.programRef
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.LookRows
 import fresence.local.v1.Config
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -31,7 +34,14 @@ private val intervalScaled = setOf("cpu", "memory", "app", DND, "media", "game")
 fun isMedia(id: String): Boolean = isPostId(id)
 
 /** Where a card has a program of this device; `rows` and `dress` are what a look there is drawn from, not of an own tile. */
-data class Placement(val size: TileSize, val rows: List<ElementRef>? = null, val dress: TileDress = TileDress())
+data class Placement(val size: TileSize, val rows: List<ElementRef>? = null, val dress: TileDress = TileDress()) {
+    /** Whether a drawing made from `look` may show here: a room never gets one made from other rows, or with another label or color. */
+    fun takes(look: LookRows?): Boolean = rows.covers(look?.refs) && dress == (look?.dress ?: TileDress())
+
+    /** Whether a drawing of these rows with the label or color from before gives way to one the device makes for `next`. */
+    fun awaits(next: Placement?, look: LookRows?): Boolean =
+        look != null && rows.covers(look.refs) && next != null && next.rows == rows && next.dress == dress && look.dress != dress
+}
 
 // From readings to the elements of this device:what each id lives for and which ids anyone reads.
 object Elements {
@@ -54,6 +64,17 @@ object Elements {
             ref.element to Placement(TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1), rows, dress)
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }
+
+    /** The programs of the account on this card, by tile. */
+    fun tilePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> =
+        placements(card, device).filterKeys { it.startsWith(TILE_PREFIX) }.mapKeys { it.key.removePrefix(TILE_PREFIX) }.filterKeys { it in content.tiles }
+
+    /** On every card, by tile. A look is drawn for the first placement: the main card goes before those of the rooms. */
+    fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> =
+        (listOfNotNull(content.main_card) + content.room_cards.entries.sortedBy { it.key }.map { it.value })
+            .flatMap { tilePlacements(content, it, device).entries }
+            .groupBy({ it.key }, { it.value })
+            .mapValues { it.value.flatten() }
 
     fun referenced(content: AccountContent, id: String): Boolean =
         (listOfNotNull(content.main_card) + content.room_cards.values).any { card -> elementRefs(card).any { it.element == id } }

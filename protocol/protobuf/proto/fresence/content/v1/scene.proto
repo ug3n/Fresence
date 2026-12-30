@@ -55,8 +55,10 @@ message SceneDrawing {
   google.protobuf.Timestamp valid_until = 9;
 }
 
-// What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order. A viewer compares
-// `values` with the hash of the readings it holds, so the hash never changes for a kind once it is in use.
+// What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order, the same label and
+// the same color. A viewer compares `values` with the hash of the readings it holds, so the hash never changes for a kind
+// once it is in use, and `label` and `color` with those of the widget. It shows the built-in tile when either has differed
+// for 2 minutes.
 message LookRows {
   // The device is never empty, a text aside: for a widget's ref with no device it is the one the drawer took. A viewer that
   // takes the newest element from another device shows the built-in tile.
@@ -94,6 +96,8 @@ message LookRows {
   // precip_mm and snow_cm in whole tenths, all rounded half up; visibility_hm and feels_c are empty for 0. A forecast with
   // no hours is no reading. The values change when an hour starts, so a drawing nobody renews gives way to the tile.
   fixed64 values = 2;
+  string label = 3; // Widget.label cut to 256 UTF-16 units, never inside a surrogate pair
+  Color color = 4; // Widget.color
 }
 
 // What changed since the full drawing `rev` of the same tile and size, a room object of its own,

@@ -11,7 +11,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.MemberCard
 import app.fresence.model.RoomId
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookRows
 import app.fresence.model.scene.sceneElement
@@ -68,7 +68,7 @@ class LookLagsTest {
         combine(cards, lags.due) { shown, _ -> lags.mark(shown) }.stateIn(backgroundScope, SharingStarted.Eagerly, cards.value)
     }
 
-    private fun CardsByRoom.behind(key: CardKey): Set<LookValues> = getValue(key.room).getValue(key.account).behind
+    private fun CardsByRoom.behind(key: CardKey): Set<LookLapse> = getValue(key.room).getValue(key.account).behind
 
     @Test
     fun aDrawingLeftBehindIsMarkedTwoMinutesLaterWithNothingNewArriving() = runTest {

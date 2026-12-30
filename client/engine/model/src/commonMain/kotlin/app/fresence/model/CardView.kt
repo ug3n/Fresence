@@ -1,6 +1,6 @@
 package app.fresence.model
 
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.isOfText
 import app.fresence.model.scene.lookRefs
@@ -108,7 +108,7 @@ fun resolveCard(
     elementsByDevice: Map<DeviceId, Map<ElementId, Element>>,
     now: Instant,
     avatar: Avatar? = null,
-    behind: Set<LookValues> = emptySet(),
+    behind: Set<LookLapse> = emptySet(),
 ): PersonCardView {
     val card = boundCard(sent)
     val incognito = card.incognito?.takeIf { i -> i.until?.toInstant()?.let { it > now } ?: true }
@@ -137,7 +137,7 @@ private class Resolver(
     private val active: Set<DeviceId>,
     private val elements: Map<DeviceId, Map<ElementId, Element>>,
     private val now: Instant,
-    private val behind: Set<LookValues>,
+    private val behind: Set<LookLapse>,
 ) {
     private val listed: Map<DeviceId, Device> = card.devices.associateBy { DeviceId(it.device_id) }
     private val eligible: Map<DeviceId, Device> = listed.filterKeys { it in active }

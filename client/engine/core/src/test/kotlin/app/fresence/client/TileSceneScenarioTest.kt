@@ -36,6 +36,7 @@ import java.io.File
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -383,6 +384,59 @@ class TileSceneScenarioTest {
         val dressed = tile.copy(label = "Desk", color = Color.COLOR_PRIMARY_CONTAINER)
         ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(dressed)))) }
         bob.awaitModel { it.lookText(room, annId) == "Desk primaryContainer" }
+    }
+
+    @Test
+    fun theLabelOfOneRoomNeverReachesARoomThatLabelsTheTileOtherwiseAlsoAfterARestart() = scenario {
+        try {
+            val ann = harness.device("Ann", collector = charge(0.8f))
+            val bob = harness.device("Bob")
+            ann.createAccount("Ann")
+            bob.createAccount("Bob")
+            val family = ann.createRoom("Family")
+            val work = ann.createRoom("Work")
+            for (room in listOf(family, work)) bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+            val annId = ann.account()
+            val annDevice = ann.deviceId()
+            fun labelled(label: String) = Layout(
+                detail = listOf(
+                    Widget(
+                        label = label,
+                        place = Place(cols = 2, rows = 1),
+                        battery = BatteryTile(devices = listOf(annDevice.bytes)),
+                        drawn = SceneTile(ref = ElementRef(element = "tile_rows", device = annDevice.bytes)),
+                    ),
+                ),
+            )
+            val code = "tile({ render: ({ data }) => [text(data.label, 0, 0, 12)] });"
+            suspend fun TestDevice.label(main: String, inWork: String) = editAccount(null) {
+                it.copy(
+                    main_card = it.main_card?.copy(layout = labelled(main)),
+                    room_cards = mapOf(work.bytes.hex() to checkNotNull(it.main_card).copy(layout = labelled(inWork))),
+                    tiles = mapOf("rows" to TileProgram(code = code, source = "source({ look: 'battery' });")),
+                )
+            }
+            ann.label("Bedroom", inWork = "Laptop")
+            bob.awaitModel { it.lookText(family, annId) == "Bedroom" }
+            assertEquals(emptySet(), bob.writers(work, "rows"))
+            assertNull(ann.awaitModel { it.lookText(family, annId) == "Bedroom" }.lookText(work, annId))
+
+            ann.kill()
+            val back = harness.device("Ann again", home = ann.home, collector = charge(0.7f))
+            back.awaitModel { it.me != null }
+            val before = bob.revs(family, "rows")
+            back.core.publisher.resend(work)
+            back.core.publisher.resend(family)
+            bob.awaitPasses(pass = {}, probe = { bob.revs(family, "rows") }, done = { it.isNotEmpty() && it != before })
+            assertEquals(emptySet(), bob.writers(work, "rows"))
+
+            back.label("Laptop", inWork = "Laptop")
+            bob.awaitModel { it.lookText(family, annId) == "Laptop" && it.lookText(work, annId) == "Laptop" }
+            back.label("Bedroom", inWork = "Laptop")
+            bob.awaitModel { it.lookText(family, annId) == "Bedroom" && it.lookText(work, annId) == null }
+        } finally {
+            harness.stopDevices()
+        }
     }
 
     private fun AppModel.lookText(room: RoomId, author: AccountId): String? =

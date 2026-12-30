@@ -5,11 +5,10 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
-import app.fresence.model.scene.covers
+import app.fresence.model.scene.dress
 import app.fresence.model.scene.patchedBy
 import app.fresence.model.scene.sceneDiff
 import fresence.content.v1.Content
-import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -110,6 +109,8 @@ internal data class HeldScene(val full: SceneDrawing? = null, val patch: ScenePa
     val drawing: SceneDrawing? get() = full?.patchedBy(patch)
 }
 
+internal fun Map<SceneSlot, HeldScene>.of(tile: String): Collection<HeldScene> = filterKeys { it.tile == tile }.values
+
 internal class SceneWrite(val room: RoomId, val content: Content, val charged: SceneSlot? = null)
 
 // What one slot of one room may cost: BURST writes at once, then one per REFILL. Times are of one monotonic clock.
@@ -131,7 +132,8 @@ internal class SceneBudget {
 // The scene writes of one pass: `wanted` names the sizes each room's card has each tile at, `held` what its objects hold.
 // A changed scene or a forced room is written, as a patch against a logged full drawing when that is small enough. A size
 // is withdrawn when the room may no longer see the tile or this run no longer draws it; one that only left the card stays
-// until every size the card has now is there to replace it. A write that `allowed` refuses waits for a later pass; a forced
+// until every size the card has now is there to replace it, and a look of a tile labelled or colored anew until this
+// device, which draws it for the first of `all`, has the new one. A write that `allowed` refuses waits for a later pass; a forced
 // room and a withdrawal ask nothing.
 internal fun planScenes(
     drawn: Map<String, Map<TileSize, Drawn>>,
@@ -143,6 +145,7 @@ internal fun planScenes(
     allowed: (RoomId, SceneSlot) -> Boolean = { _, _ -> true },
     rev: () -> Long = Random.Default::nextLong,
     roomDrawn: Map<RoomId, Map<String, Map<TileSize, Drawn>>> = emptyMap(),
+    all: Map<String, List<Placement>> = emptyMap(),
 ): List<SceneWrite> = held.flatMap { (room, objects) ->
     val tiles = wanted[room].orEmpty()
     val here = (drawn + roomDrawn[room].orEmpty()).mapValues { (tile, sizes) -> sizes.filterValues { tiles[tile].drawnFrom(it.look) } }
@@ -154,7 +157,7 @@ internal fun planScenes(
             coveredByAnotherDevice(tile, placed.sizesFor(null), here[tile].orEmpty(), objects, others[room].orEmpty(), now)
     }.keys
     val written = slots.mapNotNull { slot ->
-        val next = here[slot.tile]?.get(slot.size)?.takeIf { slot.size in tiles.getValue(slot.tile).sizesFor(it.look?.refs) } ?: return@mapNotNull null
+        val next = here[slot.tile]?.get(slot.size)?.takeIf { slot.size in tiles.getValue(slot.tile).sizesFor(it.look) } ?: return@mapNotNull null
         val there = objects[slot]
         if (room !in forced) {
             if (slot.tile in covered || there?.drawing?.let { next.stands(it, now) } == true || !allowed(room, slot)) return@mapNotNull null
@@ -166,17 +169,27 @@ internal fun planScenes(
     val elsewhere = if (room in forced) emptyList() else slots.filter { it.tile in covered }
     val complete = objects.filterValues { it.full != null }.keys + replaced + elsewhere
     val withdrawn = (objects.keys - replaced).filter { slot ->
-        val sizes = tiles[slot.tile].orEmpty().sizesFor(objects.getValue(slot).drawing?.look?.refs)
-        withdraws(slot, sizes, here[slot.tile], complete)
+        val look = objects.getValue(slot).drawing?.look
+        !tiles[slot.tile].awaits(slot.size, look, all[slot.tile], here[slot.tile]) &&
+            withdraws(slot, tiles[slot.tile].orEmpty().sizesFor(look), here[slot.tile], complete)
     }
     written.map { (slot, content) -> SceneWrite(room, content, slot.takeIf { room !in forced }) } +
         withdrawn.flatMap { slot -> withdrawals(slot, objects.getValue(slot)).map { SceneWrite(room, it) } }
 }
 
-/** Whether a tile placed here may show a drawing made from `look`: a room never gets one made from other rows than its own. */
-internal fun Set<Placement>?.drawnFrom(look: LookRows?): Boolean = orEmpty().any { it.rows.covers(look?.refs) }
+internal fun Set<Placement>?.drawnFrom(look: LookRows?): Boolean = orEmpty().any { it.takes(look) }
 
-private fun Set<Placement>.sizesFor(drawn: List<ElementRef>?): Set<TileSize> = filter { it.rows.covers(drawn) }.mapTo(HashSet()) { it.size }
+/** Whether a tile shows a drawing made from `look`: for good, or one it `held` until the one with its new label comes. */
+internal fun Set<Placement>?.keeps(look: LookRows, all: List<Placement>?, held: () -> Collection<HeldScene>): Boolean =
+    drawnFrom(look) || awaits(look, all) && held().any { it.drawing?.look?.dress == look.dress }
+
+private fun Set<Placement>?.awaits(look: LookRows?, all: List<Placement>?): Boolean = orEmpty().any { it.awaits(all?.firstOrNull(), look) }
+
+/** With the new drawing made, only a size it replaces waits for the write. */
+private fun Set<Placement>?.awaits(size: TileSize, look: LookRows?, all: List<Placement>?, made: Map<TileSize, Drawn>?): Boolean =
+    awaits(look, all) && (made.isNullOrEmpty() || size in made && orEmpty().any { it.size == size })
+
+private fun Set<Placement>.sizesFor(drawn: LookRows?): Set<TileSize> = filter { it.takes(drawn) }.mapTo(HashSet()) { it.size }
 
 private fun withdraws(slot: SceneSlot, sizes: Set<TileSize>, drawings: Map<TileSize, Drawn>?, complete: Set<SceneSlot>): Boolean = when {
     sizes.isEmpty() || drawings?.isEmpty() == true -> true
@@ -209,7 +222,7 @@ private fun coveredByAnotherDevice(
 
 // A patch over half the size of the full scene costs about as much as the drawing it saves, so the drawing is sent anew.
 private fun patchOf(full: SceneDrawing, next: Drawn, now: Instant): ScenePatch? {
-    if (full.look?.refs != next.look?.refs) return null
+    if (full.look?.refs != next.look?.refs || full.look?.dress != next.look?.dress) return null
     val changes = sceneDiff(full.scene ?: return null, next.scene) ?: return null
     if (ScenePatch.ADAPTER.encodedSize(changes) * 2 > Scene.ADAPTER.encodedSize(next.scene)) return null
     return changes.copy(

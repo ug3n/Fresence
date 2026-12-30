@@ -35,6 +35,7 @@ import fresence.content.v1.ChessEnding
 import fresence.content.v1.ChessGame
 import fresence.content.v1.ChessMode
 import fresence.content.v1.ChessResult
+import fresence.content.v1.Color
 import fresence.content.v1.Device
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
@@ -127,7 +128,7 @@ internal const val LOOK_ROWS = "rows"
 internal fun lookData(rows: List<JsonObject>, dress: TileDress = TileDress()): JsonObject = buildJsonObject {
     put(LOOK_ROWS, JsonArray(rows))
     if (dress.label.isNotEmpty()) put("label", dress.label)
-    dress.color?.let { put("color", it) }
+    dress.colorName?.let { put("color", it) }
 }
 
 private fun chargeRow(name: String, kind: String, value: LookValue.Charge): JsonObject = buildJsonObject {
@@ -357,7 +358,7 @@ internal fun Widget.lookSample(now: Instant): LookSample? {
 private const val LONG_LABEL = "Batteries at the summer house"
 
 /** A look is drawn without the owner's label and colour, and with a long label over each family of colours. */
-internal val SampleDresses = listOf(TileDress(), TileDress(LONG_LABEL, "primary"), TileDress(LONG_LABEL, "tertiaryContainer"))
+internal val SampleDresses = listOf(TileDress(), TileDress(LONG_LABEL, Color.COLOR_PRIMARY), TileDress(LONG_LABEL, Color.COLOR_TERTIARY_CONTAINER))
 
 /** A drawing that stays the same with a row at either of these does not show the row. */
 internal val PROBED_LEVELS = listOf(3, 98)

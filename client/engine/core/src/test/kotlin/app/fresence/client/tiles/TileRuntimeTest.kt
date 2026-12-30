@@ -8,6 +8,7 @@ import app.fresence.client.testEnv
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.lookRef
 import com.squareup.wire.durationOfSeconds
@@ -162,10 +163,10 @@ private const val ROWS = "tile({ sample: { rows: [] }, render: ({ data }) => " +
 private val laptopRow = ElementRef(element = "battery", device = "laptop".encodeUtf8())
 private val phoneRow = ElementRef(element = "battery", device = "phone".encodeUtf8())
 
-private class LookBench(private val scope: TestScope, code: String = LEVELS) {
+private class LookBench(private val scope: TestScope, code: String = LEVELS, sharing: TileSharing? = null) {
     private val program = TileProgram(code = code, source = "source({ look: 'battery' });")
     private val look = OwnTile(program, setOf(small), emptySet(), listOf(laptopRow, phoneRow))
-    val bench = Bench(scope, look)
+    val bench = Bench(scope, look, sharing)
 
     private fun charge(level: Int) = Element(
         id = "battery",
@@ -346,6 +347,20 @@ class TileRuntimeTest {
         val bench = bench()
         runCurrent()
         assertEquals(listOf<LookRows?>(null), bench.drawnLooks)
+    }
+
+    @Test
+    fun aLookFriendsMayTapSendsItsLabelToNoRoomAsASharedProgram() = runTest {
+        val sharing = Sharing(mapOf(RoomId("work".encodeUtf8()) to TileState()))
+        val code = "tile({ sample: { rows: [] }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
+            "render: ({ data }) => [text(String(data.label), 0, 0, 12)] });"
+        val look = LookBench(this, code, sharing)
+        look.bench.edit { it.copy(dress = TileDress("Bedroom")) }
+        look.held(laptop = 62, phone = 38)
+
+        assertEquals(emptyList(), sharing.offered.filterNotNull())
+        assertEquals("Bedroom", look.bench.texts.last())
+        assertEquals("Bedroom", look.bench.drawnLooks.last()?.label)
     }
 
     @Test

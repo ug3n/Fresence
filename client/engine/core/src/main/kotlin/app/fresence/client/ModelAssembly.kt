@@ -36,7 +36,7 @@ import app.fresence.model.RoomName
 import app.fresence.model.RoomView
 import app.fresence.model.SessionState
 import app.fresence.model.UploadView
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
@@ -71,7 +71,7 @@ internal class ModelAssembly(
     private val sendingOp: StateFlow<MediaOp?>,
     private val catalog: StateFlow<CatalogState>,
     private val roomless: StateFlow<Map<ElementId, Element>>,
-    private val roomlessBehind: StateFlow<Set<LookValues>>,
+    private val roomlessBehind: StateFlow<Set<LookLapse>>,
     private val readingsElsewhere: StateFlow<Map<DeviceId, Map<ElementId, Element>>>,
     private val unpublished: StateFlow<Set<RoomId>>,
     private val ownSections: () -> Map<RoomId, SectionContent>,

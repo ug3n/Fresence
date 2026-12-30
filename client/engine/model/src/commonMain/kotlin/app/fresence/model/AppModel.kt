@@ -1,6 +1,6 @@
 package app.fresence.model
 
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceKind
@@ -50,7 +50,7 @@ data class AppModel(
     // Values local programs pushed on this device, by name.
     val pushed: Map<String, Value>,
     val serverNotice: ServerNoticeView? = null,
-    val roomlessBehind: Set<LookValues> = emptySet(),
+    val roomlessBehind: Set<LookLapse> = emptySet(),
     val accountLeaving: AccountLeaving? = null,
     // What the account's other devices sent this one for its tiles; no room gets it.
     val readingsElsewhere: Map<DeviceId, Map<ElementId, Element>> = emptyMap(),
@@ -176,7 +176,7 @@ data class MemberCard(
     val sealed: Boolean = false,
     val refreshed: Map<ElementId, RefreshedFrom> = emptyMap(),
     val flights: Map<ElementId, FlightView> = emptyMap(),
-    val behind: Set<LookValues> = emptySet(),
+    val behind: Set<LookLapse> = emptySet(),
 )
 
 data class CardKey(val room: RoomId, val account: AccountId)

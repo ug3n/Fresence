@@ -66,7 +66,6 @@ import app.fresence.model.MediaKind
 import app.fresence.model.RoomId
 import app.fresence.model.audience
 import app.fresence.model.cardFor
-import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
@@ -469,11 +468,8 @@ class Publisher internal constructor(
     private fun sceneAudience(view: AccountView): Map<RoomId, Map<String, Set<Placement>>> {
         val ready = view.ready ?: return emptyMap()
         if (view.incognito) return emptyMap()
-        val programs = ready.content.tiles.keys
         return (memberRooms(view.rooms, ready) - view.hidden).associateWith { room ->
-            Elements.placements(cardFor(ready.content, room), ready.device)
-                .filterKeys { it.startsWith(TILE_PREFIX) && it.removePrefix(TILE_PREFIX) in programs }
-                .mapKeys { it.key.removePrefix(TILE_PREFIX) }
+            Elements.tilePlacements(ready.content, cardFor(ready.content, room), ready.device)
         }
     }
 
@@ -493,6 +489,7 @@ class Publisher internal constructor(
             forAll,
             audience,
             roomDrawn = forRoom,
+            all = Elements.tilePlacements(ready.content, ready.device),
             held = held,
             now = serverNow,
             others = others,
@@ -516,11 +513,15 @@ class Publisher internal constructor(
     }
 
     private fun sceneElements(view: AccountView, audience: Map<String, Set<RoomId>>): List<Entry> {
-        val programs = view.ready?.content?.tiles?.keys.orEmpty()
-        return scenes.value.filterKeys { it.tile in programs }.mapNotNull { (of, sizes) ->
+        val ready = view.ready ?: return emptyList()
+        val placed = sceneAudience(view)
+        val all = Elements.tilePlacements(ready.content, ready.device)
+        return scenes.value.filterKeys { it.tile in ready.content.tiles }.mapNotNull { (of, sizes) ->
             val drawings = sizes.map { (size, drawn) -> drawn.shownHere(SceneSlot(of.tile, size)) }
             val element = sceneElement(of.tile, drawings) ?: return@mapNotNull null
-            val reached = audience[element.id].orEmpty() - view.hidden
+            val look = drawings.firstOrNull()?.look
+            val reached = (audience[element.id].orEmpty() - view.hidden)
+                .filterTo(HashSet()) { look == null || placed[it]?.get(of.tile).keeps(look, all[of.tile]) { heldScenes(it, ready).of(of.tile) } }
             Entry(element, of.room?.let { room -> reached.filterTo(HashSet()) { it == room } } ?: reached, observed = false)
         }
     }

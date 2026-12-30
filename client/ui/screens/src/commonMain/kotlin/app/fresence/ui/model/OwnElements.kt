@@ -4,10 +4,10 @@ import app.fresence.model.AppModel
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import fresence.content.v1.Element
 
-internal class OwnShown(val elements: Map<DeviceId, Map<ElementId, Element>>, val behind: Set<LookValues>)
+internal class OwnShown(val elements: Map<DeviceId, Map<ElementId, Element>>, val behind: Set<LookLapse>)
 
 internal fun ownShown(model: AppModel, room: RoomId?): OwnShown {
     val me = checkNotNull(model.me)

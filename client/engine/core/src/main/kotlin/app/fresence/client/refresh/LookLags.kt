@@ -5,7 +5,7 @@ import app.fresence.model.CardKey
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.scene.LookLag
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import app.fresence.model.scene.holdsLook
 import app.fresence.model.scene.lookLag
 import fresence.content.v1.Card
@@ -36,7 +36,7 @@ internal class LookLags<K>(private val clock: ServerClock) {
         }
         .onStart { emit(Unit) }
 
-    fun behind(cards: Map<K, HeldCard>): Map<K, Set<LookValues>> {
+    fun behind(cards: Map<K, HeldCard>): Map<K, Set<LookLapse>> {
         val now = clock.now()
         val before = lags.value
         val next = cards.filterValues { it.card.holdsLook(it.elements) }

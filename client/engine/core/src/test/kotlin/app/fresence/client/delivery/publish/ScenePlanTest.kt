@@ -3,8 +3,12 @@ package app.fresence.client.delivery.publish
 import app.fresence.client.collect.Placement
 import app.fresence.client.crypto.wireOf
 import app.fresence.model.RoomId
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.dress
+import app.fresence.model.scene.dressed
 import app.fresence.model.scene.patchedBy
+import fresence.content.v1.Color
 import fresence.content.v1.Content
 import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
@@ -177,6 +181,46 @@ class ScenePlanTest {
         assertNotNull(planLook(look(both, 1), phone, heldLook(phone)).single().tombstone)
         assertEquals(phone, planLook(look(phone, 1), phone, heldLook(both)).single().scene?.look?.refs)
         assertEquals(emptyList(), planScenes(mapOf("gpu" to look(both, 1)), wanted, mapOf(room to emptyMap()), now))
+    }
+
+    private val bedroom = TileDress("Bedroom")
+    private val desk = TileDress("Desk", Color.COLOR_PRIMARY)
+
+    private fun labelled(dress: TileDress) = look(both, 1).mapValues { (_, drawn) -> drawn.copy(look = drawn.look?.dressed(dress)) }
+
+    private fun planLabelled(drawn: TileDress, worn: TileDress, held: TileDress?, drawnFor: TileDress = drawn): List<Content> = planScenes(
+        mapOf("gpu" to labelled(drawn)),
+        mapOf(room to mapOf("gpu" to setOf(Placement(size, both, worn)))),
+        mapOf(room to held?.let { mapOf(slot to HeldScene(labelled(it).getValue(size).drawing(slot, now).copy(rev = 7), logged = true)) }.orEmpty()),
+        now,
+        rev = { 8 },
+        all = mapOf("gpu" to listOf(Placement(size, both, drawnFor))),
+    ).map { it.content }
+
+    @Test
+    fun aRoomThatLabelsOrColoursTheTileOtherwiseGetsNoLookAndLosesTheOneItHad() {
+        for (other in listOf(desk, bedroom.copy(color = Color.COLOR_PRIMARY), TileDress())) {
+            assertEquals(emptyList(), planLabelled(bedroom, worn = other, held = null))
+            assertNotNull(planLabelled(bedroom, worn = other, held = bedroom).single().tombstone)
+            assertNotNull(planLabelled(bedroom, worn = other, held = other).single().tombstone)
+        }
+    }
+
+    @Test
+    fun aTileLabelledAnewKeepsItsDrawingUntilTheNewOneAndGetsThatWhole() {
+        assertEquals(emptyList(), planLabelled(bedroom, worn = desk, held = bedroom, drawnFor = desk))
+        assertEquals(emptyList(), planLabelled(bedroom, worn = desk, held = null, drawnFor = desk))
+        assertEquals(desk, planLabelled(desk, worn = desk, held = bedroom).single().scene?.look?.dress)
+    }
+
+    @Test
+    fun aRoomThatNeverHadADrawingDoesNotShowItsLabelToTheOwnerWhileTheNewOneIsMade() {
+        val drawn = labelled(bedroom).getValue(size)
+        val room = setOf(Placement(size, both, desk))
+        fun keeps(vararg held: HeldScene) = room.keeps(checkNotNull(drawn.look), room.toList()) { held.toList() }
+
+        assertEquals(false, keeps())
+        assertTrue(keeps(HeldScene(full = drawn.drawing(slot, now))))
     }
 
     @Test

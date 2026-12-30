@@ -4,6 +4,7 @@ import app.fresence.model.BATTERY
 import app.fresence.model.STALE_HIDE_AFTER
 import app.fresence.model.TIME_ZONE
 import app.fresence.model.bounded
+import app.fresence.model.boundedLabel
 import app.fresence.model.computerElements
 import app.fresence.model.computerIssue
 import app.fresence.model.isAccessoryBattery
@@ -38,11 +39,18 @@ import com.squareup.wire.Instant as WireInstant
 
 val Widget.hasLook: Boolean get() = scene?.ref == null && drawn?.ref != null
 
-/** The tile's own label and colour, as a look's program gets them; `color` is a name the scene takes as a colour. */
-data class TileDress(val label: String = "", val color: String? = null)
+/** The tile's own label and colour. */
+data class TileDress(val label: String = "", val color: Color = Color.COLOR_UNSPECIFIED) {
+    /** The name a scene takes as this colour, null for a tile with none of its own. */
+    val colorName: String?
+        get() = color.takeIf { it != Color.COLOR_UNSPECIFIED }?.name?.removePrefix("COLOR_")?.lowercase()?.replace("_container", "Container")
+}
 
-val Widget.dress: TileDress
-    get() = TileDress(label, color.takeIf { it != Color.COLOR_UNSPECIFIED }?.name?.removePrefix("COLOR_")?.lowercase()?.replace("_container", "Container"))
+val Widget.dress: TileDress get() = TileDress(boundedLabel, color)
+
+val LookRows.dress: TileDress get() = TileDress(label, color)
+
+fun LookRows.dressed(dress: TileDress): LookRows = copy(label = dress.label, color = dress.color)
 
 /** The readings a look of this tile is drawn from, in the order of its rows; null for a kind that has no look yet. */
 val Widget.lookRefs: List<ElementRef>?

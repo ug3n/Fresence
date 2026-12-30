@@ -94,7 +94,7 @@ private fun bounded(widget: Widget): Widget {
     val background = widget.background
     val image = widget.image
     return withBoundedRefs(widget).copy(
-        label = widget.label.cut(CARD_TEXT_MAX_CHARS),
+        label = widget.boundedLabel,
         icon = widget.icon.cut(CARD_TEXT_MAX_CHARS),
         forms = widget.forms.take(CARD_FORMS_MAX),
         fallback = widget.fallback?.let {
@@ -118,6 +118,8 @@ private fun bounded(widget: Widget): Widget {
         },
     )
 }
+
+internal val Widget.boundedLabel: String get() = label.cut(CARD_TEXT_MAX_CHARS)
 
 fun TextTile.bounded(): TextTile = copy(text = text.cut(CARD_TEXT_MAX_CHARS), subtext = subtext.cut(CARD_TEXT_MAX_CHARS))
 

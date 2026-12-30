@@ -23,7 +23,7 @@ import app.fresence.model.avatarOf
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
-import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.LookLapse
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.takenBack
 import app.fresence.ui.Packs
@@ -144,7 +144,7 @@ data class OwnReadings(
     val currentDevice: DeviceId? = null,
     val batterySources: Set<DeviceId> = elements.filterValues { it[ElementId("battery")]?.battery != null }.keys,
     val accessories: Map<ElementRef, Element?> = emptyMap(),
-    val behind: Set<LookValues> = emptySet(),
+    val behind: Set<LookLapse> = emptySet(),
 ) {
     val batteryDevices: List<Device>
         get() = listed.filter { DeviceId(it.device_id) in active && (DeviceId(it.device_id) in batterySources || it.kind in BatteryKinds) }

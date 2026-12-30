@@ -8,6 +8,7 @@ import com.squareup.wire.ofEpochSecond
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
+import fresence.content.v1.Color
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
@@ -74,13 +75,13 @@ class LookFitTest {
         held: Map<DeviceId, Map<ElementId, Element>>,
         of: Widget = tile,
     ): Map<DeviceId, Map<ElementId, Element>> {
-        val rows = lookRows(checkNotNull(of.lookRefs), Noon) { held[DeviceId(it.device)]?.get(ElementId(it.element)) }
+        val rows = lookRows(checkNotNull(of.lookRefs), Noon) { held[DeviceId(it.device)]?.get(ElementId(it.element)) }?.dressed(of.dress)
         val drawing = SceneDrawing(tile = "look", scene = Scene(), cols = 2, rows = 2, observed_at = ofEpochSecond(Noon.epochSeconds, 0), look = rows)
         return this + (laptop to getValue(laptop) + (ElementId(drawnRef.element) to checkNotNull(sceneElement("look", listOf(drawing)))))
     }
 
     /** One viewer that follows a card the way the engine does. */
-    private inner class Viewer(private val shown: Card = card, private val active: Set<DeviceId> = setOf(laptop, phone)) {
+    private inner class Viewer(var shown: Card = card, private val active: Set<DeviceId> = setOf(laptop, phone)) {
         private var lag: LookLag? = null
 
         fun look(elements: Map<DeviceId, Map<ElementId, Element>>, after: Duration): Scene? {
@@ -157,6 +158,72 @@ class LookFitTest {
         assertNull(Viewer().look(both.withDrawingOf(both, of = onlyPhone), 1.minutes))
         assertNull(Viewer(active = setOf(laptop)).look(both.withDrawingOf(both), 1.minutes))
         assertNull(Viewer(active = setOf(phone)).look(both.withDrawingOf(both), 1.minutes))
+    }
+
+    private fun Widget.onCard() = card.copy(layout = Layout(detail = listOf(this)))
+
+    @Test
+    fun aTileLabelledOrColouredAnewWhileTheDrawerSleepsLosesItsOldDrawingAfterTwoMinutes() {
+        val drawn = readings(charge(0.5f)).let { it.withDrawingOf(it) }
+        for (changed in listOf(tile.copy(label = "Desk"), tile.copy(color = Color.COLOR_PRIMARY))) {
+            val viewer = Viewer()
+            assertNotNull(viewer.look(drawn, 1.minutes))
+
+            viewer.shown = changed.onCard()
+
+            assertNotNull(viewer.look(drawn, 10.minutes))
+            assertEquals(12.minutes, viewer.nextAt)
+            assertNull(viewer.look(drawn, 12.minutes))
+            assertNotNull(viewer.look(drawn.withDrawingOf(drawn, of = changed), 13.minutes))
+        }
+    }
+
+    @Test
+    fun aSecondNewLabelWhileTheDrawerSleepsDoesNotKeepTheOldDrawingLonger() {
+        val drawn = readings(charge(0.5f)).let { it.withDrawingOf(it) }
+        val viewer = Viewer()
+        viewer.look(drawn, 1.minutes)
+        viewer.shown = tile.copy(label = "Desk").onCard()
+        viewer.look(drawn, 10.minutes)
+
+        viewer.shown = tile.copy(label = "Work").onCard()
+
+        assertNotNull(viewer.look(drawn, 11.minutes))
+        assertNull(viewer.look(drawn, 12.minutes))
+    }
+
+    @Test
+    fun aCopyOfATileWithAnotherLabelTakesNoGraceFromAnotherCopy() {
+        val drawn = readings(charge(0.5f)).let { it.withDrawingOf(it) }
+        val copy = tile.copy(label = "Desk")
+        fun beside(other: Widget) = card.copy(layout = Layout(detail = listOf(copy, other)))
+        val lag = lookLag(lookLag(LookLag(), beside(tile), drawn, Noon), beside(tile.copy(label = "Work")), drawn, Noon + 5.minutes)
+
+        assertEquals(setOf(Noon, Noon + 5.minutes), lag.since.values.toSet())
+    }
+
+    @Test
+    fun aViewerThatJustStartedDoesNotShowTheLabelOfAnotherTile() {
+        val drawn = readings(charge(0.5f)).let { it.withDrawingOf(it, of = tile.copy(label = "Desk")) }
+        assertNull(Viewer().look(drawn, 1.seconds))
+    }
+
+    @Test
+    fun newValuesInADrawingWithAnotherLabelDoNotBringItBack() {
+        val viewer = Viewer(tile.copy(label = "Desk").onCard())
+        val before = readings(charge(0.5f)).let { it.withDrawingOf(it) }
+        val after = readings(charge(0.4f, at = Noon + 5.minutes)).let { it.withDrawingOf(it) }
+
+        viewer.look(before, 1.minutes)
+
+        assertNull(viewer.look(after, 5.minutes))
+    }
+
+    @Test
+    fun aLabelTooLongForACardIsTheSameLabelForItsDrawerAndItsViewer() {
+        val long = tile.copy(label = "a".repeat(300))
+        val drawn = readings(charge(0.5f)).let { it.withDrawingOf(it, of = long) }
+        assertNotNull(Viewer(long.onCard()).look(drawn, 1.minutes))
     }
 
     @Test

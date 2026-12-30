@@ -8,9 +8,9 @@ import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.RoomId
-import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.dressed
 import app.fresence.model.scene.lookOf
 import fresence.content.v1.Device
 import fresence.content.v1.Element
@@ -80,7 +80,7 @@ internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
 
 /**
  * A program this device draws: in the sizes its cards have, with the shell lines the user approved here. A look has the
- * `rows` of the first card with it, the main one before the others, and the sizes of the tiles with the same rows.
+ * `rows` and `dress` of the first card with it, the main one before the others, and the sizes of the tiles with the same.
  */
 internal data class OwnTile(
     val program: TileProgram,
@@ -98,15 +98,12 @@ internal data class OwnTile(
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val ready = id as? IdentityState.Ready ?: return emptyMap()
     val content = ready.content
-    val placed = (listOfNotNull(content.main_card) + content.room_cards.entries.sortedBy { it.key }.map { it.value })
-        .flatMap { Elements.placements(it, ready.device).entries }
-        .groupBy({ it.key.removePrefix(TILE_PREFIX) }, { it.value })
-        .mapValues { it.value.flatten() }
+    val placed = Elements.tilePlacements(content, ready.device)
     val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
     val senders = content.sends_readings.filterValues { it }.keys
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
         val (_, rows, dress) = placed.getValue(tile).first()
-        val sizes = placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }
+        val sizes = placed.getValue(tile).filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
         OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress)
     }
 }
@@ -336,7 +333,7 @@ internal class TileRuntime(
 
         private fun lookInsides(rows: List<ElementRef>): Flow<Reading?> {
             val settings = tile.map { it.devices to it.dress }.distinctUntilChanged()
-            return combine(this@TileRuntime.looks(rows), settings) { input, (known, dress) -> input?.let { it.data(known, dress) to it.rows } }
+            return combine(this@TileRuntime.looks(rows), settings) { input, (known, dress) -> input?.let { it.data(known, dress) to it.rows.dressed(dress) } }
                 .distinctUntilChanged()
                 .map { it?.let { (data, drawnFrom) -> Reading(data, look = drawnFrom) } }
         }
