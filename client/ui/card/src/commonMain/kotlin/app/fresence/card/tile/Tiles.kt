@@ -81,6 +81,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Fallback
 import fresence.content.v1.Form
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Scene
 import fresence.content.v1.TextValue
 import fresence.content.v1.Value
 import okio.ByteString
@@ -153,6 +154,9 @@ private fun WidgetView.asMeasure(): WidgetView {
     }
 }
 
+private fun WidgetView.offeredScene(): Scene? =
+    look ?: (state as? WidgetState.Shown)?.takeIf { shownKind == WidgetKind.SCENE }?.let { widget.sceneDrawing(it.elements.values) }
+
 internal val ValueMaxSize = 40.sp
 internal const val APP_SOURCE = "app"
 
@@ -200,8 +204,8 @@ fun WidgetTile(
     if (state is WidgetState.Hidden) return
     val drawn = view.asMeasure()
     val widget = drawn.widget
-    val kind = drawn.shownKind
-    val scene = if (kind == WidgetKind.SCENE) rememberScene((drawn.state as? WidgetState.Shown)?.let { widget.sceneDrawing(it.elements.values) }) else null
+    val scene = rememberScene(view.offeredScene())
+    val kind = if (scene != null) WidgetKind.SCENE else drawn.shownKind
     val drawsFallback = state is WidgetState.Unknown || kind !in DrawnKinds
     if (drawsFallback && widget.fallback == null) return
     if (kind == WidgetKind.COMPUTER && !drawsFallback) {
@@ -212,7 +216,7 @@ fun WidgetTile(
     val shownPhotoFile = photoFile.takeUnless { emptyMedia }
     val shownClipFile = clipFile.takeUnless { emptyMedia }
     val script = if (kind == WidgetKind.MEASURE && view.widget.text == null && !drawsFallback) drawnScript(shownView) else null
-    val offline = state.dimsOffline(kind) && script == null
+    val offline = state.dimsOffline(drawn.shownKind) && script == null
     val awaited = dimmed && kind == WidgetKind.WEATHER && LocalWeatherAwaited.current?.value == true
     val alpha by shownFloat(
         when {
@@ -223,7 +227,7 @@ fun WidgetTile(
         MaterialTheme.motionScheme.defaultEffectsSpec(),
     )
     val faded by remember { derivedStateOf { alpha < 1f } }
-    val background = widget.usedBackground.takeUnless { drawsFallback }
+    val background = widget.usedBackground.takeUnless { drawsFallback || scene != null }
     val backdrops = remember { BackdropStacks() }.orPlate(background)
     val overCover = !sampleBackdrop && background?.element?.element == MEDIA_ELEMENT
     val mediaFace = if (kind == WidgetKind.MEDIA && !drawsFallback) rememberMediaFace(shownView, backdrops.takeIf { overCover }) else null

@@ -45,6 +45,7 @@ import app.fresence.card.media.placedAt
 import app.fresence.card.motion.LocalTileValue
 import app.fresence.card.motion.LocalTilesShown
 import app.fresence.card.motion.ShownTimeEffect
+import app.fresence.card.scene.rememberScene
 import app.fresence.card.tile.AccessState
 import app.fresence.card.tile.AccessTile
 import app.fresence.card.tile.ChooseAppsTile
@@ -240,7 +241,8 @@ private fun rememberTileOpening(
 private fun rememberCellFace(tile: VisibleTile, closedFrame: DpSize, access: AccessState): CellFace {
     val help = tile.access == null && tile.explained && access.explainHealth != null
     val asks = tile.access == null && !help && tile.asksApps && access.chooseApps != null
-    return remember(tile, closedFrame, help, asks) { CellFace(tile, closedFrame, help, asks, cellKey(tile, help, asks)) }
+    val drawn = rememberScene(tile.view.look) != null
+    return remember(tile, closedFrame, help, asks, drawn) { CellFace(tile, closedFrame, help, asks, cellKey(tile, help, asks, drawn)) }
 }
 
 @Composable
@@ -319,13 +321,14 @@ private fun VisibleTile.seatsCat(face: CellFace) = widget.gridPlace.row == 0 && 
 
 private val MovesItsEmptyFace = setOf(WidgetKind.MEDIA, WidgetKind.GAME)
 
-private fun cellKey(tile: VisibleTile, help: Boolean, asks: Boolean): String {
+private fun cellKey(tile: VisibleTile, help: Boolean, asks: Boolean, drawn: Boolean): String {
     val cells = tile.widget.gridPlace.let { "${it.cols}x${it.rows}" }
     return when {
         tile.access != null -> "access:${tile.access}:$cells"
         help -> "help:$cells"
         asks -> "apps:$cells"
         tile.widget.kind.showsSeries -> "series:${tile.widget.kind}"
+        drawn -> "${tile.widget.kind}:$cells:look"
         tile.dimmed && tile.widget.kind !in MovesItsEmptyFace -> "${tile.widget.kind}:$cells:empty"
         else -> "${tile.widget.kind}:$cells"
     }

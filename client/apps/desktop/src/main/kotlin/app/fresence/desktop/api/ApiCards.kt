@@ -25,6 +25,7 @@ import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.startsAt
@@ -139,7 +140,13 @@ internal fun ownTile(model: AppModel, now: Instant, room: String, id: String, sc
     )
 }
 
+private fun ApiScenes.look(view: WidgetView): EncodedScene? = view.look?.let { of(it, own = false) }
+
+private fun ApiScenes.lookOrBuiltin(room: RoomId, view: WidgetView, kind: WidgetKind, now: Instant): EncodedScene? =
+    look(view) ?: builtin(room, view, kind, now)
+
 private fun ApiScenes.drawn(view: WidgetView, own: Boolean): EncodedScene? {
+    if (view.widget.hasLook) return look(view)
     val elements = (view.state as? WidgetState.Shown)?.elements?.values ?: return null
     return view.widget.sceneDrawing(elements)?.let { of(it, own) }
 }
@@ -157,7 +164,7 @@ private fun apiTile(model: AppModel, room: RoomId, person: PersonUi, tile: Visib
     val base = saved.copy(type = kind.apiType, stale = true.takeIf { tile.dimmed || offline })
     return when (kind) {
         WidgetKind.MEASURE -> base.withMeasure(widget, elements)
-        WidgetKind.BATTERY -> base.copy(items = batteryItems(person, view), scene = scenes?.builtin(room, view, kind, now)?.json)
+        WidgetKind.BATTERY -> base.copy(items = batteryItems(person, view), scene = scenes?.lookOrBuiltin(room, view, kind, now)?.json)
         WidgetKind.COMPUTER -> base.copy(items = computerItems(person, widget, elements, offline))
         WidgetKind.FLIGHT -> base.withFlight(widget, person.live)
         WidgetKind.SCENE -> base.copy(scene = scenes?.drawn(view, own = person.me)?.json)

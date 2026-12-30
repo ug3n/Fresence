@@ -8,9 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -18,6 +22,7 @@ import app.fresence.card.geometry.GridKind
 import app.fresence.card.geometry.Place
 import app.fresence.card.grid.CardGrid
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.model.WidgetView
 import app.fresence.model.toWire
 import app.fresence.ui.app.TileTime
 import app.fresence.uikit.captureToImage
@@ -28,6 +33,9 @@ import fresence.content.v1.Form
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
 import fresence.content.v1.OnMissing
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
 import fresence.content.v1.Weather
 import fresence.content.v1.WeatherHour
 import fresence.content.v1.Widget
@@ -76,9 +84,56 @@ class TileKindSwapTest {
         }
     }
 
+    private fun drawn(text: String) = reading(cols = 2).map {
+        val nodes = listOf(SceneNode(id = "t", text = SceneText(text = text)))
+        it.copy(look = Scene(width = 152f, height = 72f, plate = "primary", nodes = nodes))
+    }
+
     @Test
-    fun aTileTurningIntoAnotherKindFadesThroughInsteadOfCuttingInOneFrame() = runComposeUiTest {
-        val shown = mutableStateOf(player())
+    fun aTileTurningIntoAnotherKindFadesThroughInsteadOfCuttingInOneFrame() =
+        fadesThrough(player(), reading(), old = { onAllNodesWithText("First song") }, new = { onAllNodesWithText("Alpha") })
+
+    @Test
+    fun aLookComesOverItsPlainTileThroughAFade() = fadesThrough(
+        reading(cols = 2),
+        drawn("Drawn"),
+        old = { onAllNodesWithText("Alpha") },
+        new = { onAllNodesWithContentDescription("Drawn") },
+    )
+
+    @Test
+    fun aLookThatFellBehindGivesWayToThePlainTileThroughAFade() = fadesThrough(
+        drawn("Drawn"),
+        reading(cols = 2),
+        old = { onAllNodesWithContentDescription("Drawn") },
+        new = { onAllNodesWithText("Alpha") },
+    )
+
+    @Test
+    fun aNewDrawingOfALookShowsNoPlainTileInBetween() = runComposeUiTest {
+        val shown = mutableStateOf(drawn("90"))
+        setContent {
+            TileTime(now) {
+                MaterialTheme { CardGrid(shown.value, GridKind.DETAIL, null, null, Modifier.width(336.dp)) }
+            }
+        }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        shown.value = drawn("80")
+        repeat(SWAP_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithText("Alpha").assertCountEquals(0)
+        }
+        onNodeWithContentDescription("80").assertExists()
+    }
+
+    private fun fadesThrough(
+        before: List<WidgetView>,
+        after: List<WidgetView>,
+        old: ComposeUiTest.() -> SemanticsNodeInteractionCollection,
+        new: ComposeUiTest.() -> SemanticsNodeInteractionCollection,
+    ) = runComposeUiTest {
+        val shown = mutableStateOf(before)
         setContent {
             TileTime(now) {
                 MaterialTheme { CardGrid(shown.value, GridKind.DETAIL, null, null, Modifier.width(336.dp)) }
@@ -91,21 +146,21 @@ class TileKindSwapTest {
             stepMs = FRAME_MS,
             pixels = true,
             probes = mapOf(
-                "old" to { onAllNodesWithText("First song").fetchSemanticsNodes().size.toFloat() },
-                "new" to { onAllNodesWithText("Alpha").fetchSemanticsNodes().size.toFloat() },
+                "old" to { old().fetchSemanticsNodes().size.toFloat() },
+                "new" to { new().fetchSemanticsNodes().size.toFloat() },
             ),
-        ) { if (it == 0) shown.value = reading() }
-        val old = trace.series.getValue("old")
-        val new = trace.series.getValue("new")
+        ) { if (it == 0) shown.value = after }
+        val leaving = trace.series.getValue("old")
+        val coming = trace.series.getValue("new")
         val tile = onRoot().fetchSemanticsNode().boundsInRoot
         val ink = trace.inkOf(tile)
         val held = (Motion.ChangeHoldMs / FRAME_MS).toInt()
         (0..held).forEach {
-            assertEquals(1f to 0f, old[it] to new[it], "frame $it of the hold shows the new face")
+            assertEquals(1f to 0f, leaving[it] to coming[it], "frame $it of the hold shows the new face")
             assertEquals(0f, ink[it], "frame $it of the hold already moved")
         }
-        assertTrue(old.indices.none { old[it] > 0f && new[it] > 0f }, "both faces in one frame: $old $new")
-        assertEquals(0f to 1f, old.last() to new.last())
+        assertTrue(leaving.indices.none { leaving[it] > 0f && coming[it] > 0f }, "both faces in one frame: $leaving $coming")
+        assertEquals(0f to 1f, leaving.last() to coming.last())
         trace.assertNoPop("tile kind swap", tile)
     }
 

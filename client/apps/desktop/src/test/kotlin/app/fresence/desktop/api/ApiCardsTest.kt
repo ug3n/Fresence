@@ -1,9 +1,14 @@
 package app.fresence.desktop.api
 
 import app.fresence.model.AppModel
+import app.fresence.model.ElementId
 import app.fresence.model.MediaId
 import app.fresence.model.MediaState
 import app.fresence.model.MemberCard
+import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.lookRefs
+import app.fresence.model.scene.lookRows
+import app.fresence.model.scene.sceneElement
 import app.fresence.protocol.ApiScene
 import app.fresence.protocol.ApiSceneNode
 import app.fresence.protocol.ProtocolJson
@@ -22,6 +27,12 @@ import fresence.content.v1.OnMissing
 import fresence.content.v1.Photo
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
+import fresence.content.v1.SceneTile
+import fresence.content.v1.Tap
 import fresence.content.v1.Weather
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
@@ -89,6 +100,28 @@ class ApiCardsTest {
         assertNull(glows[0])
         assertTrue(checkNotNull(glows[1]) < 0, "parked before the fill: $glows")
         assertTrue(checkNotNull(glows[2]) > 0, "past the fill: $glows")
+    }
+
+    @Test
+    fun aLookIsTheSceneOfItsTileUntilItFallsBehind() = runBlocking {
+        val scenes = ApiScenes().also { it.loadBuiltins() }
+        val look = ElementRef(element = "tile_look", device = THEIRS.bytes)
+        val reading = Element(id = "battery", observed_at = NOW, valid_for = Duration.ofMinutes(10), battery = Battery(level = 0.5f))
+        val widget = charge.copy(place = Place(cols = 2, rows = 1), drawn = SceneTile(ref = look))
+        val rows = checkNotNull(lookRows(checkNotNull(widget.lookRefs), NOW_KOTLIN) { reading })
+        val scene = Scene(width = 152f, height = 72f, nodes = listOf(SceneNode(id = "mine", text = SceneText(text = "50"), tap = Tap(act = "go"))))
+        val drawing = SceneDrawing(tile = "look", scene = scene, cols = 2, rows = 1, observed_at = NOW, look = rows)
+        val card = theirCard(widget, elements = listOf(reading, checkNotNull(sceneElement("look", listOf(drawing)))))
+        val late = card.copy(behind = setOf(LookValues(THEIRS, ElementId(look.element), rows.values)))
+
+        val (shown, plain) = listOf(card, late).map { apiRooms(model(it), NOW_KOTLIN, scenes).first().people[1].tiles.single() }
+
+        assertEquals("battery" to "battery", shown.type to plain.type)
+        assertEquals(1, shown.items?.size)
+        val mine = ProtocolJson.decodeFromString(ApiScene.serializer(), shown.scene.toString()).nodes.single()
+        assertEquals("mine", mine.id)
+        assertNull(mine.tap)
+        assertTrue(ProtocolJson.decodeFromString(ApiScene.serializer(), plain.scene.toString()).nodes.none { it.id == "mine" })
     }
 
     @Test
