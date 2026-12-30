@@ -21,6 +21,7 @@ import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MotionScheme
@@ -33,6 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val VINYL_SWAP_MS = 900
 private const val SWAP_OUT_MS = 90
+private const val PAGE_FADE_MS = 180
 private const val EXCHANGE_OUT_MS = 90
 private const val EXCHANGE_IN_MS = 210
 private const val SLOW_EXCHANGE_OUT_MS = 300
@@ -45,7 +47,8 @@ object Motion {
 
     fun route(visibilityThreshold: Float): SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = visibilityThreshold)
 
-    val pageFade: FiniteAnimationSpec<Float> = tween(180, easing = LinearEasing)
+    val pageFade: FiniteAnimationSpec<Float> = tween(PAGE_FADE_MS, easing = LinearEasing)
+    val goneUnderPageFade: FiniteAnimationSpec<Float> = snap(delayMillis = PAGE_FADE_MS)
 
     val story: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.003f)
 

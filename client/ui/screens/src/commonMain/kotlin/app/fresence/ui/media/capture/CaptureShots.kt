@@ -311,7 +311,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
                 delivery.upload = held
                 delivery.postedTo = rooms
                 change(key) { copy(upload = held) }
-                val editing = ClipEditing(key, video, maker)
+                val editing = ClipEditing(key, video, maker, shot(key)?.cover)
                 if (shot(key)?.ofThisVisit == true) taken.update { it.copy(editing = editing) } else release(editing)
             }
             .onFailure { error ->

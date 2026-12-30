@@ -2,11 +2,12 @@
 
 package app.fresence.ui.room.clip
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,6 +94,7 @@ import app.fresence.uikit.Tooltip
 import app.fresence.uikit.awaitUntil
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.MonoFamily
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.clock
 import app.fresence.uikit.time.decimalSeparator
 import kotlinx.coroutines.flow.collectIndexed
@@ -315,7 +317,7 @@ internal fun TrimStrip(editor: ClipEditor, source: ClipFrames) {
     val side = with(density) { ClipStripHeight.roundToPx() }
     val wholeFrames = rememberStripFrames(source, take, whole, side)
     val zoomedFrames = rememberStripFrames(source, take, editor.drag?.window, side)
-    val frames = if (window == whole) wholeFrames else List(STRIP_FRAMES) { zoomedFrames.getOrNull(it) ?: wholeFrames.getOrNull(it) }
+    val frames = standInFor(if (window == whole) wholeFrames else zoomedFrames, wholeFrames, take.cover)
     var trackWidth by remember { mutableStateOf(0f) }
     val colors = MaterialTheme.colorScheme
     val startLabel = stringResource(Res.string.clip_trim_start)
@@ -330,7 +332,7 @@ internal fun TrimStrip(editor: ClipEditor, source: ClipFrames) {
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = ClipHandleWidth).clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerHighest)) {
             repeat(STRIP_FRAMES) { i ->
-                Crossfade(frames.getOrNull(i), Modifier.weight(1f).fillMaxHeight()) { frame ->
+                AnimatedContent(frames[i], Modifier.weight(1f).fillMaxHeight(), transitionSpec = { fadeOver }) { frame ->
                     if (frame != null) Image(frame, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
             }
@@ -499,6 +501,13 @@ private fun rememberStripFrames(source: ClipFrames, take: ClipTake, range: Close
         source.frames(take.file, framesAcross(range), side).collectIndexed { i, frame -> if (i < frames.size) frames[i] = frame else frames += frame }
     }
     return frames
+}
+
+private val fadeOver = fadeIn(Motion.pageFade) togetherWith fadeOut(Motion.goneUnderPageFade)
+
+private fun standInFor(frames: List<ImageBitmap?>, whole: List<ImageBitmap?>, cover: ImageBitmap?): List<ImageBitmap?> {
+    val standIn = cover ?: whole.firstNotNullOfOrNull { it }
+    return List(STRIP_FRAMES) { frames.getOrNull(it) ?: whole.getOrNull(it) ?: standIn }
 }
 
 private fun framesAcross(range: ClosedRange<Duration>): List<Duration> =

@@ -80,7 +80,7 @@ interface ClipRecorder {
     fun release() {}
 }
 
-class ClipTake(val file: String, val length: Duration, val marks: List<Duration> = emptyList())
+class ClipTake(val file: String, val length: Duration, val marks: List<Duration> = emptyList(), val cover: ImageBitmap? = null)
 
 fun interface ClipFrames {
     fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?>

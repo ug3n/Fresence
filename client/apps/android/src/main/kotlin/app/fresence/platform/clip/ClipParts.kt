@@ -1,6 +1,7 @@
 package app.fresence.platform.clip
 
 import androidx.camera.video.VideoRecordEvent
+import androidx.compose.ui.graphics.ImageBitmap
 import app.fresence.client.runtime.Logger
 import app.fresence.ui.platform.ClipTake
 import kotlinx.coroutines.CancellationException
@@ -121,10 +122,10 @@ internal class ClipParts(
 
     suspend fun file(): File? = join()?.file
 
-    suspend fun take(): ClipTake? {
+    suspend fun take(cover: ImageBitmap? = null): ClipTake? {
         val whole = join() ?: return null
         val length = lengthOf(whole.file) ?: return null
-        return ClipTake(whole.file.path, length, whole.marks)
+        return ClipTake(whole.file.path, length, whole.marks, cover)
     }
 
     fun deleteUnlessPart(file: File) {

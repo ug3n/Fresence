@@ -27,7 +27,7 @@ internal class Take(private val parts: ClipParts, private val fit: suspend (File
         if (parts.isEmpty) cover = null
     }
 
-    suspend fun whole(): ClipResult<ClipTake> = parts.take()?.let { ClipResult.Done(it) } ?: lost()
+    suspend fun whole(): ClipResult<ClipTake> = parts.take(cover)?.let { ClipResult.Done(it) } ?: lost()
 
     suspend fun finish(cut: ClipCut?): ClipResult<String> {
         val recorded = parts.file() ?: return lost()
