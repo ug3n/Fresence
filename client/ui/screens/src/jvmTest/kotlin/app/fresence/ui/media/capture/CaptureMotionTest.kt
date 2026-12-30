@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -39,7 +41,9 @@ import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runOnMainClock
+import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.FrameTrace
@@ -281,6 +285,54 @@ class CaptureMotionTest : MainClockTest() {
         opening.assertContinuous(CAPTURE_SHUTTER_TAG)
         opening.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
         opening.assertNoPop("card", opening.px(geometry.card))
+    }
+
+    @Test
+    fun theLivePictureStaysInsideTheGrowingAndShrinkingCard() = runOnMainClock {
+        show(from = rest.copy(stage = CaptureStage.Closed))
+        listOf(rest, rest.copy(stage = CaptureStage.Closed)).forEach { next ->
+            val trace = trace(CAPTURE_CARD_TAG, CAPTURE_FRAME_TAG, pixels = true) { state = next }
+            trace.assertContinuous(CAPTURE_CARD_TAG)
+            var drawn = 0
+            trace.images.forEachIndexed { frame, image ->
+                val card = trace.bounds.getValue(CAPTURE_CARD_TAG)[frame]?.inflate(1f)
+                var outside = 0
+                for (x in 0 until image.width step 4) {
+                    for (y in 0 until image.height step 4) {
+                        val color = image[x, y]
+                        if (color.green - color.red < 0.2f || color.green - color.blue < 0.2f) continue
+                        drawn++
+                        if (card == null || !card.contains(Offset(x.toFloat(), y.toFloat()))) outside++
+                    }
+                }
+                assertEquals(0, outside, "the live picture shows outside the card $card at frame $frame into ${next.stage}")
+            }
+            assertTrue(drawn > 0, "the live picture never showed, the check would pass on its own")
+        }
+    }
+
+    private fun ComposeUiTest.shutterPixels(): List<Color> {
+        val box = around(geometry.shutter, RoomButton)
+        val pixels = onRoot().captureToImage().toPixelMap()
+        return with(density) {
+            (box.left.roundToPx() until box.right.roundToPx()).flatMap { x -> (box.top.roundToPx() until box.bottom.roundToPx()).map { y -> pixels[x, y] } }
+        }
+    }
+
+    @Test
+    fun theShutterShowsWhichCameraIsOnFromTheRoomButtonToTheOpenCamera() = runSkikoOnMainClock(Size(390f, 844f)) {
+        val closed = rest.copy(stage = CaptureStage.Closed)
+        show(from = closed)
+        val plate = lightColorScheme().primaryContainer
+        listOf(closed, rest, rest.copy(stage = CaptureStage.Looking)).forEach { shown ->
+            val (back, front) = listOf(ClipCamera.BACK, ClipCamera.FRONT).map { camera ->
+                state = shown.copy(camera = camera)
+                mainClock.advanceTimeBy(SETTLED_MS)
+                shutterPixels()
+            }
+            assertTrue(back != front, "both cameras look the same in ${shown.stage}")
+            if (shown == closed) assertTrue(back.count { it == plate } > back.size / 2, "the closed shutter is not the colour of the room button")
+        }
     }
 
     private fun ComposeUiTest.nearTheFrameCorner(): Color {

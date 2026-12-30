@@ -15,21 +15,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.width
 import app.fresence.model.RoomId
 import app.fresence.ui.room.clip.ViewfinderFrame
 import app.fresence.ui.room.clip.tileShape
 import fresence.local.v1.ViewfinderShape
+import kotlin.math.min
 import kotlin.time.Duration
 
 internal const val CAPTURE_FRAME_TAG = "capture-frame"
+internal const val CAPTURE_CARD_TAG = "capture-card"
 
 @Immutable
 data class CaptureMeter(val zoom: Float = 1f, val elapsed: Duration = Duration.ZERO, val voice: Float = 0f, val silent: Boolean = false)
@@ -96,60 +103,76 @@ fun CaptureTiles(
     Box(modifier.fillMaxSize()) {
         if (!closed || state.open) {
             Backdrop(scene)
-            CameraFrame(scene, frame, viewfinder, preview)
-            SentTiles(scene, shots, roomName)
-            FlashTile(scene)
-            VoiceTile(scene, meter)
-            LensTile(scene, meter.zoom, lenses.ifEmpty { listOf(1f) })
-            LeftTile(scene, shots.full, chosen)
-            RightTile(scene, chosen)
-            ShotPage(scene, page, held, chosen, shots.online, picture)
-            ClipEditTiles(scene, shots, picture)
+            Box(Modifier.matchParentSize().insideCard(scene)) {
+                CameraFrame(scene, frame, viewfinder, preview)
+                SentTiles(scene, shots, roomName)
+                FlashTile(scene)
+                VoiceTile(scene, meter)
+                LensTile(scene, meter.zoom, lenses.ifEmpty { listOf(1f) })
+                LeftTile(scene, shots.full, chosen)
+                RightTile(scene, chosen)
+                ShotPage(scene, page, held, chosen, shots.online, picture)
+                ClipEditTiles(scene, shots, picture)
+            }
         }
         ShutterTile(scene, shutterModifier)
         if (!closed) {
-            ThrownShot(scene, { flight.value }, frame)
-            FlyingShots(scene, held, chosen, shots.online, picture)
-            SentCount(scene, held)
+            Box(Modifier.matchParentSize().insideCard(scene)) {
+                ThrownShot(scene, { flight.value }, frame)
+                FlyingShots(scene, held, chosen, shots.online, picture)
+                SentCount(scene, held)
+            }
         }
     }
 }
 
+private fun CaptureScene.growingCard() = lerp(around(geometry.shutter, RoomButton), geometry.card, phase.open)
+
+private fun Modifier.insideCard(scene: CaptureScene) = clippedToCard(scene).graphicsLayer {
+    val whole = scene.geometry.card
+    val card = scene.growingCard()
+    val shrunk = card.width / whole.width
+    transformOrigin = TransformOrigin(0f, 0f)
+    translationX = (card.left - whole.left * shrunk).toPx()
+    translationY = (card.top - whole.top * shrunk).toPx()
+    scaleX = shrunk
+    scaleY = shrunk
+}
+
+private fun Modifier.clippedToCard(scene: CaptureScene) = drawWithContent {
+    if (scene.phase.open >= 1f) {
+        drawContent()
+        return@drawWithContent
+    }
+    val card = scene.growingCard()
+    val bounds = Rect(card.left.toPx(), card.top.toPx(), card.right.toPx(), card.bottom.toPx())
+    val corner = CornerRadius(min(CardCorner.toPx(), bounds.minDimension / 2))
+    clipPath(Path().apply { addRoundRect(RoundRect(bounds, corner)) }) { this@drawWithContent.drawContent() }
+}
+
 @Composable
 private fun BoxScope.Backdrop(scene: CaptureScene) {
-    val phase = scene.phase
-    val button = around(scene.geometry.shutter, RoomButton)
-    Box(Modifier.matchParentSize().fade { phase.open * SCRIM }.background(MaterialTheme.colorScheme.surface))
-    Box(
-        Modifier.at { lerp(button, scene.geometry.card, phase.open) }
-            .fade { phase.shown }
-            .background(scene.ink.page, RoundedCornerShape(CardCorner)),
-    )
+    Box(Modifier.matchParentSize().fade { scene.phase.open * SCRIM }.background(MaterialTheme.colorScheme.surface))
+    Box(Modifier.at { scene.growingCard() }.testTag(CAPTURE_CARD_TAG).background(scene.ink.page, RoundedCornerShape(CardCorner)))
 }
 
 @Composable
 private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, viewfinder: ViewfinderShape, preview: @Composable (Modifier) -> Unit) {
     val phase = scene.phase
     val frame = scene.geometry.frame
-    val button = around(scene.geometry.shutter, RoomButton)
     val cut = remember(viewfinder) { Modifier.cutTo(viewfinder) }
     val live by remember(phase, scene.state.blocked) { derivedStateOf { scene.state.blocked == null || phase.blocked < 1f } }
     Box(
         Modifier.at(frame).testTag(CAPTURE_FRAME_TAG).graphicsLayer {
-            val box = lerp(button, frame, phase.open)
-            val shrunk = box.width / frame.width
-            transformOrigin = TransformOrigin(0f, 0f)
-            translationX = (box.left - frame.left).toPx()
-            translationY = (box.top - frame.top).toPx()
-            scaleX = shrunk
-            scaleY = shrunk
-            alpha = phase.shown
+            alpha = phase.framed
             clip = true
-            shape = RoundedCornerShape(lerp(RoomButton / 2, TileCorner, phase.open) / shrunk)
+            shape = RoundedCornerShape(TileCorner)
         },
     ) {
         // Cut inside the recording, so a thrown clip leaves in the shape it was seen in.
-        if (live) Box(Modifier.fillMaxSize().recordedTo(recorded).then(cut)) { preview(Modifier.fillMaxSize()) }
+        if (live) {
+            Box(Modifier.fillMaxSize().recordedTo(recorded).then(cut).background(scene.ink.tile)) { preview(Modifier.fillMaxSize()) }
+        }
         val block = lastKnown(scene.state.blocked)
         if (block != null) {
             Shown({ phase.blocked * leaving(phase.list) * phase.unedited }, Modifier.fillMaxSize()) {

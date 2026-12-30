@@ -128,7 +128,7 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
         shown = { shown() * split },
         onClick = edit,
     ) {
-        Symbol("edit", size = SplitIcon, tint = ink.ink, contentDescription = stringResource(Res.string.capture_edit))
+        Symbol("content_cut", size = SplitIcon, tint = ink.ink, contentDescription = stringResource(Res.string.capture_edit))
     }
     Tile(undo, { lerp(ink.tile, colors.errorContainer, trouble) }, corner = SmallCorner, shown = shown, onClick = act) {
         Shown({ leaving(undoable) }) {

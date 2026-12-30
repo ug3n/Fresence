@@ -41,8 +41,8 @@ import app.fresence.ui.resources.clip_stop
 import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.photo_source_gallery
 import app.fresence.ui.resources.posts_photo
+import app.fresence.ui.room.CameraGlyph
 import app.fresence.ui.room.clip.haloLevel
-import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -104,7 +104,6 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
     val (geometry, ink, phase) = Triple(scene.geometry, scene.ink, scene.phase)
     val holding = scene.state.stage is CaptureStage.Holding
     val at by movedTo(zoom, byFinger = holding || scene.state.pinching)
-    val hint by shownWhen(holding && !scene.state.zooming)
     val column = geometry.lensColumn
     Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize()) {
@@ -126,7 +125,6 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
             }
             Box(Modifier.at(DpRect(column.left, y - LensHalf, column.right, y + LensHalf)), contentAlignment = Alignment.Center) {
                 Numeral(zoomFigure(at), 40, ink.ink, "x")
-                Shown({ hint }, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) { Symbol("keyboard_arrow_up", size = 20.dp, tint = ink.ink) }
             }
         }
     }
@@ -262,12 +260,21 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
     val live by shownWhen(state.recording)
     val film by shownWhen(waitsForClip || state.recording)
     val stop by shownWhen(state.showsStop)
+    val listed = { phase.list * phase.controls }
+    val edited = { phase.edit * phase.controls }
+    val filmed = { film * phase.controls }
     val off = { phase.blocked * leaving(phase.list) * phase.unedited }
     val plate = {
         val armed = lerp(lerp(ink.solid, colors.errorContainer, video * phase.controls), colors.error, live * phase.controls)
-        val sends = lerp(armed, ink.solid, phase.edit.coerceIn(0f, 1f))
-        lerp(lerp(sends, ink.tile, off()), ink.fill, phase.list.coerceIn(0f, 1f))
+        val sends = lerp(armed, ink.solid, edited().coerceIn(0f, 1f))
+        val inside = lerp(lerp(sends, ink.tile, off()), ink.fill, listed().coerceIn(0f, 1f))
+        lerp(colors.primaryContainer, inside, phase.open.coerceIn(0f, 1f))
     }
+    val glyphTint = {
+        val inside = lerp(ink.onSolid, ink.muted.copy(alpha = SHUTTER_OFF), phase.blocked)
+        lerp(colors.onPrimaryContainer, inside, phase.open.coerceIn(0f, 1f))
+    }
+    val full = state.blocked == CaptureBlock.FULL
     val editing = scene.editing != null
     val label = when {
         editing -> Res.string.capture_send
@@ -288,19 +295,20 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
         Box(
             Modifier.at { lerp(button, whole, phase.open) }
                 .testTag(CAPTURE_SHUTTER_TAG)
+                .fade { if (full) FULL_BUTTON_ALPHA + (1f - FULL_BUTTON_ALPHA) * phase.open else 1f }
                 .clip(RoundedCornerShape(ShutterCorner))
                 .drawBehind { drawRect(plate()) },
             contentAlignment = Alignment.Center,
         ) {
             val icon = lerp(RoomIcon, ShutterIcon, phase.open)
-            val camera = { leaving(phase.list) * phase.unedited }
-            Shown({ coming(phase.edit) }) { Face("send", stringResource(Res.string.capture_send), ink.onSolid, icon) }
-            Shown({ camera() * leaving(film) }) {
-                Face("photo_camera", null, lerp(ink.onSolid, ink.muted.copy(alpha = SHUTTER_OFF), phase.blocked), icon)
+            val camera = { leaving(listed()) * leaving(edited()) }
+            Shown({ coming(edited()) }) { Face("send", stringResource(Res.string.capture_send), ink.onSolid, icon) }
+            Shown({ camera() * leaving(filmed()) }) { CameraGlyph(state.camera, glyphTint, size = icon) }
+            Shown({ camera() * coming(filmed()) * leaving(stop) }) { Face("videocam", null, lerp(colors.onErrorContainer, colors.onError, live), icon) }
+            Shown({ camera() * coming(filmed()) * coming(stop) }) { Face("stop", null, colors.onError, icon) }
+            Shown({ phase.page }) {
+                Face(stringResource(Res.string.photo_source_camera), ink.ink) { CameraGlyph(state.camera, { ink.ink }, size = FaceIcon) }
             }
-            Shown({ camera() * coming(film) * leaving(stop) }) { Face("videocam", null, lerp(colors.onErrorContainer, colors.onError, live), icon) }
-            Shown({ camera() * coming(film) * coming(stop) }) { Face("stop", null, colors.onError, icon) }
-            Shown({ phase.page }) { Face("photo_camera", stringResource(Res.string.photo_source_camera), ink.ink) }
         }
     }
 }

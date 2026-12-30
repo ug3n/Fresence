@@ -13,7 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import app.fresence.uikit.theme.Motion
 
-private const val CARD_SHOWS_OVER = 0.25f
+private const val FRAME_COMES_AT = 0.1f
+private const val FRAME_COMES_OVER = 0.3f
 private const val REACH_AT_TOUCH_SLOP = 8f / 60f
 
 @Stable
@@ -24,7 +25,7 @@ internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<
     val blocked by blocked
     private val live by live
 
-    val shown get() = (open / CARD_SHOWS_OVER).coerceIn(0f, 1f)
+    val framed get() = ((open - FRAME_COMES_AT) / FRAME_COMES_OVER).coerceIn(0f, 1f)
     val controls get() = coming(open)
     val grid get() = controls * leaving(list) * unedited
     val unedited get() = leaving(edit)
@@ -54,7 +55,7 @@ internal fun movedTo(target: Float, byFinger: Boolean = false): State<Float> =
 @Composable
 internal fun openAmount(shown: MutableTransitionState<Boolean>): State<Float> = rememberTransition(shown, label = "capture")
     .animateFloat(
-        transitionSpec = { Motion.page(Motion.RestFraction) },
+        transitionSpec = { Motion.route(Motion.RestFraction) },
         label = "open",
     ) { if (it) 1f else 0f }
 

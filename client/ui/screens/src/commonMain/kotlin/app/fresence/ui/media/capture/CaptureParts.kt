@@ -48,6 +48,7 @@ import app.fresence.uikit.theme.flexFamily
 internal val CardCorner = 32.dp
 internal val TileCorner = 20.dp
 internal val SmallCorner = 16.dp
+internal val FaceIcon = 26.dp
 internal val ShutterCorner = 28.dp
 internal val RoomButton = 56.dp
 internal const val SCRIM = 0.6f
@@ -139,9 +140,12 @@ internal fun Tile(
 }
 
 @Composable
-internal fun Face(icon: String, label: String?, tint: Color, size: Dp = 26.dp) {
+internal fun Face(icon: String, label: String?, tint: Color, size: Dp = FaceIcon) = Face(label, tint) { Symbol(icon, size = size, tint = tint) }
+
+@Composable
+internal fun Face(label: String?, tint: Color, glyph: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Symbol(icon, size = size, tint = tint)
+        glyph()
         if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1)
     }
 }

@@ -34,6 +34,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -274,6 +276,9 @@ private class CameraClipSession(private val context: Context, private val export
     @Composable
     override fun Viewfinder(modifier: Modifier) {
         val owner = LocalLifecycleOwner.current
+        val reveal = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        var streamed by remember { mutableStateOf(false) }
+        val seen by animateFloatAsState(if (streamed) 1f else 0f, reveal)
         Box(modifier) {
             AndroidView(
                 factory = { viewContext ->
@@ -281,9 +286,11 @@ private class CameraClipSession(private val context: Context, private val export
                         // SurfaceView, the default PERFORMANCE mode, ignores the Compose circle clip; TextureView respects it.
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         scaleType = PreviewView.ScaleType.FILL_CENTER
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         preview.setSurfaceProvider(surfaceProvider)
                         previewStreamState.observe(owner) {
                             if (it == PreviewView.StreamState.STREAMING) {
+                                streamed = true
                                 lastFrame = null
                                 binding.streaming()
                             }
@@ -298,9 +305,8 @@ private class CameraClipSession(private val context: Context, private val export
                         view = null
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = seen },
             )
-            val reveal = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
             AnimatedContent(lastFrame, Modifier.fillMaxSize(), transitionSpec = { EnterTransition.None togetherWith fadeOut(reveal) using null }) { frame ->
                 if (frame != null) Image(frame, null, Modifier.fillMaxSize().then(if (binding.switching) Modifier.blur(SwitchBlur) else Modifier))
             }
