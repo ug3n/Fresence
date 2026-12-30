@@ -139,6 +139,9 @@ interface MediaPosting : ModelSource {
     // A post that is kept but neither sent nor listed in `uploads` until releaseUpload. A core start releases it.
     suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId
     suspend fun releaseUpload(id: UploadId)
+
+    // Releases a held clip cut to the given part. The part is stored with the upload, so the whole clip never goes out, also after a restart.
+    suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean)
     suspend fun retryUpload(id: UploadId)
     suspend fun cancelUpload(id: UploadId)
 

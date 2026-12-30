@@ -47,15 +47,15 @@ class CaptureShotsTest : MainClockTest() {
     private var roomsFail = false
 
     private var holdFails = false
+    private var cutFails = false
+    private val cuts = mutableListOf<ClipCut>()
     private val held = mutableSetOf<UploadId>()
-    private val posted = mutableListOf<String>()
     private val maker = Maker()
 
     private val agent = object : Agent by sample {
         override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
             if (postWaits) postGate.await()
             postFailure?.let { throw it }
-            posted += file.path
             return sample.post(file, kind, rooms, ttl, notify)
         }
 
@@ -67,6 +67,13 @@ class CaptureShotsTest : MainClockTest() {
         override suspend fun releaseUpload(id: UploadId) {
             held -= id
             sample.releaseUpload(id)
+        }
+
+        override suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean) {
+            if (cutFails) throw ClientError.Offline
+            held -= id
+            cuts += ClipCut(start, end, muted)
+            sample.sendTrimmed(id, start, end, muted)
         }
 
         override suspend fun cancelUpload(id: UploadId) {
@@ -105,18 +112,12 @@ class CaptureShotsTest : MainClockTest() {
     }
 
     private class Maker : ClipMaker {
-        var fails = false
-        val cuts = mutableListOf<ClipCut>()
-
         override suspend fun open(file: String) = VideoFile(file, 5.seconds, 720, 720)
 
         override fun frames(file: String, times: List<Duration>, side: Int) = emptyFlow<ImageBitmap?>()
 
-        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T {
-            if (fails) throw ClientError.Failed("clip_export")
-            cuts += cut
-            return use("/tmp/cut.mp4")
-        }
+        override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T =
+            error("the core makes the cut")
     }
 
     private fun TestScope.editing(shots: CaptureShots, clip: Clip = finished()): ShotKey {
@@ -193,13 +194,13 @@ class CaptureShotsTest : MainClockTest() {
         val key = editing(shots)
         shots.sendEdit()
         runCurrent()
-        assertTrue(maker.cuts.isEmpty())
+        assertTrue(cuts.isEmpty())
         assertIs<ShotPhase.Posted>(shots.phase(key))
         assertTrue(held.isEmpty())
     }
 
     @Test
-    fun sendWithAChangedCutPostsTheExportAndDropsTheHeldOne() = runTestOnMain {
+    fun sendWithAChangedCutHandsTheCutToTheHeldPost() = runTestOnMain {
         val shots = shots()
         val before = myPosts
         val clip = finished()
@@ -207,7 +208,7 @@ class CaptureShotsTest : MainClockTest() {
         shots.trim()
         shots.sendEdit()
         runCurrent()
-        assertEquals("/tmp/cut.mp4", posted.last())
+        assertEquals(listOf(ClipCut(Duration.ZERO, 5.seconds, muted = true)), cuts)
         assertEquals(1, (myPosts - before).size)
         assertTrue(held.isEmpty())
         assertEquals(1, clip.discards)
@@ -220,18 +221,56 @@ class CaptureShotsTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedExportReturnsToTheEditorWithTheClipStillHeld() = runTestOnMain {
+    fun aCutThatCannotBeStoredReturnsToTheEditorWithTheClipStillHeld() = runTestOnMain {
         val shots = shots()
         val before = myPosts
         val key = editing(shots)
         shots.trim()
-        maker.fails = true
+        cutFails = true
         shots.sendEdit()
         runCurrent()
         assertEquals(key, shots.ui.editing?.key)
-        assertEquals(ClientError.Failed("clip_export"), shots.ui.shots.single().refusal)
+        assertEquals(ClientError.Offline, shots.ui.shots.single().refusal)
         assertEquals(before, myPosts)
         assertEquals(1, held.size)
+    }
+
+    @Test
+    fun leavingAfterACutThatCouldNotBeStoredSendsTheCutAndNotTheWholeClip() = runTestOnMain {
+        for (leave in listOf<(CaptureShots) -> Unit>({ it.keepEdit() }, { it.endVisit() })) {
+            cuts.clear()
+            val shots = shots()
+            editing(shots)
+            shots.trim()
+            cutFails = true
+            shots.sendEdit()
+            runCurrent()
+            leave(shots)
+            runCurrent()
+            assertEquals(1, held.size, "still not stored, still not sent")
+            cutFails = false
+            leave(shots)
+            runCurrent()
+            assertEquals(listOf(ClipCut(Duration.ZERO, 5.seconds, muted = true)), cuts)
+            assertTrue(held.isEmpty())
+        }
+    }
+
+    @Test
+    fun aTrimThatFailsLeavesAFailedShotWithRetryAndLeavingTheCameraSendsNothing() = runTestOnMain {
+        val shots = shots()
+        val before = myPosts
+        val key = editing(shots)
+        shots.trim()
+        sample.uploadRefusal = ClientError.Failed("clip_trim_failed")
+        shots.sendEdit()
+        runCurrent()
+        assertNull(shots.ui.editing)
+        assertIs<ShotPhase.Failed>(shots.phase(key))
+        assertTrue(shots.ui.shots.single().retryable)
+        shots.endVisit()
+        runCurrent()
+        assertEquals(before, myPosts)
     }
 
     @Test

@@ -215,6 +215,19 @@ abstract class MediaPostingContract : ContractBase() {
     }
 
     @Test
+    @Covers("postHeld", "sendTrimmed")
+    fun aHeldClipSentTrimmedIsPostedOnce() = contract {
+        signUp()
+        val room = roomNamed("Home")
+        val id = postHeld(jpegFile(), MediaKind.KIND_CLIP, setOf(room), 1.hours, notify = false)
+
+        sendTrimmed(id, 1.seconds, 3.seconds, muted = false)
+
+        val posted = awaitModel(SLOW) { it.ownPosts(room).isNotEmpty() && it.media.uploads.isEmpty() }
+        assertEquals(posted.media.postIds[id], posted.ownPosts(room).single().ref.id)
+    }
+
+    @Test
     @Covers("postHeld", "releaseUpload", "cancelUpload", "takeBackUpload")
     fun aDroppedHeldPostIsNeverPublished() = contract {
         signUp()

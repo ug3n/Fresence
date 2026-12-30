@@ -11,10 +11,12 @@ import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.client.runtime.Logger
 import app.fresence.media.Leases
 import app.fresence.media.retriever
 import app.fresence.media.useValue
+import app.fresence.model.ClientError
 import app.fresence.platform.newOutgoingFile
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.platform.ClipMaker
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -38,7 +41,9 @@ private const val CLIP_SUFFIX = ".mp4"
 private val SIDEWAYS = setOf(90, 270)
 private val SyncFrameSpacing = 1.seconds
 
-class GalleryClipMaker(private val context: Context, private val log: Logger) : ClipMaker {
+class GalleryClipMaker(private val context: Context, private val log: Logger) :
+    ClipMaker,
+    ClipTrimmer {
     override suspend fun open(file: String): VideoFile? = withContext(Dispatchers.IO) {
         try {
             Leases.retriever().useValue { retriever ->
@@ -71,6 +76,11 @@ class GalleryClipMaker(private val context: Context, private val log: Logger) : 
                 onRefit = { bytes, bitrate -> log.debug("clip_reencoded_to_fit", "bytes" to bytes, "bitrate" to bitrate) },
             )
         }, use)
+    }
+
+    override suspend fun trim(clip: File, start: Duration, end: Duration, muted: Boolean, into: File) {
+        val video = open(clip.path) ?: throw ClientError.Failed("clip_unreadable")
+        make(video, ClipCut(start, end, muted), {}) { made -> File(made).copyTo(into, overwrite = true) }
     }
 }
 

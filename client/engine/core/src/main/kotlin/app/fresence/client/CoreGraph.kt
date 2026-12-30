@@ -7,6 +7,7 @@ import app.fresence.client.crypto.Argon2id
 import app.fresence.client.crypto.BouncyCastleArgon2id
 import app.fresence.client.integrations.KeyProvider
 import app.fresence.client.media.ClipThumbnails
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.client.refresh.RefreshSetup
 import app.fresence.client.rpc.DEFAULT_READ_TIMEOUT
 import app.fresence.client.runtime.CoreEnv
@@ -61,11 +62,12 @@ class CoreGraph(
         platform: (Stores) -> CorePlatform,
         collector: Collector? = null,
         thumbnails: ClipThumbnails? = null,
+        trimmer: ClipTrimmer? = null,
         photos: PhotoEncoder? = null,
         copiesDir: File? = null,
         starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
     ): Core {
         val stores = Stores.open(env, dir, oldIn, mediaDir, copiesDir, key = key)
-        return Core(env, stores, platform(stores), collector, thumbnails, photos, this, starterLayouts)
+        return Core(env, stores, platform(stores), collector, thumbnails, trimmer, photos, this, starterLayouts)
     }
 }

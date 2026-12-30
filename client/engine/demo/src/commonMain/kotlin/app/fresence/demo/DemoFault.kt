@@ -283,6 +283,10 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
 
     override suspend fun releaseUpload(id: UploadId) = write { sample.releaseUpload(id) }
 
+    override suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean) = write {
+        sample.sendTrimmed(id, start, end, muted)
+    }
+
     override suspend fun retryUpload(id: UploadId) = write { sample.retryUpload(id) }
 
     override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = write { sample.setMediaRooms(media, rooms) }

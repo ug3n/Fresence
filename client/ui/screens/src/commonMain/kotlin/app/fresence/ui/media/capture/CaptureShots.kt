@@ -249,31 +249,21 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
         }
     }
 
-    // Sends the clip as it was.
+    // Sends the clip as it was, or as edited once Send was asked and could not be stored.
     fun keepEdit(): Boolean {
-        val editing = closeEditor() ?: return false
-        release(editing)
+        val editing = taken.value.editing ?: return false
+        if (editing.sendAsked) sendEdit() else closeEditor()?.let(::release)
         return true
     }
 
     fun sendEdit() {
         val editing = closeEditor() ?: return
+        editing.sendAsked = true
         val cut = editing.editor.sent ?: return release(editing)
-        val key = editing.key
-        val delivery = deliveries[key] ?: return
-        change(key) { copy(phase = ShotPhase.Finishing, refusal = null) }
-        delivery.job = work.launch {
-            attempt {
-                editing.maker.make(editing.video, cut, {}) { clip ->
-                    currentCoroutineContext().ensureActive()
-                    withContext(NonCancellable) { replaceHeld(key, delivery, clip) }
-                }
-            }
-                .onSuccess { upload ->
-                    free(key)
-                    follow(key, upload)
-                }
-                .onFailure { error -> reopen(editing, error.asClientError()) }
+        leave(editing) { held ->
+            agent.sendTrimmed(held, cut.start, cut.end, cut.muted)
+            change(editing.key) { copy(file = null, edited = true) }
+            deliveries[editing.key]?.discard()
         }
     }
 
@@ -327,30 +317,20 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
         taken.update { it.copy(editing = editing) }
     }
 
-    private fun release(editing: ClipEditing) {
+    private fun release(editing: ClipEditing) = leave(editing) { agent.releaseUpload(it) }
+
+    private fun leave(editing: ClipEditing, send: suspend (held: UploadId) -> Unit) {
         val key = editing.key
         val held = deliveries[key]?.upload ?: return
-        change(key) { copy(phase = ShotPhase.Waiting) }
+        change(key) { copy(phase = ShotPhase.Waiting, refusal = null) }
         settle {
-            attempt { agent.releaseUpload(held) }
+            attempt { send(held) }
                 .onSuccess {
                     free(key)
                     if (shot(key) != null) resume(key, held)
                 }
                 .onFailure { error -> reopen(editing, error.asClientError()) }
         }
-    }
-
-    private suspend fun replaceHeld(key: ShotKey, delivery: Delivery, clip: String): UploadId {
-        val shot = checkNotNull(shot(key))
-        val held = checkNotNull(delivery.upload)
-        val upload = agent.post(LocalFile(clip), shot.kind, shot.rooms, lifeOf(shot.kind), notify = true)
-        delivery.upload = upload
-        delivery.postedTo = shot.rooms
-        change(key) { copy(phase = ShotPhase.Waiting, upload = upload, file = null, edited = true) }
-        attempt { agent.cancelUpload(held) }.onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
-        delivery.discard()
-        return upload
     }
 
     private fun free(key: ShotKey) {

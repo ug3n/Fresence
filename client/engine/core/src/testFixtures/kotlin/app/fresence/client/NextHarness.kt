@@ -7,6 +7,7 @@ import app.fresence.client.crypto.Argon2id
 import app.fresence.client.crypto.BouncyCastleArgon2id
 import app.fresence.client.integrations.KeyProvider
 import app.fresence.client.media.ClipThumbnails
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.client.refresh.RefreshSetup
 import app.fresence.client.rpc.DEFAULT_READ_TIMEOUT
 import app.fresence.client.rpc.TracedLogger
@@ -137,6 +138,7 @@ class NextHarness(
         publicSourceRandom: Random = Random.Default,
         refresh: RefreshSetup = RefreshSetup(),
         thumbnails: ClipThumbnails? = null,
+        trimmer: ClipTrimmer? = null,
         photos: PhotoEncoder? = null,
         keyProviders: Map<String, KeyProvider>? = null,
         collector: Collector? = null,
@@ -177,6 +179,7 @@ class NextHarness(
             platformInfo,
             collector = collector,
             thumbnails = thumbnails,
+            trimmer = trimmer,
             photos = photos,
             starterLayouts = starterLayouts,
             graph = CoreGraph(

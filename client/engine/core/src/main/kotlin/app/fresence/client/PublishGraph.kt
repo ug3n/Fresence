@@ -19,6 +19,7 @@ import app.fresence.client.identity.IdentityState
 import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.integrations.Keyring
 import app.fresence.client.media.ClipThumbnails
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.client.media.Media
 import app.fresence.client.media.PostArrivals
 import app.fresence.client.refresh.RefreshMemory
@@ -59,6 +60,7 @@ internal class PublishGraph(
     starterCard: StateFlow<Card?>,
     ownCardBack: StateFlow<Boolean>,
     thumbnails: ClipThumbnails?,
+    trimmer: ClipTrimmer?,
     photos: PhotoEncoder?,
     editConfig: suspend ((Config) -> Config) -> Unit,
 ) {
@@ -134,7 +136,7 @@ internal class PublishGraph(
         env, base.wrappedMediaHttp, base.origin, base.mediaService, base.session, identity, rooms.synced, rooms, publisher, stores.outbox,
         serverClock, base.random, data.intake.stored, base.test.wrapExchangePhotos(data.feed.view.map { it.exchangePhotos }),
         { data.feed.view.value.exchangePhotos }, data.feed::peeled, stores.dir, platform.mediaDir,
-        thumbnails, photos,
+        trimmer, thumbnails, photos,
         reconnect = base.reconnect,
     )
 

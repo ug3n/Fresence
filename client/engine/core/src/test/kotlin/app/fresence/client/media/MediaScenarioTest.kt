@@ -26,6 +26,7 @@ import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
 import app.fresence.model.RoomId
+import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
 import app.fresence.model.WidgetState
 import app.fresence.model.isWithdrawn
@@ -33,10 +34,12 @@ import app.fresence.model.resolveCard
 import fresence.content.v1.Layout
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Widget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -425,6 +428,121 @@ class MediaScenarioTest {
 
         val posted = restarted.awaitModel(30.seconds) { it.items(room).size == 1 }
         assertEquals(posted.items(room).single().ref.id, posted.media.postIds[id])
+    }
+
+    private class CutBy(private val cut: ByteArray) : ClipTrimmer {
+        val asked = ConcurrentLinkedQueue<Triple<ClosedRange<Duration>, Boolean, Int>>()
+
+        override suspend fun trim(clip: File, start: Duration, end: Duration, muted: Boolean, into: File) {
+            asked += Triple(start..end, muted, clip.readBytes().contentHashCode())
+            into.writeBytes(cut)
+        }
+    }
+
+    private class Killed : ClipTrimmer {
+        val begun = CompletableDeferred<Unit>()
+
+        override suspend fun trim(clip: File, start: Duration, end: Duration, muted: Boolean, into: File) {
+            into.writeBytes(byteArrayOf(1))
+            begun.complete(Unit)
+            awaitCancellation()
+        }
+    }
+
+    private val whole = jpeg(60_000, seed = 26)
+    private val cut = jpeg(20_000, seed = 27)
+    private val failingTrimmer = ClipTrimmer { _, _, _, _, _ -> throw UnsatisfiedLinkError("no encoder") }
+
+    private suspend fun TestDevice.sendsACut(room: RoomId): UploadId =
+        postHeld(file(whole), MediaKind.KIND_CLIP, setOf(room), 1.hours, notify = true).also { sendTrimmed(it, 1.seconds, 3.seconds, muted = true) }
+
+    private suspend fun TestDevice.closedMidTrim(room: RoomId, trimmer: Killed): UploadId {
+        val id = sendsACut(room)
+        withTimeout(30.seconds) { trimmer.begun.await() }
+        stop()
+        return id
+    }
+
+    private fun AppModel.trimFailed(id: UploadId) =
+        media.uploads.singleOrNull { it.id == id }?.status == UploadStatus.Failed(ClientError.Failed(REASON_CLIP_TRIM_FAILED))
+
+    private fun TestDevice.uploadFiles() = File(home.dir, UPLOAD_DIR).list().orEmpty().toList()
+
+    @Test
+    fun aClipWhoseTrimTheAppDiedInGoesOutTrimmedAndNeverWhole() = scenario {
+        val killed = Killed()
+        val ann = harness.device("Ann", trimmer = killed).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Closed mid trim")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        ann.closedMidTrim(room, killed)
+        for (left in listOf("ended", "undone.whole.mp4", "undone.cut.mp4", "undone.trimmed")) File(ann.home.dir, "$UPLOAD_DIR/$left").writeBytes(whole)
+        val again = CutBy(cut)
+
+        val restarted = harness.device("Ann", home = ann.home, trimmer = again)
+
+        assertContentEquals(cut, bob.read(bob.waitItems(room, 1).single()))
+        restarted.awaitModel { it.media.uploads.isEmpty() }
+        assertEquals(listOf(Triple(1.seconds..3.seconds, true, whole.contentHashCode())), again.asked.toList())
+        assertEquals(emptyList(), restarted.uploadFiles())
+    }
+
+    @Test
+    fun aTrimThatFailsAfterARestartWaitsForRetryAndSendsNothing() = scenario {
+        val killed = Killed()
+        val ann = harness.device("Ann", trimmer = killed).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Failed trim")
+        val id = ann.closedMidTrim(room, killed)
+
+        val failing = harness.device("Ann", home = ann.home, trimmer = failingTrimmer)
+        failing.awaitModel(30.seconds) { it.trimFailed(id) }
+        failing.stop()
+        val unasked = CutBy(cut)
+        val waiting = harness.device("Ann", home = ann.home, trimmer = unasked)
+        waiting.awaitModel(30.seconds) { it.trimFailed(id) }
+        waiting.awaitRooms(listOf(room))
+        val marker = waiting.post(file(jpeg(20_000, seed = 28)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val sent = waiting.awaitModel(30.seconds) { it.items(room).isNotEmpty() }
+        assertEquals(listOf(sent.media.postIds[marker]), sent.items(room).map { it.ref.id })
+        assertTrue(unasked.asked.isEmpty())
+
+        waiting.retryUpload(id)
+
+        val retried = waiting.waitItems(room, 2).single { it.ref.kind == MediaKind.KIND_CLIP }
+        assertContentEquals(cut, waiting.read(retried))
+    }
+
+    @Test
+    fun aStartThatCannotWriteTheOutboxLeavesTheTrimToRetry() = scenario {
+        val killed = Killed()
+        val ann = harness.device("Ann", trimmer = killed).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Full disk")
+        val id = ann.closedMidTrim(room, killed)
+        val again = CutBy(cut)
+        val inTheWay = File(ann.home.dir, "outbox.pb.new/full").apply { mkdirs() }
+
+        val restarted = harness.device("Ann", home = ann.home, trimmer = again)
+
+        restarted.awaitModel(30.seconds) { it.trimFailed(id) }
+        assertTrue(again.asked.isEmpty())
+        inTheWay.parentFile.deleteRecursively()
+        restarted.retryUpload(id)
+        assertContentEquals(cut, restarted.read(restarted.waitItems(room, 1).single()))
+    }
+
+    @Test
+    fun aCancelledTrimLeavesNoCopyOfTheClip() = scenario {
+        val killed = Killed()
+        val ann = harness.device("Ann", trimmer = killed).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Undone trim")
+        val id = ann.sendsACut(room)
+        withTimeout(30.seconds) { killed.begun.await() }
+
+        ann.takeBackUpload(id)
+
+        ann.awaitModel { it.media.uploads.isEmpty() }
+        withTimeout(30.seconds) { while (ann.uploadFiles().isNotEmpty()) yield() }
+        assertTrue(ann.model.value.items(room).isEmpty())
     }
 
     @Test

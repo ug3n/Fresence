@@ -2,6 +2,7 @@ package app.fresence.desktop.ffmpeg
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.desktop.ProcessLog
 import app.fresence.desktop.scaledTo
 import app.fresence.media.Lease
@@ -43,7 +44,7 @@ private const val QUARTER_TURN = 90.0
 private const val FULL_TURN = 360.0
 private const val TURN_SLACK = 1.0
 
-object FfmpegClipMaker : ClipMaker {
+object FfmpegClipMaker : ClipMaker, ClipTrimmer {
     override suspend fun open(file: String): VideoFile? = withContext(Dispatchers.IO) {
         try {
             grabberOf(file, bgra = false).useValue { grabber ->
@@ -74,6 +75,9 @@ object FfmpegClipMaker : ClipMaker {
     }, { target ->
         withContext(Dispatchers.IO) { transcodeToFit(video.file, cut, target, progress) }
     }, use)
+
+    override suspend fun trim(clip: File, start: Duration, end: Duration, muted: Boolean, into: File) =
+        transcodeToFit(clip.path, ClipCut(start, end, muted), into, progress = {})
 }
 
 internal suspend fun transcodeToFit(file: String, cut: ClipCut, target: File, progress: (Float) -> Unit, fits: (Long) -> Boolean = ::clipFits) = encodeToFit(

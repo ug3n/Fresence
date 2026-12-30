@@ -630,6 +630,8 @@ class SampleAgent(
         parked.remove(id)?.let { send(id, it) }
     }
 
+    override suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean) = releaseUpload(id)
+
     private suspend fun drafted(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): Pair<UploadId, HeldUpload> {
         val me = signedIn()
         if (file.path.isBlank() || kind == Kind.KIND_UNSPECIFIED || rooms.isEmpty() || ttl <= Duration.ZERO) throw ClientError.Failed("post_options")

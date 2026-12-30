@@ -223,6 +223,15 @@ message PendingUpload {
   google.protobuf.Timestamp finishing_at = 12; // server time just before the last PATCH
   bytes upload_token = 13; // drawn before the tus create and sent in its metadata; empty before the first attempt
   bool held = 14; // not sent until released; the core releases every held one when it starts
+  ClipTrim trim = 15; // while set, the sealed bytes are the whole clip and are not sent
+}
+
+// The part of a clip the person sent from the editor, kept until the trimmed clip replaces the sealed bytes.
+message ClipTrim {
+  google.protobuf.Duration start = 1;
+  google.protobuf.Duration end = 2;
+  bool muted = 3;
+  uint32 tries = 4; // starts and retries that made it again; a start does not make one that was made again before
 }
 
 // A photo that ends in a room object: the upload and the note or answer written into its one room once it is stored.

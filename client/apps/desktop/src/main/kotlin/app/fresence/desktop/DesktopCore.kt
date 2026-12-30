@@ -22,6 +22,7 @@ import app.fresence.client.store.NewerDataException
 import app.fresence.client.store.Stores
 import app.fresence.client.tiles.MAX_PRINTED_BYTES
 import app.fresence.desktop.ffmpeg.FfmpegClipFrameExtractor
+import app.fresence.desktop.ffmpeg.FfmpegClipMaker
 import app.fresence.desktop.ffmpeg.ffmpegAvif
 import app.fresence.desktop.ffmpeg.image
 import app.fresence.desktop.ffmpeg.toThumbFrame
@@ -289,7 +290,8 @@ internal class DesktopCore(
                     automaticUpdates = { updates?.automatic?.enabled?.value != false },
                 )
             },
-            copiesDir = requestPicturesDir.toFile(), collector = collector, thumbnails = FfmpegClipFrameExtractor, photos = SkiaPhotoEncoder,
+            copiesDir = requestPicturesDir.toFile(), collector = collector,
+            thumbnails = FfmpegClipFrameExtractor, trimmer = FfmpegClipMaker, photos = SkiaPhotoEncoder,
             starterLayouts = { firstCardLayouts(device.kind.builtinSources(), it) },
         )
         env.scope.startCollectProbeIfEnabled(collector, { core.model.value.config }, log)

@@ -79,6 +79,7 @@ import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Note
 import fresence.errors.v1.ErrorReason
+import fresence.local.v1.ClipTrim
 import fresence.local.v1.MediaOp
 import fresence.local.v1.Outbox
 import fresence.local.v1.PendingExchange
@@ -90,6 +91,7 @@ import fresence.media.v1.MediaServiceClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -145,6 +147,9 @@ private val UPLOAD_MAX_WAIT = 1.minutes
 private val TRANSIENT_FAILURES = setOf(REASON_CONFLICT, "unavailable") + IN_DOUBT_REASONS
 private const val CLIP_EXTENSION = ".mp4"
 private const val PENDING_SUFFIX = ".new"
+private const val WHOLE_SUFFIX = ".whole.mp4"
+private const val CUT_SUFFIX = ".cut.mp4"
+private const val TRIMMED_SUFFIX = ".trimmed"
 private const val PARALLEL_DOWNLOADS = 2
 private const val DOWNLOAD_BUFFER = 64 * 1024
 private const val MAX_RESTARTS = 3
@@ -163,6 +168,13 @@ internal fun ClientError.passesWhenFreed(): Boolean = this is ClientError.Limit 
 fun interface ClipThumbnails {
     fun thumbhash(file: LocalFile): ByteString?
 }
+
+// Writes the given part of a clip into another file, the platform's encoder.
+fun interface ClipTrimmer {
+    suspend fun trim(clip: File, start: Duration, end: Duration, muted: Boolean, into: File)
+}
+
+internal const val REASON_CLIP_TRIM_FAILED = "clip_trim_failed"
 
 const val MAX_PHOTO_SIDE = 2048
 const val PHOTO_QUALITY = 88
@@ -191,6 +203,7 @@ class Media internal constructor(
     private val peeled: (RoomId, Answer) -> Boolean,
     private val dir: File,
     private val mediaDir: File,
+    private val trimmer: ClipTrimmer?,
     private val thumbnails: ClipThumbnails? = null,
     private val photos: PhotoEncoder? = null,
     private val chunkBytes: Int = MEDIA_CHUNK_BYTES,
@@ -273,7 +286,17 @@ class Media internal constructor(
     internal fun start() {
         // Read before anything can be queued: what an earlier process held has no editor left to release it.
         val leftHeld = outbox.state.value.uploads.filter { it.held }.map { UploadId(it.id) }
-        launch { leftHeld.forEach { releaseUpload(it) } }
+        launch {
+            for (id in leftHeld) catchNonCancel({ e -> env.log.warn("held_upload_not_released", "upload_id" to id.value, cause = e) }) { releaseUpload(id) }
+        }
+        val (tried, untried) = outbox.state.value.uploads.filter { it.trim != null }.partition { checkNotNull(it.trim).tries > 0 }
+        failures.update { failed -> failed + tried.associate { UploadId(it.id) to ClientError.Failed(REASON_CLIP_TRIM_FAILED) } }
+        val unnamed = unnamedFiles()
+        launch {
+            withContext(env.dispatchers.io) { unnamed.forEach { it.delete() } }
+            for (id in untried.map { UploadId(it.id) }) catchNonCancel({ e -> trimFailed(id, e) }) { change(id) { it.trimmedAgain() } }
+            trimLoop()
+        }
         launch { uploads.wake() }
         launch { uploads.run() }
         launch { refused.wakeWhenDue(uploads::wake) }
@@ -284,6 +307,13 @@ class Media internal constructor(
         launch { sizeLoop() }
         launch { reconnect.count.drop(1).collect { wake() } }
         launch { rooms.state.map { it.notYetJoined() }.distinctUntilChanged().collect { uploads.wake() } }
+    }
+
+    // What a killed process left of a trim or a finished upload, unencrypted copies included.
+    private fun unnamedFiles(): List<File> {
+        val box = outbox.state.value
+        val named = (box.uploads + box.exchanges.mapNotNull { it.upload }).mapTo(HashSet()) { File(dir, it.sealed_path) }
+        return File(dir, UPLOAD_DIR).listFiles().orEmpty().filter { it !in named }
     }
 
     fun close() {
@@ -301,6 +331,72 @@ class Media internal constructor(
 
     suspend fun releaseUpload(id: UploadId) {
         outbox.edit { box -> box.withUpload(id.value) { it.copy(held = false) } }
+        uploads.wake()
+    }
+
+    suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean) {
+        val trim = ClipTrim(start = wireDuration(start), end = wireDuration(end), muted = muted)
+        change(id) { if (it.held) it.copy(held = false, trim = trim) else it }
+    }
+
+    private fun PendingUpload.trimmedAgain() = copy(trim = trim?.let { it.copy(tries = it.tries + 1) })
+
+    // An upload that leaves the queue cancels its trim.
+    private suspend fun trimLoop() {
+        combine(uploadRows, failures) { rows, failed ->
+            rows.firstOrNull { it.trim != null && UploadId(it.id) !in failed }?.let { UploadId(it.id) to checkNotNull(it.trim) }
+        }.distinctUntilChanged().collectLatest { next ->
+            val (id, trim) = next ?: return@collectLatest
+            catchNonCancel({ e -> trimFailed(id, e) }) { pending(id)?.let { trim(it, trim) } }
+        }
+    }
+
+    private fun trimFailed(id: UploadId, cause: Exception) {
+        env.log.warn("clip_trim_failed", "upload_id" to id.value, cause = cause)
+        if (pending(id) != null) failures.update { it + (id to ClientError.Failed(REASON_CLIP_TRIM_FAILED)) }
+    }
+
+    private suspend fun trim(upload: PendingUpload, trim: ClipTrim) {
+        val trimmer = trimmer ?: throw ClientError.Failed(REASON_CLIP_TRIM_FAILED)
+        val key = checkNotNull(upload.element?.clip?.key) { "a trim of an upload that is no clip" }
+        val whole = File(dir, upload.sealed_path + WHOLE_SUFFIX)
+        val cut = File(dir, upload.sealed_path + CUT_SUFFIX)
+        try {
+            val plain = unseal(MediaRef(MediaId(upload.media_id), upload.kind, key), upload)
+            withContext(env.dispatchers.io) { whole.writeBytes(plain) }
+            try {
+                withContext(env.dispatchers.io) {
+                    trimmer.trim(whole, durationOf(checkNotNull(trim.start)), durationOf(checkNotNull(trim.end)), trim.muted, cut)
+                }
+            } catch (e: LinkageError) {
+                throw IOException("no encoder", e)
+            } catch (e: OutOfMemoryError) {
+                throw IOException("the encoder ran out of memory", e)
+            }
+            val file = LocalFile(cut.path)
+            val source = withContext(env.dispatchers.io) { readFile(file, MEDIA_MAX_BYTES) }
+            val (trimmed, template) = withContext(env.dispatchers.default) { prepare(file, upload.kind, source, MAX_PHOTO_SIDE) }
+            withContext(NonCancellable) { replaceWhole(upload, trimmed, template) }
+        } finally {
+            withContext(NonCancellable + env.dispatchers.io) {
+                whole.delete()
+                cut.delete()
+            }
+        }
+    }
+
+    private suspend fun replaceWhole(upload: PendingUpload, trimmed: ByteArray, template: Element) {
+        val sealed = sealPhoto(random, trimmed)
+        val name = upload.sealed_path + TRIMMED_SUFFIX
+        try {
+            withContext(env.dispatchers.io) { AtomicFile(File(dir, name)).write(sealed.blob) }
+            change(UploadId(upload.id)) {
+                it.copy(sealed_path = name, size = sealed.blob.size.toLong(), element = template.withKey(sealed.key), trim = null)
+            }
+        } finally {
+            val unused = if (pending(UploadId(upload.id))?.sealed_path == name) upload.sealed_path else name
+            withContext(env.dispatchers.io) { AtomicFile(File(dir, unused)).delete() }
+        }
         uploads.wake()
     }
 
@@ -371,8 +467,10 @@ class Media internal constructor(
 
     suspend fun retry(id: UploadId) {
         refused.accepted(id)
+        outbox.edit { box ->
+            box.withExchange(id.value) { if (it.gone) it else it.copy(refused = null) }.withUpload(id.value) { it.trimmedAgain() }
+        }
         failures.update { it - id }
-        outbox.edit { box -> box.withExchange(id.value) { if (it.gone) it else it.copy(refused = null) } }
         uploads.wake()
     }
 
@@ -672,7 +770,7 @@ class Media internal constructor(
         val standing = box.standingExchanges().filterNot { box.answersPeeled(it) }
         val joining = rooms.state.value.notYetJoined()
         val head = (standing + box.uploads).firstOrNull { upload ->
-            !upload.held && upload.rooms.isNotEmpty() && upload.rooms.none { RoomId(it) in joining } && sendable(UploadId(upload.id))
+            !upload.held && upload.trim == null && upload.rooms.isNotEmpty() && upload.rooms.none { RoomId(it) in joining } && sendable(UploadId(upload.id))
         }
         return listOfNotNull(head?.let { UploadId(it.id) })
     }
@@ -791,6 +889,7 @@ class Media internal constructor(
     }
 
     private suspend fun create(upload: PendingUpload): PendingUpload {
+        check(upload.trim == null) { "the whole clip would be sent" }
         val audience = upload.rooms.map { RoomId(it) }
         val exchange = outbox.state.value.exchange(upload.id)
         val ttl = (exchange?.lifeFrom(serverClock.now()) ?: upload.ttl?.let(::durationOf))?.takeIf { it >= MIN_TTL }

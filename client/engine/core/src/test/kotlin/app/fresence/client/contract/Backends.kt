@@ -60,11 +60,13 @@ class CoreBackend : Backend {
         IQAIR to KeyProvider({ key -> if (key == REJECTED_KEY) KeyAnswer.Rejected else KeyAnswer.Ok(Unit) }, callsPerMinute = 30),
     )
 
-    private fun device(name: String): TestDevice =
-        harness.device(name, keyProviders = keyProviders, photos = PhotoEncoder { _, _, _, _, _ -> avatarImage }, starterLayouts = { starterSets }).also {
-            devices +=
-                it
-        }
+    private fun device(name: String): TestDevice = harness.device(
+        name,
+        keyProviders = keyProviders,
+        trimmer = { clip, _, _, _, into -> clip.copyTo(into) },
+        photos = PhotoEncoder { _, _, _, _, _ -> avatarImage },
+        starterLayouts = { starterSets },
+    ).also { devices += it }
 
     override val agentsShareAServer = true
 

@@ -29,6 +29,7 @@ import app.fresence.model.DeviceName
 import app.fresence.model.Updater
 import app.fresence.platform.clip.CLIP_PREFS
 import app.fresence.platform.clip.CameraClipRecorder
+import app.fresence.platform.clip.GalleryClipMaker
 import app.fresence.platform.clip.MediaMetadataFrameExtractor
 import app.fresence.platform.collect.ACCESSORY_PREFS
 import app.fresence.platform.collect.AndroidCollector
@@ -369,7 +370,8 @@ class FresenceApplication :
                         automaticUpdates = { automaticUpdates.enabled.value },
                     )
                 },
-                collector = collector, thumbnails = MediaMetadataFrameExtractor(), photos = BitmapPhotoEncoder(cacheDir, log),
+                collector = collector, thumbnails = MediaMetadataFrameExtractor(),
+                trimmer = GalleryClipMaker(this, log), photos = BitmapPhotoEncoder(cacheDir, log),
                 copiesDir = outgoingDir(this),
                 starterLayouts = { firstCardLayouts(DeviceKind.DEVICE_KIND_PHONE.builtinSources(), it) },
             )

@@ -21,6 +21,7 @@ import app.fresence.client.identity.parseProvisionCode
 import app.fresence.client.identity.removal
 import app.fresence.client.integrations.IntegrationKeys
 import app.fresence.client.media.ClipThumbnails
+import app.fresence.client.media.ClipTrimmer
 import app.fresence.client.media.Media
 import app.fresence.client.media.PostArrival
 import app.fresence.client.media.REASON_EXCHANGE_QUEUED
@@ -143,6 +144,7 @@ class Core(
     private val platform: CorePlatform,
     collector: Collector? = null,
     thumbnails: ClipThumbnails? = null,
+    trimmer: ClipTrimmer? = null,
     photos: PhotoEncoder? = null,
     graph: CoreGraph = CoreGraph(),
     private val starterLayouts: suspend (DeviceId) -> List<Layout> = { emptyList() },
@@ -174,7 +176,7 @@ class Core(
 
     private val starterCard = MutableStateFlow<Card?>(null)
     private val ownCardBack = MutableStateFlow(false)
-    private val publish = PublishGraph(base, group, data, collector, starterCard, ownCardBack, thumbnails, photos, ::editConfig)
+    private val publish = PublishGraph(base, group, data, collector, starterCard, ownCardBack, thumbnails, trimmer, photos, ::editConfig)
     val integrationKeys: IntegrationKeys get() = publish.integrationKeys
     internal val publisher get() = publish.publisher
     internal val tiles get() = publish.tiles
@@ -627,6 +629,7 @@ class Core(
     override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
         media.post(file, kind, rooms, ttl, notify, held = true)
     override suspend fun releaseUpload(id: UploadId) = media.releaseUpload(id)
+    override suspend fun sendTrimmed(id: UploadId, start: Duration, end: Duration, muted: Boolean) = media.sendTrimmed(id, start, end, muted)
     override suspend fun retryUpload(id: UploadId) = media.retry(id)
     override suspend fun cancelUpload(id: UploadId) = media.cancel(id, orDelete = false)
 
