@@ -7,6 +7,7 @@ import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.desktop.ffmpeg.ffmpegPhoto
 import app.fresence.desktop.ffmpeg.image
 import app.fresence.model.photoFormat
+import app.fresence.thumbhash.thumbHashAspect
 import fresence.content.v1.PhotoMime
 import org.bytedeco.ffmpeg.avformat.AVFormatContext
 import org.bytedeco.ffmpeg.global.avformat
@@ -27,6 +28,17 @@ import kotlin.test.assertTrue
 private const val PHONE_AV1_SAFE_SIDE = 1080
 
 class PhotoEncoderTest {
+    @Test
+    fun anEncodedAvifHasAThumbhashOfItsShape() {
+        val photo = javaClass.getResource("/photos/halves.avif")!!.readBytes()
+        val format = assertNotNull(photoFormat(photo))
+
+        val hash = assertNotNull(SkiaPhotoEncoder.thumbhash(photo))
+
+        val aspect = assertNotNull(thumbHashAspect(hash))
+        assertEquals(format.width.toFloat() / format.height, aspect, 0.2f)
+    }
+
     @Test
     fun aCameraPhotoIsPostedAsUprightAvifAt2048() {
         val image = BufferedImage(6000, 4000, BufferedImage.TYPE_INT_RGB).apply {

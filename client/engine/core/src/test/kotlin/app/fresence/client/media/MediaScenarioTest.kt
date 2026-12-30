@@ -11,12 +11,14 @@ import app.fresence.client.delivery.Network
 import app.fresence.client.joinAndWait
 import app.fresence.client.runtime.CoreClock
 import app.fresence.client.runtime.CoreDispatchers
+import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.client.runtime.SystemClock
 import app.fresence.client.scenario
 import app.fresence.client.store.UPLOAD_DIR
 import app.fresence.model.AppModel
 import app.fresence.model.ClientError
+import app.fresence.model.CropRect
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaKind
@@ -52,6 +54,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSink
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import okio.ForwardingSink
 import okio.buffer
@@ -533,6 +536,48 @@ class MediaScenarioTest {
         ann.post(file(jpeg(20 * MIB)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
 
         assertContentEquals(encoded, bob.read(bob.waitItems(room, 1).single()))
+    }
+
+    @Test
+    fun aPostedPhotoCarriesTheThumbhashOfTheEncodedPhoto() = scenario {
+        val encoded = jpeg(5_000, seed = 7)
+        val hash = Random(3).nextBytes(25).toByteString()
+        val hashed = mutableListOf<ByteArray>()
+        val encoder = hashingEncoder(encoded) { photo ->
+            hashed += photo
+            hash
+        }
+
+        assertEquals(hash, postedPhoto(encoder).thumbhash)
+        assertContentEquals(encoded, hashed.single())
+    }
+
+    @Test
+    fun aPhotoWhoseThumbhashFailsIsStillPosted() = scenario {
+        val encoder = hashingEncoder(jpeg(5_000, seed = 7)) { error("no decoder") }
+
+        assertEquals(ByteString.EMPTY, postedPhoto(encoder).thumbhash)
+    }
+
+    private fun hashingEncoder(encoded: ByteArray, hash: (ByteArray) -> ByteString?) = object : PhotoEncoder {
+        override fun encode(image: ByteArray, maxSide: Int, quality: Int, crop: CropRect?, format: PhotoEncoding): ByteArray = encoded
+
+        override fun thumbhash(photo: ByteArray): ByteString? = hash(photo)
+    }
+
+    private suspend fun postedPhoto(encoder: PhotoEncoder): fresence.content.v1.Photo {
+        val ann = harness.device("Ann", photos = encoder).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Home")
+        val bob = harness.person("Bob")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val account = ann.me().account
+        val device = ann.me().device
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(row = listOf(Widget(photos = PhotosTile()))))) }
+
+        ann.post(file(jpeg(20_000)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        val model = bob.awaitModel { m -> m.cards[room]?.get(account)?.elements?.get(device)?.values?.any { it.photo != null } == true }
+        return checkNotNull(model.cards[room]?.get(account)?.elements?.get(device)?.values?.firstNotNullOfOrNull { it.photo })
     }
 
     @Test

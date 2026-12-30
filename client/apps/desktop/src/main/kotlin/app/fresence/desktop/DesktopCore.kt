@@ -1,5 +1,6 @@
 package app.fresence.desktop
 
+import androidx.compose.ui.graphics.asSkiaBitmap
 import app.fresence.client.Core
 import app.fresence.client.CoreGraph
 import app.fresence.client.CorePlatform
@@ -23,6 +24,7 @@ import app.fresence.client.tiles.MAX_PRINTED_BYTES
 import app.fresence.desktop.ffmpeg.FfmpegClipFrameExtractor
 import app.fresence.desktop.ffmpeg.ffmpegAvif
 import app.fresence.desktop.ffmpeg.image
+import app.fresence.desktop.ffmpeg.toThumbFrame
 import app.fresence.desktop.keyring.KeyringLock
 import app.fresence.desktop.keyring.NEVER_LOCKED
 import app.fresence.desktop.keyring.StateKeyLostException
@@ -42,6 +44,8 @@ import app.fresence.model.CropRect
 import app.fresence.model.DeviceInfo
 import app.fresence.model.DeviceName
 import app.fresence.protocol.HelperApp
+import app.fresence.thumbhash.THUMBHASH_MAX_SIDE
+import app.fresence.thumbhash.argbToThumbHash
 import app.fresence.ui.app.AppState
 import app.fresence.ui.builtinSources
 import app.fresence.ui.onboarding.LinkCarry
@@ -81,6 +85,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.jetbrains.skia.Codec
 import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedImageFormat
@@ -411,6 +417,11 @@ internal class SkiaPhotoEncoder(private val avif: (Image) -> ByteArray = ::ffmpe
     } catch (e: Exception) {
         log.warn("photo_avif_encode_failed", cause = e)
         null
+    }
+
+    override fun thumbhash(photo: ByteArray): ByteString? = decodedImage(photo)?.let { decoded ->
+        val frame = Image.makeFromBitmap(decoded.asSkiaBitmap()).use { it.toThumbFrame(THUMBHASH_MAX_SIDE) }
+        argbToThumbHash(frame.width, frame.height, frame.argb).toByteString()
     }
 
     override fun encode(image: ByteArray, maxSide: Int, quality: Int, crop: CropRect?, format: PhotoEncoding): ByteArray? {

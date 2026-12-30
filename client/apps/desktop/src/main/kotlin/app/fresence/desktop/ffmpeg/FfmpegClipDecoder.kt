@@ -176,7 +176,7 @@ object FfmpegClipFrameExtractor : ClipThumbnails {
 
 private fun Frame.toImage(quarters: Int): Image = FramePixels(imageWidth, imageHeight, quarters).apply { copy(this@toImage) }.image()
 
-private fun Image.toThumbFrame(maxSide: Int): ThumbFrame = scaledTo(maxSide).use { surface ->
+internal fun Image.toThumbFrame(maxSide: Int): ThumbFrame = scaledTo(maxSide).use { surface ->
     surface.makeImageSnapshot().use { scaled ->
         val argb = IntArray(scaled.width * scaled.height)
         val pixels = Bitmap.makeFromImage(scaled).use { it.readPixels() } ?: error("scaled frame has no pixels")

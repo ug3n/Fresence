@@ -300,6 +300,7 @@ message Photo {
   google.protobuf.Timestamp expires_at = 6;
   google.protobuf.Timestamp notify_at = 7;
   google.protobuf.Timestamp posted_at = 8; // orders the series
+  bytes thumbhash = 9;
 }
 
 // One post, element id clip:<media_id>; valid until expires_at.

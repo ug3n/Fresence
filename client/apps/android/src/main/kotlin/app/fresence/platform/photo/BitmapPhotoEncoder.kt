@@ -14,6 +14,10 @@ import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.model.CropRect
+import app.fresence.thumbhash.THUMBHASH_MAX_SIDE
+import app.fresence.thumbhash.argbToThumbHash
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -42,6 +46,15 @@ class BitmapPhotoEncoder(
     private val av1: String? = av1Encoder,
     private val avif: (Bitmap) -> ByteArray = { writeAvif(cacheDir, it) },
 ) : PhotoEncoder {
+    override fun thumbhash(photo: ByteArray): ByteString? {
+        val small = decodeUpright(photo, THUMBHASH_MAX_SIDE) ?: return null
+        val argb = IntArray(small.width * small.height)
+        small.getPixels(argb, 0, small.width, 0, 0, small.width, small.height)
+        val hash = argbToThumbHash(small.width, small.height, argb).toByteString()
+        small.recycle()
+        return hash
+    }
+
     override fun encode(image: ByteArray, maxSide: Int, quality: Int, crop: CropRect?, format: PhotoEncoding): ByteArray? {
         val shaped = decodeUpright(image, maxSide, crop) ?: return null
         return try {

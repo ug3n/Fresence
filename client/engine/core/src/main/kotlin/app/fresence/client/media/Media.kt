@@ -87,6 +87,7 @@ import fresence.local.v1.WantedMedia
 import fresence.media.v1.DeleteMediaRequest
 import fresence.media.v1.GetMediaRequest
 import fresence.media.v1.MediaServiceClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -602,7 +603,22 @@ class Media internal constructor(
         } ?: source
         if (plain.size + SEAL_OVERHEAD > MEDIA_MAX_BYTES) throw ClientError.Limit(ErrorReason.ERROR_REASON_MEDIA_TOO_LARGE.wire, null)
         val format = photoFormat(plain) ?: throw ClientError.Failed("photo_unreadable")
-        return plain to Element(photo = fresence.content.v1.Photo(mime = format.mime, width = format.width, height = format.height))
+        val photo = fresence.content.v1.Photo(mime = format.mime, width = format.width, height = format.height, thumbhash = photoThumbhash(plain))
+        return plain to Element(photo = photo)
+    }
+
+    private fun photoThumbhash(photo: ByteArray): ByteString {
+        val encoder = photos ?: return ByteString.EMPTY
+        val hash = try {
+            encoder.thumbhash(photo)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            env.log.warn("photo_thumbhash_failed", cause = e)
+            return ByteString.EMPTY
+        }
+        if (hash == null) env.log.warn("photo_thumbhash_failed")
+        return hash ?: ByteString.EMPTY
     }
 
     private suspend fun upload(id: UploadId) {
