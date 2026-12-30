@@ -218,6 +218,16 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun aLookIsNamedByItsTileAndDrawnByTheDeviceThatPlacesIt() = runTest {
+        val held = Factory(this)
+        held.pasted("bars", "```js\n$PLAIN\n```\n```js\nsource({ look: 'battery' });\n```")
+        held.pasted("cpu", LOAD)
+
+        assertEquals("battery" to null, held.tiles.lookOf(look("bars")) to held.tiles.lookOf(look("cpu")))
+        assertEquals(held.here, held.tiles.placeTile(look("bars"), emptyList()).device)
+    }
+
+    @Test
     fun aTileOfBatteryAndStepsPlacedOnAComputerIsDrawnByThePhone() = runTest {
         val held = Factory(this)
         val phone = "phone".encodeUtf8()

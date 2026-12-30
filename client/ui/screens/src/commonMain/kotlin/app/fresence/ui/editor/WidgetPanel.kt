@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -70,6 +71,7 @@ import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
 import app.fresence.model.rowCount
+import app.fresence.model.scene.hasLook
 import app.fresence.protocol.CARD_URL_MAX_CHARS
 import app.fresence.ui.editor.battery.AddAccessory
 import app.fresence.ui.editor.battery.BatteryChoices
@@ -83,6 +85,7 @@ import app.fresence.ui.resources.editor_battery_keeps_one
 import app.fresence.ui.resources.editor_battery_no_room
 import app.fresence.ui.resources.editor_chess_user
 import app.fresence.ui.resources.editor_link_too_long
+import app.fresence.ui.resources.editor_plain_look
 import app.fresence.ui.resources.editor_time_mode
 import app.fresence.ui.resources.editor_url
 import app.fresence.ui.resources.problem_chess_user
@@ -234,7 +237,7 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
                     multi = shown,
                 ) { if (it !in locked) actions.onComputerToggle(it) }
             }
-            content.own?.let { own -> Box(Modifier.padding(top = PanelGap)) { OwnTilePanel(own, widget) } }
+            ProgramFields(widget, content.own, onChange)
             Disclosed(widget.image, gap = PanelGap) { image ->
                 UrlField(image.url, Res.string.editor_url, Problem.IMAGE_URL.takeIf { it in content.problems }, refusal) {
                     onChange(widget.copy(image = image.copy(url = it.orEmpty())))
@@ -353,6 +356,16 @@ private fun BatteryOptionLabel(option: BatteryOption, bare: Boolean) {
             }
             Text(option.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
             seen?.let { Text("· $it", maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+@Composable
+private fun ProgramFields(widget: Widget, own: EditorTiles?, onChange: (Widget) -> Unit) {
+    own?.let { Box(Modifier.padding(top = PanelGap)) { OwnTilePanel(it, widget) } }
+    Disclosed(Unit.takeIf { widget.hasLook }, gap = PanelGap) {
+        FilledTonalButton(onClick = { onChange(widget.copy(drawn = null)) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.editor_plain_look))
         }
     }
 }

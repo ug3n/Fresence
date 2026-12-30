@@ -7,7 +7,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
+import app.fresence.desktop.tempDir
 import app.fresence.desktop.tileagent.DRAWS
+import fresence.content.v1.Widget
 import java.util.concurrent.CompletableFuture
 import kotlin.io.path.exists
 import kotlin.test.Test
@@ -25,6 +27,11 @@ private val SetsTab = hasText("Sets") and hasClickAction()
 private val MadeSet = hasContentDescription("Tea") and hasClickAction()
 private val TileInTheField = hasTestTag("ask-subject")
 private val TakeTileOffTheField = hasContentDescription("Don't change this tile") and hasClickAction()
+
+private val PlainLook = hasText("Return the plain look") and hasClickAction()
+private const val BARS = "tile({ name: \"Bars\", sample: { rows: [{ name: 'Phone', kind: 'phone', level: 40, charging: false, stale: false }] }, " +
+    "render: ({ data, w, h }) => data.rows.map((row, i, all) => " +
+    "rect(0, i * h / all.length, w * (row.level ?? 1) / 100, h / all.length - 2, 2, { fill: 'primary' })) });"
 
 private fun version(number: Int) = hasTestTag("tile-version-$number")
 
@@ -56,6 +63,7 @@ class TileSettingsJourneyTest {
     fun aBuiltInTileChosenOnTheCardIsRemadeFromTheField() = journey("a built-in tile remade from the field", computer("ann")) { (ann) ->
         val agent = UsersAgent(ann)
         ann.usesACardMadeFor(agent)
+        val clock = ann.firstTile()
         val typed = "with a red hand"
         ann.typesInTheAskField(typed)
         ann.choosesTheFirstTileOfTheCard()
@@ -71,7 +79,38 @@ class TileSettingsJourneyTest {
         run.namesATile(tile)
         run.draws(null, tile, DRAWS)
         ann.seesTheAgentLeave()
-        ann.seesTheNewTileInPlaceOfTheFirst(tile)
+        ann.seesTheNewTileBesideTheFirst(tile, clock)
+    }
+
+    @Test
+    fun aRemadeBatteryTileKeepsItsSettingsAndGoesBackToThePlainLook() {
+        val powerSupply = tempDir("fresence-journey-power")
+        journey("a battery tile with a look", computer("ann", powerSupply)) { (ann) ->
+            val agent = UsersAgent(ann)
+            ann.installsAnAgentThatStaysAtWork()
+            ann.opensTheApp()
+            ann.servesAnAgent()
+            ann.addsABatteryTileToItsCard()
+            val plain = checkNotNull(ann.ownBatteryTile())
+            ann.opensTheBatteryTile()
+            ann.seesTheTileInTheField()
+            val run = agent.runs(ann.asksTheAgentItStarts("as bars"))
+            val tile = ann.wishes().entries.single { "as bars" in it.value.text }.key
+            run.namesATile(tile)
+            run.draws(null, tile, BARS, "source({ look: 'battery' });")
+            ann.seesTheAgentLeave()
+            ann.seesTheLookOnTheBatteryTile(tile, plain)
+            ann.opensTheBatteryTile()
+            powerSupply.holdsAMouse()
+            ann.asksForAMouse()
+            ann.picksTheMouse()
+            ann.await("the mouse on the tile with the look") {
+                ann.ownBatteryTile()?.let { it.drawn != null && it.battery?.accessories?.size == 1 } == true
+            }
+            val edited = checkNotNull(ann.ownBatteryTile())
+            ann.returnsThePlainLook()
+            ann.await("the plain tile as it is set up now") { ann.ownBatteryTile() == edited.copy(drawn = null) }
+        }
     }
 
     @Test
@@ -185,9 +224,22 @@ private fun Device.takesTheTileOffTheField() = step("takes the tile off the fiel
     await("a field about the card") { !shows(TileInTheField) }
 }
 
-private fun Device.seesTheNewTileInPlaceOfTheFirst(tile: String) = step("sees the new tile where the first one was") {
-    await("the new tile first in the row") { mainLayout()?.row?.firstOrNull()?.scene?.ref?.element?.endsWith(tile) == true }
+private fun Device.firstTile() = mainLayout()?.row?.firstOrNull()
+
+private fun Device.seesTheNewTileBesideTheFirst(tile: String, first: Widget?) = step("sees the new tile beside the first one") {
+    await("both on the card") {
+        firstTile()?.copy(id = "") == first && mainLayout()?.let { it.row + it.detail }.orEmpty().any { it.scene?.ref?.element?.endsWith(tile) == true }
+    }
 }
+
+private fun Device.seesTheLookOnTheBatteryTile(tile: String, plain: Widget) = step("sees the look on the battery tile") {
+    await("the same tile with a look") {
+        ownBatteryTile()?.let { it.copy(drawn = null) == plain && it.drawn?.ref?.element?.endsWith(tile) == true } == true
+    }
+    check(ownBatteryTile()?.drawn?.ref?.device == model.me?.device?.bytes) { "no device draws the look" }
+}
+
+private fun Device.returnsThePlainLook() = step("returns the plain look") { scrollsToAndPresses(PlainLook) }
 
 private fun Device.keepsItsOwnCard() = step("keeps its own card") {
     press(KeepMine)

@@ -37,8 +37,8 @@ class TileDrop(val grid: GridKind, val col: Int, val row: Int, val id: String? =
 /** A tile that waits for the user to confirm its removal. */
 class TileRemoval(val tile: String, val name: String)
 
-/** A tile card `on` has to take: a new one, or the new look of the one in widget `from`. */
-class TileArrival(val on: String, val ref: ElementRef, val size: TileSize, val from: String? = null, val undoable: Boolean = false)
+/** A tile card `on` has to take: a new one, or the new look of the one in widget `from`. `lookOf` is as in [CustomTiles.lookOf]. */
+class TileArrival(val on: String, val ref: ElementRef, val size: TileSize, val from: String? = null, val undoable: Boolean = false, val lookOf: String? = null)
 
 /** The shell line of a tile the user asked to read before approving it, and those asked about after it. */
 class LineReview(val tile: String, val line: String, val next: List<String> = emptyList())
@@ -113,8 +113,9 @@ class CardTiles(
     /** Throws when the account did not take the tile. */
     suspend fun place(tile: MadeTile, approvedLines: List<String>, from: String? = null, undoable: Boolean = false) {
         val on = open()
+        val lookOf = tiles.lookOf(tile.look)
         val ref = writeLook(tile, approvedLines).getOrThrow()
-        arrivals += TileArrival(on, ref, tile.look.size, from, undoable)
+        arrivals += TileArrival(on, ref, tile.look.size, from, undoable, lookOf)
     }
 
     /** Writes a tile the card already shows; throws when the account did not take it. */

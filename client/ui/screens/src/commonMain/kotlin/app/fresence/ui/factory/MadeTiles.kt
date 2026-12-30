@@ -67,7 +67,7 @@ internal const val ASKED_TILE_TAG = "asked_tile"
 internal val MadeTileSize = TileSize(2, 2)
 private val OwnCellShape = RoundedCornerShape(22.dp)
 
-data class MadeTile(val name: String, val look: TileLook, val drawings: Map<TileSize, Scene>, val ref: ElementRef? = null) {
+data class MadeTile(val name: String, val look: TileLook, val drawings: Map<TileSize, Scene>, val ref: ElementRef? = null, val lookOf: String? = null) {
     internal fun draws(widget: Widget) = drawings.isNotEmpty() && widget.scene?.ref?.element == TILE_PREFIX + look.tile
 }
 
@@ -99,7 +99,7 @@ internal fun rememberMadeTile(tiles: CustomTiles, tile: CustomTile): MadeTile {
     val sketches by remember(tiles, look) { tiles.tileSketches(flowOf(look)) }.collectAsStateWithLifecycle(TileSketches())
     val ref by produceState<ElementRef?>(null, tiles, look, tile.versions) { value = attempt { tiles.tileRef(look) }.getOrNull() }
     val drawings = sketches.held.mapNotNull { (size, preview) -> preview.scene?.let { size to it } }.toMap()
-    return MadeTile(tile.name, look, drawings, ref)
+    return MadeTile(tile.name, look, drawings, ref, sketches.held.values.firstNotNullOfOrNull { it.lookOf })
 }
 
 /** A request that has no version yet, for a tile or, with `card`, for a whole card; `drawing` while an agent is at it. */

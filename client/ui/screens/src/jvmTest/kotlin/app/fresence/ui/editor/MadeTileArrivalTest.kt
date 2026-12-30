@@ -8,8 +8,10 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
 import app.fresence.ui.factory.TileArrival
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
+import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneTile
@@ -36,7 +38,7 @@ class MadeTileArrivalTest {
         edit.offer?.let { undo = UndoEntry.Tiles(EditorScope.Main, before, card, it) }
     }
 
-    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false) {
+    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false, lookOf: String? = null) {
         val editing = CardEditing(
             card,
             emptyList(),
@@ -45,7 +47,7 @@ class MadeTileArrivalTest {
             selection,
             { if (it is EditorEdit.Tiles) apply(it) },
         ) { "mine".encodeUtf8() }
-        editing.receive(TileArrival("", ref, size, from = from, undoable = undoable))
+        editing.receive(TileArrival("", ref, size, from = from, undoable = undoable, lookOf = lookOf))
     }
 
     private fun ref(tile: String, device: String = "") = ElementRef(element = TILE_PREFIX + tile, device = device.encodeUtf8())
@@ -91,25 +93,51 @@ class MadeTileArrivalTest {
         assertEquals(4 to 1, tile.place?.cols to tile.place?.rows)
     }
 
+    private val battery = Widget(
+        id = "battery",
+        place = Place(col = 2, row = 0, cols = 2, rows = 2),
+        label = "Mine",
+        battery = BatteryTile(devices = listOf("mine", "phone", "tablet").map { it.encodeUtf8() }),
+    )
+
     @Test
-    fun aBuiltInTileRemadeWithTheAgentGivesItsPlaceToTheMadeOne() {
-        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(id = "weather", label = "Home")
-        card = Layout(detail = listOf(weather))
+    fun aRemadeBatteryTileKeepsItsKindPlaceAndSettings() {
+        card = Layout(detail = listOf(battery))
 
-        arrive(ref("sky"), SMALL, from = weather.id)
+        arrive(ref("bars", "mine"), WIDE, from = battery.id, lookOf = "battery")
 
-        assertEquals(Widget(id = weather.id, place = weather.place, scene = SceneTile(ref = ref("sky"))), card.detail.single())
+        assertEquals(battery.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.detail.single())
     }
 
     @Test
-    fun undoOfARemadeBuiltInTileBringsTheBuiltInOneBack() {
-        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(2, 0, 2, 2).copy(id = "weather", label = "Home")
-        val before = Layout(detail = listOf(weather))
+    fun undoOfALookBringsThePlainTileBack() {
+        val before = Layout(detail = listOf(battery))
         card = before
-        arrive(ref("sky"), SMALL, from = weather.id, undoable = true)
+        arrive(ref("bars", "mine"), SMALL, from = battery.id, undoable = true, lookOf = "battery")
 
         card = checkNotNull(undo).over(card)
 
         assertEquals(before, card)
+    }
+
+    @Test
+    fun aRemakeThatIsNoLookOfItsTileGoesBesideIt() {
+        val weather = checkNotNull(newTile(WidgetKind.WEATHER, null)).at(0, 0, 2, 2).copy(id = "weather", label = "Home")
+        card = Layout(detail = listOf(weather, battery))
+
+        arrive(ref("sky"), SMALL, from = weather.id)
+        arrive(ref("bars"), SMALL, from = battery.id)
+
+        assertEquals(listOf(weather, battery), card.detail.take(2))
+        assertEquals(listOf(ref("sky"), ref("bars")), card.detail.drop(2).map { it.scene?.ref })
+    }
+
+    @Test
+    fun aLookWithNoTileOfItsKindComesWithABuiltInOne() {
+        arrive(ref("bars", "mine"), SMALL, lookOf = "battery")
+
+        val tile = card.row.single()
+        assertEquals(BatteryTile(devices = listOf("mine".encodeUtf8())), tile.battery)
+        assertEquals(ref("bars", "mine"), tile.drawn?.ref)
     }
 }

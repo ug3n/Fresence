@@ -30,7 +30,7 @@ private fun Path.write(path: String, text: String) {
     Files.writeString(file, text + "\n")
 }
 
-private fun Path.holdsAMouse() = mapOf(
+internal fun Path.holdsAMouse() = mapOf(
     "scope" to "Device",
     "model_name" to LONG_NAME,
     "serial_number" to "c5-47-aa-bb",
@@ -41,9 +41,9 @@ private fun Path.holdsAMouse() = mapOf(
 
 private fun Path.fallsAsleep() = write("some_battery_0/online", "0")
 
-private fun Device.ownBatteryTile(): Widget? = model.me?.content?.main_card?.layout?.detail?.firstOrNull { it.battery != null }
+internal fun Device.ownBatteryTile(): Widget? = model.me?.content?.main_card?.layout?.detail?.firstOrNull { it.battery != null }
 
-private fun Device.addsABatteryTileToItsCard() = step("adds a battery tile to its card") {
+internal fun Device.addsABatteryTileToItsCard() = step("adds a battery tile to its card") {
     rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))
     press(EditCard)
     press(SystemTab)
@@ -51,7 +51,7 @@ private fun Device.addsABatteryTileToItsCard() = step("adds a battery tile to it
     await("saved tile") { ownBatteryTile() != null }
 }
 
-private fun Device.opensTheBatteryTile() = step("opens the battery tile") {
+internal fun Device.opensTheBatteryTile() = step("opens the battery tile") {
     if (!shows(AddMouse)) {
         val id = checkNotNull(ownBatteryTile()).id
         val tile = SemanticsMatcher("the battery tile in the editor") { node ->
@@ -62,7 +62,9 @@ private fun Device.opensTheBatteryTile() = step("opens the battery tile") {
     await("panel of the tile") { shows(AddMouse) }
 }
 
-private fun Device.asksForAMouse() = step("asks for a mouse") { scrollsToAndPresses(AddMouse) }
+internal fun Device.asksForAMouse() = step("asks for a mouse") { scrollsToAndPresses(AddMouse) }
+
+internal fun Device.picksTheMouse() = step("picks the mouse") { scrollsToAndPresses(Offer) }
 
 private fun Device.miceOf(owner: Device): List<Element> {
     val room = model.rooms.first().id
@@ -98,7 +100,7 @@ class MouseJourneyTest {
 
             powerSupply.holdsAMouse()
             ann.asksForAMouse()
-            ann.step("picks the mouse") { ann.scrollsToAndPresses(Offer) }
+            ann.picksTheMouse()
             ann.stopsSeeing(NONE_FOUND)
             bob.seesTheChargeOfTheMouse(ann)
 

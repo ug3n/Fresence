@@ -17,10 +17,12 @@ import app.fresence.card.tile.kind
 import app.fresence.card.tile.source
 import app.fresence.card.tile.withGridPlace
 import app.fresence.model.PUSHED_PREFIX
+import app.fresence.model.scene.TileSize
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileArrival
 import app.fresence.ui.factory.TileDrop
-import app.fresence.ui.factory.remakable
+import app.fresence.ui.factory.lookKind
+import app.fresence.ui.factory.takesLook
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
 import fresence.content.v1.Layout
@@ -44,6 +46,8 @@ internal class Addition(
     val measure: MeasureTile? = null,
     val shape: ValueShape = builtinShape(source),
     val device: okio.ByteString? = null,
+    /** The program that draws the built-in tile. */
+    val look: ElementRef? = null,
 )
 
 internal class Restyle(val index: Int, val widgets: List<Widget>) {
@@ -61,11 +65,6 @@ private fun Place.overlapWith(o: Place): Int =
 private fun Widget.restyled(form: Form?, shape: TileShape?): Widget =
     copy(forms = listOfNotNull(form), shape = shape ?: this.shape.takeIf { it != TileShape.TILE_SHAPE_HEART } ?: TileShape.TILE_SHAPE_UNSPECIFIED)
         .withOfferedShape()
-
-private fun Widget.drawnBy(program: ElementRef): Widget {
-    val kept = if (scene != null) this else Widget(id = id, place = place)
-    return kept.copy(scene = SceneTile(ref = program))
-}
 
 internal class PendingAddition(val kind: GridKind, val addition: Addition, val variant: TileVariant)
 
@@ -210,8 +209,7 @@ internal class CardEditing(
     /** A tile of the user's own goes on the card at once; the card is what waits for the account to take it. */
     fun placeOwn(made: MadeTile, at: TileDrop) {
         val ref = made.ref ?: return
-        val addition = Addition(WidgetKind.SCENE, ref.element, null, open = false, device = ref.device)
-        val variant = TileVariant(null, GridSize(made.look.size.cols, made.look.size.rows), ref.element)
+        val (addition, variant) = own(ref, made.look.size, made.lookOf, at.grid, open = false)
         dropAt(addition, variant, at) { placed, _, offer -> onEdit(EditorEdit.Place(addition, placed, at, made, offer)) }
     }
 
@@ -244,25 +242,36 @@ internal class CardEditing(
     }
 
     fun receive(arrival: TileArrival, opens: Boolean = true) {
-        val source = arrival.ref.element
-        val size = GridSize(arrival.size.cols, arrival.size.rows)
         val offer = TileOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
-        if (arrival.from != null && update(arrival.from, arrival.ref, size, offer)) return
-        val addition = Addition(WidgetKind.SCENE, source, null, open = opens, device = arrival.ref.device)
-        val variant = TileVariant(null, size, source)
-        offer(addition, variant, if (size.rows > 1) GridKind.DETAIL else kind)
+        if (arrival.from != null && update(arrival.from, arrival, offer)) return
+        val grid = if (arrival.lookOf == null && arrival.size.rows > 1) GridKind.DETAIL else kind
+        val (addition, variant) = own(arrival.ref, arrival.size, arrival.lookOf, grid, opens)
+        offer(addition, variant, grid)
+    }
+
+    /** A program that is a look has nothing to draw alone, so it comes with a built-in tile of its kind. */
+    private fun own(ref: ElementRef, size: TileSize, lookOf: String?, grid: GridKind, open: Boolean): Pair<Addition, TileVariant> {
+        val under = lookKind(lookOf)
+            ?: return Addition(WidgetKind.SCENE, ref.element, null, open, device = ref.device) to TileVariant(null, GridSize(size.cols, size.rows), ref.element)
+        return Addition(under, null, null, open, look = ref) to offeredVariants(under, emptyList(), grid).first()
     }
 
     /** Closes what is open on the card, for a widget that has left it. */
     fun deselect() = selection.select(null)
 
-    private fun update(from: String, ref: ElementRef, size: GridSize, offer: TileOffer?): Boolean {
+    private fun update(from: String, arrival: TileArrival, offer: TileOffer?): Boolean {
+        val drawing = SceneTile(ref = arrival.ref)
         for (grid in GridKind.entries) {
             val list = shown.widgets(grid)
-            val index = list.indexOfFirst { it.id == from && (it.remakable || it.scene?.ref?.element == ref.element) }
+            val index = list.indexOfFirst { it.id == from && (it.takesLook(arrival.lookOf) || it.scene?.ref?.element == arrival.ref.element) }
             if (index < 0) continue
-            val next = list.resized(index, size, grid) ?: list
-            val after = shown.withWidgets(grid, next.mapIndexed { i, w -> if (i == index) w.drawnBy(ref) else w })
+            val next = if (list[index].scene == null) {
+                list.map { if (it.id == from) it.copy(drawn = drawing) else it }
+            } else {
+                val sized = list.resized(index, GridSize(arrival.size.cols, arrival.size.rows), grid) ?: list
+                sized.map { if (it.id == from) it.copy(scene = drawing) else it }
+            }
+            val after = shown.withWidgets(grid, next)
             edit(after, offer)
             selection.activate(grid)
             selection.select(from)
@@ -317,7 +326,7 @@ private fun restyledPlan(shown: Layout, commands: List<Command>, k: GridKind, re
 
 /** A drop from outside the grid: it restyles the twin it lands on, or adds the tile and makes room for it. */
 internal fun putAt(put: PutContext, addition: Addition, variant: TileVariant, at: TileDrop): DropPlan? =
-    restyleOf(put.shown, addition.kind, addition.source, variant, at.grid, at.col, at.row)
+    restyleOf(put.shown, addition.kind, addition.source, variant, at.grid, at.col, at.row).takeIf { addition.look == null }
         ?.let { restyledPlan(put.shown, put.commands, at.grid, it) }
         ?: buildPut(put, addition, variant, null, at.grid, at.col to at.row, makeRoom = true, at.id ?: newTileId())
 
@@ -352,6 +361,7 @@ private fun Addition.finishing(commands: List<Command>): (Widget) -> Widget? = {
     when {
         measure != null -> tile.copy(measure = measure)
         note != null -> tile.asNote(note)
+        look != null -> tile.copy(drawn = SceneTile(ref = look))
         else -> tile.pointedAtCommandIn(commands)
     }
 }

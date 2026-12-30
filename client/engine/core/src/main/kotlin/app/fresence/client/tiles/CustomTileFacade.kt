@@ -341,6 +341,7 @@ internal class CustomTileFacade(
             moves = known.declared.moves,
             unapproved = known.declared.lines - approved,
             problem = (rendered as? TileResult.Failed)?.problem?.describe(),
+            lookOf = known.declared.lookOf,
         )
     }
 
@@ -360,6 +361,8 @@ internal class CustomTileFacade(
     }
 
     override suspend fun tileRef(look: TileLook): ElementRef = placement(look).ref
+
+    override suspend fun lookOf(look: TileLook): String? = placement(look).declared?.lookOf
 
     override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         val placement = placement(look)
@@ -381,7 +384,8 @@ internal class CustomTileFacade(
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
         val preferred = when (declared?.reads()) {
-            null, TileReads.ANY -> null
+            null -> null
+            TileReads.ANY -> here.takeIf { declared.lookOf != null }
             TileReads.SHELL -> shellDevice(here)
             TileReads.PER_DEVICE -> here
         }

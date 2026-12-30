@@ -6,6 +6,7 @@ import app.fresence.card.tile.kind
 import app.fresence.card.tile.label
 import app.fresence.card.tile.source
 import app.fresence.card.tile.sourceName
+import app.fresence.model.scene.lookRefs
 import fresence.content.v1.Widget
 import org.jetbrains.compose.resources.stringResource
 
@@ -18,6 +19,11 @@ internal val Widget.remakable: Boolean
 
         WidgetKind.PHOTOS, WidgetKind.CLIPS, WidgetKind.IMAGE, WidgetKind.FLIGHT, WidgetKind.SEASON, WidgetKind.SCENE, WidgetKind.UNKNOWN -> false
     }
+
+/** The kind of tile a program that says it is a look of `lookOf` is drawn over. */
+internal fun lookKind(lookOf: String?): WidgetKind? = WidgetKind.BATTERY.takeIf { lookOf == "battery" }
+
+internal fun Widget.takesLook(lookOf: String?): Boolean = lookRefs != null && kind == lookKind(lookOf)
 
 /** What the user calls a built-in tile. */
 @Composable

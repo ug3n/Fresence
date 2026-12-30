@@ -127,6 +127,8 @@ data class TilePreview(
     /** The shell lines the user has not approved on this device. */
     val unapproved: List<String> = emptyList(),
     val problem: String? = null,
+    /** As in [CustomTiles.lookOf]. */
+    val lookOf: String? = null,
 )
 
 sealed interface TilePasted {
@@ -310,6 +312,9 @@ interface CustomTiles {
 
     /** The ref [placeTile] of the same look returns, without writing anything. */
     suspend fun tileRef(look: TileLook): ElementRef
+
+    /** The built-in tile the program of `look` is drawn over, by its name in the program; null for a tile of its own. */
+    suspend fun lookOf(look: TileLook): String? = null
 
     /** `approvedLines` approves here only the lines among them that are the program's. */
     suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef
