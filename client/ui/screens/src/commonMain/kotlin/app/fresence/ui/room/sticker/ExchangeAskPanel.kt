@@ -196,7 +196,7 @@ private fun ChipRow(questions: List<String>, picked: String, onPick: (String) ->
     EvenRow { questions.forEach { QuestionChip(it, it == picked, { onPick(it) }) } }
 }
 
-/** Fills the width, sharing what the chips leave of it equally between them. */
+/** Fills the width, sharing what the chips leave of it equally between them. Chips too wide to stand side by side stack. */
 @Composable
 private fun EvenRow(content: @Composable () -> Unit) {
     Layout(content, Modifier.fillMaxWidth()) { chips, constraints ->
@@ -205,13 +205,16 @@ private fun EvenRow(content: @Composable () -> Unit) {
         val height = ChipHeight.roundToPx()
         val wanted = chips.map { it.maxIntrinsicWidth(height) }
         val spare = (room - wanted.sum()) / chips.size
-        val widths = if (spare >= 0) wanted.map { it + spare } else wanted.map { it * room / wanted.sum() }
+        val stacked = spare < 0
+        val widths = if (stacked) wanted.map { constraints.maxWidth } else wanted.map { it + spare }
         val placed = chips.zip(widths) { chip, width -> chip.measure(constraints.copy(minWidth = width, maxWidth = width)) }
-        layout(constraints.maxWidth, placed.maxOf { it.height }) {
+        val tall = if (stacked) placed.sumOf { it.height } + gap * (placed.size - 1) else placed.maxOf { it.height }
+        layout(constraints.maxWidth, tall) {
             var x = 0
+            var y = 0
             placed.forEach {
-                it.placeRelative(x, 0)
-                x += it.width + gap
+                it.placeRelative(x, y)
+                if (stacked) y += it.height + gap else x += it.width + gap
             }
         }
     }
