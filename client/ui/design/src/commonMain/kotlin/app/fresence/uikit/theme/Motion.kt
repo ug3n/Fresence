@@ -18,7 +18,6 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TwoWayConverter
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.keyframes
@@ -33,6 +32,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val VINYL_SWAP_MS = 900
+private const val SWAP_OUT_MS = 90
 private const val EXCHANGE_OUT_MS = 90
 private const val EXCHANGE_IN_MS = 210
 private const val SLOW_EXCHANGE_OUT_MS = 300
@@ -120,7 +120,7 @@ object Motion {
 
     val voiceFall: FiniteAnimationSpec<Float> = tween(300, easing = FastOutSlowInEasing)
 
-    val swapOut: FiniteAnimationSpec<Float> = tween(90, easing = FastOutLinearInEasing)
+    val swapOut: FiniteAnimationSpec<Float> = tween(SWAP_OUT_MS, easing = FastOutLinearInEasing)
 
     val swapIn: FiniteAnimationSpec<Float> = tween(150, delayMillis = 90, easing = LinearOutSlowInEasing)
 
@@ -222,7 +222,7 @@ object Motion {
     fun sheetScheme(base: MotionScheme): MotionScheme = SheetScheme(base)
 }
 
-private val SwapOutNanos = Motion.swapOut.vectorize(Float.VectorConverter).getDurationNanos(AnimationVector1D(1f), AnimationVector1D(0f), AnimationVector1D(0f))
+private const val SWAP_OUT_NANOS = SWAP_OUT_MS * 1_000_000L
 
 private class SheetScheme(private val base: MotionScheme) : MotionScheme by base {
     override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = Motion.page()
@@ -241,7 +241,7 @@ private class AfterSwapOut<T>(private val spec: FiniteAnimationSpec<T>) : Finite
     override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<T, V>): VectorizedFiniteAnimationSpec<V> = Waiting(spec.vectorize(converter))
 
     private class Waiting<V : AnimationVector>(private val spec: VectorizedFiniteAnimationSpec<V>) : VectorizedFiniteAnimationSpec<V> {
-        private fun wait(velocity: V) = if (velocity.still()) SwapOutNanos else 0L
+        private fun wait(velocity: V) = if (velocity.still()) SWAP_OUT_NANOS else 0L
 
         override fun getValueFromNanos(playTimeNanos: Long, initialValue: V, targetValue: V, initialVelocity: V): V {
             val wait = wait(initialVelocity)
