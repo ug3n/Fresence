@@ -1680,6 +1680,8 @@
     <string name="factory_remake_request">%1$s по-своему:</string>
     <string name="factory_trouble_approval">Не работает: разреши команду тайла в редакторе карточки на компьютере</string>
     <string name="factory_trouble_unallowed">Не работает, пока не разрешите команду</string>
+    <string name="factory_trouble_reading">Ждет данных: %1$s</string>
+    <string name="factory_trouble_reading_from">Ждет данных: %1$s с устройства %2$s</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
     <string name="link_scan_new_camera">Отсканируйте код другого устройства</string>

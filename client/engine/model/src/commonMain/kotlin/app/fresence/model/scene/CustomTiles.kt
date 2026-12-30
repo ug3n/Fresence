@@ -71,6 +71,9 @@ sealed interface TileWishView {
 sealed interface TileTrouble {
     data class AwaitsApproval(val lines: List<String>) : TileTrouble
 
+    /** `reading` has not come yet from the devices named in `from`. */
+    data class AwaitsReading(val reading: String, val from: List<String>) : TileTrouble
+
     data class NoData(val message: String) : TileTrouble
 
     data class Failed(val message: String) : TileTrouble

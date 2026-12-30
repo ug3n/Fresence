@@ -54,6 +54,12 @@ internal data class TileInputs(
         return other(chosen)?.let { dataOf(elsewhere[it.device_id]?.get(reading)) }
     }
 
+    /** The names of the devices an input is read from, this one's when nothing is chosen. */
+    fun namesFor(input: String): List<String> {
+        val chosen = choices[input]?.from ?: return listOfNotNull(here?.name)
+        return chosen.mapNotNull { ref -> (other(ref.device) ?: here?.takeIf { it.device_id == ref.device })?.name }.distinct()
+    }
+
     private fun other(device: ByteString): Device? = devices.firstOrNull { it.device_id == device && device != here?.device_id }
 
     private fun row(device: Device?, reading: String, read: TileReading): JsonObject {
@@ -71,6 +77,11 @@ internal data class TileInputs(
         const val DEVICE_NAME = "name"
     }
 }
+
+/** The first reading a tile with these needs cannot be drawn without, null when all are there. */
+internal fun Map<String, TileNeed>.awaitedIn(own: Map<String, Element>, now: Long, inputs: TileInputs): TileStatus.AwaitsReading? =
+    entries.firstOrNull { (name, need) -> needData(name, need, own, now, inputs) == null }
+        ?.let { (name, need) -> TileStatus.AwaitsReading(need.app.orEmpty(), inputs.namesFor(name)) }
 
 /** Whether readings of the account's other devices may fill its inputs: the data of a tile open to taps goes to the room. */
 internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !isShared()

@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
@@ -113,6 +114,9 @@ sealed interface TileStatus {
     /** The program names a shell line and this device runs none: another device of the account draws the tile. */
     data object Elsewhere : TileStatus
 
+    /** A required reading has not come yet from the devices named in `from`. */
+    data class AwaitsReading(val reading: String, val from: List<String>) : TileStatus
+
     /** The source gives nothing; the last drawing stays. */
     data class NoData(val message: String) : TileStatus
 
@@ -124,6 +128,7 @@ private val TileStatus.logName get() = when (this) {
     TileStatus.Drawn -> "drawn"
     is TileStatus.AwaitsApproval -> "awaits_approval"
     TileStatus.Elsewhere -> "elsewhere"
+    is TileStatus.AwaitsReading -> "awaits_reading"
     is TileStatus.NoData -> "no_data"
     is TileStatus.Failed -> "failed"
 }
@@ -208,6 +213,7 @@ internal class TileRuntime(
         private var shown: Frame? = null
         private var sourceFailures = emptyMap<String?, String>()
         private var unapproved = emptyMap<String?, String>()
+        private val awaited = MutableStateFlow<Map<Set<String>, TileStatus.AwaitsReading>>(emptyMap())
         private var fitting: JsonObject? = null
 
         private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
@@ -225,6 +231,7 @@ internal class TileRuntime(
             named.update { it + (id to declared.readings) }
             sourceFailures = emptyMap()
             unapproved = emptyMap()
+            awaited.value = emptyMap()
             if (!declared.isShared()) sharing?.offer(id, null)
             if (shell == null && declared.lines.isNotEmpty()) return report(TileStatus.Elsewhere)
             statuses.update { it - id }
@@ -233,7 +240,15 @@ internal class TileRuntime(
 
         private fun sourceStatus(): TileStatus = when {
             unapproved.isNotEmpty() -> TileStatus.AwaitsApproval(unapproved.values.distinct())
-            else -> sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn
+            else -> awaited.value.values.firstOrNull() ?: sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn
+        }
+
+        private fun await(needs: Map<String, TileNeed>, missing: TileStatus.AwaitsReading?) {
+            val names = needs.keys
+            val before = awaited.getAndUpdate { all -> if (missing == null) all.filterKeys { it != names } else all + (names to missing) }
+            if (before[names] == missing) return
+            val now = sourceStatus()
+            if (now == TileStatus.Drawn) statuses.update { it - id } else report(now)
         }
 
         private fun mayRun(source: Source) = source.line == null || source.line in tile.value.approvedLines
@@ -289,9 +304,12 @@ internal class TileRuntime(
 
         private fun insides(declared: TileDeclaration): Flow<Reading?> {
             if (declared.readings.isEmpty()) return flowOf(null)
-            if (declared.needs.isEmpty()) return paced(declared, declared.every) { held, now, inputs -> tileData(declared, held, now, inputs) }
+            if (declared.needs.isEmpty()) {
+                val needs = declared.app.associateWith { TileNeed(app = it) }
+                return paced(declared, needs, declared.every) { held, now, inputs -> tileData(declared, held, now, inputs) }
+            }
             val parts = declared.needs.filterValues { it.app != null }.map { (name, need) ->
-                paced(declared, need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
+                paced(declared, mapOf(name to need), need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
             }
             return combine(parts) { got ->
                 if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
@@ -306,9 +324,21 @@ internal class TileRuntime(
         }
 
         /** Null until the first data; `every` is in seconds, null passes each change on as it comes. */
-        private fun paced(declared: TileDeclaration, every: Long?, dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?): Flow<Reading?> =
-            combine(readings.filterNotNull(), inputs(declared), ::Pair)
-                .mapNotNull { (held, inputs) -> dataOf(held, env.clock.now().toEpochMilliseconds(), inputs) }
+        private fun paced(
+            declared: TileDeclaration,
+            needs: Map<String, TileNeed>,
+            every: Long?,
+            dataOf: (Map<String, Element>, Long, TileInputs) -> JsonObject?,
+        ): Flow<Reading?> {
+            var came = false
+            return combine(readings.filterNotNull(), inputs(declared), ::Pair)
+                .mapNotNull { (held, inputs) ->
+                    val now = env.clock.now().toEpochMilliseconds()
+                    val data = dataOf(held, now, inputs)
+                    came = came || data != null
+                    await(needs, if (came) null else needs.awaitedIn(held, now, inputs))
+                    data
+                }
                 .distinctUntilChanged()
                 .conflate()
                 .transform<JsonObject, Reading?> { data ->
@@ -316,6 +346,7 @@ internal class TileRuntime(
                     if (every != null && data.isNotEmpty()) pause(paceOf(every, LEAST_EVERY), env.clock.now())
                 }
                 .onStart { emit(null) }
+        }
 
         // The data of a shared tile goes to its rooms.
         private fun inputs(declared: TileDeclaration): Flow<TileInputs> {

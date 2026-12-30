@@ -210,6 +210,7 @@ internal class CustomTileFacade(
     private fun TileStatus.trouble(): TileTrouble? = when (this) {
         TileStatus.Drawn, TileStatus.Elsewhere -> null
         is TileStatus.AwaitsApproval -> TileTrouble.AwaitsApproval(lines)
+        is TileStatus.AwaitsReading -> TileTrouble.AwaitsReading(reading, from)
         is TileStatus.NoData -> TileTrouble.NoData(message)
         is TileStatus.Failed -> TileTrouble.Failed(problem.describe())
     }

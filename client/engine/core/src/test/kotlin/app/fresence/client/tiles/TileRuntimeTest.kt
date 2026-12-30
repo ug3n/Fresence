@@ -473,6 +473,29 @@ class TileRuntimeTest {
     }
 
     @Test
+    fun aTileWithARequiredReadingThatNeverCameSaysWhatItWaitsForAndFromWhere() = runTest {
+        val needs = "power: { app: 'battery' }, walk: { app: 'steps' }"
+        val bench = bench(mixed(needs).copy(choices = fromPhone("walk", "steps")), line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        bench.readings.value = emptyMap()
+        runCurrent()
+        assertEquals(TileStatus.AwaitsReading("battery", listOf("Laptop")), bench.status)
+
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        runCurrent()
+        assertEquals(TileStatus.AwaitsReading("steps", listOf("Phone")), bench.status)
+        assertEquals(emptyList(), bench.texts)
+
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("steps" to Element(steps = Steps(count = 7))))
+        runCurrent()
+        assertEquals("- - 50 7" to TileStatus.Drawn, bench.texts.last() to bench.status)
+
+        bench.elsewhere.value = emptyMap()
+        runCurrent()
+        assertEquals(TileStatus.Drawn, bench.status, "a tile that was drawn keeps its last value")
+    }
+
+    @Test
     fun aTileOpenToTapsNeverTakesTheReadingOfAnotherDevice() = runTest {
         val open = "tile({ sample: { walk: { steps: 0 } }, state: { n: 0 }, on: { cup: { label: 'Cup', friends: true, run: s => s } }, " +
             "render: ({ data }) => [text(data.walk.steps + ' steps', 0, 0, 12)] });"

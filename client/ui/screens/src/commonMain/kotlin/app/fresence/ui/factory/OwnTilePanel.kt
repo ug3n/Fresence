@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.cols
 import app.fresence.card.tile.rows
+import app.fresence.card.tile.sourceName
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
@@ -44,6 +45,8 @@ import app.fresence.ui.resources.factory_open
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_failed
+import app.fresence.ui.resources.factory_trouble_reading
+import app.fresence.ui.resources.factory_trouble_reading_from
 import app.fresence.ui.resources.factory_trouble_unallowed
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
@@ -229,6 +232,11 @@ private fun troubleText(own: EditorTiles, trouble: TileTrouble): String = when (
             is EditorTiles.OnPage -> Res.string.factory_trouble_approval
         },
     )
+
+    is TileTrouble.AwaitsReading -> when {
+        trouble.from.isEmpty() -> stringResource(Res.string.factory_trouble_reading, sourceName(trouble.reading))
+        else -> stringResource(Res.string.factory_trouble_reading_from, sourceName(trouble.reading), trouble.from.joinToString())
+    }
 
     is TileTrouble.NoData -> stringResource(Res.string.factory_trouble_data, trouble.message)
     is TileTrouble.Failed -> stringResource(Res.string.factory_trouble_failed, trouble.message)
