@@ -32,6 +32,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -303,6 +304,11 @@ class StickerPhoneEditorTest {
         settle()
     }
 
+    private fun ComposeUiTest.tapPaper() {
+        onNodeWithTag(ASK_PAPER_TAG).performTouchInput { click() }
+        settle()
+    }
+
     private fun ComposeUiTest.toExchange() {
         onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
         settle()
@@ -358,18 +364,18 @@ class StickerPhoneEditorTest {
     fun aRefusedCameraIsNamedAndKeepsTheQuestion() = runComposeUiTest {
         lens.grants = false
         editor()
-        ask("how are you doing?")
+        ask("what are you up to?")
         press("Take photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
         onNodeWithText("The exchange needs the camera").assertExists()
-        assertEquals("how are you doing?", draft?.ask?.question)
+        assertEquals("what are you up to?", draft?.ask?.question)
     }
 
     @Test
     fun anOwnQuestionReplacesTheReadyOneAndStopsAtItsLobe() = runComposeUiTest {
         editor()
         ask("what are you up to?")
-        press("your own question")
+        tapPaper()
         onNodeWithTag(ASK_FIELD_TAG).performTextInput("tea?")
         settle()
         assertEquals("tea?", draft?.ask?.question)
@@ -382,28 +388,19 @@ class StickerPhoneEditorTest {
     }
 
     @Test
-    fun typingLeavesOnlyTheFirstChipRowUntilTheKeyboardCloses() = runComposeUiTest {
-        val keyboard = SlidingKeyboard()
-        editor(keyboard = keyboard)
+    fun theDockKeepsItsHeightThroughAModeSwitchAndTheKeyboard() = runComposeUiTest {
+        editor()
+        fun tall() = onNodeWithTag("sticker-dock").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        val plain = tall()
         toExchange()
-        press("your own question")
-        keyboard.stand(270)
-        onNodeWithTag(ASK_FIELD_TAG).performTextInput("tea?")
-        settle()
-        onNodeWithText("where are you?").assertExists()
-        onNodeWithText("what are you up to?").assertExists()
+        assertEquals(plain, tall(), "the Swap dock")
         onNodeWithText("how are you doing?").assertDoesNotExist()
-        onNodeWithText("your own question").assertDoesNotExist()
-
-        keyboard.stand(0)
-        settle()
-        onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
-        onNodeWithText("how are you doing?").assertExists()
-        onNodeWithText("your own question").assertExists()
+        tapPaper()
+        assertEquals(plain, tall(), "the Swap dock with the keyboard")
     }
 
     @Test
-    fun aTapOnTheStickerOrTheKeyboardChipFocusesTheQuestionField() = runComposeUiTest {
+    fun aTapOnTheStickerFocusesTheQuestionFieldAgainAfterDone() = runComposeUiTest {
         editor()
         toExchange()
         onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
@@ -413,7 +410,7 @@ class StickerPhoneEditorTest {
         onNodeWithTag(ASK_FIELD_TAG).performImeAction()
         settle()
         onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
-        press("your own question")
+        tapPaper()
         onNodeWithTag(ASK_FIELD_TAG).assertIsFocused()
     }
 
@@ -546,15 +543,6 @@ class StickerPhoneEditorTest {
         onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
         switchMode(onNodeWithContentDescription("Sticker"))
         onNodeWithTag(PHONE_FIELD_TAG).assertIsNotFocused()
-    }
-
-    @Test
-    fun theExchangeQuestionsNeverShowTheirKeyboardDownRowWhileTheKeyboardStays() = runComposeUiTest {
-        editor()
-        pressIcon("Text")
-        onNodeWithTag(EXCHANGE_MODE_TAG).performSemanticsAction(SemanticsActions.OnClick)
-        mainClock.advanceTimeByFrame()
-        onNodeWithText("your own question").assertDoesNotExist()
     }
 
     @Test

@@ -1331,7 +1331,6 @@
     <string name="exchange_ask_own">свой вопрос</string>
     <string name="exchange_ask_where">ты где?</string>
     <string name="exchange_ask_up_to">что делаешь?</string>
-    <string name="exchange_ask_how">как ты там?</string>
     <string name="sticker_arrived">Новый стикер от %1$s</string>
     <string name="sticker_arrived_room">На вашей карточке в комнате %1$s</string>
     <string name="sticker_arrived_card">На вашей карточке</string>

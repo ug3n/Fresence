@@ -1,11 +1,8 @@
 package app.fresence.ui.room.sticker
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,7 +50,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import app.fresence.card.sticker.StickerPaper
@@ -62,7 +58,6 @@ import app.fresence.card.sticker.questionOf
 import app.fresence.card.sticker.rememberQuestionLobe
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.exchange_ask_how
 import app.fresence.ui.resources.exchange_ask_needs_camera
 import app.fresence.ui.resources.exchange_ask_own
 import app.fresence.ui.resources.exchange_ask_prompt
@@ -77,14 +72,12 @@ import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pressable
-import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 const val ASK_FIELD_TAG = "exchange-ask-field"
 const val ASK_PAPER_TAG = "exchange-ask-paper"
 
-private const val CHIPS_IN_ROW = 2
 private val ChipHeight = 48.dp
 private val ChipGap = 8.dp
 private val ChipPadding = 12.dp
@@ -92,7 +85,6 @@ private val ButtonIcon = 20.dp
 private val ReadyQuestions = listOf(
     Res.string.exchange_ask_where,
     Res.string.exchange_ask_up_to,
-    Res.string.exchange_ask_how,
 )
 
 @Composable
@@ -133,9 +125,11 @@ private fun AskPaper(draft: StickerDraft, papered: Boolean, placed: (LayoutCoord
     val ask = draft.ask
     val keyboard = LocalSoftwareKeyboardController.current
     val own = stringResource(Res.string.exchange_ask_own)
+    val ready = ReadyQuestions.map { stringResource(it) }
     Box(
         Modifier.paperSlot().onGloballyPositioned(placed)
             .pressable(role = null, hover = false, indication = null) {
+                if (ask.question in ready) ask.write("")
                 draft.keyboard = true
                 ask.field.requestFocus()
                 keyboard?.show()
@@ -171,70 +165,45 @@ private fun AskField(draft: StickerDraft, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun AskQuestions(draft: StickerDraft, modifier: Modifier = Modifier) {
+internal fun AskQuestions(draft: StickerDraft) {
     val ask = draft.ask
-    val keyboard = LocalSoftwareKeyboardController.current
-    val ready = ReadyQuestions.map { stringResource(it) }
-    val own = ask.question.isNotBlank() && ask.question !in ready
-    val motion = MaterialTheme.motionScheme
-    val pick = { question: String ->
-        ask.write(question)
-        draft.keyboard = false
-    }
-    Column(modifier.fillMaxWidth()) {
-        ChipRow(ready.take(CHIPS_IN_ROW), ask.question, pick)
-        AnimatedVisibility(
-            !draft.keyboard,
-            enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
-            exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
-        ) {
-            Box(Modifier.padding(top = ChipGap)) {
-                EvenRow {
-                    val last = ready.last()
-                    QuestionChip(last, last == ask.question, { pick(last) })
-                    QuestionChip(stringResource(Res.string.exchange_ask_own), own, {
-                        if (!own) ask.write("")
-                        draft.keyboard = true
-                        ask.field.requestFocus()
-                        keyboard?.show()
-                    }, symbol = "keyboard")
-                }
+    Box(Modifier.fillMaxWidth().height(ToolbarHeight), Alignment.Center) {
+        FittingRow(Modifier.fillMaxWidth()) {
+            ReadyQuestions.forEach {
+                val question = stringResource(it)
+                QuestionChip(question, question == ask.question, {
+                    ask.write(question)
+                    draft.keyboard = false
+                })
             }
         }
     }
 }
 
+/** Shows the chips that fit side by side, the first one always, sharing the spare width equally between them. */
 @Composable
-private fun ChipRow(questions: List<String>, picked: String, onPick: (String) -> Unit) {
-    EvenRow { questions.forEach { QuestionChip(it, it == picked, { onPick(it) }) } }
-}
-
-/** Fills the width, sharing what the chips leave of it equally between them. Chips too wide to stand side by side stack. */
-@Composable
-private fun EvenRow(content: @Composable () -> Unit) {
-    Layout(content, Modifier.fillMaxWidth()) { chips, constraints ->
+private fun FittingRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { chips, constraints ->
         val gap = ChipGap.roundToPx()
-        val room = constraints.maxWidth - gap * (chips.size - 1)
-        val height = ChipHeight.roundToPx()
-        val wanted = chips.map { it.maxIntrinsicWidth(height) }
-        val spare = (room - wanted.sum()) / chips.size
-        val stacked = spare < 0
-        val widths = if (stacked) wanted.map { constraints.maxWidth } else wanted.map { it + spare }
-        val placed = chips.zip(widths) { chip, width -> chip.measure(constraints.copy(minWidth = width, maxWidth = width)) }
-        val tall = if (stacked) placed.sumOf { it.height } + gap * (placed.size - 1) else placed.maxOf { it.height }
-        layout(constraints.maxWidth, tall) {
+        val wanted = chips.map { it.maxIntrinsicWidth(ChipHeight.roundToPx()) }
+        val count = wanted.runningReduce { row, next -> row + gap + next }.count { it <= constraints.maxWidth }.coerceAtLeast(1)
+        val spare = (constraints.maxWidth - gap * (count - 1) - wanted.take(count).sum()) / count
+        val placed = List(count) {
+            val width = (wanted[it] + spare).coerceAtMost(constraints.maxWidth)
+            chips[it].measure(constraints.copy(minWidth = width, maxWidth = width))
+        }
+        layout(constraints.maxWidth, placed.maxOf { it.height }) {
             var x = 0
-            var y = 0
             placed.forEach {
-                it.placeRelative(x, y)
-                if (stacked) y += it.height + gap else x += it.width + gap
+                it.placeRelative(x, 0)
+                x += it.width + gap
             }
         }
     }
 }
 
 @Composable
-private fun QuestionChip(text: String, picked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, symbol: String? = null) {
+private fun QuestionChip(text: String, picked: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val container = if (picked) colors.secondary else colors.surfaceBright
     val content = if (picked) colors.onSecondary else colors.onSurface
@@ -245,10 +214,6 @@ private fun QuestionChip(text: String, picked: Boolean, onClick: () -> Unit, mod
         colors = ButtonDefaults.buttonColors(container, content),
         contentPadding = PaddingValues(horizontal = ChipPadding),
     ) {
-        if (symbol != null) {
-            Symbol(symbol, size = ButtonIcon)
-            Spacer(Modifier.width(ChipGap))
-        }
         Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -1294,7 +1294,6 @@
     <string name="exchange_ask_own">your own question</string>
     <string name="exchange_ask_where">where are you?</string>
     <string name="exchange_ask_up_to">what are you up to?</string>
-    <string name="exchange_ask_how">how are you doing?</string>
     <string name="sticker_arrived">New sticker from %1$s</string>
     <string name="sticker_arrived_room">On your card in %1$s</string>
     <string name="sticker_arrived_card">On your card</string>

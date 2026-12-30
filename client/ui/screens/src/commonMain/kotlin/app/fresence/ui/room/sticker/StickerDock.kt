@@ -7,13 +7,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Transition
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,7 +77,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import app.fresence.card.sticker.inkColor
@@ -115,7 +111,7 @@ private const val THINNEST = 6f
 private const val POPUP_SHRUNK = 0.8f
 private val DockShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val DockEdge = 12.dp
-private val ToolbarHeight = 64.dp
+internal val ToolbarHeight = 64.dp
 private val ModeRowHeight = 48.dp
 private val ModeIcon = 20.dp
 private val ModeIconGap = 6.dp
@@ -166,8 +162,9 @@ internal fun EditorDock(
         color = MaterialTheme.colorScheme.cardSurface,
     ) {
         Column(Modifier.windowInsetsPadding(insets).padding(DockEdge)) {
-            mode.Tools(Mechanic.PLAIN) { InkToolbar(draft, popups, Modifier.padding(bottom = DockEdge)) }
-            mode.Tools(Mechanic.EXCHANGE) { AskQuestions(draft, Modifier.padding(bottom = DockEdge)) }
+            mode.AnimatedContent(Modifier.padding(bottom = DockEdge).height(ToolbarHeight), { fadeThrough() }) { mechanic ->
+                if (mechanic == Mechanic.PLAIN) InkToolbar(draft, popups) else AskQuestions(draft)
+            }
             ModeRow(draft, mode, popups, shoot, send)
         }
     }
@@ -176,18 +173,9 @@ internal fun EditorDock(
 internal fun fadeThrough() = ContentTransform(fadeIn(Motion.fadeThroughIn), fadeOut(Motion.swapOut), sizeTransform = null)
 
 @Composable
-private fun Transition<Mechanic>.Tools(of: Mechanic, content: @Composable () -> Unit) {
-    AnimatedVisibility(
-        { it == of },
-        enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.fadeThroughIn),
-        exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(Motion.swapOut),
-    ) { content() }
-}
-
-@Composable
-private fun InkToolbar(draft: StickerDraft, popups: DockPopups, modifier: Modifier = Modifier) {
+private fun InkToolbar(draft: StickerDraft, popups: DockPopups) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(modifier.fillMaxWidth().testTag(TOOLBAR_TAG)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag(TOOLBAR_TAG)) {
         val across = maxWidth - DockEdge * 2
         HorizontalFloatingToolbar(
             expanded = true,
