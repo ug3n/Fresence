@@ -7,6 +7,7 @@ import app.fresence.model.Avatar
 import app.fresence.model.ClientError
 import app.fresence.model.IntegrationsState
 import app.fresence.model.MediaKind
+import app.fresence.model.RoomId
 import app.fresence.model.UpdateDownload
 import app.fresence.model.ownAvatar
 import app.fresence.model.toWire
@@ -52,6 +53,8 @@ data class SettingsView(
     val localApi: Boolean = false,
     val integrations: List<String> = emptyList(),
     val pairNewAccount: Boolean = false,
+    val hasFriends: Boolean = rooms > 0,
+    val inviteRoom: RoomId? = null,
     val viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
     val leaving: AccountLeaving? = null,
 )
@@ -213,6 +216,8 @@ class SettingsState(private val agent: Agent, val version: String, private val c
             name = me.content.main_card?.name.orEmpty(),
             tag = accountTag(me.account).orEmpty(),
             rooms = model.rooms.size,
+            hasFriends = model.rooms.any { room -> room.members.any { it.account != me.account && !it.gone } },
+            inviteRoom = model.rooms.firstOrNull { it.mayInvite && !it.joining }?.id,
             deviceNames = devices.map { it.name.value },
             hidden = hide?.let { it.rules.size + it.apps.size } ?: 0,
             photo = lifetimeOf(settings, MediaKind.KIND_PHOTO),

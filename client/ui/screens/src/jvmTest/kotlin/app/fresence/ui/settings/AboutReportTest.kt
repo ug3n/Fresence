@@ -92,7 +92,7 @@ class AboutReportTest : MainClockTest() {
         waitForIdle()
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
     }
 

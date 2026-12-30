@@ -80,6 +80,7 @@ class MainNavigationTest : MainClockTest() {
     private fun runBare(effectContext: CoroutineContext = EmptyCoroutineContext, block: ComposeUiTest.() -> Unit) = runOnMainClock(effectContext) { block() }
 
     private class DevicesShell(deviceCount: Int, val computer: Boolean) {
+        private val entry = if (deviceCount == 1) "Link a computer" else "Devices"
         private val clock = DemoClock()
         private val sample = sampleModel(clock.now())
         private val me = checkNotNull(sample.me)
@@ -94,7 +95,7 @@ class MainNavigationTest : MainClockTest() {
             }
             onNodeWithContentDescription("Settings").performClick()
             waitForIdle()
-            onAllNodesWithText("Devices").onFirst().performClick()
+            onAllNodesWithText(entry).onFirst().performClick()
             waitForIdle()
             assertTrue(showsText("Link a device"), "the devices page is open")
         }
@@ -138,7 +139,7 @@ class MainNavigationTest : MainClockTest() {
         }
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsText("My reports") }
         onNodeWithText("My reports").performScrollTo().performClick()
@@ -178,7 +179,7 @@ class MainNavigationTest : MainClockTest() {
         assertEquals("settings", marked[FRAME_SCREEN])
         assertNull(marked[FRAME_ACTION])
 
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
         assertEquals("about", marked[FRAME_SCREEN])
     }
@@ -230,16 +231,16 @@ class MainNavigationTest : MainClockTest() {
         }
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo()
+        onNodeWithText("About").performScrollTo()
         mainClock.autoAdvance = false
-        onNodeWithText("About Fresence").performClick()
+        onNodeWithText("About").performClick()
         repeat(3) { mainClock.advanceTimeByFrame() }
-        assertTrue(showsText("About Fresence") && showsText("Security and encryption"))
+        assertTrue(showsText("About") && showsText("Security and encryption"))
 
         back.back()
         mainClock.autoAdvance = true
         waitForIdle()
-        assertTrue(showsText("About Fresence"))
+        assertTrue(showsText("About"))
         assertFalse(showsText("Security and encryption"))
     }
 
@@ -323,7 +324,7 @@ class MainNavigationTest : MainClockTest() {
         }
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
 
         runOnIdle {
@@ -448,10 +449,10 @@ class MainNavigationTest : MainClockTest() {
         val shell = StackShell().also { it.show(this) }
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo()
+        onNodeWithText("About").performScrollTo()
         waitForIdle()
-        val scrolled = onNodeWithText("About Fresence").fetchSemanticsNode().boundsInRoot.top
-        onNodeWithText("About Fresence").performClick()
+        val scrolled = onNodeWithText("About").fetchSemanticsNode().boundsInRoot.top
+        onNodeWithText("About").performClick()
         waitForIdle()
         onNodeWithText("Security and encryption").performScrollTo().performClick()
         waitForIdle()
@@ -460,7 +461,7 @@ class MainNavigationTest : MainClockTest() {
             waitForIdle()
         }
         assertEquals("settings", shell.screen)
-        assertEquals(scrolled, onNodeWithText("About Fresence").fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(scrolled, onNodeWithText("About").fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test
@@ -720,7 +721,7 @@ class MainNavigationTest : MainClockTest() {
     private fun ComposeUiTest.openSecurity() {
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("Security and encryption").performScrollTo().performClick()
         waitForIdle()

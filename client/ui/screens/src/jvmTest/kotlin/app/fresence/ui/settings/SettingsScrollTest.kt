@@ -24,7 +24,7 @@ import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.runOnMainClock
 import kotlin.test.Test
 
-private const val ABOUT = "About Fresence"
+private const val ABOUT = "About"
 
 private object TallSettingsPlatform : BarePlatform() {
     @Composable

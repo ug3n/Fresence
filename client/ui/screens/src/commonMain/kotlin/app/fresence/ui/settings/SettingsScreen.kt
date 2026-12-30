@@ -100,6 +100,7 @@ fun <P> SettingsDesktop(
 private fun rootActions(events: SettingsEvents, platform: Platform, section: SettingsSection, onSelect: (SettingsSection) -> Unit, onInvite: () -> Unit) =
     SettingsActions(
         onInvite = onInvite,
+        onComputer = platform.hasHover,
         onRooms = { onSelect(SettingsSection.Rooms) },
         onDevices = { onSelect(SettingsSection.Devices) },
         onHide = { onSelect(SettingsSection.FriendsSee) },

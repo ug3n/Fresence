@@ -187,6 +187,7 @@ fun SettingsContent(
 ) {
     val actions = SettingsActions(
         onInvite,
+        platform.hasHover,
         onRooms,
         onDevices,
         onHide = onHide,

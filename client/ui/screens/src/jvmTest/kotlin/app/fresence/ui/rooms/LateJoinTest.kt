@@ -529,8 +529,8 @@ class LateJoinTest : MainClockTest() {
         val home = newcomer()
         show(home, computer = true)
         onNodeWithContentDescription("Settings").performClick()
-        press("Advanced")
-        press("Hidden")
+        press("App")
+        press("Integrations")
         stays(home) {
             val onTheSubpage = backButtons()
             home.back.back()

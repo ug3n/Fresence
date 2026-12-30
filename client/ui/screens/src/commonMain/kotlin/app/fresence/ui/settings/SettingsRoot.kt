@@ -54,6 +54,7 @@ import app.fresence.ui.resources.device_unnamed
 import app.fresence.ui.resources.friends_see_hint
 import app.fresence.ui.resources.friends_see_title
 import app.fresence.ui.resources.hide_nothing
+import app.fresence.ui.resources.link_show_account_title
 import app.fresence.ui.resources.link_show_link_computer
 import app.fresence.ui.resources.room_invite_friends
 import app.fresence.ui.resources.settings_app
@@ -120,6 +121,7 @@ private class DayOneCard(
 
 internal class SettingsActions(
     val onInvite: () -> Unit = {},
+    val onComputer: Boolean = false,
     val onRooms: () -> Unit = {},
     val onDevices: () -> Unit = {},
     val onHide: (() -> Unit)? = null,
@@ -180,7 +182,7 @@ internal class SettingsActions(
             "${view.deviceNames.size} · " + view.deviceNames.joinToString(", ") { it.ifBlank { unnamed } }
         }
         val devices = RootLink(SettingsSection.Devices, "devices", IconTone.PRIMARY, Res.string.settings_devices, devicesSummary, onDevices)
-        return listOfNotNull(rooms.takeIf { view.rooms > 0 }, devices.takeIf { view.deviceNames.size > 1 })
+        return listOfNotNull(rooms.takeIf { view.hasFriends || view.rooms > 1 }, devices.takeIf { view.deviceNames.size > 1 })
     }
 
     fun rest(version: String, news: Set<SettingsSection>): List<RootLink> = listOfNotNull(
@@ -265,13 +267,13 @@ private fun DayOneCards(view: SettingsView, actions: SettingsActions) {
     )
     val link = DayOneCard(
         SettingsSection.Devices,
-        "computer",
-        Res.string.link_show_link_computer,
+        if (actions.onComputer) "smartphone" else "computer",
+        if (actions.onComputer) Res.string.link_show_account_title else Res.string.link_show_link_computer,
         IconTone.SECONDARY,
         MaterialShapes.Sunny,
         actions.onDevices,
     )
-    val cards = listOfNotNull(invite.takeIf { view.rooms == 0 }, link.takeIf { view.deviceNames.size <= 1 })
+    val cards = listOfNotNull(invite.takeIf { !view.hasFriends }, link.takeIf { view.deviceNames.size <= 1 })
     if (cards.isEmpty()) return
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         cards.forEach { card ->

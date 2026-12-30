@@ -84,7 +84,7 @@ class DemoPlatformTest : MainClockTest() {
         waitUntil(timeoutMillis = CRASH_WAIT_MS) { onAllNodesWithTag(CRASH_DOT_TAG).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performScrollTo().performClick()
+        onNodeWithText("About").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("Fresence closed with an error").performScrollTo().assertExists()
         onNodeWithText("Tell").assertExists()

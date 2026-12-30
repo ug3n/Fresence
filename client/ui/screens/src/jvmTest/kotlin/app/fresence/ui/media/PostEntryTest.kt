@@ -857,7 +857,7 @@ class PostEntryTest : MainClockTest() {
         waitForIdle()
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("About Fresence").performClick()
+        onNodeWithText("About").performClick()
         waitForIdle()
         onNodeWithText("Report a problem").performScrollTo().performClick()
         waitForIdle()

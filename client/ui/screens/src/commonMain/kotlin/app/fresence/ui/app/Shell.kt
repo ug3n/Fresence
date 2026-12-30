@@ -763,7 +763,8 @@ private fun SettingsHome(
 ) {
     val roomName = stringResource(Res.string.home_default_room)
     val invite: () -> Unit = {
-        rooms.inviteFriend(roomName)
+        val room = settings.uiState.value.view?.inviteRoom
+        if (room != null) rooms.inviteTo(room) else rooms.inviteFriend(roomName)
         pages.reset(HomePath)
     }
     if (wide) {

@@ -245,11 +245,11 @@ internal val StateChanges = listOf(
     overlayChange("report layer opens", OverlayLayer.REPORT) { open = true },
     overlayChange("report layer closes", OverlayLayer.REPORT, prepare = { open = true }) { sheetClosing = true },
     pageChange("room switch", prepare = { openRoom(Int.MAX_VALUE) }) { openRoom(0) },
-    pageChange("settings pane opens", survivesRecreation = { onNodeWithText("About Fresence").assertExists() }) { openSettings() },
+    pageChange("settings pane opens", survivesRecreation = { onNodeWithText("About").assertExists() }) { openSettings() },
     pageChange(
         "settings pane closes",
         prepare = { openSettings() },
-        survivesRecreation = { onNodeWithText("About Fresence").assertDoesNotExist() },
+        survivesRecreation = { onNodeWithText("About").assertDoesNotExist() },
     ) { test.onNodeWithContentDescription("Back").performClick() },
     pageChange("rooms home empty to filled", model = ::withoutRooms) { scope.launch { agent.createRoom("Friends") } },
     roomPageChange("room page title appears on scroll", ROOM_PAGE_BAR_TITLE_TAG) { scrollRoomPage() },

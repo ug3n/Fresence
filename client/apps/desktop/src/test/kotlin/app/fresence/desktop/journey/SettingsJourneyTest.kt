@@ -14,9 +14,9 @@ private val Link = hasText(LINK_CARD) and hasClickAction()
 
 class SettingsJourneyTest {
     @Test
-    fun thePhoneRootOpensItsPagesAndAPhoneWithNoRoomInvitesFromACard() = journey("settings on a phone", phone("ann")) { (ann) ->
+    fun thePhoneRootOpensItsPagesAndAPhoneWithNoFriendsInvitesToItsFirstRoom() = journey("settings on a phone", phone("ann")) { (ann) ->
         ann.opensTheApp()
-        ann.leavesItsFirstRoom()
+        ann.step("has the first room to itself") { ann.await("the first room") { ann.model.rooms.size == 1 } }
         ann.opensSettings()
         ann.sees(INVITE_CARD)
         listOf(Look to "Stickers", FriendsSee to "Music", AppSettings to "Troubleshooting", Link to "Link a device").forEach { (row, content) ->
@@ -30,9 +30,9 @@ class SettingsJourneyTest {
         ann.step("invites from the day-one card") { ann.press(Invite) }
         ann.closesTheInviteOfAPhone()
         ann.opensSettings()
-        ann.sees("1 room")
+        ann.step("invited to the room it already had") { ann.await("one room") { ann.model.rooms.size == 1 } }
         ann.sees(LINK_CARD)
-        ann.stopsSeeing(INVITE_CARD)
+        ann.sees(INVITE_CARD)
     }
 
     @Test
@@ -51,10 +51,4 @@ private fun Device.closesTheInviteOfAPhone() = step("closes the invite") {
     sees("Copy link")
     goesBack()
     stopsSeeing("Copy link")
-}
-
-private fun Device.leavesItsFirstRoom() = step("leaves its first room") {
-    await("the first room") { model.rooms.isNotEmpty() }
-    engine { leave(model.value.rooms.single().id) }
-    await("no room") { model.rooms.isEmpty() }
 }
