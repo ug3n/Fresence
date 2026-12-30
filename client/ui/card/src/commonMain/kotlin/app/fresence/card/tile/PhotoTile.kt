@@ -2,6 +2,7 @@
 
 package app.fresence.card.tile
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
@@ -26,6 +29,7 @@ import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.OriginMedia
 import app.fresence.card.media.Placeholder
 import app.fresence.card.media.SeriesOrigin
+import app.fresence.card.media.StageGlyphTint
 import app.fresence.card.media.aspect
 import app.fresence.card.media.onPage
 import app.fresence.card.media.viewedItem
@@ -65,10 +69,16 @@ fun BoxWithConstraintsScope.PhotoTile(view: WidgetView, photoFile: String?) {
         Placeholder("photo_camera", stringResource(Res.string.tile_no_photo), Modifier.padding(inset()))
         return
     }
+    val waited = remember(post.postId) { photoFile == null }
+    val blur = if (waited) remember(photo.thumbhash) { clipPreview(photo.thumbhash) } else null
     if (photoFile == null) {
         Box(Modifier.fillMaxSize()) {
-            Symbol("image", Modifier.align(Alignment.Center), size = FetchGlyphSize, tint = MaterialTheme.colorScheme.outline)
-            FetchMark(unavailable = { it.photoUnavailable })
+            if (blur == null) {
+                Symbol("image", Modifier.align(Alignment.Center), size = FetchGlyphSize, tint = MaterialTheme.colorScheme.outline)
+            } else {
+                Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            FetchMark(unavailable = { it.photoUnavailable }, tint = if (blur == null) MaterialTheme.colorScheme.onSurfaceVariant else StageGlyphTint)
         }
         return
     }
@@ -76,13 +86,15 @@ fun BoxWithConstraintsScope.PhotoTile(view: WidgetView, photoFile: String?) {
     val viewed = opened?.viewer?.viewedItem(post.postId)
     if (viewed != null) return SeriesOrigin(opened.viewer, opened, viewed)
     if (opened == null || photo.width <= 0 || photo.height <= 0) {
-        Art(photoFile, "photo_camera", Modifier.fillMaxSize().opensTile(stringResource(Res.string.lifetime_kind_photo)))
+        Art(photoFile, "photo_camera", Modifier.fillMaxSize().opensTile(stringResource(Res.string.lifetime_kind_photo)), under = blur)
         return
     }
     val aspect = photo.width.toFloat() / photo.height
     val viewer = opened.viewer
     Box(Modifier.fillMaxSize().onPage(viewer?.pager, opened, post.postId) { viewer?.fullscreen == true }) {
-        OriginMedia(post.postId, aspect, picture = photoFile) { Art(photoFile, "photo_camera", Modifier.fillMaxSize(), fadeAfterBlank = false) }
+        OriginMedia(post.postId, aspect, picture = photoFile) {
+            Art(photoFile, "photo_camera", Modifier.fillMaxSize(), fadeAfterBlank = waited, under = blur)
+        }
     }
 }
 

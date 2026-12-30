@@ -352,7 +352,8 @@ class BackdropSwapTest {
         assertTrue(trace.middle(frame()).last().blue > DONE, "the picture of the next video never came")
     }
 
-    private fun clockOverPhoto(id: String) = listOf(photoClock).views(clockElements { photo(photoOf(id, now + 1.hours)) })
+    private fun clockOverPhoto(id: String, hash: ByteString = ByteString.EMPTY) =
+        listOf(photoClock).views(clockElements { photo(photoOf(id, now + 1.hours).copy(thumbhash = hash)) })
 
     private fun clockOverClip(id: String, hash: ByteString) = listOf(clipClock).views(clockElements { clip(clipOf(id, now + 1.hours).copy(thumbhash = hash)) })
 
@@ -417,6 +418,18 @@ class BackdropSwapTest {
         0 to clockOverPhoto("a"),
         photos = mapOf(SHOWN to null, LATE to blue),
     ) { trace ->
+        trace.assertSmooth()
+        trace.assertBecameBlue()
+    }
+
+    @Test
+    fun aPhotoNotDownloadedYetHasItsBlurBehindTheTileUntilTheFileFadesInOverIt() = swap(
+        0 to clockOverPhoto("a", redHash),
+        photos = mapOf(SHOWN to null, LATE to blue),
+    ) { trace ->
+        val waiting = trace.edge()[LATE - 1]
+        assertTrue(waiting.red > PLATE && waiting.green < NO_PLATE && waiting.blue < NO_PLATE, "no blur before the file: $waiting")
+        trace.assertNoPlate()
         trace.assertSmooth()
         trace.assertBecameBlue()
     }

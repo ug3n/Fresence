@@ -32,6 +32,7 @@ import app.fresence.card.tile.TileSeries
 import app.fresence.card.tile.aspect
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipHasSound
+import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.seriesPlayback
 import app.fresence.card.tile.stillSide
@@ -206,7 +207,11 @@ internal fun SeriesMedia(viewer: MediaViewerState, item: SeriesItem, target: Boo
     when (item) {
         is SeriesItem.Shot -> {
             val copy = remember(item.id) { ShotCopy(viewer, item.id, waited = item.file == null) }
-            item.file?.let { Picture(it, onError = {}, copy.modifier(target, it), fadeAfterBlank = copy.waited, onArrive = copy.arrival(it)) }
+            val blur = if (copy.waited) remember(item.photo.thumbhash) { clipPreview(item.photo.thumbhash) } else null
+            Box(Modifier.fillMaxSize()) {
+                if (blur != null && !copy.arrived(item.file)) Image(blur, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                item.file?.let { Picture(it, onError = {}, copy.modifier(target, it), fadeAfterBlank = copy.waited, onArrive = copy.arrival(it)) }
+            }
         }
         is SeriesItem.Reel -> item.file?.let { file ->
             // Movable content handed between the overlay and a grid tile's subcomposition breaks the slot table, so there the closed clip is the tile's own.
@@ -301,6 +306,8 @@ private class ShotCopy(private val viewer: MediaViewerState, private val itemId:
     private var loaded by mutableStateOf<String?>(null)
 
     fun arrival(file: String): () -> Unit = { loaded = file }
+
+    fun arrived(file: String?): Boolean = file != null && loaded == file
 
     fun modifier(target: Boolean, file: String): Modifier {
         val filled = Modifier.fillMaxSize()

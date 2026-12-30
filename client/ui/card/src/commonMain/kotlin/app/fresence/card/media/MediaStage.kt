@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -87,15 +88,14 @@ import app.fresence.card.tile.ToggleGlyph
 import app.fresence.card.tile.aspect
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
+import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.stageGestures
-import app.fresence.card.tile.toImageBitmap
 import app.fresence.media.FileFrameBox
 import app.fresence.media.SlotShape
 import app.fresence.media.ViewerPhase
 import app.fresence.media.mediaSlot
 import app.fresence.thumbhash.thumbHashAspect
-import app.fresence.thumbhash.thumbHashImage
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.Symbol
@@ -349,11 +349,18 @@ internal fun SeriesStill(
 ) {
     when (item) {
         is SeriesItem.Shot -> {
-            val file = item.file ?: return
+            val file = item.file
             val photo = item.photo
+            val waited = remember(item.id) { file == null }
+            val blur = if (waited) remember(photo.thumbhash) { clipPreview(photo.thumbhash) } else null
+            if (file == null && blur == null) return
+            var arrived by remember(file) { mutableStateOf(false) }
             val aspect = if (photo.width > 0 && photo.height > 0) photo.width.toFloat() / photo.height else null
             Box((aspect?.takeUnless { cropped }?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()).then(modifier).mediaSlot(null, shape)) {
-                Picture(file, onError = {}, Modifier.fillMaxSize(), alignment = alignment)
+                if (blur != null && !arrived) Image(blur, null, Modifier.fillMaxSize(), alignment, ContentScale.Crop)
+                if (file != null) {
+                    Picture(file, onError = {}, Modifier.fillMaxSize(), alignment = alignment, fadeAfterBlank = waited, onArrive = { arrived = true })
+                }
             }
         }
         is SeriesItem.Reel -> ReelStill(item, cropped, side, shape, live, alignment, modifier)
@@ -371,7 +378,7 @@ private fun ReelStill(
     modifier: Modifier = Modifier,
 ) {
     val still = rememberClipStill(item.post, item.file, side)
-    val blur = remember(item.clip.thumbhash) { thumbHashImage(item.clip.thumbhash)?.toImageBitmap() }
+    val blur = remember(item.clip.thumbhash) { clipPreview(item.clip.thumbhash) }
     val aspect = item.post.aspect(still)
     val file = item.file
     Box(if (cropped) modifier else Modifier) {

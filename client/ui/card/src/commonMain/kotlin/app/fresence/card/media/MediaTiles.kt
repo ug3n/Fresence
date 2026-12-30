@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -260,6 +263,7 @@ fun Art(
     fallbacks: List<String> = emptyList(),
     colorFilter: ColorFilter? = null,
     fadeAfterBlank: Boolean = true,
+    under: ImageBitmap? = null,
     artless: (@Composable () -> Unit)? = null,
 ) {
     val urls = remember(url, fallbacks) { listOfNotNull(url) + fallbacks }
@@ -270,6 +274,7 @@ fun Art(
             if (shown !=
                 null
             ) {
+                if (under != null) Image(under, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 Picture(shown, onError = { tried += 1 }, Modifier.fillMaxSize(), colorFilter = colorFilter, fadeAfterBlank = fadeAfterBlank)
             } else {
                 artless?.invoke()

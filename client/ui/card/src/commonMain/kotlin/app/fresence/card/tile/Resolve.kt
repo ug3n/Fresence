@@ -31,6 +31,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.TileShape
 import fresence.content.v1.Widget
 import fresence.media.v1.Kind
+import okio.ByteString
 import kotlin.time.Instant
 import fresence.content.v1.OnMissing as NewOnMissing
 import fresence.content.v1.Place as WirePlace
@@ -227,6 +228,7 @@ fun builtinSymbol(source: String): String? = BuiltinSymbols[source]
 
 sealed interface Backdrop {
     data class Picture(val data: String) : Backdrop
+    data class Blur(val thumbhash: ByteString) : Backdrop
     data class Clip(val clip: ClipPost, val file: String?) : Backdrop
 }
 
@@ -375,8 +377,10 @@ internal fun WidgetView.backdropOffer(photoFile: String?, clipFile: String?, pho
 }
 
 private fun ResolvedElement.photoOffer(file: String?, unavailable: Boolean): BackdropOffer {
+    val blur = element.photo?.thumbhash?.takeIf { clipPreview(it) != null }
     val look = when {
         file != null -> BackdropLook.Ready(Backdrop.Picture(file))
+        blur != null -> BackdropLook.Ready(Backdrop.Blur(blur), rank = 1)
         unavailable -> BackdropLook.Gone
         else -> BackdropLook.Waiting
     }

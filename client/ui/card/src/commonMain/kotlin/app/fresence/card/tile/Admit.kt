@@ -506,6 +506,10 @@ internal class BackdropFront(
                 onDraw = { layer.drawn = true },
                 onArrive = layer::arrive,
             )
+            is Backdrop.Blur -> {
+                LaunchedEffect(layer) { layer.arrive() }
+                clipPreview(backdrop.thumbhash)?.let { Image(it, null, modifier.shaded(scrim), contentScale = ContentScale.Crop) }
+            }
             is Backdrop.Clip -> ClipBackdrop(backdrop, live, modifier.shaded(scrim), onDraw = layer::arrive)
         }
     }
