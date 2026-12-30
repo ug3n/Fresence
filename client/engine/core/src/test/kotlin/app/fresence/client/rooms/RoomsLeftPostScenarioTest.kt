@@ -183,9 +183,11 @@ private suspend fun TestDevice.kicks(guest: TestDevice, room: RoomId) {
 
 private suspend fun TestDevice.postWaiting(rooms: Set<RoomId>): UploadId {
     val attempts = log.events.count { it == UPLOAD_OFFLINE }
+    // Not the model: it shows a join the server has not answered as a queued row, without a room.
+    val joining = core.rooms.state.value.rooms.any { (id, entry) -> id in rooms && entry.joining }
     val id = post(photo(1), MediaKind.KIND_PHOTO, rooms, 1.hours, false)
-    log.awaitCount(attempts + 1, UPLOAD_OFFLINE)
-    awaitModel("$name's photo waits for the network", WAIT) { m -> m.media.uploads.map { it.status } == listOf(UploadStatus.Queued) }
+    if (!joining) log.awaitCount(attempts + 1, UPLOAD_OFFLINE)
+    awaitModel("$name's photo waits", WAIT) { m -> m.media.uploads.map { it.status } == listOf(UploadStatus.Queued) }
     return id
 }
 
@@ -439,6 +441,27 @@ class RoomsLeftPostScenarioTest {
 
         vic.postsAgainAndOnlyThatArrives(mal, room)
         assertEquals(listOf(emptySet<RoomId>()), vic.awaitModel { true }.media.uploads.map { it.rooms })
+    }
+
+    @Test
+    fun aPhotoPostedOnlineToARoomStillBeingJoinedWaitsAndIsSentOnceLetIn() = leftPostScenario {
+        val hostNetwork = Network()
+        val mal = harness.person("Mal", hostNetwork)
+        val vic = harness.person("Vic")
+        val home = vic.createRoom("Home")
+        val room = mal.createRoom("Dinner")
+        vic.asksUnanswered(mal.invite(room, 1, 1.days), room, hostNetwork)
+
+        val early = vic.post(photo(1), MediaKind.KIND_PHOTO, setOf(room), 1.hours, false)
+        val next = vic.post(photo(2), MediaKind.KIND_PHOTO, setOf(home), 1.hours, false)
+        val passed = vic.awaitModel("Vic's photo at home is up", WAIT) { m -> m.media.uploads.none { it.id == next } }
+
+        assertEquals(listOf(early to UploadStatus.Queued), passed.media.uploads.map { it.id to it.status })
+
+        hostNetwork.releaseJoinRequests()
+        vic.letIn(mal, room)
+
+        mal.sees(room, 1)
     }
 
     @Test

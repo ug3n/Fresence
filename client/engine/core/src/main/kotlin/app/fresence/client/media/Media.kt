@@ -25,6 +25,7 @@ import app.fresence.client.identity.Identity
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.rooms.RoomReason
 import app.fresence.client.rooms.Rooms
+import app.fresence.client.rooms.RoomsState
 import app.fresence.client.rpc.IN_DOUBT_REASONS
 import app.fresence.client.rpc.LimitPasses
 import app.fresence.client.rpc.OutboxLoop
@@ -278,6 +279,7 @@ class Media internal constructor(
         launch { downloadLoop() }
         launch { sizeLoop() }
         launch { reconnect.count.drop(1).collect { wake() } }
+        launch { rooms.state.map { it.notYetJoined() }.distinctUntilChanged().collect { uploads.wake() } }
     }
 
     fun close() {
@@ -644,9 +646,15 @@ class Media internal constructor(
         synced.first { it }
         val box = outbox.state.value
         val standing = box.standingExchanges().filterNot { box.answersPeeled(it) }
-        val head = (standing + box.uploads).firstOrNull { it.rooms.isNotEmpty() && sendable(UploadId(it.id)) }
+        val joining = rooms.state.value.notYetJoined()
+        val head = (standing + box.uploads).firstOrNull { upload ->
+            upload.rooms.isNotEmpty() && upload.rooms.none { RoomId(it) in joining } && sendable(UploadId(upload.id))
+        }
         return listOfNotNull(head?.let { UploadId(it.id) })
     }
+
+    // The server takes an upload only from a member of every room it names.
+    private fun RoomsState.notYetJoined(): Set<RoomId> = rooms.filterValues { it.joining && !it.refused }.keys
 
     // ExchangeEnds drops such an answer, and this loop may reach it first.
     private fun Outbox.answersPeeled(upload: PendingUpload): Boolean {
