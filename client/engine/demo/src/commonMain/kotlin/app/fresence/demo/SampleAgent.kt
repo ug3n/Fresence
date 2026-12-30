@@ -57,6 +57,7 @@ import app.fresence.model.UploadStatus
 import app.fresence.model.avatarIn
 import app.fresence.model.avatarOf
 import app.fresence.model.full
+import app.fresence.model.idOr
 import app.fresence.model.incognitoInEffect
 import app.fresence.model.isValid
 import app.fresence.model.named
@@ -557,7 +558,7 @@ class SampleAgent(
         if (room(room).members.none { it.account == owner }) throw ClientError.NotAllowed("sticker_not_member")
         if (state.value.stickerStacks(room)[owner]?.full == true) throw ClientError.Limit("sticker_stack_full", null)
         val now = clock.now()
-        val made = sticker.copy(id = sampleStickerId(nextSeed()), made_at = now.toWire())
+        val made = sticker.copy(id = sticker.idOr { sampleStickerId(nextSeed()) }, made_at = now.toWire())
         if (!made.isValid()) throw ClientError.Failed("sticker_invalid")
         val photo = asked?.let { samplePhoto(it, now) }
         editFeed(room) { entries ->

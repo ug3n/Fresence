@@ -31,6 +31,7 @@ import app.fresence.ui.model.ownElements
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.Mechanic
+import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.room.sticker.StickerDraft
 import app.fresence.ui.viewmodel.REASON_NO_CAMERA
 import app.fresence.ui.viewmodel.UiViewModel
@@ -132,7 +133,7 @@ data class RoomsOverlayState(
 
     fun viewingStickers(room: RoomId): AccountId? = stickers?.takeIf { it.room == room && stickersDrawn && draft?.continued == null }?.owner
 
-    fun incomingSticker(room: RoomId): AccountId? = draft?.takeIf { (it.flying || it.inPlace) && it.room == room }?.owner
+    fun incomingSticker(room: RoomId): NoteInFlight? = draft?.takeIf { (it.flying || it.inPlace) && it.room == room }?.inFlight
 }
 
 interface RoomsActions {
@@ -308,7 +309,7 @@ class RoomsState(
 
     fun viewingStickers(room: RoomId): AccountId? = overlayFlow.value.viewingStickers(room)
 
-    fun incomingSticker(room: RoomId): AccountId? = overlayFlow.value.incomingSticker(room)
+    fun incomingSticker(room: RoomId): NoteInFlight? = overlayFlow.value.incomingSticker(room)
 
     fun stickerPlace(owner: AccountId): Pair<RoomId, String?>? = stickerPlaceOf(ui, sampleHome.cards, owner)
 

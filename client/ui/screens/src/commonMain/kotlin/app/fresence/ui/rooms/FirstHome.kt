@@ -83,6 +83,7 @@ import app.fresence.ui.room.NameEdit
 import app.fresence.ui.room.NamePencil
 import app.fresence.ui.room.NamePencilGap
 import app.fresence.ui.room.SignInButton
+import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.splash.SplashLanding
 import app.fresence.ui.splash.findSplashLanding
 import app.fresence.uikit.LocalNow
@@ -339,7 +340,7 @@ private const val PULSE_AFTER_MS = 200L
 
 @Stable
 internal class SampleTouch(val stickers: StickerActions, val hold: HoldMenu, val media: MediaFiles?, private val overlay: () -> RoomsOverlayState) {
-    val incoming: AccountId? get() = overlay().incomingSticker(SamplesRoom)
+    val incoming: NoteInFlight? get() = overlay().incomingSticker(SamplesRoom)
     val viewing: AccountId? get() = overlay().viewingStickers(SamplesRoom)
 }
 

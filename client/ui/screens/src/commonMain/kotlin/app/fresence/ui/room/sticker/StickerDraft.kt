@@ -28,6 +28,7 @@ import fresence.content.v1.Paper
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerItem
 import fresence.content.v1.StickerShape
+import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -64,6 +65,8 @@ private sealed interface UndoStep {
     class Words(val typed: String, val place: WordsPlace?) : UndoStep
 }
 
+data class NoteInFlight(val owner: AccountId, val id: ByteString)
+
 // stack: how many stickers the owner's card holds now, so the flight ends at the tilt the new note gets in the row.
 @Stable
 class StickerDraft(
@@ -80,6 +83,8 @@ class StickerDraft(
     tool: StickerTool = StickerTool.PEN,
     internal val shots: ShotFiles = deviceShots,
 ) {
+    private val noteId = Random.nextBytes(STICKER_ID_BYTES).toByteString()
+    val inFlight get() = NoteInFlight(owner, noteId)
     private val fresh = continued == null && kept == null && !inPlace
     val items = mutableStateListOf<StickerItem>().apply { addAll(strokes) }
     private val history = mutableStateListOf<UndoStep>()
@@ -156,8 +161,8 @@ class StickerDraft(
     }
 
     fun toStick(): Sticker = when (mechanic) {
-        Mechanic.PLAIN -> sticker()
-        Mechanic.EXCHANGE -> Sticker(id = DraftId, made_at = DraftMadeAt, paper = paper, items = ask.items)
+        Mechanic.PLAIN -> sticker().copy(id = noteId)
+        Mechanic.EXCHANGE -> Sticker(id = noteId, made_at = DraftMadeAt, paper = paper, items = ask.items)
     }
 
     val canUndo: Boolean get() = history.isNotEmpty()

@@ -116,6 +116,9 @@ fun stickerOf(bytes: ByteString): Sticker? {
     return sticker.takeIf { it.isValid() }
 }
 
+// A sender that must recognise its note in the feed before the send returns brings the id itself; zeros stand for none.
+fun Sticker.idOr(mint: () -> ByteString): ByteString = id.takeIf { own -> own.size == STICKER_ID_BYTES && own.toByteArray().any { it != 0.toByte() } } ?: mint()
+
 fun Sticker.isValid(): Boolean = id.size == STICKER_ID_BYTES &&
     made_at != null &&
     paper != Paper.PAPER_UNSPECIFIED &&

@@ -221,7 +221,7 @@ private class Placing(
 
     fun send(stick: suspend (StickerDraft, Sticker) -> Boolean) {
         if (!open || !draft.hasContent) return
-        val sticker = draft.sticker()
+        val sticker = draft.toStick()
         draft.flying = true
         phase = PlacePhase.STICKING
         coversViewer = over != null

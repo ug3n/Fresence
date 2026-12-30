@@ -6,6 +6,7 @@ import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
+import app.fresence.model.idOr
 import app.fresence.model.toWire
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
@@ -68,7 +69,7 @@ class SampleHome(private val clock: Clock, elapsed: Duration, gone: Boolean) : L
 
     fun stick(owner: AccountId, sticker: Sticker, by: String?): Boolean {
         val now = clock.now()
-        val made = sticker.copy(id = Random.nextBytes(STICKER_ID_BYTES).toByteString(), made_at = now.toWire())
+        val made = sticker.copy(id = sticker.idOr { Random.nextBytes(STICKER_ID_BYTES).toByteString() }, made_at = now.toWire())
         stickers[owner] = stickers[owner].orEmpty() + StickerUi(made, by, at = now, mine = true)
         publish()
         return true

@@ -108,6 +108,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.resolveCard
 import app.fresence.model.scene.sceneElement
+import app.fresence.model.toWire
 import app.fresence.ui.app.FeltHaptics
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TileTime
@@ -127,6 +128,7 @@ import app.fresence.ui.room.HoldTarget
 import app.fresence.ui.room.LATE_TAP_MS
 import app.fresence.ui.room.NoMotion
 import app.fresence.ui.room.composedFrames
+import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.room.sticker.NoteOverhang
 import app.fresence.uikit.ChevronTurn
 import app.fresence.uikit.FRAME_ACTION
@@ -150,6 +152,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Form
+import fresence.content.v1.Ink
 import fresence.content.v1.Layout
 import fresence.content.v1.Num
 import fresence.content.v1.OnMissing
@@ -161,6 +164,8 @@ import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneShape
 import fresence.content.v1.SceneTile
 import fresence.content.v1.Sticker
+import fresence.content.v1.StickerItem
+import fresence.content.v1.StickerText
 import fresence.content.v1.Tap
 import fresence.content.v1.Widget
 import fresence.local.v1.OwnQuickAction
@@ -869,7 +874,7 @@ class PersonCardToggleTest {
         val room = checkNotNull(roomUi(sampleModel(Start), Sample.friends, Start))
         val last = room.cards.filterIsInstance<PersonUi>().last()
         val ticker = mutableStateOf(Start)
-        var incoming by mutableStateOf<AccountId?>(null)
+        var incoming by mutableStateOf<NoteInFlight?>(null)
         setContent {
             MaterialTheme {
                 val runner = rememberRunner(rememberCoroutineScope())
@@ -889,7 +894,7 @@ class PersonCardToggleTest {
         val cardId = checkNotNull(onAllNodesWithContentDescription("Details").onLast().fetchSemanticsNode().parent).id
         val card = onNode(SemanticsMatcher("card $cardId") { it.id == cardId })
         assertTrue(card.getUnclippedBoundsInRoot().bottom > NOTED_VIEWPORT, "the last card already fits the viewport: ${card.getUnclippedBoundsInRoot()}")
-        incoming = last.account
+        incoming = NoteInFlight(last.account, ByteString.EMPTY)
         waitForIdle()
         val noteBottom = card.getUnclippedBoundsInRoot().bottom + NoteOverhang
         assertTrue(noteBottom <= NOTED_VIEWPORT - CLEARANCE + 0.5.dp, "the note row ends at $noteBottom, below ${NOTED_VIEWPORT - CLEARANCE}")
@@ -2145,5 +2150,44 @@ class PersonCardToggleTest {
             chevron.getUnclippedBoundsInRoot().left
         }
         assertTrue(lefts.all { it == before }, "the chevron moved from $before: $lefts")
+    }
+
+    @Test
+    fun theNotesStayPutWhenTheStickerIsListedBeforeItsFlightEnds() = runBare {
+        val agent = SampleAgent(DemoClock())
+        val room = checkNotNull(roomUi(agent.model.value, Sample.friends, Start))
+        val theo = room.cards.filterIsInstance<PersonUi>().first { it.account == Sample.theo }
+        val words = StickerItem(ink = Ink.INK_BLACK, text = StickerText("hi", 500, 500, 120))
+        fun note(seed: Int): StickerUi {
+            val id = ByteArray(STICKER_ID_BYTES) { seed.toByte() }.toByteString()
+            return StickerUi(Sticker(id = id, paper = Paper.PAPER_YELLOW, made_at = Start.toWire(), items = listOf(words)), "writer$seed")
+        }
+        val listed = (1..5).map(::note)
+        var person by mutableStateOf(theo.copy(stickers = listed))
+        var flight by mutableStateOf<NoteInFlight?>(NoteInFlight(Sample.theo, note(6).sticker.id))
+        val ticker = mutableStateOf(Start)
+        setContent {
+            MaterialTheme {
+                val runner = rememberRunner(rememberCoroutineScope())
+                TileTime(ticker, LocalRunner provides runner, LocalMinute provides rememberMinute(ticker), LocalTileMotion provides false) {
+                    RoomCards(room.copy(cards = listOf(person)), onUpdate = {}, onLeave = {}, Modifier.width(STICKERED_CARD_WIDTH), incomingSticker = flight)
+                }
+            }
+        }
+        waitForIdle()
+        fun lefts() = listOf(4, 5).map { onNodeWithContentDescription("writer$it", substring = true).getUnclippedBoundsInRoot().left }
+        val before = lefts()
+        mainClock.autoAdvance = false
+        person = theo.copy(stickers = listed + note(6))
+        val seen = List(PILL_OPEN_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            lefts()
+        }
+        assertTrue(seen.all { it == before }, "the notes moved from $before: ${seen.distinct()}")
+        flight = null
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNodeWithContentDescription("writer6", substring = true).assertIsDisplayed()
+        assertEquals(before, lefts(), "the notes did not stay once the flight ended")
     }
 }

@@ -54,6 +54,7 @@ import app.fresence.ui.room.HoldMenu
 import app.fresence.ui.room.clip.FabDip
 import app.fresence.ui.room.landsBelowBar
 import app.fresence.ui.room.rememberClearBounds
+import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.rooms.unfold.ListLifting
 import app.fresence.ui.rooms.unfold.Unfolding
 import app.fresence.ui.rooms.unfold.liftedBy
@@ -100,7 +101,7 @@ fun RoomCards(
     reveal: MediaReveal? = null,
     onReveal: (MediaReveal, WatchMiss?) -> Unit = { _, _ -> },
     media: MediaFiles? = null,
-    incomingSticker: AccountId? = null,
+    incomingSticker: NoteInFlight? = null,
     onOpenSticker: ((PersonUi, Int, Rect, Rect) -> Unit)? = null,
     viewingStickers: AccountId? = null,
     stickerOrder: (AccountId) -> List<ByteString> = { emptyList() },
@@ -167,6 +168,13 @@ private fun RoomCardUi.launchEntry(own: OwnCard?): Modifier = Modifier.launchEnt
 
 private val RoomCardUi.isMe get() = (this as? PersonUi)?.me == true
 
+// The row keeps a slot for the note in flight, so the card must not list it too.
+private fun PersonUi.without(flying: NoteInFlight?) = if (account != flying?.owner) {
+    this
+} else {
+    copy(stickers = stickers.filterNot { it.sticker.id == flying.id })
+}
+
 @Composable
 private inline fun WithUnder(beside: SamplesPlace.Beside?, unfolding: Unfolding, card: @Composable (Unfolding) -> Unit) {
     // The lanes lay out this column, not the card in it, and a zIndex orders only siblings.
@@ -216,7 +224,7 @@ internal fun CardItem(
     reveal: MediaReveal?,
     onReveal: (MediaReveal, WatchMiss?) -> Unit,
     media: MediaFiles?,
-    incomingSticker: AccountId?,
+    incomingSticker: NoteInFlight?,
     onOpenSticker: ((PersonUi, Int, Rect, Rect) -> Unit)?,
     viewingStickers: AccountId?,
     stickerOrder: (AccountId) -> List<ByteString>,
@@ -231,12 +239,12 @@ internal fun CardItem(
     SwappingCard(lane, modifier.raisedBy(unfolding)) { card ->
         when (card) {
             is PersonUi -> PersonCard(
-                card,
+                card.without(incomingSticker),
                 hold = hold,
                 reveal = reveal.takeIf { it?.account == card.account },
                 onReveal = onReveal,
                 media = media,
-                incomingSticker = card.account == incomingSticker,
+                incomingSticker = card.account == incomingSticker?.owner,
                 onOpenSticker = onOpenSticker?.let { open -> { index, bounds, row -> open(card, index, bounds, row) } },
                 showStickers = viewingStickers != card.account,
                 stickerOrder = stickerOrder(card.account),

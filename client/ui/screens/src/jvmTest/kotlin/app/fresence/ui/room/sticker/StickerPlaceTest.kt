@@ -143,7 +143,7 @@ class StickerPlaceTest : MainClockTest() {
                             onLeave = {},
                             Modifier.width(400.dp),
                             hold = menu,
-                            incomingSticker = draft?.takeIf { it.flying || it.inPlace }?.owner,
+                            incomingSticker = draft?.takeIf { it.flying || it.inPlace }?.inFlight,
                         )
                         HoldMenuOverlay(menu, status, dims = !hover, hover = hover, onEditCard = {}, onSticker = { friend ->
                             draft = StickerDraft(
@@ -158,7 +158,8 @@ class StickerPlaceTest : MainClockTest() {
                             )
                         })
                         draft?.let { open ->
-                            StickerDraftLayers(open, onStick = { _, sticker ->
+                            StickerDraftLayers(open, onStick = { from, sticker ->
+                                assertEquals(from.inFlight.id, sticker.id, "the card cannot tell which note is in flight")
                                 stuck += sticker
                                 sticks
                             }, onClose = {

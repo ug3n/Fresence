@@ -22,6 +22,7 @@ import app.fresence.model.StuckSticker
 import app.fresence.model.foldStickers
 import app.fresence.model.full
 import app.fresence.model.hiddenIds
+import app.fresence.model.idOr
 import app.fresence.model.isValid
 import app.fresence.model.stickerKey
 import app.fresence.model.toInstant
@@ -82,7 +83,7 @@ internal class Stickers(
         val target = policy.members.firstOrNull { it.account == owner.bytes }
         if (policy.members.none { it.account == me.bytes } || target == null) throw ClientError.NotAllowed("sticker_not_member")
         if (stacks(room)[owner]?.full == true) throw ClientError.Limit("sticker_stack_full", null)
-        val made = sticker.copy(id = random.bytes(STICKER_ID_BYTES).toByteString(), made_at = serverClock.now().toWire())
+        val made = sticker.copy(id = sticker.idOr { random.bytes(STICKER_ID_BYTES).toByteString() }, made_at = serverClock.now().toWire())
         if (!made.isValid()) throw ClientError.Failed("sticker_invalid")
         send(Note(target = owner.bytes, sticker = made, target_since_epoch = target.sinceEpoch))
         env.log.info("sticker_sent", "room_id" to room.bytes.hex())
