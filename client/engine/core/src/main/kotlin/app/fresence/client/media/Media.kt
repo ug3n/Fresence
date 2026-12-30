@@ -291,7 +291,7 @@ class Media internal constructor(
 
     // Seals the file under a fresh key, queues the upload and returns at once; the transfer runs in the background.
     // A refusal that does not depend on the network (size, lifetime, rooms, the 16 section limit) comes from here.
-    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean, held: Boolean = false): UploadId {
+    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean, held: Boolean): UploadId {
         if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire)
         if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         if (rooms.isEmpty()) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire)

@@ -617,7 +617,7 @@ class Core(
     override suspend fun avatar(path: String, crop: CropRect): ByteArray = data.avatars.encode(path, crop)
 
     override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
-        media.post(file, kind, rooms, ttl, notify)
+        media.post(file, kind, rooms, ttl, notify, held = false)
     override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
         media.post(file, kind, rooms, ttl, notify, held = true)
     override suspend fun releaseUpload(id: UploadId) = media.releaseUpload(id)
