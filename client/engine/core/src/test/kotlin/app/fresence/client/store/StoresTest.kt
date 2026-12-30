@@ -76,6 +76,45 @@ class StoresTest {
     }
 
     @Test
+    fun `a config left by a dropped field does not hang the start and keeps its settings`() = runTest {
+        val dir = tempDir()
+        val droppedFloatAndBool = byteArrayOf(0xDD.toByte(), 0x02, 0, 0, 0x80.toByte(), 0x3F, 0xE0.toByte(), 0x02, 1)
+        File(dir, "config.pb").writeBytes(Config(detect_dnd = true).encode() + droppedFloatAndBool)
+
+        val stores = Stores.open(testEnv(), dir) { key }
+
+        assertEquals(true, stores.config.state.value.detect_dnd)
+    }
+
+    @Test
+    fun `a config with a field of another type does not hang the start and is kept aside`() = runTest {
+        val dir = tempDir()
+        val quickActionsAsNumber = byteArrayOf(0x90.toByte(), 0x02, 1)
+        File(dir, "config.pb").writeBytes(quickActionsAsNumber)
+        val log = RecordingLogger()
+
+        val stores = Stores.open(testEnv(log), dir) { key }
+
+        assertEquals(Config(), stores.config.state.value)
+        assertTrue(File(dir, "config.pb.broken").readBytes().contentEquals(quickActionsAsNumber))
+    }
+
+    @Test
+    fun `a sealed file with a field of another type does not hang the start and is kept aside`() = runTest {
+        val dir = tempDir()
+        val messageFields = mapOf(SealedFile.Keys to 4, SealedFile.Sync to 2, SealedFile.Outbox to 3, SealedFile.Pushed to 1)
+        messageFields.forEach { (sealed, field) ->
+            val cipher = AesGcmCipher(sealed.context.encodeToByteArray()) { key }
+            val fieldAsNumber = byteArrayOf((field shl 3).toByte(), 1)
+            FileStateStore(File(dir, sealed.fileName), cipher, RecordingLogger()).save(fieldAsNumber)
+        }
+
+        Stores.open(testEnv(), dir) { key }
+
+        messageFields.keys.forEach { assertTrue(File(dir, "${it.fileName}.broken").exists(), it.fileName) }
+    }
+
+    @Test
     fun `an unreadable config falls back to the default, is kept aside and does not block edits`() = runTest {
         val dir = tempDir()
         val file = File(dir, "config.pb").apply { writeBytes(garbage) }

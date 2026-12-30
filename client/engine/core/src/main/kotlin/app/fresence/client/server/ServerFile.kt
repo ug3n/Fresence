@@ -4,6 +4,7 @@ import app.fresence.client.store.Stores
 import app.fresence.model.ClientError
 import app.fresence.model.REASON_SERVER_ADDRESS
 import app.fresence.model.REASON_SERVER_INSECURE
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.ServerChoice
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -20,7 +21,7 @@ internal fun serverOrigin(address: String, cleartext: Boolean): String {
 internal fun Stores.serverChoice(): ServerChoice {
     val bytes = server.load() ?: return ServerChoice()
     return try {
-        ServerChoice.ADAPTER.decode(bytes)
+        ServerChoice.ADAPTER.decodeUntrusted(bytes)
     } catch (e: IOException) {
         server.setAside()
         ServerChoice()

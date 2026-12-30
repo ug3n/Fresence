@@ -1,6 +1,7 @@
 package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.SyncCache
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +66,7 @@ class SyncStore(private val env: CoreEnv, private val file: FileStateStore) {
     private fun load(): SyncCache {
         val bytes = file.load() ?: return SyncCache()
         return try {
-            SyncCache.ADAPTER.decode(bytes)
+            SyncCache.ADAPTER.decodeUntrusted(bytes)
         } catch (e: IOException) {
             env.log.error("store_sync_unreadable", cause = e)
             file.setAside()

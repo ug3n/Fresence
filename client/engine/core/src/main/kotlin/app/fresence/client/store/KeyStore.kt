@@ -2,6 +2,7 @@ package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RandomSource
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.Keys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +39,7 @@ class KeyStore(env: CoreEnv, private val file: FileStateStore) {
     private fun load(): Keys {
         val bytes = file.load() ?: return Keys()
         return try {
-            Keys.ADAPTER.decode(bytes)
+            Keys.ADAPTER.decodeUntrusted(bytes)
         } catch (e: IOException) {
             log.error("store_keys_unreadable", cause = e)
             file.setAside()

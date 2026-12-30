@@ -2,6 +2,7 @@ package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Logger
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.Config
 import fresence.local.v1.RemovalReason
 import kotlinx.coroutines.NonCancellable
@@ -19,7 +20,7 @@ private const val CONFIG_PB = "config.pb"
 private const val MOVING_DIR = "lost.moving"
 
 // Every file sealed with the state key. eraseAccount deletes the ones of the account in this order.
-private enum class SealedFile(val fileName: String, val context: String, val ofAccount: Boolean = true) {
+internal enum class SealedFile(val fileName: String, val context: String, val ofAccount: Boolean = true) {
     Sync("sync.pb", "fresence/sync/v1"),
     Outbox("outbox.pb", "fresence/outbox/v1"),
     Mls("mls.db", "fresence/mls/v1"),
@@ -152,7 +153,7 @@ class Stores(
         }
 
         private fun configIn(file: File): Config? = try {
-            AtomicFile(file).read()?.let(Config.ADAPTER::decode) ?: Config()
+            AtomicFile(file).read()?.let(Config.ADAPTER::decodeUntrusted) ?: Config()
         } catch (_: IOException) {
             null
         }

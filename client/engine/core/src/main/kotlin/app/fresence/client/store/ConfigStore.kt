@@ -1,6 +1,7 @@
 package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.Config
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,7 @@ class ConfigStore(private val env: CoreEnv, private val file: File) {
     private fun load(): Config {
         val bytes = atomic.read() ?: return Config()
         return try {
-            Config.ADAPTER.decode(bytes)
+            Config.ADAPTER.decodeUntrusted(bytes)
         } catch (e: IOException) {
             env.log.error("store_config_unreadable", "file" to file.name, cause = e)
             setAside(file, env.log)

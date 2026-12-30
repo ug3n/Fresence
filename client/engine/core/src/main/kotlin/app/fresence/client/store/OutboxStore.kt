@@ -2,6 +2,7 @@ package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.ClientError
+import app.fresence.protocol.decodeUntrusted
 import fresence.local.v1.Outbox
 import fresence.local.v1.Refusal
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,7 @@ class OutboxStore(private val env: CoreEnv, private val file: FileStateStore) {
     private fun load(): Outbox {
         val bytes = file.load() ?: return Outbox()
         return try {
-            Outbox.ADAPTER.decode(bytes)
+            Outbox.ADAPTER.decodeUntrusted(bytes)
         } catch (e: IOException) {
             env.log.error("store_outbox_unreadable", cause = e)
             file.setAside()

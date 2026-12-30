@@ -2,6 +2,7 @@ package app.fresence.client.store
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.ClientError
+import app.fresence.protocol.decodeUntrusted
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +37,7 @@ class PushedStore(private val env: CoreEnv, private val file: FileStateStore) {
     private fun load(): Map<String, Element> {
         val bytes = file.load() ?: return emptyMap()
         return try {
-            SectionContent.ADAPTER.decode(bytes).elements.associateBy { it.id }
+            SectionContent.ADAPTER.decodeUntrusted(bytes).elements.associateBy { it.id }
         } catch (e: IOException) {
             env.log.error("store_pushed_unreadable", cause = e)
             file.setAside()
