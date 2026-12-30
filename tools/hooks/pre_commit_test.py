@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Tests of the blocking scans of tools/hooks/pre-commit:uv run tools/hooks/pre_commit_test.py"""
+"""Tests of the blocking scans of tools/hooks/pre-commit: uv run tools/hooks/pre_commit_test.py"""
 import os
 import subprocess
 import tempfile

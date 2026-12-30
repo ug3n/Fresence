@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fresence/local is what a device keeps on disk: a number or name once written to some disk is never given to another
-# field. Red when <new> removes a field, enum value or message of <old> without reserving it, or retypes one. There is
-# no "!" escape: a reused number hangs or wipes an install. tools/hooks/pre-commit runs it on the staged tree, since a
+# field. Red when <new> removes a field or enum value of <old> without reserving its number, retypes one, or drops a
+# reservation. There is no "!" escape:a reused number hangs or wipes an install. tools/hooks/pre-commit runs it on the staged tree, since a
 # field added and reverted between two pushes is invisible to the range that proto-breaking.sh sees.
 set -euo pipefail
 old="${1:?usage: proto-local.sh <old-treeish> <new-treeish>}"
