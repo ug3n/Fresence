@@ -2,8 +2,11 @@
 
 package app.fresence.ui.room.sticker
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -151,31 +154,37 @@ internal class DockPopups {
 }
 
 @Composable
-internal fun EditorDock(draft: StickerDraft, popups: DockPopups, insets: WindowInsets, shoot: () -> Unit, modifier: Modifier = Modifier, send: () -> Unit) {
-    val motion = MaterialTheme.motionScheme
+internal fun EditorDock(
+    draft: StickerDraft,
+    mode: Transition<Mechanic>,
+    popups: DockPopups,
+    insets: WindowInsets,
+    shoot: () -> Unit,
+    modifier: Modifier = Modifier,
+    send: () -> Unit,
+) {
     Surface(
         modifier.widthIn(max = EditorMaxWidth).fillMaxWidth().testTag("sticker-dock"),
         shape = DockShape,
         color = MaterialTheme.colorScheme.cardSurface,
     ) {
         Column(Modifier.windowInsetsPadding(insets).padding(DockEdge)) {
-            AnimatedVisibility(
-                draft.mechanic == Mechanic.PLAIN,
-                enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
-            ) {
-                InkToolbar(draft, popups, Modifier.padding(bottom = DockEdge))
-            }
-            AnimatedVisibility(
-                draft.mechanic == Mechanic.EXCHANGE,
-                enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
-                exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
-            ) {
-                AskQuestions(draft.ask, Modifier.padding(bottom = DockEdge))
-            }
-            ModeRow(draft, popups, shoot, send)
+            mode.Tools(Mechanic.PLAIN) { InkToolbar(draft, popups, Modifier.padding(bottom = DockEdge)) }
+            mode.Tools(Mechanic.EXCHANGE) { AskQuestions(draft.ask, Modifier.padding(bottom = DockEdge)) }
+            ModeRow(draft, mode, popups, shoot, send)
         }
     }
+}
+
+internal fun fadeThrough() = ContentTransform(fadeIn(Motion.fadeThroughIn), fadeOut(Motion.swapOut), sizeTransform = null)
+
+@Composable
+private fun Transition<Mechanic>.Tools(of: Mechanic, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        { it == of },
+        enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(Motion.fadeThroughIn),
+        exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(Motion.swapOut),
+    ) { content() }
 }
 
 @Composable
@@ -260,13 +269,17 @@ private fun InkButton(draft: StickerDraft, popups: DockPopups) {
 }
 
 @Composable
-private fun ModeRow(draft: StickerDraft, popups: DockPopups, shoot: () -> Unit, send: () -> Unit) {
+private fun ModeRow(draft: StickerDraft, mode: Transition<Mechanic>, popups: DockPopups, shoot: () -> Unit, send: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val named = modeNamesFit(maxWidth - widestModeAction(draft))
         Row(Modifier.fillMaxWidth().heightIn(min = ModeRowHeight), verticalAlignment = Alignment.CenterVertically) {
             val camera = draft.camera != null
             if (draft.mechanics(camera).size > 1) ModeSwitch(draft, popups, camera, named, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-            if (draft.mechanic == Mechanic.EXCHANGE) AskButtons(draft, shoot, send) else StickButton(draft, send)
+            mode.AnimatedContent(transitionSpec = { fadeThrough() }, contentAlignment = Alignment.CenterEnd) { mechanic ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (mechanic == Mechanic.EXCHANGE) AskButtons(draft, shoot, send) else StickButton(draft, send)
+                }
+            }
         }
     }
 }

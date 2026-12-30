@@ -35,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -98,7 +100,7 @@ private val ReadyQuestions = listOf(
 )
 
 @Composable
-internal fun ExchangeAskPanel(draft: StickerDraft, refused: Boolean, placed: (LayoutCoordinates) -> Unit, modifier: Modifier = Modifier) {
+internal fun ExchangeAskPanel(draft: StickerDraft, refused: Boolean, papered: Boolean, placed: (LayoutCoordinates) -> Unit, modifier: Modifier = Modifier) {
     val layout = rememberWordsLayout()
     val lobe = rememberQuestionLobe()
     SideEffect {
@@ -109,7 +111,7 @@ internal fun ExchangeAskPanel(draft: StickerDraft, refused: Boolean, placed: (La
         AskField(draft.ask, Modifier.align(Alignment.Center))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CameraNeeded(refused, Modifier.weight(1f, fill = false))
-            AskPaper(draft, placed)
+            AskPaper(draft, papered, placed)
         }
     }
 }
@@ -131,23 +133,28 @@ private fun CameraNeeded(refused: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AskPaper(draft: StickerDraft, placed: (LayoutCoordinates) -> Unit) {
+private fun AskPaper(draft: StickerDraft, papered: Boolean, placed: (LayoutCoordinates) -> Unit) {
     val ask = draft.ask
     val keyboard = LocalSoftwareKeyboardController.current
     val own = stringResource(Res.string.exchange_ask_own)
-    val blink = caretBlink()
-    val prompt = stringResource(Res.string.exchange_ask_prompt, draft.name)
-    val question = questionOf(ask.items.mapNotNull { it.text })
-    val marks = exchangeAskMarks(draft.paper, question, prompt, ask.typing, ask.question.endsWith(' ')) { blink.value }
     Box(
-        Modifier.padding(bottom = PaperMargin).square(DrawnPaper, 0.dp).onGloballyPositioned(placed)
+        Modifier.paperSlot().onGloballyPositioned(placed)
             .pressable(role = null, hover = false, indication = null) {
                 ask.field.requestFocus()
                 keyboard?.show()
             }.semantics { contentDescription = own }.testTag(ASK_PAPER_TAG),
     ) {
-        if (!draft.flying) StickerPaper(draft.art(), Modifier.matchParentSize(), extra = marks)
+        if (papered) StickerPaper(draft.art(Mechanic.EXCHANGE), Modifier.matchParentSize(), extra = askMarks(draft))
     }
+}
+
+@Composable
+internal fun askMarks(draft: StickerDraft): DrawScope.(Rect) -> Unit {
+    val ask = draft.ask
+    val blink = caretBlink()
+    val prompt = stringResource(Res.string.exchange_ask_prompt, draft.name)
+    val question = questionOf(ask.items.mapNotNull { it.text })
+    return exchangeAskMarks(draft.paper, question, prompt, ask.typing, ask.question.endsWith(' ')) { blink.value }
 }
 
 /** Never seen: the words and the caret are drawn on the sticker. */

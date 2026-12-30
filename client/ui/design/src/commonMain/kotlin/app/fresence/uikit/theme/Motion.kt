@@ -126,6 +126,8 @@ object Motion {
 
     val swapIn: FiniteAnimationSpec<Float> = tween(150, delayMillis = 90, easing = LinearOutSlowInEasing)
 
+    val fadeThroughIn: FiniteAnimationSpec<Float> = tween(210, delayMillis = SWAP_OUT_MS, easing = LinearOutSlowInEasing)
+
     val swapRecolor: FiniteAnimationSpec<Color> = tween(60, delayMillis = 60, easing = LinearEasing)
 
     val deletedExit: FiniteAnimationSpec<Float> = tween(860, easing = LinearEasing)

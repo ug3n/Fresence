@@ -67,6 +67,7 @@ val StickerGap = 2.5.dp
 private class StickerCut(silhouette: () -> Shape, val rim: (perCubic: Int) -> List<Offset>) {
     val silhouette: Shape by lazy(silhouette)
     val safe by lazy { StickerSafe(rim(SAFE_SAMPLES)) }
+    val reach by lazy { reachOf(rim(SAFE_SAMPLES)) }
 }
 
 private fun polygonCut(draw: () -> RoundedPolygon): StickerCut {
@@ -79,7 +80,7 @@ private fun tracedCut(trace: () -> List<Offset>): StickerCut {
     return StickerCut({ OutlineShape(outline) }) { outline }
 }
 
-private class OutlineShape(private val outline: List<Offset>) : Shape {
+internal class OutlineShape(private val outline: List<Offset>) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Generic(
         Path().apply {
             outline.forEachIndexed { i, p ->
@@ -168,6 +169,8 @@ fun stickerShape(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, m
 
 fun stickerRim(shape: StickerShape = StickerShape.STICKER_SHAPE_UNSPECIFIED, perCubic: Int = RIM_SAMPLES, mechanic: StickerMechanic? = null): List<Offset> =
     StickerCuts.getValue(stickerLook(shape, mechanic)).rim(perCubic)
+
+internal fun stickerReach(shape: StickerShape, mechanic: StickerMechanic?): FloatArray = StickerCuts.getValue(stickerLook(shape, mechanic)).reach
 
 val StickerTilts = listOf(-4.5f, 3.5f, -2.5f, 5f)
 
@@ -326,17 +329,21 @@ fun StickerPaper(
     val paper = tonedPaper(art.paper)
     val shape = stickerShape(art.shape, art.mechanic)
     val shadow = paperShadowAlpha()
-    val face = art.exchange?.let { exchangeArt(art, it, drawn) }
-    val marks = if (face == null) artMarks(art, drawn) else null
+    val marks = paperMarks(art, drawn)
     val cast = if (shadowed) modifier.paperShadow(shape) { shadow } else modifier
     Canvas(if (described) cast.semantics { contentDescription = stickerDescription(art, byline) } else cast) {
         val square = stickerSquare(size.width, size.height).inset()
         drawPaperBody(shape, paper) {
-            face?.invoke(this)
-            marks?.invoke(this, square)
+            marks(square)
         }
         extra(square)
     }
+}
+
+@Composable
+internal fun paperMarks(art: StickerArt, drawn: () -> Float = { 1f }): DrawScope.(Rect) -> Unit {
+    val face = art.exchange?.let { exchangeArt(art, it, drawn) } ?: return artMarks(art, drawn)
+    return { face() }
 }
 
 @Composable

@@ -1,8 +1,10 @@
 package app.fresence.ui.room.sticker
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -29,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -81,6 +84,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import app.fresence.card.sticker.MorphingPaper
+import app.fresence.card.sticker.PaperSide
 import app.fresence.card.sticker.STICKER_INSET
 import app.fresence.card.sticker.inkColor
 import app.fresence.card.sticker.paperInk
@@ -150,7 +155,7 @@ internal fun veilOverViewer(shown: Float, editor: Float = OVER_DIM): Float {
 }
 
 @Stable
-private class PhoneStage(private val draft: StickerDraft, val flight: Flight, private val progress: SettleValue) {
+private class PhoneStage(private val draft: StickerDraft, val mode: Transition<Mechanic>, val flight: Flight, private val progress: SettleValue) {
     val over = draft.continued
     val back = if (over == null) LayerBack() else LayerBack.scrub({ progress.value }, { progress.velocity }, progress::stop) { 1f - BACK_REACH * it }
     var area by mutableStateOf(Rect.Zero)
@@ -163,6 +168,8 @@ private class PhoneStage(private val draft: StickerDraft, val flight: Flight, pr
     }
 
     val live: Boolean get() = !leaving && !flight.lifted
+    val turning: Boolean get() = mode.currentState != mode.targetState || mode.isRunning
+    val papered: Boolean get() = !draft.flying && !turning
     val arriving: Boolean get() = progress.running
     val shown: Float get() = if (over != null && back.active) back.value else progress.value
     private val clear: Float get() = shown.coerceIn(0f, 1f)
@@ -262,7 +269,11 @@ private fun rememberPhoneStage(draft: StickerDraft): PhoneStage {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val spec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    return remember(draft) { PhoneStage(draft, Flight(scope, density, spec), Settle(0f, scope, Motion.panel(Motion.RestFraction))) }.also { it.aim() }
+    val mode = updateTransition(draft.mechanic)
+    val stage = remember(draft, mode) {
+        PhoneStage(draft, mode, Flight(scope, density, spec), Settle(0f, scope, Motion.panel(Motion.RestFraction)))
+    }
+    return stage.also { it.aim() }
 }
 
 @Composable
@@ -275,7 +286,7 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
     val focus = remember(draft, focusManager, keyboard) { EditorFocus(draft.field, focusManager, keyboard) }
     val scrim = MaterialTheme.colorScheme.scrim
     val filming = remember(draft) { AskFilming() }
-    val asking = animateFloatAsState(if (draft.mechanic == Mechanic.EXCHANGE) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val asking = stage.mode.animateFloat({ Motion.panel(Motion.RestFraction) }) { if (it == Mechanic.EXCHANGE) 1f else 0f }
     StageMotion(draft, stage, focus, onClose)
     Box(
         Modifier.matchParentSize().onGloballyPositioned { stage.area = Rect(it.positionInRoot(), it.size.toSize()) }.drawBehind {
@@ -288,12 +299,15 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
         Modifier.matchParentSize().then(stage.sheet).windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Crossfade(draft.mechanic, Modifier.weight(1f).fillMaxWidth(), MaterialTheme.motionScheme.fastEffectsSpec()) { mechanic ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val placed = { at: LayoutCoordinates -> stage.placed(mechanic, at) }
-                when (mechanic) {
-                    Mechanic.PLAIN -> PlainSticker(draft, stage, focus, placed)
-                    Mechanic.EXCHANGE -> ExchangeAskPanel(draft, filming.refused, placed, Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            TurningPaper(draft, stage, { asking.value }, Modifier.align(Alignment.BottomCenter))
+            stage.mode.AnimatedContent(Modifier.matchParentSize(), { fadeThrough() }) { mechanic ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val placed = { at: LayoutCoordinates -> stage.placed(mechanic, at) }
+                    when (mechanic) {
+                        Mechanic.PLAIN -> PlainSticker(draft, stage, focus, placed)
+                        Mechanic.EXCHANGE -> ExchangeAskPanel(draft, filming.refused, stage.papered, placed, Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
             }
         }
@@ -303,7 +317,7 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
                 filming.start()
             }
         }
-        EditorDock(draft, popups, insets.only(WindowInsetsSides.Bottom), shoot, stage.chrome) {
+        EditorDock(draft, stage.mode, popups, insets.only(WindowInsetsSides.Bottom), shoot, stage.chrome) {
             popups.open = null
             stage.send(focus, { haptics.play(Haptic.STICKER_LANDED) }) { sent, sticker -> stick(sent, sticker) }
         }
@@ -312,6 +326,23 @@ internal fun BoxScope.StickerPhoneEditor(draft: StickerDraft, onStick: suspend (
     AskCameraLayer(draft, filming)
     if (stage.flight.lifted) FlyingPaper(draft, stage.flight)
 }
+
+@Composable
+private fun TurningPaper(draft: StickerDraft, stage: PhoneStage, asking: () -> Float, modifier: Modifier = Modifier) {
+    val plain = stage.mode.faceAlpha(Mechanic.PLAIN)
+    val exchange = stage.mode.faceAlpha(Mechanic.EXCHANGE)
+    if (!stage.turning || draft.flying) return
+    MorphingPaper(
+        PaperSide(draft.art(Mechanic.PLAIN), { plain.value }),
+        PaperSide(draft.art(Mechanic.EXCHANGE), { exchange.value }, askMarks(draft)),
+        asking,
+        modifier.paperSlot(),
+    )
+}
+
+@Composable
+private fun Transition<Mechanic>.faceAlpha(of: Mechanic): State<Float> =
+    animateFloat({ if (targetState == of) Motion.fadeThroughIn else Motion.swapOut }) { if (it == of) 1f else 0f }
 
 @Composable
 private fun ColumnScope.PlainSticker(draft: StickerDraft, stage: PhoneStage, focus: EditorFocus, placed: (LayoutCoordinates) -> Unit) {
@@ -470,17 +501,19 @@ private fun PaperCanvas(draft: StickerDraft, stage: PhoneStage, modifier: Modifi
     val drawing = if (stage.live && !writing) Modifier.drawsOn(draft, rememberHaptics()) else Modifier
     val above = if (stage.over == null) 0.dp else TitleRoom
     Box(
-        Modifier.padding(bottom = PaperMargin).square(DrawnPaper, above).then(modifier).testTag("sticker-canvas")
+        Modifier.paperSlot(above).then(modifier).testTag("sticker-canvas")
             .excludeSystemGestures(Density::strokeBand).then(drawing).then(stage.arrives),
     ) {
-        if (!draft.flying) {
+        if (stage.papered) {
             DraftPaper(draft, Modifier.matchParentSize().testTag("sticker-paper")) { if (stage.over == null) 1f else stage.shown }
         }
         caret()
     }
 }
 
-internal fun Modifier.square(side: Dp, above: Dp) = layout { measurable, constraints ->
+internal fun Modifier.paperSlot(above: Dp = 0.dp) = padding(bottom = PaperMargin).square(DrawnPaper, above)
+
+private fun Modifier.square(side: Dp, above: Dp) = layout { measurable, constraints ->
     val margin = PaperMargin.roundToPx()
     val px = minOf(side.roundToPx(), constraints.maxWidth - margin * 2, constraints.maxHeight - maxOf(margin, above.roundToPx())).coerceAtLeast(0)
     val placeable = measurable.measure(Constraints.fixed(px, px))

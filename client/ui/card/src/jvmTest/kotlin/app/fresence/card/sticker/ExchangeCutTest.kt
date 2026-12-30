@@ -39,6 +39,25 @@ class ExchangeCutTest {
     }
 
     @Test
+    fun everyCutIsRebuiltFromItsReachSoThePaperCanTurnBetweenThem() {
+        for (look in StickerLooks) {
+            val rim = stickerRim(look.shape, perCubic = 24, mechanic = look.mechanic)
+            val rebuilt = stickerReach(look.shape, look.mechanic).mapIndexed { ray, reach -> CutOrigin + rayWay(ray) * reach }
+            val off = rebuilt.maxOf { p -> rim.indices.minOf { distance(p, rim[it], rim[(it + 1) % rim.size]) } }
+            assertTrue(off < 0.001f, "$look is off its cut by $off")
+            val missed = rim.maxOf { p -> rebuilt.indices.minOf { distance(p, rebuilt[it], rebuilt[(it + 1) % rebuilt.size]) } }
+            assertTrue(missed < 0.005f, "$look loses $missed of its cut")
+        }
+    }
+
+    private fun distance(p: Offset, a: Offset, b: Offset): Float {
+        val edge = b - a
+        val to = p - a
+        val along = ((to.x * edge.x + to.y * edge.y) / edge.getDistanceSquared().coerceAtLeast(1e-12f)).coerceIn(0f, 1f)
+        return (to - edge * along).getDistance()
+    }
+
+    @Test
     fun thePaperStaysInsideItsSquare() {
         val shape = stickerShape(mechanic = StickerMechanic.EXCHANGE)
         val bounds = (shape.createOutline(Size(1000f, 1000f), LayoutDirection.Ltr, Density(1f)) as Outline.Generic).path.getBounds()

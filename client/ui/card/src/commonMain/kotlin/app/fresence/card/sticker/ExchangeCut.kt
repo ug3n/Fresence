@@ -5,10 +5,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.graphics.shapes.RoundedPolygon
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal val ExchangeSenderPane = Rect(0.03f, 0.03f, 0.57f, 0.57f)
@@ -31,16 +28,15 @@ internal fun exchangeOutline(): List<Offset> {
         (p - ExchangeAskCentre).getDistance() - EXCHANGE_ASK_RADIUS,
     )
     return List(RAYS) { i ->
-        val angle = i * 2 * PI.toFloat() / RAYS
-        val way = Offset(cos(angle), sin(angle))
+        val way = rayWay(i)
         var reach = FAR
         // The field never falls faster than the distance walked, so a step of its own value cannot pass the edge.
         for (step in 0 until STEPS) {
-            val gap = field(Origin + way * reach)
+            val gap = field(CutOrigin + way * reach)
             if (gap < TOUCH) break
             reach -= gap
         }
-        Origin + way * reach
+        CutOrigin + way * reach
     }
 }
 
@@ -67,10 +63,10 @@ private fun fused(a: Float, b: Float): Float {
     return minOf(a, b) - near * near * NECK / 4f
 }
 
-private val Origin = Offset(0.46f, 0.54f)
+internal val CutOrigin = Offset(0.46f, 0.54f)
 private const val RIM = 0.03f
 private const val NECK = 0.09f
-private const val RAYS = 360
+internal const val RAYS = 360
 private const val FAR = 0.8f
 private const val STEPS = 48
 private const val TOUCH = 0.0005f

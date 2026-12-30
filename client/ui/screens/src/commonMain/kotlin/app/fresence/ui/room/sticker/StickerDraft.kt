@@ -341,7 +341,7 @@ class StickerDraft(
         full = false
     }
 
-    internal fun art(): StickerArt = when (mechanic) {
+    internal fun art(of: Mechanic = mechanic): StickerArt = when (of) {
         Mechanic.PLAIN -> StickerArt(paper, sticker().items.mapNotNull(::stickerMark), shape, under.size)
         Mechanic.EXCHANGE -> {
             val face = ExchangeFace(sender = ask.shot?.picture, mine = true, toShoot = ask.shot == null)

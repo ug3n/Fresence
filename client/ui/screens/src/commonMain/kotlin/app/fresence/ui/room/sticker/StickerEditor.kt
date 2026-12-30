@@ -175,7 +175,7 @@ internal fun DraftPaper(draft: StickerDraft, modifier: Modifier = Modifier, draw
     val line = draft.line
     val ink = paperInk(draft.ink, draft.paper, draft.color)
     val shape = stickerShape(draft.shape)
-    StickerPaper(draft.art(), modifier, drawn = drawn) { square ->
+    StickerPaper(draft.art(Mechanic.PLAIN), modifier, drawn = drawn) { square ->
         if (line != null) {
             clipPath(Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@StickerPaper)) }) {
                 drawStroke(Stroke(draft.width, line), ink, square, square.width / STICKER_GRID)
