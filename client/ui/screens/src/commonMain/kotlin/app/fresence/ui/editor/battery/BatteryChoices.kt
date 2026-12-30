@@ -25,12 +25,13 @@ class BatteryChoices(
 }
 
 internal fun OwnReadings.batteryChoices(battery: BatteryTile, shown: Layout, kind: GridKind, index: Int, now: Instant, found: Accessories?): BatteryChoices {
-    fun refused(accessory: ElementRef) = shown.togglingAccessory(kind, index, accessory) == null
+    fun refused(accessory: ElementRef) = accessory !in battery.accessories && shown.togglingAccessory(kind, index, accessory) == null
     val gone = batteryGone(battery)
     val device = currentDevice?.bytes
+    val off = batteryDevices.map { it.device_id } - battery.devices.toSet()
     return BatteryChoices(
         devices = batteryDevices + gone,
-        unavailable = batteryDevices.map { it.device_id }.filterTo(mutableSetOf()) { shown.togglingBattery(kind, index, it) == null },
+        unavailable = off.filterTo(mutableSetOf()) { shown.togglingBattery(kind, index, it) == null },
         gone = gone.mapTo(mutableSetOf()) { it.device_id },
         lastSeen = batteryLastSeen(now),
         accessories = accessoryOptions(battery, now) { refused(it) },

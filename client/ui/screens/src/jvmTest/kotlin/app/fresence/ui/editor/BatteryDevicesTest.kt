@@ -472,14 +472,18 @@ class WidgetPanelBatteryTest {
 
     @Test
     fun theDisabledLastDeviceSaysATileKeepsOneDevice() = androidx.compose.ui.test.v2.runComposeUiTest {
-        val devices = listOf("Pixel 8", "Laptop").map { Device(device_id = it.encodeUtf8(), name = it) }
+        val now = kotlin.time.Instant.parse("2026-12-04T12:00:00Z")
+        val devices = listOf("Pixel 8", "Laptop").map { Device(device_id = it.encodeUtf8(), name = it, kind = DeviceKind.DEVICE_KIND_PHONE) }
+        val own = OwnReadings(listed = devices, active = devices.mapTo(HashSet()) { DeviceId(it.device_id) })
+        val tile = Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1))
+        val choices = own.batteryChoices(checkNotNull(tile.battery), Layout(detail = listOf(tile)), GridKind.DETAIL, 0, now, found = null)
         setContent {
-            app.fresence.ui.app.TileTime(kotlin.time.Instant.parse("2026-12-04T12:00:00Z")) {
+            app.fresence.ui.app.TileTime(now) {
                 androidx.compose.material3.MaterialTheme {
                     LazyColumn {
                         widgetPanel(
-                            Widget(battery = BatteryTile(devices = devices.take(1).map { it.device_id }), place = Place(cols = 2, rows = 1)),
-                            PanelContent(battery = BatteryChoices(devices)),
+                            tile,
+                            PanelContent(battery = choices),
                             PanelActions(onChange = {}),
                             tile = "tile",
                         )
