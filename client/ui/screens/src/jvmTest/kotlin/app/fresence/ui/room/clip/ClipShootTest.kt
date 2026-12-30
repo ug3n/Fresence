@@ -120,10 +120,15 @@ class ClipShootTest {
         return control to timed
     }
 
-    private fun TestScope.lockedTake(script: FakeClipSession.() -> Unit): Pair<ClipControl, FakeClipSession> = followed(script).also { (control, _) ->
-        control.startLocked()
-        frames(2.seconds)
+    private fun TestScope.handsFree(control: ClipControl, held: Duration) {
+        control.press()
+        frames(held)
+        control.release()
+        frames(Frame)
     }
+
+    private fun TestScope.lockedTake(script: FakeClipSession.() -> Unit): Pair<ClipControl, FakeClipSession> =
+        followed(script).also { (control, _) -> handsFree(control, 2.seconds) }
 
     @Test
     fun aSendInFlightIsDeliveredAfterItsScreenIsDestroyed() = runTest {
@@ -131,8 +136,7 @@ class ClipShootTest {
         val finishing = CompletableDeferred<Unit>()
         val control = overlay(session, screenScope)
         session.onFinish = { finishing.await() }
-        control.startLocked()
-        frames(2.seconds)
+        handsFree(control, 2.seconds)
         control.takeFlow.send(session, outbox, screen)
 
         screenScope.cancel()
@@ -259,8 +263,7 @@ class ClipShootTest {
     fun aCameraThatFailsToOpenStopsTheTimer() = runTest {
         session.opens = false
         val control = overlay(session)
-        control.startLocked()
-        frames(2.seconds)
+        handsFree(control, 2.seconds)
         assertEquals(ClipStage.REVIEWING, control.gesture.stage)
     }
 
@@ -305,8 +308,7 @@ class ClipShootTest {
                 }
             },
         )
-        control.startLocked()
-        frames(1.seconds)
+        handsFree(control, 1.seconds)
         control.flip()
         frames(100.milliseconds)
         opening.complete(Unit)
@@ -321,8 +323,7 @@ class ClipShootTest {
                 override suspend fun use(camera: ClipCamera) = if (camera == ClipCamera.BACK) ClipOutcome.FAILED else session.use(camera)
             },
         )
-        control.startLocked()
-        frames(1.seconds)
+        handsFree(control, 1.seconds)
         control.flip()
         frames(100.milliseconds)
         assertEquals(ClipStage.LOCKED, control.gesture.stage)
@@ -339,8 +340,7 @@ class ClipShootTest {
                 override suspend fun use(camera: ClipCamera) = if (lost) ClipOutcome.FAILED else session.use(camera)
             },
         )
-        control.startLocked()
-        frames(1.seconds)
+        handsFree(control, 1.seconds)
         lost = true
         control.flip()
         frames(100.milliseconds)
@@ -352,8 +352,7 @@ class ClipShootTest {
         lateinit var control: ClipControl
         val timed = FakeClipSession { control.now }
         control = overlay(timed)
-        control.startLocked()
-        frames(58.seconds)
+        handsFree(control, 58.seconds)
         control.pause()
         frames(100.milliseconds)
         timed.pause()
@@ -366,8 +365,7 @@ class ClipShootTest {
     @Test
     fun aRecordingThatStopsByItselfStopsTheTimer() = runTest {
         val control = overlay(session)
-        control.startLocked()
-        frames(1.seconds)
+        handsFree(control, 1.seconds)
         session.broken = true
         frames(100.milliseconds)
         assertEquals(ClipStage.REVIEWING, control.gesture.stage)

@@ -103,9 +103,6 @@ data class ClipGesture(
         else -> this
     }
 
-    fun startLocked(at: Duration, camera: ClipCamera = ClipCamera.FRONT): ClipGesture =
-        if (stage == ClipStage.IDLE) ClipGesture(ClipStage.LOCKED, camera, pressedAt = at) else this
-
     fun drag(x: Float, y: Float, threshold: Float): ClipGesture {
         if (stage != ClipStage.HOLDING) return this
         val dx = x / threshold

@@ -60,7 +60,7 @@ class ClipRecreationTest {
     }
 
     private fun TestScope.record(control: ClipControl) {
-        control.startLocked()
+        control.press()
         val clock = BroadcastFrameClock()
         val frames = backgroundScope.launch(clock) { control.capture(recording) }
         repeat(2) {
@@ -68,6 +68,7 @@ class ClipRecreationTest {
             clock.sendFrame(it.seconds.inWholeNanoseconds)
         }
         runCurrent()
+        control.release()
         frames.cancel()
     }
 

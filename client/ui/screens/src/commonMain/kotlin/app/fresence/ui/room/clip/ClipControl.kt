@@ -37,7 +37,7 @@ class ClipControl(initialCamera: ClipCamera = ClipCamera.FRONT, initialHints: Cl
         get() = current
         private set(next) {
             hints = hints.after(next)
-            if (next.stage == ClipStage.HOLDING || next.stage == ClipStage.IDLE || current.stage == ClipStage.IDLE) swiped = next
+            if (next.stage == ClipStage.HOLDING || next.stage == ClipStage.IDLE) swiped = next
             current = next
         }
     val steady: ClipGesture by derivedStateOf { current.withoutPull() }
@@ -61,10 +61,6 @@ class ClipControl(initialCamera: ClipCamera = ClipCamera.FRONT, initialHints: Cl
 
     fun press() {
         gesture = gesture.press(now, camera)
-    }
-
-    fun startLocked() {
-        gesture = gesture.startLocked(now, camera)
     }
 
     fun drag(x: Float, y: Float, threshold: Float) {

@@ -23,6 +23,8 @@ private fun ClipGesture.at(offset: Duration, taken: Duration = Duration.ZERO) = 
 
 private fun recording() = pressed().at(ClipStartDelay)
 
+private fun lockedBeforeRecording() = ClipGesture(ClipStage.LOCKED, pressedAt = pressAt)
+
 class ClipGestureTest {
     @Test
     fun recordingStartsAfterTheDelay() {
@@ -509,7 +511,7 @@ class ClipGestureTest {
     fun leavingTheAppCancelsAHoldAndALockBeforeRecording() {
         assertEquals(ClipStage.CANCELLED, pressed().background(Duration.ZERO).stage)
         assertEquals(ClipStage.CANCELLED, recording().background(Duration.ZERO).stage)
-        assertEquals(ClipStage.CANCELLED, ClipGesture().startLocked(pressAt).background(Duration.ZERO).stage)
+        assertEquals(ClipStage.CANCELLED, lockedBeforeRecording().background(Duration.ZERO).stage)
     }
 
     @Test
@@ -533,7 +535,7 @@ class ClipGestureTest {
 
     @Test
     fun pauseBeforeAnythingIsRecordedCancels() {
-        assertEquals(ClipStage.CANCELLED, ClipGesture().startLocked(pressAt).pause(Duration.ZERO).stage)
+        assertEquals(ClipStage.CANCELLED, lockedBeforeRecording().pause(Duration.ZERO).stage)
     }
 
     @Test
@@ -543,7 +545,7 @@ class ClipGestureTest {
 
     @Test
     fun sendBeforeAnythingIsRecordedCancels() {
-        assertEquals(ClipStage.CANCELLED, ClipGesture().startLocked(pressAt).send().stage)
+        assertEquals(ClipStage.CANCELLED, lockedBeforeRecording().send().stage)
     }
 
     @Test
@@ -570,17 +572,6 @@ class ClipGestureTest {
     fun finishedGestureIgnoresInput() {
         val cancelled = recording().cancel()
         assertEquals(cancelled, cancelled.drag(0f, -T, T).flip().release().cancel().at(ClipMaxLength * 2).press(10.seconds))
-    }
-
-    @Test
-    fun startingLockedShowsTheControlsAndRecordsWithoutAHold() {
-        val locked = ClipGesture().startLocked(pressAt)
-        assertEquals(ClipStage.LOCKED, locked.stage)
-        assertTrue(locked.revealed)
-        assertTrue(locked.at(ClipStartDelay).recording)
-        assertEquals(ClipStage.SENT, locked.at(ClipStartDelay).send().stage)
-        assertEquals(ClipStage.CANCELLED, locked.send().stage)
-        assertEquals(recording(), recording().startLocked(pressAt))
     }
 
     @Test
@@ -659,7 +650,7 @@ class ClipGestureTest {
         assertEquals(held, control.swiped)
 
         control.reset()
-        control.startLocked()
+        control.press()
         assertEquals(control.gesture, control.swiped)
     }
 }
