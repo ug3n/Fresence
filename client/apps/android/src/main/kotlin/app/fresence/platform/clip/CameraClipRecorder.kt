@@ -104,6 +104,9 @@ private const val DEFAULT_ZOOM = 1f
 internal val SQUARE = Rational(1, 1)
 private val SwitchBlur = 24.dp
 
+// The blur stays with the picture while it fades out: the preview streams again before the picture is gone.
+private class Cover(val frame: ImageBitmap, val switched: Boolean)
+
 // CameraX puts a keyframe every second, so frames this far apart need no decoding past their keyframe.
 private val KEYFRAME_SPACING = 1.seconds
 
@@ -253,7 +256,7 @@ private class CameraClipSession(private val context: Context, private val export
     override var capture by mutableStateOf<ClipCapture>(ClipCapture.Idle)
         private set
     private var view: PreviewView? = null
-    private var lastFrame by mutableStateOf<ImageBitmap?>(null)
+    private var cover by mutableStateOf<Cover?>(null)
     override val holdsTake: Boolean get() = part != null || !take.isEmpty || mutex.isLocked
 
     private fun newTarget(): File = newOutgoingFile(context, CLIP_PREFIX, CLIP_SUFFIX)
@@ -299,7 +302,7 @@ private class CameraClipSession(private val context: Context, private val export
                         previewStreamState.observe(owner) {
                             if (it == PreviewView.StreamState.STREAMING) {
                                 streamed = true
-                                lastFrame = null
+                                cover = null
                                 binding.streaming()
                             }
                         }
@@ -315,8 +318,8 @@ private class CameraClipSession(private val context: Context, private val export
                 },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = seen },
             )
-            AnimatedContent(lastFrame, Modifier.fillMaxSize(), transitionSpec = { EnterTransition.None togetherWith fadeOut(reveal) using null }) { frame ->
-                if (frame != null) Image(frame, null, Modifier.fillMaxSize().then(if (binding.switching) Modifier.blur(SwitchBlur) else Modifier))
+            AnimatedContent(cover, Modifier.fillMaxSize(), transitionSpec = { EnterTransition.None togetherWith fadeOut(reveal) using null }) { left ->
+                if (left != null) Image(left.frame, null, Modifier.fillMaxSize().then(if (left.switched) Modifier.blur(SwitchBlur) else Modifier))
             }
         }
     }
@@ -331,7 +334,7 @@ private class CameraClipSession(private val context: Context, private val export
             centered.open()
             val running = part
             running?.switchCamera()
-            binding.bind(selector, cover = { lastFrame = view?.coverFrame() }, recording = running != null) { facing ->
+            binding.bind(selector, cover = ::coverSwitch, recording = running != null) { facing ->
                 val info = provider.getCameraInfo(facing)
                 val video = checkNotNull(video)
                 val rotation = ContextCompat.getDisplayOrDefault(context).rotation
@@ -355,12 +358,16 @@ private class CameraClipSession(private val context: Context, private val export
             throw e
         } catch (e: Exception) {
             if (binding.camera == null) {
-                lastFrame = null
+                cover = null
                 part?.cameraLost()
             }
             log.warn("clip_camera_bind_failed", "camera" to camera, *cameras?.describe(camera).orEmpty(), cause = e)
             ClipOutcome.FAILED
         }
+    }
+
+    private fun coverSwitch() {
+        cover = (shownFrame() ?: cover?.frame)?.let { Cover(it, switched = true) }
     }
 
     // The photo has no guaranteed streams beside a stabilized preview, there only the recording is stabilized.
@@ -499,7 +506,7 @@ private class CameraClipSession(private val context: Context, private val export
     override suspend fun finish(cut: ClipCut?): ClipResult<String> = mutex.withLock {
         closePart()
         capture = ClipCapture.Idle
-        take.finish(cut).also { if (it is ClipResult.Done) lastFrame = null }
+        take.finish(cut).also { if (it is ClipResult.Done) cover = null }
     }
 
     override suspend fun delivered() = mutex.withLock { take.delivered() }
@@ -509,7 +516,7 @@ private class CameraClipSession(private val context: Context, private val export
             it.stop()
             it.file.delete()
         }
-        lastFrame = null
+        cover = null
         torchOn = false
         take.discard()
         capture = ClipCapture.Idle
@@ -520,7 +527,7 @@ private class CameraClipSession(private val context: Context, private val export
             closePart()
             awaitDetached()
             still.awaitShots()
-            if (binding.camera != null) lastFrame = view?.coverFrame()
+            shownFrame()?.let { cover = Cover(it, switched = false) }
         } finally {
             binding.unbind()
             centered.release()
