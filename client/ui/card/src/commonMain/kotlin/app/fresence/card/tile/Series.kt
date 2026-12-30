@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.FriendPosts
@@ -124,7 +125,7 @@ class ShareAction(
 sealed interface RoomsPlace {
     data object Lightbox : RoomsPlace
 
-    data object Screen : RoomsPlace
+    data class Screen(val lineUp: Dp) : RoomsPlace
 
     class Card(val buttons: @Composable () -> Unit) : RoomsPlace
 }

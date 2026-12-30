@@ -49,6 +49,7 @@ import app.fresence.card.media.dust.VIEWER_DUST
 import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.ClipStills
 import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.POST_RING_NAME
 import app.fresence.card.tile.WidgetKind
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.card.tile.shown
@@ -147,7 +148,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun theRowOfTheRoomsDoesNotBlinkWhileUndoGivesWayToThePill() = tileViewer(posts = 2) {
-        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val row = onNodeWithTag(VIEWER_ROOMS_LINE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         onNodeWithTag(VIEWER_DELETE).performClick()
         settle()
         mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds - 2 * SETTLE_MS)
@@ -203,7 +204,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun theRoomsPillDoesNotBlinkWhenPagingToTheNextPhoto() = tileViewer(posts = 2, apart = 20.minutes) {
-        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val row = onNodeWithTag(VIEWER_ROOMS_LINE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         fun page() = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         val before = page()
         val still = contrastIn(row)
@@ -363,6 +364,29 @@ class ViewerRoomsTest : MainClockTest() {
             .onFirst().performClick()
         settle()
         assertEquals(setOf(Sample.weekend, Sample.friends), roomsOfThePost())
+    }
+
+    @Test
+    fun theOpenRoomsAndTheirFailureStandUnderTheNameOnAPhone() = tileViewer(posts = 1) {
+        val name = onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        fun top() = onAllNodes(hasClickAction() and inTheRow).fetchSemanticsNodes().minOf { it.boundsInRoot.top }
+        roomsFail = true
+        timeLeft().performClick()
+        settle()
+        assertTrue(top() >= name.bottom, "the open rooms at ${top()} cover the name $name")
+
+        inRooms("Friends").performClick()
+        settle()
+        assertEquals(1, post.ui.failures.size)
+        assertTrue(top() >= name.bottom, "the failure at ${top()} covers the name $name")
+    }
+
+    @Test
+    fun aTapOnTheUpperPartOfTheQuietLineOpensTheRooms() = tileViewer(posts = 1) {
+        val line = onNodeWithTag(VIEWER_ROOMS_LINE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        onRoot().performTouchInput { click(Offset(line.center.x, line.top + 2f)) }
+        settle()
+        inRooms("Friends").assertExists()
     }
 
     private val inTheRow = hasAnyAncestor(hasTestTag(VIEWER_ROOMS))

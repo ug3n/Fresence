@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
@@ -67,9 +68,9 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
 
 const val VIEWER_ROOMS = "viewer_rooms"
+const val VIEWER_ROOMS_LINE = "viewer_rooms_line"
 private val PillHeight = 40.dp
 private val RowHeight = 48.dp
-private val NoticeUnderName = 16.dp
 private val RowInset = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 private val CardRowInset = PaddingValues(vertical = 4.dp)
 private val ScreenRowInset = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
@@ -133,7 +134,7 @@ private class RoomsFrame(val inset: PaddingValues, val anchor: Alignment, val co
 private val RoomsPlace.frame: RoomsFrame
     get() = when (this) {
         RoomsPlace.Lightbox -> RoomsFrame(RowInset, Alignment.BottomCenter, Alignment.Center)
-        RoomsPlace.Screen -> RoomsFrame(ScreenRowInset, Alignment.TopStart, Alignment.CenterStart, noticeTop = NoticeUnderName)
+        is RoomsPlace.Screen -> RoomsFrame(ScreenRowInset, Alignment.TopStart, Alignment.CenterStart, noticeTop = 4.dp)
         is RoomsPlace.Card -> RoomsFrame(CardRowInset, Alignment.BottomCenter, Alignment.Center, noticeBottom = 4.dp)
     }
 
@@ -181,7 +182,7 @@ private fun RoomsFaceContent(face: RoomsFace, row: PostRow, post: PostState, ui:
         RoomsFace.AWAY -> Unit
         RoomsFace.PILL -> when (place) {
             RoomsPlace.Lightbox -> if (ui.targets.offersChoice) RoomsPill(row, onOpen) else Unit
-            RoomsPlace.Screen -> QuietRooms(row, onOpen.takeIf { ui.targets.offersChoice })
+            is RoomsPlace.Screen -> QuietRooms(row, onOpen.takeIf { ui.targets.offersChoice }, Modifier.offset(y = -place.lineUp).testTag(VIEWER_ROOMS_LINE))
             is RoomsPlace.Card -> RoomsLine(row, ui.targets.offersChoice, onOpen, place.buttons)
         }
         RoomsFace.FAILURE -> FailurePill(shownFailure) { post.retry(row.media) }
@@ -213,11 +214,11 @@ private fun RoomsPill(row: PostRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuietRooms(row: PostRow, onClick: (() -> Unit)?) {
+private fun QuietRooms(row: PostRow, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val now by LocalNow.current
     Pressable(
         onClick ?: {},
-        Modifier.height(PillHeight).clip(CircleShape),
+        modifier.height(PillHeight).clip(CircleShape),
         enabled = onClick != null && LocalStageReach.current,
         onClickLabel = stringResource(Res.string.posts_seen_in),
     ) {

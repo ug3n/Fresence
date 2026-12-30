@@ -35,7 +35,7 @@ import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.LocalFile
 import app.fresence.ui.media.PostState
-import app.fresence.ui.media.VIEWER_ROOMS
+import app.fresence.ui.media.VIEWER_ROOMS_LINE
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.LayoutClass
@@ -118,7 +118,7 @@ class ViewerHeaderContrastTest {
             val who = if (own) "own" else "friend"
             viewer(dark, own, picture) {
                 val pixels = onRoot().captureToImage().toPixelMap()
-                val second = if (own) VIEWER_ROOMS to floors.rooms else POST_RING_AGE to floors.age
+                val second = if (own) VIEWER_ROOMS_LINE to floors.rooms else POST_RING_AGE to floors.age
                 listOf(POST_RING_NAME to TEXT_MIN, second).forEach { (tag, min) ->
                     val ratio = contrast(pixels, tag)
                     if (ratio < min) problems += "$who: $tag $ratio"

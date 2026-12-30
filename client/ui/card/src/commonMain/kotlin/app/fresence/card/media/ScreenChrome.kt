@@ -20,6 +20,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,7 +63,7 @@ private val HeaderHeight = 48.dp
 private val AvatarTop = 8.dp
 private val NameTop = 6.dp
 private val NameStart = 12.dp
-private val RoomsOverName = 14.dp
+private val RoomsLineUp = 14.dp
 private val CloseTop = 4.dp
 private val CloseButton = 48.dp
 private const val OUT_OF_SIGHT = 2f
@@ -287,8 +288,9 @@ private fun UnderName(screen: MediaScreen, viewer: MediaViewerState, friend: Til
             )
         }
     } else if (viewer.chrome.has(ChromePart.FLOOR)) {
-        val up = if (friend.owner == null) 0.dp else -RoomsOverName
-        shown?.let { item -> Box(Modifier.offset(y = up)) { rooms(item, RoomsPlace.Screen) } }
+        val named = friend.owner != null
+        val place = remember(named) { RoomsPlace.Screen(lineUp = if (named) RoomsLineUp else 0.dp) }
+        shown?.let { item -> rooms(item, place) }
     }
 }
 
