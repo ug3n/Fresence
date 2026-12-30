@@ -1,6 +1,7 @@
 package app.fresence.ui.media.capture
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +28,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 internal const val CAPTURE_SHOT_TAG = "capture-shot"
 internal const val CAPTURE_THROWN_TAG = "capture-thrown"
@@ -41,9 +45,11 @@ internal class HeldShot(item: StripItem, flies: Boolean, present: Boolean) {
     var leaving by mutableStateOf(false)
     val fly = Animatable(if (flies) 0f else 1f)
     val presence = Animatable(if (present) 1f else 0f)
+    val cover = Animatable(1f)
+    var stacked by mutableStateOf(false)
 
     val landed get() = fly.value > LANDED_AT
-    val gone get() = leaving && presence.value == 0f
+    val gone get() = leaving && presence.value == 0f && !stacked
 }
 
 internal class HeldShots {
@@ -91,23 +97,81 @@ internal fun rememberHeldShots(items: List<StripItem>): List<HeldShot> {
     return held
 }
 
+// The chosen picture fades in over the one it replaces, which goes only once it is covered.
+@Stable
+internal class OpenedShots {
+    private var stack by mutableStateOf(emptyList<HeldShot>())
+
+    fun depth(shot: HeldShot) = stack.indexOf(shot)
+
+    fun shown(shot: HeldShot): Float = when {
+        stack.isEmpty() -> if (shot.rank < DRAWN_AT_REST || shot.leaving) shot.presence.value else 0f
+        shot !in stack -> 0f
+        shot === stack.last() -> shot.cover.value * shot.presence.value
+        else -> shot.cover.value
+    }
+
+    suspend fun show(shot: HeldShot, fade: FiniteAnimationSpec<Float>) {
+        if (shot !in stack) {
+            shot.cover.snapTo(if (stack.isEmpty()) 1f else 0f)
+            put(stack + shot)
+        }
+        coroutineScope {
+            stack.drop(depth(shot) + 1).forEach { above -> launch { above.cover.animateTo(0f, fade) } }
+            shot.cover.animateTo(1f, fade)
+        }
+        put(listOf(shot))
+    }
+
+    fun close() = put(emptyList())
+
+    private fun put(shots: List<HeldShot>) {
+        (stack - shots.toSet()).forEach { it.stacked = false }
+        shots.forEach { it.stacked = true }
+        stack = shots
+    }
+}
+
 @Composable
-internal fun FlyingShots(scene: CaptureScene, held: List<HeldShot>, chosen: StripItem?, online: Boolean, picture: @Composable (StripItem, Modifier) -> Unit) {
-    val looking = scene.looking
-    held.asReversed().forEach { shot ->
+private fun rememberOpenedShots(scene: CaptureScene, chosen: HeldShot?): OpenedShots {
+    val opened = remember { OpenedShots() }
+    val open by remember(scene.phase, scene.looking) { derivedStateOf { scene.looking || scene.phase.list > 0f } }
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    LaunchedEffect(open, chosen) {
+        when {
+            !open -> opened.close()
+            chosen != null -> opened.show(chosen, fade)
+        }
+    }
+    return opened
+}
+
+@Composable
+internal fun FlyingShots(
+    scene: CaptureScene,
+    held: List<HeldShot>,
+    chosen: StripItem?,
+    online: Boolean,
+    outline: ShotOutline,
+    picture: @Composable (StripItem, Modifier) -> Unit,
+    player: ShotPlayer,
+) {
+    val opened = rememberOpenedShots(scene, held.firstOrNull { it.item.id == chosen?.id })
+    held.asReversed().sortedBy(opened::depth).forEach { shot ->
         key(shot) {
-            val picked by shownWhen(!looking || shot.item.id == chosen?.id)
-            val drawn = { if (shot.rank < DRAWN_AT_REST || shot.leaving || looking || scene.phase.list > 0f) 1f else 0f }
             // The edit tile draws this picture itself while it widens.
             val here = { if (scene.phase.editStarted) 0f else scene.phase.controls }
             val box = {
-                val rest = lerp(scene.geometry.sent, scene.geometry.frame, scene.phase.list)
+                val rest = lerp(scene.geometry.sent, scene.page.frame, scene.phase.list)
                 lerp(scene.geometry.frame, rest, shot.fly.value)
             }
-            Shown({ drawn() * picked * shot.presence.value * here() }, Modifier.at(box)) {
+            Shown({ opened.shown(shot) * here() }, Modifier.at(box)) {
                 val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
-                Box(Modifier.matchParentSize().then(tagged).clip(RoundedCornerShape(TileCorner))) {
-                    ShotFace(shot.item, picture, online, shot.landed)
+                Box(Modifier.matchParentSize().then(tagged).cutTo(outline) { scene.phase.list }) {
+                    ShotFace(shot.item, picture, online, { outline.asTaken }, shot.landed) { leaving(scene.phase.list) }
+                    Shown({ if (shot.stacked) scene.phase.page else 0f }, Modifier.matchParentSize()) {
+                        player(shot.item, scene.looking && shot.item.id == chosen?.id, Modifier.fillMaxSize())
+                    }
                 }
             }
         }

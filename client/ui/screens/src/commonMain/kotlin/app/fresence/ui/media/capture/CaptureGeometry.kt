@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.width
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 const val GRID_COLUMNS = 3
@@ -21,8 +22,8 @@ private val ZoomDoubling = 64.dp
 
 private val ScreenEdge = 8.dp
 private val CardBottomEdge = 16.dp
-private val Inset = 12.dp
-private val Gap = 8.dp
+internal val Inset = 12.dp
+internal val Gap = 8.dp
 private val LargestFrame = 456.dp
 private val UpperRow = 226.dp
 private val ButtonRow = 112.dp
@@ -36,7 +37,6 @@ private val UndoBelow = 7.dp
 private const val FLASH_SHARE = 57f / 226f
 private val LensEnd = 27.5.dp
 private val ZoomEndsBelowFrame = 85.dp
-private val RoomGap = 5.dp
 
 class CaptureGeometry(
     screen: DpSize,
@@ -122,26 +122,12 @@ class CaptureGeometry(
         return from - (from - lensCenter(index + 1, stops.size)) * climbed
     }
 
-    fun stripCell(rank: Int): DpRect {
-        val side = strip.height - Inset * 2
-        return box(strip.left + Inset + (side + Gap) * rank, strip.top + Inset, side, side)
-    }
-
-    fun gridCell(rank: Int): DpRect {
-        val width = (controls.width - Inset * 2 - Gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS
-        val height = (lensColumn.height - Inset * 2 - Gap) / 2
-        return box(
-            controls.left + Inset + (width + Gap) * (rank % GRID_COLUMNS),
-            controls.top + Inset + (height + Gap) * (rank / GRID_COLUMNS),
-            width,
-            height,
-        )
-    }
-
-    fun roomPill(index: Int): DpRect {
-        val width = (roomsArea.width - Gap) / 2
-        val height = (roomsArea.height - RoomGap) / 2
-        return box(roomsArea.left + (width + Gap) * (index % 2), roomsArea.top + (height + RoomGap) * (index / 2), width, height)
+    fun lensZoom(lenses: List<Float>, place: Dp): Float {
+        val stops = lensStops(lenses)
+        if (stops.size < 2) return stops.first()
+        val climbed = ((lensCenter(0, stops.size) - place) / (lensCenter(0, stops.size) - lensCenter(1, stops.size))).coerceIn(0f, stops.lastIndex.toFloat())
+        val index = climbed.toInt().coerceAtMost(stops.lastIndex - 1)
+        return stops[index] * (stops[index + 1] / stops[index]).pow(climbed - index)
     }
 }
 
@@ -149,4 +135,4 @@ internal fun zoomStops(lenses: List<Float>, maxZoom: Float): List<Float> = if (t
 
 private fun tenths(zoom: Float) = (zoom * 10).roundToInt()
 
-private fun box(x: Dp, y: Dp, width: Dp, height: Dp) = DpRect(x, y, x + width, y + height)
+internal fun box(x: Dp, y: Dp, width: Dp, height: Dp) = DpRect(x, y, x + width, y + height)

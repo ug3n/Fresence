@@ -49,6 +49,8 @@ data class CaptureActions(
     val retry: (ShotKey) -> Unit = {},
     val mode: (CaptureMode) -> Unit = {},
     val lens: (Float) -> Unit = {},
+    val zoomBy: (Float) -> Unit = {},
+    val zoomed: () -> Unit = {},
     val flash: () -> Unit = {},
     val sound: () -> Unit = {},
     val flip: () -> Unit = {},
@@ -73,7 +75,12 @@ internal data class CaptureScene(
     val actions: CaptureActions,
     val editing: ClipEditing?,
     val cookie: CookieShutter,
+    val page: PageGeometry,
 ) {
+    val card get() = lerp(geometry.card, page.card, phase.list)
+    val frame get() = lerp(geometry.frame, page.frame, phase.list)
+    val shutter get() = lerp(geometry.shutter, page.shutter, phase.list)
+
     val looking get() = state.stage == CaptureStage.Looking
 
     fun onCamera(action: () -> Unit) = action.takeIf { state.open && !looking }
@@ -99,8 +106,10 @@ fun CaptureTiles(
 ) {
     val flight = rememberThrow(thrown)
     val frame = rememberGraphicsLayer()
+    val outline = remember(viewfinder) { ShotOutline(viewfinder) }
     val cookie = rememberCookieShutter(state, geometry, snapped, thrown)
-    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing, cookie)
+    val listed = remember(geometry, page.rooms.size) { PageGeometry(geometry, page.rooms.size) }
+    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing, cookie, listed)
     val held = rememberHeldShots(shots.items)
     val chosen = (if (scene.looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
     val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
@@ -116,7 +125,7 @@ fun CaptureTiles(
                 LeftTile(scene, shots.full, chosen)
                 RightTile(scene, chosen)
                 ShotPage(scene, page, held, chosen, shots.online, picture)
-                ClipEditTiles(scene, shots, picture)
+                ClipEditTiles(scene, shots, outline, picture)
             }
         }
         ShutterTile(scene, shutterModifier)
@@ -125,17 +134,17 @@ fun CaptureTiles(
                 ThrownShot(scene, { flight.value }, frame)
                 DroppedCookie(scene)
                 IconsOnCookie(scene)
-                FlyingShots(scene, held, chosen, shots.online, picture)
+                FlyingShots(scene, held, chosen, shots.online, outline, picture, page.player)
                 SentCount(scene, held)
             }
         }
     }
 }
 
-private fun CaptureScene.growingCard() = lerp(around(geometry.shutter, RoomButton), geometry.card, phase.open)
+private fun CaptureScene.growingCard() = lerp(around(geometry.shutter, RoomButton), card, phase.open)
 
 private fun Modifier.insideCard(scene: CaptureScene) = clippedToCard(scene).graphicsLayer {
-    val whole = scene.geometry.card
+    val whole = scene.card
     val card = scene.growingCard()
     val shrunk = card.width / whole.width
     transformOrigin = TransformOrigin(0f, 0f)
@@ -165,11 +174,10 @@ private fun BoxScope.Backdrop(scene: CaptureScene) {
 @Composable
 private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, viewfinder: ViewfinderShape, preview: @Composable (Modifier) -> Unit) {
     val phase = scene.phase
-    val frame = scene.geometry.frame
     val cut = remember(viewfinder) { Modifier.cutTo(viewfinder) }
     val live by remember(phase, scene.state.blocked) { derivedStateOf { scene.state.blocked == null || phase.blocked < 1f } }
     Box(
-        Modifier.at(frame).testTag(CAPTURE_FRAME_TAG).graphicsLayer {
+        Modifier.at { scene.frame }.testTag(CAPTURE_FRAME_TAG).graphicsLayer {
             alpha = phase.framed
             clip = true
             shape = RoundedCornerShape(TileCorner)

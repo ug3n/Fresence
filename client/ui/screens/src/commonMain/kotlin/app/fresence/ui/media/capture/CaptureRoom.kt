@@ -55,6 +55,7 @@ import app.fresence.ui.media.rememberPostedFrame
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipRecorder
+import app.fresence.ui.platform.ClipTake
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
@@ -65,8 +66,11 @@ import app.fresence.ui.room.CameraGlyph
 import app.fresence.ui.room.KeepScreenTurn
 import app.fresence.ui.room.ScreenBrightness
 import app.fresence.ui.room.ScreenTurn
+import app.fresence.ui.room.clip.ClipEditor
 import app.fresence.ui.room.clip.ClipFabGlyph
 import app.fresence.ui.room.clip.ClipFabSize
+import app.fresence.ui.room.clip.ClipMaxLength
+import app.fresence.ui.room.clip.ClipTrimPlayer
 import app.fresence.ui.room.clip.litScheme
 import app.fresence.ui.rooms.rememberMediaShare
 import app.fresence.ui.viewmodel.UiViewModel
@@ -267,6 +271,7 @@ private fun CaptureScreen(
                 outside,
                 picture = { item, placed -> ShotPicture(item, post, placed) },
                 viewfinder = viewfinder,
+                player = { item, watched, placed -> WatchedClip(item, watched, post, placed) },
             )
             // Notices go above the buttons, not above the room's button hidden behind the camera.
             if (state.open) NoticeAnchor(Modifier.at(geometry.controls)) { Box(Modifier.fillMaxSize()) }
@@ -346,6 +351,17 @@ private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = M
         }
         if (row != null) PostPicture(post, row, fill)
     }
+}
+
+@Composable
+private fun WatchedClip(item: StripItem, watched: Boolean, post: PostState, modifier: Modifier = Modifier) {
+    if (item.kind == Kind.KIND_PHOTO) return
+    val playing = remember(item.id) { Ref<String>() }
+    val file = playing.value ?: (item as? StripItem.Shot)?.shot?.file ?: item.media?.let { post.files.file(it.bytes.hex()) } ?: return
+    playing.value = file
+    val editor = remember(file) { ClipEditor(ClipTake(file, ClipMaxLength)) }
+    LaunchedEffect(editor, watched) { if (watched == (editor.paused != null)) editor.togglePause() }
+    ClipTrimPlayer(editor, modifier, enabled = watched)
 }
 
 @Composable

@@ -37,7 +37,7 @@ private val StripInsetAcross = 12.dp
 private val StripInsetDown = 18.dp
 
 @Composable
-internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, picture: @Composable (StripItem, Modifier) -> Unit) {
+internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, outline: ShotOutline, picture: @Composable (StripItem, Modifier) -> Unit) {
     val editing = lastKnown(scene.editing) ?: return
     val phase = scene.phase
     if (!phase.editStarted) return
@@ -55,11 +55,11 @@ internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, 
         Modifier.at(widening)
             .testTag(CAPTURE_EDIT_TAG)
             .fade { phase.controls }
-            .clip(RoundedCornerShape(TileCorner))
+            .cutTo(outline) { phase.edit }
             .background(ink.tile),
     ) {
         if (item != null) {
-            Shown({ phase.unedited }, Modifier.matchParentSize()) { ShotFace(item, picture, shots.online) }
+            Shown({ phase.unedited }, Modifier.matchParentSize()) { ShotFace(item, picture, shots.online, { outline.at(phase.edit) }) }
         }
     }
     // The layer of the fade cuts at its bounds, so it spans the whole tile and not only the frames.

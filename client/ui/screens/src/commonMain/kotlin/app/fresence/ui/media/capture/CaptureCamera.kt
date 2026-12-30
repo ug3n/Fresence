@@ -54,6 +54,7 @@ fun CaptureCamera(
     picture: @Composable (StripItem, Modifier) -> Unit,
     modifier: Modifier = Modifier,
     viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
+    player: ShotPlayer = { _, _, _ -> },
 ) {
     // A closing camera keeps this screen: a reopen mid-close has to hand it the session again.
     val open = control.state.open
@@ -73,7 +74,7 @@ fun CaptureCamera(
         preview = { LiveFrame(control, session, editing = shots.editing != null, it) },
         modifier,
         Modifier.captureTouch(control),
-        CapturePage(rooms, control.chosen),
+        CapturePage(rooms, control.chosen, player),
         viewfinder,
         control.thrown,
         control.snapped,

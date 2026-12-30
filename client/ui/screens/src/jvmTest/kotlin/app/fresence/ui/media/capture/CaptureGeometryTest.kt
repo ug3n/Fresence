@@ -66,9 +66,6 @@ class CaptureGeometryTest {
         assertNear(at(139, 704, 112, 112), g.shutter, "shutter")
         assertNear(at(259, 704, 111, 112), g.right, "right")
         assertNear(at(20, 470, 350, 109), g.strip, "strip")
-        assertNear(at(125, 482, 85, 85), g.stripCell(1), "second in the strip")
-        assertNear(at(199, 644, 171, 52), g.roomPill(3), "fourth room")
-        assertNear(at(254, 587, 103, 97), g.gridCell(5), "last in the grid")
         assertEquals(57f, (g.lensCenter(0) - g.lensCenter(1)).value, 0.1f)
         assertEquals(56.6f, g.zoomDoubling.value, 0.1f)
     }
@@ -76,23 +73,21 @@ class CaptureGeometryTest {
     @Test
     fun everythingStaysOnTheScreen() = everyScreen { screen ->
         assertTrue(card within DpRect(0.dp, 24.dp, screen.width, screen.height), "card $card")
-        val tiles = listOf(frame, sent, undo, flash, lensColumn, mode, left, shutter, right, strip, roomsArea) + List(6, ::gridCell) + List(4, ::roomPill)
+        val tiles = listOf(frame, sent, undo, flash, lensColumn, mode, left, shutter, right, strip, roomsArea)
         tiles.forEach { assertTrue(it within card, "$it leaves the card $card") }
     }
 
     @Test
     fun tilesDoNotOverlap() = everyScreen {
-        val resting = listOf(frame, sent, undo, flash, lensColumn, mode, left, shutter, right)
-        val opened = listOf(frame, strip, left, shutter, right) + List(4, ::roomPill)
-        val grid = listOf(frame, left, shutter, right) + List(6, ::gridCell)
-        for (tiles in listOf(resting, opened, grid)) {
-            tiles.forEachIndexed { i, one -> tiles.drop(i + 1).forEach { assertTrue(!(one overlaps it), "$one overlaps $it") } }
-        }
+        assertApart(listOf(frame, sent, undo, flash, lensColumn, mode, left, shutter, right))
     }
+
+    private fun assertApart(tiles: List<DpRect>) =
+        tiles.forEachIndexed { i, one -> tiles.drop(i + 1).forEach { assertTrue(!(one overlaps it), "$one overlaps $it") } }
 
     @Test
     fun aFingerHitsEveryTile() = everyScreen {
-        val touched = listOf(sent, undo, flash, lensColumn, mode, left, shutter, right, stripCell(0)) + List(4, ::roomPill) + List(6, ::gridCell)
+        val touched = listOf(sent, undo, flash, lensColumn, mode, left, shutter, right)
         touched.forEach { assertTrue(it.width >= Finger - Slack && it.height >= Finger - Slack, "$it is under 48 dp") }
         assertTrue(lensCenter(0) - lensCenter(1) >= Finger - Slack, "lenses ${lensCenter(0) - lensCenter(1)} apart")
     }
@@ -143,5 +138,42 @@ class CaptureGeometryTest {
         val pull = ZoomSlop + g.zoomDoubling * log2(20f)
         assertTrue(g.zoomDoubling < 64.dp)
         assertTrue(pull <= (g.shutter.top + g.shutter.bottom) / 2 - g.frame.bottom - 85.dp + Slack)
+    }
+
+    @Test
+    fun aPlaceInTheColumnGivesBackTheZoomThatStandsThere() {
+        val g = of(390, 844)
+        for (zoom in listOf(0.6f, 0.8f, 1f, 1.5f, 2f, 3.3f, 5f)) assertEquals(zoom, g.lensZoom(Lenses, g.lensPlace(Lenses, zoom)), 0.01f)
+        assertEquals(0.6f, g.lensZoom(Lenses, g.lensColumn.bottom + 200.dp), "below the column")
+        assertEquals(5f, g.lensZoom(Lenses, g.lensColumn.top - 200.dp), "above the column")
+    }
+
+    private fun everyPage(check: PageGeometry.(camera: CaptureGeometry, rooms: Int) -> Unit) = everyScreen {
+        for (rooms in 0..6) PageGeometry(this, rooms).check(this, rooms)
+    }
+
+    private fun PageGeometry.tiles(rooms: Int) = List(3, ::postCell) + listOf(delete, shutter, share) + if (rooms in 2..3) List(rooms, ::room) else emptyList()
+
+    @Test
+    fun thePageIsLowerThanTheCameraAndStandsOnTheSameEdge() = everyPage { camera, rooms ->
+        assertTrue(card within camera.card, "the page $card leaves the camera ${camera.card}")
+        assertEquals(camera.card.bottom, card.bottom)
+        assertEquals(camera.frame.width.value, frame.width.value, 0.1f)
+        (tiles(rooms) + frame).forEach { assertTrue(it.top >= card.top - Slack && it.bottom <= card.bottom + Slack, "$it leaves the page $card") }
+    }
+
+    @Test
+    fun aUsualPageOfPostsKeepsThePictureAndOneRowOfRooms() {
+        val page = PageGeometry(of(390, 844), rooms = 3)
+        assertNear(at(20, 221, 350, 350), page.frame, "picture")
+        assertNear(at(20, 579, 350, 109), page.posts, "strip")
+        assertNear(at(20, 696, 111, 48), page.room(0), "first room")
+        assertNear(at(20, 752, 111, 64), page.delete, "delete")
+    }
+
+    @Test
+    fun thePageHasNoOverlapAndAFingerHitsItsTiles() = everyPage { _, rooms ->
+        assertApart(tiles(rooms) + frame)
+        tiles(rooms).forEach { assertTrue(it.width >= Finger - Slack && it.height >= Finger - Slack, "$it is under 48 dp") }
     }
 }

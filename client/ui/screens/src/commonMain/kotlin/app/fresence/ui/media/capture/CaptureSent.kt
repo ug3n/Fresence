@@ -14,9 +14,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,27 +81,39 @@ internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
 }
 
 @Composable
-internal fun BoxScope.ShotFace(item: StripItem, picture: @Composable (StripItem, Modifier) -> Unit, online: Boolean, landed: Boolean = true) {
+internal fun BoxScope.ShotFace(
+    item: StripItem,
+    picture: @Composable (StripItem, Modifier) -> Unit,
+    online: Boolean,
+    outline: () -> Shape,
+    landed: Boolean = true,
+    ringed: () -> Float = { 1f },
+) {
     picture(item, Modifier.fillMaxSize())
-    if (item is StripItem.Shot) ShotTrouble(item.shot, online, landed)
+    if (item is StripItem.Shot) ShotTrouble(item.shot, online, outline, landed, ringed)
 }
 
 @Composable
-private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, landed: Boolean) {
+private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, landed: Boolean, ringed: () -> Float) {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
-    val waits = landed && !failed && shot.phase !is ShotPhase.Posted && shot.phase != ShotPhase.Editing
+    val posted = shot.phase is ShotPhase.Posted
+    val waits = landed && !failed && !posted && shot.phase != ShotPhase.Editing
     val trouble by shownWhen(failed)
-    val waiting by shownWhen(waits)
     val offline by shownWhen(waits && !online)
     val progress = when (val phase = shot.phase) {
         is ShotPhase.Sending -> phase.progress
         is ShotPhase.Posted -> 1f
         ShotPhase.Finishing, ShotPhase.Waiting, ShotPhase.Editing, is ShotPhase.Failed -> 0f
     }
-    val sent by animateFloatAsState(progress, Motion.uploadFollow)
-    Shown({ waiting }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().filled(shade) { 1f - sent }) }
-    Shown({ offline }, Modifier.align(Alignment.Center)) { Symbol("cloud_off", size = 28.dp, tint = VideoPalette.OnCamera) }
+    val sent = animateFloatAsState(progress, if (posted) Motion.pageFade else Motion.uploadFollow)
+    val filling by remember(sent) { derivedStateOf { sent.value < 1f } }
+    val uploading by shownWhen(online && (waits || landed && posted && filling))
+    Shown({ uploading * ringed() }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().uploadRing(outline) { sent.value }) }
+    Shown({ offline }, Modifier.matchParentSize()) {
+        Box(Modifier.matchParentSize().background(shade))
+        Symbol("cloud_off", size = 28.dp, tint = VideoPalette.OnCamera)
+    }
     Shown({ trouble }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize().background(shade))
         Box(Modifier.size(40.dp).background(colors.errorContainer, CircleShape), contentAlignment = Alignment.Center) {

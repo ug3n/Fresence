@@ -127,11 +127,23 @@ internal fun Tile(
     onClick: (() -> Unit)? = null,
     label: String? = null,
     content: @Composable BoxScope.() -> Unit = {},
+) = Tile({ box }, color, modifier, corner, shown, onClick, label, content)
+
+@Composable
+internal fun Tile(
+    place: () -> DpRect,
+    color: () -> Color,
+    modifier: Modifier = Modifier,
+    corner: Dp = TileCorner,
+    shown: () -> Float = { 1f },
+    onClick: (() -> Unit)? = null,
+    label: String? = null,
+    content: @Composable BoxScope.() -> Unit = {},
 ) {
     if (!isSeen(shown)) return
     val named = if (label == null) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label }
     val pressed = if (onClick == null) Modifier else Modifier.pressable(onClick = onClick)
-    val shaped = Modifier.at(box).fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
+    val shaped = Modifier.at(place).fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
     Box(shaped, contentAlignment = Alignment.Center, content = content)
 }
 

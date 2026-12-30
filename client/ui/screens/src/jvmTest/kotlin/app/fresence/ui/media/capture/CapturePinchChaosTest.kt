@@ -18,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
@@ -44,6 +45,7 @@ private const val REACH = 150f
 private const val FRAME_MS = 16L
 private const val MAX_WAIT_FRAMES = 20
 private const val SETTLE_FRAMES = 6
+private const val OPEN_FRAMES = 60
 private const val RECORD_ONE_IN = 3
 private const val MIN_PLAYED = 3
 private const val HOLD_FRAMES = 30
@@ -56,7 +58,7 @@ private val NoFeedback = object : HapticFeedback {
 
 @OptIn(ExperimentalTestApi::class)
 class CapturePinchChaosTest : MainClockTest() {
-    private val geometry = CaptureGeometry(Screen)
+    private val geometry = CaptureGeometry(Screen, zoom = 1f..MAX_ZOOM)
     private lateinit var control: CaptureControl
     private lateinit var session: FakeClipSession
     private var ready by mutableStateOf(false)
@@ -136,6 +138,48 @@ class CapturePinchChaosTest : MainClockTest() {
             }
         }
         if (seed == SEED) assertTrue(zoomed >= MIN_PLAYED, "pinches that zoomed: $zoomed")
+    }
+
+    @Test
+    fun twitchyLensColumnOnlyZoomsAndLeavesTheCameraOnTheZoomShown() {
+        val touches = twitchyTouches(TOUCHES)
+        runOnMainClock(testTimeout = twitchyTimeout(touches)) { slide(touches) }
+    }
+
+    private fun ComposeUiTest.slide(touches: Int) {
+        host()
+        frames(OPEN_FRAMES)
+        val seed = twitchySeed(SEED)
+        val random = Random(seed)
+        var zoomed = 0
+        repeat(touches) { touch ->
+            val zoomWas = control.meter.zoom
+            val gesture = twitch(onNodeWithTag(CAPTURE_LENS_TAG), random, REACH)
+            frames(SETTLE_FRAMES)
+            val zoom = control.meter.zoom
+            val what = "touch $touch of seed $seed, ${gesture.text}, from $zoomWas, landed on ${control.state.stage} at $zoom"
+            assertEquals(CaptureStage.Rest, control.state.stage, "$what: the column neither starts nor stops a clip")
+            assertTrue(!control.state.pinching, "$what: no finger is left zooming")
+            assertTrue(zoom in 1f..MAX_ZOOM, what)
+            assertEquals(zoom, session.zoomRatio, "$what: the camera stands on the zoom shown")
+            if (zoom != zoomWas) zoomed++
+            frames(random.nextInt(0, MAX_WAIT_FRAMES))
+        }
+        if (seed == SEED) assertTrue(zoomed >= MIN_PLAYED, "slides that zoomed: $zoomed")
+    }
+
+    @Test
+    fun aSlideUpTheLensColumnZoomsInAndDownZoomsBack() = runOnMainClock {
+        host()
+        frames(OPEN_FRAMES)
+        onNodeWithTag(CAPTURE_LENS_TAG).performTouchInput { swipe(Offset(centerX, height * 0.9f), Offset(centerX, height * 0.3f)) }
+        frames(SETTLE_FRAMES)
+        val near = control.meter.zoom
+        assertTrue(near > 1.5f, "a slide up left the zoom at $near")
+        onNodeWithTag(CAPTURE_LENS_TAG).performTouchInput { swipe(Offset(centerX, height * 0.1f), Offset(centerX, height.toFloat())) }
+        frames(SETTLE_FRAMES)
+        assertEquals(1f, control.meter.zoom, "a slide down")
+        assertEquals(1f, session.zoomRatio)
     }
 
     @Test

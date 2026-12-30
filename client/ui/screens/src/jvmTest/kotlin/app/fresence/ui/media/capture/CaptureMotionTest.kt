@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,11 +59,13 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val SETTLED_MS = 1500L
+private const val FRAME_MS = 16L
 private const val FRAMES = 60
 private val CLIP_LENGTH = 3600.milliseconds
 
@@ -93,6 +98,7 @@ private object YellowClip : ClipDecoder {
 @OptIn(ExperimentalTestApi::class)
 class CaptureMotionTest : MainClockTest() {
     private val geometry = CaptureGeometry(DpSize(390.dp, 844.dp), 24.dp, zoom = 1f..2f, lenses = 2)
+    private val opened = PageGeometry(geometry, rooms = 0)
     private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
     private val armed = rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-80).dp, 0.dp), discardArmed = true))
     private val tiles = listOf(CAPTURE_MODE_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG, CAPTURE_SHUTTER_TAG, CAPTURE_FRAME_TAG)
@@ -100,6 +106,7 @@ class CaptureMotionTest : MainClockTest() {
     private var shots by mutableStateOf(CaptureShotsUi())
     private var thrownCount by mutableIntStateOf(0)
     private var snappedCount by mutableIntStateOf(0)
+    private var page by mutableStateOf(CapturePage())
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
     private var meter by mutableStateOf(CaptureMeter())
 
@@ -126,6 +133,7 @@ class CaptureMotionTest : MainClockTest() {
                             CaptureActions(),
                             picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
                             preview = { Box(it.background(Color.Green)) },
+                            page = page,
                             viewfinder = viewfinder,
                             thrown = thrownCount,
                             snapped = snappedCount,
@@ -167,7 +175,7 @@ class CaptureMotionTest : MainClockTest() {
         sending.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
         val opening = trace(CAPTURE_SHOT_TAG) { state = rest.copy(stage = CaptureStage.Looking) }
         opening.assertContinuous(CAPTURE_SHOT_TAG)
-        opening.assertLastAt(CAPTURE_SHOT_TAG, geometry.frame)
+        opening.assertLastAt(CAPTURE_SHOT_TAG, opened.frame)
         val closing = trace(CAPTURE_SHOT_TAG) { state = rest }
         closing.assertContinuous(CAPTURE_SHOT_TAG)
         closing.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
@@ -190,6 +198,23 @@ class CaptureMotionTest : MainClockTest() {
         mainClock.advanceTimeBy(SETTLED_MS)
         val kept = trace(CAPTURE_THROWN_TAG) { state = rest }
         assertTrue(kept.bounds.getValue(CAPTURE_THROWN_TAG).all { it == null }, "a sent clip was thrown away")
+    }
+
+    @Test
+    fun theShutterOpensStraightIntoVideoInsteadOfPassingThroughThePhotoLook() = runSkikoOnMainClock(Size(390f, 844f)) {
+        val video = rest.copy(mode = CaptureMode.VIDEO)
+        show(from = video.copy(stage = CaptureStage.Closed))
+        val opening = trace(pixels = true) { state = video }
+        val colors = lightColorScheme()
+        val (from, to) = colors.primaryContainer to colors.errorContainer
+        fun within(seen: Float, one: Float, other: Float) = seen >= minOf(one, other) - 0.02f && seen <= maxOf(one, other) + 0.02f
+        val shutter = geometry.shutter
+        val belowGlyph = (shutter.left + shutter.right).value / 2 * opening.density to
+            ((shutter.top + shutter.bottom).value / 2 + 24f) * opening.density
+        val astray = opening.framesWhere(belowGlyph.first.toInt() to belowGlyph.second.toInt()) {
+            !(within(it.red, from.red, to.red) && within(it.green, from.green, to.green) && within(it.blue, from.blue, to.blue))
+        }
+        assertTrue(astray.isEmpty(), "the plate left the way from the room button to video in frames $astray")
     }
 
     @Test
@@ -251,15 +276,95 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
-    fun aClipSentFromTheEditorDimsWithoutAJump() = runOnMainClock {
+    fun aClipSentFromTheEditorGetsItsUploadRingWithoutAJump() = runOnMainClock {
         show(sent = editing())
         mainClock.advanceTimeBy(SETTLED_MS)
         val closing = trace(pixels = true) { shots = sent(shot(1, ShotPhase.Waiting)) }
-        val (x, y) = closing.px(geometry.sent).center.let { it.x.toInt() to it.y.toInt() }
-        val light = closing.images.map { it[x, y].red }
-        assertTrue(light.last() < 0.75f, "the waiting clip never dimmed: $light")
-        val drop = light.zipWithNext { before, after -> before - after }.max()
-        assertTrue(drop < 0.15f, "the sent tile darkened by $drop in one frame: $light")
+        val tile = closing.px(geometry.sent)
+        val (x, y) = tile.left.toInt() + (4.5f * closing.density).toInt() to tile.center.y.toInt()
+        val ring = closing.images.map { it[x, y].red }
+        assertTrue(ring.last() < 0.75f, "the waiting clip got no ring: $ring")
+        val drop = ring.zipWithNext { before, after -> before - after }.max()
+        assertTrue(drop < 0.15f, "the ring came in by $drop in one frame: $ring")
+    }
+
+    @Test
+    fun theUploadRingClosesBeforeItGoes() = runOnMainClock {
+        show(sent = sent(shot(1, ShotPhase.Sending(0.3f))))
+        val posting = trace(pixels = true) { shots = sent(shot(1)) }
+        val tile = posting.px(geometry.sent)
+        val (x, y) = tile.left.toInt() + (4.5f * posting.density).toInt() to tile.center.y.toInt()
+        val white = posting.images.map { it[x, y].blue }
+        assertTrue(white.max() > 0.8f, "the ring left before it reached the last quarter: $white")
+        assertEquals(0f, white.last(), 0.02f, "the ring stays on a posted shot")
+    }
+
+    @Test
+    fun aShotKeepsTheShapeOfTheViewfinderFromTheShutterToItsTile() = runOnMainClock {
+        viewfinder = ViewfinderShape.VIEWFINDER_SHAPE_CLOVER
+        show()
+        val sending = trace(CAPTURE_SHOT_TAG, pixels = true) { shots = sent(shot(1)) }
+        sending.images.zip(sending.bounds.getValue(CAPTURE_SHOT_TAG)).forEachIndexed { frame, (image, box) ->
+            if (box == null) return@forEachIndexed
+            assertNotEquals(Color.Red, image[(box.left + box.width * 0.05f).toInt(), (box.top + box.height * 0.05f).toInt()], "a square corner in frame $frame")
+            assertEquals(Color.Red, image[(box.left + box.width * 0.3f).toInt(), (box.top + box.height * 0.3f).toInt()], "no picture in frame $frame")
+        }
+        sending.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
+    }
+
+    @Test
+    fun theViewfinderNeverShowsThroughPostsThatAreSwitchedFastOrDeleted() = runOnMainClock {
+        val items = listOf<StripItem>(shot(1), shot(2), shot(3))
+        show(sent = sent(*items.toTypedArray()))
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val switches = listOf(1, 0, 2, 1, 2, 0)
+        val trace = traceFrames(FRAMES, tags = emptyList(), pixels = true) { frame ->
+            if (frame % 4 == 0 && frame / 4 in switches.indices) page = CapturePage(chosen = items[switches[frame / 4]].id)
+            if (frame == 4 * switches.size + 4) shots = sent(items[1], items[2])
+        }
+        trace.assertNothingLive()
+    }
+
+    private fun FrameTrace.assertNothingLive() {
+        val middle = px(opened.frame).center
+        val green = images.map { it[middle.x.toInt(), middle.y.toInt()].green }
+        assertTrue(green.max() < 0.02f, "the live picture shows through: $green")
+    }
+
+    @Test
+    fun aDeletedPostStaysUnderTheOnesFadingInWhileTheStripChanges() = runOnMainClock {
+        show(sent = sent(shot(1), shot(2), shot(3)))
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val trace = traceFrames(FRAMES, tags = emptyList(), pixels = true) { frame ->
+            if (frame < FRAMES / 2) shots = sent(shot(2), shot(3, ShotPhase.Sending(frame.toFloat() / FRAMES)))
+            if (frame == 3) page = CapturePage(chosen = ShotKey(3))
+        }
+        trace.assertNothingLive()
+    }
+
+    @Test
+    fun theChosenPostPlaysOnThePageAndOnlyThere() = runOnMainClock {
+        val playing = mutableStateMapOf<Any, Boolean>()
+        val player: ShotPlayer = { item, watched, _ ->
+            SideEffect { playing[item.id] = watched }
+            DisposableEffect(Unit) { onDispose { playing.remove(item.id) } }
+        }
+        page = CapturePage(player = player)
+        show(sent = sent(shot(1), shot(2)))
+        assertEquals(emptyMap(), playing.toMap(), "a small shot plays")
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        assertEquals(mapOf<Any, Boolean>(ShotKey(1) to true), playing.toMap())
+        page = CapturePage(chosen = ShotKey(2), player = player)
+        mainClock.advanceTimeBy(FRAME_MS * 3)
+        assertEquals(mapOf<Any, Boolean>(ShotKey(1) to false, ShotKey(2) to true), playing.toMap(), "the one before is heard under the new one")
+        mainClock.advanceTimeBy(SETTLED_MS)
+        assertEquals(mapOf<Any, Boolean>(ShotKey(2) to true), playing.toMap())
+        state = rest
+        mainClock.advanceTimeBy(SETTLED_MS)
+        assertEquals(emptyMap(), playing.toMap(), "a clip plays on behind the camera")
     }
 
     @Test
@@ -347,10 +452,10 @@ class CaptureMotionTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.nearTheFrameCorner(): Color {
+    private fun ComposeUiTest.nearTheCornerOf(frame: DpRect): Color {
         mainClock.advanceTimeBy(SETTLED_MS)
-        val inside = geometry.frame.width * 0.05f
-        val (x, y) = with(density) { (geometry.frame.left + inside).roundToPx() to (geometry.frame.top + inside).roundToPx() }
+        val inside = frame.width * 0.05f
+        val (x, y) = with(density) { (frame.left + inside).roundToPx() to (frame.top + inside).roundToPx() }
         return onRoot().captureToImage().toPixelMap()[x, y]
     }
 
@@ -361,9 +466,9 @@ class CaptureMotionTest : MainClockTest() {
             viewfinder = shape
             state = rest
             val square = shape == ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED
-            assertEquals(square, nearTheFrameCorner() == Color.Green, "the live preview under $shape")
+            assertEquals(square, nearTheCornerOf(geometry.frame) == Color.Green, "the live preview under $shape")
             state = rest.copy(stage = CaptureStage.Looking)
-            assertEquals(Color.Red, nearTheFrameCorner(), "the opened shot under $shape")
+            assertEquals(Color.Red, nearTheCornerOf(opened.frame), "the opened shot under $shape")
         }
     }
 

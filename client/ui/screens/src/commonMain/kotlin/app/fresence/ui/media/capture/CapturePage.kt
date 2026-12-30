@@ -4,10 +4,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,17 +46,17 @@ import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
 
-private const val ROOMS_WITHOUT_SCROLL = 4
+private const val ROOMS_WITHOUT_SCROLL = 3
 private val ChosenEdge = 4.dp
 private val CellCorner = 14.dp
-private val RoomsCorner = 26.dp
-private val RoomRowGap = 5.dp
 private val RoomPadding = 24.dp
 private val CheckSize = 18.dp
 private val CheckPlace = 26.dp
 
+typealias ShotPlayer = @Composable (item: StripItem, watched: Boolean, modifier: Modifier) -> Unit
+
 @Immutable
-data class CapturePage(val rooms: List<RoomChoice> = emptyList(), val chosen: Any? = null)
+data class CapturePage(val rooms: List<RoomChoice> = emptyList(), val chosen: Any? = null, val player: ShotPlayer = { _, _, _ -> })
 
 @Composable
 internal fun BoxScope.ShotPage(
@@ -75,7 +74,7 @@ internal fun BoxScope.ShotPage(
         Box(Modifier.matchParentSize()) {
             if (page.rooms.size > 1) {
                 ShotStrip(scene, held, cell)
-                if (page.rooms.size <= ROOMS_WITHOUT_SCROLL) RoomGrid(scene, page.rooms, chosen) else RoomRows(scene, page.rooms, chosen)
+                if (page.rooms.size <= ROOMS_WITHOUT_SCROLL) RoomColumns(scene, page.rooms, chosen) else RoomRow(scene, page.rooms, chosen)
             } else {
                 ShotGrid(scene, held, cell)
             }
@@ -102,12 +101,12 @@ private fun ShotCell(
     }
     val open = scene.looking && !held.leaving
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, picture, online)
+        ShotFace(item, picture, online, { shape })
         Shown({ edge }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().border(ChosenEdge, scene.ink.solid, shape)) }
     }
 }
 
-private val StripItem.kind: MediaKind
+internal val StripItem.kind: MediaKind
     get() = when (this) {
         is StripItem.Shot -> shot.kind
         is StripItem.Post -> ref.kind
@@ -129,33 +128,32 @@ private fun ShotCells(held: List<HeldShot>, area: DpRect, cellAt: (Int) -> DpRec
 
 @Composable
 private fun ShotStrip(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
-    val area = scene.geometry.strip
-    val last = scene.geometry.stripCell((held.size - 1).coerceAtLeast(0))
+    val area = scene.page.posts
+    val last = scene.page.postCell((held.size - 1).coerceAtLeast(0))
     Tile(area, { scene.ink.tile }) {
         Box(Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState())) {
-            val inset = scene.geometry.stripCell(0).left - area.left
-            Box(Modifier.size(last.right - area.left + inset, area.height)) { ShotCells(held, area, scene.geometry::stripCell, cell) }
+            val inset = scene.page.postCell(0).left - area.left
+            Box(Modifier.size(last.right - area.left + inset, area.height)) { ShotCells(held, area, scene.page::postCell, cell) }
         }
     }
 }
 
 @Composable
 private fun ShotGrid(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
-    val geometry = scene.geometry
-    val area = DpRect(geometry.strip.left, geometry.strip.top, geometry.strip.right, geometry.roomsArea.bottom)
-    val last = geometry.gridCell((held.size - 1).coerceAtLeast(0))
+    val area = scene.page.posts
+    val last = scene.page.postCell((held.size - 1).coerceAtLeast(0))
     Tile(area, { scene.ink.tile }) {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            val inset = geometry.gridCell(0).top - area.top
-            Box(Modifier.size(area.width, last.bottom - area.top + inset)) { ShotCells(held, area, geometry::gridCell, cell) }
+            val inset = scene.page.postCell(0).top - area.top
+            Box(Modifier.size(area.width, last.bottom - area.top + inset)) { ShotCells(held, area, scene.page::postCell, cell) }
         }
     }
 }
 
 @Composable
-private fun RoomGrid(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
+private fun RoomColumns(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
     rooms.forEachIndexed { index, room ->
-        val box = scene.geometry.roomPill(index)
+        val box = scene.page.room(index)
         val joined = chosen != null && room.id in chosen.rooms
         val on by shownWhen(joined)
         val named = Modifier.semantics { selected = joined }
@@ -169,24 +167,18 @@ private fun CaptureScene.toggle(room: RoomChoice, chosen: StripItem?): (() -> Un
     if (looking) ({ if (chosen != null && room.ready) actions.toggleRoom(chosen, room.id) }) else null
 
 @Composable
-private fun RoomRows(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
-    val area = scene.geometry.roomsArea
-    val height = (area.height - RoomRowGap) / 2
-    Column(
-        Modifier.at(area).clip(RoundedCornerShape(RoomsCorner)).horizontalScrollWithWheel(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(RoomRowGap),
+private fun RoomRow(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {
+    Row(
+        Modifier.at(scene.page.roomRow).clip(CircleShape).horizontalScrollWithWheel(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
-        rooms.chunked((rooms.size + 1) / 2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { room ->
-                    val joined = chosen != null && room.id in chosen.rooms
-                    val on by shownWhen(joined)
-                    val plate = Modifier.height(height).clip(CircleShape).drawBehind { drawRect(lerp(scene.ink.tile, scene.ink.solid, on)) }
-                    val toggle = scene.toggle(room, chosen)
-                    Pressable({ toggle?.invoke() }, plate.semantics { selected = joined }, enabled = toggle != null) {
-                        RoomName(room.name, on, scene.ink, Modifier.align(Alignment.Center).padding(horizontal = RoomPadding))
-                    }
-                }
+        rooms.forEach { room ->
+            val joined = chosen != null && room.id in chosen.rooms
+            val on by shownWhen(joined)
+            val plate = Modifier.fillMaxHeight().clip(CircleShape).drawBehind { drawRect(lerp(scene.ink.tile, scene.ink.solid, on)) }
+            val toggle = scene.toggle(room, chosen)
+            Pressable({ toggle?.invoke() }, plate.semantics { selected = joined }, enabled = toggle != null) {
+                RoomName(room.name, on, scene.ink, Modifier.align(Alignment.Center).padding(horizontal = RoomPadding))
             }
         }
     }

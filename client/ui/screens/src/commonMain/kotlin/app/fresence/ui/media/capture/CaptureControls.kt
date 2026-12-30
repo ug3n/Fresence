@@ -2,6 +2,9 @@ package app.fresence.ui.media.capture
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
@@ -11,9 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -21,9 +26,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -56,6 +63,7 @@ import app.fresence.uikit.resources.action_retry as kitRetry
 internal const val CAPTURE_MODE_TAG = "capture-mode"
 internal const val CAPTURE_SOUND_TAG = "capture-sound"
 internal const val CAPTURE_LEFT_TAG = "capture-left"
+internal const val CAPTURE_LENS_TAG = "capture-lens"
 internal const val CAPTURE_RIGHT_TAG = "capture-right"
 internal const val CAPTURE_SHUTTER_TAG = "capture-shutter"
 private val LensHalf = 20.dp
@@ -85,8 +93,10 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
     val holding = scene.state.stage is CaptureStage.Holding
     val at by movedTo(zoom, byFinger = holding || scene.state.pinching)
     val column = geometry.lensColumn
+    val current by rememberUpdatedState(zoom)
+    val slides = zoomSlide(scene) { moved -> geometry.lensZoom(lenses, geometry.lensPlace(lenses, current) + moved) / current }
     Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.at(column)) {
-        Box(Modifier.matchParentSize()) {
+        Box(Modifier.matchParentSize().testTag(CAPTURE_LENS_TAG).then(slides)) {
             val stops = geometry.lensStops(lenses)
             val y = geometry.lensPlace(lenses, at)
             val step = if (stops.size < 2) LensTarget else geometry.lensCenter(0, stops.size) - geometry.lensCenter(1, stops.size)
@@ -108,6 +118,16 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
             }
         }
     }
+}
+
+@Composable
+private fun zoomSlide(scene: CaptureScene, factor: (Dp) -> Float): Modifier {
+    val density = LocalDensity.current
+    val slides = scene.state.takesFrameTouch
+    val zoomed by rememberUpdatedState(scene.actions.zoomed)
+    DisposableEffect(slides) { onDispose { zoomed() } }
+    val finger = rememberDraggableState { moved -> scene.actions.zoomBy(factor(with(density) { moved.toDp() })) }
+    return Modifier.draggable(finger, Orientation.Vertical, enabled = slides, onDragStopped = { zoomed() })
 }
 
 private fun zoomFigure(zoom: Float): String {
@@ -186,7 +206,7 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     }
     val name = stringResource(if (editing || state.recording || scene.looking) Res.string.clip_delete else Res.string.photo_source_gallery)
     Tile(
-        scene.geometry.left,
+        { lerp(scene.geometry.left, scene.page.delete, phase.list) },
         { lerp(ink.tile, colors.errorContainer, cookie.takenLeft) },
         Modifier.testTag(CAPTURE_LEFT_TAG),
         shown = { phase.controls },
@@ -244,7 +264,7 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val muted = lastKnown(scene.editing)?.editor?.edits?.cut?.muted == true
     val silent by shownWhen(muted && editor != null)
     Tile(
-        scene.geometry.right,
+        { lerp(scene.geometry.right, scene.page.share, phase.list) },
         { lerp(lerp(ink.tile, ink.fill, silent), primary, cookie.takenRight) },
         Modifier.testTag(CAPTURE_RIGHT_TAG),
         shown = { phase.controls },
@@ -282,10 +302,10 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
     val stop by shownWhen(state.showsStop)
     val listed = { phase.list * phase.controls }
     val edited = { phase.edit * phase.controls }
-    val filmed = { film * phase.controls }
+    val filmed = { film * phase.open.coerceIn(0f, 1f) }
     val off = { phase.blocked * leaving(phase.list) * phase.unedited }
     val plate = {
-        val armed = lerp(lerp(ink.solid, colors.errorContainer, video * phase.controls), colors.error, live * phase.controls)
+        val armed = lerp(lerp(ink.solid, colors.errorContainer, video), colors.error, live)
         val sends = lerp(armed, ink.solid, edited().coerceIn(0f, 1f))
         val inside = lerp(lerp(sends, ink.tile, off()), ink.fill, listed().coerceIn(0f, 1f))
         lerp(colors.primaryContainer, inside, phase.open.coerceIn(0f, 1f))
@@ -300,17 +320,15 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
         else -> Res.string.photo_source_camera
     }
     val name = stringResource(label)
-    val place = scene.geometry.shutter
     val touch = when {
         editing -> Modifier.pressable(onClick = scene.actions.send)
         scene.looking -> Modifier.pressable(onClick = scene.actions.camera)
         else -> modifier
     }
-    Box(Modifier.at(place).then(touch).semantics(mergeDescendants = true) { contentDescription = name }) {
-        val button = around(DpRect(0.dp, 0.dp, place.right - place.left, place.bottom - place.top), RoomButton)
-        val whole = DpRect(0.dp, 0.dp, place.right - place.left, place.bottom - place.top)
+    Box(Modifier.at { scene.shutter }.then(touch).semantics(mergeDescendants = true) { contentDescription = name }) {
+        val whole = { scene.shutter.let { it.inside(it) } }
         Box(
-            Modifier.at { lerp(button, whole, phase.open) }
+            Modifier.at { lerp(around(whole(), RoomButton), whole(), phase.open) }
                 .rollingPlate(scene, full, plate),
             contentAlignment = Alignment.Center,
         ) {

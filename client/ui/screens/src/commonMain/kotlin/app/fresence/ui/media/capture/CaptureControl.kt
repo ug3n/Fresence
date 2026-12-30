@@ -178,6 +178,8 @@ class CaptureControl(
         retry = shots::retry,
         mode = { choose(state.choose(it), Haptic.CHOICE_PICKED) },
         lens = { choose(state.choose(it), Haptic.ZOOM_STEP) },
+        zoomBy = ::pinch,
+        zoomed = ::pinchEnded,
         flash = {
             choose(state.toggleFlash(), Haptic.CHOICE_PICKED)
             onCamera(work = ::light)
