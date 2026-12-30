@@ -1,8 +1,9 @@
-package app.fresence.desktop
+package app.fresence.desktop.os
 
 import androidx.compose.ui.graphics.Color
 import app.fresence.client.RecordingLog
 import app.fresence.desktop.linux.illogicalImpulseAccent
+import app.fresence.desktop.tempDir
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

@@ -2,8 +2,8 @@ package app.fresence.desktop.linux
 
 import androidx.compose.ui.graphics.Color
 import app.fresence.client.runtime.Logger
-import app.fresence.desktop.AccentSource
 import app.fresence.desktop.ProcessLog
+import app.fresence.desktop.os.AccentSource
 import app.fresence.desktop.sessionBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose

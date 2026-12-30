@@ -1,7 +1,7 @@
 package app.fresence.desktop.windows
 
 import androidx.compose.ui.graphics.Color
-import app.fresence.desktop.polledAccent
+import app.fresence.desktop.os.polledAccent
 
 private const val DWM_KEY = """Software\Microsoft\Windows\DWM"""
 

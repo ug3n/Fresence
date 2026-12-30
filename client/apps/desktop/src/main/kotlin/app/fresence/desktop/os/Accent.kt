@@ -1,7 +1,9 @@
-package app.fresence.desktop
+package app.fresence.desktop.os
 
 import androidx.compose.ui.graphics.Color
 import app.fresence.client.runtime.Logger
+import app.fresence.client.runtime.catchNonCancel
+import app.fresence.desktop.ProcessLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,10 +42,12 @@ internal fun polledAccent(every: Duration = ACCENT_POLL, log: Logger = ProcessLo
     flow {
         var failing = false
         while (true) {
-            val reply = runCatching(read)
-            if (!failing) reply.onFailure { log.warn("desktop_accent_read_failed", cause = it) }
-            failing = reply.isFailure
-            reply.onSuccess { emit(it) }
+            val reply = catchNonCancel({
+                if (!failing) log.warn("desktop_accent_read_failed", cause = it)
+                null
+            }) { Result.success(read()) }
+            failing = reply == null
+            reply?.let { emit(it.getOrNull()) }
             delay(every)
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)

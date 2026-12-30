@@ -3,7 +3,6 @@ package app.fresence.desktop.os
 import app.fresence.client.Core
 import app.fresence.client.collect.NearbyAccessory
 import app.fresence.client.runtime.Logger
-import app.fresence.desktop.AccentSource
 import app.fresence.desktop.ArchiveInstall
 import app.fresence.desktop.Autostart
 import app.fresence.desktop.GameSource
@@ -24,7 +23,6 @@ import app.fresence.desktop.WindowsSystem
 import app.fresence.desktop.ZoneSource
 import app.fresence.desktop.api.serveDesktopApi
 import app.fresence.desktop.desktopLogPath
-import app.fresence.desktop.firstAccent
 import app.fresence.desktop.keyring.CredentialManagerKeyring
 import app.fresence.desktop.keyring.StateKeyring
 import app.fresence.desktop.keyring.unixKeyring

@@ -1,8 +1,8 @@
 package app.fresence.desktop.linux
 
 import androidx.compose.ui.graphics.Color
-import app.fresence.desktop.ACCENT_POLL
-import app.fresence.desktop.polledAccent
+import app.fresence.desktop.os.ACCENT_POLL
+import app.fresence.desktop.os.polledAccent
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration
