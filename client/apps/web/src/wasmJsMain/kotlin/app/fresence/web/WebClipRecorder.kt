@@ -22,6 +22,8 @@ import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.DetachedClip
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.demo_app_only
 import kotlinx.coroutines.MainScope
@@ -41,6 +43,7 @@ private const val CLIP_FPS = 30
 private const val CLIP_BITRATE = 1_000_000
 private const val DEFAULT_ZOOM = 1f
 private const val MAX_ZOOM = 4f
+private const val STILL_QUALITY = 0.92
 
 private fun recordingSupported(): Boolean =
     js("!!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream)")
@@ -66,28 +69,47 @@ private fun newRig(side: Int): JsAny = js(
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
-        const rig = { canvas, video, mirrored: false, zoom: 1, camera: null, mic: null, audio: null, sound: null, source: null, micRecorded: false, recorder: null, chunks: [], type: '', frame: 0, opening: 0 };
+        const rig = { canvas, video, mirrored: false, zoom: 1, camera: null, mic: null, audio: null, sound: null, source: null, micRecorded: false, recorder: null, chunks: [], frame: 0, opening: 0 };
         rig.after = (recorder, name) => new Promise(resolve => {
             recorder.addEventListener(name, () => resolve(), { once: true });
             recorder.addEventListener('stop', () => resolve(), { once: true });
             // A failed recorder may fire nothing else; one task later its last data has landed.
             recorder.addEventListener('error', () => setTimeout(resolve), { once: true });
         });
-        rig.take = () => {
-            if (!rig.chunks.length) return null;
+        rig.file = (recorder, chunks) => {
+            if (!chunks.length) return null;
             try {
-                return URL.createObjectURL(new Blob(rig.chunks, { type: rig.type }));
+                return URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
             } catch (e) {
                 console.error('clip: export failed', e);
                 return null;
             }
         };
-        const draw = () => {
-            rig.frame = requestAnimationFrame(draw);
-            if (video.readyState < 2 || !video.videoWidth) return;
+        rig.take = () => rig.file(rig.recorder, rig.chunks);
+        // Calls stop() before its first await, so the next recording can start right after this returns its promise.
+        rig.stop = async recorder => {
+            if (!recorder) return;
+            if (recorder.state !== 'inactive') {
+                try {
+                    const stopped = rig.after(recorder, 'stop');
+                    recorder.stop();
+                    await stopped;
+                } catch (e) {
+                    console.error('clip: stop failed', e);
+                }
+            }
+            recorder.stream.getVideoTracks().forEach(track => track.stop());
+        };
+        rig.paint = () => {
+            if (video.readyState < 2 || !video.videoWidth) return false;
             const crop = Math.min(video.videoWidth, video.videoHeight) / rig.zoom;
             context.setTransform(rig.mirrored ? -1 : 1, 0, 0, 1, rig.mirrored ? side : 0, 0);
             context.drawImage(video, (video.videoWidth - crop) / 2, (video.videoHeight - crop) / 2, crop, crop, 0, 0, side, side);
+            return true;
+        };
+        const draw = () => {
+            rig.frame = requestAnimationFrame(draw);
+            rig.paint();
         };
         rig.frame = requestAnimationFrame(draw);
         return rig;
@@ -190,10 +212,9 @@ private fun record(rig: JsAny, fps: Int, bitrate: Int): Promise<JsBoolean> = js(
             const sound = rig.micRecorded ? rig.mic : rig.sound.stream;
             const tracks = [...rig.canvas.captureStream(fps).getVideoTracks(), ...(sound?.getAudioTracks() ?? [])];
             recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: type, videoBitsPerSecond: bitrate });
+            const chunks = rig.chunks;
             recorder.ondataavailable = event => {
-                if (!event.data.size) return;
-                rig.type = recorder.mimeType;
-                rig.chunks.push(event.data);
+                if (event.data.size) chunks.push(event.data);
             };
             recorder.onerror = event => console.error('clip: recorder failed', event.error ?? event);
             const started = rig.after(recorder, 'start');
@@ -212,7 +233,7 @@ private fun record(rig: JsAny, fps: Int, bitrate: Int): Promise<JsBoolean> = js(
 
 private fun isRecording(rig: JsAny): Boolean = js("rig.recorder?.state === 'recording'")
 
-private fun hasData(rig: JsAny): Boolean = js("rig.chunks.length > 0")
+private fun hasData(holder: JsAny): Boolean = js("holder.chunks.length > 0")
 
 private fun pauseRecording(rig: JsAny): Promise<JsString?> = js(
     """(async () => {
@@ -233,33 +254,47 @@ private fun pauseRecording(rig: JsAny): Promise<JsString?> = js(
 
 private fun stopRecording(rig: JsAny): Promise<JsString?> = js(
     """(async () => {
-        const recorder = rig.recorder;
-        if (recorder && recorder.state !== 'inactive') {
-            try {
-                const stopped = rig.after(recorder, 'stop');
-                recorder.stop();
-                await stopped;
-            } catch (e) {
-                console.error('clip: stop failed', e);
-            }
-        }
+        await rig.stop(rig.recorder);
         rig.micRecorded = false;
         return rig.take();
     })()""",
 )
 
+private fun detachRecording(rig: JsAny): JsAny = js(
+    """(() => {
+        const recorder = rig.recorder;
+        const chunks = rig.chunks;
+        rig.recorder = null;
+        rig.chunks = [];
+        rig.micRecorded = false;
+        const stopped = rig.stop(recorder);
+        return { chunks, file: () => stopped.then(() => rig.file(recorder, chunks)) };
+    })()""",
+)
+
+private fun detachedFile(detached: JsAny): Promise<JsString?> = js("detached.file()")
+
+private fun dropDetached(detached: JsAny): Unit = js("{ detached.chunks.length = 0; }")
+
 private fun dropRecording(rig: JsAny): Unit = js(
     """(() => {
         const recorder = rig.recorder;
         rig.recorder = null;
-        if (recorder && recorder.state !== 'inactive') {
-            recorder.ondataavailable = null;
-            recorder.stop();
-        }
+        if (recorder) recorder.ondataavailable = null;
+        rig.stop(recorder);
         rig.chunks = [];
         rig.micRecorded = false;
     })()""",
 )
+
+private fun takeStill(rig: JsAny, quality: Double): Promise<JsString?> = js(
+    """new Promise(resolve => {
+        if (!rig.paint()) return resolve(null);
+        rig.canvas.toBlob(blob => resolve(blob ? URL.createObjectURL(blob) : null), 'image/jpeg', quality);
+    })""",
+)
+
+private fun lost(hasData: Boolean): ClipResult<Nothing> = if (hasData) ClipResult.Failed else ClipResult.Empty
 
 private fun closeInputs(rig: JsAny): Unit = js("rig.close()")
 
@@ -314,6 +349,21 @@ class WebClipRecorder private constructor(private val locked: Boolean) : ClipRec
     }
 }
 
+private class WebDetachedClip(private val detached: JsAny, private val length: Duration) : DetachedClip {
+    private var finished: String? = null
+
+    override suspend fun finish(): ClipResult<String> {
+        val url = finished ?: detachedFile(detached).await<JsString?>()?.toString() ?: return lost(hasData(detached))
+        finished = url
+        return ClipResult.Done(cutClipUrl(url, Duration.ZERO, length, muted = false))
+    }
+
+    override suspend fun delivered() = dropDetached(detached)
+
+    // The finished URL is never revoked: the demo's posted media plays this very URL.
+    override suspend fun discard() = dropDetached(detached)
+}
+
 private class WebClipSession : ClipSession {
     private val mutex = Mutex()
     private val rig = newRig(CLIP_SIDE).also(::addInputs)
@@ -366,7 +416,7 @@ private class WebClipSession : ClipSession {
 
     override suspend fun pause(): ClipResult<ClipTake> = mutex.withLock {
         closePart()
-        val url = thenCloseCamera { pauseRecording(rig) } ?: return@withLock lost()
+        val url = thenCloseCamera { pauseRecording(rig) } ?: return@withLock lost(hasData(rig))
         previews += url
         ClipResult.Done(ClipTake(url, recorded, parts.dropLast(1)))
     }
@@ -375,12 +425,21 @@ private class WebClipSession : ClipSession {
 
     override suspend fun finish(cut: ClipCut?): ClipResult<String> = mutex.withLock {
         closePart()
-        val url = thenCloseCamera { stopRecording(rig) } ?: return@withLock lost()
+        val url = thenCloseCamera { stopRecording(rig) } ?: return@withLock lost(hasData(rig))
         val kept = cut ?: ClipCut(Duration.ZERO, recorded)
         ClipResult.Done(cutClipUrl(url, kept.start, minOf(kept.end, recorded), kept.muted))
     }
 
-    private fun lost(): ClipResult<Nothing> = if (hasData(rig)) ClipResult.Failed else ClipResult.Empty
+    override suspend fun shoot(): StillShot? {
+        if (opened == null) return null
+        return takeStill(rig, STILL_QUALITY).await<JsString?>()?.let { StillShot(it.toString()) }
+    }
+
+    override suspend fun detach(): DetachedClip? = mutex.withLock {
+        closePart()
+        if (parts.isEmpty()) return@withLock null
+        WebDetachedClip(detachRecording(rig), recorded).also { clear() }
+    }
 
     override suspend fun delivered() = mutex.withLock { clear() }
 
