@@ -35,6 +35,7 @@ import app.fresence.uikit.theme.pageSurface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -58,7 +59,10 @@ internal sealed interface HomeRoute : PageKey {
 
     @Serializable data object Rooms : HomeRoute
 
-    @Serializable data object Advanced : HomeRoute
+    // A saved stack holds the Advanced page under this name.
+    @Serializable
+    @SerialName("app.fresence.ui.app.HomeRoute.Advanced")
+    data object App : HomeRoute
 
     @Serializable data object Profile : HomeRoute
 
@@ -115,7 +119,7 @@ internal sealed interface HomeRoute : PageKey {
 internal val HomeRoute.inSettingsPane: Boolean
     get() = when (this) {
         HomeRoute.Profile, HomeRoute.Rooms, is HomeRoute.RoomPage, HomeRoute.Devices, HomeRoute.Lifetimes -> true
-        HomeRoute.Advanced, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Agents, HomeRoute.Shortcuts -> true
+        HomeRoute.App, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Agents, HomeRoute.Shortcuts -> true
         HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
         HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets, HomeRoute.ConnectShell -> true
         HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
@@ -177,7 +181,9 @@ internal fun SettingsSection.route(): HomeRoute = when (this) {
     SettingsSection.Devices -> HomeRoute.Devices
     SettingsSection.Media -> HomeRoute.Lifetimes
     SettingsSection.Shell -> HomeRoute.ConnectShell
-    SettingsSection.Advanced -> HomeRoute.Advanced
+    SettingsSection.FriendsSee -> HomeRoute.Hide
+    SettingsSection.Look -> HomeRoute.View
+    SettingsSection.App -> HomeRoute.App
     SettingsSection.About -> HomeRoute.About
 }
 
@@ -194,7 +200,7 @@ internal val HomeRoutesConfiguration = SavedStateConfiguration {
             subclass(HomeRoute.RoomPage::class)
             subclass(HomeRoute.Settings::class)
             subclass(HomeRoute.Rooms::class)
-            subclass(HomeRoute.Advanced::class)
+            subclass(HomeRoute.App::class)
             subclass(HomeRoute.Profile::class)
             subclass(HomeRoute.Editor::class)
             subclass(HomeRoute.Packs::class)

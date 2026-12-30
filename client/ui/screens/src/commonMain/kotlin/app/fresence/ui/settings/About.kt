@@ -51,6 +51,7 @@ import app.fresence.ui.groupPosition
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.ShakeTrigger
+import app.fresence.ui.platform.hasLocalApi
 import app.fresence.ui.report.FeedbackRequest
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.resources.Res
@@ -69,10 +70,14 @@ import app.fresence.ui.resources.about_shake
 import app.fresence.ui.resources.about_shake_cursor
 import app.fresence.ui.resources.about_shake_cursor_hint
 import app.fresence.ui.resources.about_shake_hint
-import app.fresence.ui.resources.about_technical
 import app.fresence.ui.resources.about_telegram
 import app.fresence.ui.resources.about_telegram_hint
 import app.fresence.ui.resources.about_title
+import app.fresence.ui.resources.account_updates
+import app.fresence.ui.resources.agents_any
+import app.fresence.ui.resources.agents_title
+import app.fresence.ui.resources.app_connections
+import app.fresence.ui.resources.app_troubleshooting
 import app.fresence.ui.resources.energy_mb
 import app.fresence.ui.resources.energy_open_hint
 import app.fresence.ui.resources.energy_title
@@ -81,16 +86,28 @@ import app.fresence.ui.resources.feedback_crashed_tell
 import app.fresence.ui.resources.feedback_hint
 import app.fresence.ui.resources.feedback_title
 import app.fresence.ui.resources.ic_presence
+import app.fresence.ui.resources.integrations_none
 import app.fresence.ui.resources.reports_count
 import app.fresence.ui.resources.reports_news
 import app.fresence.ui.resources.reports_title
 import app.fresence.ui.resources.security_open
 import app.fresence.ui.resources.security_open_hint
 import app.fresence.ui.resources.server_open
+import app.fresence.ui.resources.settings_app
+import app.fresence.ui.resources.settings_failed_saved
 import app.fresence.ui.resources.settings_failed_updated
+import app.fresence.ui.resources.settings_integrations
+import app.fresence.ui.resources.settings_local_api
+import app.fresence.ui.resources.settings_local_api_hint
+import app.fresence.ui.resources.settings_notifications
+import app.fresence.ui.resources.settings_shortcuts
+import app.fresence.ui.resources.settings_shortcuts_hint
+import app.fresence.ui.resources.settings_update
 import app.fresence.ui.resources.settings_update_available
 import app.fresence.ui.resources.settings_update_check
 import app.fresence.ui.resources.settings_update_downloaded
+import app.fresence.ui.resources.settings_wake_friends
+import app.fresence.ui.resources.settings_wake_friends_hint
 import app.fresence.ui.resources.update_started
 import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.FresenceTopBar
@@ -109,8 +126,6 @@ private val ControlGap = 12.dp
 
 private object Installing
 
-private class PageLink(val icon: String, val title: StringResource, val hint: StringResource, val open: () -> Unit)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutPage(
@@ -118,27 +133,193 @@ fun AboutPage(
     feedback: FeedbackState,
     platform: Platform,
     onSecurity: () -> Unit,
-    onEnergy: () -> Unit,
     onLicenses: () -> Unit,
     onReports: () -> Unit,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    onServer: (() -> Unit)? = null,
 ) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
     LaunchedEffect(feedback) { feedback.sync() }
-    val links = AboutLinks(onSecurity, onEnergy, onLicenses, onReports, onServer)
+    val links = AboutLinks(onSecurity, onLicenses, onReports)
     AboutContent(ui, remember(state) { state.events() }, feedbackUi.reports, platform, links, onBack, modifier)
 }
 
-class AboutLinks(
-    val onSecurity: () -> Unit,
+class AboutLinks(val onSecurity: () -> Unit, val onLicenses: () -> Unit, val onReports: () -> Unit)
+
+class AppLinks(
     val onEnergy: () -> Unit,
-    val onLicenses: () -> Unit,
-    val onReports: () -> Unit,
     val onServer: (() -> Unit)? = null,
+    val onIntegrations: (() -> Unit)? = null,
+    val onAgents: (() -> Unit)? = null,
+    val onShortcuts: (() -> Unit)? = null,
 )
+
+@Composable
+fun AppPage(state: SettingsState, platform: Platform, links: AppLinks, onBack: (() -> Unit)?, modifier: Modifier = Modifier, agents: AgentsState? = null) {
+    val ui by state.uiState.collectAsStateWithLifecycle()
+    val found = agents?.uiState?.collectAsStateWithLifecycle()?.value
+    AppContent(ui, remember(state) { state.events() }, platform, links, onBack, modifier, found)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppContent(
+    ui: SettingsUiState,
+    events: SettingsEvents,
+    platform: Platform,
+    links: AppLinks,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    agents: AgentsUiState? = null,
+) {
+    var left by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { left = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (left) events.installerClosed()
+        left = false
+    }
+    Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_app)) } }) { padding ->
+        SettingsColumn(Modifier.padding(padding)) {
+            ui.view?.let { WakeFriendsGroup(it, ui, events) }
+            UpdatesGroup(ui, events, platform)
+            if (platform.loginRowsInApp) platform.DeviceSettings("")
+            ConnectionsGroup(ui, events, platform, links, agents)
+            TroubleshootingGroup(platform, links.onEnergy)
+            links.onShortcuts?.let { open ->
+                SettingsGroup {
+                    SettingsItem(
+                        GroupPosition.SINGLE,
+                        "keyboard",
+                        IconTone.SECONDARY,
+                        stringResource(Res.string.settings_shortcuts),
+                        stringResource(Res.string.settings_shortcuts_hint),
+                        onClick = open,
+                        navigates = true,
+                    )
+                }
+            }
+        }
+    }
+    SettingsNotices(events)
+}
+
+@Composable
+private fun WakeFriendsGroup(view: SettingsView, ui: SettingsUiState, events: SettingsEvents) {
+    SettingsGroup(stringResource(Res.string.settings_notifications)) {
+        SwitchItem(
+            GroupPosition.SINGLE,
+            "notifications_active",
+            IconTone.PRIMARY,
+            stringResource(Res.string.settings_wake_friends),
+            ui.failed[SettingsRow.WAKE].reasonOr(stringResource(Res.string.settings_wake_friends_hint), Res.string.settings_failed_saved),
+            checked = view.wakeFriends,
+            onCheckedChange = events.setWakeFriends,
+            failed = SettingsRow.WAKE in ui.failed,
+            retry = ui.failed[SettingsRow.WAKE]?.retry,
+        )
+    }
+}
+
+@Composable
+private fun UpdatesGroup(ui: SettingsUiState, events: SettingsEvents, platform: Platform) {
+    val ready = readyUpdate(platform)
+    val canCheck = ui.view?.canUpdate == true
+    val automatic = platform.automaticUpdates
+    val checkRow = canCheck || ready != null || ui.download != null
+    val count = listOf(checkRow, automatic != null).count { it }
+    if (count == 0) return
+    SettingsGroup(stringResource(Res.string.account_updates)) {
+        if (checkRow) {
+            val installing = ui.updatingTo.takeIf { ready == null }
+            val failure = ui.failed[SettingsRow.UPDATE].reasonOr(null, Res.string.settings_failed_updated)
+            SettingsItem(
+                groupPosition(0, count),
+                "system_update",
+                IconTone.PRIMARY,
+                stringResource(Res.string.settings_update),
+                failure ?: installing?.let { stringResource(Res.string.update_started, it) } ?: updateSummary(ui, ready),
+                failed = failure != null,
+                below = { UpdateControl(ready, ui.download, canCheck, ui.updating, installing != null, events.update) },
+            )
+        }
+        if (automatic != null) {
+            ToggleItem(groupPosition(count - 1, count), "autorenew", Res.string.about_auto_update, Res.string.about_auto_update_hint, automatic)
+        }
+    }
+}
+
+@Composable
+private fun updateSummary(ui: SettingsUiState, ready: ReadyUpdate?): String = ready?.summary
+    ?: ui.view?.updateOffer?.let { stringResource(Res.string.settings_update_available, it) }
+    ?: stringResource(Res.string.about_latest, ui.version)
+
+@Composable
+private fun ConnectionsGroup(ui: SettingsUiState, events: SettingsEvents, platform: Platform, links: AppLinks, agents: AgentsUiState?) {
+    val view = ui.view
+    val integrations = links.onIntegrations.takeIf { view != null }
+    val agentsPage = links.onAgents.takeIf { view != null && agents != null }
+    val api = view != null && platform.hasLocalApi
+    val server = links.onServer
+    val count = listOf(integrations != null, agentsPage != null, api, server != null).count { it }
+    if (count == 0) return
+    SettingsGroup(stringResource(Res.string.app_connections)) {
+        var index = 0
+        if (integrations != null && view != null) {
+            SettingsItem(
+                groupPosition(index++, count),
+                "key",
+                IconTone.TERTIARY,
+                stringResource(Res.string.settings_integrations),
+                if (view.integrations.isEmpty()) stringResource(Res.string.integrations_none) else view.integrations.joinToString { providerName(it) },
+                onClick = integrations,
+                navigates = true,
+            )
+        }
+        if (agentsPage != null) {
+            SettingsItem(
+                groupPosition(index++, count),
+                "smart_toy",
+                IconTone.SECONDARY,
+                stringResource(Res.string.agents_title),
+                agentsSummary(agents),
+                onClick = agentsPage,
+                navigates = true,
+            )
+        }
+        if (api) {
+            SwitchItem(
+                groupPosition(index++, count),
+                "terminal",
+                IconTone.SECONDARY,
+                stringResource(Res.string.settings_local_api),
+                ui.failed[SettingsRow.LOCAL_API].reasonOr(stringResource(Res.string.settings_local_api_hint), Res.string.settings_failed_saved),
+                checked = view.localApi,
+                onCheckedChange = events.setLocalApi,
+                failed = SettingsRow.LOCAL_API in ui.failed,
+                retry = ui.failed[SettingsRow.LOCAL_API]?.retry,
+            )
+        }
+        if (server != null) {
+            SettingsItem(
+                groupPosition(index, count),
+                "dns",
+                IconTone.NEUTRAL,
+                stringResource(Res.string.server_open),
+                ui.server.ifEmpty { null },
+                onClick = server,
+            )
+        }
+    }
+}
+
+@Composable
+private fun agentsSummary(agents: AgentsUiState?): String = when {
+    agents == null -> " "
+    agents.found.isNotEmpty() -> agents.found.joinToString { it.agent.name }
+    agents.looked -> stringResource(Res.string.agents_any)
+    else -> " "
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,34 +332,22 @@ fun AboutContent(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val view = ui.view
-    val ready = readyUpdate(platform)
     val uri = LocalUriHandler.current
     val report = LocalFeedback.current
-    var left by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { left = true }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (left) events.installerClosed()
-        left = false
-    }
-    val summary = ready?.summary
-        ?: view?.updateOffer?.let { stringResource(Res.string.settings_update_available, it) }
-        ?: stringResource(Res.string.about_latest, ui.version)
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.about_title)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
-            val failure = ui.failed[SettingsRow.UPDATE].reasonOr(null, Res.string.settings_failed_updated)
-            AboutHeader(summary, ready, ui.download, view?.canUpdate == true, ui.updating, events.update, updatingTo = ui.updatingTo, failure = failure)
+            val summary = updateSummary(ui, ready = null)
+            AboutHeader(summary, ready = null, download = null, canCheck = false, checking = false, onCheck = {})
             SettingsGroup {
-                val pages = listOfNotNull(
-                    PageLink("shield_lock", Res.string.security_open, Res.string.security_open_hint, links.onSecurity),
-                    PageLink("battery_saver", Res.string.energy_title, Res.string.energy_open_hint, links.onEnergy).takeIf { platform.energy != null },
+                SettingsItem(
+                    GroupPosition.SINGLE,
+                    "shield_lock",
+                    IconTone.PRIMARY,
+                    stringResource(Res.string.security_open),
+                    stringResource(Res.string.security_open_hint),
+                    onClick = links.onSecurity,
+                    navigates = true,
                 )
-                pages.forEachIndexed { i, page ->
-                    val title = stringResource(page.title)
-                    val hint = stringResource(page.hint)
-                    val position = groupPosition(i, pages.size)
-                    SettingsItem(position, page.icon, IconTone.PRIMARY, title, hint, onClick = page.open, navigates = true)
-                }
             }
             SettingsGroup(stringResource(Res.string.about_feedback)) {
                 val canReport = platform.feedback != null || platform.logSharing != null
@@ -229,7 +398,17 @@ fun AboutContent(
                     uri.openUri(TELEGRAM_URL)
                 }
             }
-            TechnicalGroup(platform, ui.server, links.onLicenses, links.onServer)
+            SettingsGroup {
+                SettingsItem(
+                    GroupPosition.SINGLE,
+                    "license",
+                    IconTone.NEUTRAL,
+                    stringResource(Res.string.about_licenses),
+                    stringResource(Res.string.about_licenses_hint),
+                    onClick = links.onLicenses,
+                    navigates = true,
+                )
+            }
             AboutFooter()
         }
     }
@@ -268,29 +447,34 @@ fun AboutHeader(
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            val control: Any? = if (installing != null) Installing else ready ?: download ?: checking.takeIf { canCheck }
-            KeyedContent(
-                control,
-                transitionSpec = { swapInPlace(clip = false) },
-                contentAlignment = Alignment.TopCenter,
-                contentKey = { it?.let { shown -> shown::class } },
-                label = "about_update",
-            ) { shown ->
-                val spaced = Modifier.padding(top = ControlGap)
-                when (shown) {
-                    is ReadyUpdate -> FilledTonalButton(onClick = shown.onClick, modifier = spaced, shapes = ButtonDefaults.shapes()) {
-                        Text(shown.action)
-                    }
-                    is UpdateDownload -> DownloadProgress(shown.received, shown.total, spaced.width(DownloadWidth), Alignment.CenterHorizontally)
-                    Installing -> LinearProgressIndicator(spaced.width(DownloadWidth))
-                    is Boolean -> FilledTonalButton(onClick = onCheck, modifier = spaced, enabled = !shown, shapes = ButtonDefaults.shapes()) {
-                        AnimatedContent(shown, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.Center, label = "about_update_check") { busy ->
-                            if (busy) {
-                                LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
-                            } else {
-                                Text(stringResource(Res.string.settings_update_check))
-                            }
-                        }
+            UpdateControl(ready, download, canCheck, checking, installing != null, onCheck)
+        }
+    }
+}
+
+@Composable
+private fun UpdateControl(ready: ReadyUpdate?, download: UpdateDownload?, canCheck: Boolean, checking: Boolean, installing: Boolean, onCheck: () -> Unit) {
+    val control: Any? = if (installing) Installing else ready ?: download ?: checking.takeIf { canCheck }
+    KeyedContent(
+        control,
+        transitionSpec = { swapInPlace(clip = false) },
+        contentAlignment = Alignment.TopCenter,
+        contentKey = { it?.let { shown -> shown::class } },
+        label = "about_update",
+    ) { shown ->
+        val spaced = Modifier.padding(top = ControlGap)
+        when (shown) {
+            is ReadyUpdate -> FilledTonalButton(onClick = shown.onClick, modifier = spaced, shapes = ButtonDefaults.shapes()) {
+                Text(shown.action)
+            }
+            is UpdateDownload -> DownloadProgress(shown.received, shown.total, spaced.width(DownloadWidth), Alignment.CenterHorizontally)
+            Installing -> LinearProgressIndicator(spaced.width(DownloadWidth))
+            is Boolean -> FilledTonalButton(onClick = onCheck, modifier = spaced, enabled = !shown, shapes = ButtonDefaults.shapes()) {
+                AnimatedContent(shown, transitionSpec = { swapInPlace() }, contentAlignment = Alignment.Center, label = "about_update_check") { busy ->
+                    if (busy) {
+                        LoadingIndicator(Modifier.size(24.dp), color = LocalContentColor.current)
+                    } else {
+                        Text(stringResource(Res.string.settings_update_check))
                     }
                 }
             }
@@ -318,24 +502,33 @@ private fun Logo() {
 }
 
 @Composable
-private fun TechnicalGroup(platform: Platform, server: String, onLicenses: () -> Unit, onServer: (() -> Unit)?) {
+private fun TroubleshootingGroup(platform: Platform, onEnergy: () -> Unit) {
     val shakeSetting = platform.shakeToReport
     val shakeToReport = shakeSetting?.enabledState()
     val cursorShake = shakeSetting?.trigger == ShakeTrigger.Cursor
     val crashReports = platform.crashReports
     val coverLookup = platform.coverLookup
-    val automaticUpdates = platform.automaticUpdates
-    val count = 1 + listOfNotNull(crashReports, coverLookup, automaticUpdates, shakeSetting, onServer).size
-    SettingsGroup(stringResource(Res.string.about_technical)) {
+    val energy = platform.energy
+    val count = listOfNotNull(energy, crashReports, coverLookup, shakeSetting).size
+    if (count == 0) return
+    SettingsGroup(stringResource(Res.string.app_troubleshooting)) {
         var index = 0
+        if (energy != null) {
+            SettingsItem(
+                groupPosition(index++, count),
+                "battery_saver",
+                IconTone.PRIMARY,
+                stringResource(Res.string.energy_title),
+                stringResource(Res.string.energy_open_hint),
+                onClick = onEnergy,
+                navigates = true,
+            )
+        }
         if (crashReports != null) {
             ToggleItem(groupPosition(index++, count), "monitor_heart", Res.string.about_crash_reports, Res.string.about_crash_reports_hint, crashReports)
         }
         if (coverLookup != null) {
             ToggleItem(groupPosition(index++, count), "image_search", Res.string.about_cover_lookup, Res.string.about_cover_lookup_hint, coverLookup)
-        }
-        if (automaticUpdates != null) {
-            ToggleItem(groupPosition(index++, count), "system_update", Res.string.about_auto_update, Res.string.about_auto_update_hint, automaticUpdates)
         }
         if (shakeSetting != null && shakeToReport != null) {
             SwitchItem(
@@ -347,25 +540,6 @@ private fun TechnicalGroup(platform: Platform, server: String, onLicenses: () ->
                 shakeToReport.value,
                 shakeSetting::set,
                 onClick = { shakeSetting.set(!shakeToReport.value) },
-            )
-        }
-        SettingsItem(
-            groupPosition(index++, count),
-            "license",
-            IconTone.NEUTRAL,
-            stringResource(Res.string.about_licenses),
-            stringResource(Res.string.about_licenses_hint),
-            onClick = onLicenses,
-            navigates = true,
-        )
-        if (onServer != null) {
-            SettingsItem(
-                groupPosition(index, count),
-                "dns",
-                IconTone.NEUTRAL,
-                stringResource(Res.string.server_open),
-                server.ifEmpty { null },
-                onClick = onServer,
             )
         }
     }

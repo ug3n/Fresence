@@ -115,9 +115,10 @@ import app.fresence.ui.season.seasonIconPass
 import app.fresence.ui.security.SecurityScreen
 import app.fresence.ui.security.SecurityState
 import app.fresence.ui.settings.AboutPage
-import app.fresence.ui.settings.AdvancedPage
 import app.fresence.ui.settings.AgentsPage
 import app.fresence.ui.settings.AgentsState
+import app.fresence.ui.settings.AppLinks
+import app.fresence.ui.settings.AppPage
 import app.fresence.ui.settings.AvatarEditState
 import app.fresence.ui.settings.CardPhotoHost
 import app.fresence.ui.settings.ConnectShellPage
@@ -657,11 +658,12 @@ private fun HomeScreen(
         }
         page<HomeRoute.Hide> {
             val hide = viewModelOf<HideState>(graph.hide)
-            if (computer || wide()) HidePage(hide, platform, onBack = pages::pop) else FriendsSeePage(hide, platform, onBack = pages::pop)
+            val back = sectionBack() ?: {}
+            if (computer || wide()) HidePage(hide, platform, onBack = back) else FriendsSeePage(hide, platform, onBack = back)
         }
         page<HomeRoute.View> {
             val view = viewModelOf<ViewState>(graph.view)
-            ViewPage(view, platform, onBack = pages::pop)
+            ViewPage(view, platform, onBack = sectionBack() ?: {})
         }
         page<HomeRoute.Lifetimes> {
             val settings = viewModelOf<SettingsState>(graph.settings)
@@ -674,11 +676,9 @@ private fun HomeScreen(
                 feedback,
                 platform,
                 onSecurity = { pages.open(HomeRoute.Security) },
-                onEnergy = { pages.open(HomeRoute.Energy) },
                 onLicenses = { pages.open(HomeRoute.Licenses) },
                 onReports = { pages.open(HomeRoute.Reports) },
                 onBack = sectionBack(),
-                onServer = onPickServer,
             )
         }
         page<HomeRoute.Security> {
@@ -736,7 +736,10 @@ private fun HomeScreen(
                     onRooms = { pages.open(HomeRoute.Rooms) },
                     onDevices = { pages.open(HomeRoute.Devices) },
                     onMedia = { pages.open(HomeRoute.Lifetimes) },
-                    onAdvanced = { pages.open(HomeRoute.Advanced) },
+                    onHide = { pages.open(HomeRoute.Hide) },
+                    onView = { pages.open(HomeRoute.View) },
+                    hideIsFriendsSee = !computer,
+                    onApp = { pages.open(HomeRoute.App) },
                     onProfile = { pages.open(HomeRoute.Profile) },
                     onAbout = { pages.open(HomeRoute.About) },
                     onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
@@ -748,21 +751,16 @@ private fun HomeScreen(
         page<HomeRoute.Profile> {
             ProfilePage(viewModelOf<SettingsState>(graph.settings), platform, onBack = sectionBack())
         }
-        page<HomeRoute.Advanced> {
-            val settings = viewModelOf<SettingsState>(graph.settings)
-            AdvancedPage(
-                settings,
-                platform,
-                onBack = sectionBack(),
-                onHide = { pages.open(HomeRoute.Hide) },
+        page<HomeRoute.App> {
+            val links = AppLinks(
+                onEnergy = { pages.open(HomeRoute.Energy) },
+                onServer = onPickServer,
                 onIntegrations = { pages.open(HomeRoute.Integrations) },
-                onView = if (wide()) null else ({ pages.open(HomeRoute.View) }),
-                onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
-                hideIsFriendsSee = !computer && !wide(),
-                foldedView = if (wide()) viewModelOf<ViewState>(graph.view) else null,
-                agents = viewModelOf<AgentsState>(graph.agentsPage),
                 onAgents = { pages.open(HomeRoute.Agents) },
+                onShortcuts = { pages.open(HomeRoute.Shortcuts) }.takeIf { platform.hasShortcuts },
             )
+            val agents = viewModelOf<AgentsState>(graph.agentsPage)
+            AppPage(viewModelOf<SettingsState>(graph.settings), platform, links, onBack = sectionBack(), agents = agents)
         }
     }
     PageHost(

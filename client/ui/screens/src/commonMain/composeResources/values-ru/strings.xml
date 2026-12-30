@@ -461,7 +461,6 @@
     <string name="about_telegram">Telegram</string>
     <string name="about_telegram_hint">Новости и обсуждение</string>
     <string name="about_feedback">Обратная связь</string>
-    <string name="about_technical">Технически</string>
     <string name="about_shake">Встряхивание</string>
     <string name="about_shake_cursor">Встряхивание курсора</string>
     <string name="about_shake_hint">Открывает "Сообщить о проблеме"</string>
@@ -1379,8 +1378,12 @@
     <string name="agents_copied_hint">Вставьте в настройки MCP вашего агента. Внутри личный ключ</string>
     <string name="agents_connected">Подключен к Fresence</string>
     <string name="agents_signed_out">Вход не выполнен</string>
-    <string name="settings_advanced">Дополнительно</string>
-    <string name="settings_advanced_hint">Скрытое, ключи, жесты</string>
+    <string name="settings_app">Приложение</string>
+    <string name="settings_app_hint">Уведомления, обновления, подключения</string>
+    <string name="settings_look">Вид</string>
+    <string name="settings_look_hint">Быстрые кнопки, кот, значок</string>
+    <string name="app_connections">Подключения</string>
+    <string name="app_troubleshooting">Неполадки</string>
     <string name="profile_title">Профиль</string>
     <string name="profile_tag">Тег</string>
     <string name="integrations_air_hint">Плитка качества воздуха</string>

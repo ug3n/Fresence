@@ -450,7 +450,6 @@
     <string name="about_telegram">Telegram</string>
     <string name="about_telegram_hint">News and discussion</string>
     <string name="about_feedback">Feedback</string>
-    <string name="about_technical">Technical</string>
     <string name="about_shake">Shake to report</string>
     <string name="about_shake_cursor">Shake the cursor</string>
     <string name="about_shake_hint">Opens "Report a problem"</string>
@@ -1342,8 +1341,12 @@
     <string name="agents_copied_hint">Paste into your agent's MCP settings. A private key is inside</string>
     <string name="agents_connected">Connected to Fresence</string>
     <string name="agents_signed_out">Not signed in</string>
-    <string name="settings_advanced">Advanced</string>
-    <string name="settings_advanced_hint">Hidden, keys, gestures</string>
+    <string name="settings_app">App</string>
+    <string name="settings_app_hint">Notifications, updates, connections</string>
+    <string name="settings_look">Look</string>
+    <string name="settings_look_hint">Quick buttons, cat, app icon</string>
+    <string name="app_connections">Connections</string>
+    <string name="app_troubleshooting">Troubleshooting</string>
     <string name="profile_title">Profile</string>
     <string name="profile_tag">Tag</string>
     <string name="integrations_air_hint">Air quality tile</string>

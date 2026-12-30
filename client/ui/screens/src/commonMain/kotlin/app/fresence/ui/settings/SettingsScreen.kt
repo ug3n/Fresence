@@ -33,10 +33,12 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.about_title
 import app.fresence.ui.resources.connect_shell_section
+import app.fresence.ui.resources.friends_see_title
 import app.fresence.ui.resources.profile_title
 import app.fresence.ui.resources.settings
-import app.fresence.ui.resources.settings_advanced
+import app.fresence.ui.resources.settings_app
 import app.fresence.ui.resources.settings_devices
+import app.fresence.ui.resources.settings_look
 import app.fresence.ui.resources.settings_media
 import app.fresence.ui.resources.settings_rooms
 import app.fresence.ui.resources.settings_update_ready
@@ -82,11 +84,13 @@ fun readyUpdate(platform: Platform): ReadyUpdate? {
 
 enum class SettingsSection(val icon: String, val title: StringResource) {
     Profile("person", Res.string.profile_title),
+    FriendsSee("visibility", Res.string.friends_see_title),
+    Media("photo_library", Res.string.settings_media),
+    Look("palette", Res.string.settings_look),
     Rooms("group", Res.string.settings_rooms),
     Devices("devices", Res.string.settings_devices),
-    Media("photo_library", Res.string.settings_media),
     Shell("widgets", Res.string.connect_shell_section),
-    Advanced("tune", Res.string.settings_advanced),
+    App("tune", Res.string.settings_app),
     About("info", Res.string.about_title),
 }
 
@@ -94,7 +98,7 @@ internal fun sectionsOn(platform: Platform): List<SettingsSection> =
     SettingsSection.entries.filter { it != SettingsSection.Shell || platform.shellHost != null }
 
 internal fun newsSections(updateOffer: String?, reportNews: Boolean): Set<SettingsSection> =
-    setOfNotNull(SettingsSection.Advanced.takeIf { updateOffer != null }, SettingsSection.About.takeIf { reportNews })
+    setOfNotNull(SettingsSection.App.takeIf { updateOffer != null }, SettingsSection.About.takeIf { reportNews })
 
 /** The section list beside [detail], which draws [page]. */
 @Composable
