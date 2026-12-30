@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -107,25 +106,25 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
     val holding = scene.state.stage is CaptureStage.Holding
     val at by movedTo(zoom, byFinger = holding || scene.state.pinching)
     val column = geometry.lensColumn
-    Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.fillMaxSize()) {
+    Shown({ phase.grid * phase.dimmed(phase.blocked) }, Modifier.at(column)) {
         Box(Modifier.matchParentSize()) {
             val stops = geometry.lensStops(lenses)
             val y = geometry.lensPlace(lenses, at)
             val step = if (stops.size < 2) LensTarget else geometry.lensCenter(0, stops.size) - geometry.lensCenter(1, stops.size)
             val target = min(LensTarget, step)
             val fadesOver = (step.value - LENS_HIDDEN_UNDER).coerceIn(1f, LENS_FADES_OVER)
-            Tile(column, { ink.tile }, Modifier.filled(ink.fill) { (column.bottom - y + LensHalf) / column.height })
+            Tile(column.inside(column), { ink.tile }, Modifier.filled(ink.fill) { (column.bottom - y + LensHalf) / column.height })
             stops.forEachIndexed { index, lens ->
                 val center = geometry.lensCenter(index, stops.size)
                 val apart = abs((center - y).value)
                 val box = DpRect(column.left, center - target / 2, column.right, center + target / 2)
                 val figure = zoomFigure(lens)
-                Tile(box, { ink.tile.copy(alpha = 0f) }, onClick = scene.onCamera { scene.actions.lens(lens) }, label = "${figure}x") {
+                Tile(box.inside(column), { ink.tile.copy(alpha = 0f) }, onClick = scene.onCamera { scene.actions.lens(lens) }, label = "${figure}x") {
                     val shown = ((apart - LENS_HIDDEN_UNDER) / fadesOver).coerceIn(0f, 1f)
                     if (shown > 0f) Box(Modifier.alpha(shown)) { Numeral(figure, 17, ink.muted) }
                 }
             }
-            Box(Modifier.at(DpRect(column.left, y - LensHalf, column.right, y + LensHalf)), contentAlignment = Alignment.Center) {
+            Box(Modifier.at(DpRect(column.left, y - LensHalf, column.right, y + LensHalf).inside(column)), contentAlignment = Alignment.Center) {
                 Numeral(zoomFigure(at), 24, ink.ink, "x")
             }
         }

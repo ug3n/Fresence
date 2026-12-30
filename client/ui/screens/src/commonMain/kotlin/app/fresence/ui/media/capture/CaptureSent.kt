@@ -70,12 +70,9 @@ internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
     val count = lastKnown(staying.takeIf { landed && it > 1 }) ?: return
     val left = sent.right - CountInset - CountSize
     val top = sent.top + CountInset
-    Shown({ scene.phase.grid * shown }, Modifier.matchParentSize()) {
-        Box(Modifier.matchParentSize()) {
-            val box = DpRect(left, top, left + CountSize, top + CountSize)
-            Box(Modifier.at(box).background(scene.ink.solid, CircleShape), contentAlignment = Alignment.Center) {
-                Numeral("$count", 14, scene.ink.onSolid)
-            }
+    Shown({ scene.phase.grid * shown }, Modifier.at(DpRect(left, top, left + CountSize, top + CountSize))) {
+        Box(Modifier.matchParentSize().background(scene.ink.solid, CircleShape), contentAlignment = Alignment.Center) {
+            Numeral("$count", 14, scene.ink.onSolid)
         }
     }
 }

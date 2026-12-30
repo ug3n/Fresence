@@ -76,6 +76,8 @@ internal fun captureInk(): CaptureInk {
 
 internal fun Modifier.at(box: DpRect) = absoluteOffset(box.left, box.top).size(box.width, box.height)
 
+internal fun DpRect.inside(outer: DpRect) = DpRect(left - outer.left, top - outer.top, right - outer.left, bottom - outer.top)
+
 internal fun Modifier.at(box: () -> DpRect) = layout { measurable, _ ->
     val place = box()
     val size = Constraints.fixed(place.width.roundToPx().coerceAtLeast(0), place.height.roundToPx().coerceAtLeast(0))

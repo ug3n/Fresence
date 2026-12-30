@@ -100,17 +100,15 @@ internal fun FlyingShots(scene: CaptureScene, held: List<HeldShot>, chosen: Stri
             val drawn = { if (shot.rank < DRAWN_AT_REST || shot.leaving || looking || scene.phase.list > 0f) 1f else 0f }
             // The edit tile draws this picture itself while it widens.
             val here = { if (scene.phase.editStarted) 0f else scene.phase.controls }
-            Shown({ drawn() * picked * shot.presence.value * here() }, Modifier.fillMaxSize()) {
-                val box = {
-                    val rest = lerp(scene.geometry.sent, scene.geometry.frame, scene.phase.list)
-                    lerp(scene.geometry.frame, rest, shot.fly.value)
-                }
-                Box(Modifier.matchParentSize()) {
-                    val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
-                    Box(Modifier.at(box).then(tagged).clip(RoundedCornerShape(TileCorner))) {
-                        picture(shot.item, Modifier.fillMaxSize())
-                        (shot.item as? StripItem.Shot)?.let { ShotTrouble(it.shot, online, shot.landed) }
-                    }
+            val box = {
+                val rest = lerp(scene.geometry.sent, scene.geometry.frame, scene.phase.list)
+                lerp(scene.geometry.frame, rest, shot.fly.value)
+            }
+            Shown({ drawn() * picked * shot.presence.value * here() }, Modifier.at(box)) {
+                val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
+                Box(Modifier.matchParentSize().then(tagged).clip(RoundedCornerShape(TileCorner))) {
+                    picture(shot.item, Modifier.fillMaxSize())
+                    (shot.item as? StripItem.Shot)?.let { ShotTrouble(it.shot, online, shot.landed) }
                 }
             }
         }
