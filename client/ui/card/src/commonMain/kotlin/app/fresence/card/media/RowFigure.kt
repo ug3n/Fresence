@@ -23,8 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -38,9 +41,7 @@ import androidx.graphics.shapes.Morph
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.animatedFill
-import app.fresence.uikit.Symbol
 import app.fresence.uikit.theme.Motion
-import kotlin.time.Duration.Companion.seconds
 
 const val VIEWER_FIGURE = "viewer_figure"
 
@@ -50,15 +51,14 @@ private val LiftedSide = 68.dp
 private val CountedAboveFoot = 4.dp
 private val LiftedOverMiddle = 82.dp
 private val Mark = 24.dp
+private val MarkRounding = 2.dp
+private const val GLYPH_UNITS = 24f
 private val BarWidth = 4.dp
 private val BarOver = 4.dp
 private const val TURN_PER_POST = 80f
 private const val TURN_PER_CLIP = 720f
 private const val COUNTED_TEXT = 0.64f
 private const val TIME_TEXT = 0.9f
-
-internal val FigureReachAbove = LiftedOverMiddle + LiftedSide / 2 - ScreenRowHeight / 2
-internal val FigureReachBelow = 16.dp
 
 private val Resting by lazy { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
 
@@ -160,7 +160,7 @@ private fun FigureTime(playback: SeriesPlayback, pose: () -> FigurePose, lift: (
     val shown by remember { derivedStateOf { held() > 0f && latest().film > 0.5f } }
     val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
     if (!shown) return
-    FigureText(playClock(seconds.seconds), { lerp(COUNTED_TEXT, 1f, lift()) * TIME_TEXT }) {
+    FigureText("$seconds", { lerp(COUNTED_TEXT, 1f, lift()) * TIME_TEXT }) {
         grip() * (2 * pose().film - 1f).coerceAtLeast(0f)
     }
 }
@@ -188,9 +188,38 @@ private fun FigureMark(pose: () -> FigurePose, lift: () -> Float, paused: () -> 
     if (!shown) return
     val ink = MaterialTheme.colorScheme.onPrimary
     val seen = { (2 * pose().film * (1f - lift()) - 1f).coerceIn(0f, 1f) }
-    Box(contentAlignment = Alignment.Center) {
-        Box(Modifier.graphicsLayer { alpha = seen() * (1f - paused()) }) { Symbol("pause", size = Mark, tint = ink) }
-        Box(Modifier.graphicsLayer { alpha = seen() * paused() }) { Symbol("play_arrow", size = Mark, tint = ink) }
+    val glyph = Modifier.size(Mark).graphicsLayer { alpha = seen() }.drawWithCache {
+        val shape = pauseToPlay(paused(), size.width)
+        val rounding = Stroke(MarkRounding.toPx(), join = StrokeJoin.Round)
+        onDrawBehind {
+            drawPath(shape, ink)
+            drawPath(shape, ink, style = rounding)
+        }
+    }
+    Box(glyph) {}
+}
+
+private class GlyphHalf(val pause: List<Offset>, val play: List<Offset>)
+
+private val GlyphHalves = listOf(
+    GlyphHalf(
+        pause = listOf(Offset(7f, 6f), Offset(9.5f, 6f), Offset(9.5f, 18f), Offset(7f, 18f)),
+        play = listOf(Offset(8.5f, 6.5f), Offset(13f, 9.36f), Offset(13f, 14.64f), Offset(8.5f, 17.5f)),
+    ),
+    GlyphHalf(
+        pause = listOf(Offset(14.5f, 6f), Offset(17f, 6f), Offset(17f, 18f), Offset(14.5f, 18f)),
+        play = listOf(Offset(13f, 9.36f), Offset(17.15f, 12f), Offset(17.15f, 12f), Offset(13f, 14.64f)),
+    ),
+)
+
+private fun pauseToPlay(played: Float, side: Float) = Path().apply {
+    val unit = side / GLYPH_UNITS
+    GlyphHalves.forEach { half ->
+        half.pause.forEachIndexed { at, from ->
+            val corner = lerp(from, half.play[at], played) * unit
+            if (at == 0) moveTo(corner.x, corner.y) else lineTo(corner.x, corner.y)
+        }
+        close()
     }
 }
 

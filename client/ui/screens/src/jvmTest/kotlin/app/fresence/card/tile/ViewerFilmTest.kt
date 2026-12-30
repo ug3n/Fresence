@@ -18,6 +18,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -143,7 +145,7 @@ class ViewerFilmTest {
         val film = film()
         onRoot().performTouchInput { click(film.center) }
         settle(1.seconds)
-        onNodeWithText("0:05 / 0:10").assertIsDisplayed()
+        onAllNodesWithText("5").onFirst().assertIsDisplayed()
         assertNull(clip.pauses.getValue("a.mp4").value, "a tap on the film paused the clip")
         onRoot().performTouchInput { click(Offset(centerX, centerY)) }
         settle(1.seconds)
@@ -169,6 +171,19 @@ class ViewerFilmTest {
         onRoot().performTouchInput { click(on) }
         settle(1.seconds)
         assertNull(clip.pauses.getValue("a.mp4").value, "the second tap did not play the clip on")
+    }
+
+    @Test
+    fun thePauseTurnsIntoThePlayGlyphInFullInk() = runSkikoComposeUiTest(PhoneWindow) {
+        open(listOf(reel("a", 9, start), shot("b", 8, start)))
+        val on = figure().fetchSemanticsNode().boundsInRoot.center
+        val resting = inkOnTheFigure(HELD_SIDE)
+        onRoot().performTouchInput { click(on) }
+        val inks = List(GLYPH_FRAMES) {
+            settle(16.milliseconds)
+            inkOnTheFigure(HELD_SIDE)
+        }
+        assertTrue(inks.min() > resting * SAME_INK, "the glyph pales on its way: $inks, $resting at rest")
     }
 
     @Test
@@ -198,7 +213,7 @@ class ViewerFilmTest {
         onRoot().performTouchInput { down(film.center) }
         settle(300.milliseconds)
         assertEquals(resting, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f)
-        onNodeWithText("0:05 / 0:10").assertIsDisplayed()
+        onAllNodesWithText("5").onFirst().assertIsDisplayed()
         onNodeWithTag(VIEWER_HEADER).assertIsDisplayed()
         settle(1.seconds)
         assertEquals(resting - 82f, figure().fetchSemanticsNode().boundsInRoot.center.y, 1f, "a long hold did not lift the figure")
@@ -270,7 +285,7 @@ class ViewerFilmTest {
         val inks = List(12) {
             onRoot().performTouchInput { moveBy(Offset(7f, 0f), delayMillis = 16) }
             settle(1.seconds)
-            inkOnTheFigure()
+            inkOnTheFigure(LIFTED_SIDE)
         }
         assertTrue(inks.min() > inks.max() * SAME_INK, "the number pales between two previews: $inks")
     }
@@ -281,10 +296,13 @@ class ViewerFilmTest {
         onNodeWithTag(VIEWER_DOTS).assertDoesNotExist()
         val film = film()
         assertEquals(196f, film.width, 1f)
-        val time = onNodeWithText("0:02 / 0:10").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val played = onNodeWithText("2").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val length = onNodeWithText("10").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val sound = onNode(isToggleable()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue(time.bottom < film.top && sound.bottom < film.top, "time $time and sound $sound over the film $film")
-        assertTrue(time.right < sound.left, "time $time under the sound $sound")
+        assertTrue(sound.bottom < film.top, "the sound $sound over the film $film")
+        assertTrue(played.left > film.left && length.right < film.right, "seconds $played and $length outside the film $film")
+        assertTrue(minOf(played.top, length.top) > film.center.y, "seconds $played and $length above the foot of the film $film")
+        assertTrue(played.right < length.left, "seconds $played over the length $length")
     }
 
     @Test
@@ -318,10 +336,10 @@ class ViewerFilmTest {
         }
     }
 
-    private fun ComposeUiTest.inkOnTheFigure(): Float {
+    private fun ComposeUiTest.inkOnTheFigure(side: Float): Float {
         val figure = figure().fetchSemanticsNode().boundsInRoot
         val drawn = onRoot().captureToImage().toPixelMap()
-        val fill = drawn[figure.center.x.toInt(), (figure.center.y - LIFTED_SIDE * FILL_SAMPLE).toInt()]
+        val fill = drawn[figure.center.x.toInt(), (figure.center.y - side * FILL_SAMPLE).toInt()]
         val reach = -TEXT_REACH..TEXT_REACH
         return reach.maxOf { x -> reach.maxOf { y -> oklabDistance(drawn[figure.center.x.toInt() + x, figure.center.y.toInt() + y], fill) } }
     }
@@ -369,6 +387,7 @@ class ViewerFilmTest {
         const val FILL_SAMPLE = 0.36f
         const val TEXT_REACH = 10
         const val SAME_INK = 0.8f
+        const val GLYPH_FRAMES = 30
         const val HELD_SIDE = 44f
         const val LIFTED_SIDE = 68f
         val LENGTH = 10.seconds

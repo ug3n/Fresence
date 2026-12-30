@@ -506,7 +506,7 @@ internal fun SeriesPages(opening: TileOpening, pager: PagerState, gap: Dp, modif
 
 private fun TileOpening.pageAt(page: Int): SeriesItem? = viewer?.let { it.itemAt(page) } ?: pages.getOrNull(page)
 
-private fun PagerState.pagesAway(opening: TileOpening, id: String): Float? {
+internal fun PagerState.pagesAway(opening: TileOpening, id: String): Float? {
     val page = opening.viewer?.pageOf(id) ?: opening.pages.indexOfFirst { it.id == id }
     return page.takeIf { it >= 0 }?.let { it - position }
 }

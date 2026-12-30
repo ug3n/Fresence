@@ -300,6 +300,30 @@ class FriendPagingTest {
     }
 
     @Test
+    fun aTurnToAFriendCarriesTheHeaderAndTheRowAwayWithThePageUnfaded() {
+        paints(ann, avatar = Color.Green, photo = Color.Blue)
+        paints(bob, avatar = Color.Red, photo = Color.Blue)
+        phone(from = bob) {
+            val pillAtRest = onNodeWithTag(VIEWER_PREVIOUS_FRIEND).fetchSemanticsNode().boundsInRoot
+            val nameAtRest = nameInHeader()
+            onRoot().performTouchInput {
+                down(center)
+                repeat(DRAG_STEPS) { moveBy(Offset(width * 0.04f, 0f), delayMillis = 16) }
+            }
+            frames(4)
+            val rode = nameInHeader().left - nameAtRest.left
+            assertTrue(rode > pillAtRest.width, "the header rode only $rode")
+            assertEquals(pillAtRest.left + rode, onNodeWithTag(VIEWER_PREVIOUS_FRIEND).fetchSemanticsNode().boundsInRoot.left, 1f)
+            val pixels = onRoot().captureToImage().toPixelMap()
+            val avatar = pixels[(nameAtRest.left / 2 + rode).toInt(), nameAtRest.bottom.toInt()]
+            val pill = pixels[(pillAtRest.center.x + rode).toInt(), pillAtRest.center.y.toInt()]
+            assertEquals(listOf(bob.avatar, ann.avatar), listOf(avatar, pill), "the friend fades on the way")
+            onRoot().performTouchInput { up() }
+            frames(FRAMES)
+        }
+    }
+
+    @Test
     fun aNeighboursPhotoIsOnTheirPageBeforeTheirTileOpens() {
         paints(cid, avatar = Color.Green, photo = Color.Magenta)
         cid.tileOpens = false
@@ -769,6 +793,8 @@ class FriendPagingTest {
         onRoot().performTouchInput { click(pill.center) }
         frames(FRAMES)
     }
+
+    private fun ComposeUiTest.nameInHeader(): Rect = onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun ComposeUiTest.headerName(): String? =
         onNodeWithTag(POST_RING_NAME, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")

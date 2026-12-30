@@ -438,8 +438,8 @@ private fun Modifier.fadesThroughHalf(pager: PagerState?, opening: TileOpening, 
         this
     } else {
         graphicsLayer {
-            val share = ids.sumOf { pager.shareOf(opening, it).toDouble() }.toFloat()
-            alpha = (2f * share - 1f).coerceIn(0f, 1f)
+            val (own, others) = opening.items.partition { it.id in ids }.toList().map { posts -> posts.sumOf { pager.shareOf(opening, it.id).toDouble() } }
+            alpha = if (own > 0) ((own - others) / (own + others)).toFloat().coerceAtLeast(0f) else 0f
         }
     }
 

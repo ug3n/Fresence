@@ -11,9 +11,17 @@ private const val SLACK = 0.01f
 private const val WITH_PILLS = 331f
 private val Sizes = PreviewSizes(slim = 44f, wide = 68f, gap = 4f)
 private val Bare = RowRoom(ROOM)
-private val Pills = PillSizes(closed = 48f, readable = 104f, open = 148f, gap = 12f)
+private val Pills = PillSizes(closed = 48f, readable = 96f, open = 140f, gap = 12f)
 
 class PostRowTest {
+    @Test
+    fun aTimeInTheCornerOfAFilmGivesWayToTheFigureOverIt() {
+        val film = PreviewCell(0, 10f, 206f, 1f)
+        val corners = FilmCorners(edge = 24f, freeFrom = 44f, fades = 10f)
+        assertEquals(listOf(0f, 1f, 1f), listOf(0f, 0.5f, 1f).map { corners.startClear(film, it) })
+        assertEquals(listOf(1f, 1f, 0f), listOf(0f, 0.5f, 1f).map { corners.endClear(film, it) })
+    }
+
     private fun cells(position: Float, count: Int = 10, room: Float = ROOM) = previewCells(count, room, position, Sizes)
 
     @Test

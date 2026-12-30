@@ -18,15 +18,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.offset
 import app.fresence.card.tile.OwnPostActions
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.TileOpening
 import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.MediaShade
 import app.fresence.uikit.theme.Motion
+import kotlin.math.abs
 
 private val RoundButton = 48.dp
 private val PanelSides = 12.dp
@@ -36,27 +35,30 @@ private val HeaderFade = 96.dp
 private val HeaderShade = arrayOf(0f to MediaDim, 0.55f to MediaDim.copy(alpha = 0.5f), 1f to Color.Transparent)
 private val PanelFade = 48.dp
 
-/** A friend's controls in the reach of the thumb. They stay in place at a page turn and are [seen] less the further the friend is. */
+/** A friend's controls in the reach of the thumb. They stay in place between the friend's posts and ride with the friend's page, [away] pages off. */
 @Composable
-internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, own: OwnPostActions?, seen: () -> Float) {
-    val crosses = Modifier.crossesOver(seen)
+internal fun ScreenPanel(viewer: MediaViewerState, friend: TileSite, opening: TileOpening, item: SeriesItem?, own: OwnPostActions?, away: () -> Float) {
+    val rides = Modifier.ridesWith(viewer, away)
     val current = Modifier.placedWhile { friend === viewer.tile }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         opening.share?.let { ViewerShareAnswer(it, item, RoundButton, current.padding(bottom = AnswerOverRow)) }
         Column(
-            Modifier.fillMaxWidth().shadesUp { viewer.shades * seen() }.padding(bottom = ScreenRowBottom).testTag(VIEWER_PANEL),
+            Modifier.fillMaxWidth().then(rides).shadesUp { viewer.shades }.padding(bottom = ScreenRowBottom).testTag(VIEWER_PANEL),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ClipEdge(viewer, opening, seen)
+            ClipEdge(viewer, opening, away)
             Box(Modifier.fillMaxWidth().height(ScreenRowHeight).padding(horizontal = PanelSides)) {
-                val row = Modifier.reachesOut(FigureReachAbove, FigureReachBelow).then(crosses).padding(top = FigureReachAbove, bottom = FigureReachBelow)
-                PostPreviews(viewer, friend, opening, row.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton))
-                if (own != null && item != null) Box(crosses.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
-                opening.share?.let { Box(current.align(Alignment.CenterEnd)) { ViewerShareButton(it, item, RoundButton) } }
+                val row = Modifier.fillMaxWidth().padding(start = if (own == null) 0.dp else BesideButton, end = BesideButton)
+                PostPreviews(viewer, friend, opening, row)
+                if (own != null && item != null) Box(Modifier.align(Alignment.CenterStart)) { OwnDelete(opening, own, item) }
+                opening.share?.let { Box(Modifier.align(Alignment.CenterEnd)) { ViewerShareButton(it, item, RoundButton) } }
             }
         }
     }
 }
+
+internal fun Modifier.ridesWith(viewer: MediaViewerState, away: () -> Float) =
+    placedWhile { abs(away()) < 1f }.graphicsLayer { translationX = away() * viewer.pager.restPitch }
 
 @Composable
 internal fun Modifier.hiddenWhile(hidden: Boolean): Modifier {
@@ -85,16 +87,6 @@ private fun Modifier.shadesUp(share: () -> Float): Modifier {
             alpha = share(),
         )
     }
-}
-
-internal fun Modifier.crossesOver(seen: () -> Float) = placedWhile { seen() > 0f }.graphicsLayer { alpha = seen() }
-
-// Android clips a half transparent layer to its bounds: the layer is made as large as what it draws, the layout stays.
-private fun Modifier.reachesOut(above: Dp, below: Dp) = layout { measurable, constraints ->
-    val up = above.roundToPx()
-    val more = up + below.roundToPx()
-    val placeable = measurable.measure(constraints.offset(vertical = more))
-    layout(placeable.width, placeable.height - more) { placeable.place(0, -up) }
 }
 
 // A layer at alpha 0 still takes touches and answers accessibility, a child that is not placed does neither.

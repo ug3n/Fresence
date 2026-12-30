@@ -75,7 +75,7 @@ class ViewerRowChaosTest {
         mainClock.autoAdvance = false
         setContent {
             val series = remember { TileSeries(items, emptySet()) {} }
-            val clips = remember { CardAmbient(FakeClipDecoder(playhead = 2.seconds, length = 10.seconds, showsSeeks = true)) }
+            val clips = remember { CardAmbient(FakeClipDecoder(playhead = 2.seconds, length = 10.seconds, showsSeeks = true, soundIn = { true })) }
             TileTime(start, *LocalCardAmbient providesWithMedia clips) {
                 MaterialTheme {
                     WithFullScreen(on = true) {
@@ -200,14 +200,14 @@ class ViewerRowChaosTest {
             val text = figure.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString("")
             val stands = Offset(row.left + previewCentre(at, row.width), row.bottom - FIGURE_ABOVE_FOOT)
             return when {
-                film != null || edge != null -> "a photo with a film $film or a time ${edge?.boundsInRoot}"
+                film != null || edge != null -> "a photo with a film $film or a sound button ${edge?.boundsInRoot}"
                 text != "${at + 1}" -> "the figure says $text on post ${at + 1}"
                 (on - stands).getDistance() > SLACK -> "the figure stands at $on, its place under photo ${at + 1} is $stands"
                 else -> null
             }
         }
         return when {
-            film == null || edge == null -> "a clip with film $film and time $edge"
+            film == null || edge == null -> "a clip with film $film and sound button $edge"
             abs(on.y - row.center.y) > SLACK -> "the figure is at y ${on.y}, the middle of the film is ${row.center.y}"
             on.x < film.left || on.x > film.right -> "the figure is at x ${on.x}, outside the film $film"
             else -> null

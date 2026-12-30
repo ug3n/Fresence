@@ -1,20 +1,30 @@
 package app.fresence.card.media
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +45,7 @@ import app.fresence.card.resources.clip_preview_play
 import app.fresence.card.tile.SeekHandle
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
+import app.fresence.card.tile.animatedFill
 import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.meterSeek
 import app.fresence.card.tile.rememberClipStill
@@ -43,6 +54,7 @@ import app.fresence.media.strip.rememberFilmStrip
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.OnMediaBright
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
@@ -51,6 +63,13 @@ internal val FilmEdge = 24.dp
 private const val FILM_COVERS_BY = 0.2f
 private const val OPEN_ENOUGH = 0.5f
 private val HandleTouch = 48.dp
+private val TimeSide = 11.dp
+private val TimeFoot = 6.dp
+private val TimeShade = Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))
+private val FilmShape = RoundedCornerShape(PreviewCorner - PreviewRing)
+private val TimeFreeFrom = 44.dp
+private val TimeFades = 10.dp
+private val TimeHalo = Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 8f)
 
 internal val SeriesItem.hasFilm: Boolean get() = this is SeriesItem.Reel && file != null
 
@@ -81,7 +100,16 @@ private fun FilmFrame(still: ImageBitmap?, frame: ImageBitmap?, modifier: Modifi
 }
 
 @Composable
-internal fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, cell: () -> PreviewCell?) {
+internal fun FilmControls(playback: SeriesPlayback, room: Float, unrolled: () -> Float, cell: () -> PreviewCell?) {
+    val open = { (cell()?.weight ?: 0f) * unrolled() }
+    Box(Modifier.fillMaxSize()) {
+        FilmTimes(playback, room, open, cell)
+        FilmSeek(playback, room, open, cell)
+    }
+}
+
+@Composable
+private fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, cell: () -> PreviewCell?) {
     val haptics = rememberHaptics()
     val height = with(LocalDensity.current) { ScreenRowHeight.toPx() }
     val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
@@ -123,6 +151,42 @@ internal fun FilmSeek(playback: SeriesPlayback, room: Float, open: () -> Float, 
             }
             .then(seeks),
     ) {}
+}
+
+@Composable
+private fun FilmTimes(playback: SeriesPlayback, room: Float, open: () -> Float, cell: () -> PreviewCell?) {
+    val density = LocalDensity.current
+    val height = with(density) { ScreenRowHeight.toPx() }
+    val seconds by remember(playback) { derivedStateOf { playback.playedSeconds } }
+    val played = animatedFill({ playback.progress }, METER_FRAME_STEP, { playback.seeking })
+    val corners = with(density) { FilmCorners(FilmEdge.toPx(), TimeFreeFrom.toPx(), TimeFades.toPx()) }
+    val seen = { clear: Float -> (if (playback.gripped) 1f else clear) * open() }
+    Box(Modifier.standingAt { cell()?.squeezed(room)?.let { Rect(it.left, 0f, it.right, height) } ?: Rect.Zero }) {
+        Box(Modifier.matchParentSize().padding(PreviewRing).graphicsLayer { alpha = open() }.background(TimeShade, FilmShape))
+        val start = Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = seen(cell()?.let { corners.startClear(it, played.value) } ?: 0f) }
+        val end = Modifier.align(Alignment.BottomEnd).graphicsLayer { alpha = seen(cell()?.let { corners.endClear(it, played.value) } ?: 0f) }
+        FilmTime("$seconds", start)
+        FilmTime("${playback.length.inWholeSeconds}", end)
+    }
+}
+
+internal class FilmCorners(private val edge: Float, private val freeFrom: Float, private val fades: Float) {
+    fun startClear(film: PreviewCell, played: Float): Float = clear(film.playheadAt(played, edge) - film.left)
+
+    fun endClear(film: PreviewCell, played: Float): Float = clear(film.right - film.playheadAt(played, edge))
+
+    private fun clear(toPlayhead: Float) = ((toPlayhead - freeFrom) / fades).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun FilmTime(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(horizontal = TimeSide, vertical = TimeFoot),
+        color = OnMediaBright,
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", shadow = TimeHalo),
+        maxLines = 1,
+    )
 }
 
 internal fun PreviewCell.playheadAt(played: Float, edge: Float): Float =

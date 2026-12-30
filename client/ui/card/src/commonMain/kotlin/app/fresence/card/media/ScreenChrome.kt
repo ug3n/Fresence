@@ -67,6 +67,7 @@ private val RoomsLineUp = 14.dp
 private val CloseTop = 4.dp
 private val CloseButton = 48.dp
 private const val OUT_OF_SIGHT = 2f
+private const val HALF_A_PAGE = 0.5f
 
 // Friends lie in a row a page apart, and their place comes only from the pager's page and its offset.
 @Stable
@@ -89,7 +90,7 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     val composed: List<FriendChrome> by derivedStateOf {
         val viewer = this.viewer ?: return@derivedStateOf emptyList()
         onScreenOr(FriendPart.AGE).map { friend ->
-            val nearest = seen(friend) > 0f
+            val nearest = abs(away(friend)) < HALF_A_PAGE
             FriendChrome(
                 friend,
                 friend.opening,
@@ -110,12 +111,6 @@ internal class FriendPosition(viewer: () -> MediaViewerState?) {
     }
 
     fun away(friend: TileSite): Float = viewer?.away(friend) ?: OUT_OF_SIGHT
-
-    // What belongs to a friend crosses over with the neighbour's on the same spot and is gone half a page away.
-    fun seen(friend: TileSite): Float = (1f - 2f * abs(away(friend))).coerceIn(0f, 1f)
-
-    // Avatars overlap on the way, so the spot is never empty between two friends.
-    fun avatarSeen(friend: TileSite): Float = (3f - 4f * abs(away(friend))).coerceIn(0f, 1f)
 
     private fun beside(step: Int): TileSite? = rests?.plus(step)?.takeIf { it in slots }?.let { viewer?.friendIn(it) }
 
@@ -222,7 +217,7 @@ private fun BoxScope.FriendPanel(
     CompositionLocalProvider(LocalStageReach provides reached) {
         val spoken = if (current) Modifier else Modifier.clearAndSetSemantics {}
         Box(spoken.align(Alignment.BottomCenter)) {
-            ScreenPanel(viewer, friend, opening, item, opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) { position.seen(friend) }
+            ScreenPanel(viewer, friend, opening, item, opening.ownActions.takeIf { viewer.chrome.has(ChromePart.FLOOR) }) { position.away(friend) }
         }
     }
 }
@@ -238,16 +233,11 @@ private fun FriendRow(screen: MediaScreen, position: FriendPosition, viewer: Med
     val nearest = chrome.nearest
     val owner = friend.owner
     val spoken = if (nearest) Modifier else Modifier.clearAndSetSemantics {}
-    Row(spoken.placedWhile { position.avatarSeen(friend) > 0f }) {
+    Row(spoken.ridesWith(viewer) { position.away(friend) }) {
         if (owner != null) {
-            Box(Modifier.holdsTouches().padding(top = AvatarTop).graphicsLayer { alpha = position.avatarSeen(friend) }) {
-                owner.avatar(HeaderAvatar)
-            }
+            Box(Modifier.holdsTouches().padding(top = AvatarTop)) { owner.avatar(HeaderAvatar) }
         }
-        Column(
-            Modifier.weight(1f, fill = false).padding(top = NameTop)
-                .placedWhile { position.seen(friend) > 0f }.graphicsLayer { alpha = position.seen(friend) },
-        ) {
+        Column(Modifier.weight(1f, fill = false).padding(top = NameTop)) {
             if (owner != null) {
                 val name = owner.name()
                 val steps = friendSteps(viewer, chrome)

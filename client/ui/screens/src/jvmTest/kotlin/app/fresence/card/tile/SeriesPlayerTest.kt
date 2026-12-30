@@ -552,8 +552,8 @@ class SeriesPlayerTest {
             shown.size == 2
         }
         advance(1.seconds)
-        onNodeWithText("0:00 / 0:03").assertExists()
-        onNodeWithText("0:08", substring = true).assertDoesNotExist()
+        onNodeWithText("3").assertExists()
+        onNodeWithText("8").assertDoesNotExist()
     }
 
     @Test

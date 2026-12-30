@@ -57,8 +57,9 @@ import kotlin.math.roundToInt
 private val SlimPreview = 44.dp
 private val WidePreview = 68.dp
 private val PreviewGap = 4.dp
-private val PreviewShape = RoundedCornerShape(16.dp)
-private val PreviewRing = 3.dp
+internal val PreviewCorner = 16.dp
+private val PreviewShape = RoundedCornerShape(PreviewCorner)
+internal val PreviewRing = 3.dp
 private val PreviewGlyph = 24.dp
 internal val FadesBelow = 10.dp
 private val Heads = BiasAlignment(0f, -0.6f)
@@ -97,10 +98,7 @@ internal fun PostPreviews(viewer: MediaViewerState, friend: TileSite, opening: T
             val playback = opening.series
             val playing = posts.indexOfFirst { it.id == opening.meteredReel?.id }
             if (playback != null && playing >= 0) {
-                key(playback) {
-                    val cell = { cells.value.firstOrNull { it.at == playing } }
-                    FilmSeek(playback, width, { (cell()?.weight ?: 0f) * unrolled.value }, cell)
-                }
+                key(playback) { FilmControls(playback, width, { unrolled.value }) { cells.value.firstOrNull { it.at == playing } } }
             }
             val placed = remember(laid) { { laid.value } }
             FriendPills(viewer, friend, room, placed)
