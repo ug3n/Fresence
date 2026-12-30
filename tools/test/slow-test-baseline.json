@@ -323,9 +323,10 @@
   "desktopApp:TileAgentServerTest": 3.4,
   "desktopApp:TileFitTest": 5.0,
   "desktopApp:TilePictureTest": 1.3,
+  "desktopApp:TileRemakeJourneyTest": 33.4,
   "desktopApp:TileRunsTest": 9.8,
-  "desktopApp:TileSettingsJourneyTest": 45.4,
-  "desktopApp:TwoDeviceTileJourneyTest": 20.1,
+  "desktopApp:TileSettingsJourneyTest": 55.4,
+  "desktopApp:TwoDeviceTileJourneyTest": 34.8,
   "desktopApp:UnlinkJourneyTest": 55.0
  }
 }

@@ -56,6 +56,7 @@ private val AddPhoto = hasContentDescription("Photo for the style", substring = 
 private val TakePhotoOff = hasContentDescription("Remove", substring = true) and hasClickAction() and InAskField
 private val AskMenu = hasTestTag("ask-menu")
 private val AskInput = hasSetTextAction() and InAskField
+internal val TileInTheField = hasTestTag("ask-subject")
 private const val SOCKET_TIMEOUT_MS = 20_000
 private const val HTTP_OK = 200
 
@@ -154,6 +155,10 @@ internal fun Device.choosesTheOwnTileOnTheCard() = step("chooses the own tile on
 
 internal fun Device.letsGoOfTheOwnTile() = step("presses the chosen own tile again") {
     touches(hasTestTag("$GRID_TAG:${GridKind.DETAIL}")) { click(Offset(width / 2f, height / 4f)) }
+}
+
+internal fun Device.seesTheTileInTheField() = step("sees the chosen tile in the field") {
+    await("the tile in the field") { shows(TileInTheField) }
 }
 
 internal fun Device.typesInTheAskField(text: String) = step("types in the field") { replacesText(AskInput, text) }
