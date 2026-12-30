@@ -15,18 +15,30 @@ import app.fresence.model.scene.LookValue
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.batteryTileSizes
 import app.fresence.model.scene.computerTileSizes
+import app.fresence.model.scene.lookOf
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookRows
 import app.fresence.model.scene.lookValue
 import app.fresence.model.scene.measureTileSizes
 import app.fresence.model.scene.offAt
+import fresence.content.v1.AirQuality
 import fresence.content.v1.App
+import fresence.content.v1.Chess
+import fresence.content.v1.ChessColor
+import fresence.content.v1.ChessEnding
+import fresence.content.v1.ChessGame
+import fresence.content.v1.ChessMode
+import fresence.content.v1.ChessResult
 import fresence.content.v1.Device
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Fraction
+import fresence.content.v1.Game
+import fresence.content.v1.GameSession
 import fresence.content.v1.LookRows
+import fresence.content.v1.Media
+import fresence.content.v1.RecentTrack
 import fresence.content.v1.Sleep
 import fresence.content.v1.Steps
 import fresence.content.v1.TextValue
@@ -40,6 +52,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -107,17 +120,22 @@ private const val COMMAND = "command"
 
 private fun factsRow(kind: String, value: LookValue.Facts): JsonObject = buildJsonObject {
     put("kind", kind)
-    value.named.forEach { (name, fact) ->
-        when (fact) {
-            null -> Unit
-            is Fact.Words -> put(name, fact.text)
-            is Fact.Whole -> put(name, fact.number)
-            is Fact.Wholes -> put(name, JsonArray(fact.numbers.map(::JsonPrimitive)))
-            is Fact.Moment -> put(name, fact.epochSeconds.seconds.inWholeMilliseconds)
-        }
-    }
+    value.named.forEach { (name, fact) -> fact?.let { put(name, it.json) } }
     put("stale", value.off)
 }
+
+private val Fact.json: JsonElement
+    get() = when (this) {
+        is Fact.Words -> JsonPrimitive(text)
+        is Fact.Whole -> JsonPrimitive(number)
+        is Fact.Wholes -> JsonArray(numbers.map(::JsonPrimitive))
+        is Fact.Moment -> JsonPrimitive(epochSeconds.seconds.inWholeMilliseconds)
+        is Fact.Span -> JsonPrimitive(seconds.seconds.inWholeMilliseconds)
+        is Fact.Flag -> JsonPrimitive(on)
+        is Fact.Choice -> JsonPrimitive(word)
+        is Fact.Group -> buildJsonObject { named.forEach { (name, fact) -> fact?.let { put(name, it.json) } } }
+        is Fact.Groups -> JsonArray(rows.map { it.json })
+    }
 
 /** A row the check draws a look with. The levels in one look are apart from each other and from both of [PROBED_LEVELS]. */
 internal sealed interface SampleRow {
@@ -181,6 +199,48 @@ private val SampleReadings = listOf(
     SampleFacts(COMMAND, 64) { at, _ -> Element(value_ = Value(fraction = Fraction(label = TextValue(text = "$at of 100"), fill = at / 100f))) },
 )
 
+private val SampleMedia = mapOf(
+    "playing" to SampleFacts("media", 35) { at, now ->
+        val title = "Midnight City $at"
+        val played = Media(playing = true, title = title, artist = "M83", album = "Hurry Up, We're Dreaming", player = "Spotify", recent = listOf(track(now)))
+        Element(media = played.copy(length = wireDuration(244.seconds), position = wireDuration(at.seconds * 2), position_at = wireOf(now - 5.seconds)))
+    },
+    "nothing on" to SampleFacts("media", 0, probed = false) { _, now -> Element(media = Media(recent = listOf(track(now)))) },
+)
+
+private fun track(now: Instant) = RecentTrack(title = "Oblivion", artist = "Grimes", ended_at = wireOf(now - 10.minutes))
+
+private val SampleGame = SampleFacts("game", 42) { at, now ->
+    val session = GameSession(name = "Hades II $at", started_at = wireOf(now - at.minutes))
+    val before = GameSession(name = "Celeste", started_at = wireOf(now - 5.hours), ended_at = wireOf(now - 4.hours))
+    Element(game = Game(name = session.name, started_at = session.started_at, today = listOf(before, session)))
+}
+
+private val SampleChess = mapOf(
+    "played" to SampleFacts("chess", 40) { at, now ->
+        val last = ChessGame(
+            fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R",
+            color = ChessColor.CHESS_COLOR_WHITE,
+            result = if (at < 50) ChessResult.CHESS_RESULT_WIN else ChessResult.CHESS_RESULT_LOSS,
+            ending = ChessEnding.CHESS_ENDING_CHECKMATE,
+            opponent = "rookie_$at",
+            opponent_rating = 1500 + at,
+            moves = at,
+            delta = if (at < 50) 8 else -8,
+            ended_at = wireOf(now - 2.hours),
+        )
+        Element(chess = rated(1500 + at).copy(last = last))
+    },
+    "no game yet" to SampleFacts("chess", 0, probed = false) { _, _ -> Element(chess = rated(1500)) },
+)
+
+private fun rated(rating: Int) =
+    Chess(user = "hikaru_fan", mode = ChessMode.CHESS_MODE_BLITZ, rating = rating, best = 1650, history = listOf(1480, 1510, 1495, rating))
+
+private val SampleAir = SampleFacts("air", 42) { at, _ -> Element(air = AirQuality(us_aqi = at, main_pollutant = "p2", city = "Almaty")) }
+
+private fun Map<String, SampleRow>.asSets() = mapValues { listOf(it.value) }
+
 /** What the check draws a look of the built-in tile `of` with: every set of rows that tile allows, by name. */
 internal enum class LookSamples(val of: String, val sets: Map<String, List<SampleRow>>, val sizes: (rows: Int) -> List<TileSize>) {
     BATTERY("battery", (1..BATTERY_ROWS_MAX).associate { "$it" to SampleCharges.take(it) }, ::batteryTileSizes),
@@ -190,6 +250,10 @@ internal enum class LookSamples(val of: String, val sets: Map<String, List<Sampl
         ::computerTileSizes,
     ),
     MEASURE("measure", SampleReadings.associate { it.kind to listOf(it) }, ::measureTileSizes),
+    MEDIA("media", SampleMedia.asSets(), ::measureTileSizes),
+    GAME("game", mapOf("game" to listOf(SampleGame)), ::measureTileSizes),
+    CHESS("chess", SampleChess.asSets(), ::measureTileSizes),
+    AIR("air", mapOf("air" to listOf(SampleAir)), ::measureTileSizes),
     ;
 
     /** A look of one reading is made for the reading its own sample names, the others for every set of rows. */
@@ -209,6 +273,7 @@ internal fun Widget.lookSample(now: Instant): LookSample? {
             val kind = if (ref.element.startsWith(COMMAND_PREFIX)) COMMAND else ref.element
             LookSamples.MEASURE to SampleReadings.filter { it.kind == kind }.ifEmpty { return null }
         }
+        ?: lookRefs?.lookOf?.let { kind -> LookSamples.entries.firstOrNull { it.of == kind } }?.let { it to it.sets.values.first() }
         ?: return null
     return LookSample(look.of, lookData(rows.map { it.data(now) }))
 }

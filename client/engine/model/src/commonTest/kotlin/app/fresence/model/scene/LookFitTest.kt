@@ -12,9 +12,13 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Form
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
+import fresence.content.v1.MediaTile
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -149,6 +153,22 @@ class LookFitTest {
         assertNull(Viewer().look(both.withDrawingOf(both, of = onlyPhone), 1.minutes))
         assertNull(Viewer(active = setOf(laptop)).look(both.withDrawingOf(both), 1.minutes))
         assertNull(Viewer(active = setOf(phone)).look(both.withDrawingOf(both), 1.minutes))
+    }
+
+    @Test
+    fun aVinylThatPlaysMusicOnlyShowsNoLookOfAVideo() {
+        val vinyl = Widget(media = MediaTile(ref = ElementRef(element = "media")), forms = listOf(Form.FORM_VINYL), drawn = tile.drawn, place = tile.place)
+        fun look(form: Form, kind: MediaKind): Scene? {
+            val shown = vinyl.copy(forms = listOf(form))
+            val media = charge(0f).copy(id = "media", battery = null, media = Media(kind = kind, playing = true, title = "Reunion"))
+            val held = mapOf(laptop to mapOf(ElementId("media") to media))
+            val bound = vinyl.copy(media = MediaTile(ref = ElementRef(element = "media", device = laptop.bytes)))
+            return Viewer(card.copy(layout = Layout(detail = listOf(shown)))).look(held.withDrawingOf(held, bound), 1.seconds)
+        }
+
+        assertNotNull(look(Form.FORM_VINYL, MediaKind.MEDIA_KIND_MUSIC))
+        assertNull(look(Form.FORM_VINYL, MediaKind.MEDIA_KIND_VIDEO))
+        assertNotNull(look(Form.FORM_PLAYER, MediaKind.MEDIA_KIND_VIDEO))
     }
 
     @Test

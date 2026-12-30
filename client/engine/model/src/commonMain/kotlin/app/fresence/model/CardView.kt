@@ -149,9 +149,11 @@ private class Resolver(
 
     fun widget(widget: Widget): WidgetView {
         val held = elements.filterKeys { it in eligible }
-        val rows = widget.lookRefs?.let(::bound)
+        val rows = widget.lookRefs?.let(::bound)?.takeUnless { rows -> widget.playsMusicOnly() && rows.any { heldAt(it)?.media.isVideo } }
         return plain(widget).copy(look = widget.lookScene(rows, held, now, behind), lookSizes = widget.lookScenes(rows, held, now, behind))
     }
+
+    private fun heldAt(ref: ElementRef): Element? = elements[DeviceId(ref.device)]?.get(ElementId(ref.element))
 
     fun bound(refs: List<ElementRef>): List<ElementRef>? = refs.map { ref ->
         if (ref.device.size != 0) ref else (pick(ref) as? Pick.Found)?.let { ref.copy(device = it.element.device.bytes) } ?: return null
@@ -220,7 +222,7 @@ private class Resolver(
                 is Pick.Hidden -> hidden = hidden ?: pick.why
                 is Pick.Found -> when {
                     !pick.element.element.hasBody() -> unknownBody = true
-                    widget.playsMusicOnly() && pick.element.element.media?.kind == MediaKind.MEDIA_KIND_VIDEO -> Unit
+                    widget.playsMusicOnly() && pick.element.element.media.isVideo -> Unit
                     else -> found[ref.element] = pick.element
                 }
                 Pick.Missing -> Unit
@@ -379,6 +381,8 @@ private fun refsOf(widget: Widget): List<ElementRef>? {
         else -> null
     }
 }
+
+private val Media?.isVideo: Boolean get() = this?.kind == MediaKind.MEDIA_KIND_VIDEO
 
 private fun Widget.playsMusicOnly(): Boolean = media != null && forms.firstNotNullOfOrNull {
     when (it) {

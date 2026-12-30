@@ -3,17 +3,31 @@ package app.fresence.model.scene
 import com.squareup.wire.durationOfSeconds
 import com.squareup.wire.ofEpochSecond
 import fresence.content.v1.Accessory
+import fresence.content.v1.AirQuality
+import fresence.content.v1.AirTile
 import fresence.content.v1.App
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Bytes
+import fresence.content.v1.Chess
+import fresence.content.v1.ChessColor
+import fresence.content.v1.ChessEnding
+import fresence.content.v1.ChessGame
+import fresence.content.v1.ChessMode
+import fresence.content.v1.ChessResult
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Dnd
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Fraction
+import fresence.content.v1.Game
+import fresence.content.v1.GameSession
 import fresence.content.v1.Load
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
+import fresence.content.v1.MediaTile
+import fresence.content.v1.RecentTrack
 import fresence.content.v1.Sleep
 import fresence.content.v1.Steps
 import fresence.content.v1.Storage
@@ -126,6 +140,57 @@ class LookValuesTest {
         assertEquals(hashOf("Backup:home:26:5:20:::3:9:0"), read(Element(value_ = Value(bytes = bytes, count = 3, max = 9))))
         val point = TimePoint(time = ofEpochSecond(NOON - 60, 0), since = ofEpochSecond(NOON - 90, 0))
         assertEquals(hashOf(":::::${NOON - 60}:${NOON - 90}:0:0:0"), read(Element(value_ = Value(time = point))))
+    }
+
+    private fun readNow(element: Element) = hash(element.copy(observed_at = ofEpochSecond(NOON, 0), valid_for = durationOfSeconds(VALID, 0)))
+
+    @Test
+    fun theHashOfMusicAndOfAGameIsTheOneOfTheWire() {
+        val recent = listOf(RecentTrack(title = "Oblivion", artist = "Grimes", ended_at = ofEpochSecond(NOON - 9, 0)), RecentTrack(title = "Genesis"))
+        val song = Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = "Reunion", artist = "M83", album = "Junk", player = "Spotify")
+        val timed = song.copy(
+            length = durationOfSeconds(244, 900),
+            position = durationOfSeconds(70, 0),
+            position_at = ofEpochSecond(NOON - 5, 0),
+            recent = recent,
+        )
+        assertEquals(hashOf("1:0:Reunion:M83:Junk:Spotify:244:70:${NOON - 5}:Oblivion/Grimes/${NOON - 9},Genesis//:0"), readNow(Element(media = timed)))
+        assertEquals(hashOf("0:1:::::0:0:::0"), readNow(Element(media = Media(kind = MediaKind.MEDIA_KIND_VIDEO))))
+
+        val today = listOf(
+            GameSession(name = "Celeste", started_at = ofEpochSecond(NOON - 90, 0), ended_at = ofEpochSecond(NOON - 60, 0)),
+            GameSession(name = "Hades", started_at = ofEpochSecond(NOON - 30, 0)),
+        )
+        val game = Game(name = "Hades", started_at = ofEpochSecond(NOON - 30, 0), today = today)
+        assertEquals(hashOf("Hades:${NOON - 30}:Celeste/${NOON - 90}/${NOON - 60},Hades/${NOON - 30}/:0"), readNow(Element(game = game)))
+    }
+
+    @Test
+    fun theHashOfChessAndOfAirIsTheOneOfTheWire() {
+        val last = ChessGame(
+            fen = "8/8",
+            color = ChessColor.CHESS_COLOR_BLACK,
+            result = ChessResult.CHESS_RESULT_LOSS,
+            ending = ChessEnding.CHESS_ENDING_RESIGN,
+            opponent = "rookie",
+            opponent_rating = 1510,
+            moves = 31,
+            delta = -8,
+            ended_at = ofEpochSecond(NOON - 60, 0),
+        )
+        val rated = Chess(user = "fan", mode = ChessMode.CHESS_MODE_BLITZ, rating = 1500, best = 1650, history = listOf(1480, 1500))
+        assertEquals(hashOf("fan:2:1500:1650:1480,1500::0"), readNow(Element(chess = rated)))
+        assertEquals(hashOf("fan:2:1500:1650:1480,1500:2/2/2/rookie/1510/31/-8/${NOON - 60}/8/8:0"), readNow(Element(chess = rated.copy(last = last))))
+        assertEquals(hashOf("42:p2:Almaty:0"), readNow(Element(air = AirQuality(us_aqi = 42, main_pollutant = "p2", city = "Almaty"))))
+    }
+
+    @Test
+    fun aTileOfItsOwnKindTakesALookOfThatKindOnly() {
+        val media = Widget(media = MediaTile(ref = ElementRef(element = "media")))
+        assertEquals("media", media.lookRefs?.lookOf)
+        assertEquals("air", Widget(air = AirTile(ref = ElementRef(element = "air"))).lookRefs?.lookOf)
+        assertNull(Widget(measure = MeasureTile(ref = ElementRef(element = "media"))).lookRefs)
+        assertNull(Widget(media = MediaTile()).lookRefs)
     }
 
     @Test

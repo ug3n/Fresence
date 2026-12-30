@@ -73,6 +73,14 @@ message LookRows {
   //   app                 name:off
   //   dnd                 until:off
   //   cmd_<id>            text:subtext:fill:used_bytes:total_bytes:time:since:count:max:off
+  //   air                 us_aqi:main_pollutant:city:off
+  // A flag is 0 or 1, an enum its number, a length whole seconds and 0 without one, a message its fields joined by "/".
+  //   media               playing:video:title:artist:album:player:length:position:position_at:recent:off
+  //     recent            title/artist/ended_at
+  //   game                name:started_at:today:off
+  //     today             name/started_at/ended_at
+  //   chess               user:mode:rating:best:history:last:off
+  //     last              result/ending/color/opponent/opponent_rating/moves/delta/ended_at/fen
   fixed64 values = 2;
 }
 

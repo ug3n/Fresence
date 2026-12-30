@@ -384,7 +384,7 @@ function __describeNeeds(needs) {
   return { app: [...new Set(app)], needs: Object.fromEntries(entries) };
 }
 
-const __LOOKS = ["battery", "computer", "measure"];
+const __LOOKS = ["battery", "computer", "measure", "media", "game", "chess", "air"];
 
 function __describeLook(kind) {
   if (kind === "own") throw new Error('look: "own" belongs in tile.js, inside tile({ ... })');

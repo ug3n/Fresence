@@ -204,13 +204,41 @@ class TileBenchTest {
         assertEquals(listOf("row 2 of cpu, disk", "row 2 of memory, disk", "row 3 of cpu, memory, disk"), missing)
     }
 
-    private suspend fun TestScope.measureLook(sample: String, share: String) = assertIs<TilePut.Added>(
+    private suspend fun TestScope.measureLook(sample: String, share: String, of: String = "measure") = assertIs<TilePut.Added>(
         Workbench(this).bench.put(
             "cups",
             "tile({ sample: { rows: [$sample] }, render: ({ data, w, h }) => [rect(0, 0, w * $share, h, 2, { fill: 'primary' })] });",
-            source = "source({ look: 'measure' });",
+            source = "source({ look: '$of' });",
         ),
     )
+
+    private suspend fun TestScope.assertLook(of: String, share: String, vararg states: String) {
+        val put = measureLook("{ kind: '$of', title: '', recent: [], today: [], name: 'a', rating: 1, history: [], aqi: 1, stale: false }", share, of)
+        assertEquals(emptyList(), put.findings.filter { it.problem is TileLook.RowMissing || it.problem is TileProblem.Thrown }, of)
+        assertEquals(states.map { "rows: $it" }.toSet(), put.shownRows)
+        assertEquals(TILE_SIZES.toSet(), put.drawings.filter { it.place.state == "rows: ${states.first()}" }.map { it.place.size }.toSet())
+
+        val still = measureLook("{ kind: '$of', stale: false }", "0.5", of)
+        assertEquals(1, still.findings.count { it.problem is TileLook.RowMissing }, of)
+    }
+
+    @Test
+    fun aLookOfMusicIsDrawnWithATrackAndWithNothingOn() = runTest {
+        assertLook("media", "(data.rows[0].title ? data.rows[0].position / data.rows[0].length : data.rows[0].recent.length / 3)", "playing", "nothing on")
+    }
+
+    @Test
+    fun aLookOfAGameIsDrawnWithTheSessionsOfTheDay() = runTest {
+        assertLook("game", "Math.min(1, (data.rows[0].since % 86400000) / 86400000 + data.rows[0].today.length / 100)", "game")
+    }
+
+    @Test
+    fun aLookOfChessIsDrawnBeforeTheFirstGameToo() = runTest {
+        assertLook("chess", "(data.rows[0].rating + (data.rows[0].last?.delta ?? 0)) / 2000", "played", "no game yet")
+    }
+
+    @Test
+    fun aLookOfAirIsDrawnWithItsIndex() = runTest { assertLook("air", "data.rows[0].aqi / 500", "air") }
 
     private val TilePut.Added.shownRows get() = drawings.mapNotNull { it.place.state }.filter { it.startsWith("rows: ") && !it.endsWith("off") }.toSet()
 

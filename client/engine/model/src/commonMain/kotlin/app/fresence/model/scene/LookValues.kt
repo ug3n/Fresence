@@ -8,12 +8,18 @@ import app.fresence.model.computerIssue
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.toDuration
 import app.fresence.model.toInstant
+import com.squareup.wire.WireEnum
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Chess
+import fresence.content.v1.ChessGame
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Game
 import fresence.content.v1.LookRows
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
 import fresence.content.v1.Value
 import fresence.content.v1.Widget
 import okio.Buffer
@@ -21,19 +27,25 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Instant
+import com.squareup.wire.Duration as WireDuration
 import com.squareup.wire.Instant as WireInstant
 
 val Widget.hasLook: Boolean get() = scene?.ref == null && drawn?.ref != null
 
 /** The readings a look of this tile is drawn from, in the order of its rows; null for a kind that has no look yet. */
 val Widget.lookRefs: List<ElementRef>?
-    get() = (battery?.rows ?: computer?.rows ?: measure?.rows)?.takeIf { it.isNotEmpty() }
+    get() = (battery?.rows ?: computer?.rows ?: measure?.rows ?: readingOfItsKind?.let(::listOf))?.takeIf { it.isNotEmpty() }
+
+private val Widget.readingOfItsKind: ElementRef?
+    get() = (media?.ref ?: game?.ref ?: chess?.ref ?: air?.ref)?.takeIf { it.element in OwnKindLooks }
+
+private val OwnKindLooks = setOf("media", "game", "chess", "air")
 
 private val BatteryTile.rows get() = devices.map { ElementRef(element = "battery", device = it) } + accessories
 
 private val ComputerTile.rows get() = if (computerIssue(this) == null) elements.map { ElementRef(element = it, device = device) } else emptyList()
 
-private val NoMeasureLook = setOf("", BATTERY, TIME_ZONE)
+private val NoMeasureLook = OwnKindLooks + setOf("", BATTERY, TIME_ZONE)
 
 /** Empty for a date of the user's own and for the time of day, which goes on with no new reading. */
 private val MeasureTile.rows get() = listOfNotNull(ref?.takeIf { at == null && day == null && it.element !in NoMeasureLook })
@@ -43,7 +55,7 @@ val List<ElementRef>.lookOf: String
     get() = when {
         all { it.element == BATTERY || isAccessoryBattery(it.element) } -> "battery"
         size > 1 -> "computer"
-        else -> "measure"
+        else -> single().element.takeIf { it in OwnKindLooks } ?: "measure"
     }
 
 /** Whether a drawing made from `drawn` is of these rows: a row with no chosen device is covered by the reading of any. */
@@ -93,6 +105,27 @@ sealed interface Fact {
     data class Moment(val epochSeconds: Long) : Fact {
         override val line get() = "$epochSeconds"
     }
+
+    data class Span(val seconds: Long) : Fact {
+        override val line get() = "$seconds"
+    }
+
+    data class Flag(val on: Boolean) : Fact {
+        override val line get() = on.digit
+    }
+
+    /** `number` is the one of the wire, `word` is what a program reads. */
+    data class Choice(val number: Int, val word: String) : Fact {
+        override val line get() = "$number"
+    }
+
+    data class Group(val named: Map<String, Fact?>) : Fact {
+        override val line get() = named.values.joinToString("/") { it?.line.orEmpty() }
+    }
+
+    data class Groups(val rows: List<Group>) : Fact {
+        override val line get() = rows.joinToString(",") { it.line }
+    }
 }
 
 private val LookValue.line: String
@@ -125,8 +158,61 @@ private val Element.facts: Map<String, Fact?>?
         sleep?.let { return mapOf("minutes" to it.duration?.toDuration()?.inWholeMinutes?.let(Fact::Whole), "past" to Fact.Wholes(it.past_minutes)) }
         app?.let { return mapOf("name" to Fact.Words(it.name)) }
         dnd?.let { return mapOf("until" to it.until?.moment) }
-        return value_?.facts
+        air?.let { return mapOf("aqi" to it.us_aqi.fact, "pollutant" to Fact.Words(it.main_pollutant), "city" to Fact.Words(it.city)) }
+        return media?.facts ?: game?.facts ?: chess?.facts ?: value_?.facts
     }
+
+private val Media.facts: Map<String, Fact?>
+    get() = mapOf(
+        "playing" to Fact.Flag(playing),
+        "video" to Fact.Flag(kind == MediaKind.MEDIA_KIND_VIDEO),
+        "title" to Fact.Words(title),
+        "artist" to Fact.Words(artist),
+        "album" to Fact.Words(album),
+        "player" to Fact.Words(player),
+        "length" to length.span,
+        "position" to position.span,
+        "positionAt" to position_at?.moment,
+        "recent" to Fact.Groups(
+            recent.map { Fact.Group(mapOf("title" to Fact.Words(it.title), "artist" to Fact.Words(it.artist), "ended" to it.ended_at?.moment)) },
+        ),
+    )
+
+private val Game.facts: Map<String, Fact?>
+    get() = mapOf(
+        "name" to Fact.Words(name),
+        "since" to started_at?.moment,
+        "today" to Fact.Groups(
+            today.map { Fact.Group(mapOf("name" to Fact.Words(it.name), "since" to it.started_at?.moment, "ended" to it.ended_at?.moment)) },
+        ),
+    )
+
+private val Chess.facts: Map<String, Fact?>
+    get() = mapOf(
+        "user" to Fact.Words(user),
+        "mode" to mode.choice("CHESS_MODE_"),
+        "rating" to rating.fact,
+        "best" to best.fact,
+        "history" to Fact.Wholes(history),
+        "last" to last?.let { Fact.Group(it.facts) },
+    )
+
+private val ChessGame.facts: Map<String, Fact?>
+    get() = mapOf(
+        "result" to result.choice("CHESS_RESULT_"),
+        "ending" to ending.choice("CHESS_ENDING_"),
+        "color" to color.choice("CHESS_COLOR_"),
+        "opponent" to Fact.Words(opponent),
+        "opponentRating" to opponent_rating.fact,
+        "moves" to moves.fact,
+        "delta" to delta.fact,
+        "ended" to ended_at?.moment,
+        "fen" to Fact.Words(fen),
+    )
+
+private fun <E> E.choice(prefix: String) where E : Enum<E>, E : WireEnum = Fact.Choice(value, name.removePrefix(prefix).lowercase())
+
+private val WireDuration?.span get() = Fact.Span(this?.toDuration()?.inWholeSeconds ?: 0)
 
 private val Value.facts: Map<String, Fact?>
     get() {
