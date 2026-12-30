@@ -24,7 +24,10 @@ import app.fresence.client.media.ClipThumbnails
 import app.fresence.client.media.Media
 import app.fresence.client.media.PostArrival
 import app.fresence.client.media.REASON_EXCHANGE_QUEUED
+import app.fresence.client.refresh.HeldCard
+import app.fresence.client.refresh.LookLags
 import app.fresence.client.refresh.RefreshHost
+import app.fresence.client.refresh.mark
 import app.fresence.client.refresh.minutely
 import app.fresence.client.rooms.Role
 import app.fresence.client.rpc.shutDown
@@ -213,7 +216,18 @@ class Core(
         platform.automaticUpdates,
     )
 
-    private val shownCards = env.derived(cards.state, elements, minutely) { publish.refreshedValues.apply(cards.state.value, elements.value) }
+    private val cardLags = LookLags<CardKey>(serverClock)
+    private val roomlessLags = LookLags<Unit>(serverClock)
+
+    private val shownCards = env.derived(cards.state, elements, minutely, cardLags.due) {
+        cardLags.mark(publish.refreshedValues.apply(cards.state.value, elements.value))
+    }
+
+    private val roomlessBehind = env.derived(data.shown, publisher.roomless, minutely, roomlessLags.due) {
+        val id = data.shown.value
+        val layout = (id as? IdentityState.Ready)?.content?.main_card?.layout
+        roomlessLags.behind(mapOf(Unit to HeldCard(Card(layout = layout), roomlessOf(id, publisher.roomless.value))))[Unit].orEmpty()
+    }
 
     private val network = MutableStateFlow<Network?>(null)
 
@@ -224,7 +238,7 @@ class Core(
         rememberedJoins = data.rememberedJoins.state, movePhase = move.phase, delivery = delivery.state, feed = feed.view,
         cards = shownCards, media = media.state, uploadsOf = media::uploadsOf, uploadSteps = media.uploadSteps,
         sendingOp = media.sendingOp, catalog = catalog.state,
-        roomless = publisher.roomless, unpublished = publisher.unpublished, ownSections = { publisher.ownSections() },
+        roomless = publisher.roomless, roomlessBehind = roomlessBehind, unpublished = publisher.unpublished, ownSections = { publisher.ownSections() },
         sectionsElsewhere = publisher::sectionsElsewhere, acceptedSections = group.writer.acceptedSections,
         firstTries = publisher.firstTries, fullGroups = group.writer.fullGroups,
         network = network, pushed = pushed.values, accountLeaving = deletion.step, holdsFiles = holdsFiles, serverNow = serverClock::now,

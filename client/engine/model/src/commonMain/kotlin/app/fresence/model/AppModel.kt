@@ -50,6 +50,7 @@ data class AppModel(
     // Values local programs pushed on this device, by name.
     val pushed: Map<String, Value>,
     val serverNotice: ServerNoticeView? = null,
+    val roomlessBehind: Set<LookValues> = emptySet(),
     val accountLeaving: AccountLeaving? = null,
 ) {
     companion object {

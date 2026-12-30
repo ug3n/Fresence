@@ -185,7 +185,7 @@ private fun previewViews(name: String, layouts: List<Layout>?, readings: Map<Dev
     val now by LocalNow.current
     return remember(name, layouts, readings, now, own) {
         val elements = mapOf(PreviewDevice to readings.values.flatMap { it.entries }.associate { it.toPair() })
-        layouts?.map { resolveCard(Card(name = name, layout = it, devices = listOf(own)), setOf(PreviewDevice), elements, now) }
+        layouts?.map { resolveCard(Card(name = name, layout = it, devices = listOf(own)), setOf(PreviewDevice), elements, now, behind = emptySet()) }
     }
 }
 

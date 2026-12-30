@@ -54,6 +54,18 @@ class SectionPlanTest {
     }
 
     @Test
+    fun aBatteryDueInOneRoomIsRenewedInEveryRoomSoThatAllSeeThePhoneGoOffAtOnce() {
+        plan(t0, listOf(entry(battery(t0, 0.8f), 1)))
+        val joined = t0 + 10.minutes
+        plan(joined, listOf(entry(battery(joined, 0.8f), 1, 2)))
+
+        val due = t0 + 15.minutes
+        plan(due, listOf(entry(battery(due, 0.8f), 1, 2)))
+
+        assertEquals(setOf(wireOf(due)), published.values.map { it.elements.single().observed_at }.toSet())
+    }
+
+    @Test
     fun anUnchangedElementThatTheSourceDidNotObserveAgainIsNotResent() {
         plan(t0, listOf(entry(battery(t0, 0.8f), 1)))
         val later = t0 + 20.minutes

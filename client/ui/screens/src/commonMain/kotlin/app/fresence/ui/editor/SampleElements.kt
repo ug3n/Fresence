@@ -93,7 +93,7 @@ internal fun previewCard(layout: Layout, own: OwnReadings, samples: SampleElemen
     if (examples.isEmpty()) return PreviewedCard(resolved, examples)
     val unbound = layout.unbound(SampleDeviceId.bytes)
     val sampleCard = Card(devices = listOf(Device(device_id = SampleDeviceId.bytes)), layout = unbound)
-    val sampled = resolveCard(sampleCard, setOf(SampleDeviceId), mapOf(SampleDeviceId to samples.coveringIds(unbound, now)), now)
+    val sampled = resolveCard(sampleCard, setOf(SampleDeviceId), mapOf(SampleDeviceId to samples.coveringIds(unbound, now)), now, behind = emptySet())
     val filled = resolved.copy(
         row = resolved.row.filledFrom(sampled.row, samples),
         detail = resolved.detail.filledFrom(sampled.detail, samples),

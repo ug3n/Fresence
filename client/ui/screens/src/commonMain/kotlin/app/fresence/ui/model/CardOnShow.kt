@@ -22,7 +22,7 @@ fun cardOnShow(model: AppModel, now: Instant, withheld: Set<String> = emptySet()
         incognito = incognitoInEffect(me.content, now),
         layout = main?.layout,
     )
-    val card = resolveCard(sent, me.devices.map { it.id }.toSet(), elements, now)
+    val card = resolveCard(sent, me.devices.map { it.id }.toSet(), elements, now, behind = mine?.behind ?: model.roomlessBehind)
     return PersonUi(
         me.account,
         me = true,

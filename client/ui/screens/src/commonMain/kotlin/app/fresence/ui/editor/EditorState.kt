@@ -23,6 +23,7 @@ import app.fresence.model.avatarOf
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.LookValues
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.takenBack
 import app.fresence.ui.Packs
@@ -40,7 +41,7 @@ import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.VersionPut
 import app.fresence.ui.factory.stillOn
-import app.fresence.ui.model.ownElements
+import app.fresence.ui.model.ownShown
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.Accessories
 import app.fresence.ui.resources.Res
@@ -143,6 +144,7 @@ data class OwnReadings(
     val currentDevice: DeviceId? = null,
     val batterySources: Set<DeviceId> = elements.filterValues { it[ElementId("battery")]?.battery != null }.keys,
     val accessories: Map<ElementRef, Element?> = emptyMap(),
+    val behind: Set<LookValues> = emptySet(),
 ) {
     val batteryDevices: List<Device>
         get() = listed.filter { DeviceId(it.device_id) in active && (DeviceId(it.device_id) in batterySources || it.kind in BatteryKinds) }
@@ -161,14 +163,15 @@ data class OwnReadings(
         return rows.mapNotNull { row -> row.lastSeen?.takeIf { row.offline }?.let { row.device.device.bytes to it } }.toMap()
     }
 
-    fun resolve(layout: Layout, now: Instant): PersonCardView = resolveCard(Card(devices = listed, layout = layout), active, elements, now)
+    fun resolve(layout: Layout, now: Instant): PersonCardView = resolveCard(Card(devices = listed, layout = layout), active, elements, now, behind = behind)
 }
 
 private fun ownReadings(scope: EditorScope, model: AppModel, added: Map<ElementId, Element> = emptyMap()): OwnReadings {
     val me = model.me ?: return OwnReadings()
     val batteries = (model.cards.values.mapNotNull { it[me.account]?.elements } + model.roomlessReadings)
         .flatMap { byDevice -> byDevice.filterValues { it[ElementId("battery")]?.battery != null }.keys }.toSet()
-    return OwnReadings(me.content.devices, me.devices.mapTo(HashSet()) { it.id }, ownElements(model, (scope as? EditorScope.Room)?.room), me.device, batteries)
+    val shown = ownShown(model, (scope as? EditorScope.Room)?.room)
+    return OwnReadings(me.content.devices, me.devices.mapTo(HashSet()) { it.id }, shown.elements, me.device, batteries, behind = shown.behind)
         .withAccessories(ownAccessories(model, added))
 }
 

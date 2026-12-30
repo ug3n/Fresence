@@ -77,9 +77,12 @@ internal fun plan(
 ): Map<RoomId, SectionContent> {
     val live = entries.filter { it.element.liveAt(now) }
     val rooms = live.flatMapTo(mutableSetOf()) { it.audience } + published.keys + queued.keys
+    val logged = rooms.associateWith { room -> published[room]?.standing(now).orEmpty().associateBy { it.id } }
+    val renewed = live.filterTo(mutableSetOf()) { entry -> entry.audience.any { entry.isDue(now, logged[it]?.get(entry.element.id)) } }
     return rooms.mapNotNull { room ->
-        val previous = published[room]?.standing(now).orEmpty().associateBy { it.id }
-        val stamped = live.filter { room in it.audience }.sortedBy { it.element.id }.map { stampFor(now, it, previous[it.element.id]) }
+        val previous = logged.getValue(room)
+        val stamped = live.filter { room in it.audience }.sortedBy { it.element.id }
+            .map { stampFor(now, it, previous[it.element.id], renew = it in renewed) }
         val unchanged = previous.keys == stamped.map { it.id }.toSet() && stamped.all { previous[it.id] == it }
         val wanted = SectionContent(elements = stamped)
         val overtaken = queued[room].let { it != null && it != wanted && it != published[room] }
@@ -90,12 +93,14 @@ internal fun plan(
 private fun Element.isChosenAfter(written: Element): Boolean =
     isMedia(id) && instantOf(checkNotNull(observed_at)) > instantOf(checkNotNull(written.observed_at))
 
-private fun stampFor(now: Instant, entry: Entry, previous: Element?): Element {
+private fun Entry.isDue(now: Instant, previous: Element?): Boolean = observed && until == null && previous != null &&
+    previous.bodyOnly() == element.bodyOnly() && now - instantOf(checkNotNull(previous.observed_at)) >= element.validity / 2
+
+private fun stampFor(now: Instant, entry: Entry, previous: Element?, renew: Boolean): Element {
     val element = entry.element
+    if (renew) return element.copy(observed_at = wireOf(now))
     if (previous == null || previous.bodyOnly() != element.bodyOnly() || element.isChosenAfter(previous)) return element
-    entry.until?.let { return pushedStamp(now, it, element, previous) }
-    val due = entry.observed && now - checkNotNull(previous.observed_at).let(::instantOf) >= element.validity / 2
-    return if (due) element.copy(observed_at = wireOf(now)) else previous
+    return entry.until?.let { pushedStamp(now, it, element, previous) } ?: previous
 }
 
 internal fun List<Entry>.show(room: RoomId, section: SectionContent): Boolean {

@@ -143,7 +143,7 @@ internal fun Pack.previewCard(now: Instant): PersonCardView {
     val batteryDevice = sample.elements.entries.firstOrNull { (_, elements) -> elements.values.any { it.battery != null } }?.key?.bytes
     val layout = layout?.unbound(batteryDevice ?: okio.ByteString.EMPTY)
     val card = sample.card.copy(name = OWNER_NAME, layout = layout, incognito = null)
-    return resolveCard(card, card.devices.map { DeviceId(it.device_id) }.toSet(), sample.elements, now)
+    return resolveCard(card, card.devices.map { DeviceId(it.device_id) }.toSet(), sample.elements, now, behind = emptySet())
 }
 
 @Composable

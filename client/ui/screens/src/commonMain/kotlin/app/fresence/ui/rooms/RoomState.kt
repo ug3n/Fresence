@@ -37,7 +37,7 @@ import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.SealedUi
 import app.fresence.ui.model.SealedWhy
 import app.fresence.ui.model.StickerUi
-import app.fresence.ui.model.ownElements
+import app.fresence.ui.model.ownShown
 import app.fresence.ui.model.presenceOf
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
@@ -151,7 +151,8 @@ internal fun AppModel.about(room: RoomId): AppModel {
         people = people.filterKeys { it in accounts },
         cards = mapOf(room to here) + named,
         feed = mapOf(room to feed[room].orEmpty()),
-        roomlessReadings = if (me == null) emptyMap() else ownElements(this, room),
+        roomlessReadings = if (me == null) emptyMap() else ownShown(this, room).elements,
+        roomlessBehind = if (me == null) emptySet() else ownShown(this, room).behind,
         connection = connection,
         pending = pending.filter { it.kind == PendingKind.Sticker && it.state is PendingState.Failed },
     )
@@ -203,9 +204,9 @@ internal fun ownCardUi(
     stacks: Map<AccountId, StickerStack> = model.stickerStacks(room),
 ): PersonUi {
     val me = checkNotNull(model.me)
-    val elements = ownElements(model, room)
+    val shown = ownShown(model, room)
     val own = cardFor(me.content, room)
-    val card = resolveCard(own, me.devices.map { it.id }.toSet(), elements, now, avatar = avatarOf(me.content.avatarIn(room)))
+    val card = resolveCard(own, me.devices.map { it.id }.toSet(), shown.elements, now, avatar = avatarOf(me.content.avatarIn(room)), behind = shown.behind)
     val presence = if (card.sealed != null) MemberPresence.Hidden else MemberPresence.Online
     val stickers = stickersOf(model, me.account, names, stacks)
     return PersonUi(
@@ -282,7 +283,7 @@ private fun otherCardUi(
 ): RoomCardUi {
     if (entry.sealed) return waitingRow(model, room, account, names, now)
     val active: Set<DeviceId> = model.people[account]?.devices.orEmpty().mapTo(HashSet()) { it.id }
-    val card = resolveCard(entry.card, active, entry.elements, now, avatar = avatars[account])
+    val card = resolveCard(entry.card, active, entry.elements, now, avatar = avatars[account], behind = entry.behind)
     card.sealed?.let { return SealedUi(account, card.name.value.ifBlank { null }, SealedWhy.Hidden(it.note)) }
     val devices = model.people[account]?.devices.orEmpty()
     val stickers = stickersOf(model, account, names, stacks)

@@ -9,7 +9,7 @@ import app.fresence.model.cardFor
 import app.fresence.model.resolveCard
 import app.fresence.ui.Packs
 import app.fresence.ui.builtinSources
-import app.fresence.ui.model.ownElements
+import app.fresence.ui.model.ownShown
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.onboarding.tryOnLayouts
 import app.fresence.uikit.attempt
@@ -68,6 +68,6 @@ internal fun tryOnUi(model: AppModel, room: RoomId, input: TryOnInput, now: Inst
     val page = input.layouts.indexOf(input.picked ?: card.layout)
     if (page < 0) return null
     val devices = me.devices.map { it.id }.toSet()
-    val elements = ownElements(model, room)
-    return TryOnUi(input.layouts.map { resolveCard(card.copy(layout = it), devices, elements, now) }, page)
+    val shown = ownShown(model, room)
+    return TryOnUi(input.layouts.map { resolveCard(card.copy(layout = it), devices, shown.elements, now, behind = shown.behind) }, page)
 }

@@ -36,6 +36,7 @@ import app.fresence.model.RoomName
 import app.fresence.model.RoomView
 import app.fresence.model.SessionState
 import app.fresence.model.UploadView
+import app.fresence.model.scene.LookValues
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.SectionContent
@@ -70,6 +71,7 @@ internal class ModelAssembly(
     private val sendingOp: StateFlow<MediaOp?>,
     private val catalog: StateFlow<CatalogState>,
     private val roomless: StateFlow<Map<ElementId, Element>>,
+    private val roomlessBehind: StateFlow<Set<LookValues>>,
     private val unpublished: StateFlow<Set<RoomId>>,
     private val ownSections: () -> Map<RoomId, SectionContent>,
     private val sectionsElsewhere: () -> List<Map<ByteString, SectionContent>>,
@@ -87,7 +89,7 @@ internal class ModelAssembly(
     private val syncedAt: StateFlow<Instant?> = env.derived(sync) { sync.value.synced_at?.let(::instantOf) }
 
     private val sources: List<StateFlow<*>> = listOf(
-        config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, unpublished, network, syncedAt,
+        config, shown, halted, rooms, catalog, delivery, cards, media, feed, roomless, roomlessBehind, unpublished, network, syncedAt,
         outbox, rememberedJoins, sync, sendingOp, movePhase, pushed, forks, accountLeaving, acceptedSections, firstTries,
         fullGroups, *uploadSteps.toTypedArray(),
     )
@@ -147,6 +149,7 @@ internal class ModelAssembly(
             feed = feedView.entries,
             feedSyncedAt = feedView.syncedAt,
             roomlessReadings = roomlessOf(id, read(roomless)),
+            roomlessBehind = read(roomlessBehind),
             connection = connectionOf(read(network), state, link.link is StreamLink.Online),
             syncedAt = read(syncedAt),
             pending = pendingNow(box, joins, feedView.queued, mediaState.uploads),
@@ -213,7 +216,7 @@ private fun <K, V> Map<K, V>.keeping(last: Map<K, V>): Map<K, V> = mapValues { (
 internal fun IdentityState.reasonToErase(holdsFiles: Boolean, config: Config, move: MovePhase): GoneReason? =
     (this as? IdentityState.Gone)?.why?.takeIf { holdsFiles && !config.linking && move < MovePhase.LEAVING }
 
-private fun roomlessOf(id: IdentityState, readings: Map<ElementId, Element>): Map<DeviceId, Map<ElementId, Element>> =
+internal fun roomlessOf(id: IdentityState, readings: Map<ElementId, Element>): Map<DeviceId, Map<ElementId, Element>> =
     if (readings.isNotEmpty() && id !is IdentityState.Gone) {
         mapOf(((id as? IdentityState.Ready)?.device ?: DeviceId(ByteString.EMPTY)) to readings)
     } else {

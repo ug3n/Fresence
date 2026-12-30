@@ -101,6 +101,7 @@ class ModelUploadRowsTest {
         sendingOp = MutableStateFlow(null),
         catalog = MutableStateFlow(CatalogState()),
         roomless = MutableStateFlow(emptyMap()),
+        roomlessBehind = MutableStateFlow(emptySet()),
         unpublished = MutableStateFlow(emptySet()),
         ownSections = { emptyMap() },
         sectionsElsewhere = { emptyList() },

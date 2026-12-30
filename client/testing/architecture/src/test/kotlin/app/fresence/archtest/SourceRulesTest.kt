@@ -20,6 +20,29 @@ class SourceRulesTest {
     }
 
     @Test
+    fun everyCardResolvedWithReadingsSaysWhichLooksAreBehind() {
+        val shipped = mainSourceFiles().filterNot { moduleOf(it) == "demo" }
+        val calls = shipped.flatMap { file -> callsOf(codeLines(file).joinToString("\n"), "resolveCard").map { file.name to it } }
+        assertEquals(emptyList(), listOf("RoomState.kt", "CardOnShow.kt", "WidgetModel.kt") - calls.map { it.first }.toSet())
+        val silent = calls.filter { (_, call) -> !call.startsWith("fun ") && "emptyMap()" !in call && "behind = " !in call }
+        assertEquals(emptyList(), silent, "this viewer would keep a look that contradicts the readings: pass `behind` of the same card")
+    }
+
+    private fun callsOf(text: String, name: String): List<String> = Regex("""(fun )?\b$name\(""").findAll(text).map { match ->
+        var depth = 0
+        var end = match.range.last
+        do {
+            depth += when (text[end]) {
+                '(' -> 1
+                ')' -> -1
+                else -> 0
+            }
+            end++
+        } while (depth > 0 && end < text.length)
+        text.substring(match.range.first, end)
+    }.toList()
+
+    @Test
     fun rule01ClientHasNoLocksOrAtomics() {
         val found = lineMatches(
             newCode() + ktFiles(devreportDir),

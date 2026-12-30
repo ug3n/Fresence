@@ -8,7 +8,7 @@ import app.fresence.model.PersonCardView
 import app.fresence.model.bringing
 import app.fresence.model.freeCardName
 import app.fresence.ui.Packs
-import app.fresence.ui.model.ownElements
+import app.fresence.ui.model.ownShown
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.card_kept_name
@@ -115,7 +115,8 @@ class PackPreviewState(private val agent: Agent, val link: String, private val c
         val model = agent.model.value
         val me = model.me ?: return null
         val now = clock.now()
-        val own = OwnReadings(me.content.devices, me.devices.map { it.id }.toSet<DeviceId>(), ownElements(model, null))
+        val held = ownShown(model, null)
+        val own = OwnReadings(me.content.devices, me.devices.map { it.id }.toSet<DeviceId>(), held.elements, behind = held.behind)
         return previewCard(shown, own, sampleElements(now), now)
     }
 }

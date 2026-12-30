@@ -99,7 +99,7 @@ private fun AppModel.widgetMember(room: RoomId, account: AccountId, now: Instant
     val readable = entry?.takeUnless { it.sealed }
     val card = if (own != null) cardFor(own.content, room) else readable?.card
     val active: Set<DeviceId> = (own?.devices ?: people[account]?.devices).orEmpty().map { it.id }.toSet()
-    val view = card?.let { resolveCard(it, active, entry?.elements.orEmpty(), now, avatar = avatarIn(room, account)) }
+    val view = card?.let { resolveCard(it, active, entry?.elements.orEmpty(), now, avatar = avatarIn(room, account), behind = entry?.behind.orEmpty()) }
     val person = people[account]
     val incognito = view?.sealed
     val presence = when {

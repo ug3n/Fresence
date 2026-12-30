@@ -28,15 +28,20 @@ data class LookValues(val device: DeviceId, val element: ElementId, val values: 
 
 private fun ElementRef.valuesOf(drawing: SceneDrawing): LookValues? = drawing.look?.let { LookValues(DeviceId(device), ElementId(element), it.values) }
 
-/** The drawing to show instead of the built-in tile, null for the built-in tile. `behind` comes from [LookLag]. */
+/**
+ * The drawing to show instead of the built-in tile, null for the built-in tile. Only `behind`, from [LookLag], judges the
+ * values: a viewer whose clock is off would call a device off, and drop the look, at another moment than the others.
+ */
 fun Widget.lookScene(elements: Map<DeviceId, Map<ElementId, Element>>, now: Instant, behind: Set<LookValues>): Scene? {
     val ref = lookRef ?: return null
     val held = lookRows(lookRefs ?: return null, now, elements::of) ?: return null
     val drawing = elements.of(ref)?.scene?.drawingFor(TileSize(place?.cols ?: 1, place?.rows ?: 1)) ?: return null
-    val drawn = drawing.look
-    val stands = drawn == held || drawn?.refs == held.refs && ref.valuesOf(drawing) !in behind
-    return drawing.scene.takeIf { stands }
+    return drawing.scene.takeIf { drawing.look?.refs == held.refs && ref.valuesOf(drawing) !in behind }
 }
+
+/** Whether a drawing of any look on the card has arrived. */
+fun Card.holdsLook(elements: Map<DeviceId, Map<ElementId, Element>>): Boolean =
+    layout?.let { it.row + it.detail }.orEmpty().any { widget -> widget.lookRef?.let(elements::of)?.scene != null }
 
 /** Since when the drawings on a card differ from its readings; `nextAt` is when that can change with no new element. */
 data class LookLag(val since: Map<LookValues, Instant> = emptyMap(), val nextAt: Instant? = null) {
