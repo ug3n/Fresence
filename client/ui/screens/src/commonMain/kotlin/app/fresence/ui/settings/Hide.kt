@@ -179,13 +179,13 @@ class HideEvents(
 private fun HideState.events() = HideEvents(::addRule, ::removeRule, ::setApps, ::setDetectDnd, ::setPlayers, ::setShownApps, ::leave)
 
 @Composable
-fun HidePage(state: HideState, platform: Platform, onBack: () -> Unit) {
+fun HidePage(state: HideState, platform: Platform, onBack: (() -> Unit)?) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     HideContent(ui, remember(state) { state.events() }, platform, onBack)
 }
 
 @Composable
-fun HideContent(ui: HideUiState, events: HideEvents, platform: Platform, onBack: () -> Unit) {
+fun HideContent(ui: HideUiState, events: HideEvents, platform: Platform, onBack: (() -> Unit)?) {
     val view = ui.view
     HideBody(view.rules, view.apps, ui, platform, events, onBack) { DetectDnd(ui, events, platform) }
     LeaveEffect(events.leave)
@@ -410,7 +410,7 @@ private fun HideBody(
     ui: HideUiState,
     platform: Platform,
     edits: HideEvents,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     extra: @Composable () -> Unit = {},
 ) {
     val loaded by produceState<List<InstalledApp>?>(null) { value = platform.installedApps?.list().orEmpty() }

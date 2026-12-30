@@ -158,14 +158,14 @@ class ViewEdits(
 private fun ViewState.edits() = ViewEdits(::setSeason, ::setCat, ::setQuickOwn, ::setQuickSticker)
 
 @Composable
-fun ViewPage(state: ViewState, platform: Platform, onBack: () -> Unit) {
+fun ViewPage(state: ViewState, platform: Platform, onBack: (() -> Unit)?) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     ViewContent(ui, platform, remember(state) { state.edits() }, onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.look_page_title)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding), gap = LookGap) {
             ui.view.own?.let { OwnPreview(it, ui.view.quick.own, platform.hasHover) }

@@ -656,11 +656,11 @@ private fun HomeScreen(
         }
         page<HomeRoute.Hide> {
             val hide = viewModelOf<HideState>(graph.hide)
-            if (computer || wide()) HidePage(hide, platform, onBack = pages::pop) else FriendsSeePage(hide, platform, onBack = pages::pop)
+            if (computer || wide()) HidePage(hide, platform, onBack = sectionBack()) else FriendsSeePage(hide, platform, onBack = pages::pop)
         }
         page<HomeRoute.View> {
             val view = viewModelOf<ViewState>(graph.view)
-            ViewPage(view, platform, onBack = pages::pop)
+            ViewPage(view, platform, onBack = sectionBack())
         }
         page<HomeRoute.Lifetimes> {
             val settings = viewModelOf<SettingsState>(graph.settings)
