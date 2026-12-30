@@ -58,6 +58,7 @@ class TwoDeviceTileJourneyTest {
         bob.seesOnTheTileOf(ann, "ann.phone: Slow Rain")
         ofPhone.plays(null)
         bob.seesOnTheTileOf(ann, "ann.phone: nothing now", "4200 steps")
+        ann.choosesTheOwnTileOnTheCard()
         ann.turnsOffInTheFirstInput("ann.phone")
         bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone: nothing now", without = "ann.phone 80%")
         bob.holdsNoReadingOf(ann)
