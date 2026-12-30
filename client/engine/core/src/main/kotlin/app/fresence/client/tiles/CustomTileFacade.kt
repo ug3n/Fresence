@@ -229,8 +229,8 @@ internal class CustomTileFacade(
 
     override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = bench.wish(tile, text, madeAt)
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) =
-        bench.open.ask(request, text, over, keepAs, makeup, madeAt)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) =
+        bench.open.ask(request, text, over, keepAs, makeup, madeAt, remakes)
 
     override suspend fun stopAsking(tile: String) = bench.stop(tile)
 

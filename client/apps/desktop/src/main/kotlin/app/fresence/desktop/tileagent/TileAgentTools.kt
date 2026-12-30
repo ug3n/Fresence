@@ -5,6 +5,7 @@ import app.fresence.client.tiles.KindNamed
 import app.fresence.client.tiles.LineTry
 import app.fresence.client.tiles.LinesTried
 import app.fresence.client.tiles.PRINTED_STATE
+import app.fresence.client.tiles.RemadeTile
 import app.fresence.client.tiles.RequestKind
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
@@ -168,6 +169,20 @@ private fun replacedNotice(tiles: List<String>): String = tiles.joinToString("\n
 private fun kindNext(id: String) = "$KIND_TOOL with id $id and kind tile (a new tile), card (a new card) or change (the card " +
     "the user was looking at). It was typed where tiles are added, so words that do not say which mean tile."
 
+private fun TileWishHeld.kindNext() = if (remakes == null) {
+    kindNext(tile)
+} else {
+    "$KIND_TOOL with id $tile and kind tile. The words are about this one tile, so card or change only when they ask for a whole card."
+}
+
+private fun RemadeTile.words(): String {
+    val how = look?.let {
+        "Make a look of it, as \"A look of a built-in tile\" in tile_guide says: the source is `source({ look: \"${it.name}\" })`, the tile keeps " +
+            "its settings, and `render` gets data of this form, here with sample values: ${it.data}"
+    } ?: "This kind takes no look yet, so what you make is a tile of its own that stands beside it."
+    return "\n  It is about this built-in tile on the user's card: ${builtinSettings(tile)}\n  $how"
+}
+
 private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
 
 private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
@@ -276,7 +291,7 @@ internal class TileAgentTools(
         "The user asks for ${cards.line(wish)}\nNext: ${cards.next(wish.tile)}"
     }
 
-    private fun TileWishHeld.openLine() = "a request with no kind yet, id $tile: $text"
+    private fun TileWishHeld.openLine() = "a request with no kind yet, id $tile: $text${remakes?.words().orEmpty()}"
 
     private suspend fun asked(run: RunPass, session: String?, version: Int?): ToolResult {
         val wish = bench.asked(run.taken) ?: return ToolResult("The user no longer asks for this tile. Stop.", failed = true)
@@ -285,7 +300,7 @@ internal class TileAgentTools(
     }
 
     private suspend fun work(wish: TileWishHeld, session: String?, version: Int?): ToolResult {
-        if (wish.open) return ToolResult("The user asks for ${wish.openLine()}\nNext: ${kindNext(wish.tile)}")
+        if (wish.open) return ToolResult("The user asks for ${wish.openLine()}\nNext: ${wish.kindNext()}")
         if (wish.card != null) {
             val view = cards.view(wish.tile, session)?.text.orEmpty()
             return ToolResult("The user asks for ${cards.line(wish)}\n\n$view")
@@ -308,7 +323,7 @@ internal class TileAgentTools(
 
     private fun TileWishHeld.line(known: TileSummary?): String {
         val kind = if (known == null) "a new tile, put it under id $tile" else "a change to tile $tile (${known.name})"
-        return "$kind: $text" + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
+        return "$kind: $text${remakes?.words().orEmpty()}" + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
     }
 
     suspend fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {
@@ -318,7 +333,7 @@ internal class TileAgentTools(
         val known = bench.list().associateBy { it.tile }
         val lines = taken.joinToString("\n") {
             "- " + when {
-                it.open -> "${it.openLine()}\n  Next: ${kindNext(it.tile)}"
+                it.open -> "${it.openLine()}\n  Next: ${it.kindNext()}"
                 it.card != null -> "${cards.line(it)}\n  Next: ${cards.next(it.tile)}"
                 else -> it.line(known[it.tile])
             }

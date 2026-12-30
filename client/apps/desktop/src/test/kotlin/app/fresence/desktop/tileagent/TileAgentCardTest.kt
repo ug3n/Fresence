@@ -2,9 +2,17 @@ package app.fresence.desktop.tileagent
 
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.tileVersions
+import fresence.content.v1.BatteryTile
+import fresence.content.v1.Color
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.MeasureTile
+import fresence.content.v1.Place
+import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString.Companion.encodeUtf8
 import javax.imageio.ImageIO
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -121,6 +129,39 @@ internal class TileAgentCardTest : ServedAgent() {
         assertTrue("a new card r1" in named && "card_put with id r1" in named, named)
         assertTrue("named already" in again, again)
         assertTrue("This card is `r1`" in answer("card_guide", """{"id":"r1"}""").text)
+    }
+
+    private fun askAbout(tile: Widget) = runBlocking {
+        bench.open.ask("r1", "bars", Layout(detail = listOf(Widget(id = "other"), tile)), "My card", CardMakeup.MIX, remakes = tile.id)
+    }
+
+    @Test
+    fun aRemakeOfABatteryTileTellsItsSettingsAndRowsUntilItIsDone() {
+        val rows = BatteryTile(devices = listOf("a", "b").map { it.encodeUtf8() }, accessories = listOf(ElementRef(element = "accessory:m:battery")))
+        askAbout(Widget(id = "w", place = Place(cols = 2, rows = 2), label = "Power", color = Color.COLOR_TERTIARY, battery = rows))
+
+        val open = answer("tile_wishes", "{}").text
+        val named = answer("request_kind", """{"id":"r1","kind":"tile"}""").text
+        val refused = answer("tile_put", """{"id":"r1","code":"tile("}""")
+        val again = answer("tile_wishes", "{}").text
+
+        assertEquals("true", refused.result.getValue("isError").toString(), refused.text)
+        for (told in listOf(open, named, again)) {
+            assertTrue("""{"kind":"battery","size":"2x2","label":"Power","color":"tertiary"}""" in told, told)
+            assertTrue("""source({ look: "battery" })""" in told, told)
+            assertEquals(3, told.split(""""level":""").size - 1, told)
+        }
+        assertTrue("request_kind with id r1 and kind tile." in open, open)
+    }
+
+    @Test
+    fun aRemakeOfAKindWithNoLookIsToldToStandBesideItsTile() {
+        askAbout(Widget(id = "w", place = Place(cols = 2, rows = 1), measure = MeasureTile(ref = ElementRef(element = "steps"))))
+
+        val open = answer("tile_wishes", "{}").text
+
+        assertTrue("""{"kind":"steps","size":"2x1"}""" in open && "stands beside it" in open, open)
+        assertTrue("source({ look" !in open, open)
     }
 
     @Test

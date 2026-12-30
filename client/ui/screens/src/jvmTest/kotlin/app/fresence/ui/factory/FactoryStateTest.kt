@@ -135,7 +135,8 @@ internal class Tiles(override val tileAgentHost: TileAgentHost? = Host()) : Cust
         asked += text
     }
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) = askForTile(request, text)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) =
+        askForTile(request, text)
 
     override suspend fun stopAsking(tile: String) {
         stops++

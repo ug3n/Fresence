@@ -26,6 +26,7 @@ import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
+import fresence.content.v1.Widget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -77,7 +78,20 @@ enum class TileAgentStatus { AWAY, LISTENING, WORKING }
  * `problem` is why the last program for this wish was refused, empty when there was none; `card` is set for a whole card,
  * `open` until the agent has named the kind of the request.
  */
-data class TileWishHeld(val tile: String, val text: String, val problem: String = "", val card: CardMakeup? = null, val open: Boolean = false)
+data class TileWishHeld(
+    val tile: String,
+    val text: String,
+    val problem: String = "",
+    val card: CardMakeup? = null,
+    val open: Boolean = false,
+    val remakes: RemadeTile? = null,
+)
+
+/** A built-in tile the user wants drawn another way; a null `look` is a kind that takes no look yet. */
+data class RemadeTile(val tile: Widget, val look: LookSample?)
+
+/** `name` is what `source({ look })` takes, `data` what its program gets, with as many rows as the tile shows. */
+data class LookSample(val name: String, val data: JsonObject)
 
 /** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
 class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)

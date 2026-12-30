@@ -40,11 +40,15 @@ import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 private const val COLUMNS = 4
 private const val DETAIL_ROWS = 4
@@ -112,11 +116,26 @@ internal fun cardGrid(card: String, widgets: List<Widget>): JsonArray = buildJso
             put("row", place.row)
             put("cols", place.cols)
             put("rows", place.rows)
-            tile.forms.firstOrNull()?.let { put("form", it.word()) }
-            if (tile.color != Color.COLOR_UNSPECIFIED) put("color", tile.color.name.removePrefix("COLOR_").lowercase())
-            tile.text?.let { put("text", it.text) }
+            putSettings(tile)
         }
     }
+}
+
+private fun JsonObjectBuilder.putSettings(tile: Widget) {
+    tile.forms.firstOrNull()?.let { put("form", it.word()) }
+    if (tile.color != Color.COLOR_UNSPECIFIED) put("color", tile.color.name.removePrefix("COLOR_").lowercase())
+    tile.text?.let { put("text", it.text) }
+}
+
+/** The kind and the settings of a built-in tile the agent is asked to draw another way. */
+internal fun builtinSettings(tile: Widget): JsonObject = buildJsonObject {
+    put("kind", tile.measure?.ref?.element ?: tile.kind.name.lowercase())
+    tile.place?.let { put("size", TileSize(it.cols, it.rows).word()) }
+    if (tile.label.isNotEmpty()) put("label", tile.label)
+    if (tile.icon.isNotEmpty()) put("icon", tile.icon)
+    putSettings(tile)
+    tile.text?.subtext?.takeIf { it.isNotEmpty() }?.let { put("subtext", it) }
+    tile.computer?.let { computer -> putJsonArray("elements") { computer.elements.forEach { add(it) } } }
 }
 
 /** An agent's layout does not name the look of a built-in tile, so the tile takes it from the same one in the saved card. */

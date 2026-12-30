@@ -72,7 +72,7 @@ internal class Refusing(private val of: CustomTiles) : CustomTiles by of {
     val asked = mutableListOf<String>()
     val askedAt = mutableListOf<Instant?>()
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) {
         refusal?.let { throw it }
         asked += text
         askedAt += madeAt
@@ -517,7 +517,7 @@ class AskStateTest : MainClockTest() {
         val refusing = Refusing(Pictured(agent.customTiles, store)).also { it.refusal = ClientError.Offline }
         var answer = CompletableDeferred<Unit>()
         val tiles = object : CustomTiles by refusing {
-            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
+            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) {
                 answer.await()
                 refusing.ask(request, text, over, keepAs, makeup)
             }
@@ -656,11 +656,11 @@ class AskStateTest : MainClockTest() {
     fun aRequestAboutABuiltInTileNamesItAndItsNewTileTakesThatPlace() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val drawn = Drawn(agent.customTiles, tile("t", 70))
-        val asked = mutableListOf<String>()
+        val asked = mutableListOf<Pair<String, String?>>()
         val tiles = object : CustomTiles by drawn {
             override fun newCustomTile() = "made"
-            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) {
-                asked += text
+            override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) {
+                asked += text to remakes
             }
         }
         val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
@@ -670,7 +670,7 @@ class AskStateTest : MainClockTest() {
         runCurrent()
         drawn.becomes(tile("made", 90))
 
-        assertEquals(listOf("Weather, my way: greener"), asked)
+        assertEquals(listOf<Pair<String, String?>>("Weather, my way: greener" to "sky"), asked)
         assertEquals(listOf<Remade>(Remade.Widget("", "made", "sky", "Weather, my way:")), state.remade.first())
     }
 

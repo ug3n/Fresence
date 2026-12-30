@@ -4,6 +4,7 @@ import app.fresence.client.crypto.instantOf
 import app.fresence.client.delivery.publish.expiry
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.RoomElements
+import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.DeviceId
 import app.fresence.model.scene.LookValue
 import app.fresence.model.scene.lookRows
@@ -12,6 +13,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
+import fresence.content.v1.Widget
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -74,6 +76,11 @@ internal enum class SampleRow(private val called: String, private val kind: Stri
     fun data(at: Int = level) = lookRow(called, kind, LookValue(at, charging, off = false))
 
     fun off() = lookRow(called, kind, LookValue(null, charging = false, off = true))
+}
+
+internal fun Widget.lookSample(): LookSample? = battery?.let { tile ->
+    val rows = (tile.devices.size + tile.accessories.size).coerceIn(1, BATTERY_ROWS_MAX)
+    LookSample("battery", lookData(SampleRow.entries.take(rows).map { it.data() }))
 }
 
 /** A drawing that stays the same with a row at either of these does not show the row. */

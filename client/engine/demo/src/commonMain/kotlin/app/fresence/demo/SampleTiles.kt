@@ -181,7 +181,7 @@ abstract class SampleTiles internal constructor(
 
     override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = answer(tile, text, open = false)
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) =
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) =
         answer(request, text, open = true)
 
     /** The sample agent has ready tiles only, so it names every open request a tile. */

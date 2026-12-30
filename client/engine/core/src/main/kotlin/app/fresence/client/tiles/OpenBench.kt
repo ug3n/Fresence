@@ -34,10 +34,18 @@ class OpenBench internal constructor(
     private val content: StateFlow<AccountContent?>,
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
 ) {
-    /** `over` is the card on show the request is typed over, kept as a set named `keepAs` when a change of it is asked and it is of no set. */
-    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant? = null) = edit {
-        val open = OpenAsk(over = over, makeup = makeup.wire(), keep_as = keepAs)
-        with(bench) { it.withoutDone() }.withWish(request, TileWish(text = text, made_at = (madeAt ?: env.clock.now()).toJavaInstant(), open_ = open))
+    /**
+     * `over` is the card on show the request is typed over, kept as a set named `keepAs` when a change of it is asked and it is of
+     * no set. `remakes` is the id of the built-in tile of `over` the request is about.
+     */
+    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant? = null, remakes: String? = null) {
+        val wish = TileWish(
+            text = text,
+            made_at = (madeAt ?: env.clock.now()).toJavaInstant(),
+            open_ = OpenAsk(over = over, makeup = makeup.wire(), keep_as = keepAs),
+            remakes = remakes?.let { id -> (over?.row.orEmpty() + over?.detail.orEmpty()).firstOrNull { it.id == id } },
+        )
+        edit { with(bench) { it.withoutDone() }.withWish(request, wish) }
     }
 
     /** Turns the request into one of its kind, once. A change moves to the id of the set it is for. */
@@ -87,7 +95,7 @@ private fun AccountContent.turned(request: String, wish: TileWish, kind: Request
 
         RequestKind.CARD -> {
             if (saved_cards.size >= SAVED_CARDS_MAX) throw cardsFull()
-            put(request, named.copy(card = open.makeup.orMix()))
+            put(request, named.copy(card = open.makeup.orMix(), remakes = null))
         }
 
         RequestKind.CHANGE -> {
@@ -100,7 +108,7 @@ private fun AccountContent.turned(request: String, wish: TileWish, kind: Request
                 throw NotNamed("another request for card $card is not done yet, and this one would replace it. It waits until that one is stored")
             }
             val makeup = kept.saved_cards.getValue(card).makeup.takeIf { it.model() != null } ?: open.makeup.orMix()
-            kept.copy(tile_wishes = kept.tile_wishes - request).put(card, named.copy(card = makeup, asked_as = request))
+            kept.copy(tile_wishes = kept.tile_wishes - request).put(card, named.copy(card = makeup, asked_as = request, remakes = null))
         }
     }
 }

@@ -424,7 +424,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             val at = nextMadeAt()
             if (agent != null) starting.update { it + id }
             val kept = keep(id, at, outgoing.pictures)
-            val sent = kept && attempt { post(about, id, asks, over, keepAs, makeup, at) }.isSuccess
+            val sent = kept && attempt { post(subject, id, asks, over, keepAs, makeup, at) }.isSuccess
             if (sent) {
                 val link = outgoing.link
                 asked.update { if (link == null) it - id else it + (id to link) }
@@ -456,9 +456,10 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     private fun AskResult.Tile.correction(card: String) = Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
 
-    private suspend fun post(about: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, at: Instant) = when (about) {
-        null, is AskResult.Builtin -> tiles.ask(id, text, over, keepAs, makeup, at)
-        is AskResult.Card -> cards.askForCard(id, text, about.card.makeup ?: makeup, at)
+    private suspend fun post(subject: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, at: Instant) = when (subject) {
+        null -> tiles.ask(id, text, over, keepAs, makeup, at)
+        is AskResult.Builtin -> tiles.ask(id, text, over, keepAs, makeup, at, remakes = subject.id)
+        is AskResult.Card -> cards.askForCard(id, text, subject.card.makeup ?: makeup, at)
         is AskResult.Tile -> tiles.askForTile(id, text, at)
     }
 

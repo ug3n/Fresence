@@ -88,6 +88,7 @@ message TileWish {
   CardMakeup card = 7; // set when it is for a whole card; its version is then 1 once the card is saved
   OpenAsk open = 8; // set until the agent names what the request is for
   string asked_as = 9; // the key it was typed under, when naming it a change moved it to the key of its card
+  Widget remakes = 10; // the built-in tile it was typed about, as it stood on the card then
 }
 
 // A request typed with no kind: what the agent needs to turn it into a tile, a card or a change of the card on show.

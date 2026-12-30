@@ -59,7 +59,8 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
         it.copy(versions = it.versions + next, wish = wish ?: it.wish, setup = TileSetup(), open = false)
     }
 
-    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?) = take(request, text)
+    override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) =
+        take(request, text)
 
     override suspend fun askForTile(tile: String, text: String, madeAt: Instant?) = take(tile, text)
 

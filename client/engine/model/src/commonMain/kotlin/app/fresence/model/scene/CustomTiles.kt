@@ -294,9 +294,10 @@ interface CustomTiles {
     /**
      * Asks under an id of [newCustomTile] for whatever the words are about, the agent names the kind: a tile or a card under
      * the same id, or a change of `over`, the card on show, seen as [CustomCard.askedAs]. A change of a card that is no saved
-     * one keeps it under the name `keepAs` first. `makeup` is for a new card.
+     * one keeps it under the name `keepAs` first. `makeup` is for a new card. `remakes` is the id of a built-in tile of `over`
+     * the words are about: the agent gets its kind and settings.
      */
-    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant? = null)
+    suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant? = null, remakes: String? = null)
 
     /** Takes back what was asked under `tile`, also after the agent made it a change of a card. */
     suspend fun stopAsking(tile: String)
