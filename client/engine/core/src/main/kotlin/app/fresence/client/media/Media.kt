@@ -270,6 +270,9 @@ class Media internal constructor(
     }
 
     internal fun start() {
+        // Read before anything can be queued: what an earlier process held has no editor left to release it.
+        val leftHeld = outbox.state.value.uploads.filter { it.held }.map { UploadId(it.id) }
+        launch { leftHeld.forEach { releaseUpload(it) } }
         launch { uploads.wake() }
         launch { uploads.run() }
         launch { refused.wakeWhenDue(uploads::wake) }
@@ -288,11 +291,16 @@ class Media internal constructor(
 
     // Seals the file under a fresh key, queues the upload and returns at once; the transfer runs in the background.
     // A refusal that does not depend on the network (size, lifetime, rooms, the 16 section limit) comes from here.
-    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+    suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean, held: Boolean = false): UploadId {
         if (kind != MediaKind.KIND_PHOTO && kind != MediaKind.KIND_CLIP) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_KIND_INVALID.wire)
         if (ttl <= Duration.ZERO || ttl > MAX_TTL) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
         if (rooms.isEmpty()) throw ClientError.Failed(ErrorReason.ERROR_REASON_MEDIA_ROOMS_INVALID.wire)
-        return enqueue(file, kind, rooms, ttl, notify, MAX_PHOTO_SIDE) { box, upload -> box.copy(uploads = box.uploads + upload) }
+        return enqueue(file, kind, rooms, ttl, notify, MAX_PHOTO_SIDE) { box, upload -> box.copy(uploads = box.uploads + upload.copy(held = held)) }
+    }
+
+    suspend fun releaseUpload(id: UploadId) {
+        outbox.edit { box -> box.withUpload(id.value) { it.copy(held = false) } }
+        uploads.wake()
     }
 
     internal suspend fun askForPhoto(file: LocalFile, room: RoomId, note: Note): UploadId =
@@ -648,7 +656,7 @@ class Media internal constructor(
         val standing = box.standingExchanges().filterNot { box.answersPeeled(it) }
         val joining = rooms.state.value.notYetJoined()
         val head = (standing + box.uploads).firstOrNull { upload ->
-            upload.rooms.isNotEmpty() && upload.rooms.none { RoomId(it) in joining } && sendable(UploadId(upload.id))
+            !upload.held && upload.rooms.isNotEmpty() && upload.rooms.none { RoomId(it) in joining } && sendable(UploadId(upload.id))
         }
         return listOfNotNull(head?.let { UploadId(it.id) })
     }
@@ -1097,7 +1105,7 @@ class Media internal constructor(
         }
     }
 
-    internal fun uploadsOf(box: Outbox): List<UploadView> = box.uploads.map { u ->
+    internal fun uploadsOf(box: Outbox): List<UploadView> = box.uploads.filterNot { it.held }.map { u ->
         val id = UploadId(u.id)
         val status = ClientError.NotFound(RoomReason.NOT_FOUND).takeIf { u.rooms.isEmpty() }?.let { UploadStatus.Failed(it) }
             ?: failures.value[id]?.let { UploadStatus.Failed(it) }

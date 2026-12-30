@@ -198,6 +198,41 @@ abstract class MediaPostingContract : ContractBase() {
     }
 
     @Test
+    @Covers("postHeld", "releaseUpload")
+    fun aHeldPostGoesOutOnlyWhenReleased() = contract {
+        signUp()
+        val room = roomNamed("Home")
+
+        val id = postHeld(jpegFile(), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val later = photo(room, 1.hours)
+
+        assertEquals(listOf(later.ref.id), model.value.ownPosts(room).map { it.ref.id })
+        assertTrue(model.value.media.uploads.none { it.id == id })
+
+        releaseUpload(id)
+
+        awaitModel(SLOW) { it.ownPosts(room).size == 2 }
+    }
+
+    @Test
+    @Covers("postHeld", "releaseUpload", "cancelUpload", "takeBackUpload")
+    fun aDroppedHeldPostIsNeverPublished() = contract {
+        signUp()
+        val room = roomNamed("Home")
+        val cancelled = postHeld(jpegFile(), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val takenBack = postHeld(jpegFile(), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        cancelUpload(cancelled)
+        takeBackUpload(takenBack)
+        releaseUpload(cancelled)
+        releaseUpload(takenBack)
+        val marker = photo(room, 1.hours)
+
+        assertEquals(listOf(marker.ref.id), model.value.ownPosts(room).map { it.ref.id })
+        assertTrue(model.value.media.uploads.isEmpty())
+    }
+
+    @Test
     @Covers("post", "cancelUpload")
     fun cancellingACompletedUploadKeepsThePost() = contract {
         signUp()

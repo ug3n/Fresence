@@ -222,6 +222,7 @@ message PendingUpload {
   string location = 11; // tus URL of the upload
   google.protobuf.Timestamp finishing_at = 12; // server time just before the last PATCH
   bytes upload_token = 13; // drawn before the tus create and sent in its metadata; empty before the first attempt
+  bool held = 14; // not sent until released; the core releases every held one when it starts
 }
 
 // A photo that ends in a room object: the upload and the note or answer written into its one room once it is stored.

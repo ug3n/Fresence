@@ -276,6 +276,13 @@ class FaultedAgent private constructor(private val sample: SampleAgent, private 
         sample.post(file, kind, rooms, ttl, notify)
     }
 
+    override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId = write {
+        refuseUnder(DemoFault.LIMIT_NEVER, "media_too_large")
+        sample.postHeld(file, kind, rooms, ttl, notify)
+    }
+
+    override suspend fun releaseUpload(id: UploadId) = write { sample.releaseUpload(id) }
+
     override suspend fun retryUpload(id: UploadId) = write { sample.retryUpload(id) }
 
     override suspend fun setMediaRooms(media: MediaId, rooms: Set<RoomId>) = write { sample.setMediaRooms(media, rooms) }

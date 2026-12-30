@@ -157,6 +157,13 @@ private class PostedMedia(private val readFile: suspend (String) -> ByteArray?) 
 
     fun path(media: MediaId): String? = posted[media]?.path
 
+    suspend fun withPicture(element: Element, file: LocalFile): Element {
+        val sample = element.photo ?: return element
+        val bytes = readFile(file.path) ?: return element
+        val picture = attempt { bytes.decodeToImageBitmap() }.getOrElse { throw ClientError.Failed("image_unreadable") }
+        return element.copy(photo = sample.copy(width = picture.width, height = picture.height))
+    }
+
     private suspend fun own(picked: LocalFile, kind: MediaKind): Posted {
         val bytes = readFile(picked.path) ?: return Posted(null, picked.path)
         // A browser object URL lives as long as the page and carries the clip's trim as its fragment.
@@ -195,9 +202,12 @@ class SampleAgent(
             if (!value) change { m -> m.copy(feed = m.feed.mapValues { (_, entries) -> entries.map { it.copy(pending = false) } }) }
         }
 
-    private class HeldUpload(val me: Me, val element: Element, val rooms: Set<RoomId>)
+    private data class HeldUpload(val me: Me, val kind: MediaKind, val element: Element, val rooms: Set<RoomId>)
 
     private val heldUploads = mutableMapOf<UploadId, HeldUpload>()
+
+    // Posted with postHeld and not released: not listed and in no room.
+    private val parked = mutableMapOf<UploadId, HeldUpload>()
 
     var uploadsHeld = false
         set(value) {
@@ -560,7 +570,7 @@ class SampleAgent(
     private suspend fun samplePhoto(file: LocalFile, now: Instant): Photo {
         val seed = nextSeed()
         val image = SampleImages.photos[seed % SampleImages.photos.size]
-        val photo = checkNotNull(photoElement(Stamp(now), now, seed, image, Duration.ZERO, EXCHANGE_MAX_LIFE).withPicture(file).photo)
+        val photo = checkNotNull(postedMedia.withPicture(photoElement(Stamp(now), now, seed, image, Duration.ZERO, EXCHANGE_MAX_LIFE), file).photo)
         postedMedia.keep(MediaId(photo.media_id), file, Kind.KIND_PHOTO)
         return photo
     }
@@ -605,45 +615,52 @@ class SampleAgent(
     private suspend fun pickedImage(path: String): ByteArray = readFile(path)?.takeIf { it.isNotEmpty() } ?: Res.readBytes("files/demo_avatar.webp")
 
     override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+        val (id, upload) = drafted(file, kind, rooms, ttl, notify)
+        send(id, upload)
+        return id
+    }
+
+    override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
+        val (id, upload) = drafted(file, kind, rooms, ttl, notify)
+        parked[id] = upload
+        return id
+    }
+
+    override suspend fun releaseUpload(id: UploadId) {
+        parked.remove(id)?.let { send(id, it) }
+    }
+
+    private suspend fun drafted(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): Pair<UploadId, HeldUpload> {
         val me = signedIn()
         if (file.path.isBlank() || kind == Kind.KIND_UNSPECIFIED || rooms.isEmpty() || ttl <= Duration.ZERO) throw ClientError.Failed("post_options")
         if (rooms.map { room(it) }.any { it.joining || it.updateNeeded }) throw ClientError.NotAllowed("room_not_ready")
         val seed = nextSeed()
         val now = clock.now()
-        val stamp = Stamp(now)
-        val element = if (kind == Kind.KIND_PHOTO) {
-            val image = SampleImages.photos[seed % SampleImages.photos.size]
-            photoElement(stamp, now, seed, image, Duration.ZERO, ttl, notifyAgo = Duration.ZERO.takeIf { notify }).withPicture(file)
-        } else {
-            clipElement(stamp, now, seed, Duration.ZERO, ttl).let { if (notify) it.copy(clip = it.clip?.copy(notify_at = wire(now))) else it }
-        }
+        val element = postedMedia.withPicture(samplePost(kind, seed, now, ttl, notify), file)
         val media = MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id))
         postedMedia.keep(media, file, kind)
-        val id = UploadId("up-$seed")
+        return UploadId("up-$seed") to HeldUpload(me, kind, element, rooms)
+    }
+
+    private fun send(id: UploadId, upload: HeldUpload) {
+        val (me, kind, element, rooms) = upload
+        val media = MediaId(checkNotNull(element.photo?.media_id ?: element.clip?.media_id))
         change { it.copy(media = it.media.copy(postIds = it.media.postIds + (id to media))) }
         val refusal = uploadRefusal
         when {
             refusal != null -> holdRefused(id, kind, rooms, refusal)
             uploadsHeld -> {
-                heldUploads[id] = HeldUpload(me, element, rooms)
+                heldUploads[id] = upload
                 changeUploads { it + app.fresence.model.UploadView(id, kind, rooms, UploadStatus.Queued) }
             }
             else -> placeOwn(me, me.device, element, rooms)
         }
-        return id
     }
 
     private fun holdRefused(id: UploadId, kind: MediaKind, rooms: Set<RoomId>, refusal: ClientError.Limit) {
         changeUploads { it + app.fresence.model.UploadView(id, kind, rooms, UploadStatus.Failed(refusal)) }
         val row = if (kind == Kind.KIND_CLIP) PendingKind.Clip else PendingKind.Photo
         change { it.copy(pending = it.pending + PendingWrite(row, PendingTarget.Upload(id, rooms), PendingState.Held(refusal))) }
-    }
-
-    private suspend fun Element.withPicture(file: LocalFile): Element {
-        val sample = photo ?: return this
-        val bytes = readFile(file.path) ?: return this
-        val picture = attempt { bytes.decodeToImageBitmap() }.getOrElse { throw ClientError.Failed("image_unreadable") }
-        return copy(photo = sample.copy(width = picture.width, height = picture.height))
     }
 
     private fun finishUpload(id: UploadId, held: HeldUpload) {
@@ -671,7 +688,7 @@ class SampleAgent(
     }
 
     override suspend fun takeBackUpload(id: UploadId) {
-        if (state.value.media.uploads.any { it.id == id }) return cancelUpload(id)
+        if (id in parked || state.value.media.uploads.any { it.id == id }) return cancelUpload(id)
         try {
             state.value.media.postIds[id]?.let { deleteMedia(it) }
         } catch (_: ClientError.NotFound) {
@@ -680,6 +697,7 @@ class SampleAgent(
     }
 
     override suspend fun cancelUpload(id: UploadId) {
+        if (parked.remove(id) != null) return
         if (state.value.media.uploads.none { it.id == id }) return
         heldUploads.remove(id)
         changeUploads { list -> list.filterNot { it.id == id } }
@@ -687,12 +705,13 @@ class SampleAgent(
     }
 
     override suspend fun notifyUpload(id: UploadId) {
-        val held = heldUploads[id]
+        val waiting = if (id in parked) parked else heldUploads
+        val held = waiting[id]
         val at = wire(clock.now())
         if (held == null) {
             state.value.media.postIds[id]?.let { media -> editMedia(media) { it.notifying(at) } }
         } else {
-            heldUploads[id] = HeldUpload(held.me, held.element.notifying(at), held.rooms)
+            waiting[id] = held.copy(element = held.element.notifying(at))
         }
     }
 
@@ -726,11 +745,6 @@ class SampleAgent(
                 change { m -> m.copy(media = m.media.copy(files = m.media.files + (ref.id to path))) }
             }
         }
-    }
-
-    private suspend fun sampleFile(ref: MediaRef): String? {
-        val name = ref.id.bytes.hex() + if (ref.kind == Kind.KIND_CLIP) ".mp4" else ""
-        return writeSampleFile(name, Res.readBytes("files/${sampleImageOf(ref.id, ref.kind).file}"))
     }
 
     override fun cardsOnScreen(cards: Set<CardKey>) = Unit
@@ -832,12 +846,6 @@ class SampleAgent(
 
     private fun ownCardFor(m: AppModel, me: Me, room: RoomId) = ownCard(me.content, room, me.contentSeq, ownElements(m, me))
 
-    private fun thisDeviceReadings(now: Instant): Map<ElementId, Element> {
-        val mine = myElements(now, photoInRoom = false)
-        val playing = mine.getValue(Sample.desktop).filter { it.id == "media" }
-        return (mine.getValue(Sample.phone) + playing).associateBy { ElementId(it.id) }
-    }
-
     private fun applyContent(me: Me, content: AccountContent) {
         val now = clock.now()
         val seq = me.contentSeq + 1
@@ -892,6 +900,27 @@ private fun MemberCard.editing(media: MediaId, transform: (Element) -> Element?)
         byId.mapNotNull { (id, element) -> (if (element.shows(media)) transform(element) else element)?.let { id to it } }.toMap()
     },
 )
+
+private fun samplePost(kind: MediaKind, seed: Int, now: Instant, ttl: Duration, notify: Boolean): Element {
+    val stamp = Stamp(now)
+    if (kind == Kind.KIND_PHOTO) {
+        val image = SampleImages.photos[seed % SampleImages.photos.size]
+        return photoElement(stamp, now, seed, image, Duration.ZERO, ttl, notifyAgo = Duration.ZERO.takeIf { notify })
+    }
+    val clip = clipElement(stamp, now, seed, Duration.ZERO, ttl)
+    return if (notify) clip.copy(clip = clip.clip?.copy(notify_at = wire(now))) else clip
+}
+
+private suspend fun sampleFile(ref: MediaRef): String? {
+    val name = ref.id.bytes.hex() + if (ref.kind == Kind.KIND_CLIP) ".mp4" else ""
+    return writeSampleFile(name, Res.readBytes("files/${sampleImageOf(ref.id, ref.kind).file}"))
+}
+
+private fun thisDeviceReadings(now: Instant): Map<ElementId, Element> {
+    val mine = myElements(now, photoInRoom = false)
+    val playing = mine.getValue(Sample.desktop).filter { it.id == "media" }
+    return (mine.getValue(Sample.phone) + playing).associateBy { ElementId(it.id) }
+}
 
 private fun Element.notifying(at: com.squareup.wire.Instant) = copy(
     photo = photo?.copy(notify_at = photo?.notify_at ?: at),

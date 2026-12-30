@@ -618,6 +618,9 @@ class Core(
 
     override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
         media.post(file, kind, rooms, ttl, notify)
+    override suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId =
+        media.post(file, kind, rooms, ttl, notify, held = true)
+    override suspend fun releaseUpload(id: UploadId) = media.releaseUpload(id)
     override suspend fun retryUpload(id: UploadId) = media.retry(id)
     override suspend fun cancelUpload(id: UploadId) = media.cancel(id, orDelete = false)
 

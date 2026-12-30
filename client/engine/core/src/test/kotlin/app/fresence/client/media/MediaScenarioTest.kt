@@ -396,6 +396,51 @@ class MediaScenarioTest {
     }
 
     @Test
+    fun aHeldPostReachesNobodyUntilReleasedAndThenArrivesWhole() = scenario {
+        val (ann, bob) = harness.people("Ann", "Bob")
+        val room = ann.createRoom("Held")
+        bob.joinAndWait(ann.invite(room, 1, TTL))
+        val kept = jpeg(40_000, seed = 21)
+
+        val id = ann.postHeld(file(kept), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = true)
+        ann.post(file(jpeg(30_000, seed = 22)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val first = bob.waitItems(room, 1).single()
+        ann.releaseUpload(id)
+
+        val released = bob.waitItems(room, 2).single { it.ref.id != first.ref.id }
+        assertContentEquals(kept, bob.read(released))
+    }
+
+    @Test
+    fun aPostStillHeldWhenTheAppClosedGoesOutOnTheNextStart() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Closed mid edit")
+        val id = ann.postHeld(file(jpeg(100_000, seed = 23)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        ann.stop()
+
+        val restarted = harness.device("Ann", home = ann.home)
+
+        val posted = restarted.awaitModel(30.seconds) { it.items(room).size == 1 }
+        assertEquals(posted.items(room).single().ref.id, posted.media.postIds[id])
+    }
+
+    @Test
+    fun aCancelledHeldPostLeavesNoSealedCopyAndStaysGoneAfterARestart() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Deleted in the editor")
+        val id = ann.postHeld(file(jpeg(20_000, seed = 24)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        ann.cancelUpload(id)
+        ann.stop()
+        val restarted = harness.device("Ann", home = ann.home)
+        restarted.awaitRooms(listOf(room))
+        restarted.post(file(jpeg(20_000, seed = 25)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+
+        assertEquals(1, restarted.waitItems(room, 1).size)
+        assertFalse(File(ann.home.dir, "$UPLOAD_DIR/${id.value}").exists())
+    }
+
+    @Test
     fun aPostGoesToItsRoomsAndAMemberOfOnlyOneOfThemOpensIt() = scenario {
         val (ann, bob) = harness.people("Ann", "Bob")
         val a = ann.createRoom("A")

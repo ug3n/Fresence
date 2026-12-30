@@ -135,6 +135,10 @@ interface AvatarEditing : ModelSource {
 
 interface MediaPosting : ModelSource {
     suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId
+
+    // A post that is kept but neither sent nor listed in `uploads` until releaseUpload. A core start releases it.
+    suspend fun postHeld(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId
+    suspend fun releaseUpload(id: UploadId)
     suspend fun retryUpload(id: UploadId)
     suspend fun cancelUpload(id: UploadId)
 
