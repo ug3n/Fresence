@@ -285,6 +285,7 @@ val verifyDistribution = tasks.register("verifyDistribution")
 val playPermissions = setOf(
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.BLUETOOTH_CONNECT",
     "android.permission.CAMERA",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
