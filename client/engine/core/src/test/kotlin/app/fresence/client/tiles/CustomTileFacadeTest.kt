@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.RecordingLogger
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.RoomId
@@ -13,6 +14,7 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
 import app.fresence.model.tileVersions
+import app.fresence.model.toWire
 import fresence.content.v1.Card
 import fresence.content.v1.CardMakeup
 import fresence.content.v1.Device
@@ -24,6 +26,7 @@ import fresence.content.v1.Load
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TileAgentLink
+import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
@@ -48,11 +51,15 @@ import okio.ByteString.Companion.encodeUtf8
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 private const val PLAIN = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val TONED = "tile({ name: \"Tone\", sample: {}, render: () => ({ plate: tones(\"primary\").plate, nodes: [] }) });"
@@ -70,6 +77,8 @@ private const val HEATED = "tile({ name: \"Heat\", sample: { hot: false }, state
 private const val DRUNK = "tile({ name: \"Cups\", state: { cups: 0 }, sample: { cups: 2, hot: false }, " +
     "render: ({ data }) => ({ nodes: [text(data.cups + (data.hot ? \" hot\" : \"\"), 0, 0, 12)] }) });"
 private const val WHITE = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#ffffff\", nodes: [] }) });"
+
+private const val ENDLESS = "for (;;) {}"
 
 private class HeldEngine : CoroutineDispatcher() {
     private val queued = ArrayDeque<Runnable>()
@@ -92,8 +101,15 @@ private class CountedEngine(private val engine: CoroutineDispatcher) : Coroutine
     }
 }
 
-internal class Factory(scope: TestScope, hasShell: Boolean = true, drawsOn: CoroutineDispatcher? = null, friends: FriendTiles = scope.idleFriendTiles()) {
-    val env = scope.testEnv()
+internal class Factory(
+    scope: TestScope,
+    hasShell: Boolean = true,
+    drawsOn: CoroutineDispatcher? = null,
+    friends: FriendTiles = scope.idleFriendTiles(),
+    loadBudget: Duration = LOAD_BUDGET,
+) {
+    val log = RecordingLogger()
+    val env = scope.testEnv(log)
     val tappedIn = mutableListOf<RoomId?>()
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val config = MutableStateFlow(Config())
@@ -128,6 +144,7 @@ internal class Factory(scope: TestScope, hasShell: Boolean = true, drawsOn: Coro
         { block -> account.update { block(it!!) } },
         { block -> config.update(block) },
         drawsOn ?: engine,
+        loadBudget = loadBudget,
     )
 
     fun preview(look: TileLook) = tiles.tilePreview(flowOf(look))
@@ -707,6 +724,45 @@ class CustomTileFacadeTest {
         held.account.update { it!!.copy(tiles = it.tiles + ("cpu" to TileProgram(code = "tile({"))) }
         held.tiles.placeTile(look("cpu"), emptyList())
         assertEquals(listOf(computer, otherComputer, computer), held.bound())
+    }
+
+    private fun Factory.stores(tile: String, code: String) = account.update {
+        it!!.copy(tile_drafts = it.tile_drafts + ("$tile/1" to TileDraft(program = TileProgram(code = code), put_at = env.clock.now().toWire())))
+    }
+
+    @Test
+    fun aProgramThatRunsOutOfTimeWhileLoadingIsNotPlacedAsOneThatDeclaresNothing() = runTest {
+        val held = Factory(this, loadBudget = 20.milliseconds)
+        held.stores("bars", ENDLESS)
+        val before = held.account.value
+
+        assertFailsWith<IllegalStateException> { held.tiles.lookOf(look("bars")) }
+        assertFailsWith<IllegalStateException> { held.tiles.placeTile(look("bars"), emptyList()) }
+
+        assertEquals(before, held.account.value)
+        assertEquals(mapOf<String, Any?>("tile" to "bars", "reason" to "timeout"), held.log.fields("warn:tile_program_not_loaded").first())
+    }
+
+    @Test
+    fun statesThatRanOutOfTimeOnceAreAskedForAgain() = runTest {
+        val held = Factory(this, loadBudget = 500.milliseconds)
+        val slowUntil = held.env.clock.now() + 1.minutes
+        val slow = "now => { if (now < ${slowUntil.toEpochMilliseconds()}) for (;;) {} return { \"Hot\": { hot: true } }; }"
+        held.stores("heat", HEATED.replace("{ \"Hot\": { hot: true } }", slow))
+        assertEquals(emptyList(), held.preview(look("heat")).first().states)
+
+        testScheduler.advanceTimeBy(2.minutes)
+
+        assertEquals(listOf("Hot"), held.preview(look("heat").copy(size = TileSize(4, 1))).first().states)
+    }
+
+    @Test
+    fun aProgramThatDoesNotStartIsPlacedUnboundAndTheLogSaysWhatIsWrong() = runTest {
+        val held = Factory(this)
+        held.stores("bars", "tile({")
+
+        assertEquals(ByteString.EMPTY, held.tiles.placeTile(look("bars"), emptyList()).device)
+        assertEquals("syntax", held.log.fields("warn:tile_program_not_loaded").first()["reason"])
     }
 
     @Test

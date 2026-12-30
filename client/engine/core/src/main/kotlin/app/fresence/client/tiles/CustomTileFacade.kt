@@ -67,6 +67,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import okio.ByteString
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
@@ -157,6 +158,7 @@ internal class CustomTileFacade(
     private val editConfig: suspend ((Config) -> Config) -> Unit,
     private val engine: kotlinx.coroutines.CoroutineDispatcher = TileRunner.engineThread,
     override val cards: CustomCards? = null,
+    private val loadBudget: Duration = LOAD_BUDGET,
 ) : CustomTiles {
     private val programs = MutableStateFlow<Map<Pair<String, String>, Program>>(emptyMap())
     private val drawn = MutableStateFlow<Map<Asked, TilePreview>>(emptyMap())
@@ -283,10 +285,13 @@ internal class CustomTileFacade(
     private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? =
         if (placed == null || look.state != null) null else Live(data[look.tile], states[look.tile], placed)
 
-    private suspend fun declared(tile: String, program: TileProgram): TileDeclaration? =
-        (load(runner(tile, program), program) as? TileResult.Ok)?.value?.declared
+    /** Null for a broken program; throws when this device was too slow to tell what the program declares. */
+    private suspend fun declared(tile: String, program: TileProgram): TileDeclaration? = when (val result = load(runner(tile, program), program)) {
+        is TileResult.Ok -> result.value.declared
+        is TileResult.Failed -> if (result.problem == TileProblem.Timeout) error("the program of $tile did not load in time") else null
+    }
 
-    private fun runner(tile: String, program: TileProgram) = TileRunner(tile, program.code, program.source, engine)
+    private fun runner(tile: String, program: TileProgram) = TileRunner(tile, program.code, program.source, engine, loadBudget)
 
     /** Null shows the sample: a program with named inputs is not drawn from a part of them. */
     private fun readNow(declared: TileDeclaration?): Flow<JsonObject?> {
@@ -306,9 +311,12 @@ internal class CustomTileFacade(
         val runner = runner(asked.look.tile, program)
         val result = load(runner, program)
         val declared = (result as? TileResult.Ok)?.value?.declared
-        val shared = live?.takeIf { declared != null && declared(asked.look.tile, it.placed)?.readsLike(declared) == true }
+        val shared = live?.takeIf { declared != null && it.placed.readsLike(declared, asked.look.tile) }
         return Loaded(runner, result, shared)
     }
+
+    private suspend fun TileProgram.readsLike(declared: TileDeclaration, tile: String) =
+        (load(runner(tile, this), this) as? TileResult.Ok)?.value?.declared?.readsLike(declared) == true
 
     private suspend fun preview(asked: Asked, loaded: Loaded?, live: Live?, read: JsonObject?, last: TilePreview): TilePreview {
         val (look, _, approved) = asked
@@ -350,13 +358,18 @@ internal class CustomTileFacade(
         programs.value[key]?.let { return TileResult.Ok(it) }
         val now = env.clock.now().toEpochMilliseconds()
         val declared = when (val result = runner.describe(now)) {
-            is TileResult.Failed -> return result
+            is TileResult.Failed -> {
+                env.log.warn("tile_program_not_loaded", "tile" to runner.tileId, "reason" to result.problem.logName)
+                return result
+            }
+
             is TileResult.Ok -> result.value
         }
-        val states = (runner.states(now) as? TileResult.Ok)?.value.orEmpty()
-        val toned = (runner.toned(now) as? TileResult.Ok)?.value == true
-        val program = Program(declared, states, toned)
-        programs.update { if (it.size < KEPT_PROGRAMS) it + (key to program) else mapOf(key to program) }
+        val states = runner.states(now)
+        val toned = runner.toned(now)
+        val program = Program(declared, (states as? TileResult.Ok)?.value.orEmpty(), (toned as? TileResult.Ok)?.value == true)
+        val toldAll = TileResult.Failed(TileProblem.Timeout).let { it != states && it != toned }
+        if (toldAll) programs.update { if (it.size < KEPT_PROGRAMS) it + (key to program) else mapOf(key to program) }
         return TileResult.Ok(program)
     }
 
@@ -496,6 +509,15 @@ internal class CustomTileFacade(
             is FriendTurn -> friends?.undo(undo.of, undo.n) ?: Unit
         }
     }
+}
+
+private val TileProblem.logName get() = when (this) {
+    is TileProblem.Syntax -> "syntax"
+    is TileProblem.Thrown -> "thrown"
+    TileProblem.Timeout -> "timeout"
+    TileProblem.Memory -> "memory"
+    is TileProblem.Crashed -> "crashed"
+    else -> "other"
 }
 
 private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {

@@ -1,5 +1,6 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -233,11 +234,17 @@ private fun Device.seesTheNewTileBesideTheFirst(tile: String, first: Widget?) = 
 }
 
 private fun Device.seesTheLookOnTheBatteryTile(tile: String, plain: Widget) = step("sees the look on the battery tile") {
-    await("the same tile with a look") {
-        ownBatteryTile()?.let { it.copy(drawn = null) == plain && it.drawn?.ref?.element?.endsWith(tile) == true } == true
+    try {
+        await("the same tile with a look") {
+            ownBatteryTile()?.let { it.copy(drawn = null) == plain && it.drawn?.ref?.element?.endsWith(tile) == true } == true
+        }
+    } catch (e: ComposeTimeoutException) {
+        throw AssertionError("${e.message}, $tile was not put on $plain; the main card has ${tilesOfTheMainCard()}", e)
     }
     check(ownBatteryTile()?.drawn?.ref?.device == model.me?.device?.bytes) { "no device draws the look" }
 }
+
+private fun Device.tilesOfTheMainCard() = mainLayout()?.let { it.row + it.detail }.orEmpty().filter { it.scene != null || it.battery != null }
 
 private fun Device.returnsThePlainLook() = step("returns the plain look") { scrollsToAndPresses(PlainLook) }
 

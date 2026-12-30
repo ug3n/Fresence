@@ -23,10 +23,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private const val MEMORY_BYTES = 16L * 1024 * 1024
-private const val TIMEOUT_MS = 250L
+private val RUN_BUDGET = 250.milliseconds
+internal val LOAD_BUDGET = 2.seconds
 private const val JS_STACK_BYTES = 256L * 1024
 private const val THREAD_STACK_BYTES = 4L * 1024 * 1024
 private const val MAX_OUTPUT_CHARS = 128 * 1024
@@ -157,9 +161,15 @@ sealed interface TileResult<out T> {
  * of its own, so neither sees a name of the other. Every call starts a fresh engine, so the same input gives the same
  * scene. The caller keeps the last good scene on a failure.
  */
-class TileRunner(private val tileId: String, val code: String, private val source: String = "", private val thread: CoroutineDispatcher = engineThread) {
+class TileRunner(
+    internal val tileId: String,
+    val code: String,
+    private val source: String = "",
+    private val thread: CoroutineDispatcher = engineThread,
+    private val loadBudget: Duration = LOAD_BUDGET,
+) {
     suspend fun describe(now: Long): TileResult<TileDeclaration> {
-        var declared = when (val view = decoded<JsonObject>(run(now, "__describe()"))) {
+        var declared = when (val view = decoded<JsonObject>(load(now, "__describe()"))) {
             is TileResult.Failed -> return view
             is TileResult.Ok -> view.value
         }
@@ -167,7 +177,7 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
             if ("every" in declared) {
                 return TileResult.Failed(TileProblem.Thrown("every: with a source.js the pace goes there, inside source({ ... })", null))
             }
-            when (val part = decoded<JsonObject>(run(now, "__describeSource()", source, SOURCE_FILE))) {
+            when (val part = decoded<JsonObject>(load(now, "__describeSource()", source, SOURCE_FILE))) {
                 is TileResult.Failed -> return part
                 is TileResult.Ok -> declared = JsonObject(declared + part.value)
             }
@@ -229,7 +239,7 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
             put("knobs", JsonObject(emptyMap()))
             put("now", now)
         }
-        return decoded(run(now, "__toned(${JsonPrimitive(request.toString())})"))
+        return decoded(load(now, "__toned(${JsonPrimitive(request.toString())})"))
     }
 
     /** In the engine every device runs `on` in, so that the same touches give the same state. */
@@ -238,19 +248,22 @@ class TileRunner(private val tileId: String, val code: String, private val sourc
     internal fun actEngine() = TileEngine(tileId, code)
 
     /** The named sample states the program declares. */
-    suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(run(now, "__states()"))
+    suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(load(now, "__states()"))
+
+    /** What a program declares is asked once and kept, so it gets the time of a busy device and not that of a frame. */
+    private suspend fun load(now: Long, expression: String, text: String = code, file: String = TILE_FILE) = attempt(now, expression, text, file, loadBudget)
 
     private suspend fun run(now: Long, expression: String, text: String = code, file: String = TILE_FILE): TileResult<String> {
-        val first = attempt(now, expression, text, file)
-        return if (first == TileResult.Failed(TileProblem.Timeout)) attempt(now, expression, text, file) else first
+        val first = attempt(now, expression, text, file, RUN_BUDGET)
+        return if (first == TileResult.Failed(TileProblem.Timeout)) attempt(now, expression, text, file, RUN_BUDGET) else first
     }
 
-    private suspend fun attempt(now: Long, expression: String, text: String, file: String): TileResult<String> = withContext(thread) {
+    private suspend fun attempt(now: Long, expression: String, text: String, file: String, budget: Duration): TileResult<String> = withContext(thread) {
         val engine = QuickJs.create(thread)
         try {
             engine.memoryLimit = MEMORY_BYTES
             engine.maxStackSize = JS_STACK_BYTES
-            engine.evaluationTimeoutMillis = TIMEOUT_MS
+            engine.evaluationTimeoutMillis = budget.inWholeMilliseconds
             engine.function("__measure") { args -> TileTextWidths.widthOf(args[0].toString(), args[1].toString()).toDouble() }
             engine.evaluate<Any?>(sandbox, "sandbox.js")
             engine.evaluate<Any?>("__start(${tileId.hashCode()}, $now)")
