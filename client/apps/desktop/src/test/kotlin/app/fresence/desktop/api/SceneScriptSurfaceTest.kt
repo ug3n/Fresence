@@ -139,6 +139,25 @@ class SceneScriptSurfaceTest {
     }
 
     @Test
+    fun gooComesAsNumbersOnlyWhenAskedForAndUpToSixteenBlobs() {
+        val seen = asked(
+            """
+            function drawn(count, fields) {
+                var blobs = [];
+                for (var i = 0; i < count; i++) blobs.push(20 + i, 30, 8);
+                var player = createPlayer();
+                player.show({ width: 152, height: 72, plate: "surface", nodes: [{ id: "g", fill: "primary", goo: { blobs: blobs } }] }, 0, false);
+                var view = viewData(player, player.roots[0], 2, 304, null, fields);
+                return view.shapes.length + " " + (view.goo ? view.goo.blobs.slice(3 * count - 3, 3 * count).join(",") + " " + view.goo.width : "traced");
+            }
+            [drawn(2, false), drawn(2, true), drawn(16, true), drawn(17, true)].join("; ");
+            """,
+        )
+
+        assertEquals("1 traced; 0 21,30,8 164; 0 35,30,8 164; 1 traced", seen)
+    }
+
+    @Test
     fun aFrameIsAtMostATenthOfASecondAndTheFirstOneASixtieth() {
         val seen = asked("""[dtOf(5000, 0), dtOf(5000, 4968), dtOf(5000, 1000), dtOf(5000, 6000)].map(function (s) { return s.toFixed(4); }).join(" ");""")
 

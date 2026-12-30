@@ -7,6 +7,7 @@ how the tiles to show are picked, and wait for the answer.
 `<module>` is the directory of this file, `lib/app/resources/shell` of the installed app. It holds:
 
 - `scene.mjs` with `hues.mjs`, `outlines.mjs`, `shapes.mjs`, `fonts.mjs`: the player, ES modules;
+- `goo.frag`: the shader of `goo` nodes, `goo.frag.qsb` is its build for Qt;
 - `fonts/`: the four TTF files;
 - `samples/`: invented cards;
 - `protocol/scene.md` and `protocol/json/schema/local_api.json`: what a scene means and its fields. In the
@@ -119,6 +120,10 @@ the objects from JSON.
 | `shapes` | in order `{d, fill, stroke, width, gradient}`; fill by the nonzero rule; stroke with round caps and joins when `width` is above 0; a `gradient` `{radial, radius, x1, y1, x2, y2, from, to}` replaces `fill` |
 | `runs` | `{text, font, x, y, size, width, alpha}`: left end and baseline, in the colour `ink`; squeeze a run wider than `width` |
 | `children` | nodes, call `viewData` on each |
+
+Tracing a `goo` node costs most of a core while it moves. With a sixth argument `true` one of up to 16 blobs comes with
+no `shapes` and with `goo`, the uniforms of `goo.frag` in scene units: draw it with that shader over the box
+`goo.width` by `goo.height` whose corner is at `-goo.pad`, three numbers of `blobs` to a blob. Other nodes have `goo` null.
 
 Colours, `ink`, `from` and `to` included, are `#aarrggbb` or `transparent`: convert for your toolkit. Any field of a
 shape but `d` may be absent. Pass `ceil(max(player.width(), player.height()) * unit)` as `reach`; in the result

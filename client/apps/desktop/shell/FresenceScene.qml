@@ -27,6 +27,7 @@ Item {
     readonly property var card: style?.card ?? null
     readonly property real corner: card?.radius ?? radius
     readonly property string family: String(style?.font ?? "")
+    readonly property bool shaders: GraphicsInfo.api !== GraphicsInfo.Software
 
     signal tapped(var tap)
     /** It appeared, was uncovered or was tapped while shown, or its loops began within 15 s of that. */
@@ -279,7 +280,12 @@ Item {
 
     function viewOf(node) {
         const reach = Math.ceil(Math.max(extent.width, extent.height) * unit);
-        return Scene.viewData(player, node, unit, reach, family ? measure : null);
+        return Scene.viewData(player, node, unit, reach, family ? measure : null, shaders);
+    }
+
+    function fourBlobs(blobs, from) {
+        const at = i => blobs[from * 3 + i] ?? 0;
+        return Qt.matrix4x4(at(0), at(3), at(6), at(9), at(1), at(4), at(7), at(10), at(2), at(5), at(8), at(11), 0, 0, 0, 0);
     }
 
     FontLoader {
@@ -534,6 +540,33 @@ Item {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    Loader {
+                        id: pool
+                        readonly property var of: item.view?.goo ?? null
+                        active: of !== null
+
+                        sourceComponent: ShaderEffect {
+                            readonly property real pad: pool.of?.pad ?? 0
+                            readonly property size span: Qt.size(pool.of?.width ?? 0, pool.of?.height ?? 0)
+                            readonly property real blend: pool.of?.blend ?? 1
+                            readonly property real level: pool.of?.floor ?? 0
+                            readonly property real wave: pool.of?.wave ?? 0
+                            readonly property real phase: pool.of?.phase ?? 0
+                            readonly property real inset: pool.of?.inset ?? 0
+                            readonly property color fill: pool.of?.fill ?? "transparent"
+                            readonly property color fill2: pool.of?.fill2 ?? "transparent"
+                            readonly property matrix4x4 blobs0: root.fourBlobs(pool.of?.blobs ?? [], 0)
+                            readonly property matrix4x4 blobs1: root.fourBlobs(pool.of?.blobs ?? [], 4)
+                            readonly property matrix4x4 blobs2: root.fourBlobs(pool.of?.blobs ?? [], 8)
+                            readonly property matrix4x4 blobs3: root.fourBlobs(pool.of?.blobs ?? [], 12)
+                            x: -pad * root.unit
+                            y: x
+                            width: span.width * root.unit
+                            height: span.height * root.unit
+                            fragmentShader: Qt.resolvedUrl("goo.frag.qsb")
                         }
                     }
 

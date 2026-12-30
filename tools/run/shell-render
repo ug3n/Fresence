@@ -100,7 +100,7 @@ sway_pid=
 trap '[[ -n $sway_pid ]] && kill "$sway_pid" 2>/dev/null; rm -rf "$run"' EXIT
 
 mkdir -p "$run/module/fonts"
-cp "$root"/client/apps/desktop/shell/*.{qml,mjs} "$run/module/"
+cp "$root"/client/apps/desktop/shell/*.{qml,mjs,qsb} "$run/module/"
 cp "$root"/client/ui/design/src/commonMain/composeResources/font/*.ttf "$run/module/fonts/"
 cp "$root/tools/run/shell-render.qml" "$run/shell.qml"
 

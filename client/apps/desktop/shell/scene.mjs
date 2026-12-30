@@ -501,6 +501,26 @@ function gooData(player, node, unit) {
     return layers;
 }
 
+var FIELD_BLOBS = 16;
+
+/** A goo node as the numbers goo.frag draws it from, in scene units, or null for one gooData() has to trace. */
+function gooField(player, node) {
+    var time = player.time;
+    var sent = node.lists.blobs || [];
+    var color = colorNow(node, "fill");
+    if (node.kind !== "goo" || color === null || sent.length > 3 * FIELD_BLOBS + 2) return null;
+    var blobs = [];
+    for (var i = 0; i < 3 * FIELD_BLOBS; i++) blobs.push(i < sent.length - sent.length % 3 ? sent[i].now(time) : 0);
+    var pad = GOO_STEP * (GOO_PAD - 1);
+    function tracedSpan(side) { return pad + GOO_STEP * (Math.trunc(side / GOO_STEP) + GOO_PAD); }
+    return {
+        pad: pad, width: tracedSpan(player.width()), height: tracedSpan(player.height()), blobs: blobs,
+        blend: Math.max(numOf(node, "blend", 12, time), 1), floor: numOf(node, "floor", GOO_OUTSIDE, time),
+        wave: numOf(node, "wave", 1.5, time), phase: time.seconds * numOf(node, "speed", 1, time) % (2 * Math.PI),
+        inset: numOf(node, "inset", 6, time), fill: color, fill2: colorOr(node, "fill2")
+    };
+}
+
 /** The path data of a tile `width` by `height` under a sine around `level`. */
 function waveData(width, height, level, amp, length, phase, unit) {
     var points = [0, height];
@@ -1243,28 +1263,32 @@ function shapesData(player, node, unit, reach) {
 }
 
 /** Everything the view of a node is made from: with an equal list the view is the same. */
-function sourceOfView(player, node, unit, reach, measure) {
+function sourceOfView(player, node, unit, reach, measure, fields) {
     var time = player.time, text = node.text;
     return [
-        player.epoch, node.changes, unit, reach, !!measure, player.width(), player.height(),
+        player.epoch, node.changes, unit, reach, !!measure, !!fields, player.width(), player.height(),
         followsClock(node) ? time.seconds : null, spanning(node, time) ? time.wallMs : null,
         text === null ? null : filled(text.text, time.wallMs), text === null || text.before === null ? null : filled(text.before, time.wallMs)
     ];
 }
 
-/** What to draw for a node. The object is the one given last while nothing in it changed, so it is not to be written to. */
-function viewData(player, node, unit, reach, measure) {
-    var source = sourceOfView(player, node, unit, reach, measure);
+/**
+ * What to draw for a node. The object is the one given last while nothing in it changed, so it is not to be written to.
+ * With `fields` the `goo` of the result, when not null, is drawn by goo.frag instead of `shapes`.
+ */
+function viewData(player, node, unit, reach, measure, fields) {
+    var source = sourceOfView(player, node, unit, reach, measure, fields);
     if (node.view === null || source.some(function (part, i) { return part !== node.viewSource[i]; })) {
-        node.view = freshView(player, node, unit, reach, measure);
+        node.view = freshView(player, node, unit, reach, measure, fields);
         node.viewSource = source;
     }
     return node.view;
 }
 
-function freshView(player, node, unit, reach, measure) {
+function freshView(player, node, unit, reach, measure, fields) {
     var time = player.time;
     var clip = clipData(node, unit, time);
+    var goo = fields ? gooField(player, node) : null;
     return {
         x: numOf(node, "x", 0, time) * unit,
         y: numOf(node, "y", 0, time) * unit,
@@ -1275,7 +1299,8 @@ function freshView(player, node, unit, reach, measure) {
         out: clip !== null && !!node.clip.words.out,
         clipKind: clip === null ? null : node.clip.kind,
         reach: clip === null ? 0 : reach,
-        shapes: shapesData(player, node, unit, reach),
+        shapes: goo === null ? shapesData(player, node, unit, reach) : [],
+        goo: goo,
         picture: pictureData(node, unit, time),
         runs: textData(node, unit, time, measure),
         ink: colorNow(node, "fill") || "#ff000000",

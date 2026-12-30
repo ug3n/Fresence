@@ -195,9 +195,9 @@ widgets to compare with, tell the user plainly: no resizing, settings page or lo
 
 Calm plays a tile's loops for 15 s after it appears, is uncovered or is tapped, one tile at a time. New data plays its
 change, about 2 s, and starts no loops. `motion: "always"` plays the loops of every tile while it is seen, and the
-graphics card never rests: on a Ryzen 7500F one tile took 8% of a core for a moving line, 54% for a small `goo` and
-71% for a lava lamp, all on the thread the shell draws its own motion from. A calm lava lamp with new data every 10 s
-took 4%. Say this to the user beside the switch. `live: false` stops both. Put the switch where the settings
+graphics card never rests: on a Ryzen 7500F one tile took 6% of a core for a moving line, 6% for a small `goo`, 12%
+for a lava lamp and 26% for one at full boil, most of it on the thread the shell draws its own motion from. A calm
+lava lamp with new data every 10 s took 2%. Say this to the user beside the switch. `live: false` stops both. Put the switch where the settings
 of the shell's widgets are, or in the shell's config when there are none; calm is the default.
 
 ## Look: like Fresence
