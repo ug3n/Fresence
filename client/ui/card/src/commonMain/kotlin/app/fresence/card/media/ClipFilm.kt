@@ -53,6 +53,7 @@ import app.fresence.media.strip.FilmStripSize
 import app.fresence.media.strip.rememberFilmStrip
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.rememberHaptics
+import app.fresence.uikit.theme.MediaDim
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.OnMediaBright
 import org.jetbrains.compose.resources.stringResource
@@ -65,7 +66,7 @@ private const val OPEN_ENOUGH = 0.5f
 private val HandleTouch = 48.dp
 private val TimeSide = 11.dp
 private val TimeFoot = 6.dp
-private val TimeShade = Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))
+private val TimeShade = Brush.verticalGradient(0.45f to Color.Transparent, 1f to MediaDim)
 private val FilmShape = RoundedCornerShape(PreviewCorner - PreviewRing)
 private val TimeFreeFrom = 44.dp
 private val TimeFades = 10.dp
