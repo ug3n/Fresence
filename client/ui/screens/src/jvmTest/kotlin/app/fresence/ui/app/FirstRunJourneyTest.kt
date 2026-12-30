@@ -523,7 +523,7 @@ class FirstRunJourneyTest : MainClockTest() {
 
         onNodeWithContentDescription("Settings").performClick()
         waitForIdle()
-        onNodeWithText("Devices").assertExists()
+        onNodeWithText("Link a computer").assertExists()
         onNodeWithContentDescription("Back").performClick()
         waitUntil(timeoutMillis = UI_WAIT_MS) { showsDescription("Settings") }
     }
