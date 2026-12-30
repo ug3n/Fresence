@@ -219,7 +219,7 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
 internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val (state, ink, phase) = Triple(scene.state, scene.ink, scene.phase)
     val reach by pulledTo(filledAt(state.flipReach), byFinger = state.stage is CaptureStage.Holding)
-    val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.phase is ShotPhase.Failed }
+    val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.retryable }
     val trouble by shownWhen(failed != null)
     val nothing by shownWhen(chosen == null)
     val editor = scene.editing?.editor

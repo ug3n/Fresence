@@ -8,6 +8,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaKind
+import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.ui.app.MainClockTest
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -40,6 +42,7 @@ class CaptureShotsTest : MainClockTest() {
     private val sample = SampleAgent(clock)
     private val postGate = CompletableDeferred<Unit>()
     private var postWaits = false
+    private var postFailure: ClientError? = null
     private var takeBackFails = false
     private var roomsFail = false
 
@@ -51,6 +54,7 @@ class CaptureShotsTest : MainClockTest() {
     private val agent = object : Agent by sample {
         override suspend fun post(file: LocalFile, kind: MediaKind, rooms: Set<RoomId>, ttl: Duration, notify: Boolean): UploadId {
             if (postWaits) postGate.await()
+            postFailure?.let { throw it }
             posted += file.path
             return sample.post(file, kind, rooms, ttl, notify)
         }
@@ -428,6 +432,33 @@ class CaptureShotsTest : MainClockTest() {
         shots.retry(key)
         runCurrent()
         assertEquals(1, clip.deliveries)
+    }
+
+    @Test
+    fun aShotWhoseRoomIsGoneOffersNoRetry() = runTestOnMain {
+        val shots = shots()
+        sample.uploadRefusal = ClientError.NotFound(REASON_ROOM_NOT_FOUND)
+        val queued = shots.take(finished())
+        runCurrent()
+        assertIs<ShotPhase.Failed>(shots.phase(queued))
+        assertFalse(shots.ui.shots.single().retryable)
+    }
+
+    @Test
+    fun aShotThatFoundNoRoomToPostToOffersRetryOnlyInARoomThatIsThere() = runTestOnMain {
+        val shots = shots()
+        postFailure = ClientError.NotFound(REASON_ROOM_NOT_FOUND)
+        val key = shots.add(ClipShot(finished()), RoomId("gone".encodeUtf8()), cover = null)
+        runCurrent()
+        assertFalse(shots.ui.shots.single().retryable)
+
+        postFailure = null
+        shots.setRooms(key, setOf(Sample.friends))
+        runCurrent()
+        assertTrue(shots.ui.shots.single().retryable)
+        shots.retry(key)
+        runCurrent()
+        assertIs<ShotPhase.Posted>(shots.phase(key))
     }
 
     @Test

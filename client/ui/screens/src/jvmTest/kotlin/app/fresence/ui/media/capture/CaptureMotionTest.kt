@@ -101,7 +101,7 @@ class CaptureMotionTest : MainClockTest() {
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
-        StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase))
+        StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase, retryable = phase is ShotPhase.Failed))
 
     private fun sent(vararg items: StripItem) = CaptureShotsUi(items.toList(), items.size)
 

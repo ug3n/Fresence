@@ -45,7 +45,18 @@ private fun rooms(vararg names: String) = names.map { RoomChoice(RoomId(it.lower
 private fun posted(count: Int, first: ShotPhase = ShotPhase.Posted(MediaId("m".encodeUtf8())), ofThisVisit: Boolean = true) = CaptureShotsUi(
     items = List(count) {
         val phase = if (it == 0) first else ShotPhase.Posted(MediaId("m$it".encodeUtf8()))
-        StripItem.Shot(CaptureShot(ShotKey(it.toLong()), Kind.KIND_PHOTO, null, setOf(Friends), DEMO_START, phase, ofThisVisit = ofThisVisit))
+        StripItem.Shot(
+            CaptureShot(
+                ShotKey(it.toLong()),
+                Kind.KIND_PHOTO,
+                null,
+                setOf(Friends),
+                DEMO_START,
+                phase,
+                ofThisVisit = ofThisVisit,
+                retryable = phase is ShotPhase.Failed,
+            ),
+        )
     },
     count = count,
 )

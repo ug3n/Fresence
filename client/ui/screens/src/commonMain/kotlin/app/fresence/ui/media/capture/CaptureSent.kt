@@ -110,8 +110,9 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
     val ink = scene.ink
     val failed = shot?.phase is ShotPhase.Failed
     val undoable by shownWhen(shot != null)
-    val trouble by shownWhen(failed)
-    val act = shot?.let { scene.onCamera { if (failed) scene.actions.retry(it.key) else scene.actions.undo(it.key) } }
+    val retries = shot?.retryable == true
+    val trouble by shownWhen(retries)
+    val act = shot?.let { scene.onCamera { if (retries) scene.actions.retry(it.key) else scene.actions.undo(it.key) } }
     val edit = shot?.takeIf { it.editable && !failed }?.let { editable ->
         scene.actions.edit?.let { edit -> scene.onCamera { edit(editable.key) } }
     }

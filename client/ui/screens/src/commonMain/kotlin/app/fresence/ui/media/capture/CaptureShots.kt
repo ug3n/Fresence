@@ -13,6 +13,8 @@ import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
+import app.fresence.ui.connection.retryable
+import app.fresence.ui.connection.roomGone
 import app.fresence.ui.media.CATCH_UP
 import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.media.fraction
@@ -111,6 +113,7 @@ data class CaptureShot(
     val refusal: ClientError? = null,
     val file: String? = null,
     val edited: Boolean = false,
+    val retryable: Boolean = false,
 ) {
     // Only the trimmed copy of an edited clip was posted and it is not kept, so there is nothing to edit again.
     val editable: Boolean get() = kind == Kind.KIND_CLIP && !edited
@@ -200,7 +203,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     }
 
     fun retry(key: ShotKey) {
-        val shot = shot(key)?.takeIf { it.phase is ShotPhase.Failed } ?: return
+        val shot = shot(key)?.takeIf { it.canRetry(agent.model.value) } ?: return
         if (shot.upload == null) return start(key)
         work.launch {
             attempt { agent.retryUpload(shot.upload) }.onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
@@ -493,6 +496,13 @@ private fun phaseOf(model: AppModel, upload: UploadId): ShotPhase? {
     }
 }
 
+// A shot with no upload is posted again to the rooms it has now, a queued one is resent to the rooms the queue holds.
+private fun CaptureShot.canRetry(model: AppModel): Boolean {
+    val error = (phase as? ShotPhase.Failed)?.error ?: return false
+    if (upload != null) return error.retryable
+    return !error.roomGone || rooms.all { room -> model.rooms.any { it.id == room } }
+}
+
 private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
     val me = model.me?.account
     val live = model.media.items
@@ -504,7 +514,9 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
         val item = entries.first().second
         StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt, taken.forgottenPosts[item.ref.id])
     }
-    val shots = taken.shots.asReversed().filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }.map(StripItem::Shot)
+    val shots = taken.shots.asReversed()
+        .filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }
+        .map { StripItem.Shot(it.copy(retryable = it.canRetry(model))) }
     val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed && model.media.postIds[it.id] !in live }
     val notInModelYet = taken.shots.count { shot ->
         val upload = shot.upload

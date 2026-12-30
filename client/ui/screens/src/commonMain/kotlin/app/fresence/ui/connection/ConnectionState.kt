@@ -73,7 +73,7 @@ val ClientError.retryable: Boolean
     get() = when (this) {
         is ClientError.Failed -> reason !in unfixable
         is ClientError.Limit -> reason !in unfixable
-        else -> true
+        else -> !roomGone
     }
 
 data class PendingRow(val write: PendingWrite) {

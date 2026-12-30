@@ -215,7 +215,7 @@ class SampleAgent(
             if (!value) heldUploads.toMap().forEach { (id, held) -> finishUpload(id, held) }
         }
 
-    var uploadRefusal: ClientError.Limit? = null
+    var uploadRefusal: ClientError? = null
 
     override val model: StateFlow<AppModel> = state
 
@@ -657,10 +657,11 @@ class SampleAgent(
         }
     }
 
-    private fun holdRefused(id: UploadId, kind: MediaKind, rooms: Set<RoomId>, refusal: ClientError.Limit) {
+    private fun holdRefused(id: UploadId, kind: MediaKind, rooms: Set<RoomId>, refusal: ClientError) {
         changeUploads { it + app.fresence.model.UploadView(id, kind, rooms, UploadStatus.Failed(refusal)) }
         val row = if (kind == Kind.KIND_CLIP) PendingKind.Clip else PendingKind.Photo
-        change { it.copy(pending = it.pending + PendingWrite(row, PendingTarget.Upload(id, rooms), PendingState.Held(refusal))) }
+        val state = if (refusal is ClientError.Limit) PendingState.Held(refusal) else PendingState.Failed(refusal)
+        change { it.copy(pending = it.pending + PendingWrite(row, PendingTarget.Upload(id, rooms), state)) }
     }
 
     private fun finishUpload(id: UploadId, held: HeldUpload) {

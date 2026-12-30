@@ -67,7 +67,8 @@ private fun sent(count: Int, phase: ShotPhase = ShotPhase.Posted(MediaId("m".enc
     items = List(count) {
         val at = DEMO_START
         val shown = if (it == 0) phase else ShotPhase.Posted(MediaId("m$it".encodeUtf8()))
-        StripItem.Shot(CaptureShot(ShotKey(it.toLong()), Kind.KIND_PHOTO, Sent, setOf(RoomId("friends".encodeUtf8())), at, shown))
+        val rooms = setOf(RoomId("friends".encodeUtf8()))
+        StripItem.Shot(CaptureShot(ShotKey(it.toLong()), Kind.KIND_PHOTO, Sent, rooms, at, shown, retryable = shown is ShotPhase.Failed))
     },
     count = count,
     online = online,
