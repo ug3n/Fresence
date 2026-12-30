@@ -4,6 +4,7 @@ import app.fresence.client.RecordingLogger
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.RoomId
+import app.fresence.model.scene.DeviceInput
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileKnob
@@ -661,6 +662,35 @@ class CustomTileFacadeTest {
         held.tiles.placeTile(look("power", held.pasted("power", batteries("blue"))), emptyList())
 
         assertEquals(listOf(ElementRef(element = "battery", device = phone)), held.chosen("power"), "the tablet stays off, the laptop is gone")
+    }
+
+    @Test
+    fun thePanelNamesTheInputsOfADeviceAndANewVersionKeepsWhatWasChosenThere() = runTest {
+        val held = Factory(this)
+        fun version(color: String, steps: String) = "```js\ntile({ render: () => [text('$color', 0, 0, 12)] });\n```\n" +
+            "```js\nsource({ needs: { power: { app: 'battery', from: 'many', label: 'Batteries' }, $steps: { app: 'steps' }, sky: { app: 'weather' } } });\n```"
+        val ofAccount = listOf(
+            Device(device_id = otherComputer, kind = DeviceKind.DEVICE_KIND_LAPTOP),
+            Device(device_id = phone, kind = DeviceKind.DEVICE_KIND_PHONE),
+        )
+        held.account.update { it!!.copy(devices = ofAccount) }
+        held.tiles.placeTile(look("power", held.pasted("power", version("red", "walk"))), emptyList())
+        val placed = look("power", version = null).copy(setup = held.tiles.view.first { it.tiles.single().setup != null }.tiles.single().setup!!)
+        assertEquals(setOf("power", "walk"), placed.setup.devices.keys)
+        assertEquals(
+            listOf(DeviceInput("power", "Batteries", "battery", many = true), DeviceInput("walk", "", "steps", many = false)),
+            held.tiles.tilePreview(flowOf(placed)).first().inputs,
+        )
+
+        val laptop = listOf(ElementRef(element = "battery", device = otherComputer))
+        val chosen = placed.copy(setup = placed.setup.copy(devices = placed.setup.devices + ("power" to laptop)))
+        held.tiles.tuneTile(chosen)
+        assertEquals(laptop, held.chosen("power"))
+        held.tiles.placeTile(look("power", held.pasted("power", version("blue", "day"))), emptyList())
+        assertEquals(laptop, held.chosen("power"))
+
+        held.tiles.tuneTile(chosen)
+        assertEquals(setOf("power", "day"), held.account.value!!.tiles.getValue("power").choices.keys, "a panel of the version before adds no input")
     }
 
     private fun mixed(needs: String, friends: Boolean = false) =

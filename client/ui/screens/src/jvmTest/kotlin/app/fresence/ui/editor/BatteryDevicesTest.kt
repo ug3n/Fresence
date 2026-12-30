@@ -24,9 +24,11 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.WidgetState
 import app.fresence.model.boundCard
+import app.fresence.model.scene.DeviceInput
 import app.fresence.model.toWire
 import app.fresence.ui.editor.battery.AccessoryOption
 import app.fresence.ui.editor.battery.BatteryChoices
+import app.fresence.ui.editor.battery.InputDevices
 import app.fresence.ui.editor.battery.accessoryOptions
 import app.fresence.ui.editor.battery.batteryChoices
 import app.fresence.ui.editor.battery.keepingAccessoriesOf
@@ -298,6 +300,32 @@ private class FakeAccessories(private val answer: AccessorySearch, override val 
 
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class WidgetPanelBatteryTest {
+    @Test
+    fun anInputTakesSeveralDevicesOrOneAndNeverADeviceThatCannotReadIt() = androidx.compose.ui.test.v2.runComposeUiTest {
+        val phones = listOf("Pixel 8", "Old phone").map { Device(device_id = it.encodeUtf8(), name = it, kind = DeviceKind.DEVICE_KIND_PHONE) }
+        val desktop = Device(device_id = "Tower".encodeUtf8(), name = "Tower", kind = DeviceKind.DEVICE_KIND_DESKTOP)
+        val listed = phones + desktop
+        val readings = OwnReadings(listed, listed.mapTo(HashSet()) { DeviceId(it.device_id) }, currentDevice = DeviceId(desktop.device_id))
+        fun of(device: Device) = ElementRef(element = "steps", device = device.device_id)
+        val chosen = androidx.compose.runtime.mutableStateOf(listOf(of(phones[0])))
+        val many = androidx.compose.runtime.mutableStateOf(true)
+        setContent {
+            androidx.compose.material3.MaterialTheme {
+                InputDevices(DeviceInput("walk", "Walks", "steps", many.value), chosen.value, readings) { chosen.value = it }
+            }
+        }
+        onNodeWithText("Walks").assertExists()
+        onNodeWithContentDescription("Tower").assertDoesNotExist()
+        onNodeWithContentDescription("Pixel 8").assertIsNotEnabled()
+        onNodeWithContentDescription("Old phone").performClick()
+        assertEquals(phones.map(::of), chosen.value)
+        onNodeWithContentDescription("Pixel 8").performClick()
+        assertEquals(listOf(of(phones[1])), chosen.value)
+        many.value = false
+        onNodeWithContentDescription("Pixel 8").performClick()
+        assertEquals(listOf(of(phones[0])), chosen.value)
+    }
+
     @Test
     fun togglesKeepOneDeviceAndSnapWhenAThirdIsSelected() = androidx.compose.ui.test.v2.runComposeUiTest {
         val devices = listOf("Pixel 8", "Laptop", "iPad").map { Device(device_id = it.encodeUtf8(), name = it) }

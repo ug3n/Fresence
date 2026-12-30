@@ -65,7 +65,8 @@ class TileActLabel(val label: String, val friends: Boolean)
 
 /**
  * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
- * gives the reading of each chosen device as a row, `accessories` lets the user choose theirs too.
+ * gives the reading of each chosen device as a row, `accessories` lets the user choose theirs too. `label` names it in the
+ * tile's settings.
  */
 @Serializable
 data class TileNeed(
@@ -76,6 +77,7 @@ data class TileNeed(
     val optional: Boolean = false,
     val many: Boolean = false,
     val accessories: Boolean = false,
+    val label: String? = null,
 )
 
 /**

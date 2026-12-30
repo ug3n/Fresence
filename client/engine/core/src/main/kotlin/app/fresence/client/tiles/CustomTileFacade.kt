@@ -347,6 +347,7 @@ internal class CustomTileFacade(
             unapproved = known.declared.lines - approved,
             problem = (rendered as? TileResult.Failed)?.problem?.describe(),
             lookOf = known.declared.lookOf,
+            inputs = known.declared.deviceInputs(),
         )
     }
 
@@ -513,7 +514,8 @@ private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
 
 private fun AccountContent.onCard(tile: String, program: TileProgram) = writtenToSets(tile, tiles[tile], program).copy(tiles = tiles + (tile to program))
 
-private fun TileProgram.with(setup: TileSetup) = copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire())
+private fun TileProgram.with(setup: TileSetup) =
+    copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire(), choices = choicesBy(setup.devices))
 
 private const val HUE = "hue"
 
@@ -530,6 +532,7 @@ private fun TileProgram.setup() = TileSetup(
     knobs = knobs.toJson().mapNotNull { (id, value) -> (value as? JsonPrimitive)?.knobValue()?.let { id to it } }.toMap(),
     tone = toneOf(tone),
     living = living,
+    devices = choices.mapValues { (_, choice) -> choice.from },
 )
 
 private fun JsonPrimitive.knobValue(): KnobValue? = when {

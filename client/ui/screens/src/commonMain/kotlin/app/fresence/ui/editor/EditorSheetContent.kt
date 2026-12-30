@@ -106,7 +106,7 @@ internal fun LazyListScope.editorSheetContent(
                 preview = preview,
                 room = room,
                 cardCell = cardCell,
-                own = env.tiles?.takeIf { widget.scene != null },
+                own = env.tiles?.takeIf { widget.scene != null }?.let { OwnTileContent(it, env.own()) },
             ),
             actions = PanelActions(
                 onChange = { w -> editing.onEdit(EditorEdit.TileChange(shownKind, widget.id, w)) },

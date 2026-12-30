@@ -30,6 +30,7 @@ import app.fresence.card.tile.cols
 import app.fresence.card.tile.rows
 import app.fresence.card.tile.sourceName
 import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.DeviceInput
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TILE_SIZES
@@ -54,6 +55,7 @@ import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.snapshot.snapshotFlow
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,9 +77,17 @@ private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
 @Composable
 internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
 
-/** The panel of a placed tile the user made: its knobs and tones, then its versions or the way to the Factory. */
+/**
+ * The panel of a placed tile the user made: the devices it reads, its knobs and tones, then its versions or the way to
+ * the Factory.
+ */
 @Composable
-internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier = Modifier) {
+internal fun OwnTilePanel(
+    own: EditorTiles,
+    widget: Widget,
+    modifier: Modifier = Modifier,
+    devicesOf: @Composable (DeviceInput, List<ElementRef>?, (List<ElementRef>) -> Unit) -> Unit,
+) {
     val tiles = own.card.tiles
     val tile = own.madeTile(widget) ?: return
     val size = TileSize(widget.cols, widget.rows)
@@ -92,6 +102,9 @@ internal fun OwnTilePanel(own: EditorTiles, widget: Widget, modifier: Modifier =
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         TileTroubleLine(own, tile)
         val said = preview ?: return@Column
+        said.inputs.forEach { input ->
+            devicesOf(input, setup.devices[input.id]) { own.card.tune(look.copy(setup = setup.copy(devices = setup.devices + (input.id to it)))) }
+        }
         KnobList(
             said.knobs.map { it.showing(setup.knobs[it.id]) },
             said.moves,

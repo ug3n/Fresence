@@ -373,7 +373,7 @@ function __need(name, need) {
   if (from !== undefined && (from !== "many" || !app)) throw new Error(`needs.${name}.from: only "many", for an app reading of several devices`);
   if (accessories && (app !== "battery" || !from)) throw new Error(`needs.${name}.accessories: only for app: "battery" with from: "many"`);
   const pace = every === undefined ? undefined : __seconds(every);
-  return { app, shell, url, every: pace, optional: !!optional, many: !!from, accessories: !!accessories };
+  return { label: typeof label === "string" ? label : undefined, app, shell, url, every: pace,optional: !!optional, many: !!from, accessories: !!accessories };
 }
 
 function __describeNeeds(needs) {

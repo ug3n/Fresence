@@ -30,7 +30,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.DeviceKindGlyph
@@ -75,6 +73,10 @@ import app.fresence.model.scene.hasLook
 import app.fresence.protocol.CARD_URL_MAX_CHARS
 import app.fresence.ui.editor.battery.AddAccessory
 import app.fresence.ui.editor.battery.BatteryChoices
+import app.fresence.ui.editor.battery.DeviceOption
+import app.fresence.ui.editor.battery.DeviceOptions
+import app.fresence.ui.editor.battery.DeviceReason
+import app.fresence.ui.editor.battery.InputDevices
 import app.fresence.ui.editor.city.CityChoice
 import app.fresence.ui.editor.city.CityField
 import app.fresence.ui.factory.EditorTiles
@@ -95,9 +97,7 @@ import app.fresence.uikit.LocalZone
 import app.fresence.uikit.SegmentedChoice
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.ToggleButton
-import app.fresence.uikit.derivedAtMinute
 import app.fresence.uikit.leaveOnDone
-import app.fresence.uikit.time.shortSpanText
 import fresence.content.v1.Background
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.DeviceKind
@@ -115,12 +115,13 @@ import okio.ByteString
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 private val PanelGap = 8.dp
 internal val ShapeGlyph = 18.dp
 internal val ShapeGlyphEdge = 2.dp
 private val RoundedGlyphCorner = 5.dp
+
+class OwnTileContent(val tiles: EditorTiles, val readings: OwnReadings)
 
 class PanelContent(
     val shape: ValueShape? = null,
@@ -137,7 +138,7 @@ class PanelContent(
     val preview: (Widget) -> WidgetView = { WidgetView(it, WidgetState.Unknown, null) },
     val room: Dp? = null,
     val cardCell: Dp? = null,
-    val own: EditorTiles? = null,
+    val own: OwnTileContent? = null,
     private val city: CityChoice? = null,
 ) {
     fun flightFields(widget: Widget) = widget.flight?.let { flight -> flights?.let { flight to it } }
@@ -306,21 +307,10 @@ private fun Modifier.trimTop(trim: Dp): Modifier = layout { measurable, constrai
     layout(placeable.width, height) { placeable.place(0, -cut) }
 }.clipToBounds()
 
-private class BatteryOption(
-    val name: String,
-    val kind: Any,
-    val on: Boolean,
-    val gone: Boolean,
-    val unavailable: Boolean,
-    val lastSeen: Instant?,
-    val glyph: @Composable () -> Unit,
-    val toggle: () -> Unit,
-)
-
 @Composable
-private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions): List<BatteryOption> = devices.map { device ->
+private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions): List<DeviceOption> = devices.map { device ->
     val id = device.device_id
-    BatteryOption(
+    DeviceOption(
         name = device.name.ifBlank { deviceKindName(device.kind) },
         kind = device.kind,
         on = id in battery.devices,
@@ -331,7 +321,7 @@ private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions):
         toggle = { actions.onBatteryToggle(id) },
     )
 } + accessories.map { accessory ->
-    BatteryOption(
+    DeviceOption(
         name = accessory.name.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) },
         kind = accessory.kind,
         on = accessory.ref in battery.accessories,
@@ -343,26 +333,16 @@ private fun BatteryChoices.options(battery: BatteryTile, actions: PanelActions):
     )
 }
 
-private fun BatteryChoices.lacksRoom(options: List<BatteryOption>, full: Boolean): Boolean =
+private fun BatteryChoices.lacksRoom(options: List<DeviceOption>, full: Boolean): Boolean =
     adder?.hasRoom == false || !full && options.any { !it.on && it.unavailable }
 
 @Composable
-private fun BatteryOptionLabel(option: BatteryOption, bare: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        option.glyph()
-        if (!bare) {
-            val seen = option.lastSeen?.let { at ->
-                shortSpanText(derivedAtMinute(at) { now -> now - at }).replace(" ", "")
-            }
-            Text(option.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            seen?.let { Text("· $it", maxLines = 1, softWrap = false) }
+private fun ProgramFields(widget: Widget, own: OwnTileContent?, onChange: (Widget) -> Unit) {
+    own?.let {
+        Box(Modifier.padding(top = PanelGap)) {
+            OwnTilePanel(it.tiles, widget) { input, chosen, onChoice -> InputDevices(input, chosen, it.readings, onChoice) }
         }
     }
-}
-
-@Composable
-private fun ProgramFields(widget: Widget, own: EditorTiles?, onChange: (Widget) -> Unit) {
-    own?.let { Box(Modifier.padding(top = PanelGap)) { OwnTilePanel(it, widget) } }
     Disclosed(Unit.takeIf { widget.hasLook }, gap = PanelGap) {
         FilledTonalButton(onClick = { onChange(widget.copy(drawn = null)) }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.editor_plain_look))
@@ -376,36 +356,19 @@ private fun BatteryChoice(battery: BatteryTile, content: PanelContent, actions: 
     val shown = options.filter { it.on }.toSet()
     val live = shown.count { !it.gone }
     val full = battery.rowCount >= BATTERY_ROWS_MAX
-    fun enabled(option: BatteryOption): Boolean = !option.unavailable && when {
+    fun enabled(option: DeviceOption): Boolean = !option.unavailable && when {
         !option.on -> !full
         option.gone -> battery.rowCount > 1
         else -> live > 1
     }
-    val bare = options.distinctBy { it.kind }.size == options.size && options.none { it.lastSeen != null }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (options.isNotEmpty()) {
-            SegmentedChoice(
-                options,
-                options.first(),
-                { it.name },
-                multi = shown,
-                item = { BatteryOptionLabel(it, bare) },
-                isEnabled = { enabled(it) },
-            ) { it.toggle() }
-        }
+        if (options.isNotEmpty()) DeviceOptions(options) { enabled(it) }
         content.battery.adder?.let { AddAccessory(it, actions.onAccessoryToggle) }
         val reasons = listOfNotNull(
             Res.string.editor_battery_keeps_one.takeIf { shown.any { !enabled(it) && !it.unavailable } },
             Res.string.editor_battery_no_room.takeIf { content.battery.lacksRoom(options, full) },
         )
-        reasons.forEach {
-            Text(
-                stringResource(it),
-                Modifier.padding(horizontal = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        reasons.forEach { DeviceReason(it) }
     }
 }
 
@@ -500,7 +463,7 @@ internal fun BackgroundKind.background(current: Background?, typedUrl: String?):
 }
 
 @Composable
-private fun Field(title: String, content: @Composable () -> Unit) {
+internal fun Field(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()

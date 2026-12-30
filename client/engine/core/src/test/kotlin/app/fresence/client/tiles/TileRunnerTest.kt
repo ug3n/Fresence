@@ -275,7 +275,7 @@ class TileRunnerTest {
             mapOf(
                 "gpu" to TileNeed(shell = "gpu", every = 30),
                 "rate" to TileNeed(url = "https://a.example"),
-                "power" to TileNeed(app = "battery"),
+                "power" to TileNeed(app = "battery", label = "Power"),
                 "walk" to TileNeed(app = "steps", optional = true),
             ),
             declared.needs,

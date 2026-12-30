@@ -1,5 +1,7 @@
 package app.fresence.desktop.journey
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import fresence.content.v1.Element
 import kotlin.test.Test
 
@@ -19,7 +21,7 @@ private const val DAY_VIEW = """tile({
   ],
 });"""
 private const val DAY_SOURCE = """source({ needs: {
-  power: { app: "battery", from: "many" },
+  power: { app: "battery", from: "many", label: "Batteries" },
   songs: { app: "media", from: "many" },
   work: { app: "cpu" },
   walk: { app: "steps" },
@@ -56,8 +58,15 @@ class TwoDeviceTileJourneyTest {
         bob.seesOnTheTileOf(ann, "ann.phone: Slow Rain")
         ofPhone.plays(null)
         bob.seesOnTheTileOf(ann, "ann.phone: nothing now", "4200 steps")
+        ann.turnsOffInTheFirstInput("ann.phone")
+        bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone: nothing now", without = "ann.phone 80%")
         bob.holdsNoReadingOf(ann)
     }
+}
+
+private fun Device.turnsOffInTheFirstInput(device: String) = step("turns $device off in the first input of the tile") {
+    sees("Batteries")
+    pressTheFirstOf(hasContentDescription(device) and hasClickAction())
 }
 
 private fun Device.usesATileOfItsDay(agent: UsersAgent) {
@@ -76,10 +85,11 @@ private fun Device.usesATileOfItsDay(agent: UsersAgent) {
 private fun Device.elementsOf(friend: Device): List<Element> =
     model.cards.values.mapNotNull { it[friend.model.me?.account] }.flatMap { card -> card.elements.values.flatMap { it.values } }
 
-private fun Device.seesOnTheTileOf(friend: Device, vararg lines: String) = step("sees ${lines.toList()} on the tile of $friend") {
-    await("${lines.toList()} on the tile") {
+private fun Device.seesOnTheTileOf(friend: Device, vararg lines: String, without: String? = null) = step("sees ${lines.toList()} on the tile of $friend") {
+    await("${lines.toList()} on the tile, not $without") {
         elementsOf(friend).flatMap { it.scene?.drawings.orEmpty() }
-            .any { drawing -> drawing.scene?.nodes.orEmpty().mapNotNull { it.text?.text }.containsAll(lines.toList()) }
+            .map { drawing -> drawing.scene?.nodes.orEmpty().mapNotNull { it.text?.text } }
+            .any { it.containsAll(lines.toList()) && without !in it }
     }
 }
 

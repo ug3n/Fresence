@@ -49,8 +49,19 @@ sealed interface TileTone {
     data class Hue(val degrees: Int) : TileTone
 }
 
-/** What the user set on a tile; a knob left out has the program's default, a null `tone` or `living` is the program's own. */
-data class TileSetup(val knobs: Map<String, KnobValue> = emptyMap(), val tone: TileTone? = null, val living: Boolean? = null)
+/** A `reading` the program takes from the user's devices, from several of them with `many`; `label` is empty when it has none. */
+data class DeviceInput(val id: String, val label: String, val reading: String, val many: Boolean)
+
+/**
+ * What the user set on a tile; a knob left out has the program's default, a null `tone` or `living` is the program's own.
+ * `devices` are by the id of a [DeviceInput], one left out reads the device that draws the tile.
+ */
+data class TileSetup(
+    val knobs: Map<String, KnobValue> = emptyMap(),
+    val tone: TileTone? = null,
+    val living: Boolean? = null,
+    val devices: Map<String, List<ElementRef>> = emptyMap(),
+)
 
 data class TileVersion(val number: Int, val note: String, val putAt: Instant)
 
@@ -120,6 +131,7 @@ data class TileLook(val tile: String, val version: Int?, val size: TileSize, val
 data class TilePreview(
     val scene: Scene? = null,
     val knobs: List<TileKnob> = emptyList(),
+    val inputs: List<DeviceInput> = emptyList(),
     val states: List<String> = emptyList(),
     val toned: Boolean = false,
     /** The program moves by itself, so there is a Motion switch. */

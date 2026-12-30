@@ -7,11 +7,13 @@ import app.fresence.model.drawingDevice
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.mayRead
 import app.fresence.model.mixingDevice
+import app.fresence.model.scene.DeviceInput
 import app.fresence.model.tileReads
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.TileChoice
+import fresence.content.v1.TileProgram
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -96,6 +98,18 @@ internal fun Map<String, TileNeed>.awaitedIn(own: Map<String, Element>, now: Lon
 
 /** Whether readings of the account's other devices may fill its inputs: the data of a tile open to taps goes to the room. */
 internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !isShared()
+
+/** The inputs whose devices the user may choose. */
+internal fun TileDeclaration.deviceInputs(): List<DeviceInput> {
+    if (!mixesDevices()) return emptyList()
+    return needs.mapNotNull { (name, need) -> need.app?.takeIf { it in PER_DEVICE }?.let { DeviceInput(name, need.label.orEmpty(), it, need.many) } }
+}
+
+/** A choice for an input the program no longer has is left out: the panel may still show the version before. */
+internal fun TileProgram.choicesBy(devices: Map<String, List<ElementRef>>): Map<String, TileChoice> {
+    if (choices.isEmpty()) return devices.mapValues { (_, from) -> TileChoice(from) }
+    return choices.mapValues { (input, held) -> held.copy(from = devices[input] ?: held.from) }
+}
 
 internal fun List<Device>.drawerOf(declared: TileDeclaration, preferred: ByteString): ByteString? {
     val shell = declared.lines.isNotEmpty()
