@@ -2659,7 +2659,7 @@ class MediaFlickerFlightTest : MediaFlickerRig() {
             repeat(RECORDED_FRAMES) {
                 frame()
                 val map = onRoot().captureToImage().toPixelMap()
-                map.photoBounds()?.takeIf { it.bottom > tile.bottom + FRAME_CLEAR_PX && it.width < map.width }?.let { add(map to it) }
+                photoBounds()?.takeIf { it.bottom > tile.bottom + FRAME_CLEAR_PX && it.width < map.width }?.let { add(map to it) }
             }
         }
         assertTrue(flown.isNotEmpty(), "the photo never flew clear of its tile")
