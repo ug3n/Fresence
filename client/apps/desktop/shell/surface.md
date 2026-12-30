@@ -99,7 +99,7 @@ the objects from JSON.
 | `player.width()`, `player.height()` | tile size in scene units, moving |
 | `player.plateColor()` | plate colour |
 | `player.roots` | top nodes, drawn in order |
-| `viewData(player, node, unit, reach, measure)` | what to draw for a node |
+| `viewData(player, node, unit, reach, measure)` | what to draw for a node; the same object as before when nothing in it changed, so skip that node, and never write to it |
 | `tapTargets(side, wallMs)` | nodes that take a tap |
 | `targetAt(scene, targets, x, y, width, height, least)` | the target under a point of the plate, or null; sizes in px, `least` 48 |
 | `present(player, scene, turned, palette, dark, style, now, animate)` | `paint` and `show` of the side that faces the user; `{files, targets}` to load and to aim at |

@@ -286,6 +286,11 @@ private fun assertSameColor(app: String, shell: String, at: String) {
 private const val REACH = 300
 private const val LIVING_MS = 32
 private const val DUMP = """
+function ownView(v) {
+  var own = JSON.parse(JSON.stringify(Object.assign({}, v, { children: [] })));
+  own.children = v.children;
+  return own;
+}
 function viewed(v) {
   var shapes = v.shapes.map(function (s) {
     delete s.frame;
@@ -305,7 +310,7 @@ function dumpNode(n, time, cutting) {
   var cut = clipData(n, 1.5, time);
   var layers = cutting ? null : n.kind === "goo" ? gooData(p, n, 1.5) : n.kind === "liquid" ? liquidData(p, n, 1.5) : null;
   var said = function (words) { return words === null ? null : "'" + filled(words, time.wallMs); };
-  var view = cutting ? null : viewData(p, n, 1.5, 300, null);
+  var view = cutting ? null : ownView(viewData(p, n, 1.5, 300, null));
   var runs = view === null ? [] : view.runs;
   runs.forEach(function (run) { run.text = "'" + run.text; });
   var text = n.text === null ? null : { shown: said(n.text.text), before: said(n.text.before), face: n.text.face, progress: n.text.progress(), runs: runs };

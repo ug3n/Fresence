@@ -72,6 +72,39 @@ class SceneScriptSurfaceTest {
     }
 
     @Test
+    fun onlyANodeThatChangedIsDrawnAnewInAStep() {
+        val seen = asked(
+            """
+            var player = createPlayer();
+            function word(size) { return { id: "w", text: { text: "hi", size: size } }; }
+            function scene(size) {
+                var beats = { id: "beats", scale: { loop: { keys: [1, 2], seconds: 3 } }, shape: { w: 40 } };
+                var ends = { id: "ends", text: { text: "{until:9500:ms}" } };
+                return { width: 152, height: 72, plate: "surface", nodes: [word(size), beats, ends] };
+            }
+            function views() { return player.roots.map(function (node) { return viewData(player, node, 1, 152, null); }); }
+            function anew(move) {
+                var before = views(), roots = player.roots;
+                move();
+                var names = player.roots.filter(function (node, i) { return views()[i] !== before[i]; }).map(function (node) { return node.id; });
+                return (names.join(" ") || "none") + (player.roots === roots ? "" : ", new list");
+            }
+            function step(ms) { return function () { player.step(0.016, true, ms); }; }
+            player.show(scene(16), 1000, false);
+            step(1000)();
+            var said = [anew(step(1016)), anew(step(2100)), anew(function () { player.time.wallMs = 4000; }), anew(function () {})];
+            player.show(scene(20), 4000, true);
+            said.push(anew(step(4000)));
+            while (player.settling) step(4000)();
+            said.push(anew(step(4000)), viewData(player, player.roots[0], 1, 152, null).runs[0].size);
+            said.join("; ");
+            """,
+        )
+
+        assertEquals("beats; beats ends; ends; none; w beats ends; beats; 20", seen)
+    }
+
+    @Test
     fun aFrameIsAtMostATenthOfASecondAndTheFirstOneASixtieth() {
         val seen = asked("""[dtOf(5000, 0), dtOf(5000, 4968), dtOf(5000, 1000), dtOf(5000, 6000)].map(function (s) { return s.toFixed(4); }).join(" ");""")
 

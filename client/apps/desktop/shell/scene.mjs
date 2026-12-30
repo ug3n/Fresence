@@ -1172,6 +1172,10 @@ function LiveNode(id, kind, enters) {
     if (enters) this.arrival.add(-1);
     this.leaves = false;
     this.waits = 0;
+    this.changes = 0;
+    this.restedIn = 0;
+    this.view = null;
+    this.viewSource = null;
 }
 
 function presence(node) {
@@ -1238,7 +1242,27 @@ function shapesData(player, node, unit, reach) {
     return node.kind === "line" ? lineShapes(node, unit, time) : [];
 }
 
+/** Everything the view of a node is made from: with an equal list the view is the same. */
+function sourceOfView(player, node, unit, reach, measure) {
+    var time = player.time, text = node.text;
+    return [
+        player.epoch, node.changes, unit, reach, !!measure, player.width(), player.height(),
+        followsClock(node) ? time.seconds : null, spanning(node, time) ? time.wallMs : null,
+        text === null ? null : filled(text.text, time.wallMs), text === null || text.before === null ? null : filled(text.before, time.wallMs)
+    ];
+}
+
+/** What to draw for a node. The object is the one given last while nothing in it changed, so it is not to be written to. */
 function viewData(player, node, unit, reach, measure) {
+    var source = sourceOfView(player, node, unit, reach, measure);
+    if (node.view === null || source.some(function (part, i) { return part !== node.viewSource[i]; })) {
+        node.view = freshView(player, node, unit, reach, measure);
+        node.viewSource = source;
+    }
+    return node.view;
+}
+
+function freshView(player, node, unit, reach, measure) {
     var time = player.time;
     var clip = clipData(node, unit, time);
     return {
@@ -1263,12 +1287,23 @@ function any(map, test) { return Object.keys(map).some(function (key) { return t
 
 function looping(num) { return !!num.target.keys; }
 
+function hasLoop(node) { return any(node.nums, looping) || any(node.lists, function (list) { return list.some(looping); }); }
+
+/** Wider than loops(): a leaving node and the back wave of a liquid at speed 0 are still drawn by the clock. */
+function followsClock(node) {
+    return node.kind === "liquid" || node.kind === "goo" && !!node.nums.floor || hasLoop(node) || node.clip !== null && followsClock(node.clip);
+}
+
+function spanning(node, time) {
+    function open(num) { return num.spanOpen(time); }
+    return any(node.nums, open) || any(node.lists, function (list) { return list.some(open); }) || node.clip !== null && spanning(node.clip, time);
+}
+
 function loops(node) {
     if (node.leaves) return false;
     var speed = node.nums.speed;
     var waves = (node.kind === "liquid" || (node.kind === "goo" && !!node.nums.floor)) && !(speed && speed.target.value === 0);
-    return waves || any(node.nums, looping) || any(node.lists, function (list) { return list.some(looping); }) ||
-        (node.clip !== null && loops(node.clip)) || node.children.some(loops);
+    return waves || hasLoop(node) || (node.clip !== null && loops(node.clip)) || node.children.some(loops);
 }
 
 function soonest(a, b) { return a === null ? b : b === null ? a : Math.min(a, b); }
@@ -1412,13 +1447,16 @@ function stepNums(node, dt) {
     return busy;
 }
 
-function stepNode(node, dt) {
+function without(nodes, out) { return nodes.some(out) ? nodes.filter(function (node) { return !out(node); }) : nodes; }
+
+function stepNode(node, dt, epoch) {
     var left = dt;
     if (node.waits > 0) {
         node.waits = f(node.waits - dt);
         if (node.waits > 0) return true;
         left = -node.waits;
     }
+    if (node.restedIn !== epoch) node.changes++;
     node.arrival.step(left, node.leaves ? TONE_SPRING : SHAPE_SPRING, 0.002);
     node.kick = node.kick < f(0.05) ? 0 : f(node.kick * f(1 - f(KICK_DECAY * left)));
     var busy = !node.arrival.resting() || node.kick > 0;
@@ -1434,15 +1472,19 @@ function stepNode(node, dt) {
     });
     if (node.picture !== null && node.picture.step(left)) busy = true;
     if (node.text !== null && node.text.step(left)) busy = true;
-    if (node.clip !== null && stepNode(node.clip, left)) busy = true;
-    node.children.forEach(function (child) { if (stepNode(child, left)) busy = true; });
-    node.children = node.children.filter(function (child) { return !gone(child); });
+    if (node.clip !== null && stepNode(node.clip, left, epoch)) busy = true;
+    node.restedIn = busy ? 0 : epoch;
+    node.children.forEach(function (child) { if (stepNode(child, left, epoch)) busy = true; });
+    var stayed = without(node.children, gone);
+    if (stayed !== node.children) node.changes++;
+    node.children = stayed;
     return busy || node.leaves;
 }
 
 function Player() {
     this.time = { seconds: 0, wallMs: 0 };
     this.rate = 0;
+    this.epoch = 0;
     this.pictures = Object.create(null);
     this.paint(null, false);
     this.forget();
@@ -1467,6 +1509,7 @@ Player.prototype.paint = function (given, dark, style) {
 
 /** Takes `scene`, the `scene` object of a tile of the local API. */
 Player.prototype.show = function (scene, wallMs, animate) {
+    this.epoch++;
     if (!readable(scene)) {
         this.forget();
         return false;
@@ -1490,6 +1533,7 @@ Player.prototype.show = function (scene, wallMs, animate) {
 
 /** Call after show() and when a picture loads. `loaded` maps a file to whether it can be drawn; one still loading is absent. */
 Player.prototype.hang = function (loaded, animate) {
+    this.epoch++;
     var player = this, before = this.pictures, held = Object.create(null);
     function walk(node, path) {
         if (node.kind === "picture") {
@@ -1520,8 +1564,9 @@ Player.prototype.step = function (dt, awake, wallMs) {
     this.spanY.step(d, SHAPE_SPRING, 0.05);
     this.plate.step(d);
     var busy = !this.plate.resting() || !this.spanX.resting() || !this.spanY.resting();
-    this.roots.forEach(function (node) { if (stepNode(node, d)) busy = true; });
-    this.roots = this.roots.filter(function (node) { return !gone(node); });
+    var epoch = this.epoch;
+    this.roots.forEach(function (node) { if (stepNode(node, d, epoch)) busy = true; });
+    this.roots = without(this.roots, gone);
     this.settling = busy;
 };
 
