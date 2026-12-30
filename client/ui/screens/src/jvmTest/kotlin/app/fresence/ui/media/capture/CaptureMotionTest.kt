@@ -7,13 +7,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -23,25 +29,65 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import app.fresence.card.tile.CardAmbient
+import app.fresence.card.tile.LocalCardAmbient
+import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DEMO_START
+import app.fresence.media.ClipDecoder
 import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runOnMainClock
+import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.platform.ClipMaker
+import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.traceFrames
 import fresence.local.v1.ViewfinderShape
 import fresence.media.v1.Kind
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asFlow
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val SETTLED_MS = 1500L
 private const val FRAMES = 60
+private val CLIP_LENGTH = 3600.milliseconds
+
+private fun solid(color: Color) = ImageBitmap(8, 8).apply { Canvas(this).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color }) }
+
+private object CyanFrames : ClipMaker {
+    override suspend fun open(file: String): VideoFile? = null
+
+    override fun frames(file: String, times: List<Duration>, side: Int): Flow<ImageBitmap?> = times.map { solid(Color.Cyan) }.asFlow()
+
+    override suspend fun <T> make(video: VideoFile, cut: ClipCut, progress: (Float) -> Unit, use: suspend (clip: String) -> T): T =
+        error("test_encodes_nothing")
+}
+
+private object YellowClip : ClipDecoder {
+    override fun firstFrame(file: String) = solid(Color.Yellow)
+
+    override suspend fun play(
+        file: String,
+        sound: Boolean,
+        limit: Duration?,
+        pausedAt: StateFlow<Duration?>,
+        show: (ImageBitmap, Duration, Duration) -> Unit,
+    ) {
+        show(solid(Color.Yellow), Duration.ZERO, CLIP_LENGTH)
+        awaitCancellation()
+    }
+}
 
 @OptIn(ExperimentalTestApi::class)
 class CaptureMotionTest : MainClockTest() {
@@ -65,20 +111,22 @@ class CaptureMotionTest : MainClockTest() {
         shots = sent
         setContent {
             MaterialTheme {
-                Box(Modifier.size(390.dp, 844.dp)) {
-                    CaptureTiles(
-                        state,
-                        shots,
-                        geometry,
-                        CaptureMeter(),
-                        listOf(1f, 2f),
-                        "Friends",
-                        CaptureActions(),
-                        picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
-                        preview = { Box(it.background(Color.Green)) },
-                        viewfinder = viewfinder,
-                        thrown = thrownCount,
-                    )
+                CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(YellowClip) }) {
+                    Box(Modifier.size(390.dp, 844.dp)) {
+                        CaptureTiles(
+                            state,
+                            shots,
+                            geometry,
+                            CaptureMeter(),
+                            listOf(1f, 2f),
+                            "Friends",
+                            CaptureActions(),
+                            picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
+                            preview = { Box(it.background(Color.Green)) },
+                            viewfinder = viewfinder,
+                            thrown = thrownCount,
+                        )
+                    }
                 }
             }
         }
@@ -146,6 +194,56 @@ class CaptureMotionTest : MainClockTest() {
         val trace = trace(pixels = true) { shots = sent(shot(1, ShotPhase.Failed(ClientError.Offline))) }
         trace.assertNoPop("undo slot", trace.px(geometry.undo))
         trace.assertNoPop("sent shot", trace.px(geometry.sent))
+    }
+
+    private fun editing() = sent(shot(1, ShotPhase.Editing))
+        .copy(editing = ClipEditing(ShotKey(1), VideoFile("sent.mp4", CLIP_LENGTH, 1080, 1920), CyanFrames))
+
+    private fun FrameTrace.assertStripInsideTheTile() {
+        val strip = px(geometry.strip)
+        var drawn = 0
+        images.forEachIndexed { frame, image ->
+            val tile = bounds.getValue(CAPTURE_EDIT_TAG)[frame]?.inflate(1f)
+            var outside = 0
+            for (x in strip.left.toInt() until strip.right.toInt()) {
+                for (y in strip.top.toInt() until strip.bottom.toInt()) {
+                    val color = image[x, y]
+                    if (color.green - color.red < 0.2f || color.blue - color.red < 0.2f) continue
+                    drawn++
+                    if (tile == null || !tile.contains(Offset(x.toFloat(), y.toFloat()))) outside++
+                }
+            }
+            assertEquals(0, outside, "strip frames show outside the tile $tile at frame $frame")
+        }
+        assertTrue(drawn > 0, "the strip had no frames, the check would pass on its own")
+    }
+
+    @Test
+    fun theEditorCrossfadesOverTheLivePictureAndItsStripStaysInTheWideningTile() = runOnMainClock {
+        show(sent = sent(shot(1)))
+        val opening = trace(CAPTURE_EDIT_TAG, pixels = true) { shots = editing() }
+        opening.assertContinuous(CAPTURE_EDIT_TAG)
+        opening.assertLastAt(CAPTURE_EDIT_TAG, geometry.strip)
+        opening.assertStripInsideTheTile()
+        val middle = opening.px(geometry.frame).center.let { it.x.toInt() to it.y.toInt() }
+        val blank = opening.framesWhere(middle) { it.green < 0.9f || it.blue > 0.1f }
+        assertTrue(blank.isEmpty(), "neither the live picture nor the clip at frames $blank")
+        assertTrue(opening.images.last()[middle.first, middle.second].red > 0.9f, "the clip did not come")
+        opening.assertNoPop("frame", opening.px(geometry.frame))
+    }
+
+    @Test
+    fun theEditorClosesOnBackAndOnSendWithoutAPop() = runOnMainClock {
+        show(sent = editing())
+        listOf(ShotPhase.Waiting, ShotPhase.Finishing).forEach { phase ->
+            shots = editing()
+            mainClock.advanceTimeBy(SETTLED_MS)
+            val closing = trace(CAPTURE_EDIT_TAG, pixels = true) { shots = sent(shot(1, phase)) }
+            closing.assertContinuous(CAPTURE_EDIT_TAG)
+            closing.assertStripInsideTheTile()
+            closing.assertNoPop("frame into $phase", closing.px(geometry.frame))
+            closing.assertNoPop("sent tile into $phase", closing.px(geometry.sent))
+        }
     }
 
     @Test
