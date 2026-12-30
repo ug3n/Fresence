@@ -26,6 +26,7 @@ internal class PartEnd(val error: Int, val length: Duration, val cause: Throwabl
 
 internal class Part(val file: File, private val log: Logger) {
     lateinit var recording: AutoCloseable
+    var mute: (Boolean) -> Unit = {}
     private var writing = CompletableDeferred<Unit>()
     private var writtenNanos = -1L
     private var writtenBytes = 0L

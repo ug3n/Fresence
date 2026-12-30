@@ -50,6 +50,7 @@ data class CaptureActions(
     val mode: (CaptureMode) -> Unit = {},
     val lens: (Float) -> Unit = {},
     val flash: () -> Unit = {},
+    val sound: () -> Unit = {},
     val flip: () -> Unit = {},
     val gallery: () -> Unit = {},
     val discard: () -> Unit = {},

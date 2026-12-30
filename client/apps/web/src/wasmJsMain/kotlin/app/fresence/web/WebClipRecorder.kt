@@ -69,7 +69,7 @@ private fun newRig(side: Int): JsAny = js(
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
-        const rig = { canvas, video, mirrored: false, zoom: 1, camera: null, mic: null, audio: null, sound: null, source: null, micRecorded: false, recorder: null, chunks: [], frame: 0, opening: 0 };
+        const rig = { canvas, video, mirrored: false, muted: false, zoom: 1, camera: null, mic: null, audio: null, sound: null, source: null, micRecorded: false, recorder: null, chunks: [], frame: 0, opening: 0 };
         rig.after = (recorder, name) => new Promise(resolve => {
             recorder.addEventListener(name, () => resolve(), { once: true });
             recorder.addEventListener('stop', () => resolve(), { once: true });
@@ -119,8 +119,13 @@ private fun newRig(side: Int): JsAny = js(
 private fun addInputs(rig: JsAny): Unit = js(
     """{
         // A recorder keeps the audio track it started with, so it records this output and the microphone behind it can close and reopen.
+        rig.mute = on => {
+            rig.muted = on;
+            rig.mic?.getAudioTracks().forEach(track => { track.enabled = !on; });
+        };
         rig.listen = async mic => {
             rig.mic = mic;
+            rig.mute(rig.muted);
             rig.source?.disconnect();
             rig.source = null;
             try {
@@ -150,6 +155,8 @@ private fun addInputs(rig: JsAny): Unit = js(
 private fun rigCanvas(rig: JsAny): JsAny = js("rig.canvas")
 
 private fun setZoom(rig: JsAny, zoom: Float): Unit = js("rig.zoom = zoom")
+
+private fun muteMic(rig: JsAny, on: Boolean): Unit = js("rig.mute(on)")
 
 // Phones refuse to open the second camera while the first is held, so the old one stops before the new one is asked for.
 // A 16:9 mode is already a crop of the 4:3 sensor, and Chrome crops to the ideal size unless resizeMode is none: a square ideal
@@ -400,6 +407,8 @@ private class WebClipSession : ClipSession {
         zoomRatio = ratio.coerceIn(DEFAULT_ZOOM, maxZoom)
         setZoom(rig, zoomRatio)
     }
+
+    override fun mute(on: Boolean) = muteMic(rig, on)
 
     override suspend fun start(): ClipOutcome = mutex.withLock {
         if (opened == null) return@withLock ClipOutcome.FAILED

@@ -41,6 +41,7 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     var elapsed: () -> Duration = { ZERO }
     val clips = CopyOnWriteArrayList<ByteString>()
     val stills = AtomicInteger()
+    val mutes = CopyOnWriteArrayList<Boolean>()
     private var written = CompletableDeferred(Unit)
     var zoom = 1f
         private set
@@ -89,6 +90,10 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
 
         override fun focus(fraction: Offset) {
             focused += fraction
+        }
+
+        override fun mute(on: Boolean) {
+            if (mutes.lastOrNull() != on) mutes += on
         }
 
         override suspend fun start(): ClipOutcome {

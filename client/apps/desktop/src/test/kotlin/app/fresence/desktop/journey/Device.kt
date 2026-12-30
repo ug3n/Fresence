@@ -154,14 +154,14 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera, lens) else computer
     }
 
-    fun putsAFingerOn(target: SemanticsMatcher, unmerged: Boolean) {
+    fun putsAFingerOn(target: SemanticsMatcher, unmerged: Boolean, finger: Int = 0) {
         awaitSettled(target.description, target, unmerged)
         val at = window.onNode(target, unmerged).fetchSemanticsNode().boundsInRoot.center
-        window.onNode(isRoot()).performTouchInput { down(at) }
+        window.onNode(isRoot()).performTouchInput { down(finger, at) }
     }
 
-    fun liftsTheFinger() {
-        window.onNode(isRoot()).performTouchInput { up() }
+    fun liftsTheFinger(finger: Int = 0) {
+        window.onNode(isRoot()).performTouchInput { up(finger) }
     }
 
     fun passes(time: Duration) = window.mainClock.advanceTimeBy(time.inWholeMilliseconds)

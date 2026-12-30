@@ -83,7 +83,7 @@ class CaptureControl(
 
     val timed: Boolean get() = state.recording || state.stage is CaptureStage.Pressed
 
-    val meter: CaptureMeter get() = heard.copy(zoom = zoom)
+    val meter: CaptureMeter get() = heard.copy(zoom = zoom, silent = heard.silent || state.muted)
 
     var lenses by mutableStateOf(listOf(1f))
         private set
@@ -183,6 +183,10 @@ class CaptureControl(
         flash = {
             choose(state.toggleFlash(), Haptic.CHOICE_PICKED)
             onCamera(work = ::light)
+        },
+        sound = {
+            choose(state.toggleSound(), Haptic.CHOICE_PICKED)
+            onCamera { it.mute(state.muted) }
         },
         flip = { go(CaptureStep(state.flip())) },
         gallery = { if (!state.fingerDown && !shots.ui.full) outside.gallery() },
@@ -325,6 +329,7 @@ class CaptureControl(
         val take = ++lastTake
         heard = CaptureMeter()
         onCamera(capture = true) { session ->
+            session.mute(state.muted)
             if (opened != null && session.start() == ClipOutcome.DONE) {
                 runningTake = take
             } else if (take == lastTake && state.recording) {

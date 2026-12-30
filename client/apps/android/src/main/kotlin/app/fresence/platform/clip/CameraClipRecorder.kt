@@ -200,6 +200,8 @@ private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Record
 private fun CameraInfo.requireOwnStreams(vararg useCases: UseCase) =
     require((this as CameraInfoInternal).isUseCaseCombinationSupported(useCases.toList())) { "the camera has no stream for each use case" }
 
+private val hearing = setOf(AudioStats.AUDIO_STATE_ACTIVE, AudioStats.AUDIO_STATE_MUTED)
+
 // CameraX closes the camera on its owner's ON_STOP, ahead of observers added before the first bind, and a persistent
 // recording stopped after that may never finalize: the camera is not bound to the screen, only the session releases it.
 private object ClipCameraOwner : LifecycleOwner {
@@ -237,6 +239,7 @@ private class CameraClipSession(private val context: Context, private val export
         private set
     private var flashUnit by mutableStateOf<Boolean?>(null)
     private var torchOn by mutableStateOf(false)
+    private var muted = false
     override val torch: Boolean? get() = flashUnit?.let { torchOn }
     override var level by mutableStateOf<Float?>(null)
         private set
@@ -392,6 +395,11 @@ private class CameraClipSession(private val context: Context, private val export
         camera.cameraControl.setZoomRatio(zoomRatio)
     }
 
+    override fun mute(on: Boolean) {
+        muted = on
+        part?.mute(on)
+    }
+
     override fun focus(fraction: Offset) {
         val camera = binding.camera ?: return
         val finder = view ?: return
@@ -408,10 +416,12 @@ private class CameraClipSession(private val context: Context, private val export
         val next = Part(newTarget(), log)
         val into = take
         try {
-            next.recording = video.output.prepareRecording(context, FileOutputOptions.Builder(next.file).build())
-                .withAudioEnabled()
+            val recording = video.output.prepareRecording(context, FileOutputOptions.Builder(next.file).build())
+                .withAudioEnabled(muted)
                 .asPersistentRecording()
                 .start(ContextCompat.getMainExecutor(context)) { event -> onEvent(next, into, event) }
+            next.recording = recording
+            next.mute = recording::mute
         } catch (e: Exception) {
             log.warn("clip_recording_start_failed", cause = e)
             next.file.delete()
@@ -441,7 +451,7 @@ private class CameraClipSession(private val context: Context, private val export
         source.status(stats.numBytesRecorded, nanos, streaming = view == null || !binding.switching)
         if (part !== source) return
         level = stats.audioStats.audioAmplitude.toFloat().coerceIn(0f, 1f)
-        val blocked = stats.audioStats.audioState != AudioStats.AUDIO_STATE_ACTIVE
+        val blocked = stats.audioStats.audioState !in hearing
         if (blocked != micBlocked) log.info("clip_mic_state_changed", "audio_state" to stats.audioStats.audioState)
         micBlocked = blocked
         if (capture != ClipCapture.Failed && stats.numBytesRecorded > 0) capture = ClipCapture.Recording(take.length + nanos.nanoseconds)

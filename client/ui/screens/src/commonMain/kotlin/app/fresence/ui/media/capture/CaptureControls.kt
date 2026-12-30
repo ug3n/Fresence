@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -54,6 +56,7 @@ import app.fresence.uikit.resources.Res as KitRes
 import app.fresence.uikit.resources.action_retry as kitRetry
 
 internal const val CAPTURE_MODE_TAG = "capture-mode"
+internal const val CAPTURE_SOUND_TAG = "capture-sound"
 internal const val CAPTURE_LEFT_TAG = "capture-left"
 internal const val CAPTURE_RIGHT_TAG = "capture-right"
 internal const val CAPTURE_SHUTTER_TAG = "capture-shutter"
@@ -153,7 +156,14 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
         Shown({ phase.recording }, Modifier.align(Alignment.TopCenter).padding(top = 22.dp)) {
             Numeral("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", 50, ink.ink, width = 62f)
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp), contentAlignment = Alignment.Center) {
+        val name = stringResource(if (meter.silent) Res.string.capture_sound_off else Res.string.capture_sound_on)
+        val sound = if (scene.state.recording) {
+            Modifier.clip(CircleShape).semantics { contentDescription = name }.pressable(onClick = scene.actions.sound)
+        } else {
+            Modifier
+        }
+        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp).testTag(CAPTURE_SOUND_TAG)
+        Box(place.then(sound), contentAlignment = Alignment.Center) {
             Shown({ phase.recording * leaving(muted) }) { Face("mic", null, ink.ink, 30.dp) }
             Shown({ phase.recording * coming(muted) }) {
                 Face("mic_off", stringResource(Res.string.clip_no_sound), MaterialTheme.colorScheme.error, 30.dp)

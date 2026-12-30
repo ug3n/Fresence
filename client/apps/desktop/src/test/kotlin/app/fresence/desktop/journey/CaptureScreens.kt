@@ -23,6 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 private val RoomButton = hasContentDescription("Camera") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 private val Shutter = hasTestTag("capture-shutter")
 private val LiveFrame = hasTestTag("capture-frame")
+private val Microphone = hasTestTag("capture-sound") and hasClickAction()
 private val DeleteTile = hasTestTag("capture-left")
 private val Undo = hasText("Undo") and hasClickAction()
 private val Edit = hasContentDescription("Edit") and hasClickAction()
@@ -126,6 +127,21 @@ internal fun Device.pinchesAndTapsTheLiveFrame() = step("pinches the live frame 
 internal fun Device.holdsTheShutter() = step("holds the shutter and lets go") { touchesFor(Shutter, HOLD, unmerged = true) }
 
 internal fun Device.tapsTheShutter() = step("taps the shutter") { touchesFor(Shutter, TAP, unmerged = true) }
+
+internal fun Device.tapsTheMicrophone() = step("taps the microphone") { touchesFor(Microphone, TAP, unmerged = true) }
+
+internal fun Device.tapsTheMicrophoneWhileHoldingTheShutter() = step("taps the microphone with a second finger while it holds the shutter") {
+    onFrames {
+        putsAFingerOn(Shutter, unmerged = true)
+        passes(HOLD)
+        putsAFingerOn(Microphone, unmerged = true, finger = 1)
+        passes(TAP)
+        liftsTheFinger(finger = 1)
+        passes(HOLD)
+        liftsTheFinger()
+        passes(AFTER_THE_FINGER)
+    }
+}
 
 internal fun Device.takesTheLastShotBack() = step("takes the last shot back") {
     press(Undo)

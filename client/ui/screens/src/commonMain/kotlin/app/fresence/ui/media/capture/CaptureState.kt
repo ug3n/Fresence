@@ -54,6 +54,7 @@ data class CaptureState(
     val camera: ClipCamera = ClipCamera.BACK,
     val lens: Float = 1f,
     val flash: Boolean = false,
+    val muted: Boolean = false,
     val blocked: CaptureBlock? = null,
     val startedByTap: Boolean = false,
     val pinching: Boolean = false,
@@ -132,8 +133,8 @@ data class CaptureState(
     fun back(): CaptureStep = when (stage) {
         is CaptureStage.Holding, CaptureStage.HandsFree -> cutShort()
         CaptureStage.Looking -> rest()
-        CaptureStage.Rest -> CaptureStep(copy(stage = CaptureStage.Closed))
-        is CaptureStage.Pressed -> CaptureStep(copy(stage = CaptureStage.Closed))
+        CaptureStage.Rest -> CaptureStep(copy(stage = CaptureStage.Closed, muted = false))
+        is CaptureStage.Pressed -> CaptureStep(copy(stage = CaptureStage.Closed, muted = false))
         CaptureStage.Closed -> CaptureStep(this)
     }
 
@@ -148,6 +149,9 @@ data class CaptureState(
     fun flip(): CaptureState = if (takesSettings) copy(camera = camera.flipped) else this
 
     fun toggleFlash(): CaptureState = if (takesSettings) copy(flash = !flash) else this
+
+    // Holds for the clips after this one too, until the camera closes.
+    fun toggleSound(): CaptureState = if (recording) copy(muted = !muted) else this
 
     val takesFrameTouch: Boolean
         get() = recording || blocked == null && (stage == CaptureStage.Rest || (stage as? CaptureStage.Pressed)?.fromRoom == false)

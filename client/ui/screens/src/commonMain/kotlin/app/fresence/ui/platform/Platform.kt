@@ -136,6 +136,8 @@ interface ClipSession : ClipFrames {
 
     fun torch(on: Boolean) {}
 
+    fun mute(on: Boolean) {}
+
     val level: Float? get() = null
 
     val micBlocked: Boolean get() = false
