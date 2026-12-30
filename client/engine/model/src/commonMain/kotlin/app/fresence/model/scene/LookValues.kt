@@ -3,6 +3,7 @@ package app.fresence.model.scene
 import app.fresence.model.BATTERY
 import app.fresence.model.STALE_HIDE_AFTER
 import app.fresence.model.TIME_ZONE
+import app.fresence.model.bounded
 import app.fresence.model.computerElements
 import app.fresence.model.computerIssue
 import app.fresence.model.isAccessoryBattery
@@ -20,12 +21,16 @@ import fresence.content.v1.LookRows
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
+import fresence.content.v1.TextTile
 import fresence.content.v1.Value
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherHour
 import fresence.content.v1.Widget
 import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.roundToInt
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import com.squareup.wire.Duration as WireDuration
 import com.squareup.wire.Instant as WireInstant
@@ -34,12 +39,26 @@ val Widget.hasLook: Boolean get() = scene?.ref == null && drawn?.ref != null
 
 /** The readings a look of this tile is drawn from, in the order of its rows; null for a kind that has no look yet. */
 val Widget.lookRefs: List<ElementRef>?
-    get() = (battery?.rows ?: computer?.rows ?: measure?.rows ?: readingOfItsKind?.let(::listOf))?.takeIf { it.isNotEmpty() }
+    get() = (battery?.rows ?: computer?.rows ?: measure?.rows ?: (readingOfItsKind ?: text?.lookRef)?.let(::listOf))?.takeIf { it.isNotEmpty() }
 
 private val Widget.readingOfItsKind: ElementRef?
-    get() = (media?.ref ?: game?.ref ?: chess?.ref ?: air?.ref)?.takeIf { it.element in OwnKindLooks }
+    get() = (media?.ref ?: game?.ref ?: chess?.ref ?: air?.ref ?: weather?.ref)?.takeIf { it.element in OwnKindLooks }
 
-private val OwnKindLooks = setOf("media", "game", "chess", "air")
+private val OwnKindLooks = setOf("media", "game", "chess", "air", "weather")
+
+private const val TEXT = "text"
+private const val TEXT_PREFIX = "$TEXT:"
+
+/** Stands for the words themselves, which have no reading and no device, so a drawing of other words is of another row. */
+val TextTile.lookRef: ElementRef
+    get() {
+        val shown = bounded()
+        val length = shown.text.encodeUtf8().size
+        val hash = "$length:${shown.text}${shown.subtext}".encodeUtf8().sha256()
+        return ElementRef(element = TEXT_PREFIX + hash.substring(0, Long.SIZE_BYTES).hex())
+    }
+
+val ElementRef.isOfText: Boolean get() = device.size == 0 && element.startsWith(TEXT_PREFIX)
 
 private val BatteryTile.rows get() = devices.map { ElementRef(element = "battery", device = it) } + accessories
 
@@ -55,6 +74,7 @@ val List<ElementRef>.lookOf: String
     get() = when {
         all { it.element == BATTERY || isAccessoryBattery(it.element) } -> "battery"
         size > 1 -> "computer"
+        single().isOfText -> TEXT
         else -> single().element.takeIf { it in OwnKindLooks } ?: "measure"
     }
 
@@ -69,7 +89,7 @@ fun List<ElementRef>?.covers(drawn: List<ElementRef>?): Boolean = when {
  * viewer compares it with its own; null while a row has no reading, and then no drawing covers the tile.
  */
 fun lookRows(refs: List<ElementRef>, now: Instant, held: (ElementRef) -> Element?): LookRows? {
-    val values = refs.map { ref -> held(ref)?.lookValue(now)?.line ?: return null }
+    val values = refs.map { ref -> if (ref.isOfText) "" else held(ref)?.lookValue(now)?.line ?: return null }
     return LookRows(refs = refs, values = Buffer().write(values.joinToString("\n").encodeUtf8().sha256()).readLong())
 }
 
@@ -96,6 +116,10 @@ sealed interface Fact {
 
     data class Whole(val number: Long) : Fact {
         override val line get() = "$number"
+    }
+
+    data class Tenths(val count: Int) : Fact {
+        override val line get() = "$count"
     }
 
     data class Wholes(val numbers: List<Int>) : Fact {
@@ -143,13 +167,50 @@ fun Element.lookValue(now: Instant): LookValue? {
     if (charge != null || away) return LookValue.Charge(charge?.level?.percent, charge?.charging == true, away || off)
     if (now >= checkNotNull(expiresAt) + STALE_HIDE_AFTER) return null
     loadFraction?.let { return LookValue.Load(it.percent, off) }
-    return facts?.let { LookValue.Facts(it, off) }
+    return (weather?.let { it.factsAt(now) ?: return null } ?: facts)?.let { LookValue.Facts(it, off) }
 }
 
 private val Element.expiresAt: Instant? get() = observed_at?.toInstant()?.plus(valid_for?.toDuration() ?: Duration.ZERO)
 
 /** When a row with this reading goes off with no new reading. */
 val Element.offAt: Instant? get() = expiresAt?.let { expires -> dnd?.until?.toInstant()?.let { minOf(it, expires) } ?: expires }
+
+/** When the value of a row with this reading changes with no new reading: it goes off, or the next hour of a forecast starts. */
+val Element.turns: List<Instant> get() = listOfNotNull(offAt) + weather?.hours.orEmpty().mapNotNull { it.at?.toInstant() }
+
+private val LOOK_FORECAST = 24.hours
+
+/** The hours from the current one on, and each daylight that any of them touches; null for a forecast with no hours. */
+private fun Weather.factsAt(now: Instant): Map<String, Fact?>? {
+    val dated = hours.mapNotNull { hour -> hour.at?.toInstant()?.let { it to hour } }.sortedBy { it.first }
+    val from = (dated.lastOrNull { it.first <= now } ?: dated.firstOrNull() ?: return null).first
+    val shown = from..from + LOOK_FORECAST
+    val daylights = days.mapNotNull { day -> day.sunrise?.toInstant()?.let { rise -> day.sunset?.toInstant()?.let { rise to it } } }
+        .filter { (rise, set) -> set >= shown.start && rise <= shown.endInclusive }
+        .sortedBy { it.first }
+    return mapOf(
+        "place" to Fact.Words(place),
+        "hours" to Fact.Groups(dated.filter { it.first in shown }.map { (at, hour) -> Fact.Group(hour.factsAt(at)) }),
+        "days" to Fact.Groups(
+            daylights.map { (rise, set) -> Fact.Group(mapOf("sunrise" to Fact.Moment(rise.epochSeconds), "sunset" to Fact.Moment(set.epochSeconds))) },
+        ),
+    )
+}
+
+private fun WeatherHour.factsAt(at: Instant): Map<String, Fact?> = mapOf(
+    "at" to Fact.Moment(at.epochSeconds),
+    "temp" to temp_c.whole.fact,
+    "condition" to condition.choice("WEATHER_CONDITION_"),
+    "rain" to precip_mm.tenths,
+    "wind" to wind_kmh.fact,
+    "windFrom" to wind_dir_deg.fact,
+    "snow" to snow_cm.tenths,
+    "visibility" to visibility_hm.takeIf { it != 0 }?.let(Fact::Tenths),
+    "gust" to gust_kmh.fact,
+    "feels" to feels_c.takeIf { it != 0 }?.fact,
+    "clouds" to cloud_pct.fact,
+    "lowClouds" to cloud_low_pct.fact,
+)
 
 private val Element.facts: Map<String, Fact?>?
     get() {
@@ -254,6 +315,12 @@ fun computerTileSizes(rows: Int): List<TileSize> = if (rows in 2..computerElemen
 
 private const val PERCENT = 100
 
-private val Float.percent: Int get() = (this * PERCENT).roundToInt()
+private const val TENTHS = 10
+
+private val Float.percent: Int get() = (this * PERCENT).whole
+
+private val Float.tenths: Fact get() = Fact.Tenths((this * TENTHS).whole)
+
+private val Float.whole: Int get() = if (isNaN()) 0 else roundToInt()
 
 private val Boolean.digit: String get() = if (this) "1" else "0"

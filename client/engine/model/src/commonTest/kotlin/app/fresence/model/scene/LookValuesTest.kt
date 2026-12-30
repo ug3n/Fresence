@@ -31,10 +31,16 @@ import fresence.content.v1.RecentTrack
 import fresence.content.v1.Sleep
 import fresence.content.v1.Steps
 import fresence.content.v1.Storage
+import fresence.content.v1.TextTile
 import fresence.content.v1.TextValue
 import fresence.content.v1.TimePoint
 import fresence.content.v1.Uptime
 import fresence.content.v1.Value
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherCondition
+import fresence.content.v1.WeatherDay
+import fresence.content.v1.WeatherHour
+import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
@@ -44,10 +50,13 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private const val NOON = 1_800_000_000L
 private const val VALID = 600L
+private const val HOUR = 3600L
+private const val DAY = 24 * HOUR
 
 class LookValuesTest {
     private val laptop = ElementRef(element = "battery", device = "laptop".encodeUtf8())
@@ -191,6 +200,61 @@ class LookValuesTest {
         assertEquals("air", Widget(air = AirTile(ref = ElementRef(element = "air"))).lookRefs?.lookOf)
         assertNull(Widget(measure = MeasureTile(ref = ElementRef(element = "media"))).lookRefs)
         assertNull(Widget(media = MediaTile()).lookRefs)
+    }
+
+    private fun forecast(hours: List<WeatherHour>, days: List<WeatherDay> = emptyList()) = Element(
+        observed_at = ofEpochSecond(NOON, 0),
+        valid_for = durationOfSeconds(DAY, 0),
+        weather = Weather(place = "Almaty", hours = hours, days = days),
+    )
+
+    private fun hourAt(seconds: Long) = WeatherHour(at = ofEpochSecond(seconds, 0))
+
+    private fun day(sunrise: Long, sunset: Long) = WeatherDay(sunrise = ofEpochSecond(sunrise, 0), sunset = ofEpochSecond(sunset, 0))
+
+    @Test
+    fun theHashOfAForecastIsTheOneOfTheWire() {
+        val full = hourAt(NOON).copy(
+            temp_c = -3.5f,
+            condition = WeatherCondition.WEATHER_CONDITION_CLEAR,
+            precip_mm = 1.25f,
+            wind_kmh = 14,
+            wind_dir_deg = 220,
+            snow_cm = 0.7f,
+            visibility_hm = 45,
+            gust_kmh = 31,
+            feels_c = -8,
+            cloud_pct = 40,
+            cloud_low_pct = 10,
+        )
+        val clear = WeatherCondition.WEATHER_CONDITION_CLEAR.value
+        val shown = "$NOON/-3/$clear/13/14/220/7/45/31/-8/40/10"
+        val days = listOf(day(NOON - 6 * HOUR, NOON + 6 * HOUR), day(NOON - 30 * HOUR, NOON - 18 * HOUR), day(NOON + 25 * HOUR, NOON + 30 * HOUR))
+        val sun = "${NOON - 6 * HOUR}/${NOON + 6 * HOUR}"
+        val hours = listOf(hourAt(NOON + 25 * HOUR), hourAt(NOON + 24 * HOUR), full, hourAt(NOON - HOUR))
+
+        assertEquals(hashOf("Almaty:$shown,${NOON + 24 * HOUR}/0/0/0/0/0/0//0//0/0:$sun:0"), hash(forecast(hours, days)))
+        assertNull(forecast(emptyList()).lookValue(now))
+    }
+
+    @Test
+    fun theHashOfAForecastChangesOnlyWhenAnHourStarts() {
+        val element = forecast(List(48) { hourAt(NOON + it * HOUR) }, listOf(day(NOON + 90, NOON + 10 * HOUR)))
+        val byMinute = (0 until 180).map { hash(element, Instant.fromEpochSeconds(NOON) + it.minutes) }
+
+        assertEquals(3, byMinute.distinct().size)
+        assertEquals(byMinute.distinct(), listOf(0, 60, 120).map(byMinute::get))
+        assertEquals(1, byMinute.take(60).distinct().size)
+    }
+
+    @Test
+    fun theRefOfATextIsTheOneOfTheWire() {
+        assertEquals(ElementRef(element = "text:a3719fb755644024"), TextTile(text = "Лиссабон", subtext = "until: 14").lookRef)
+        assertEquals("text:ba768b331fd86cec", TextTile().lookRef.element)
+        assertNotEquals(TextTile(text = "ab", subtext = "c").lookRef, TextTile(text = "a", subtext = "bc").lookRef)
+        assertEquals("text", Widget(text = TextTile(text = "a")).lookRefs?.lookOf)
+        assertEquals("weather", Widget(weather = WeatherTile(ref = ElementRef(element = "weather"))).lookRefs?.lookOf)
+        assertEquals(hashOf(""), checkNotNull(lookRows(listOf(TextTile(text = "a").lookRef), now) { null }).values.toULong().toString(16).padStart(16, '0'))
     }
 
     @Test

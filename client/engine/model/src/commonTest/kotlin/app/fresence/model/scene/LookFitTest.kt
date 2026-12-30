@@ -23,6 +23,10 @@ import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneTile
+import fresence.content.v1.TextTile
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherHour
+import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
@@ -169,6 +173,34 @@ class LookFitTest {
         assertNotNull(look(Form.FORM_VINYL, MediaKind.MEDIA_KIND_MUSIC))
         assertNull(look(Form.FORM_VINYL, MediaKind.MEDIA_KIND_VIDEO))
         assertNotNull(look(Form.FORM_PLAYER, MediaKind.MEDIA_KIND_VIDEO))
+    }
+
+    @Test
+    fun aForecastWhoseDrawerSleepsGivesWayToTheTileOnceTheNextHourStarts() {
+        val sky = Widget(weather = WeatherTile(ref = ElementRef(element = "weather", device = laptop.bytes)), drawn = tile.drawn, place = tile.place)
+        val hours = List(48) { WeatherHour(at = ofEpochSecond((Noon + it.hours).epochSeconds, 0), temp_c = 20f) }
+        val held = mapOf(laptop to mapOf(ElementId("weather") to charge(0f).copy(id = "weather", battery = null, weather = Weather(hours = hours))))
+        val drawn = held.withDrawingOf(held, sky)
+        val shown = card.copy(layout = Layout(detail = listOf(sky)))
+        val viewer = Viewer(shown)
+
+        assertNotNull(viewer.look(drawn, 1.minutes))
+        assertEquals(1.hours, viewer.nextAt)
+        assertNotNull(viewer.look(drawn, 1.hours))
+        assertEquals(1.hours + 2.minutes, viewer.nextAt)
+        assertNull(viewer.look(drawn, 1.hours + 2.minutes))
+        assertNotNull(Viewer(shown).look(drawn, 1.hours + 1.minutes))
+        assertNull(Viewer(shown).look(drawn, 1.hours + 3.minutes))
+    }
+
+    @Test
+    fun aLookOfATextLongerThanAViewerShowsStaysAndGoesWithOtherWords() {
+        val note = Widget(text = TextTile(text = "a".repeat(255) + "\uD83D\uDE00 and on", subtext = "b".repeat(300)), drawn = tile.drawn, place = tile.place)
+        val held = readings(null).withDrawingOf(readings(null), note)
+        fun shown(text: TextTile) = Viewer(card.copy(layout = Layout(detail = listOf(note.copy(text = text)))))
+
+        assertNotNull(shown(checkNotNull(note.text)).look(held, 1.hours))
+        assertNull(shown(TextTile(text = "Lisbon")).look(held, 1.seconds))
     }
 
     @Test

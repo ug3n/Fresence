@@ -30,6 +30,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneSizes
 import fresence.content.v1.SeasonKind
+import fresence.content.v1.TextTile
 import fresence.content.v1.Widget
 import okio.ByteString.Companion.encodeUtf8
 
@@ -104,7 +105,7 @@ private fun bounded(widget: Widget): Widget {
         battery = widget.battery?.bounded(),
         computer = widget.computer?.let { it.copy(elements = it.elements.take(CARD_COMPUTER_ELEM_MAX).map { e -> e.cut(CARD_TEXT_MAX_CHARS) }) },
         image = image?.takeUnless { it.url.tooLong() },
-        text = widget.text?.let { it.copy(text = it.text.cut(CARD_TEXT_MAX_CHARS), subtext = it.subtext.cut(CARD_TEXT_MAX_CHARS)) },
+        text = widget.text?.bounded(),
         season = widget.season?.takeIf { it.kind != SeasonKind.SEASON_KIND_UNSPECIFIED && it.year in CARD_SEASON_YEAR_MIN..CARD_SEASON_YEAR_MAX },
         flight = widget.flight?.let {
             it.copy(
@@ -117,6 +118,8 @@ private fun bounded(widget: Widget): Widget {
         },
     )
 }
+
+fun TextTile.bounded(): TextTile = copy(text = text.cut(CARD_TEXT_MAX_CHARS), subtext = subtext.cut(CARD_TEXT_MAX_CHARS))
 
 private fun BatteryTile.bounded(): BatteryTile {
     val shown = devices.distinct().take(BATTERY_ROWS_MAX)

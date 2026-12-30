@@ -1,6 +1,8 @@
 package app.fresence.model
 
 import app.fresence.model.scene.LookValues
+import app.fresence.model.scene.hasLook
+import app.fresence.model.scene.isOfText
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookScene
 import app.fresence.model.scene.lookScenes
@@ -149,14 +151,15 @@ private class Resolver(
 
     fun widget(widget: Widget): WidgetView {
         val held = elements.filterKeys { it in eligible }
-        val rows = widget.lookRefs?.let(::bound)?.takeUnless { rows -> widget.playsMusicOnly() && rows.any { heldAt(it)?.media.isVideo } }
+        val drawnOver = widget.takeIf { it.hasLook }?.lookRefs
+        val rows = drawnOver?.let(::bound)?.takeUnless { rows -> widget.playsMusicOnly() && rows.any { heldAt(it)?.media.isVideo } }
         return plain(widget).copy(look = widget.lookScene(rows, held, now, behind), lookSizes = widget.lookScenes(rows, held, now, behind))
     }
 
     private fun heldAt(ref: ElementRef): Element? = elements[DeviceId(ref.device)]?.get(ElementId(ref.element))
 
     fun bound(refs: List<ElementRef>): List<ElementRef>? = refs.map { ref ->
-        if (ref.device.size != 0) ref else (pick(ref) as? Pick.Found)?.let { ref.copy(device = it.element.device.bytes) } ?: return null
+        if (ref.device.size != 0 || ref.isOfText) ref else (pick(ref) as? Pick.Found)?.let { ref.copy(device = it.element.device.bytes) } ?: return null
     }
 
     private fun plain(widget: Widget): WidgetView {

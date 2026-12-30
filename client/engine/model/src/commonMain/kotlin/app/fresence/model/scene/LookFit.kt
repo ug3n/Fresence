@@ -87,5 +87,5 @@ private fun List<Instant>.lastBy(now: Instant): Instant = filter { it <= now }.m
 
 private fun Element.changes(): List<Instant> {
     val observed = observed_at?.toInstant() ?: return emptyList()
-    return listOfNotNull(observed, offAt)
+    return turns + observed
 }

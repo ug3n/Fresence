@@ -6,21 +6,25 @@ import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.RoomElements
+import app.fresence.model.AccountContent
 import app.fresence.model.BATTERY_ROWS_MAX
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.boundRefs
+import app.fresence.model.bounded
 import app.fresence.model.scene.Fact
 import app.fresence.model.scene.LookValue
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.batteryTileSizes
 import app.fresence.model.scene.computerTileSizes
+import app.fresence.model.scene.isOfText
 import app.fresence.model.scene.lookOf
+import app.fresence.model.scene.lookRef
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.lookRows
 import app.fresence.model.scene.lookValue
 import app.fresence.model.scene.measureTileSizes
-import app.fresence.model.scene.offAt
+import app.fresence.model.scene.turns
 import fresence.content.v1.AirQuality
 import fresence.content.v1.App
 import fresence.content.v1.Chess
@@ -41,9 +45,14 @@ import fresence.content.v1.Media
 import fresence.content.v1.RecentTrack
 import fresence.content.v1.Sleep
 import fresence.content.v1.Steps
+import fresence.content.v1.TextTile
 import fresence.content.v1.TextValue
 import fresence.content.v1.Uptime
 import fresence.content.v1.Value
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherCondition
+import fresence.content.v1.WeatherDay
+import fresence.content.v1.WeatherHour
 import fresence.content.v1.Widget
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -64,7 +73,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** The newest readings of each device of the account, live or not; `listed` are the devices a row with no chosen one may take. */
-internal data class AccountReadings(val devices: Map<DeviceId, Map<ElementId, Element>>, val listed: List<Device> = emptyList())
+internal data class AccountReadings(
+    val devices: Map<DeviceId, Map<ElementId, Element>>,
+    val listed: List<Device> = emptyList(),
+    val texts: Map<ElementRef, TextTile> = emptyMap(),
+)
 
 /** Null while `own` is: nothing seen in incognito gets into a look. Other devices are read as they sent to the rooms. */
 internal fun accountReadings(shown: Flow<IdentityState>, own: Flow<Map<String, Element>?>, delivered: Flow<RoomElements>): Flow<AccountReadings?> =
@@ -72,16 +85,24 @@ internal fun accountReadings(shown: Flow<IdentityState>, own: Flow<Map<String, E
         if (id !is IdentityState.Ready || here == null) return@combine null
         val sent = rooms.values.mapNotNull { it[id.account] }.flatMap { it.entries }.groupBy({ it.key }, { it.value.values })
         val mine = here.mapKeys { ElementId(it.key) }
-        AccountReadings(sent.mapValues { (_, held) -> newest(held.flatten()) } + (id.device to mine), id.content.devices)
+        AccountReadings(sent.mapValues { (_, held) -> newest(held.flatten()) } + (id.device to mine), id.content.devices, id.content.texts)
     }.distinctUntilChanged()
+
+private val AccountContent.texts: Map<ElementRef, TextTile>
+    get() = (listOfNotNull(main_card) + room_cards.values)
+        .flatMap { card -> card.layout?.let { it.row + it.detail }.orEmpty() }
+        .mapNotNull { it.text }
+        .associate { it.lookRef to it.bounded() }
 
 private fun newest(held: List<Element>): Map<ElementId, Element> =
     held.filter { it.observed_at != null }.sortedBy { instantOf(checkNotNull(it.observed_at)) }.associateBy { ElementId(it.id) }
 
 /** One moment of what a look is drawn from, so that the hash in its drawing is of the values its program got. */
-internal class LookInput(val rows: LookRows, private val held: List<Element>, private val at: Instant) {
+internal class LookInput(val rows: LookRows, private val held: List<Element>, private val at: Instant, private val text: TextTile? = null) {
     /** What the program gets: a row for each reading the tile shows, in the order of the tile. */
-    fun data(devices: List<Device>): JsonObject = lookData(
+    fun data(devices: List<Device>): JsonObject = if (text != null) lookData(listOf(textRow(text))) else readingRows(devices)
+
+    private fun readingRows(devices: List<Device>): JsonObject = lookData(
         rows.refs.zip(held).mapNotNull { (ref, element) ->
             when (val value = element.lookValue(at)) {
                 null -> null
@@ -117,6 +138,7 @@ private fun loadRow(kind: String, value: LookValue.Load): JsonObject = buildJson
 }
 
 private const val COMMAND = "command"
+private const val TEXT = "text"
 
 private fun factsRow(kind: String, value: LookValue.Facts): JsonObject = buildJsonObject {
     put("kind", kind)
@@ -124,10 +146,18 @@ private fun factsRow(kind: String, value: LookValue.Facts): JsonObject = buildJs
     put("stale", value.off)
 }
 
+private fun textRow(tile: TextTile): JsonObject = buildJsonObject {
+    put("kind", TEXT)
+    put("text", tile.text)
+    put("subtext", tile.subtext)
+    put("stale", false)
+}
+
 private val Fact.json: JsonElement
     get() = when (this) {
         is Fact.Words -> JsonPrimitive(text)
         is Fact.Whole -> JsonPrimitive(number)
+        is Fact.Tenths -> JsonPrimitive(count / 10.0)
         is Fact.Wholes -> JsonArray(numbers.map(::JsonPrimitive))
         is Fact.Moment -> JsonPrimitive(epochSeconds.seconds.inWholeMilliseconds)
         is Fact.Span -> JsonPrimitive(seconds.seconds.inWholeMilliseconds)
@@ -181,6 +211,14 @@ private class SampleFacts(
 
     private fun row(now: Instant, at: Int, readAt: Instant) =
         factsRow(kind, reading(at, now).copy(observed_at = wireOf(readAt), valid_for = wireDuration(1.hours)).lookValue(now) as LookValue.Facts)
+}
+
+private class SampleText(private val tile: TextTile) : SampleRow {
+    override val kind = TEXT
+
+    override fun data(now: Instant, at: Int?) = textRow(if (at == null) tile else tile.copy(text = "$at"))
+
+    override fun off(now: Instant) = data(now)
 }
 
 private val Cpu = SampleLoad("cpu", 34)
@@ -239,6 +277,35 @@ private fun rated(rating: Int) =
 
 private val SampleAir = SampleFacts("air", 42) { at, _ -> Element(air = AirQuality(us_aqi = at, main_pollutant = "p2", city = "Almaty")) }
 
+private val SampleWeather = SampleFacts("weather", 21) { at, now ->
+    val thisHour = Instant.fromEpochSeconds(now.epochSeconds / SECONDS_AN_HOUR * SECONDS_AN_HOUR)
+    val hours = List(SAMPLE_HOURS) { ahead ->
+        val wet = ahead in 3..6
+        WeatherHour(
+            at = wireOf(thisHour + ahead.hours),
+            temp_c = at - ahead % 12 / 2f,
+            feels_c = at - 2,
+            condition = if (wet) WeatherCondition.WEATHER_CONDITION_RAIN else WeatherCondition.WEATHER_CONDITION_PARTLY,
+            precip_mm = if (wet) 1.4f else 0f,
+            wind_kmh = 14,
+            wind_dir_deg = 220,
+            gust_kmh = 31,
+            cloud_pct = if (wet) 95 else 40,
+            cloud_low_pct = if (wet) 70 else 10,
+        )
+    }
+    val days = List(2) { day -> WeatherDay(sunrise = wireOf(thisHour + (24 * day - 5).hours), sunset = wireOf(thisHour + (24 * day + 6).hours)) }
+    Element(weather = Weather(place = "Almaty", hours = hours, days = days))
+}
+
+private const val SECONDS_AN_HOUR = 3600L
+private const val SAMPLE_HOURS = 48
+
+private val SampleTexts = mapOf(
+    "one line" to SampleText(TextTile(text = "Back on Monday")),
+    "with a second line" to SampleText(TextTile(text = "Lisbon", subtext = "until the 14th, write to me there")),
+)
+
 private fun Map<String, SampleRow>.asSets() = mapValues { listOf(it.value) }
 
 /** What the check draws a look of the built-in tile `of` with: every set of rows that tile allows, by name. */
@@ -254,6 +321,8 @@ internal enum class LookSamples(val of: String, val sets: Map<String, List<Sampl
     GAME("game", mapOf("game" to listOf(SampleGame)), ::measureTileSizes),
     CHESS("chess", SampleChess.asSets(), ::measureTileSizes),
     AIR("air", mapOf("air" to listOf(SampleAir)), ::measureTileSizes),
+    WEATHER("weather", mapOf("forecast" to listOf(SampleWeather)), ::measureTileSizes),
+    TEXTS(TEXT, SampleTexts.asSets(), ::measureTileSizes),
     ;
 
     /** A look of one reading is made for the reading its own sample names, the others for every set of rows. */
@@ -281,7 +350,7 @@ internal fun Widget.lookSample(now: Instant): LookSample? {
 /** A drawing that stays the same with a row at either of these does not show the row. */
 internal val PROBED_LEVELS = listOf(3, 98)
 
-/** Follows the rows of a look, with a new moment when one of them goes off; null while a row has no reading. */
+/** Follows the rows of a look, with a new moment when one goes off or the next hour of a forecast starts; null while a row has no reading. */
 internal fun Flow<AccountReadings?>.lookInputs(refs: List<ElementRef>, now: () -> Instant): Flow<LookInput?> = transformLatest { readings ->
     fun held(ref: ElementRef) = readings?.devices?.get(DeviceId(ref.device))?.get(ElementId(ref.element))
     val candidates = refs.flatMap { ref ->
@@ -289,9 +358,10 @@ internal fun Flow<AccountReadings?>.lookInputs(refs: List<ElementRef>, now: () -
     }
     while (true) {
         val at = now()
-        val bound = readings?.let { boundRefs(refs, it.listed, it.devices, at) }
-        emit(bound?.let { lookRows(it, at, ::held) }?.let { rows -> LookInput(rows, rows.refs.mapNotNull(::held), at) })
-        val goesOff = candidates.mapNotNull { it.offAt }.filter { it > at }.minOrNull() ?: awaitCancellation()
-        delay(goesOff - at)
+        val text = refs.singleOrNull()?.takeIf { it.isOfText }?.let { readings?.texts?.get(it) }
+        val bound = readings?.takeIf { text != null || refs.none { ref -> ref.isOfText } }?.let { boundRefs(refs, it.listed, it.devices, at) }
+        emit(bound?.let { lookRows(it, at, ::held) }?.let { rows -> LookInput(rows, rows.refs.mapNotNull(::held), at, text) })
+        val turn = candidates.flatMap { it.turns }.filter { it > at }.minOrNull() ?: awaitCancellation()
+        delay(turn - at)
     }
 }

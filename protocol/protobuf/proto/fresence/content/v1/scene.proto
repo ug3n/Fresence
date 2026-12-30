@@ -58,8 +58,11 @@ message SceneDrawing {
 // What a look was drawn from. It reaches only the rooms whose widget has the same refs in the same order. A viewer compares
 // `values` with the hash of the readings it holds, so the hash never changes for a kind once it is in use.
 message LookRows {
-  // The device is never empty: for a widget's ref with no device it is the one the drawer took. A viewer that takes the
-  // newest element from another device shows the built-in tile.
+  // The device is never empty, a text aside: for a widget's ref with no device it is the one the drawer took. A viewer that
+  // takes the newest element from another device shows the built-in tile.
+  // A text tile has no ref. Its row has no device and the element "text:<hash>", 16 lowercase hex digits of the first 8
+  // bytes of the SHA-256 of "<n>:<text><subtext>": both cut to 256 UTF-16 units, as a viewer shows them, never inside a
+  // surrogate pair, and n the length of the cut text in bytes of UTF-8.
   repeated ElementRef refs = 1;
   // The first 8 bytes, big-endian, of the SHA-256 of one line per ref, joined by "\n". Its fields are joined by ":", an
   // absent one is empty, a list is joined by ",", a time is in whole seconds since the epoch, a share is a rounded
@@ -81,6 +84,15 @@ message LookRows {
   //     today             name/started_at/ended_at
   //   chess               user:mode:rating:best:history:last:off
   //     last              result/ending/color/opponent/opponent_rating/moves/delta/ended_at/fen
+  //   text:<hash>         an empty line, the ref says it all
+  //   weather             place:hours:days:off
+  //     hours             at/temp_c/condition/precip_mm/wind_kmh/wind_dir_deg/snow_cm/visibility_hm/gust_kmh/feels_c/
+  //                       cloud_pct/cloud_low_pct
+  //     days              sunrise/sunset
+  // The hours of a weather, by time, go from the last one started, else the first, through 24 h after its start. The days,
+  // by sunrise, are those with both times whose daylight touches that span, its ends included. temp_c is in whole degrees,
+  // precip_mm and snow_cm in whole tenths, all rounded half up; visibility_hm and feels_c are empty for 0. A forecast with
+  // no hours is no reading. The values change when an hour starts, so a drawing nobody renews gives way to the tile.
   fixed64 values = 2;
 }
 

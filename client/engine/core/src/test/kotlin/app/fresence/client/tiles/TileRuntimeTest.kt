@@ -9,6 +9,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.lookRef
 import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
@@ -22,9 +23,12 @@ import fresence.content.v1.Media
 import fresence.content.v1.Scene
 import fresence.content.v1.Steps
 import fresence.content.v1.Storage
+import fresence.content.v1.TextTile
 import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
+import fresence.content.v1.Weather
+import fresence.content.v1.WeatherHour
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -44,6 +48,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -196,6 +201,40 @@ class TileRuntimeTest {
 
         assertEquals(listOf(old.device_id, new.device_id), seen.map { checkNotNull(it).rows.refs.single().device })
         assertEquals(20, checkNotNull(seen.last()).data(emptyList()).getValue("rows").jsonArray.single().jsonObject.getValue("count").jsonPrimitive.int)
+    }
+
+    @Test
+    fun aLookOfWeatherIsDrawnAgainOnlyWhenAnHourStarts() = runTest {
+        val clock = TestClock(testScheduler)
+        val start = clock.now()
+        val hours = List(48) { WeatherHour(at = wireOf(start + it.hours), temp_c = 20f) }
+        val forecast = Element(id = "weather", observed_at = wireOf(start), valid_for = wireDuration(12.hours), weather = Weather(hours = hours))
+        val account = MutableStateFlow<AccountReadings?>(AccountReadings(mapOf(DeviceId(laptopRow.device) to mapOf(ElementId("weather") to forecast))))
+        val seen = mutableListOf<LookInput?>()
+        backgroundScope.launch { account.lookInputs(listOf(ElementRef(element = "weather", device = laptopRow.device)), clock::now).collect(seen::add) }
+
+        advanceTimeBy(5.hours + 30.minutes)
+
+        assertEquals(6, seen.size)
+        assertEquals(6, seen.map { checkNotNull(it).rows.values }.distinct().size)
+        val shown = checkNotNull(seen.last()).data(emptyList()).getValue("rows").jsonArray.single().jsonObject
+        assertEquals(25, shown.getValue("hours").jsonArray.size)
+    }
+
+    @Test
+    fun aLookOfATextGetsItsWordsAndNothingOnceTheyAreGone() = runTest {
+        val note = TextTile(text = "Lisbon", subtext = "until the 14th")
+        val account = MutableStateFlow<AccountReadings?>(AccountReadings(emptyMap(), texts = mapOf(note.lookRef to note)))
+        val seen = mutableListOf<LookInput?>()
+        backgroundScope.launch { account.lookInputs(listOf(note.lookRef), TestClock(testScheduler)::now).collect(seen::add) }
+        runCurrent()
+        account.value = AccountReadings(emptyMap())
+        runCurrent()
+
+        val row = checkNotNull(seen.first()).data(emptyList()).getValue("rows").jsonArray.single().jsonObject
+        assertEquals(listOf("Lisbon", "until the 14th"), listOf("text", "subtext").map { row.getValue(it).jsonPrimitive.content })
+        assertEquals(listOf(note.lookRef), checkNotNull(seen.first()).rows.refs)
+        assertNull(seen.last())
     }
 
     @Test

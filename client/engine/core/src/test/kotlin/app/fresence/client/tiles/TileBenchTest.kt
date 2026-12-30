@@ -212,14 +212,14 @@ class TileBenchTest {
         ),
     )
 
-    private suspend fun TestScope.assertLook(of: String, share: String, vararg states: String) {
+    private suspend fun TestScope.assertLook(of: String, share: String, vararg states: String, probed: Int = 1) {
         val put = measureLook("{ kind: '$of', title: '', recent: [], today: [], name: 'a', rating: 1, history: [], aqi: 1, stale: false }", share, of)
         assertEquals(emptyList(), put.findings.filter { it.problem is TileLook.RowMissing || it.problem is TileProblem.Thrown }, of)
         assertEquals(states.map { "rows: $it" }.toSet(), put.shownRows)
         assertEquals(TILE_SIZES.toSet(), put.drawings.filter { it.place.state == "rows: ${states.first()}" }.map { it.place.size }.toSet())
 
         val still = measureLook("{ kind: '$of', stale: false }", "0.5", of)
-        assertEquals(1, still.findings.count { it.problem is TileLook.RowMissing }, of)
+        assertEquals(probed, still.findings.count { it.problem is TileLook.RowMissing }, of)
     }
 
     @Test
@@ -239,6 +239,16 @@ class TileBenchTest {
 
     @Test
     fun aLookOfAirIsDrawnWithItsIndex() = runTest { assertLook("air", "data.rows[0].aqi / 500", "air") }
+
+    @Test
+    fun aLookOfWeatherIsDrawnWithItsHoursAndTheDaylight() = runTest {
+        assertLook("weather", "(data.rows[0].hours ? (data.rows[0].hours[0].temp + data.rows[0].days.length) / 200 : 0.5)", "forecast")
+    }
+
+    @Test
+    fun aLookOfATextIsDrawnWithOneLineAndWithTwo() = runTest {
+        assertLook("text", "((data.rows[0].text ?? '').length + 1) / 100", "one line", "with a second line", probed = 2)
+    }
 
     private val TilePut.Added.shownRows get() = drawings.mapNotNull { it.place.state }.filter { it.startsWith("rows: ") && !it.endsWith("off") }.toSet()
 

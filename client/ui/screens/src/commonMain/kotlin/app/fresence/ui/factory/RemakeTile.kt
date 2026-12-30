@@ -29,6 +29,8 @@ internal fun lookKind(lookOf: String?): WidgetKind? = when (lookOf) {
     "game" -> WidgetKind.GAME
     "chess" -> WidgetKind.CHESS
     "air" -> WidgetKind.AIR
+    "weather" -> WidgetKind.WEATHER
+    "text" -> WidgetKind.TEXT
     else -> null
 }
 
