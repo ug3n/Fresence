@@ -8,6 +8,6 @@ import app.fresence.ui.room.clip.ClipEditor
 
 // The post of this clip is held: it is neither sent nor listed until the editor is left.
 @Stable
-class ClipEditing internal constructor(val key: ShotKey, val video: VideoFile, internal val maker: ClipMaker) {
+class ClipEditing(val key: ShotKey, val video: VideoFile, internal val maker: ClipMaker) {
     val editor = ClipEditor(ClipTake(video.file, video.length))
 }
