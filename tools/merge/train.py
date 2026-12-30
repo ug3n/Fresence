@@ -166,9 +166,11 @@ head plus such a commit takes that head's verdict without a build.
 
 The night run is the same loop (`train.py master` only, not a script's MasterLoop): once a day, the first time a loop has no head left to
 check after 03:00 local, it renders the whole suite at the checked head, commits the goldens and records failed assertions; a box that
-slept or a day with no loop catches up at the next one. state.json "night" holds the date of the 03:00 it answered, the head, the status
-and the log; a run with no verdict (sleep, outside cause, stop) stays due. A red snapshot entry is closed only by a comparison that
-rendered its class.
+slept or a day with no loop catches up at the next one. Then it runs FRESENCE_MASTER_WEB (default `tools/run/web check`) at the head: the
+web demo built and opened in headless Chromium, no other check running Kotlin/Wasm. A red is a red.json entry of kind "web" with the
+commits since "night"."web_passed", the last head the demo opened at; it holds neither green nor a land. state.json "night" holds the date
+of the 03:00 it answered, the head, the status and the log; a run with no verdict (sleep, outside cause, stop) stays due. A red snapshot
+entry is closed only by a comparison that rendered its class, a web entry only by a passing web check.
 """
 import concurrent.futures
 import contextlib
@@ -236,6 +238,9 @@ VERDICTS = {LANDED: "green", RED: "red", TIMED_OUT: "timed out"}
 PATHS_BEFORE_TOOLS = {"tools/test/verify": "dev/verify", "tools/build/gradle": "dev/gradle"}
 SNAPSHOT_RECORD = ("tools/build/gradle","--no-reuse", ":desktopApp:recordRoborazziJvm", "-x", ":desktopApp:captureSnapshots")
 SNAPSHOT_LOOP_ENV = "FRESENCE_SNAPSHOT_LOOP"
+WEB_CHECK = ("tools/run/web", "check")
+WEB_KIND = "web"
+WEB_RED_PREFIX = "web_demo_red "
 LANE_TREE_ENV = ("VERIFY_ROOT", "VERIFY_COPY", "FRESENCE_GRADLE_TREE", "FRESENCE_GRADLE_HARNESS")
 OUTER_RUN_ONLY = (*LANE_TREE_ENV, "FRESENCE_GRADLE_URGENT", "FRESENCE_BUILD_PARENT", "FRESENCE_BUILD_INFO")
 KEYS_FILE = MASTER_DIR / "keys.json"
@@ -1713,13 +1718,14 @@ class MasterLoop:
     def __init__(self, main, command=("tools/test/verify", "--full", "--all"), record=("tools/test/verify", "--record-impact"), run=run_verify,
                  clock=time.time, snapshots=SNAPSHOT_RECORD, snapshot_select=None, again=("tools/test/verify", "--"), queue=None,
                  recheck_hours=RECHECK_HOURS, recheck=False, live=False, hold_seconds=HOLD_SECONDS, sleep=time.sleep, night=False,
-                 night_bench=None):
+                 night_bench=None, web=None):
         self.main, self.command, self.record, self.run_set, self.clock = Path(main), list(command), list(record), run, clock
         self.live, self.hold_seconds, self.sleep = live, hold_seconds, sleep
         self.snapshots, self.snapshot_select, self.skipped = list(snapshots), snapshot_select, []
         self.again, self.queue = list(again), Path(queue) if queue else queue_dir()
         self.ran, self.pending, self.chain_start = None, None, None
         self.night, self.night_bench, self.night_tried, self.rendered = night, night_bench, False, set()
+        self.web = list(web or ())
         self.recheck_hours, self.recheck = recheck_hours, recheck
         self.dir = self.main / MASTER_DIR
         self.wt = self.main / "unsynced" / "wt" / "master"
@@ -1930,13 +1936,20 @@ class MasterLoop:
                 else:
                     previous = {"head": since, "status": LANDED} if since else None
                     status = self.settle_red(head, n, cycle_id, previous, snapshot_log=log_path)
+            web_passed = (state.get("night") or {}).get("web_passed")
+            if self.web and status not in (*NO_VERDICT, *CANCELLED):
+                web = self.check_web(head, n, cycle_id, web_passed)
+                if web != LANDED:
+                    status = web
+                else:
+                    web_passed = head
         finally:
             self.update(running=None)
         self.record_cycle(cycle_id, n, head, status, started)
         if status in (*NO_VERDICT, *CANCELLED):
             master_log(f"cycle {n}: the night run of {head[:9]} ended without a verdict, it stays due")
             return status
-        self.update(night={"date": slot, "head": head, "status": status, "log": log_path, "time": self.clock()})
+        self.update(night={"date": slot, "head": head, "status": status, "log": log_path, "time": self.clock(), "web_passed": web_passed})
         master_log(f"cycle {n}: night run of {head[:9]} {VERDICTS.get(status, f'no verdict (exit {status})')}")
         if settled is not None:
             self.rendered = None
@@ -1945,6 +1958,30 @@ class MasterLoop:
         if self.night_bench:
             self.night_bench(self.main, head)
         return status
+
+    def check_web(self, head, n, cycle_id, passed):
+        """The web demo of head built and opened once. A red is a record entry of WEB_KIND with the commits since the head it last
+        opened at; only a later passing check closes it."""
+        out_path = self.dir / f"cycle-{n}-web.log"
+        master_log(f"cycle {n}: web demo check of {head[:9]}, log {out_path}")
+        self.place(head)
+        status, build_log = self.run_set(self.web, self.wt, loop_env(self.main, cycle_id), out_path, self.on_start)
+        if killed_for_memory(status, build_log):
+            return OOM
+        if status == LANDED:
+            if any(entry.get("kind") == WEB_KIND for entry in (read_json(self.red_path) or {}).get("entries", [])):
+                self.close_red(head, only=WEB_KIND)
+            return LANDED
+        if status != RED:
+            return status if status in CANCELLED else SLEPT
+        if build_log and outside_cause(build_log):
+            return SLEPT
+        output = out_path.read_text(errors="replace").splitlines() if out_path.exists() else []
+        reasons = [line.removeprefix(WEB_RED_PREFIX) for line in output if line.startswith(WEB_RED_PREFIX)]
+        failure = build_digest.Failure(WEB_KIND, "", "web demo", reasons[0] if reasons else "the check failed with no reason printed")
+        previous = {"head": passed, "status": LANDED} if passed else None
+        self.open_red(head, previous, [failure], [str(out_path), *([build_log] if build_log else [])])
+        return RED
 
     def manifest_verdict(self, head, checked):
         """The verdict of the checked head for a head that is it plus the loop's commit of the tracked manifest alone."""
@@ -2342,7 +2379,7 @@ class MasterLoop:
         return verify_stamps.skip_red_since_checked(self.main, self.wt, head)
 
     def held_back(self, entry):
-        if entry.get("kind") == slow_test_ratchet.RECORD_KIND:
+        if entry.get("kind") in (slow_test_ratchet.RECORD_KIND, WEB_KIND):
             return True
         if entry.get("suite") == "snapshot":
             name = simple_class(entry.get("class") or "")
@@ -2644,7 +2681,12 @@ class MasterLoop:
         def close(record):
             if record is None:
                 return None
-            ran = [entry for entry in record.get("entries", []) if (not only or entry.get("suite") == only) and not self.held_back(entry)]
+            def ran_now(entry):
+                if only == WEB_KIND:
+                    return entry.get("kind") == WEB_KIND
+                return (not only or entry.get("suite") == only) and not self.held_back(entry)
+
+            ran = [entry for entry in record.get("entries", []) if ran_now(entry)]
             closing.extend(ran)
             with (self.dir / "reds.jsonl").open("a") as history:
                 for entry in closing:
@@ -2801,6 +2843,7 @@ def make_loop(root, **overrides):
                "record": shlex.split(os.environ.get("FRESENCE_TRAIN_RECORD", "tools/test/verify --record-impact")),
                "snapshots": shlex.split(os.environ.get("FRESENCE_MASTER_SNAPSHOTS", shlex.join(SNAPSHOT_RECORD))),
                "snapshot_select": impact_snapshot_select(main_checkout(root)),
+               "web": shlex.split(os.environ.get("FRESENCE_MASTER_WEB", shlex.join(WEB_CHECK))),
                "recheck_hours": float(os.environ.get(RECHECK_HOURS_ENV, RECHECK_HOURS)),
                "hold_seconds": float(os.environ.get(HOLD_ENV, HOLD_SECONDS))}
     return MasterLoop(main_checkout(root), **{**options, **overrides})

@@ -3039,6 +3039,47 @@ class SnapshotLoopTest(LoopCase):
         return self.loop(run=self.fake_snapshots(statuses), snapshots=["snapshots"], snapshot_select=lambda root, since: None,
                          night=True, clock=lambda: now[0], **options)
 
+    def web_night(self, now, *results):
+        """A night loop whose web check answers results in turn: an exit status and what it printed."""
+        answers, snapshots, self.renders = list(results), self.fake_snapshots(), [(0, {}, "")]
+
+        def run(command, cwd, env, out_path, on_start, stop=None):
+            if command != ["web"]:
+                return snapshots(command, cwd, env, out_path, on_start, stop)
+            status, printed = answers.pop(0)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(printed)
+            return status, None
+
+        return self.loop(run=run, snapshots=["snapshots"], snapshot_select=lambda root, since: None, night=True, web=["web"],
+                         clock=lambda: now[0])
+
+    def red_entries(self):
+        record = train.read_json(self.main / train.MASTER_DIR / "red.json")
+        return record["entries"] if record else []
+
+    def test_a_web_demo_that_does_not_open_at_night_is_a_red_until_a_later_night_opens_it(self):
+        self.load_key()
+        now = [time.time()]
+        self.land("lane")
+        status, err = self.run_loop(self.web_night(now, (1, "web_demo_red uncaught NullPointerException\n")))
+        self.assertEqual(status, train.LANDED, err)
+        self.assertEqual([(e["check"], e["kind"], e["line"]) for e in self.red_entries()],
+                         [("web demo", "web", "web demo: uncaught NullPointerException")], err)
+        self.assertEqual(self.state()["night"]["status"], train.RED)
+        now[0] += 86400
+        self.land("fix")
+        status, err = self.run_loop(self.web_night(now, (0, "web_demo_green\n")))
+        self.assertEqual(self.red_entries(), [], err)
+        self.assertEqual(self.state()["night"]["web_passed"], self.head())
+
+    def test_a_web_check_with_no_verdict_leaves_the_night_due(self):
+        self.load_key()
+        self.land("lane")
+        status, err = self.run_loop(self.web_night([time.time()], (75, "")))
+        self.assertEqual(self.red_entries(), [], err)
+        self.assertNotIn("night", self.state())
+
     def run_loop(self, loop):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):

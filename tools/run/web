@@ -7,6 +7,8 @@
 
 build --precompress also writes .br and .gz next to every wasm, js and ttf for Caddy's `file_server { precompressed }`,
 which takes half a minute and only deploy needs.
+check builds the demo and opens it once: red (exit 1, a web_demo_red line per reason) when the build fails, the first screen does not
+come or the page logs an error; the night run of tools/merge/train.py runs it.
 shot opens the site root, then the demo, and plays steps one by one (x,y taps a css-pixel point, wN wheels N px down, pMS pauses, as in rec;
 back is the browser back gesture, tTEXT types TEXT, kKEY presses a key such as kEnter;
 fPATH hands PATH to the next file chooser the page opens) and saves a screenshot after each into unsynced/web/<name>-<n>.png, printing the url
@@ -87,6 +89,10 @@ LIVE_DEMO = "https://fresence.ug3n.com/try/"
 FILM_ORIGIN = "https://fresence.test"
 NET_WAIT_S = 15
 NET_POLL_MS = 100
+CHECK_RED = "web_demo_red"
+FIRST_SCREEN_MS = 60_000
+AFTER_FIRST_SCREEN_MS = 5000
+CONSOLE_NOTICES = ("Failed to load resource", "Accessing `memory` via `wasmExports` is deprecated")
 CELL = 24
 JUMP = 25
 BACK = 8
@@ -102,8 +108,8 @@ INSTANT_LOADER = """document.addEventListener("DOMContentLoaded", () => document
   Object.assign(document.createElement("style"), { textContent: "#loading { transition: none !important }" })));"""
 
 
-def build(compress=False):
-    subprocess.run([ROOT / "tools/build/gradle", "-q", ":webDemo:wasmJsBrowserDistribution"], check=True)
+def build(compress=False, gradle_args=()):
+    subprocess.run([ROOT / "tools/build/gradle", "-q", ":webDemo:wasmJsBrowserDistribution", *gradle_args], check=True)
     try_dir = SITE / "try"
     shutil.rmtree(try_dir, ignore_errors=True)
     shutil.copytree(DIST, try_dir, ignore=shutil.ignore_patterns("*.map"))
@@ -180,6 +186,44 @@ async def page(desk, **context):
         pg.on("pageerror", lambda e: print("page_error", str(e)[:300]))
         pg.on("requestfailed", lambda r: print("request_failed", r.url[:160]))
         yield ctx, pg
+
+
+def check():
+    try:
+        build(gradle_args=("-Pkotlin.incremental.wasm=false",))
+    except subprocess.CalledProcessError as error:
+        print(f"{CHECK_RED} the demo did not build", flush=True)
+        sys.exit(error.returncode)
+    problems = asyncio.run(first_screen(serve_site(SITE) + "try/"))
+    for problem in problems:
+        print(f"{CHECK_RED} {problem}")
+    if problems:
+        sys.exit(1)
+    print("web_demo_green")
+
+
+async def first_screen(target):
+    """What is wrong with the demo at target: uncaught errors, console errors, a first screen that never came."""
+    problems = []
+    async with page(False, locale="en-US") as (_, pg):
+        pg.on("pageerror", lambda e: problems.append(f"uncaught {one_line(str(e))}"))
+        # A failed request logs a console error too; what the demo cannot do without shows as one of the other problems.
+        pg.on("console", lambda m: problems.append(f"console {one_line(m.text)}")
+              if m.type == "error" and not m.text.startswith(CONSOLE_NOTICES) else None)
+        await pg.goto(target)
+        try:
+            await pg.wait_for_selector("#loading.gone, #loading .failed", state="attached", timeout=FIRST_SCREEN_MS)
+        except Exception as error:
+            problems.append(f"no first screen in {FIRST_SCREEN_MS // 1000} s: {one_line(str(error))}")
+        else:
+            if await pg.query_selector("#loading .failed"):
+                problems.append("no first screen: the loader says the demo failed to load")
+            await pg.wait_for_timeout(AFTER_FIRST_SCREEN_MS)
+    return list(dict.fromkeys(problems))
+
+
+def one_line(text):
+    return " ".join(text.split())[:200]
 
 
 async def play_step(pg, vp, step):
@@ -894,6 +938,7 @@ def parse_args(argv):
         "--precompress", action="store_true", help="also write .br and .gz for Caddy")
     command("serve", "serve unsynced/site and the pack RPC", lambda a: serve(a.port)).add_argument(
         "port", nargs="?", type=int, default=PORT)
+    command("check", "build the demo and fail unless it opens without errors", lambda a: check())
     sub = command("shot", "screenshot the demo after each step", lambda a: asyncio.run(shot(a.name, a.desk, a.steps, a.locale, a.at)))
     sub.add_argument("name")
     sub.add_argument("steps", nargs="*")
