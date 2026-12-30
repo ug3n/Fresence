@@ -207,6 +207,8 @@ private val withOwnStreams = mutableSetOf<String>()
 
 private val hearing = setOf(AudioStats.AUDIO_STATE_ACTIVE, AudioStats.AUDIO_STATE_MUTED)
 
+private val hearing = setOf(AudioStats.AUDIO_STATE_ACTIVE, AudioStats.AUDIO_STATE_MUTED)
+
 // CameraX closes the camera on its owner's ON_STOP, ahead of observers added before the first bind, and a persistent
 // recording stopped after that may never finalize: the camera is not bound to the screen, only the session releases it.
 private object ClipCameraOwner : LifecycleOwner {
