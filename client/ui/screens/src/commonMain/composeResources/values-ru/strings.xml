@@ -1684,6 +1684,7 @@
     <string name="factory_trouble_reading">Ждет данных: %1$s</string>
     <string name="factory_trouble_reading_from">Ждет данных: %1$s с устройства %2$s</string>
     <string name="factory_trouble_reading_update">Ждет данных: %1$s. Обновите Fresence на устройстве %2$s</string>
+    <string name="factory_trouble_drawing">Устройство %1$s еще не прислало рисунок</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
     <string name="link_scan_new_camera">Отсканируйте код другого устройства</string>

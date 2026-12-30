@@ -11,18 +11,32 @@ import app.fresence.client.delivery.tileViewKey
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.rooms.RoomsState
+import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.placedTiles
 import app.fresence.model.scene.programTile
 import app.fresence.model.tiles.LogHead
 import fresence.content.v1.Content
+import fresence.content.v1.Device
+import fresence.content.v1.ElementRef
 import fresence.content.v1.TileTouches
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import okio.ByteString
+
+/** By tile, the other device of the account that has to draw it for a room of `shown` and has none of its drawings in `drawn`. */
+internal fun AccountContent.awaitedDrawings(here: ByteString, shown: Map<RoomId, Set<String>>, drawn: Set<ElementRef>): Map<String, Device> {
+    val drawers = devices.associateBy { it.device_id } - here
+    return shown.flatMap { (room, tiles) -> cardFor(this, room).placedTiles().filter { it.element in tiles.map(TILE_PREFIX::plus) } }
+        .filterNot { it in drawn }
+        .mapNotNull { ref -> drawers[ref.device]?.let { ref.element.removePrefix(TILE_PREFIX) to it } }
+        .toMap()
+}
 
 /** The rooms of the account over what delivery holds of them. */
 internal class OwnTileRooms(

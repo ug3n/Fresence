@@ -34,6 +34,7 @@ import app.fresence.model.scene.TileVersion
 import app.fresence.model.tileVersions
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
+import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
@@ -97,7 +98,13 @@ internal class LiveTiles(val data: Map<String, JsonObject> = emptyMap(), val sta
 
 private data class Live(val data: JsonObject?, val state: TileState?, val placed: TileProgram)
 
-private data class Held(val content: AccountContent?, val status: TileAgentStatus, val statuses: Map<String, TileStatus>, val asks: TileLineAsk?)
+private data class Held(
+    val content: AccountContent?,
+    val status: TileAgentStatus,
+    val statuses: Map<String, TileStatus>,
+    val awaited: Map<String, Device>,
+    val asks: TileLineAsk?,
+)
 
 private data class Asked(val look: TileLook, val program: TileProgram?, val approved: Set<String>) {
     fun at(size: TileSize) = copy(look = look.copy(size = size))
@@ -146,6 +153,7 @@ internal class CustomTileFacade(
     private val hasShell: Boolean,
     private val bench: TileBench,
     private val statuses: StateFlow<Map<String, TileStatus>>,
+    private val awaitedDrawings: Flow<Map<String, Device>>,
     private val live: Flow<LiveTiles>,
     private val readings: (Set<String>) -> Flow<Map<String, Element>>,
     private val act: suspend (String, String, JsonPrimitive?, RoomId?) -> TileResult<TileTurn>?,
@@ -164,10 +172,10 @@ internal class CustomTileFacade(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val view: StateFlow<CustomTilesView> =
-        combine(content, bench.status, statuses, bench.lines.asked, ::Held)
-            .transformLatest { (content, status, statuses, asks) ->
+        combine(content, bench.status, statuses, awaitedDrawings, bench.lines.asked, ::Held)
+            .transformLatest { (content, status, statuses, awaited, asks) ->
                 while (true) {
-                    emit(view(content, status, statuses).copy(asks = asks))
+                    emit(view(content, status, statuses, awaited).copy(asks = asks))
                     val now = env.clock.now()
                     val next = content?.tile_wishes?.values.orEmpty().mapNotNull { it.heldUntil() }.filter { it > now }.minOrNull() ?: break
                     delay(next - now)
@@ -181,7 +189,7 @@ internal class CustomTileFacade(
 
     private var examples: List<Scene>? = null
 
-    private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>): CustomTilesView {
+    private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>, awaited: Map<String, Device>): CustomTilesView {
         if (content == null) return CustomTilesView()
         val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
         val tiles = (content.tiles.keys + drafted + content.tile_wishes.filterValues { it.card.model() == null }.keys).distinct().sorted().map { id ->
@@ -196,7 +204,7 @@ internal class CustomTileFacade(
                 },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
                 open = content.tile_wishes[id]?.open_ != null,
-                trouble = statuses[id]?.takeIf { placed != null }?.trouble(),
+                trouble = placed?.let { statuses[id]?.trouble() ?: awaited[id]?.let(TileTrouble::AwaitsDrawing) },
                 onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
             )
         }

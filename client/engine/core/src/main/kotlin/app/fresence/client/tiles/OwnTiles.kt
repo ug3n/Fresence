@@ -15,6 +15,7 @@ import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.derived
 import app.fresence.client.runtime.launchOwned
 import app.fresence.model.RoomId
+import fresence.content.v1.ElementRef
 import fresence.local.v1.Config
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -104,6 +105,15 @@ internal class OwnTiles(
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status
 
+    private val awaitedDrawings = merge(rooms.changes, delivered.map { }).map {
+        val me = shown.value as? IdentityState.Ready
+        if (me == null || rooms.silent()) return@map emptyMap()
+        val drawn = delivered.value.values.flatMap { it[me.account].orEmpty().entries }.flatMapTo(HashSet()) { (device, held) ->
+            held.values.filter { it.scene != null }.map { ElementRef(element = it.id, device = device.bytes) }
+        }
+        me.content.awaitedDrawings(me.device.bytes, rooms.shown(), drawn)
+    }.distinctUntilChanged()
+
     val bench = TileBench(
         env,
         content,
@@ -124,6 +134,7 @@ internal class OwnTiles(
             hasShell = shell != null,
             bench,
             status,
+            awaitedDrawings,
             combine(runtime.data, memory.states, shared.newest) { data, kept, inRooms -> LiveTiles(data, kept + inRooms) },
             runtime::readingsFor,
             { tile, name, value, room -> act(tile, name, value, room) },

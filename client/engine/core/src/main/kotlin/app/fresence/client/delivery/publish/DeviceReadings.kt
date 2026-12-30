@@ -15,8 +15,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.PER_DEVICE
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.scene.TILE_PREFIX
-import app.fresence.model.scene.hasLook
-import app.fresence.model.scene.programRef
+import app.fresence.model.scene.placedTiles
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceReading
 import fresence.content.v1.Element
@@ -151,9 +150,7 @@ private fun IdentityState.Ready.group(): ByteString = accountGroupId(account).to
 internal fun IdentityState.Ready.askedByOwnDevices(): Set<String> {
     val others = chains[account]?.activeDevices().orEmpty().map { it.sign_key }.toSet() - device.bytes
     return (listOfNotNull(content.main_card) + content.room_cards.values)
-        .flatMap { card -> card.layout?.let { it.row + it.detail }.orEmpty() }
-        .filterNot { it.hasLook }
-        .mapNotNull { it.programRef }
+        .flatMap { it.placedTiles() }
         .filter { ref -> if (ref.device.size == 0) others.isNotEmpty() else ref.device in others }
         .mapNotNull { content.tiles[it.element.removePrefix(TILE_PREFIX)] }
         .flatMap { program -> program.choices.values.flatMap { it.from } }

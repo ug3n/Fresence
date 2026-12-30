@@ -14,6 +14,7 @@ import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTone
+import app.fresence.model.scene.TileTrouble
 import app.fresence.model.tileVersions
 import app.fresence.model.toWire
 import fresence.content.v1.Card
@@ -36,6 +37,7 @@ import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -115,6 +117,8 @@ internal class Factory(
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val config = MutableStateFlow(Config())
     val live = MutableStateFlow(LiveTiles())
+    val shownIn = MutableStateFlow(emptyMap<RoomId, Set<String>>())
+    val drawingsOfOthers = MutableStateFlow(emptySet<ElementRef>())
     val readings = MutableStateFlow(emptyMap<String, Element>())
     private val engine = StandardTestDispatcher(scope.testScheduler)
     val here = "here".encodeUtf8()
@@ -134,6 +138,7 @@ internal class Factory(
         hasShell,
         bench,
         MutableStateFlow(emptyMap()),
+        combine(account, shownIn, drawingsOfOthers) { content, shown, drawn -> content!!.awaitedDrawings(here, shown, drawn) },
         live,
         { readings },
         { _, _, _, room ->
@@ -719,6 +724,37 @@ class CustomTileFacadeTest {
             assertEquals(held.here, held.tiles.placeTile(look(tile, version), emptyList()).device, tile)
             assertEquals(steps, held.account.value!!.tiles.getValue(tile).choices.getValue("walk").from, tile)
         }
+    }
+
+    @Test
+    fun thePanelOfATileThePhoneDrawsSaysWhatItWaitsForUntilTheDrawingComes() = runTest {
+        val held = Factory(this)
+        val pixel = "pixel".encodeUtf8()
+        val devices = listOf(
+            Device(device_id = held.here, kind = DeviceKind.DEVICE_KIND_LAPTOP, name = "Laptop"),
+            Device(device_id = pixel, kind = DeviceKind.DEVICE_KIND_PHONE, name = "Pixel"),
+        )
+        held.account.update { it!!.copy(devices = devices) }
+        val version = held.pasted("day", mixed("power: { app: 'battery', from: 'many' }, walk: { app: 'steps' }"))
+        val ref = held.tiles.placeTile(look("day", version), emptyList())
+        assertEquals(pixel, ref.device)
+        held.account.update { it!!.copy(main_card = Card(layout = Layout(detail = listOf(Widget(scene = SceneTile(ref = ref)))))) }
+        fun trouble(): TileTrouble? {
+            runCurrent()
+            return held.tiles.view.value.tiles.single().trouble
+        }
+
+        assertNull(trouble(), "no room takes the drawing")
+        val home = RoomId("home".encodeUtf8())
+        held.shownIn.value = mapOf(home to setOf("day"))
+        assertEquals(TileTrouble.AwaitsDrawing(devices.last()), trouble())
+        held.account.update { it!!.copy(room_cards = mapOf(home.bytes.hex() to Card())) }
+        assertNull(trouble(), "the only room has a card of its own without the tile")
+        held.account.update { it!!.copy(room_cards = emptyMap()) }
+        assertEquals(TileTrouble.AwaitsDrawing(devices.last()), trouble())
+
+        held.drawingsOfOthers.value = setOf(ref)
+        assertNull(trouble())
     }
 
     @Test

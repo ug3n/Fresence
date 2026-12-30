@@ -4,6 +4,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
+import fresence.content.v1.Card
+import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
@@ -19,6 +21,9 @@ sealed interface KnobValue {
 
     data class Word(val value: String) : KnobValue
 }
+
+/** The own tiles on the card, by the device that draws each. */
+fun Card.placedTiles(): List<ElementRef> = layout?.let { it.row + it.detail }.orEmpty().filterNot { it.hasLook }.mapNotNull { it.programRef }
 
 /** The value an act of a scene is run with. */
 val Tap.knob: KnobValue? get() = number?.let(KnobValue::Amount) ?: text?.let(KnobValue::Word)
@@ -81,12 +86,15 @@ sealed interface TileWishView {
     data class Failed(override val text: String) : TileWishView
 }
 
-/** What stops a placed tile on this device; a tile that another device draws is not in trouble. */
+/** What stops a placed tile; one that another device draws is in trouble only until its first drawing comes. */
 sealed interface TileTrouble {
     data class AwaitsApproval(val lines: List<String>) : TileTrouble
 
     /** `reading` has not come yet from the devices named in `from`; those in `toUpdate` cannot send it before an update. */
     data class AwaitsReading(val reading: String, val from: List<String>, val toUpdate: List<String> = emptyList()) : TileTrouble
+
+    /** `drawer`, another device of the user, draws the tile and no drawing of it has come. */
+    data class AwaitsDrawing(val drawer: Device) : TileTrouble
 
     data class NoData(val message: String) : TileTrouble
 
@@ -124,8 +132,11 @@ data class CustomTilesView(
     val ideas: List<TileIdea>? = null,
     val asks: TileLineAsk? = null,
 ) {
-    /** A tap on the user's own `tile` is taken: it is set up and has no trouble. */
-    fun takesActs(tile: String) = tiles.any { it.id == tile && it.setup != null && it.trouble == null }
+    /**
+     * A tap on the user's own `tile` is taken: it is set up and nothing stops it here. Another device's missing drawing
+     * does not: the trouble is per tile, and another card may hold the one this device draws.
+     */
+    fun takesActs(tile: String) = tiles.any { it.id == tile && it.setup != null && (it.trouble == null || it.trouble is TileTrouble.AwaitsDrawing) }
 }
 
 /** A null `version` is the program on the card; a null `state` is what the card shows now, else what this device reads, else the sample. */

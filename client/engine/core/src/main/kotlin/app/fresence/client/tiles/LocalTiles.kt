@@ -34,6 +34,7 @@ fun localTiles(scope: CoroutineScope, device: ByteString, engine: CoroutineDispa
         hasShell = false,
         bench,
         statuses = MutableStateFlow(emptyMap()),
+        awaitedDrawings = flowOf(emptyMap()),
         live,
         readings = { flowOf(emptyMap()) },
         act = { tile, name, value, _ ->

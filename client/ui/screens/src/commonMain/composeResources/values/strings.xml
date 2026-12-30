@@ -1643,6 +1643,7 @@
     <string name="factory_trouble_reading">Waiting for data: %1$s</string>
     <string name="factory_trouble_reading_from">Waiting for data: %1$s from %2$s</string>
     <string name="factory_trouble_reading_update">Waiting for data: %1$s. Update Fresence on %2$s</string>
+    <string name="factory_trouble_drawing">%1$s has not sent its drawing yet</string>
     <string name="factory_trouble_data">No data: %1$s</string>
     <string name="factory_trouble_failed">Stopped with an error: %1$s</string>
     <string name="link_scan_new_camera">Scan your other device's code</string>

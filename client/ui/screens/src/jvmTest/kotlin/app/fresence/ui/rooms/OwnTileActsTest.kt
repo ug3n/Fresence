@@ -10,6 +10,8 @@ import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Tap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -223,5 +225,15 @@ class OwnTileActsTest {
         assertFalse(acts.allows("cup"))
         assertFalse(acts.allows("water"))
         assertFalse(acts.allows("gone"))
+    }
+
+    @Test
+    fun aTileTakesTapsWhileAnotherDeviceHasNotSentItsDrawing() = runTest {
+        val acts = acts()
+        backgroundScope.launch { acts.follow() }
+        val phone = Device(kind = DeviceKind.DEVICE_KIND_PHONE)
+        tiles.view.value = CustomTilesView(listOf(placedTile("cup", trouble = TileTrouble.AwaitsDrawing(phone))))
+        runCurrent()
+        assertTrue(acts.allows("cup"))
     }
 }

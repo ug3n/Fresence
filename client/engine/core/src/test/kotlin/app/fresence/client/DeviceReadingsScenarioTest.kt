@@ -9,6 +9,7 @@ import app.fresence.client.identity.accountGroupId
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.TileTrouble
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.Element
@@ -24,6 +25,8 @@ import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
@@ -119,6 +122,39 @@ class DeviceReadingsScenarioTest {
         friend.joinAndWait(phone.invite(room, maxUses = 1, ttl = 1.days))
         laptop.awaitModel("the room", 30.seconds) { it.rooms.any { joined -> joined.id == room && !joined.joining } }
         return Stage(phone, laptop, friend, room, walked)
+    }
+
+    @Test
+    fun theLaptopSaysThatThePhoneHasNotDrawnOnlyWhereADrawingCanCome() = scenario {
+        try {
+            val stage = stage(steps(4200))
+            val laptop = stage.laptop
+            val drawer = stage.phone.deviceId().bytes
+            laptop.awaitModel("the phone on the card of the account", 30.seconds) { model ->
+                model.me?.content?.let { it.main_card != null && it.devices.any { device -> device.device_id == drawer } } == true
+            }
+            stage.phone.stop()
+            suspend fun laptopWaitsFor(expected: ByteString?) = withTimeout(30.seconds) {
+                laptop.core.customTiles.view.first { view ->
+                    view.tiles.any { it.id == "walk" && (it.trouble as TileTrouble.AwaitsDrawing?)?.drawer?.device_id == expected }
+                }
+            }
+
+            val layout = Layout(detail = listOf(widget("walk", drawer)))
+            val program = TileProgram(code = VIEW, source = SOURCE)
+            laptop.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf("walk" to program)) }
+            laptopWaitsFor(drawer)
+
+            laptop.editAccount(null) { it.copy(incognito = Incognito()) }
+            laptopWaitsFor(null)
+            laptop.editAccount(null) { it.copy(incognito = null) }
+            laptopWaitsFor(drawer)
+
+            harness.device("Phone", home = stage.phone.home, platform = "android", collector = Sensors(steps(4200))).core.setPresent(true)
+            laptopWaitsFor(null)
+        } finally {
+            harness.stopDevices()
+        }
     }
 
     @Test
