@@ -327,6 +327,7 @@ class MediaViewerState internal constructor(
 
     private fun startAfresh() {
         pager = PagerState(heading) { count }
+        left.take()
         stack.reset()
         place = offeredPlace
     }
@@ -376,13 +377,23 @@ class MediaViewerState internal constructor(
     }
 
     internal fun fadeInPlace(page: Int) {
-        val to = pickable(page) ?: return
-        zoom.reset()
-        left.hold()
-        fadeTo(to, Motion.pageFade)
+        val to = within(page)
+        if (to == (left.picked ?: heading) || !phase.takesPaging) return
+        if (stacked) fadeToPicked(to) else left.leaveFor(to)
     }
 
-    private fun pickable(page: Int): Int? = page.coerceIn(0, (count - 1).coerceAtLeast(0)).takeIf { it != heading && phase.takesPaging }
+    internal fun showPicked() {
+        left.take()?.let(::fadeToPicked)
+    }
+
+    private fun fadeToPicked(page: Int) {
+        zoom.reset()
+        fadeTo(page, Motion.pageFade)
+    }
+
+    private fun within(page: Int): Int = page.coerceIn(0, (count - 1).coerceAtLeast(0))
+
+    private fun pickable(page: Int): Int? = within(page).takeIf { it != heading && phase.takesPaging }
 
     internal fun flipTo(page: Int) {
         zoom.reset()

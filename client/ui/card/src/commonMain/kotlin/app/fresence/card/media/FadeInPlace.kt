@@ -3,6 +3,7 @@ package app.fresence.card.media
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,14 +33,28 @@ internal data class LeftPicture(val item: SeriesItem, val shift: Float, val shar
 internal class LeftPictures(private val viewer: MediaViewerState) {
     private var held by mutableStateOf(emptyList<LeftPicture>())
 
-    val pictures: List<LeftPicture> get() = if (viewer.fadesInPlace) held else emptyList()
+    // Layout and draw move to the picked page only from the composition that holds [pictures]: a draw in between would show it bare.
+    var picked by mutableStateOf<Int?>(null)
+        private set
 
-    fun hold() {
+    val pictures: List<LeftPicture> get() = if (picked != null || viewer.fadesInPlace) held else emptyList()
+
+    fun leaveFor(page: Int) {
+        if (picked == null) {
+            viewer.stack.freeze()
+            held = standing()
+        }
+        picked = page
+    }
+
+    fun take(): Int? = picked.also { picked = null }
+
+    private fun standing(): List<LeftPicture> {
         val risen = viewer.stack.risen
         val position = viewer.pager.position
         val sinking = pictures.map { it.copy(share = it.share * (1f - risen)) }
         val pointed = pagesAt(position, viewer.count).keys.mapNotNull { page -> viewer.itemAt(page)?.let { LeftPicture(it, page - position, risen) } }
-        held = (sinking + pointed).filter { it.share > 0f }
+        return (sinking + pointed).filter { it.share > 0f }
     }
 }
 
@@ -61,6 +76,8 @@ internal fun BoxScope.FadesInPlace(
 ) {
     // A draw may come before the composition that adds or drops the pictures being left, so the layers follow the composed ones.
     val pictures = viewer.left.pictures
+    val picked = viewer.left.picked
+    SideEffect { if (picked != null) viewer.showPicked() }
     val fades = { pictures.isNotEmpty() && viewer.fadesInPlace }
     Box(Modifier.matchParentSize().fadeLayer(screen) { if (fades()) 1f else null }, contentAlignment = Alignment.Center) {
         Box(

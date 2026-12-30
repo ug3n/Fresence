@@ -1259,6 +1259,17 @@ class SeriesPlayerTest {
     }
 
     @Test
+    fun aDrawBeforeTheFrameAfterAPickNeverShowsThePickedPhotoBare() = runPhoneUiTest {
+        openRedThenGreenAndBlueAt(3)
+        fun middle() = onRoot().captureToImage().toPixelMap().let { it[it.width / 2, it.height * 2 / 5] }
+        onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
+        assertEquals(Color.Red, middle())
+        val halfway = fadeFrames(8).last()[1]
+        onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        assertEquals(halfway, middle())
+    }
+
+    @Test
     fun aSwipeDuringAFadeCarriesTheRisingPhotoWithoutAJump() = runPhoneUiTest {
         openRedThenGreenAndBlueAt(3)
         onNodeWithTag(VIEWER_DOTS).performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }

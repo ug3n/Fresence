@@ -121,6 +121,10 @@ internal class PictureStack(
         }
     }
 
+    fun freeze() {
+        rise?.cancel()
+    }
+
     fun reset() {
         rise?.cancel()
         settle()
