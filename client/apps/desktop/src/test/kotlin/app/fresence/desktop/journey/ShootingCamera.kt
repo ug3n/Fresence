@@ -41,6 +41,8 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
     var elapsed: () -> Duration = { ZERO }
     val clips = CopyOnWriteArrayList<ByteString>()
     val stills = AtomicInteger()
+    var on = false
+        private set
     val mutes = CopyOnWriteArrayList<Boolean>()
     private var written = CompletableDeferred(Unit)
     var zoom = 1f
@@ -80,7 +82,11 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
         @Composable
         override fun Viewfinder(modifier: Modifier) = Box(modifier.background(Color.DarkGray))
 
-        override suspend fun use(camera: ClipCamera) = ClipOutcome.DONE
+        override suspend fun use(camera: ClipCamera) = ClipOutcome.DONE.also { on = true }
+
+        override suspend fun stop() {
+            on = false
+        }
 
         override val maxZoom = 5f
 

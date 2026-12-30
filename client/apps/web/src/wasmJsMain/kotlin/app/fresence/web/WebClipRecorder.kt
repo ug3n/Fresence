@@ -306,6 +306,8 @@ private fun lost(hasData: Boolean): ClipResult<Nothing> = if (hasData) ClipResul
 
 private fun closeInputs(rig: JsAny): Unit = js("rig.close()")
 
+private fun tabHidden(): Boolean = js("document.hidden")
+
 private fun releaseRig(rig: JsAny): Unit = js(
     """(() => {
         cancelAnimationFrame(rig.frame);
@@ -398,6 +400,7 @@ private class WebClipSession : ClipSession {
 
     override suspend fun use(camera: ClipCamera): ClipOutcome = mutex.withLock {
         if (opened == camera) return@withLock ClipOutcome.DONE
+        if (tabHidden()) return@withLock ClipOutcome.FAILED
         opened = null
         opened = camera.takeIf { openCamera(rig, it.facing).await<JsBoolean>().toBoolean() }
         zoomTo(DEFAULT_ZOOM)
@@ -457,9 +460,15 @@ private class WebClipSession : ClipSession {
 
     override suspend fun discard() = mutex.withLock { clear() }
 
+    override suspend fun stop() = mutex.withLock { closeCamera() }
+
     private suspend fun thenCloseCamera(end: () -> Promise<JsString?>): String? = try {
         end().await<JsString?>()?.toString()
     } finally {
+        closeCamera()
+    }
+
+    private fun closeCamera() {
         opened = null
         closeInputs(rig)
     }

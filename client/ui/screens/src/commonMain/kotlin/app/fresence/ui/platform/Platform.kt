@@ -154,6 +154,8 @@ interface ClipSession : ClipFrames {
 
     suspend fun discard()
 
+    suspend fun stop()
+
     // Null when this session takes no photo.
     suspend fun shoot(): StillShot?
 

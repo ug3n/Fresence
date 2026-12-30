@@ -69,6 +69,16 @@ data class CaptureState(
 
     val deletable: Boolean get() = recording && !fingerDown
 
+    val filming: Boolean
+        get() = when (blocked) {
+            null -> true
+            CaptureBlock.FULL -> recording
+            // A clip shortcut is already recording when the refusal arrives.
+            CaptureBlock.DENIED -> false
+        }
+
+    fun movesCamera(was: CaptureState): Boolean = open && (!was.open || camera != was.camera || filming != was.filming)
+
     val showsStop: Boolean get() = stage == CaptureStage.HandsFree || holding?.wasHandsFree == true
 
     val zooming: Boolean get() = holding?.zooming == true
