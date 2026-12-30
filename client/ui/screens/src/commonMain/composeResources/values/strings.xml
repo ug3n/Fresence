@@ -1291,11 +1291,9 @@
     <string name="exchange_ask_shoot">Take photo</string>
     <string name="exchange_ask_prompt">ask %1$s something</string>
     <string name="exchange_ask_own">your own question</string>
-    <string name="exchange_ask_window">what's out the window?</string>
-    <string name="exchange_ask_dinner">what's for dinner?</string>
-    <string name="exchange_ask_where">where are you now?</string>
-    <string name="exchange_ask_table">what's on the table?</string>
-    <string name="exchange_ask_feet">what's under your feet?</string>
+    <string name="exchange_ask_where">where are you?</string>
+    <string name="exchange_ask_up_to">what are you up to?</string>
+    <string name="exchange_ask_how">how are you doing?</string>
     <string name="sticker_arrived">New sticker from %1$s</string>
     <string name="sticker_arrived_room">On your card in %1$s</string>
     <string name="sticker_arrived_card">On your card</string>

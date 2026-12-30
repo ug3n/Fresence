@@ -277,7 +277,7 @@ class StickerPhoneEditorTest {
     @Test
     fun aReadyQuestionAndAPhotoAreStuckTogether() = runComposeUiTest {
         editor()
-        ask("what's for dinner?")
+        ask("what are you up to?")
         onNodeWithText("Stick").assertDoesNotExist()
         press("Take photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertExists()
@@ -285,7 +285,7 @@ class StickerPhoneEditorTest {
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
         onNodeWithContentDescription("Retake").assertExists()
         press("Stick")
-        assertEquals("what's for dinner?", stuck?.items?.joinToString(" ") { it.text?.text.orEmpty().trim() })
+        assertEquals("what are you up to?", stuck?.items?.joinToString(" ") { it.text?.text.orEmpty().trim() })
         assertEquals(1, lens.shots)
     }
 
@@ -306,12 +306,12 @@ class StickerPhoneEditorTest {
     @Test
     fun backInTheCameraClosesOnlyTheCameraAndKeepsTheQuestion() = runComposeUiTest {
         editor()
-        ask("where are you now?")
+        ask("where are you?")
         press("Take photo")
         runOnUiThread { input.back() }
         settle()
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
-        assertEquals("where are you now?", draft?.ask?.question)
+        assertEquals("where are you?", draft?.ask?.question)
         assertNull(draft?.ask?.shot)
     }
 
@@ -319,17 +319,17 @@ class StickerPhoneEditorTest {
     fun aRefusedCameraIsNamedAndKeepsTheQuestion() = runComposeUiTest {
         lens.grants = false
         editor()
-        ask("what's on the table?")
+        ask("how are you doing?")
         press("Take photo")
         onNodeWithTag(ASK_CAMERA_TAG).assertDoesNotExist()
         onNodeWithText("The exchange needs the camera").assertExists()
-        assertEquals("what's on the table?", draft?.ask?.question)
+        assertEquals("how are you doing?", draft?.ask?.question)
     }
 
     @Test
     fun anOwnQuestionReplacesTheReadyOneAndStopsAtItsLobe() = runComposeUiTest {
         editor()
-        ask("what's for dinner?")
+        ask("what are you up to?")
         press("your own question")
         onNodeWithTag(ASK_FIELD_TAG).performTextInput("tea?")
         settle()

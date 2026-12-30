@@ -4,7 +4,7 @@ import java.awt.Color
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 
-private const val QUESTION = "what's out the window?"
+private const val QUESTION = "how are you doing?"
 private val AnnsView = Color.MAGENTA
 private val BobsView = Color.GREEN
 

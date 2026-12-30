@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,15 +56,13 @@ import app.fresence.card.sticker.rememberQuestionLobe
 import app.fresence.card.sticker.rememberWordsLayout
 import app.fresence.ui.layer.OnKeyboardClose
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.exchange_ask_dinner
-import app.fresence.ui.resources.exchange_ask_feet
+import app.fresence.ui.resources.exchange_ask_how
 import app.fresence.ui.resources.exchange_ask_needs_camera
 import app.fresence.ui.resources.exchange_ask_own
 import app.fresence.ui.resources.exchange_ask_prompt
 import app.fresence.ui.resources.exchange_ask_shoot
-import app.fresence.ui.resources.exchange_ask_table
+import app.fresence.ui.resources.exchange_ask_up_to
 import app.fresence.ui.resources.exchange_ask_where
-import app.fresence.ui.resources.exchange_ask_window
 import app.fresence.ui.resources.exchange_retake
 import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalIconButton
@@ -85,11 +82,9 @@ private val ChipGap = 8.dp
 private val ChipPadding = 12.dp
 private val ButtonIcon = 20.dp
 private val ReadyQuestions = listOf(
-    Res.string.exchange_ask_dinner,
     Res.string.exchange_ask_where,
-    Res.string.exchange_ask_table,
-    Res.string.exchange_ask_feet,
-    Res.string.exchange_ask_window,
+    Res.string.exchange_ask_up_to,
+    Res.string.exchange_ask_how,
 )
 
 @Composable
@@ -181,11 +176,10 @@ internal fun AskQuestions(ask: ExchangeAsk, modifier: Modifier = Modifier) {
             enter = expandVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),
             exit = shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)) + fadeOut(motion.fastEffectsSpec()),
         ) {
-            Column(Modifier.padding(top = ChipGap), Arrangement.spacedBy(ChipGap)) {
-                val rest = ready.drop(CHIPS_IN_ROW)
-                rest.dropLast(1).chunked(CHIPS_IN_ROW).forEach { ChipRow(it, ask.question, pick) }
+            Box(Modifier.padding(top = ChipGap)) {
                 EvenRow {
-                    QuestionChip(rest.last(), rest.last() == ask.question, { pick(rest.last()) })
+                    val last = ready.last()
+                    QuestionChip(last, last == ask.question, { pick(last) })
                     QuestionChip(stringResource(Res.string.exchange_ask_own), own, {
                         if (!own) ask.write("")
                         ask.field.requestFocus()
