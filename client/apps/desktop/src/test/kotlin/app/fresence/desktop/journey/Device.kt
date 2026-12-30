@@ -213,7 +213,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         log,
         origin = origin,
         networkSignal = network.signal,
-        sources = spec.sensors?.let { DesktopSources(media = it, system = it) } ?: sources(),
+        sources = spec.sensors?.let { DesktopSources(media = it, system = it, accessories = spec.headphones ?: mouse) } ?: sources(),
         agentSearch = journeyAgentSearch(agentFolder),
         graph = CoreGraph(wrapStream = days::wrap),
         thisDevice = thisDevice(),
