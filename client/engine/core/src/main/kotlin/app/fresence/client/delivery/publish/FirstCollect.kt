@@ -3,6 +3,8 @@ package app.fresence.client.delivery.publish
 import app.fresence.client.runtime.Logger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -14,6 +16,7 @@ private val LONGEST_WAIT = 10.seconds
 // last run away from the rooms. A failed collect ends the wait too: the hide rules may have changed since that run.
 internal class FirstCollect(private val log: Logger, expected: Boolean) {
     private val over = MutableStateFlow(!expected)
+    val isOver: StateFlow<Boolean> = over.asStateFlow()
 
     fun over() {
         over.value = true

@@ -1,5 +1,7 @@
 package app.fresence.client.delivery.publish
 
+import app.fresence.client.collect.HideRules
+import app.fresence.client.collect.hideRulesOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.objectKey
@@ -17,6 +19,7 @@ import app.fresence.model.scene.programRef
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceReading
 import fresence.content.v1.Element
+import fresence.content.v1.HideSettings
 import fresence.content.v1.Tombstone
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -56,15 +59,17 @@ internal class DeviceReadings(
     private val heldUntil = MutableStateFlow<Duration?>(null)
     private val pacedUntil = mutableMapOf<String, Duration>()
     private val refusedUntil = mutableMapOf<Attempt, Duration>()
+    private var pacedUnder: HideSettings? = null
 
     val ofOthers: Flow<Map<ByteString, Map<String, Element>>> =
         merge(shown.map { }, store.changed.onSubscription { emit(ByteString.EMPTY) }.map { }).map { othersNow() }.distinctUntilChanged()
 
     private fun othersNow(): Map<ByteString, Map<String, Element>> {
         val me = shown.value as? IdentityState.Ready ?: return emptyMap()
+        val hidden = hideRulesOf(me.content.hide)
         return store.all(me.group())
             .filter { it.author == me.account && it.device != me.device && me.chains.lists(me.account, it.device) }
-            .mapNotNull { written -> written.content.reading?.element?.let { written.device.bytes to it } }
+            .mapNotNull { written -> written.content.reading?.element?.takeUnless(hidden::hidesReading)?.let { written.device.bytes to it } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, elements) -> elements.associateBy { it.id } }
     }
@@ -86,6 +91,8 @@ internal class DeviceReadings(
         val me = shown.value as? IdentityState.Ready ?: return null
         store.dropReadings(me.group()) { device -> me.chains[me.account]?.revoked(device) == true }
         val given = publisher.givenNow() ?: return null
+        if (pacedUnder != me.content.hide) pacedUntil.clear()
+        pacedUnder = me.content.hide
         val held = heldOf(me)
         val removals = (held.keys - given.keys).associateWith { id -> removalOf(id) }
         val values = given.filter { (id, element) -> held[id]?.sameReading(element) != true }
@@ -122,6 +129,10 @@ internal class DeviceReadings(
             .associateBy { it.id }
     }
 }
+
+// A rule set here applies before the device that sent the value has seen it.
+private fun HideRules.hidesReading(element: Element): Boolean =
+    element.media?.let(::hidesMedia) == true || element.game?.let { hidesGame(it.name, it.id) } == true || hides(element.app?.name)
 
 private fun removalOf(id: String) = Content(tombstone = Tombstone(removed = Content(reading = DeviceReading(element = Element(id = id)))))
 

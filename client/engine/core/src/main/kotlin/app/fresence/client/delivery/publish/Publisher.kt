@@ -333,13 +333,20 @@ class Publisher internal constructor(
         return (latest.value.elements + publics.value).filterValues { it.liveAt(now) }
     }
 
-    internal val givenChanges: Flow<*> = merge(latest, shown)
+    internal val givenChanges: Flow<*> = merge(latest, shown, privacy, synced, firstCollect.isOver)
 
-    // The readings of this device for the tiles its account's other devices draw, null while it is not known what may go. An
-    // element past its validity stays: nothing newer was read.
+    // The readings of this device for the tiles its account's other devices draw, null while it is not known what may go: what
+    // was sent then stays. An element past its validity stays too: nothing newer was read.
     internal fun givenNow(): Map<String, Element>? {
-        if (!latest.value.sendableUnder(shownHide())) return null
-        return latest.value.elements.forOwnDevices(askedNow())
+        val view = viewNow()
+        val held = latest.value
+        return when {
+            view.ready == null -> null
+            view.incognito -> emptyMap()
+            !synced.value || !firstCollect.isOver.value || held.staleUnder(view.shownHide) -> null
+            held.sendableUnder(view.shownHide) -> held.elements.forOwnDevices(askedNow())
+            else -> emptyMap()
+        }
     }
 
     // The element is final (stamped, valid until the media expires); the rooms are those it was uploaded for.

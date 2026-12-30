@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.collect.CollectRequest
 import app.fresence.client.collect.Collector
 import app.fresence.client.collect.Readings
+import app.fresence.client.collect.hideRulesOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.identity.accountGroupId
 import app.fresence.model.AccountId
@@ -10,7 +11,10 @@ import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.HideSettings
+import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
+import fresence.content.v1.Media
 import fresence.content.v1.Place
 import fresence.content.v1.SceneTile
 import fresence.content.v1.Steps
@@ -42,7 +46,8 @@ private class Sensors(vararg held: Element) : Collector {
 
     override suspend fun collect(request: CollectRequest): Readings {
         asked = request.wanted
-        return Readings.of(*held.toTypedArray())
+        val hidden = hideRulesOf(request.hide)
+        return Readings.of(*held.filterNot { it.media?.let(hidden::hidesMedia) == true }.toTypedArray())
     }
 
     override fun incognitoStarted(at: Instant) = Unit
@@ -52,6 +57,12 @@ private class Sensors(vararg held: Element) : Collector {
         changes.tryEmit(Unit)
     }
 }
+
+private const val TRACK_VIEW = "tile({ sample: { song: { title: 'Song' } }, render: ({ data }) => " +
+    "[text(data.song && data.song.title || 'silence', 0, 0, 12)] });"
+private const val TRACK_SOURCE = "source({ needs: { song: { app: 'media' } } });"
+
+private fun track(title: String) = Element(id = "media", media = Media(title = title, player = "player"))
 
 private fun steps(count: Int) = Element(id = "steps", steps = Steps(count = count))
 
@@ -79,6 +90,12 @@ class DeviceReadingsScenarioTest {
             friend.awaitModel("the friend to see $text", 30.seconds) { m ->
                 val scenes = m.cards[room]?.get(author)?.elements.orEmpty().values.flatMap { it.values }.mapNotNull { it.scene }
                 scenes.any { sizes -> sizes.drawings.any { drawing -> drawing.scene?.nodes.orEmpty().any { it.text?.text == text } } }
+            }
+        }
+
+        suspend fun friendSeesNoDrawing() = laptop.account().let { author ->
+            friend.awaitModel("the friend to see no drawing", 30.seconds) { m ->
+                m.cards[room]?.get(author)?.elements.orEmpty().values.flatMap { it.values }.none { it.scene != null }
             }
         }
 
@@ -130,6 +147,85 @@ class DeviceReadingsScenarioTest {
             stage.laptopHolds("steps")
 
             stage.laptop.revokeDevice(stage.phone.deviceId())
+            stage.laptopHolds()
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun incognitoTakesBackWhatWasSentAndSendsNothingNew() = scenario {
+        try {
+            val stage = stage(steps(4200))
+            stage.place("walk", VIEW, SOURCE, "walk", "steps")
+            stage.friendSees("4200 steps")
+
+            stage.laptop.editAccount(null) { it.copy(incognito = Incognito()) }
+            stage.laptopHolds()
+            stage.walked.read(steps(9000))
+            stage.friendSeesNoDrawing()
+            stage.laptopHolds()
+
+            stage.laptop.editAccount(null) { it.copy(incognito = null) }
+            stage.friendSees("9000 steps")
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aRoomUnderIncognitoGetsNoDrawingOfAnotherDevicesReading() = scenario {
+        try {
+            val stage = stage(steps(4200))
+            stage.place("walk", VIEW, SOURCE, "walk", "steps")
+            stage.friendSees("4200 steps")
+
+            stage.laptop.editAccount(null) { it.copy(room_incognito = mapOf(stage.room.bytes.hex() to Incognito())) }
+            stage.friendSeesNoDrawing()
+            stage.laptopHolds("steps")
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aTrackHiddenAfterItWasSentLeavesTheNextDrawing() = scenario {
+        try {
+            val stage = stage(track("Secret Song"))
+            stage.place("song", TRACK_VIEW, TRACK_SOURCE, "song", "media")
+            stage.friendSees("Secret Song")
+
+            stage.laptop.editAccount(null) { it.copy(hide = HideSettings(rules = listOf("secret"))) }
+            stage.friendSees("silence")
+            stage.laptopHolds()
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aHiddenTrackLeavesTheDrawingWhileTheDeviceThatSentItIsOff() = scenario {
+        try {
+            val stage = stage(track("Secret Song"))
+            stage.place("song", TRACK_VIEW, TRACK_SOURCE, "song", "media")
+            stage.friendSees("Secret Song")
+            stage.phone.stop()
+
+            stage.laptop.editAccount(null) { it.copy(hide = HideSettings(rules = listOf("secret"))) }
+            stage.friendSees("silence")
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aSourceSwitchedOffTakesItsReadingBack() = scenario {
+        try {
+            val stage = stage(steps(4200))
+            stage.place("walk", VIEW, SOURCE, "walk", "steps")
+            stage.laptopHolds("steps")
+
+            stage.walked.read()
             stage.laptopHolds()
         } finally {
             harness.stopDevices()
