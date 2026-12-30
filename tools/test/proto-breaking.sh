@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The wire gate: buf breaking of protocol/protobuf/proto/ at HEAD against <base-ref>, red unless a commit subject carries "!"
 # (tools/test/verify: base is the merge base with master; CI: the previous master commit). Subjects come from
-# $PROTO_SUBJECTS (one per line, CI) or from git log <base-ref>..HEAD over the proto directory. fresence/local is ignored in protocol/protobuf/buf.yaml.
+# $PROTO_SUBJECTS (one per line, CI) or from git log <base-ref>..HEAD over the proto directory. fresence/local is ignored in protocol/protobuf/buf.yaml and checked by proto-local.sh.
 set -euo pipefail
 base="${1:?usage: proto-breaking.sh <base-ref>}"
 cd "$(git rev-parse --show-toplevel)"
@@ -12,6 +12,7 @@ for dir in "${protos[@]}"; do
   git cat-file -e "$base:$dir" 2>/dev/null && found=1
 done
 [[ -n "$found" ]] || exit 0
+[[ ! -f tools/test/proto-local.sh ]] || tools/test/proto-local.sh "$base" HEAD
 if command -v buf >/dev/null; then buf=(buf); else buf=(go tool buf); fi
 
 against=".git#ref=$base"

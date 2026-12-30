@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Tests of the leak scan of tools/hooks/pre-commit: uv run tools/hooks/pre_commit_test.py"""
+"""Tests of the blocking scans of tools/hooks/pre-commit:uv run tools/hooks/pre_commit_test.py"""
 import os
 import subprocess
 import tempfile
@@ -46,6 +46,19 @@ class LeakScan(unittest.TestCase):
         line = "see /home/" + "carol/notes\n"
         self.assertEqual(0, self.staged("notes/a.md", line).returncode)
         self.assertEqual(1, self.staged("docs/a.md", line).returncode)
+
+    def test_a_local_field_dropped_without_reserving_its_number_blocks(self):
+        path = "protocol/protobuf/proto/fresence/local/v1/config.proto"
+        head = 'syntax = "proto3";\npackage fresence.local.v1;\n'
+        self.assertEqual(0, self.staged(path, head + "message Config {\n  bool a = 1;\n  float volume = 2;\n}\n").returncode)
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "config")
+
+        dropped = self.staged(path, head + "message Config {\n  bool a = 1;\n}\n")
+        self.assertEqual(1, dropped.returncode, dropped.stderr)
+        self.assertIn('field "2"', dropped.stderr)
+
+        reserved = self.staged(path, head + "message Config {\n  bool a = 1;\n  reserved 2;\n}\n")
+        self.assertEqual(0, reserved.returncode, reserved.stderr)
 
 
 if __name__ == "__main__":

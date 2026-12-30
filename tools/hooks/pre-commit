@@ -6,6 +6,7 @@
 # Staged .kt and .kts files under client/ go through the ktlint CLI (tools/test/ktlint_check.py, the staged blobs, a second or two) and a violation blocks, for everyone.
 # Staged .kt files of the main source sets also go through the detekt CLI (tools/test/detekt_check.py, config and baselines of the index) and a violation blocks, for everyone.
 # Staged changes go through gitleaks with tools/hooks/gitleaks.toml (secrets everywhere, personal data in published paths); a finding or a scan that cannot run blocks, for everyone.
+# A staged fresence/local proto that removes a number without reserving it blocks (tools/test/proto-local.sh), for everyone.
 # A staged client/apps/desktop/snapshots.manifest blocks unless the master loop commits it (FRESENCE_SNAPSHOT_LOOP=1), and then every image it names must be in the snapshot store.
 # A red HEAD tree (its newest whole-task tools/test/verify stamp in the main checkout's unsynced/check/stamps) is listed first, without blocking.
 # Added lines that touch a known platform quirk get a hint from `tools/test/quirks`, for everyone, without blocking.
@@ -56,6 +57,16 @@ check_leaks() {
 	return 1
 }
 check_leaks || exit 1
+
+check_local_proto() {
+	local source
+	source=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../..
+	grep -q '^protocol/protobuf/proto/fresence/local/' <<<"$staged" && git rev-parse -q --verify HEAD >/dev/null || return 0
+	"$source/tools/test/proto-local.sh" HEAD "$(git write-tree)" && return 0
+	echo "pre-commit blocked: the staged change can break what a device already has on disk" >&2
+	return 1
+}
+check_local_proto || exit 1
 
 # The hook of one checkout runs in every worktree, also in one from before tools/.
 top=$(git rev-parse --show-toplevel)
