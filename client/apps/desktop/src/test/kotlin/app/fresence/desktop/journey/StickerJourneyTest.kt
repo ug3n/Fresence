@@ -12,6 +12,7 @@ class StickerJourneyTest {
 
         bob.holdsTheFriendsCard()
         bob.cannotStick()
+        bob.opensTheKeyboard()
         bob.type("   ")
         bob.cannotStick()
         bob.type("lunch at one")

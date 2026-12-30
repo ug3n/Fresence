@@ -29,6 +29,8 @@ internal fun Device.holdsTheFriendsCard() = step("holds the friend's card") {
     await("the sticker editor") { shows(Stick) }
 }
 
+internal fun Device.opensTheKeyboard() = step("opens the keyboard") { press(Keyboard) }
+
 internal fun Device.drawsAStroke() = step("draws a stroke") {
     press(Keyboard)
     strokesTheCanvas()
