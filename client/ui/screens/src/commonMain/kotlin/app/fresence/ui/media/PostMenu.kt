@@ -66,7 +66,7 @@ import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.resources.lifetime_kind_photo
 import app.fresence.card.tile.ClipPost
 import app.fresence.card.tile.clipPreview
-import app.fresence.card.tile.rememberClipStill
+import app.fresence.card.tile.rememberClipFrame
 import app.fresence.media.FileFrameBox
 import app.fresence.media.SlotShape
 import app.fresence.media.mediaSlot
@@ -280,7 +280,11 @@ private fun ThumbStill(post: PostState, row: PostRow, still: ImageBitmap) {
 }
 
 @Composable
-internal fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? {
+private fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? =
+    rememberPostedFrame(post, media, clip, side) ?: clipPreview(clip.thumbhash)
+
+@Composable
+internal fun rememberPostedFrame(post: PostState, media: MediaId, clip: ClipPost, side: Dp): ImageBitmap? {
     val asker = remember { Any() }
     DisposableEffect(post, media) {
         // Not the viewer's key for this post: whichever left first would drop the other's request.
@@ -289,7 +293,7 @@ internal fun rememberPostedStill(post: PostState, media: MediaId, clip: ClipPost
         onDispose { post.files.hide(key) }
     }
     val px = with(LocalDensity.current) { side.roundToPx() }
-    return rememberClipStill(clip, post.files.file(media.bytes.hex()), px) ?: clipPreview(clip.thumbhash)
+    return rememberClipFrame(clip, post.files.file(media.bytes.hex()), px)
 }
 
 private val Kind.label: StringResource

@@ -474,6 +474,11 @@ private const val DECODED_IN_TURN_SIZE = 8
 fun rememberClipStill(clip: ClipPost, file: String?, side: Int): ImageBitmap? {
     val downloadedFromStart = remember(clip.id) { file != null }
     val preview = if (downloadedFromStart) null else remember(clip.thumbhash) { clipPreview(clip.thumbhash) }
+    return rememberClipFrame(clip, file, side) ?: preview
+}
+
+@Composable
+fun rememberClipFrame(clip: ClipPost, file: String?, side: Int): ImageBitmap? {
     val key = file?.let { clipFrameKey(clip, it) }
     val ambient = cardAmbient()
     val decoder = ambient.decoder
@@ -490,7 +495,7 @@ fun rememberClipStill(clip: ClipPost, file: String?, side: Int): ImageBitmap? {
             wait?.arrived()
         }
     }
-    return frame ?: preview
+    return frame
 }
 
 fun clipPreview(thumbhash: ByteString): ImageBitmap? =

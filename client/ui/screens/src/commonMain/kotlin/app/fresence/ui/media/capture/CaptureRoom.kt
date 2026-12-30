@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipFirstFrame
+import app.fresence.card.tile.clipPreview
 import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.ui.media.PostMediaFile
@@ -50,7 +51,7 @@ import app.fresence.ui.media.PostRow
 import app.fresence.ui.media.PostState
 import app.fresence.ui.media.PostUiState
 import app.fresence.ui.media.RoomCamera
-import app.fresence.ui.media.rememberPostedStill
+import app.fresence.ui.media.rememberPostedFrame
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipRecorder
@@ -91,7 +92,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private val PictureSide = 200.dp
-private const val FULL_BUTTON_ALPHA = 0.38f
+internal const val FULL_BUTTON_ALPHA = 0.38f
 
 // Holds the control so that a clip let go right before the room or the camera closes is still handed over.
 class CaptureCameraState(val recorder: ClipRecorder, shapes: Flow<ViewfinderShape> = emptyFlow()) : UiViewModel() {
@@ -326,30 +327,31 @@ private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { i
 private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = Modifier) {
     val posted by post.uiState.collectAsStateWithLifecycle()
     val shot = (item as? StripItem.Shot)?.shot
-    val cover = shot?.cover
+    val cover = item.cover
     val lastKnownRow = remember(item.id) { Ref<PostRow>() }
     posted.rowOf(item.media)?.let { lastKnownRow.value = it }
     val row = lastKnownRow.value
     val file = shot?.file
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         val fill = Modifier.fillMaxSize()
-        if (cover != null) {
-            Image(cover, null, fill, contentScale = ContentScale.Crop)
+        val placeholder = cover ?: row?.clip?.let { clipPreview(it.thumbhash) }
+        if (placeholder != null) {
+            Image(placeholder, null, fill, contentScale = ContentScale.Crop)
         } else if (row == null && file == null) {
             Symbol("photo_camera", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
-            row != null -> PostPicture(post, row, fill)
             file != null && shot.kind == Kind.KIND_PHOTO -> AsyncImage(file, null, fill, contentScale = ContentScale.Crop)
             file != null -> ClipPicture(file, fill)
         }
+        if (row != null) PostPicture(post, row, fill)
     }
 }
 
 @Composable
 private fun PostPicture(post: PostState, row: PostRow, modifier: Modifier = Modifier) {
     val bitmap by produceState(post.cachedThumbnail(row.ref), row.ref) { value = post.thumbnail(row.ref) }
-    val shown = row.clip?.let { rememberPostedStill(post, row.media, it, PictureSide) } ?: bitmap
+    val shown = row.clip?.let { rememberPostedFrame(post, row.media, it, PictureSide) } ?: bitmap
     shown?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
 }
 

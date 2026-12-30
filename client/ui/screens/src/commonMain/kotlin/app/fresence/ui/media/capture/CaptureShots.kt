@@ -130,10 +130,19 @@ sealed interface StripItem {
         override val rooms get() = shot.rooms
     }
 
-    data class Post(val ref: MediaRef, override val rooms: Set<RoomId>, override val at: Instant, val shot: ShotKey? = null) : StripItem {
-        override val id: Any get() = shot ?: ref.id
+    data class Post(val ref: MediaRef, override val rooms: Set<RoomId>, override val at: Instant, val shot: ForgottenShot? = null) : StripItem {
+        override val id: Any get() = shot?.key ?: ref.id
     }
 }
+
+@Immutable
+data class ForgottenShot(val key: ShotKey, val cover: ImageBitmap?)
+
+val StripItem.cover: ImageBitmap?
+    get() = when (this) {
+        is StripItem.Post -> shot?.cover
+        is StripItem.Shot -> shot.cover
+    }
 
 val StripItem.media: MediaId?
     get() = when (this) {
@@ -151,7 +160,7 @@ data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: I
 private data class Taken(
     val shots: List<CaptureShot> = emptyList(),
     val takenBack: Set<UploadId> = emptySet(),
-    val forgottenPosts: Map<MediaId, ShotKey> = emptyMap(),
+    val forgottenPosts: Map<MediaId, ForgottenShot> = emptyMap(),
     val removed: Set<String> = emptySet(),
     // Taken from the tap on Edit until the held post is released or replaced: one clip is edited at a time.
     val underEdit: ShotKey? = null,
@@ -441,11 +450,14 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
 
     private fun forget(key: ShotKey) {
         val delivery = deliveries.remove(key)
-        val media = (shot(key)?.phase as? ShotPhase.Posted)?.media
+        val shot = shot(key)
+        val media = (shot?.phase as? ShotPhase.Posted)?.media
+        val live = agent.model.value.media.items.values.flatMapTo(mutableSetOf()) { items -> items.map { it.ref.id } }
         taken.update { now ->
+            val stillPosted = now.forgottenPosts.filterKeys { it in live }
             now.freed(key).copy(
                 shots = now.shots.filter { it.key != key },
-                forgottenPosts = if (media == null) now.forgottenPosts else now.forgottenPosts + (media to key),
+                forgottenPosts = if (media == null) stillPosted else stillPosted + (media to ForgottenShot(key, shot.cover)),
             )
         }
         delivery?.job?.cancel()

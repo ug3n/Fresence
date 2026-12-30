@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -46,11 +48,13 @@ import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private const val PREVIEW = "preview"
 private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
 private val UpperRowAtLeast = 200.dp
+private val Phone = Size(390f, 844f)
 
 @OptIn(ExperimentalTestApi::class)
 class CaptureRoomTest : MainClockTest() {
@@ -132,7 +136,15 @@ class CaptureRoomTest : MainClockTest() {
     }
 
     @Test
-    fun aCameraReopenedWhileItClosesStillTakesAPhoto() = runSkikoOnMainClock {
+    fun aCameraReopenedWhileItClosesStillTakesAPhoto() = reopenedWhileItCloses(size = null)
+
+    @Test
+    fun aPhoneCameraWhosePreviewTakesTouchesIsReopenedWhileItCloses() {
+        session.viewfinder = { Box(it.testTag(PREVIEW).pointerInput(Unit) {}) }
+        reopenedWhileItCloses(Phone)
+    }
+
+    private fun reopenedWhileItCloses(size: Size?) = runSkikoOnMainClock(size) {
         room()
         tapRoomButton()
         waitForIdle()
@@ -176,6 +188,8 @@ class CaptureRoomTest : MainClockTest() {
         return file.path
     }
 
+    private fun postedCount() = agent.model.value.media.items.values.flatten().distinctBy { it.ref.id }.size
+
     private fun ComposeUiTest.openTheShot() {
         room()
         tapRoomButton()
@@ -199,6 +213,50 @@ class CaptureRoomTest : MainClockTest() {
         openTheShot()
 
         waitUntil { colorAtTheShotCentre().run { blue > green } }
+    }
+
+    @Test
+    fun aSentClipKeepsItsFrameInsteadOfABlurOnceItIsPosted() = runSkikoOnMainClock {
+        val before = postedCount()
+        room()
+        sendAClip()
+
+        assertEquals(before + 1, postedCount())
+        assertEquals(Color.Green, colorAtTheShotCentre())
+    }
+
+    @Test
+    fun aClipPostedAfterTheCameraWasReopenedKeepsItsFrame() = runSkikoOnMainClock {
+        agent.uploadsHeld = true
+        val before = postedCount()
+        room()
+        sendAClip()
+        back.back()
+        mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
+        assertTrue(!cameraOnScreen())
+        tapRoomButton()
+        mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
+        agent.uploadsHeld = false
+        mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
+
+        assertEquals(before + 1, postedCount())
+        assertEquals(Color.Green, colorAtTheShotCentre())
+    }
+
+    private fun ComposeUiTest.sendAClip() {
+        session.records = true
+        session.takeLength = 3.seconds
+        session.shown = solid(Color.Green)
+        tapRoomButton()
+        waitForIdle()
+        onNodeWithText("Video").performClick()
+        waitForIdle()
+        // A running recording never goes idle.
+        mainClock.autoAdvance = false
+        repeat(2) {
+            onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+            mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
+        }
     }
 
     @Test
