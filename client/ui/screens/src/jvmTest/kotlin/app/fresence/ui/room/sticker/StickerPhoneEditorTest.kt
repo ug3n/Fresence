@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -30,10 +32,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import app.fresence.model.GridPoint
 import app.fresence.model.STICKERS_PER_ROOM
+import app.fresence.ui.app.SlidingKeyboard
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.WithRunner
 import app.fresence.ui.onboarding.sample.Sample
@@ -49,6 +54,7 @@ import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.Season
 import app.fresence.ui.warmStrings
 import app.fresence.uikit.Haptics
+import app.fresence.uikit.LocalKeyboardInsets
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.traceFrames
 import fresence.content.v1.Paper
@@ -231,7 +237,7 @@ class StickerPhoneEditorTest {
     private val lens = AskLens()
     private var stuck: Sticker? = null
 
-    private fun ComposeUiTest.editor(camera: StillCamera? = lens) {
+    private fun ComposeUiTest.editor(camera: StillCamera? = lens, keyboard: SlidingKeyboard? = null, width: Dp = 360.dp) {
         mainClock.autoAdvance = false
         draft = StickerDraft(Sample.friends, Sample.theo, "Theo", shots = AskFiles()).also { it.camera = camera }
         setContent {
@@ -241,10 +247,12 @@ class StickerPhoneEditorTest {
                     dispatcher.addInput(input)
                     onDispose { dispatcher.removeInput(input) }
                 }
-                WithRunner {
-                    Box(Modifier.size(360.dp, 760.dp)) {
-                        draft?.let { open ->
-                            StickerDraftLayers(open, onStick = { _, sticker -> true.also { stuck = sticker } }, onClose = { draft = null })
+                CompositionLocalProvider(LocalKeyboardInsets provides keyboard?.insets) {
+                    WithRunner {
+                        Box(Modifier.size(width, 760.dp)) {
+                            draft?.let { open ->
+                                StickerDraftLayers(open, onStick = { _, sticker -> true.also { stuck = sticker } }, onClose = { draft = null })
+                            }
                         }
                     }
                 }
@@ -268,9 +276,13 @@ class StickerPhoneEditorTest {
         settle()
     }
 
-    private fun ComposeUiTest.ask(question: String) {
+    private fun ComposeUiTest.toExchange() {
         onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
         settle()
+    }
+
+    private fun ComposeUiTest.ask(question: String) {
+        toExchange()
         press(question)
     }
 
@@ -343,13 +355,62 @@ class StickerPhoneEditorTest {
     }
 
     @Test
+    fun typingLeavesOnlyTheFirstChipRowUntilTheKeyboardCloses() = runComposeUiTest {
+        val keyboard = SlidingKeyboard()
+        editor(keyboard = keyboard)
+        toExchange()
+        press("your own question")
+        keyboard.stand(270)
+        onNodeWithTag(ASK_FIELD_TAG).performTextInput("tea?")
+        settle()
+        onNodeWithText("where are you?").assertExists()
+        onNodeWithText("what are you up to?").assertExists()
+        onNodeWithText("how are you doing?").assertDoesNotExist()
+        onNodeWithText("your own question").assertDoesNotExist()
+
+        keyboard.stand(0)
+        settle()
+        onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
+        onNodeWithText("how are you doing?").assertExists()
+        onNodeWithText("your own question").assertExists()
+    }
+
+    @Test
+    fun aTapOnTheStickerOrTheKeyboardChipFocusesTheQuestionField() = runComposeUiTest {
+        editor()
+        toExchange()
+        onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
+        onNodeWithTag(ASK_PAPER_TAG).performTouchInput { click() }
+        settle()
+        onNodeWithTag(ASK_FIELD_TAG).assertIsFocused()
+        onNodeWithTag(ASK_FIELD_TAG).performImeAction()
+        settle()
+        onNodeWithTag(ASK_FIELD_TAG).assertIsNotFocused()
+        press("your own question")
+        onNodeWithTag(ASK_FIELD_TAG).assertIsFocused()
+    }
+
+    @Test
+    fun onANarrowPhoneStickStaysOnOneLineBesideTheRetake() = runComposeUiTest {
+        editor()
+        ask("what are you up to?")
+        press("Take photo")
+        pressIcon("Take the photo")
+        onNodeWithContentDescription("Retake").assertExists()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val label = onNodeWithText("Stick", useUnmergedTree = true).fetchSemanticsNode()
+        assertNotNull(label.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action).invoke(layouts)
+        assertEquals(1, layouts.single().lineCount)
+    }
+
+    @Test
     fun aQuickStepToTheExchangeAndBackStillSticksThePlainSticker() = runComposeUiTest {
         editor()
         draft?.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
         settle()
         onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
         mainClock.advanceTimeByFrame()
-        onNodeWithText("Sticker").performClick()
+        onNodeWithContentDescription("Sticker").performClick()
         settle()
         press("Stick")
         assertNotNull(stuck?.items?.single()?.strokes)
@@ -357,7 +418,7 @@ class StickerPhoneEditorTest {
 
     @Test
     fun theModeButtonStaysUnderTheFingerThereAndBack() = runComposeUiTest {
-        editor()
+        editor(width = 412.dp)
         traceFrames(frames = 80, tags = listOf(EXCHANGE_MODE_TAG)) { frame ->
             if (frame == 0) onNodeWithTag(EXCHANGE_MODE_TAG).performClick()
             if (frame == 40) onNodeWithText("Sticker").performClick()

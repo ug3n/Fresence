@@ -67,6 +67,7 @@ import app.fresence.ui.resources.exchange_retake
 import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
@@ -259,7 +260,9 @@ internal fun AskButtons(draft: StickerDraft, shoot: () -> Unit, send: () -> Unit
 @Composable
 private fun Retake(label: StringResource, onClick: () -> Unit) {
     val name = stringResource(label)
-    FilledTonalIconButton(onClick, IconButtonDefaults.shapes(), Modifier.size(ChipHeight)) {
-        Symbol("replay", size = ButtonIcon, contentDescription = name)
+    Tooltip(name) {
+        FilledTonalIconButton(onClick, IconButtonDefaults.shapes(), Modifier.size(ChipHeight)) {
+            Symbol("replay", size = ButtonIcon, contentDescription = name)
+        }
     }
 }
