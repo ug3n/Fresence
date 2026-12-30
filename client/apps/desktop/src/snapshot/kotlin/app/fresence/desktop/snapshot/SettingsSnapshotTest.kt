@@ -12,7 +12,8 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.ui.onboarding.sample.Sample
-import app.fresence.ui.settings.AdvancedContent
+import app.fresence.ui.settings.AppContent
+import app.fresence.ui.settings.AppLinks
 import app.fresence.ui.settings.DeviceSheet
 import app.fresence.ui.settings.DevicesContent
 import app.fresence.ui.settings.DevicesEvents
@@ -66,7 +67,7 @@ class SettingsSnapshotTest {
         act = { with(rule) { swipeScroll(FULL_REACH) } },
         check = TextsLaidOut,
     ) { state ->
-        AdvancedContent(state, SettingsEvents(), platform, onBack = {}, onHide = {}, onIntegrations = {}, onView = {})
+        AppContent(state, SettingsEvents(), platform, AppLinks(onEnergy = {}, onIntegrations = {}), onBack = {})
     }
 
     @Test
@@ -123,11 +124,15 @@ class SettingsSnapshotTest {
     @Snapshot("client-settings#devices-list-and-device-sheet/this-device")
     fun thisDevice() = devices(DevicesUiWithLaptop.copy(sheet = DeviceSheet.Shown(Sample.desktop)))
 
-    private fun settings(swipes: Int = 0) = rule.screen(
+    @Test
+    @Snapshot("client-settings#settings-separate-account-and-device/top-of-settings")
+    fun dayOneSettings() = settings(ui = SettingsUi.copy(view = checkNotNull(SettingsUi.view).copy(rooms = 0, deviceNames = listOf("Pixel"))))
+
+    private fun settings(swipes: Int = 0, ui: SettingsUiState = SettingsUi) = rule.screen(
         PHONE_WIDTH,
         PHONE_HEIGHT,
         dark = true,
-        make = { SettingsUi },
+        make = { ui },
         act = { repeat(swipes) { with(rule) { swipeScroll(FULL_REACH) } } },
         check = TextsLaidOut,
     ) { state ->
@@ -139,10 +144,13 @@ class SettingsSnapshotTest {
             onRooms = {},
             onDevices = {},
             onMedia = {},
-            onAdvanced = {},
+            onApp = {},
             onProfile = {},
             onAbout = {},
             onWidgets = {},
+            onHide = {},
+            onView = {},
+            hideIsFriendsSee = true,
         )
     }
 

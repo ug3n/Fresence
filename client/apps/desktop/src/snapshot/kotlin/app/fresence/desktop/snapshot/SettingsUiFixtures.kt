@@ -1,6 +1,8 @@
 package app.fresence.desktop.snapshot
 
 import app.fresence.demo.DEMO_START
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
 import app.fresence.demo.withSceneTiles
 import app.fresence.desktop.SETTINGS_VERSION
 import app.fresence.desktop.withOfflineLaptop
@@ -9,6 +11,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.IQAIR
 import app.fresence.protocol.FeedbackReport
 import app.fresence.protocol.FeedbackReportStatus
+import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.accountTag
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.myElements
@@ -17,6 +20,7 @@ import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.report.FeedbackKind
 import app.fresence.ui.report.SentReport
 import app.fresence.ui.room.Lifetime
+import app.fresence.ui.rooms.roomUi
 import app.fresence.ui.settings.DeviceAct
 import app.fresence.ui.settings.DeviceBattery
 import app.fresence.ui.settings.DeviceFeed
@@ -147,7 +151,11 @@ fun hideUiLongNames(apps: List<String>) = HideUiState(
 
 fun HideUiState.failed(row: HideRow) = copy(failed = mapOf(row to HideFailure(ClientError.Offline, Retry)))
 
-val ViewUi = ViewUiState(ViewView(season = true, cat = true))
+private val OwnCard: PersonUi = DemoClock().let { clock ->
+    checkNotNull(roomUi(SampleAgent(clock).model.value, Sample.friends, clock.now())).cards.filterIsInstance<PersonUi>().first { it.me }
+}
+
+val ViewUi = ViewUiState(ViewView(season = true, cat = true, own = OwnCard))
 
 val ViewUiQuick = ViewUi.copy(view = ViewUi.view.copy(quick = QuickActions(OwnQuickAction.OWN_QUICK_ACTION_EDIT, sticker = true)))
 

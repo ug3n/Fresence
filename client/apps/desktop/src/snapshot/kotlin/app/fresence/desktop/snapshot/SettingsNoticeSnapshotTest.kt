@@ -6,7 +6,8 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.Platform
-import app.fresence.ui.settings.AdvancedContent
+import app.fresence.ui.settings.AppContent
+import app.fresence.ui.settings.AppLinks
 import app.fresence.ui.settings.AvatarEditUiState
 import app.fresence.ui.settings.AvatarPhase
 import app.fresence.ui.settings.AvatarPickFailure
@@ -62,7 +63,7 @@ class SettingsNoticeSnapshotTest {
     private fun Lifetimes(ui: SettingsUiState) = LifetimesContent(ui, SettingsEvents(), onBack = {})
 
     @Composable
-    private fun Advanced(ui: SettingsUiState) = AdvancedContent(ui, SettingsEvents(), platform, onBack = {}, onHide = {}, onIntegrations = {}, onView = {})
+    private fun Advanced(ui: SettingsUiState) = AppContent(ui, SettingsEvents(), platform, AppLinks(onEnergy = {}, onIntegrations = {}), onBack = {})
 
     @Test
     @Snapshot(REQUIREMENT)

@@ -3,6 +3,8 @@ package app.fresence.desktop.snapshot
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -64,11 +66,12 @@ import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.settings.AboutContent
 import app.fresence.ui.settings.AboutLinks
 import app.fresence.ui.settings.AboutPage
-import app.fresence.ui.settings.AdvancedContent
-import app.fresence.ui.settings.AdvancedPage
 import app.fresence.ui.settings.AgentsContent
 import app.fresence.ui.settings.AgentsEvents
 import app.fresence.ui.settings.AgentsUiState
+import app.fresence.ui.settings.AppContent
+import app.fresence.ui.settings.AppLinks
+import app.fresence.ui.settings.AppPage
 import app.fresence.ui.settings.ConnectShellPage
 import app.fresence.ui.settings.DevicesPage
 import app.fresence.ui.settings.DevicesState
@@ -95,7 +98,6 @@ import app.fresence.ui.settings.SettingsUiState
 import app.fresence.ui.settings.ShortcutsScreen
 import app.fresence.ui.settings.ViewContent
 import app.fresence.ui.settings.ViewEdits
-import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsContent
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.uikit.assertTextsLaidOut
@@ -304,8 +306,8 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot(REQUIREMENT)
-    fun advancedPage() = phone(SettingsUi) {
-        AdvancedContent(it, SettingsEvents(), platform, onBack = {}, onHide = {}, onIntegrations = {}, onView = {})
+    fun appPage() = phone(SettingsUi) {
+        AppContent(it, SettingsEvents(), platform, AppLinks(onEnergy = {}, onIntegrations = {}), onBack = {})
     }
 
     @Test
@@ -371,7 +373,7 @@ class SettingsScreensSnapshotTest {
 
     @Composable
     private fun about(ui: SettingsUiState, reports: List<SentReport>, platform: Platform) =
-        AboutContent(ui, SettingsEvents(), reports, platform, AboutLinks({}, {}, {}, {}), onBack = {})
+        AboutContent(ui, SettingsEvents(), reports, platform, AboutLinks({}, {}, {}), onBack = {})
 
     @Test
     @Snapshot(REQUIREMENT)
@@ -407,22 +409,14 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/short-section")
-    fun desktopAdvanced() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsSection.Advanced) { host ->
-        AdvancedPage(
-            host.settings,
-            reporting,
-            onBack = null,
-            onHide = {},
-            onIntegrations = {},
-            onShortcuts = {}.takeIf { reporting.hasShortcuts },
-            foldedView = viewModelOf<ViewState>(host.graph.view),
-        )
+    fun desktopApp() = desktop(FULL_HD_WIDTH, FULL_HD_HEIGHT, SettingsSection.App) { host ->
+        AppPage(host.settings, reporting, AppLinks(onEnergy = {}, onIntegrations = {}, onShortcuts = {}.takeIf { reporting.hasShortcuts }), onBack = null)
     }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopAdvancedWithAgents() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced, russian = true) {
-        AdvancedContent(SettingsUi, SettingsEvents(), reporting, onBack = null, onIntegrations = {}, agents = Agents, onAgents = {})
+    fun desktopAppWithAgents() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.App, russian = true) {
+        AppContent(SettingsUi, SettingsEvents(), reporting, AppLinks(onEnergy = {}, onIntegrations = {}, onAgents = {}), onBack = null, agents = Agents)
     }
 
     @Test
@@ -437,7 +431,7 @@ class SettingsScreensSnapshotTest {
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
     fun desktopAgentsConnected() = desktopAgents(Agents.copy(outside = OutsideAgent.Here("Cursor")))
 
-    private fun desktopAgents(ui: AgentsUiState) = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced, russian = true) {
+    private fun desktopAgents(ui: AgentsUiState) = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.App, russian = true) {
         AgentsContent(ui, AgentsEvents(), onBack = {})
     }
 
@@ -455,14 +449,14 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/nested-page")
-    fun desktopHiddenInAdvanced() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.Advanced) { host ->
+    fun desktopFriendsSee() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.FriendsSee) { host ->
         HidePage(viewModelOf<HideState>(host.graph.hide), reporting, onBack = {})
     }
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
     fun desktopAbout() = desktop(LAPTOP_WIDTH, LAPTOP_HEIGHT, SettingsSection.About) { host ->
-        AboutPage(host.settings, host.feedback, reporting, onSecurity = {}, onEnergy = {}, onLicenses = {}, onReports = {}, onBack = null)
+        AboutPage(host.settings, host.feedback, reporting, onSecurity = {}, onLicenses = {}, onReports = {}, onBack = null)
     }
 
     @Test
@@ -568,7 +562,8 @@ class SettingsScreensSnapshotTest {
         },
         check = check,
     ) { host ->
-        SettingsDesktop(SettingsSection.entries, section, host, emptySet(), onSelect = {}, onClose = {}) { page(it) }
+        val ui by host.settings.uiState.collectAsState()
+        SettingsDesktop(ui, SettingsEvents(), reporting, section, host, reportNews = false, onSelect = {}, onInvite = {}, onClose = {}) { page(it) }
     }
 
     private fun <T> phone(state: T, content: @Composable (T) -> Unit) =
