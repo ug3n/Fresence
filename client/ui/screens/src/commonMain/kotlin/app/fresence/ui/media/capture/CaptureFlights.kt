@@ -98,7 +98,9 @@ internal fun FlyingShots(scene: CaptureScene, held: List<HeldShot>, chosen: Stri
         key(shot) {
             val picked by shownWhen(!looking || shot.item.id == chosen?.id)
             val drawn = { if (shot.rank < DRAWN_AT_REST || shot.leaving || looking || scene.phase.list > 0f) 1f else 0f }
-            Shown({ drawn() * picked * shot.presence.value * scene.phase.controls }, Modifier.fillMaxSize()) {
+            // The edit tile draws this picture itself while it widens.
+            val here = { if (scene.phase.editStarted) 0f else scene.phase.controls }
+            Shown({ drawn() * picked * shot.presence.value * here() }, Modifier.fillMaxSize()) {
                 val box = {
                     val rest = lerp(scene.geometry.sent, scene.geometry.frame, scene.phase.list)
                     lerp(scene.geometry.frame, rest, shot.fly.value)

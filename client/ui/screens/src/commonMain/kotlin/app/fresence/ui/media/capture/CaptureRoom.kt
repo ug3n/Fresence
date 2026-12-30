@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.ShareAction
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipFirstFrame
+import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.ui.media.PostMediaFile
 import app.fresence.ui.media.PostRow
@@ -58,6 +59,7 @@ import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.photo_source_camera
+import app.fresence.ui.resources.send_failed
 import app.fresence.ui.room.CameraGlyph
 import app.fresence.ui.room.KeepScreenTurn
 import app.fresence.ui.room.ScreenBrightness
@@ -229,6 +231,7 @@ private fun CaptureScreen(
         val chosen = taken.items.firstOrNull { it.id == control.chosen } ?: taken.items.firstOrNull()
         posted.rowOf(chosen?.media)?.let { row -> key(row.media) { PostMediaFile(post, row) } }
     }
+    taken.editing?.let { editing -> TellRefusal(taken.shots.firstOrNull { it.key == editing.key }?.refusal) }
     val outside = rememberOutside(recorder, control, shots, post, platform, rememberMediaShare(platform.mediaShare))
     val name = posted.targets.firstOrNull { it.id == post.room }?.name.orEmpty()
     val bright = remember { litScheme() }
@@ -260,6 +263,12 @@ private fun CaptureScreen(
 }
 
 @Composable
+private fun TellRefusal(refusal: ClientError?) {
+    val runner = LocalRunner.current
+    LaunchedEffect(refusal) { if (refusal != null) runner.tell(loadString(Res.string.send_failed), NoticeKind.ERROR) }
+}
+
+@Composable
 private fun rememberOutside(
     recorder: ClipRecorder,
     control: CaptureControl,
@@ -283,6 +292,8 @@ private fun rememberOutside(
                 }
             },
             allow = { runner.run("capture_allow", { runner.askCapture(recorder, control) }) },
+            send = shots::sendEdit,
+            drop = shots::deleteEdit,
             share = { item ->
                 val row = post.ui.rowOf(item.media)
                 val shot = (item as? StripItem.Shot)?.shot

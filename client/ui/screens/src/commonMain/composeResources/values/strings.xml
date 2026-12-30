@@ -337,6 +337,10 @@
     <string name="capture_full">Delete a post to add a new one</string>
     <string name="capture_your_posts">Your posts</string>
     <string name="capture_edit">Edit</string>
+    <string name="capture_send">Send</string>
+    <string name="capture_sound_on">Sound on</string>
+    <string name="capture_sound_off">Sound off</string>
+    <string name="capture_seconds">s</string>
     <string name="clip_denied">Needs camera and mic</string>
     <string name="clip_failed">Could not record</string>
     <string name="media_pick_failed">Could not open photos</string>

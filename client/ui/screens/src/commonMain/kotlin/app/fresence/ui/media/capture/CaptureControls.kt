@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.min
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_share
+import app.fresence.ui.resources.capture_send
+import app.fresence.ui.resources.capture_sound_off
+import app.fresence.ui.resources.capture_sound_on
 import app.fresence.ui.resources.capture_video
 import app.fresence.ui.resources.clip_camera
 import app.fresence.ui.resources.clip_delete
@@ -192,16 +195,19 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val tilt by animateFloatAsState(if (state.discardReach >= 1f) 1f else 0f, Motion.bouncyPart())
     val noRoom by shownWhen(full)
     val nothing by shownWhen(chosen == null)
+    val editing = scene.editing != null
     val press = when {
         !state.open -> null
+        editing -> scene.actions.drop
         scene.looking -> ({ chosen?.let(scene.actions.delete) ?: Unit })
         state.recording -> scene.actions.discard
         else -> scene.actions.gallery
     }
-    val name = stringResource(if (state.recording || scene.looking) Res.string.clip_delete else Res.string.photo_source_gallery)
+    val name = stringResource(if (editing || state.recording || scene.looking) Res.string.clip_delete else Res.string.photo_source_gallery)
     val fill = Modifier.testTag(CAPTURE_LEFT_TAG).filled(colors.error, FillFrom.RIGHT) { reach }
     Tile(scene.geometry.left, { ink.tile }, fill, shown = { phase.controls }, onClick = press, label = name) {
-        Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) }) { Face("photo_library", null, ink.ink) }
+        Shown({ phase.resting * leaving(phase.list) * phase.dimmed(noRoom) * phase.unedited }) { Face("photo_library", null, ink.ink) }
+        Shown({ coming(phase.edit) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
         Shown({ phase.recording * leaving(phase.list) }, Modifier.graphicsLayer { rotationZ = TRASH_TILT * tilt }) {
             Face("delete", null, lerp(ink.ink, colors.onError, turned(reach)))
         }
@@ -216,15 +222,23 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.phase is ShotPhase.Failed }
     val trouble by shownWhen(failed != null)
     val nothing by shownWhen(chosen == null)
+    val editor = scene.editing?.editor
     val press = when {
         !state.open -> null
+        editor != null -> ({ editor.edits = editor.edits.toggleSound() })
         scene.looking -> ({ if (failed != null) scene.actions.retry(failed.key) else chosen?.let(scene.actions.share) ?: Unit })
         else -> scene.actions.flip
     }
-    val name = if (scene.looking) null else stringResource(Res.string.clip_camera)
+    val name = if (scene.looking || editor != null) null else stringResource(Res.string.clip_camera)
+    val muted = lastKnown(scene.editing)?.editor?.edits?.cut?.muted == true
+    val silent by shownWhen(muted && editor != null)
     val fill = Modifier.testTag(CAPTURE_RIGHT_TAG).filled(ink.solid, FillFrom.LEFT) { reach }
-    Tile(scene.geometry.right, { ink.tile }, fill, shown = { phase.controls }, onClick = press, label = name) {
-        Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) }, Modifier.graphicsLayer { rotationZ = FLIP_TURN * reach }) {
+    Tile(scene.geometry.right, { lerp(ink.tile, ink.fill, silent) }, fill, shown = { phase.controls }, onClick = press, label = name) {
+        Shown({ coming(phase.edit) }) {
+            val label = stringResource(if (muted) Res.string.capture_sound_off else Res.string.capture_sound_on)
+            Face(if (muted) "volume_off" else "volume_up", label, ink.ink)
+        }
+        Shown({ leaving(phase.list) * phase.dimmed(phase.blocked) * phase.unedited }, Modifier.graphicsLayer { rotationZ = FLIP_TURN * reach }) {
             Face("cameraswitch", null, lerp(ink.ink, ink.onSolid, turned(reach)))
         }
         val present = { coming(phase.list) * (1f - (1f - DIMMED) * nothing) }
@@ -248,19 +262,26 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
     val live by shownWhen(state.recording)
     val film by shownWhen(waitsForClip || state.recording)
     val stop by shownWhen(state.showsStop)
-    val off = { phase.blocked * leaving(phase.list) }
+    val off = { phase.blocked * leaving(phase.list) * phase.unedited }
     val plate = {
         val armed = lerp(lerp(ink.solid, colors.errorContainer, video * phase.controls), colors.error, live * phase.controls)
-        lerp(lerp(armed, ink.tile, off()), ink.fill, phase.list.coerceIn(0f, 1f))
+        val sends = lerp(armed, ink.solid, phase.edit.coerceIn(0f, 1f))
+        lerp(lerp(sends, ink.tile, off()), ink.fill, phase.list.coerceIn(0f, 1f))
     }
+    val editing = scene.editing != null
     val label = when {
+        editing -> Res.string.capture_send
         state.showsStop -> Res.string.clip_stop
         state.recording || waitsForClip -> Res.string.capture_video
         else -> Res.string.photo_source_camera
     }
     val name = stringResource(label)
     val place = scene.geometry.shutter
-    val touch = if (scene.looking) Modifier.pressable(onClick = scene.actions.camera) else modifier
+    val touch = when {
+        editing -> Modifier.pressable(onClick = scene.actions.send)
+        scene.looking -> Modifier.pressable(onClick = scene.actions.camera)
+        else -> modifier
+    }
     Box(Modifier.at(place).then(touch).semantics(mergeDescendants = true) { contentDescription = name }) {
         val button = around(DpRect(0.dp, 0.dp, place.right - place.left, place.bottom - place.top), RoomButton)
         val whole = DpRect(0.dp, 0.dp, place.right - place.left, place.bottom - place.top)
@@ -272,7 +293,8 @@ internal fun ShutterTile(scene: CaptureScene, modifier: Modifier = Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             val icon = lerp(RoomIcon, ShutterIcon, phase.open)
-            val camera = { leaving(phase.list) }
+            val camera = { leaving(phase.list) * phase.unedited }
+            Shown({ coming(phase.edit) }) { Face("send", stringResource(Res.string.capture_send), ink.onSolid, icon) }
             Shown({ camera() * leaving(film) }) {
                 Face("photo_camera", null, lerp(ink.onSolid, ink.muted.copy(alpha = SHUTTER_OFF), phase.blocked), icon)
             }

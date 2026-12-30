@@ -17,15 +17,19 @@ private const val CARD_SHOWS_OVER = 0.25f
 private const val REACH_AT_TOUCH_SLOP = 8f / 60f
 
 @Stable
-internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<Float>, blocked: State<Float>) {
+internal class CapturePhase(open: State<Float>, list: State<Float>, live: State<Float>, blocked: State<Float>, edit: State<Float>) {
     val open by open
+    val edit by edit
     val list by list
     val blocked by blocked
     private val live by live
 
     val shown get() = (open / CARD_SHOWS_OVER).coerceIn(0f, 1f)
     val controls get() = coming(open)
-    val grid get() = controls * leaving(list)
+    val grid get() = controls * leaving(list) * unedited
+    val unedited get() = leaving(edit)
+    val editShown get() = controls * coming(edit)
+    val editStarted get() = edit > 0f
     val page get() = controls * coming(list)
     val resting get() = leaving(live)
     val recording get() = coming(live)
@@ -55,12 +59,13 @@ internal fun openAmount(shown: MutableTransitionState<Boolean>): State<Float> = 
     ) { if (it) 1f else 0f }
 
 @Composable
-internal fun capturePhase(state: CaptureState): CapturePhase {
+internal fun capturePhase(state: CaptureState, editing: Boolean): CapturePhase {
     val shown = remember { MutableTransitionState(false) }
     shown.targetState = state.open
     val open = openAmount(shown)
     val list = movedTo(if (state.stage == CaptureStage.Looking) 1f else 0f)
     val live = shownWhen(state.recording)
     val blocked = shownWhen(state.blocked != null)
-    return remember(open, list, live, blocked) { CapturePhase(open, list, live, blocked) }
+    val edit = movedTo(if (editing) 1f else 0f)
+    return remember(open, list, live, blocked, edit) { CapturePhase(open, list, live, blocked, edit) }
 }

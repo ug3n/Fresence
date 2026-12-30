@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -305,7 +306,7 @@ private fun ClipEditBar(editor: ClipEditor) {
 
 @Composable
 @Suppress("ktlint:standard:max-line-length")
-private fun TrimStrip(editor: ClipEditor, source: ClipFrames) {
+internal fun TrimStrip(editor: ClipEditor, source: ClipFrames) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
     val take = editor.take
@@ -369,11 +370,13 @@ private fun TrimStrip(editor: ClipEditor, source: ClipFrames) {
 
 private fun DrawScope.drawTrim(from: Float, to: Float, color: Color, grip: Color, scrim: Color, shown: Pair<Boolean, Boolean>) {
     val dim = scrim.copy(alpha = OUTSIDE_DIM)
-    drawRect(dim, Offset.Zero, Size(from, size.height))
-    drawRect(dim, Offset(to, 0f), Size(size.width - to, size.height))
     val edge = EdgeWidth.toPx()
     val handle = ClipHandleWidth.toPx()
     val corner = CornerRadius(8.dp.toPx())
+    clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, corner)) }) {
+        drawRect(dim, Offset.Zero, Size(from, size.height))
+        drawRect(dim, Offset(to, 0f), Size(size.width - to, size.height))
+    }
     val startCorner = if (shown.first) corner else CornerRadius.Zero
     val endCorner = if (shown.second) corner else CornerRadius.Zero
     val frame = Path().apply {

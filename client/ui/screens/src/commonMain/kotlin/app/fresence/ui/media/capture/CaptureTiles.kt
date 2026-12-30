@@ -52,6 +52,8 @@ data class CaptureActions(
     val share: (StripItem) -> Unit = {},
     val delete: (StripItem) -> Unit = {},
     val camera: () -> Unit = {},
+    val send: () -> Unit = {},
+    val drop: () -> Unit = {},
 )
 
 @Immutable
@@ -61,6 +63,7 @@ internal data class CaptureScene(
     val ink: CaptureInk,
     val phase: CapturePhase,
     val actions: CaptureActions,
+    val editing: ClipEditing?,
 ) {
     val looking get() = state.stage == CaptureStage.Looking
 
@@ -86,7 +89,7 @@ fun CaptureTiles(
 ) {
     val flight = rememberThrow(thrown)
     val frame = rememberGraphicsLayer()
-    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state), actions)
+    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing)
     val held = rememberHeldShots(shots.items)
     val chosen = (if (scene.looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
     val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
@@ -101,6 +104,7 @@ fun CaptureTiles(
             LeftTile(scene, shots.full, chosen)
             RightTile(scene, chosen)
             ShotPage(scene, page, held, chosen, shots.online, picture)
+            ClipEditTiles(scene, shots, picture)
         }
         ShutterTile(scene, shutterModifier)
         if (!closed) {
@@ -148,7 +152,7 @@ private fun CameraFrame(scene: CaptureScene, recorded: GraphicsLayer, viewfinder
         if (live) Box(Modifier.fillMaxSize().recordedTo(recorded).then(cut)) { preview(Modifier.fillMaxSize()) }
         val block = lastKnown(scene.state.blocked)
         if (block != null) {
-            Shown({ phase.blocked * leaving(phase.list) }, Modifier.fillMaxSize()) {
+            Shown({ phase.blocked * leaving(phase.list) * phase.unedited }, Modifier.fillMaxSize()) {
                 CaptureStopped(block, scene, enabled = scene.state.blocked != null && !scene.looking)
             }
         }
