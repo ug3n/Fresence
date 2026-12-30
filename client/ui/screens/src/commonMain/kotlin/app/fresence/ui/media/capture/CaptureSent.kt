@@ -78,7 +78,13 @@ internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
 }
 
 @Composable
-internal fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, landed: Boolean = true) {
+internal fun BoxScope.ShotFace(item: StripItem, picture: @Composable (StripItem, Modifier) -> Unit, online: Boolean, landed: Boolean = true) {
+    picture(item, Modifier.fillMaxSize())
+    if (item is StripItem.Shot) ShotTrouble(item.shot, online, landed)
+}
+
+@Composable
+private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, landed: Boolean) {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
     val waits = landed && !failed && shot.phase !is ShotPhase.Posted && shot.phase != ShotPhase.Editing

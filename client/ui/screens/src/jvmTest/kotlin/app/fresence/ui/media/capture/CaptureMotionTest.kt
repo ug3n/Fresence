@@ -253,6 +253,18 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
+    fun aClipSentFromTheEditorDimsWithoutAJump() = runOnMainClock {
+        show(sent = editing())
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val closing = trace(pixels = true) { shots = sent(shot(1, ShotPhase.Waiting)) }
+        val (x, y) = closing.px(geometry.sent).center.let { it.x.toInt() to it.y.toInt() }
+        val light = closing.images.map { it[x, y].red }
+        assertTrue(light.last() < 0.75f, "the waiting clip never dimmed: $light")
+        val drop = light.zipWithNext { before, after -> before - after }.max()
+        assertTrue(drop < 0.15f, "the sent tile darkened by $drop in one frame: $light")
+    }
+
+    @Test
     fun aTakenBackShotFadesOut() = runOnMainClock {
         show(sent = sent(shot(1)))
         val trace = trace(pixels = true) { shots = CaptureShotsUi() }

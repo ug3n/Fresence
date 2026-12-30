@@ -107,8 +107,7 @@ internal fun FlyingShots(scene: CaptureScene, held: List<HeldShot>, chosen: Stri
             Shown({ drawn() * picked * shot.presence.value * here() }, Modifier.at(box)) {
                 val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
                 Box(Modifier.matchParentSize().then(tagged).clip(RoundedCornerShape(TileCorner))) {
-                    picture(shot.item, Modifier.fillMaxSize())
-                    (shot.item as? StripItem.Shot)?.let { ShotTrouble(it.shot, online, shot.landed) }
+                    ShotFace(shot.item, picture, online, shot.landed)
                 }
             }
         }

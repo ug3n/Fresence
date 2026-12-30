@@ -102,8 +102,7 @@ private fun ShotCell(
     }
     val open = scene.looking && !held.leaving
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        picture(item, Modifier.fillMaxSize())
-        if (item is StripItem.Shot) ShotTrouble(item.shot, online)
+        ShotFace(item, picture, online)
         Shown({ edge }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().border(ChosenEdge, scene.ink.solid, shape)) }
     }
 }

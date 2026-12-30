@@ -48,6 +48,7 @@ internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, 
         ClipTrimPlayer(editor, Modifier.fillMaxSize(), enabled = scene.editing != null)
         ClipTrimBadges(editor)
     }
+    val item = shots.items.firstOrNull { it.id == editing.key }
     val strip = geometry.strip
     val widening = { lerp(geometry.sent, strip, phase.edit.coerceIn(0f, 1f)) }
     Box(
@@ -57,8 +58,9 @@ internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, 
             .clip(RoundedCornerShape(TileCorner))
             .background(ink.tile),
     ) {
-        val item = shots.items.firstOrNull { it.id == editing.key }
-        if (item != null) Shown({ phase.unedited }, Modifier.matchParentSize()) { picture(item, Modifier.fillMaxSize()) }
+        if (item != null) {
+            Shown({ phase.unedited }, Modifier.matchParentSize()) { ShotFace(item, picture, shots.online) }
+        }
     }
     // The layer of the fade cuts at its bounds, so it spans the whole tile and not only the frames.
     Shown({ phase.editShown }, Modifier.at(strip).uncoveredBy(strip, widening)) {
