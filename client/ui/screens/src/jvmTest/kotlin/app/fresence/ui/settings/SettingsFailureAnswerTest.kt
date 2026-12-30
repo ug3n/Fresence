@@ -333,7 +333,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedUpdateTurnsTheUpdatesRowRedWithRetryThatRunsItAgain() = runOnMainClock {
+    fun aFailedUpdateTurnsTheUpdatesRowRedWithACheckThatRunsItAgain() = runOnMainClock {
         val state = settings()
         page { AppPage(state, BarePlatform(), AppLinks(onEnergy = {}), onBack = {}) }
         repeat(SETTLE) { mainClock.advanceTimeByFrame() }
@@ -341,7 +341,7 @@ class SettingsFailureAnswerTest : MainClockTest() {
         waitForIdle()
 
         onNodeWithText(UNREACHABLE, substring = true).assertExists()
-        onNodeWithText(RETRY).performClick()
+        onNodeWithText("Check for updates").performClick()
         waitForIdle()
         assertEquals(2, attempts)
         noPill()

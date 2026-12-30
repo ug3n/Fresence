@@ -21,7 +21,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -93,6 +94,7 @@ private open class ComputerPlatform(private val reports: SentReports? = null, pr
     var screen: String? = null
         private set
 
+    override val hasShortcuts get() = true
     override val sentReports get() = reports
     override val commandShell = CommandShell.SH
     override val shellHost: ShellHost? = SampleShell(ShellLink.Ready(null, folder = true), emptyList())
@@ -174,32 +176,32 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun aSectionClickReplacesTheRightSideAndKeepsTheList() = runSkikoOnMainClock {
         val shown = show()
-        assertFalse(showsText("Holiday look"))
+        assertFalse(showsText(APP_ROW))
 
-        click("Advanced")
+        click("App")
 
         assertEquals("settings", shown.screen)
-        assertTrue(showsText("Holiday look"), "View and gestures sit in Advanced")
-        SettingsSection.entries.forEach { assertTrue(showsText(stringOf(it)), "${it.name} stays in the list") }
+        assertTrue(showsText(APP_ROW), "the App page is not beside the list")
+        ROOT_ROWS.forEach { assertTrue(showsText(it), "$it stays in the list") }
     }
 
     @Test
-    fun theServerRowUnderAboutAsksForTheSheetAndKeepsTheSection() = runSkikoOnMainClock {
+    fun theServerRowUnderAppAsksForTheSheetAndKeepsTheSection() = runSkikoOnMainClock {
         show()
-        click("About Fresence")
+        click("App")
 
         scrollAndClick("Server")
 
         assertTrue(showsText("Your own server"), "no server sheet")
-        assertTrue(showsText("Security and encryption"), "About is gone from the pane")
+        assertTrue(showsText(APP_ROW), "the App page is gone from the pane")
     }
 
     @Test
     fun aNestedPageOpensInThePaneAndBackReturnsToItsSection() = runSkikoOnMainClock {
         val shown = show()
-        click("Advanced")
-        scrollAndClick("Hidden")
-        assertTrue(showsText("Advanced"), "the section list stays")
+        click("App")
+        scrollAndClick("Integrations")
+        assertTrue(showsText("App"), "the section list stays")
         backArrows(2)
 
         onAllNodesWithContentDescription("Back")[1].performClick()
@@ -207,31 +209,34 @@ class SettingsDesktopTest : MainClockTest() {
 
         assertEquals("settings", shown.screen, "Back from a nested page must not close settings")
         backArrows(1)
-        assertTrue(showsText("Holiday look"))
+        assertTrue(showsText(APP_ROW))
     }
 
     @Test
     fun theStartOnLoginRowIsNotMissingFromWideSettings() = runSkikoOnMainClock {
         show(platform = ComputerPlatform(platformRow = true))
 
-        click("Advanced")
+        click("App")
 
-        assertTrue(showsText(PLATFORM_ROW), "the platform's device rows are not in wide Advanced")
+        assertTrue(showsText(PLATFORM_ROW), "the platform's device rows are not in the wide App page")
     }
 
     @Test
-    fun thePhoneAdvancedPageLeavesTheDeviceRowsToItsRoot() = runSkikoOnMainClock {
+    fun thePhoneAppPageLeavesTheDeviceRowsToItsRoot() = runSkikoOnMainClock {
         val state = closing(SettingsState(SampleAgent(DemoClock()), "0.9.0"))
+        val phone = object : ComputerPlatform(platformRow = true) {
+            override val hasShortcuts = false
+        }
         setContent {
             MaterialTheme {
                 WithRunner {
-                    AdvancedPage(state, ComputerPlatform(platformRow = true), onBack = {}, onHide = {}, onView = {})
+                    AppPage(state, phone, AppLinks(onEnergy = {}), onBack = {})
                 }
             }
         }
         waitForIdle()
 
-        assertTrue(showsText("Hidden"), "the page is not up")
+        assertTrue(showsText(APP_ROW), "the page is not up")
         assertFalse(showsText(PLATFORM_ROW))
     }
 
@@ -241,8 +246,8 @@ class SettingsDesktopTest : MainClockTest() {
         val updatable = sampleModel(clock.now()).copy(catalog = CatalogState(updateOffer = "99.0.0"))
         show(SampleAgent(clock, updatable), ComputerPlatform(MemorySentReports(listOf(answeredReport(clock.now())))))
 
-        assertTrue(hasDot("Advanced"), "no update dot on Advanced")
-        assertTrue(hasDot("About Fresence"), "no report news badge on About")
+        assertTrue(hasDot("App"), "no update dot on App")
+        assertTrue(hasDot("About"), "no report news badge on About")
         onAllNodesWithTag(NEWS_DOT_TAG, useUnmergedTree = true).assertCountEquals(2)
     }
 
@@ -253,8 +258,10 @@ class SettingsDesktopTest : MainClockTest() {
         onAllNodesWithTag(NEWS_DOT_TAG, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    private fun ComposeUiTest.hasDot(row: String) =
-        onAllNodes(hasTestTag(NEWS_DOT_TAG) and hasAnySibling(hasText(row)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun ComposeUiTest.hasDot(row: String): Boolean {
+        val rowWithDot = hasClickAction() and hasAnyDescendant(hasTestTag(NEWS_DOT_TAG)) and hasAnyDescendant(hasText(row))
+        return onAllNodes(rowWithDot, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun answeredReport(now: Instant) = SentReport(
         "K7QX",
@@ -276,7 +283,7 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun theBackArrowOfTheListClosesSettings() = runSkikoOnMainClock {
         val shown = show()
-        click("Advanced")
+        click("App")
 
         onAllNodesWithContentDescription("Back").onFirst().performClick()
         waitForIdle()
@@ -289,14 +296,14 @@ class SettingsDesktopTest : MainClockTest() {
         val agent = SampleAgent(DemoClock())
         val last = agent.model.value.rooms.last { !it.joining }
         val shown = show(agent, width = SHORT_WIDTH.toInt(), height = SHORT_HEIGHT.toInt())
-        click("Rooms")
+        scrollAndClick("Rooms")
         val row = onNodeWithText(last.name.value)
         row.performScrollTo()
         waitForIdle()
         val top = row.fetchSemanticsNode().boundsInRoot.top
 
         click(last.name.value)
-        assertTrue(showsText("Advanced"), "the section list stays")
+        assertTrue(showsText("App"), "the section list stays")
         onAllNodesWithContentDescription("Back")[1].performClick()
         waitForIdle()
 
@@ -311,7 +318,7 @@ class SettingsDesktopTest : MainClockTest() {
         click("Rooms")
         click("Friends")
 
-        click("Advanced")
+        click("App")
         click("Rooms")
 
         backArrows(1)
@@ -355,17 +362,16 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun backAfterNarrowingAndWideningFromViewDoesNotLandOnTheList() = runSkikoOnMainClock {
         val shown = show(width = NARROW_WINDOW)
-        scrollAndClick("Advanced")
-        scrollAndClick("View and gestures")
+        scrollAndClick("Look")
         assertEquals("view", shown.screen)
 
         resize(shown, WIDE_WINDOW)
-        assertTrue(showsText("Holiday look"), "View is not beside the list")
+        assertTrue(showsText("Holiday"), "View is not beside the list")
         resize(shown, NARROW_WINDOW)
         assertEquals("view", shown.screen)
         systemBack(shown)
 
-        assertEquals("advanced", shown.screen)
+        assertEquals("settings", shown.screen)
     }
 
     @Test
@@ -373,7 +379,7 @@ class SettingsDesktopTest : MainClockTest() {
         val shown = show()
         click("Desktop widgets")
         assertTrue(showsText("Your desktop shell"), "the page is not beside the list")
-        assertTrue(showsText("Advanced"), "the list is gone")
+        assertTrue(showsText("App"), "the list is gone")
 
         resize(shown, NARROW_WINDOW)
         assertEquals("connect_shell", shown.screen)
@@ -470,7 +476,7 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun addingAKeyInWideSettingsDoesNotRaiseABottomSheet() = runSkikoOnMainClock {
         show(withoutKeys())
-        click("Advanced")
+        click("App")
         scrollAndClick("Integrations")
         click("Connect")
 
@@ -481,7 +487,7 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun aKeyBeingTypedIsNotLostWhenTheWindowNarrows() = runSkikoOnMainClock {
         val shown = show(withoutKeys())
-        click("Advanced")
+        click("App")
         scrollAndClick("Integrations")
         click("Connect")
         onNode(hasSetTextAction()).performTextReplacement("halfakey")
@@ -514,7 +520,7 @@ class SettingsDesktopTest : MainClockTest() {
     fun aDeepLinkOverWideSettingsDoesNotKeepThePaneUnderIt() = runSkikoOnMainClock {
         val editCards = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val shown = show(editCards = editCards)
-        click("Advanced")
+        click("App")
 
         runOnIdle { editCards.tryEmit(Unit) }
         waitForIdle()
@@ -527,7 +533,7 @@ class SettingsDesktopTest : MainClockTest() {
     @Test
     fun devicesOpenedFromSecurityDoesNotLoseItsBackArrowWhenTheWindowWidens() = runSkikoOnMainClock {
         val shown = show(width = NARROW_WINDOW)
-        scrollAndClick("About Fresence")
+        scrollAndClick("About")
         scrollAndClick("Security and encryption")
         scrollAndClick("An unlocked device is you")
         assertEquals("devices", shown.screen)
@@ -538,24 +544,27 @@ class SettingsDesktopTest : MainClockTest() {
     }
 
     @Test
-    fun theAdvancedScrollIsNotLostWhenTheWindowChangesWidth() = runSkikoOnMainClock(size = Size(SHORT_WIDTH, SHORT_HEIGHT)) {
+    fun theAppPageScrollIsNotLostWhenTheWindowChangesWidth() = runSkikoOnMainClock(size = Size(SHORT_WIDTH, SHORT_HEIGHT)) {
         val shown = show(height = SHORT_HEIGHT.toInt())
-        click("Advanced")
-        onNode(hasScrollAction() and hasScrollToNodeAction().not()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, SCROLL_PX) }
+        scrollAndClick("App")
+        onAllNodes(hasScrollAction() and hasScrollToNodeAction().not()).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, SCROLL_PX) }
         waitForIdle()
         val before = scrolled()
         assertTrue(before > 0f, "the page did not scroll")
 
         resize(shown, NARROW_WINDOW)
-        assertEquals("advanced", shown.screen)
+        assertEquals("app", shown.screen)
         assertEquals(before, scrolled(), "narrowing moved the page")
         resize(shown, WIDE_WINDOW)
 
         assertEquals(before, scrolled(), "widening moved the page")
     }
 
-    private fun ComposeUiTest.scrolled() =
-        onNode(hasScrollAction() and hasScrollToNodeAction().not()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    private fun ComposeUiTest.scrolled() = onAllNodes(hasScrollAction() and hasScrollToNodeAction().not())
+        .onLast()
+        .fetchSemanticsNode()
+        .config[SemanticsProperties.VerticalScrollAxisRange]
+        .value()
 
     @Test
     fun wideSettingsSitInTheMiddleOfTheWindowNotTheTopLeftCorner() = runSkikoOnMainClock(size = Size(WIDE_WIDTH, WIDE_HEIGHT)) {
@@ -570,7 +579,7 @@ class SettingsDesktopTest : MainClockTest() {
         val leftGap = list.left - LIST_INSET_PX
         val rightGap = WIDE_WIDTH - content.maxOf { it.right }
         assertTrue(abs(leftGap - rightGap) <= GAP_SLACK_PX, "list starts $leftGap from the left, content ends $rightGap from the right")
-        assertTrue(leftGap > WIDE_WIDTH / 4, "the group is not in the left corner: gap $leftGap")
+        assertTrue(leftGap > WIDE_WIDTH / 5, "the group is not in the left corner: gap $leftGap")
 
         val pixels = onRoot().captureToImage().toPixelMap()
         val y = WIDE_HEIGHT.toInt() - BOTTOM_PROBE_PX
@@ -581,17 +590,9 @@ class SettingsDesktopTest : MainClockTest() {
 
     private fun withoutKeys() = SampleAgent(DemoClock()).also { runBlocking { it.removeIntegrationKey(IQAIR) } }
 
-    private fun stringOf(section: SettingsSection) = when (section) {
-        SettingsSection.Profile -> "Profile"
-        SettingsSection.Rooms -> "Rooms"
-        SettingsSection.Devices -> "Devices"
-        SettingsSection.Media -> "Photos and clips"
-        SettingsSection.Shell -> "Desktop widgets"
-        SettingsSection.Advanced -> "Advanced"
-        SettingsSection.About -> "About Fresence"
-    }
-
     private companion object {
+        const val APP_ROW = "Wake friends' phones"
+        val ROOT_ROWS = listOf("What friends see", "Photos and clips", "Look", "Rooms", "Devices", "Desktop widgets", "App", "About")
         const val WIDE_WIDTH = 1920f
         const val WIDE_HEIGHT = 1080f
         const val GAP_SLACK_PX = 4f

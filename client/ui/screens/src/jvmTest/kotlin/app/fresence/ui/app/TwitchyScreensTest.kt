@@ -1,16 +1,19 @@
 package app.fresence.ui.app
 
+import kotlinx.serialization.InternalSerializationApi
+import kotlinx.serialization.serializer
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@OptIn(InternalSerializationApi::class)
 class TwitchyScreensTest {
     private val sources = File("src/jvmTest/kotlin")
 
     @Test
     fun everyScreenRouteIsRegisteredForTwitchOrOptedOutWithAReason() {
-        val missing = homeRouteNames() - TwitchyScreens.keys.map { it.simpleName }.toSet()
+        val missing = homeRouteNames() - TwitchyScreens.keys.map { it.serializer().descriptor.serialName }.toSet()
         assertTrue(missing.isEmpty(), "routes with no twitch test and no opt-out reason: $missing")
         val blank = TwitchyScreens.filterValues { it is TwitchyCoverage.OptedOut && it.reason.isBlank() }.keys
         assertTrue(blank.isEmpty(), "opt-outs without a reason: $blank")

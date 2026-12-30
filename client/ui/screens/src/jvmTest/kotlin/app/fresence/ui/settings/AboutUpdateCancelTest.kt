@@ -17,7 +17,6 @@ import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runSkikoOnMainClock
-import app.fresence.ui.feedback.FeedbackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,13 +40,12 @@ class AboutUpdateCancelTest : MainClockTest() {
     }
 
     @Test
-    fun aboutNoLongerSaysUpdatingAfterTheInstallerIsCancelled() = runSkikoOnMainClock {
+    fun theAppPageNoLongerSaysUpdatingAfterTheInstallerIsCancelled() = runSkikoOnMainClock {
         val owner = Owner()
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val agent = Updating(SampleAgent(DemoClock()))
         val settings = closing(SettingsState(agent, "1.0.0"))
-        val feedback = closing(FeedbackState(agent, null, "1.0.0"))
-        about(owner, settings, feedback)
+        appPage(owner, settings)
 
         settings.update()
         waitForIdle()
@@ -69,15 +67,14 @@ class AboutUpdateCancelTest : MainClockTest() {
     }
 
     @Test
-    fun aboutDoesNotSayUpdatingToTheRunningVersionWhenNothingIsNewer() = runSkikoOnMainClock {
+    fun theAppPageDoesNotSayUpdatingToTheRunningVersionWhenNothingIsNewer() = runSkikoOnMainClock {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val base = SampleAgent(DemoClock())
         val agent = object : Agent by base {
             override val updater: Updater = NothingNewer()
         }
         val settings = closing(SettingsState(agent, "1.0.0"))
-        val feedback = closing(FeedbackState(agent, null, "1.0.0"))
-        about(Owner(), settings, feedback)
+        appPage(Owner(), settings)
 
         settings.update()
         waitForIdle()
@@ -86,10 +83,10 @@ class AboutUpdateCancelTest : MainClockTest() {
         onNodeWithText("Updating to version 1.0.0").assertDoesNotExist()
     }
 
-    private fun ComposeUiTest.about(owner: Owner, settings: SettingsState, feedback: FeedbackState) {
+    private fun ComposeUiTest.appPage(owner: Owner, settings: SettingsState) {
         setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                AboutPage(settings, feedback, BarePlatform(), onSecurity = {}, onEnergy = {}, onLicenses = {}, onReports = {}, onBack = {})
+                AppPage(settings, BarePlatform(), AppLinks(onEnergy = {}), onBack = {})
             }
         }
         waitForIdle()

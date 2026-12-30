@@ -10,13 +10,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
 import app.fresence.demo.DemoClock
 import app.fresence.uikit.runComposeUiTest
 import app.fresence.uikit.theme.Motion
 import kotlinx.serialization.PolymorphicSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.elementDescriptors
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,8 +31,11 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-internal fun homeRouteNames(): Set<String> =
-    HomeRoute.serializer().descriptor.getElementDescriptor(1).elementDescriptors.map { it.serialName.substringAfterLast('.') }.toSet()
+internal fun homeRouteNames(): Set<String> = HomeRoute.serializer().descriptor.getElementDescriptor(1).elementDescriptors.map { it.serialName }.toSet()
+
+@Serializable
+@SerialName("app.fresence.ui.app.HomeRoute.Advanced")
+private data object SavedAdvanced : NavKey
 
 private class PageModel : ViewModel() {
     var cleared = false
@@ -64,6 +73,16 @@ class HomeRouteTest {
         )
         val saved = encodeToSavedState(serializer, NavBackStack<NavKey>().apply { addAll(opened) }, HomeRoutesConfiguration)
         assertEquals(opened, decodeFromSavedState(serializer, saved, HomeRoutesConfiguration).toList())
+    }
+
+    @Test
+    fun aStackSavedOnTheAdvancedPageRestoresOnTheAppPage() {
+        val serializer = NavBackStackSerializer(PolymorphicSerializer(NavKey::class))
+        val before = SavedStateConfiguration {
+            serializersModule = SerializersModule { polymorphic(NavKey::class) { subclass(SavedAdvanced::class, SavedAdvanced.serializer()) } }
+        }
+        val saved = encodeToSavedState(serializer, NavBackStack<NavKey>().apply { add(SavedAdvanced) }, before)
+        assertEquals(listOf<NavKey>(HomeRoute.App), decodeFromSavedState(serializer, saved, HomeRoutesConfiguration).toList())
     }
 
     @Test
