@@ -12,6 +12,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.fresence.ui.onboarding.sample.Sample
+import app.fresence.ui.platform.Platform
 import app.fresence.ui.settings.AppContent
 import app.fresence.ui.settings.AppLinks
 import app.fresence.ui.settings.DeviceSheet
@@ -126,9 +127,14 @@ class SettingsSnapshotTest {
 
     @Test
     @Snapshot("client-settings#settings-separate-account-and-device/top-of-settings")
-    fun dayOneSettings() = settings(ui = SettingsUi.copy(view = checkNotNull(SettingsUi.view).copy(rooms = 0, deviceNames = listOf("Pixel"))))
+    fun dayOneSettings() = settings(
+        ui = SettingsUi.copy(view = checkNotNull(SettingsUi.view).copy(rooms = 0, hasFriends = false, deviceNames = listOf("Pixel"))),
+        on = object : Platform by platform {
+            override val hasHover = false
+        },
+    )
 
-    private fun settings(swipes: Int = 0, ui: SettingsUiState = SettingsUi) = rule.screen(
+    private fun settings(swipes: Int = 0, ui: SettingsUiState = SettingsUi, on: Platform = platform) = rule.screen(
         PHONE_WIDTH,
         PHONE_HEIGHT,
         dark = true,
@@ -139,7 +145,7 @@ class SettingsSnapshotTest {
         SettingsContent(
             state,
             SettingsEvents(),
-            platform,
+            on,
             onBack = {},
             onRooms = {},
             onDevices = {},
