@@ -5,7 +5,9 @@ import app.fresence.model.DeviceId
 import app.fresence.model.elementRefs
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.dress
 import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.programRef
@@ -28,8 +30,8 @@ private val intervalScaled = setOf("cpu", "memory", "app", DND, "media", "game")
 
 fun isMedia(id: String): Boolean = isPostId(id)
 
-/** Where a card has a program of this device; `rows` are what a look there is drawn from, null for an own tile. */
-data class Placement(val size: TileSize, val rows: List<ElementRef>? = null)
+/** Where a card has a program of this device; `rows` and `dress` are what a look there is drawn from, not of an own tile. */
+data class Placement(val size: TileSize, val rows: List<ElementRef>? = null, val dress: TileDress = TileDress())
 
 // From readings to the elements of this device:what each id lives for and which ids anyone reads.
 object Elements {
@@ -48,7 +50,8 @@ object Elements {
         return (layout.row + layout.detail).mapNotNull { widget ->
             val ref = widget.programRef?.takeIf { it.device == device.bytes || it.device.size == 0 && !widget.hasLook } ?: return@mapNotNull null
             val rows = if (widget.hasLook) widget.lookRefs ?: return@mapNotNull null else null
-            ref.element to Placement(TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1), rows)
+            val dress = if (rows != null) widget.dress else TileDress()
+            ref.element to Placement(TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1), rows, dress)
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
     }
 

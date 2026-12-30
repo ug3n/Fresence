@@ -9,6 +9,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.lookOf
 import fresence.content.v1.Device
@@ -89,6 +90,7 @@ internal data class OwnTile(
     val here: Device? = null,
     val devices: List<Device> = emptyList(),
     val senders: Set<String> = emptySet(),
+    val dress: TileDress = TileDress(),
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 }
@@ -103,9 +105,9 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
     val senders = content.sends_readings.filterValues { it }.keys
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
-        val rows = placed.getValue(tile).first().rows
+        val (_, rows, dress) = placed.getValue(tile).first()
         val sizes = placed.getValue(tile).filter { it.rows == rows }.mapTo(LinkedHashSet()) { it.size }
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders)
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress)
     }
 }
 
@@ -333,8 +335,8 @@ internal class TileRuntime(
         }
 
         private fun lookInsides(rows: List<ElementRef>): Flow<Reading?> {
-            val devices = tile.map { it.devices }.distinctUntilChanged()
-            return combine(this@TileRuntime.looks(rows), devices) { input, known -> input?.let { it.data(known) to it.rows } }
+            val settings = tile.map { it.devices to it.dress }.distinctUntilChanged()
+            return combine(this@TileRuntime.looks(rows), settings) { input, (known, dress) -> input?.let { it.data(known, dress) to it.rows } }
                 .distinctUntilChanged()
                 .map { it?.let { (data, drawnFrom) -> Reading(data, look = drawnFrom) } }
         }

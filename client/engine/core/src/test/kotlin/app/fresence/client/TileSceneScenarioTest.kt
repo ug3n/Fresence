@@ -13,6 +13,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.size
 import fresence.content.v1.Battery
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Color
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -354,6 +355,39 @@ class TileSceneScenarioTest {
 
         override fun incognitoStarted(at: Instant) = Unit
     }
+
+    @Test
+    fun aNewLabelAndColorOfATileRedrawItsLook() = scenario {
+        val ann = harness.device("Ann", collector = charge(0.8f))
+        val bob = harness.device("Bob")
+        ann.createAccount("Ann")
+        bob.createAccount("Bob")
+        val room = ann.createRoom("Both")
+        bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+        val annId = ann.account()
+        val annDevice = ann.deviceId()
+        val tile = Widget(
+            place = Place(cols = 2, rows = 1),
+            battery = BatteryTile(devices = listOf(annDevice.bytes)),
+            drawn = SceneTile(ref = ElementRef(element = "tile_rows", device = annDevice.bytes)),
+        )
+        val code = "tile({ render: ({ data }) => [text(data.label + ' ' + data.color, 0, 0, 12)] });"
+        ann.editAccount(null) {
+            it.copy(
+                main_card = it.main_card?.copy(layout = Layout(detail = listOf(tile))),
+                tiles = mapOf("rows" to TileProgram(code = code, source = "source({ look: 'battery' });")),
+            )
+        }
+        bob.awaitModel { it.lookText(room, annId) == "undefined undefined" }
+
+        val dressed = tile.copy(label = "Desk", color = Color.COLOR_PRIMARY_CONTAINER)
+        ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(dressed)))) }
+        bob.awaitModel { it.lookText(room, annId) == "Desk primaryContainer" }
+    }
+
+    private fun AppModel.lookText(room: RoomId, author: AccountId): String? =
+        cards[room]?.get(author)?.elements.orEmpty().values.firstNotNullOfOrNull { it[ElementId("tile_rows")]?.scene }
+            ?.drawings?.singleOrNull()?.scene?.nodes?.singleOrNull()?.text?.text
 
     private fun AppModel.lookOf(room: RoomId, author: AccountId): LookRows? =
         cards[room]?.get(author)?.elements.orEmpty().values.firstNotNullOfOrNull { it[ElementId("tile_rows")]?.scene }?.drawings?.singleOrNull()?.look

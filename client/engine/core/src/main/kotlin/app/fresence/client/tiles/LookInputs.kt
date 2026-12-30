@@ -14,9 +14,11 @@ import app.fresence.model.boundRefs
 import app.fresence.model.bounded
 import app.fresence.model.scene.Fact
 import app.fresence.model.scene.LookValue
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.batteryTileSizes
 import app.fresence.model.scene.computerTileSizes
+import app.fresence.model.scene.dress
 import app.fresence.model.scene.isOfText
 import app.fresence.model.scene.lookOf
 import app.fresence.model.scene.lookRef
@@ -100,28 +102,33 @@ private fun newest(held: List<Element>): Map<ElementId, Element> =
 /** One moment of what a look is drawn from, so that the hash in its drawing is of the values its program got. */
 internal class LookInput(val rows: LookRows, private val held: List<Element>, private val at: Instant, private val text: TextTile? = null) {
     /** What the program gets: a row for each reading the tile shows, in the order of the tile. */
-    fun data(devices: List<Device>): JsonObject = if (text != null) lookData(listOf(textRow(text))) else readingRows(devices)
+    fun data(devices: List<Device>, dress: TileDress = TileDress()): JsonObject {
+        val shown = if (text != null) listOf(textRow(text)) else readingRows(devices)
+        return lookData(shown, dress)
+    }
 
-    private fun readingRows(devices: List<Device>): JsonObject = lookData(
-        rows.refs.zip(held).mapNotNull { (ref, element) ->
-            when (val value = element.lookValue(at)) {
-                null -> null
-                is LookValue.Load -> loadRow(ref.element, value)
-                is LookValue.Facts -> factsRow(if (ref.element.startsWith(COMMAND_PREFIX)) COMMAND else ref.element, value)
-                is LookValue.Charge -> {
-                    val device = devices.firstOrNull { it.device_id == ref.device }
-                    val name = element.accessory?.name ?: device?.name
-                    val kind = element.accessory?.kind ?: device?.kind?.let { word(it.name, "DEVICE_KIND_") }
-                    chargeRow(name.orEmpty(), kind.orEmpty(), value)
-                }
+    private fun readingRows(devices: List<Device>): List<JsonObject> = rows.refs.zip(held).mapNotNull { (ref, element) ->
+        when (val value = element.lookValue(at)) {
+            null -> null
+            is LookValue.Load -> loadRow(ref.element, value)
+            is LookValue.Facts -> factsRow(if (ref.element.startsWith(COMMAND_PREFIX)) COMMAND else ref.element, value)
+            is LookValue.Charge -> {
+                val device = devices.firstOrNull { it.device_id == ref.device }
+                val name = element.accessory?.name ?: device?.name
+                val kind = element.accessory?.kind ?: device?.kind?.let { word(it.name, "DEVICE_KIND_") }
+                chargeRow(name.orEmpty(), kind.orEmpty(), value)
             }
-        },
-    )
+        }
+    }
 }
 
 internal const val LOOK_ROWS = "rows"
 
-internal fun lookData(rows: List<JsonObject>) = JsonObject(mapOf(LOOK_ROWS to JsonArray(rows)))
+internal fun lookData(rows: List<JsonObject>, dress: TileDress = TileDress()): JsonObject = buildJsonObject {
+    put(LOOK_ROWS, JsonArray(rows))
+    if (dress.label.isNotEmpty()) put("label", dress.label)
+    dress.color?.let { put("color", it) }
+}
 
 private fun chargeRow(name: String, kind: String, value: LookValue.Charge): JsonObject = buildJsonObject {
     put("name", name)
@@ -344,8 +351,13 @@ internal fun Widget.lookSample(now: Instant): LookSample? {
         }
         ?: lookRefs?.lookOf?.let { kind -> LookSamples.entries.firstOrNull { it.of == kind } }?.let { it to it.sets.values.first() }
         ?: return null
-    return LookSample(look.of, lookData(rows.map { it.data(now) }))
+    return LookSample(look.of, lookData(rows.map { it.data(now) }, dress))
 }
+
+private const val LONG_LABEL = "Batteries at the summer house"
+
+/** A look is drawn without the owner's label and colour, and with a long label over each family of colours. */
+internal val SampleDresses = listOf(TileDress(), TileDress(LONG_LABEL, "primary"), TileDress(LONG_LABEL, "tertiaryContainer"))
 
 /** A drawing that stays the same with a row at either of these does not show the row. */
 internal val PROBED_LEVELS = listOf(3, 98)

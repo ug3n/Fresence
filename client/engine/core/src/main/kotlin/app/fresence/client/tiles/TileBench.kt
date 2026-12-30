@@ -11,6 +11,7 @@ import app.fresence.model.mixingDevice
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
+import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tileVersions
 import app.fresence.model.withDraft
@@ -683,19 +684,37 @@ class TileBench(
         if (drawnFor.isEmpty()) drawings.found.add(TileProblem.Thrown("sample: rows is one row with a kind, one of ${sets.keys.joinToString()}", null))
         for ((name, rows) in drawnFor) {
             for (size in sizes(rows.size)) {
-                val place = TilePlace(size, living = false, "rows: $name")
-                val scene = drawings.draw(place, data = lookData(rows.map { it.data(now) })) ?: continue
-                drawings.look(place, scene, own)
-                val off = TilePlace(size, living = false, "rows: $name, the last one off")
-                drawings.draw(off, data = lookData(rows.dropLast(1).map { it.data(now) } + rows.last().off(now)))
-                    ?.let { drawings.look(off, it, own) }
-                for (row in rows.filter { it.probed }) {
-                    val stays = PROBED_LEVELS.any { level ->
-                        drawings.draw(place, data = lookData(rows.map { if (it == row) it.data(now, level) else it.data(now) })) == scene
-                    }
-                    if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $name"), place)
+                for (dress in SampleDresses) {
+                    val state = if (dress.color == null) "rows: $name" else "labelled ${dress.color}: $name"
+                    val shown = dress.color == null || dress == SampleDresses[1] && name == drawnFor.keys.last()
+                    val place = TilePlace(size, living = false, state)
+                    drawSet(drawings, place, rows, name, dress, own, shown, now)
                 }
             }
+        }
+    }
+
+    private suspend fun drawSet(
+        drawings: Drawings,
+        place: TilePlace,
+        rows: List<SampleRow>,
+        name: String,
+        dress: TileDress,
+        own: Boolean,
+        shown: Boolean,
+        now: Instant,
+    ) {
+        fun data(of: List<JsonObject>) = lookData(of, dress)
+        val scene = drawings.draw(place, data = data(rows.map { it.data(now) })) ?: return
+        drawings.look(place, scene, own, shown)
+        val off = place.copy(state = "${place.state}, the last one off")
+        drawings.draw(off, data = data(rows.dropLast(1).map { it.data(now) } + rows.last().off(now)))
+            ?.let { drawings.look(off, it, own, shown) }
+        for (row in rows.filter { it.probed }) {
+            val stays = PROBED_LEVELS.any { level ->
+                drawings.draw(place, data = data(rows.map { if (it == row) it.data(now, level) else it.data(now) })) == scene
+            }
+            if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $name"), place)
         }
     }
 
@@ -722,8 +741,8 @@ class TileBench(
             }
         }
 
-        fun look(place: TilePlace, scene: Scene, own: Boolean) {
-            drawn += TileDrawing(place, scene)
+        fun look(place: TilePlace, scene: Scene, own: Boolean, shown: Boolean = true) {
+            if (shown) drawn += TileDrawing(place, scene)
             val colours = schemes.flatMap { (name, palette) -> lookAtColours(scene, name, palette) }
             (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours).forEach { found.add(it, place) }
         }

@@ -13,6 +13,7 @@ import com.squareup.wire.WireEnum
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Chess
 import fresence.content.v1.ChessGame
+import fresence.content.v1.Color
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -36,6 +37,12 @@ import com.squareup.wire.Duration as WireDuration
 import com.squareup.wire.Instant as WireInstant
 
 val Widget.hasLook: Boolean get() = scene?.ref == null && drawn?.ref != null
+
+/** The tile's own label and colour, as a look's program gets them; `color` is a name the scene takes as a colour. */
+data class TileDress(val label: String = "", val color: String? = null)
+
+val Widget.dress: TileDress
+    get() = TileDress(label, color.takeIf { it != Color.COLOR_UNSPECIFIED }?.name?.removePrefix("COLOR_")?.lowercase()?.replace("_container", "Container"))
 
 /** The readings a look of this tile is drawn from, in the order of its rows; null for a kind that has no look yet. */
 val Widget.lookRefs: List<ElementRef>?
