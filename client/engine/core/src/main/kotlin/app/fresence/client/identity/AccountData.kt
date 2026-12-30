@@ -264,8 +264,13 @@ internal class AccountData(
 
     suspend fun listOwnDevice(entry: Device) {
         content.first { it.main_card != null }
-        edit { held -> if (held.devices.any { it.device_id == entry.device_id }) held else held.copy(devices = held.devices + entry) }
+        edit { held ->
+            val listed = held.devices.any { it.device_id == entry.device_id }
+            held.copy(devices = if (listed) held.devices.map { it.toldBy(entry) } else held.devices + entry)
+        }
     }
+
+    private fun Device.toldBy(own: Device): Device = if (device_id == own.device_id) copy(sends_readings = own.sends_readings) else this
 
     private fun groupOrNull(): ByteString? = (identity.state.value as? IdentityState.Ready)?.let { ByteString.of(*accountGroupId(it.account)) }
 

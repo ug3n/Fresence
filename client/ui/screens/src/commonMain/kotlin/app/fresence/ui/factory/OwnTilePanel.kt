@@ -47,6 +47,7 @@ import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_failed
 import app.fresence.ui.resources.factory_trouble_reading
 import app.fresence.ui.resources.factory_trouble_reading_from
+import app.fresence.ui.resources.factory_trouble_reading_update
 import app.fresence.ui.resources.factory_trouble_unallowed
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
@@ -234,6 +235,8 @@ private fun troubleText(own: EditorTiles, trouble: TileTrouble): String = when (
     )
 
     is TileTrouble.AwaitsReading -> when {
+        trouble.toUpdate.isNotEmpty() ->
+            stringResource(Res.string.factory_trouble_reading_update, sourceName(trouble.reading), trouble.toUpdate.joinToString())
         trouble.from.isEmpty() -> stringResource(Res.string.factory_trouble_reading, sourceName(trouble.reading))
         else -> stringResource(Res.string.factory_trouble_reading_from, sourceName(trouble.reading), trouble.from.joinToString())
     }

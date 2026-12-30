@@ -432,7 +432,7 @@ class TileRuntimeTest {
     }
 
     private val laptop = Device(device_id = "here".encodeUtf8(), name = "Laptop", kind = DeviceKind.DEVICE_KIND_LAPTOP)
-    private val phone = Device(device_id = "there".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE)
+    private val phone = Device(device_id = "there".encodeUtf8(), name = "Phone", kind = DeviceKind.DEVICE_KIND_PHONE, sends_readings = true)
 
     private fun fromPhone(input: String, reading: String) = mapOf(input to TileChoice(from = listOf(ElementRef(element = reading, device = phone.device_id))))
 
@@ -495,6 +495,19 @@ class TileRuntimeTest {
         bench.elsewhere.value = emptyMap()
         runCurrent()
         assertEquals(TileStatus.Drawn, bench.status, "a tile that was drawn keeps its last value")
+    }
+
+    @Test
+    fun aTileWaitingForADeviceWithAnOldAppSaysToUpdateItUntilItIsUpdated() = runTest {
+        val bench = bench(mixed("walk: { app: 'steps' }").copy(choices = fromPhone("walk", "steps")), line = null)
+        bench.edit { it.copy(here = laptop, devices = listOf(laptop, phone.copy(sends_readings = false))) }
+        bench.readings.value = emptyMap()
+        runCurrent()
+        assertEquals(TileStatus.AwaitsReading("steps", listOf("Phone"), toUpdate = listOf("Phone")), bench.status)
+
+        bench.edit { it.copy(devices = listOf(laptop, phone)) }
+        runCurrent()
+        assertEquals(TileStatus.AwaitsReading("steps", listOf("Phone")), bench.status)
     }
 
     @Test

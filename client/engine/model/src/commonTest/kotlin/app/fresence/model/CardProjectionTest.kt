@@ -51,6 +51,13 @@ class CardProjectionTest {
     }
 
     @Test
+    fun `friends are not told which devices send readings`() {
+        val told = content.copy(devices = listOf(phone.copy(sends_readings = true)))
+
+        assertEquals(cardFor(content, room), cardFor(told, room))
+    }
+
+    @Test
     fun `a room incognito seals only that room`() {
         val held = content.copy(incognito = null, room_incognito = mapOf(room.bytes.hex() to Incognito(note = "game")))
 

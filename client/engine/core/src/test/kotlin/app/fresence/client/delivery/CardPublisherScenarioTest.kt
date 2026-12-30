@@ -207,6 +207,31 @@ class CardPublisherScenarioTest {
     }
 
     @Test
+    fun aCardAnOlderAppOfTheAccountWroteWithTheOwnersFieldsIsNotRewritten() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val room = phone.createRoom("Friends")
+        val annId = phone.account()
+        val shown = phone.awaitModel("the phone listed on its card", 30.seconds) { it.cards[room]?.get(annId)?.card?.devices?.size == 1 }
+        val card = checkNotNull(shown.cards[room]?.get(annId)).card
+        val sent = MutableStateFlow(emptySet<ByteString>())
+        phone.kill()
+        lateinit var rooms: RoomServiceClient
+        val back = harness.device("phone", home = phone.home, wrapRoomService = { real -> real.recording(sent).also { rooms = real } })
+        back.core.rooms.refresh()
+
+        val olderCard = Content(card = card.copy(devices = card.devices.map { it.copy(sends_readings = true) })).encodeByteString().toByteArray()
+        val out = back.identity.crypto.send(room.bytes.toByteArray(), olderCard, supersedes = null) { emptyList() }
+        val request = SendMessageRequest(group_id = room.bytes, epoch = out.epoch, message = out.wire.toByteString())
+        val older = rooms.SendMessage().execute(request).seq
+        back.awaitModel("the older app's card", 30.seconds) { (it.cards[room]?.get(annId)?.seq ?: 0) >= older }
+        val later = back.createRoom("Later")
+        sent.first { later.bytes in it }
+        back.core.rooms.refresh()
+
+        assertEquals(older, back.model.value.cards[room]?.get(annId)?.seq)
+    }
+
+    @Test
     fun beingRemovedFromARoomLogsNoFailedCardPublish() = scenario {
         val phone = harness.device("kicked").also { it.createAccount("Ann") }
         val friend = friend()

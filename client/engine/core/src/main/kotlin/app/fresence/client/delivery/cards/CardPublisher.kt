@@ -14,6 +14,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Reconnect
 import app.fresence.model.ClientError
 import app.fresence.model.RoomId
+import app.fresence.model.withoutOwnerFields
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import kotlinx.coroutines.coroutineScope
@@ -92,8 +93,10 @@ internal class CardPublisher(
         }
     }
 
+    // An older app of the account does not know the owner's fields and copies them into the card it writes.
     private fun known(room: RoomId, ready: IdentityState.Ready): Card? =
-        store.all(room.bytes).firstOrNull { it.key == CARD && it.author == ready.account && it.content.tombstone == null }?.content?.card
+        store.all(room.bytes).firstOrNull { it.key == CARD && it.author == ready.account && it.content.tombstone == null }
+            ?.content?.card?.withoutOwnerFields()
 
     private suspend fun write(due: Due) {
         val (room, card) = due

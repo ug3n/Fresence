@@ -115,8 +115,8 @@ sealed interface TileStatus {
     /** The program names a shell line and this device runs none: another device of the account draws the tile. */
     data object Elsewhere : TileStatus
 
-    /** A required reading has not come yet from the devices named in `from`. */
-    data class AwaitsReading(val reading: String, val from: List<String>) : TileStatus
+    /** A required reading has not come yet from the devices named in `from`; those in `toUpdate` cannot send it before an update. */
+    data class AwaitsReading(val reading: String, val from: List<String>, val toUpdate: List<String> = emptyList()) : TileStatus
 
     /** The source gives nothing; the last drawing stays. */
     data class NoData(val message: String) : TileStatus

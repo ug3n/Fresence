@@ -12,6 +12,8 @@ import fresence.content.v1.AccountContent
 import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
 import fresence.content.v1.Content
+import fresence.content.v1.Device
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.Incognito
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,9 +24,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
 import java.util.concurrent.CountDownLatch
@@ -111,7 +115,46 @@ private class QueueMovesUnderAnEdit : AccountObjects {
     }
 }
 
+private fun listed(device: Device) = Content(
+    account = AccountEntry(name = "devices", key = device.device_id.hex(), content = AccountContent(devices = listOf(device))),
+)
+
+private class Holding(vararg devices: Device) : AccountObjects {
+    val written = mutableListOf<Content>()
+    private val objects = listOf(card) + devices.map { LoggedObject("account/devices/${it.device_id.hex()}", seq = 8, listed(it)) }
+
+    override val unsentChanged: Flow<Any> = flowOf(Unit)
+
+    override val changedGroups: Flow<ByteString> = emptyFlow()
+
+    override fun logged(group: ByteString) = objects
+
+    override fun unsent(group: ByteString): Map<String, AccountWrite> = emptyMap()
+
+    override suspend fun write(group: ByteArray, writes: List<AccountWrite>, queued: () -> Unit) {
+        written += writes.map { it.content }
+        queued()
+    }
+}
+
 class AccountDataScenarioTest {
+    @Test
+    fun anUpdatedAppSaysItSendsReadingsAndKeepsTheNameItsDeviceWasGiven() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        phone.awaitModel { it.me != null }
+        val own = Device(device_id = "own".encodeUtf8(), name = "Pocket", kind = DeviceKind.DEVICE_KIND_PHONE)
+        val other = Device(device_id = "other".encodeUtf8(), name = "Desk", kind = DeviceKind.DEVICE_KIND_DESKTOP)
+        val objects = Holding(own, other)
+        val scope = CoroutineScope(Job())
+        val env = CoreEnv(scope, CoreDispatchers.Default, TestClock(TestCoroutineScheduler()), RecordingLogger())
+
+        AccountData(env, phone.identity, objects, RandomSource { ByteArray(it) }, phone.core.stores.config)
+            .listOwnDevice(own.copy(name = "Pixel 8", sends_readings = true))
+        scope.cancel()
+
+        assertEquals(listOf(listed(own.copy(sends_readings = true))), objects.written)
+    }
+
     @Test
     fun anEditIsMadeAgainWhenTheQueuedOneUnderItTookAnotherDevicesChange() = scenario {
         val phone = harness.device("phone").also { it.createAccount("Ann") }

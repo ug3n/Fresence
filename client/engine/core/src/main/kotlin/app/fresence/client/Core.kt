@@ -410,7 +410,14 @@ class Core(
 
     private suspend fun listOwnDevice() {
         val device = (identity.state.value as? IdentityState.Ready)?.device ?: return
-        accountData.listOwnDevice(fresence.content.v1.Device(device_id = device.bytes, name = platform.device.name.value, kind = platform.device.kind))
+        accountData.listOwnDevice(
+            fresence.content.v1.Device(
+                device_id = device.bytes,
+                name = platform.device.name.value,
+                kind = platform.device.kind,
+                sends_readings = true,
+            ),
+        )
     }
 
     override fun newDeviceCode(): Flow<String> = flow {
