@@ -277,10 +277,11 @@ private fun Cover(member: WidgetMember, glyph: String, radius: Dp) {
     val pixels = px(side)
     val post = member.post?.takeIf { member.activity == WidgetActivity.None }
     val clip = post?.takeIf { it.item.ref.kind == Kind.KIND_CLIP }
-    val file = rememberMediaFile(post?.item?.ref)
+    val file = rememberMediaFile(post?.item?.ref, post?.file)
     val still = rememberClipStill(clip?.item?.ref?.id?.key(), clip?.thumbhash, file.takeIf { clip != null }, pixels, pixels, shape = null)
     val art = rememberBitmaps(listOfNotNull(if (post == null) member.art else file.takeIf { clip == null }), pixels, pixels)
-    val picture = if (clip == null) art else still
+    val blur = rememberClipBlur(post?.thumbhash, pixels, pixels)
+    val picture = if (clip == null) art ?: blur else still
     Box(GlanceModifier.size(side).cornerRadius(radius).background(palette.of { it.primaryContainer }), contentAlignment = Alignment.Center) {
         if (picture != null) {
             Image(ImageProvider(picture), null, GlanceModifier.size(side), contentScale = ContentScale.Crop)

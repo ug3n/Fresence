@@ -67,6 +67,7 @@ import app.fresence.uikit.time.ShortUnit
 import app.fresence.uikit.time.shortSpan
 import app.fresence.watchMediaIntent
 import fresence.content.v1.TileShape
+import okio.ByteString
 import java.io.File
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -249,19 +250,22 @@ private fun UnseenCount(count: Int, compact: Boolean) {
 @Composable
 private fun FullBleed(item: RoomMedia, size: DpSize, layout: PhotoLayout) {
     when (item) {
-        is RoomMedia.Shot -> ShotArt(rememberMediaFile(item.item.ref), size)
+        is RoomMedia.Shot -> ShotArt(rememberMediaFile(item.item.ref, item.file), item.thumbhash, size)
         is RoomMedia.Video -> ClipStage(item, size, layout)
     }
 }
 
 @Composable
-internal fun ShotArt(file: String?, size: DpSize) {
-    Art(rememberShownPicture(file)?.let(::File), "photo_camera", LocalPalette.current.onPicture, size)
+internal fun ShotArt(file: String?, thumbhash: ByteString?, size: DpSize) {
+    val blur = rememberClipBlur(thumbhash, px(size.width), px(size.height))
+    val previous = rememberShownPicture(file)
+    val picture = if (blur == null) previous else file
+    Art(picture?.let(::File), "photo_camera", LocalPalette.current.onPicture, size, blur)
 }
 
 @Composable
 private fun ClipStage(item: RoomMedia.Video, size: DpSize, layout: PhotoLayout) {
-    val still = rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref), px(size.width), px(size.height), shape = null)
+    val still = rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref, item.file), px(size.width), px(size.height), shape = null)
     if (still != null) Image(ImageProvider(still), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop)
     val band = if (layout == PhotoLayout.TALL) TallBand else 0.dp
     val side = minOf(size.width, size.height - band)
@@ -362,10 +366,11 @@ private fun CircleStill(item: RoomMedia, size: Dp) {
     val side = px(size)
     val still = when (item) {
         is RoomMedia.Shot -> {
-            val file = rememberMediaFile(item.item.ref)
-            rememberBitmaps(listOfNotNull(file?.let(::File)), side, side)?.let { remember(it) { it.masked(TileShape.TILE_SHAPE_CIRCLE) } }
+            val file = rememberMediaFile(item.item.ref, item.file)
+            val blur = rememberClipBlur(item.thumbhash, side, side, TileShape.TILE_SHAPE_CIRCLE)
+            rememberBitmaps(listOfNotNull(file?.let(::File)), side, side)?.let { remember(it) { it.masked(TileShape.TILE_SHAPE_CIRCLE) } } ?: blur
         }
-        is RoomMedia.Video -> rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref), side, side, TileShape.TILE_SHAPE_CIRCLE)
+        is RoomMedia.Video -> rememberClipStill(item.id, item.thumbhash, rememberMediaFile(item.item.ref, item.file), side, side, TileShape.TILE_SHAPE_CIRCLE)
     }
     if (still != null) Image(ImageProvider(still), null, GlanceModifier.size(size).cornerRadius(size / 2), contentScale = ContentScale.Crop)
 }

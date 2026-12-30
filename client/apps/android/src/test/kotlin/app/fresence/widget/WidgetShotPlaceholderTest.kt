@@ -15,11 +15,15 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
+import app.fresence.thumbhash.argbToThumbHash
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -29,6 +33,7 @@ import org.robolectric.annotation.Config as RobolectricConfig
 
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RobolectricConfig(application = Application::class, sdk = [35])
 class WidgetShotPlaceholderTest {
     private val context: Application = RuntimeEnvironment.getApplication()
@@ -50,13 +55,39 @@ class WidgetShotPlaceholderTest {
         else -> emptyList()
     }
 
-    private fun frame(file: String?): List<Bitmap> {
+    private fun frame(file: String?, thumbhash: ByteString? = null): List<Bitmap> {
         val views = runBlocking {
             withTimeout(10.seconds) {
-                remoteViews.compose(context, size) { CompositionLocalProvider(LocalPalette provides palette) { ShotArt(file, size) } }.remoteViews
+                remoteViews.compose(context, size) {
+                    CompositionLocalProvider(LocalPalette provides palette) { ShotArt(file, thumbhash, size) }
+                }.remoteViews
             }
         }
         return bitmaps(views.apply(context, FrameLayout(context)))
+    }
+
+    private val red = argbToThumbHash(HASH_SIDE, HASH_SIDE, IntArray(HASH_SIDE * HASH_SIDE) { Color.RED }).toByteString()
+
+    private fun List<Bitmap>.centres(): List<Int> = map { it.getPixel(it.width / 2, it.height / 2) }
+
+    private fun Int.isRed() = Color.red(this) > 200 && Color.green(this) < 80 && Color.blue(this) < 80
+
+    @Test
+    fun `the blur of the thumbhash shows until the file arrives`() {
+        val waiting = frame(null, red).centres()
+        assertTrue(waiting.any { it.isRed() }, "no blur without the file, centres: $waiting")
+
+        val arrived = frame(photo().path, red).centres()
+        assertTrue(PHOTO in arrived && arrived.none { it.isRed() }, "the file did not replace the blur, centres: $arrived")
+    }
+
+    @Test
+    fun `the blur of the next photo replaces the previous photo`() {
+        assertTrue(PHOTO in frame(photo().path).centres(), "the first photo is not drawn")
+
+        val next = frame(null, red).centres()
+
+        assertTrue(next.any { it.isRed() } && PHOTO !in next, "the next photo is not its blur, centres: $next")
     }
 
     @Test
@@ -73,6 +104,7 @@ class WidgetShotPlaceholderTest {
     }
 
     private companion object {
+        const val HASH_SIDE = 32
         val PHOTO = Color.rgb(0x3A, 0x7B, 0xD5)
     }
 }

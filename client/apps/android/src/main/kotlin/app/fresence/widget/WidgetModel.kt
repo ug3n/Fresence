@@ -36,7 +36,7 @@ internal sealed interface WidgetActivity {
     data class Watching(val title: String) : WidgetActivity
 }
 
-internal data class WidgetPost(val item: MediaItem, val thumbhash: ByteString?)
+internal data class WidgetPost(val item: MediaItem, val thumbhash: ByteString?, val file: String?)
 
 internal data class WidgetCharge(val percent: Int, val charging: Boolean, val kind: DeviceKind)
 
@@ -147,9 +147,16 @@ private fun AppModel.postOf(room: RoomId, account: AccountId, elements: List<Ele
     val item = live.filter { it.ref.kind == Kind.KIND_PHOTO }.maxByOrNull { it.freshness() }
         ?: live.filter { it.ref.kind == Kind.KIND_CLIP }.maxByOrNull { it.freshness() }
         ?: return null
-    val thumbhash = elements.firstNotNullOfOrNull { it.clip?.takeIf { clip -> clip.media_id == item.ref.id.bytes }?.thumbhash }
-    return WidgetPost(item, thumbhash?.takeIf { it.size > 0 })
+    return WidgetPost(item, elements.thumbhashOf(item.ref.id), media.files[item.ref.id])
 }
+
+internal fun AppModel.thumbhashOf(room: RoomId, account: AccountId, media: MediaId): ByteString? =
+    cards[room]?.get(account)?.elements.orEmpty().values.flatMap { it.values }.thumbhashOf(media)
+
+private fun List<Element>.thumbhashOf(media: MediaId): ByteString? = firstNotNullOfOrNull { element ->
+    element.photo?.takeIf { it.media_id == media.bytes }?.thumbhash
+        ?: element.clip?.takeIf { it.media_id == media.bytes }?.thumbhash
+}?.takeIf { it.size > 0 }
 
 internal fun MediaItem.freshness(): Instant = postedAt ?: expiresAt
 

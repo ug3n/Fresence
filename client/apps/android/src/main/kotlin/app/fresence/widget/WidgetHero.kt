@@ -76,10 +76,14 @@ private fun HeroPicture(member: WidgetMember, size: DpSize) {
     val width = px(size.width)
     val height = px(size.height)
     val still = (source as? HeroBackdrop.Still)?.post
-    val file = rememberMediaFile(still?.item?.ref)
+    val file = rememberMediaFile(still?.item?.ref, still?.file)
     val photo = rememberBitmaps(listOfNotNull((source as? HeroBackdrop.Art)?.url, file.takeIf { still?.item?.ref?.kind == Kind.KIND_PHOTO }), width, height)
-    val bitmap = photo ?: still?.takeIf { it.item.ref.kind == Kind.KIND_CLIP }?.let {
-        rememberClipStill(it.item.ref.id.key(), it.thumbhash, file, width, height, shape = null)
+    val bitmap = photo ?: still?.let {
+        if (it.item.ref.kind == Kind.KIND_CLIP) {
+            rememberClipStill(it.item.ref.id.key(), it.thumbhash, file, width, height, shape = null)
+        } else {
+            rememberClipBlur(it.thumbhash, width, height)
+        }
     }
     if (bitmap != null) {
         Image(ImageProvider(bitmap), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Crop)

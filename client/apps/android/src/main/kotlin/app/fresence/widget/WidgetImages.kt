@@ -128,8 +128,8 @@ internal fun <T> rememberLoaded(vararg keys: Any?, load: suspend () -> T?): T? {
 }
 
 @Composable
-internal fun Art(data: Any?, placeholder: String, tone: Tone, size: DpSize) {
-    val bitmap = rememberBitmaps(listOfNotNull(data), px(size.width), px(size.height))
+internal fun Art(data: Any?, placeholder: String, tone: Tone, size: DpSize, blur: Bitmap? = null) {
+    val bitmap = rememberBitmaps(listOfNotNull(data), px(size.width), px(size.height)) ?: blur
     val modifier = GlanceModifier.size(size.width, size.height)
     if (bitmap != null) {
         Image(ImageProvider(bitmap), null, modifier, contentScale = ContentScale.Crop)

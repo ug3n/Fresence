@@ -23,28 +23,41 @@ internal sealed interface RoomMedia {
     val room: RoomId
     val owner: WidgetMember
     val item: MediaItem
+    val thumbhash: ByteString?
+    val file: String?
     val id: String get() = item.ref.id.key()
     val expiresAt: Instant get() = item.expiresAt
 
-    data class Shot(override val room: RoomId, override val owner: WidgetMember, override val item: MediaItem) : RoomMedia
+    data class Shot(
+        override val room: RoomId,
+        override val owner: WidgetMember,
+        override val item: MediaItem,
+        override val thumbhash: ByteString?,
+        override val file: String?,
+    ) : RoomMedia
 
-    data class Video(override val room: RoomId, override val owner: WidgetMember, override val item: MediaItem, val thumbhash: ByteString?) : RoomMedia
+    data class Video(
+        override val room: RoomId,
+        override val owner: WidgetMember,
+        override val item: MediaItem,
+        override val thumbhash: ByteString?,
+        override val file: String?,
+    ) : RoomMedia
 }
 
 internal fun WidgetRoom.liveMedia(model: AppModel, now: Instant): List<RoomMedia> =
     others.mapNotNull { member -> member.takeIf { it.presence !is WidgetPresence.Hidden } }.flatMap { member ->
         model.media.items[id].orEmpty().filter { it.owner == member.account && it.expiresAt > now }
             .sortedWith(compareBy<MediaItem> { it.freshness() }.thenBy { it.ref.id.bytes })
-            .map { item -> member.media(id, item) }
+            .map { item -> member.media(id, item, model.thumbhashOf(id, member.account, item.ref.id), model.media.files[item.ref.id]) }
     }
         .groupBy { it.owner.account }.values
         .sortedWith(compareByDescending<List<RoomMedia>> { it.last().freshness }.thenBy { it.last().id })
         .flatten()
 
-private fun WidgetMember.media(room: RoomId, item: MediaItem): RoomMedia = if (item.ref.kind == Kind.KIND_CLIP) {
-    RoomMedia.Video(room, this, item, post?.takeIf { it.item == item }?.thumbhash)
-} else {
-    RoomMedia.Shot(room, this, item)
+private fun WidgetMember.media(room: RoomId, item: MediaItem, thumbhash: ByteString?, file: String?): RoomMedia = when (item.ref.kind) {
+    Kind.KIND_CLIP -> RoomMedia.Video(room, this, item, thumbhash, file)
+    else -> RoomMedia.Shot(room, this, item, thumbhash, file)
 }
 
 private val RoomMedia.freshness: Instant get() = item.freshness()
@@ -77,9 +90,9 @@ internal fun AppModel.photoView(roomKey: String?, now: Instant): List<RoomMedia>
 internal fun List<RoomMedia>.expiryTime(now: Instant): List<ShortSpan> = map { shortSpan(it.expiresAt - now) }
 
 @Composable
-internal fun rememberMediaFile(ref: MediaRef?): String? {
+internal fun rememberMediaFile(ref: MediaRef?, file: String?): String? {
     val context = LocalContext.current
-    return remember(ref) { ref?.let { context.app.widgets.cachedFile(it) } }
+    return remember(ref, file) { file ?: ref?.let { context.app.widgets.cachedFile(it) } }
 }
 
 private val shownPictures = ConcurrentHashMap<GlanceId, String>()

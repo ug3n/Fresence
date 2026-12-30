@@ -2,12 +2,18 @@ package app.fresence.widget
 
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
+import app.fresence.model.ElementId
 import app.fresence.model.FeedEntry
+import app.fresence.model.MediaId
 import app.fresence.model.RoomName
 import app.fresence.model.SessionState
+import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.room.TroubleGrace
 import fresence.content.v1.Avatar
+import fresence.content.v1.Clip
 import fresence.content.v1.Content
+import fresence.content.v1.Element
+import fresence.content.v1.Photo
 import fresence.media.v1.Kind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +42,37 @@ private fun AppModel.friends(at: Instant = now) = widgetRooms(at).first { it.id 
 
 private fun WidgetRoom.member(account: AccountId) = members.first { it.account == account }
 
+private fun MediaId.sampleHash() = bytes.substring(0, 5)
+
+private fun AppModel.withMayaThumbhashes(): AppModel {
+    val elements = media.items.getValue(Cast.friends).filter { it.owner == Cast.maya }.associate { item ->
+        val id = item.ref.id
+        val element = if (item.ref.kind == Kind.KIND_CLIP) {
+            Element(id = id.key(), clip = Clip(media_id = id.bytes, thumbhash = id.sampleHash()))
+        } else {
+            Element(id = id.key(), photo = Photo(media_id = id.bytes, thumbhash = id.sampleHash()))
+        }
+        ElementId(id.key()) to element
+    }
+    val members = cards.getValue(Cast.friends)
+    val maya = members.getValue(Cast.maya).copy(elements = mapOf(Cast.mayaPhone to elements))
+    return copy(cards = cards + (Cast.friends to members + (Cast.maya to maya)))
+}
+
 class WidgetModelTest {
+    @Test
+    fun everyShotAndClipCarriesTheThumbhashOfItsOwnElement() {
+        val hashed = model.withMayaThumbhashes()
+
+        val carried = hashed.photoView(Cast.friends.key(), now).orEmpty().filter { it.owner.account == Cast.maya }.associate { media ->
+            media.item.ref.id to media.thumbhash
+        }
+        assertEquals(3, carried.size)
+        assertEquals(carried.keys.associateWith { it.sampleHash() }, carried)
+        val post = assertNotNull(hashed.friends().member(Cast.maya).post)
+        assertEquals(post.item.ref.id.sampleHash(), post.thumbhash)
+    }
+
     @Test
     fun membersCarryTheCheckedAvatarFromTheirRoomFeed() {
         val bytes = (
@@ -223,6 +259,22 @@ class WidgetModelTest {
         val before = model.friendsTime(null, now)
         assertEquals(before, renamed.friendsTime(null, now))
         assertNotEquals(model.friendsView(null, now), renamed.friendsView(null, now))
+    }
+
+    @Test
+    fun aDownloadedPostRedrawsTheWidgetsThatShowIt() {
+        val waiting = model.copy(media = model.media.copy(files = emptyMap()))
+        val post = assertNotNull(waiting.friends().member(Cast.maya).post).item.ref.id
+        val arrived = waiting.copy(media = waiting.media.copy(files = mapOf(post to "/cache/post.jpg")))
+
+        fun AppModel.shows(home: HomeWidget, choice: String) = home.spec.signature(this, choice, now)
+        for ((home, choice) in listOf(
+            HomeWidget.PHOTOS to Cast.friends.key(),
+            HomeWidget.FRIENDS to Cast.friends.key(),
+            HomeWidget.FRIEND to Cast.maya.key(),
+        )) {
+            assertNotEquals(waiting.shows(home, choice), arrived.shows(home, choice), home.name)
+        }
     }
 
     @Test
