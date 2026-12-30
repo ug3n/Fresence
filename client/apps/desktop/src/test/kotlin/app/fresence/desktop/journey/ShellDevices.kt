@@ -5,7 +5,7 @@ import androidx.compose.ui.test.hasText
 import app.fresence.desktop.shell.ShellStand
 
 private val Section = hasText("Desktop widgets") and hasClickAction()
-private val Profile = hasText("Profile") and hasClickAction()
+private val Look = hasText("Look") and hasClickAction()
 private val Connect = hasText("Connect") and hasClickAction()
 private val Stop = hasText("Stop") and hasClickAction()
 private val RemoveTheWidgets = hasText("Remove the widgets") and hasClickAction()
@@ -23,7 +23,7 @@ internal fun Device.connectsItsShellTwiceInARow() = step("connects its shell, pr
 }
 
 internal fun Device.looksAtAnotherSectionAndBack() = step("looks at another section and back") {
-    press(Profile)
+    press(Look)
     await("closed desktop widgets") { !shows(Connect) && !shows(Stop) }
     press(Section)
 }

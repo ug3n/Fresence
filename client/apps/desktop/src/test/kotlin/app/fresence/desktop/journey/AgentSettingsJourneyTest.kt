@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-private val Advanced = hasText("Advanced") and hasClickAction()
+private val AppSettings = hasText("App") and hasClickAction()
 private val Agents = hasText("Agents") and hasClickAction()
 private val Copy = hasText("Copy") and hasClickAction()
 private val Disconnect = hasText("Disconnect") and hasClickAction()
@@ -35,7 +35,7 @@ class AgentSettingsJourneyTest {
 private fun Device.opensTheAgentsSettings() {
     opensSettings()
     step("opens the agents settings") {
-        press(Advanced)
+        press(AppSettings)
         press(Agents)
     }
 }

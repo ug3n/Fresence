@@ -3,7 +3,7 @@ package app.fresence.desktop.journey
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 
-private val Devices = hasText("Devices") and hasClickAction()
+private val Devices = (hasText("Devices") or hasText("Link a computer")) and hasClickAction()
 private val LinkADevice = hasText("Link a device") and hasClickAction()
 private val Link = hasText("Link") and hasClickAction()
 private val Cancel = hasText("Cancel") and hasClickAction()
