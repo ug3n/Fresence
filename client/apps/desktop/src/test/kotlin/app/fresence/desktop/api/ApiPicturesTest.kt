@@ -43,6 +43,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -378,6 +379,53 @@ class ApiPicturesTest {
 
     @Test
     fun cloudEdgesInAPictureHaveNoStairSteps() {
+        val drawn = runBlocking { drawTile(weatherLook(), NOW_KOTLIN) }
+
+        val image = ImageIO.read(drawn.png.inputStream())
+        val cloudsBesideTheText = (60 until 330).flatMap { y -> (0 until 159).map { x -> abs(green(image, x + 1, y) - green(image, x, y)) } }
+        assertTrue(cloudsBesideTheText.max() <= 4, "steepest step between neighbouring pixels: ${cloudsBesideTheText.max()}")
+    }
+
+    @Test
+    fun picturesDrawnOneAfterAnotherDoNotPileUpNativeMemory() {
+        val stats = Class.forName("org.jetbrains.skia.impl.Stats")
+        val instance = stats.getField("INSTANCE").get(null)
+        fun count(enabled: Boolean) = stats.getMethod("setEnabled", Boolean::class.javaPrimitiveType).invoke(instance, enabled)
+        fun alive() = (stats.getMethod("getAllocated").invoke(instance) as Map<*, *>).toMap()
+        count(true)
+        try {
+            runBlocking { drawTile(weatherLook(), NOW_KOTLIN) }
+            val before = alive()
+
+            runBlocking { repeat(5) { drawTile(weatherLook(), NOW_KOTLIN) } }
+
+            val after = alive()
+            val piled = listOf("Surface", "FontCollection", "Bitmap").associateWith { (after[it] as Int? ?: 0) - (before[it] as Int? ?: 0) }
+            assertTrue(piled.values.all { it <= 0 }, "native objects left by five more pictures: $piled")
+        } finally {
+            count(false)
+        }
+    }
+
+    @Test
+    fun aPictureShowsNothingOfTheTileDrawnBefore() {
+        fun note(text: String) = TileLook(
+            WidgetView(noteSaying(text), WidgetState.Shown(emptyMap(), null, offline = false), null),
+            false,
+            DpSize(160.dp, 80.dp),
+            null,
+            null,
+            LiveValues(),
+            false,
+        )
+
+        val (first, other, again) = runBlocking { listOf("One", "Another", "One").map { drawTile(note(it), NOW_KOTLIN).png } }
+
+        assertContentEquals(first, again)
+        assertFalse(first.contentEquals(other))
+    }
+
+    private fun weatherLook(): TileLook {
         val hour = WeatherHour(at = NOW, temp_c = 12f, condition = WeatherCondition.WEATHER_CONDITION_PARTLY, cloud_pct = 60)
         val element = Element(id = "weather", observed_at = NOW, weather = Weather(place = "London", hours = listOf(hour)))
         val view = WidgetView(
@@ -389,13 +437,7 @@ class ApiPicturesTest {
             ),
             null,
         )
-        val look = TileLook(view, false, DpSize(160.dp, 160.dp), null, null, LiveValues(), false)
-
-        val drawn = runBlocking { drawTile(look, NOW_KOTLIN) }
-
-        val image = ImageIO.read(drawn.png.inputStream())
-        val cloudsBesideTheText = (60 until 330).flatMap { y -> (0 until 159).map { x -> abs(green(image, x + 1, y) - green(image, x, y)) } }
-        assertTrue(cloudsBesideTheText.max() <= 4, "steepest step between neighbouring pixels: ${cloudsBesideTheText.max()}")
+        return TileLook(view, false, DpSize(160.dp, 160.dp), null, null, LiveValues(), false)
     }
 
     private fun green(image: BufferedImage, x: Int, y: Int) = image.getRGB(x, y) shr 8 and 0xFF
