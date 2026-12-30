@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.util.lerp
 import app.fresence.uikit.theme.Motion
 import kotlin.math.abs
 
@@ -69,7 +70,8 @@ private val CaptureGeometry.cookieTravel get() = shutter.midX - left.midX
 
 private val CaptureGeometry.cookieRadius get() = min(shutter.width, shutter.height) / 2
 
-// Where the cookie is comes from the pull and the spin; only the fall into the can outlives the pull.
+// Where the cookie is comes from the pull and the spin. The fall into the can outlives the pull, and `settle` hands the
+// cookie and the side tiles back to it: a value read from the pull past `settle` jumps when the fall ends under a new hold.
 @Stable
 internal class CookieShutter(
     private val flipPull: State<Float>,
@@ -88,16 +90,17 @@ internal class CookieShutter(
     val flip get() = flipPull.value
     val discard get() = discardPull.value
     val dropping get() = fall.value < 1f
-    val settling get() = settle.value < 1f
     val settled get() = settle.value
-    val cookieness get() = if (dropping) 0f else morph.value
+    val cookieness get() = morph.value * settled
     val back get() = ((fall.value - BACK_FROM) / (1f - BACK_FROM)).coerceIn(0f, 1f)
 
-    fun place(geometry: CaptureGeometry) =
-        if (dropping) CookiePlace(0.dp, 0f) else cookiePlace(flip, discard, spin.value, geometry.cookieTravel, geometry.cookieRadius)
+    fun place(geometry: CaptureGeometry): CookiePlace {
+        val pulled = cookiePlace(flip, discard, spin.value, geometry.cookieTravel, geometry.cookieRadius)
+        return CookiePlace(pulled.shift * settled, pulled.turn * settled)
+    }
 
     fun leftBox(box: DpRect): DpRect {
-        val by = if (settling) 1f - settle.value else takenBy(discard)
+        val by = takenLeft
         return DpRect(box.left - 6.dp * by, box.top - 4.dp * by, box.right + 8.dp * by, box.bottom + 4.dp * by)
     }
 
@@ -106,8 +109,8 @@ internal class CookieShutter(
         return DpRect(box.left - 8.dp * by, box.top - 4.dp * by, box.right + 6.dp * by, box.bottom + 4.dp * by)
     }
 
-    val takenLeft get() = if (settling) 1f - settle.value else takenBy(discard)
-    val takenRight get() = if (settling) 0f else takenBy(flip)
+    val takenLeft get() = lerp(1f, takenBy(discard), settled)
+    val takenRight get() = takenBy(flip) * settled
 
     fun outline(geometry: CaptureGeometry, density: Density): Path = with(density) {
         val home = geometry.shutter
@@ -152,7 +155,7 @@ internal class CookieShutter(
     suspend fun drop(throws: Int, geometry: CaptureGeometry) {
         val fresh = throws != thrown
         thrown = throws
-        if (fresh && discard > ON_THE_CAN) {
+        if (fresh && !dropping && discard > ON_THE_CAN) {
             droppedFrom = place(geometry)
             settle.snapTo(0f)
             fall.snapTo(0f)
@@ -187,7 +190,7 @@ internal fun rememberCookieShutter(state: CaptureState, geometry: CaptureGeometr
 @Composable
 internal fun ShutterSocket(scene: CaptureScene) {
     val cookie = scene.cookie
-    val left = { if (cookie.dropping) 1f else (maxOf(cookie.flip, cookie.discard) * SOCKET_COMES).coerceIn(0f, 1f) }
+    val left = { if (cookie.dropping) 1f else (maxOf(cookie.flip, cookie.discard) * cookie.settled * SOCKET_COMES).coerceIn(0f, 1f) }
     Shown(left, Modifier.at(scene.geometry.shutter).clip(RoundedCornerShape(ShutterCorner)).background(scene.ink.tile)) {}
 }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.util.lerp
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_share
 import app.fresence.ui.resources.capture_send
@@ -225,8 +226,8 @@ internal fun BoxScope.HeldDeleteFaces(scene: CaptureScene, tint: Color) {
     val dropping by remember(cookie) { derivedStateOf { cookie.dropping } }
     val recorded = { phase.recording * leaving(phase.list) }
     Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
-        Shown({ if (cookie.settling) 1f - cookie.settled else recorded() * can }) { TrashCan(state.discardReach >= 1f || dropping, tint) }
-        Shown({ if (cookie.settling) 0f else recorded() * (1f - can) }) { Face("delete", null, tint) }
+        Shown({ lerp(1f, recorded() * can, cookie.settled) }) { TrashCan(state.discardReach >= 1f || dropping, tint) }
+        Shown({ recorded() * (1f - can) * cookie.settled }) { Face("delete", null, tint) }
     }
 }
 
