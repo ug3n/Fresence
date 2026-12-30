@@ -27,6 +27,7 @@
   "ClipHandsFreeNoZoomChaosTest": 5.1,
   "ClipOpenTest": 7.2,
   "ClipOverlayLeaveTest": 13.3,
+  "ClipPlayheadReturnTest": 15.8,
   "ClipRecorderHapticsTest": 1.0,
   "ClipSendStepChaosTest": 4.6,
   "ClipSendStepTest": 7.4,
