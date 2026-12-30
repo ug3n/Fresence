@@ -138,7 +138,6 @@ import app.fresence.ui.settings.RoomsListState
 import app.fresence.ui.settings.RoomsPage
 import app.fresence.ui.settings.SettingsDesktop
 import app.fresence.ui.settings.SettingsPage
-import app.fresence.ui.settings.SettingsSection
 import app.fresence.ui.settings.SettingsState
 import app.fresence.ui.settings.ShortcutsScreen
 import app.fresence.ui.settings.ShownAppsSheet
@@ -146,9 +145,8 @@ import app.fresence.ui.settings.ViewPage
 import app.fresence.ui.settings.ViewState
 import app.fresence.ui.settings.WidgetsPage
 import app.fresence.ui.settings.WidgetsState
-import app.fresence.ui.settings.newsSections
+import app.fresence.ui.settings.events
 import app.fresence.ui.settings.readyUpdate
-import app.fresence.ui.settings.sectionsOn
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.viewModelOf
 import app.fresence.ui.viewmodel.viewModelOfOrNull
@@ -715,7 +713,7 @@ private fun HomeScreen(
         page<HomeRoute.Widgets> {
             val widgets = platform.homeWidgets
             val targets = viewModelOf<WidgetsState>(graph.widgets)
-            if (widgets != null) WidgetsPage(widgets, targets, onBack = pages::pop)
+            if (widgets != null) WidgetsPage(widgets, targets, onBack = sectionBack())
         }
         desktopPages(platform, pages) { sectionBack() }
         page<HomeRoute.Rooms> {
@@ -725,32 +723,7 @@ private fun HomeScreen(
         page<HomeRoute.Settings> {
             val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
             val settings = viewModelOf<SettingsState>(graph.settings)
-            if (wide()) {
-                SettingsBesideList(pages, sectionsOn(platform), settings, feedbackUi.news > 0)
-            } else {
-                val roomName = stringResource(Res.string.home_default_room)
-                SettingsPage(
-                    settings,
-                    platform,
-                    onBack = pages::pop,
-                    onRooms = { pages.open(HomeRoute.Rooms) },
-                    onDevices = { pages.open(HomeRoute.Devices) },
-                    onMedia = { pages.open(HomeRoute.Lifetimes) },
-                    onHide = { pages.open(HomeRoute.Hide) },
-                    onView = { pages.open(HomeRoute.View) },
-                    hideIsFriendsSee = !computer,
-                    onApp = { pages.open(HomeRoute.App) },
-                    onProfile = { pages.open(HomeRoute.Profile) },
-                    onAbout = { pages.open(HomeRoute.About) },
-                    onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
-                    onConnectShell = { pages.open(HomeRoute.ConnectShell) }.takeIf { platform.shellHost != null },
-                    reportNews = feedbackUi.news > 0,
-                    onInvite = {
-                        rooms.inviteFriend(roomName)
-                        pages.reset(HomePath)
-                    },
-                )
-            }
+            SettingsHome(pages, platform, settings, rooms, feedbackUi.news > 0, computer, wide())
         }
         page<HomeRoute.Profile> {
             ProfilePage(viewModelOf<SettingsState>(graph.settings), platform, onBack = sectionBack())
@@ -779,12 +752,52 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun SettingsBesideList(pages: PageStack<HomeRoute>, sections: List<SettingsSection>, settings: SettingsState, reportNews: Boolean) {
+private fun SettingsHome(
+    pages: PageStack<HomeRoute>,
+    platform: Platform,
+    settings: SettingsState,
+    rooms: RoomsState,
+    reportNews: Boolean,
+    computer: Boolean,
+    wide: Boolean,
+) {
+    val roomName = stringResource(Res.string.home_default_room)
+    val invite: () -> Unit = {
+        rooms.inviteFriend(roomName)
+        pages.reset(HomePath)
+    }
+    if (wide) {
+        SettingsBesideList(pages, platform, settings, reportNews, invite)
+    } else {
+        SettingsPage(
+            settings,
+            platform,
+            onBack = pages::pop,
+            onRooms = { pages.open(HomeRoute.Rooms) },
+            onDevices = { pages.open(HomeRoute.Devices) },
+            onMedia = { pages.open(HomeRoute.Lifetimes) },
+            onHide = { pages.open(HomeRoute.Hide) },
+            onView = { pages.open(HomeRoute.View) },
+            hideIsFriendsSee = !computer,
+            onApp = { pages.open(HomeRoute.App) },
+            onProfile = { pages.open(HomeRoute.Profile) },
+            onAbout = { pages.open(HomeRoute.About) },
+            onWidgets = { pages.open(HomeRoute.Widgets) }.takeIf { platform.homeWidgets != null },
+            onConnectShell = { pages.open(HomeRoute.ConnectShell) }.takeIf { platform.shellHost != null },
+            reportNews = reportNews,
+            onInvite = invite,
+        )
+    }
+}
+
+@Composable
+private fun SettingsBesideList(pages: PageStack<HomeRoute>, platform: Platform, settings: SettingsState, reportNews: Boolean, onInvite: () -> Unit) {
     val pane = remember(pages) { SettingsPaneState(pages) }
     val shown = pane.shown
     BackHandler(enabled = pane.nested, onBack = pages::pop)
-    val update = settings.uiState.collectAsStateWithLifecycle().value.view?.updateOffer
-    SettingsDesktop(sections, pane.section, shown, newsSections(update, reportNews), onSelect = pane::select, onClose = pane::close) { route ->
+    val ui by settings.uiState.collectAsStateWithLifecycle()
+    val events = remember(settings) { settings.events() }
+    SettingsDesktop(ui, events, platform, pane.section, shown, reportNews, onSelect = pane::select, onInvite = onInvite, onClose = pane::close) { route ->
         Box(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) pane.keep() }.onPressAt { pane.keep() }) { pages.stackEntry(route) }
     }
 }

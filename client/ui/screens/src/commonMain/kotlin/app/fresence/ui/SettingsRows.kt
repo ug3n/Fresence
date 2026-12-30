@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -118,6 +121,7 @@ fun SettingsGroup(title: String? = null, action: (@Composable () -> Unit)? = nul
 }
 
 @Composable
+@Suppress("ktlint:compose:modifier-missing-check")
 fun SettingsItem(
     position: GroupPosition,
     icon: String,
@@ -134,11 +138,33 @@ fun SettingsItem(
     failed: Boolean = false,
     retry: (() -> Unit)? = null,
     summaryColor: Color = Color.Unspecified,
+    selected: Boolean? = null,
     trailing: @Composable () -> Unit = {},
 ) = SettingsRow(
-    position, { IconDisc(icon, tone.colors()) }, title, { SummaryLine(summary, summaryColor, failed) }, onClick, busy, navigates, below,
-    container, trailing, titleColor, belowOpen, failed = failed, retry = retry,
+    position,
+    { RowDisc(icon, tone, selected) },
+    title,
+    { SummaryLine(summary, if (selected == true) MaterialTheme.colorScheme.onSecondaryContainer else summaryColor, failed) },
+    onClick,
+    busy,
+    navigates,
+    below,
+    if (selected == true) MaterialTheme.colorScheme.secondaryContainer else container,
+    trailing,
+    titleColor,
+    belowOpen,
+    failed = failed,
+    retry = retry,
 )
+
+// The semantics of a child merge into the clickable row, so the row itself reads as selected.
+@Composable
+private fun RowDisc(icon: String, tone: IconTone, selected: Boolean?) {
+    val scheme = MaterialTheme.colorScheme
+    Box(if (selected == null) Modifier else Modifier.semantics { this.selected = selected }) {
+        IconDisc(icon, if (selected == true) scheme.onSecondaryContainer to scheme.secondaryContainer else tone.colors())
+    }
+}
 
 @Composable
 fun SettingsItem(
@@ -304,7 +330,7 @@ fun SettingsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
-fun SettingsColumn(modifier: Modifier, gap: Dp = ColumnGap, content: @Composable () -> Unit) {
+fun SettingsColumn(modifier: Modifier, gap: Dp = ColumnGap, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val kept = LocalPageContext.current.kept()
     LaunchedEffect(kept) { if (kept) scroll.scrollTo(0) }

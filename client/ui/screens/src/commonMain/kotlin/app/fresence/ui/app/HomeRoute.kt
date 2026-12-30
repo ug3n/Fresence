@@ -144,10 +144,10 @@ internal class SettingsPaneState(private val pages: PageStack<HomeRoute>) {
             return kept
         }
 
-    val section: SettingsSection?
+    val section: SettingsSection
         get() {
             val first = run.firstOrNull() ?: shown
-            return SettingsSection.entries.find { it.route() == first }
+            return SettingsSection.entries.find { it.route() == first } ?: SettingsSection.Profile
         }
 
     val nested: Boolean get() = run.size > 1
@@ -180,6 +180,7 @@ internal fun SettingsSection.route(): HomeRoute = when (this) {
     SettingsSection.Rooms -> HomeRoute.Rooms
     SettingsSection.Devices -> HomeRoute.Devices
     SettingsSection.Media -> HomeRoute.Lifetimes
+    SettingsSection.Widgets -> HomeRoute.Widgets
     SettingsSection.Shell -> HomeRoute.ConnectShell
     SettingsSection.FriendsSee -> HomeRoute.Hide
     SettingsSection.Look -> HomeRoute.View

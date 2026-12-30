@@ -86,13 +86,13 @@ private val PageRows = listOf(
 )
 
 @Composable
-fun WidgetsPage(widgets: HomeWidgets, state: WidgetsState, onBack: () -> Unit) {
+fun WidgetsPage(widgets: HomeWidgets, state: WidgetsState, onBack: (() -> Unit)?) {
     val ui by state.uiState.collectAsStateWithLifecycle()
     WidgetsContent(widgets, ui.targets, onBack)
 }
 
 @Composable
-fun WidgetsContent(widgets: HomeWidgets, targets: WidgetTargets, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun WidgetsContent(widgets: HomeWidgets, targets: WidgetTargets, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     var opened by rememberSaveable { mutableStateOf<HomeWidget?>(null) }
     var manual by rememberSaveable { mutableStateOf(false) }
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.settings_widgets)) } }) { padding ->
