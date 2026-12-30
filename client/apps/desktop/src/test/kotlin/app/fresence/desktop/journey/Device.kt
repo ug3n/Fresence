@@ -65,6 +65,7 @@ import app.fresence.desktop.DesktopSources
 import app.fresence.desktop.MainContent
 import app.fresence.desktop.MediaSource
 import app.fresence.desktop.SystemSource
+import app.fresence.desktop.ThisDevice
 import app.fresence.desktop.WindowMediaIntake
 import app.fresence.desktop.accessories.DesktopAccessories
 import app.fresence.desktop.droppedFiles
@@ -215,6 +216,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         sources = sources(),
         agentSearch = journeyAgentSearch(agentFolder),
         graph = CoreGraph(wrapStream = days::wrap),
+        deviceKind = { if (spec.powerSupply != null) DeviceKind.DEVICE_KIND_DESKTOP else ThisDevice.kind },
     ).also { it.coverLookup.set(false) }
 
     private fun sources() = DesktopSources(

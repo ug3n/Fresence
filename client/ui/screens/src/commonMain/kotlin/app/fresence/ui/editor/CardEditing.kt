@@ -241,12 +241,14 @@ internal class CardEditing(
         return restyleOf(shown, offered.kind, source, variant, k, col, row)
     }
 
-    fun receive(arrival: TileArrival, opens: Boolean = true) {
+    /** False when the tile it was made from did not take it and it went on the card as a new one. */
+    fun receive(arrival: TileArrival, opens: Boolean = true): Boolean {
         val offer = TileOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
-        if (arrival.from != null && update(arrival.from, arrival, offer)) return
+        if (arrival.from != null && update(arrival.from, arrival, offer)) return true
         val grid = if (arrival.lookOf == null && arrival.size.rows > 1) GridKind.DETAIL else kind
         val (addition, variant) = own(arrival.ref, arrival.size, arrival.lookOf, grid, opens)
         offer(addition, variant, grid)
+        return arrival.from == null
     }
 
     /** A program that is a look has nothing to draw alone, so it comes with a built-in tile of its kind. */

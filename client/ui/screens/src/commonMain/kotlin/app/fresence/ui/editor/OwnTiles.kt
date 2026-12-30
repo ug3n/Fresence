@@ -255,7 +255,8 @@ internal fun OwnTilesOnCard(card: CardTiles, editing: CardEditing, opens: Boolea
     val arrival = card.arrival
     LaunchedEffect(arrival) {
         if (arrival == null) return@LaunchedEffect
-        editing.receive(arrival, opens)
+        val taken = editing.receive(arrival, opens)
+        if (!taken) card.wentBeside(arrival)
         card.arrived(arrival)
     }
     val removed = card.removed

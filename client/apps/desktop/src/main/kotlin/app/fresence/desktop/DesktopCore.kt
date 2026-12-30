@@ -52,6 +52,7 @@ import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.firstCardLayouts
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.KeyringNotice
+import fresence.content.v1.DeviceKind
 import fresence.local.v1.Config
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -158,6 +159,7 @@ internal class DesktopCore(
     },
     private val agentSearch: AgentSearch = AgentSearch(),
     private val graph: CoreGraph? = null,
+    private val deviceKind: () -> DeviceKind = { ThisDevice.kind },
 ) : Closeable {
     val coverLookup: DeviceToggle = OffMarker(dir.resolve(COVER_LOOKUP_OFF_FILE))
     val version = System.getProperty("fresence.release") ?: System.getProperty("fresence.devRelease") ?: DEV_VERSION
@@ -272,7 +274,7 @@ internal class DesktopCore(
             covers = sources.media?.let { CoverResolver(env, restClient, enabled = coverLookup.enabled::value) },
             pushes = commandPushes,
         )
-        val device = DeviceInfo(DeviceName(ThisDevice.name ?: HostOs.current.label), ThisDevice.kind)
+        val device = DeviceInfo(DeviceName(ThisDevice.name ?: HostOs.current.label), deviceKind())
         val core = (graph ?: IQAIR_API?.let { iqairAt(restClient, it) } ?: CoreGraph()).core(
             env, dir.toFile(), listOf(configDir.toFile(), cacheDir.toFile()), mediaDir.toFile(), { key },
             platform = { stores ->

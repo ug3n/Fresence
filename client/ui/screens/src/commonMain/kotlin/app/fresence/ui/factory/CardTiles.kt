@@ -202,6 +202,12 @@ class CardTiles(
         arrivals = arrivals.filterNot { it === taken }
     }
 
+    /** A remake that is no look goes beside its tile by design; a look there means the tile refused it or is gone. */
+    fun wentBeside(arrival: TileArrival) {
+        if (arrival.lookOf == null) return
+        logWarn("tile_look_went_beside", arrayOf("tile" to arrival.ref.element, "kind" to arrival.lookOf), null)
+    }
+
     fun tune(look: TileLook) {
         if (unwritten.value?.tile != look.tile) flush()
         unwritten.value = look

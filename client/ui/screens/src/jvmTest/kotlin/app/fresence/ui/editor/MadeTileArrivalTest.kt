@@ -110,6 +110,17 @@ class MadeTileArrivalTest {
     }
 
     @Test
+    fun aLookOfABatteryTileThatListsNoDeviceYetGoesOnItAndNotBesideIt() {
+        val onAComputerWithNoBattery = battery.copy(battery = BatteryTile())
+        card = Layout(detail = listOf(onAComputerWithNoBattery))
+
+        arrive(ref("bars", "mine"), WIDE, from = battery.id, lookOf = "battery")
+
+        assertEquals(onAComputerWithNoBattery.copy(drawn = SceneTile(ref = ref("bars", "mine"))), card.detail.single())
+        assertEquals(emptyList(), card.row)
+    }
+
+    @Test
     fun undoOfALookBringsThePlainTileBack() {
         val before = Layout(detail = listOf(battery))
         card = before
