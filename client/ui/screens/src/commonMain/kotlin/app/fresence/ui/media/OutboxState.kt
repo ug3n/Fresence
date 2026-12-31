@@ -41,7 +41,7 @@ sealed interface OutboxPhase {
     data class Failed(val error: ClientError) : OutboxPhase
 }
 
-data class OutboxRow(val id: UploadId, val kind: MediaKind, val rooms: List<String>, val phase: OutboxPhase, val exchange: Boolean = false)
+data class OutboxRow(val id: UploadId, val kind: MediaKind, val rooms: List<String>, val phase: OutboxPhase)
 
 class ClipJob(val video: VideoFile, val cut: ClipCut, val maker: ClipMaker, val decoder: ClipDecoder?, val order: PostOrder)
 
@@ -56,13 +56,7 @@ data class ClipSending(val key: Any, val made: Float = 0f, val upload: UploadId?
 
 enum class UploadOutcome { ARRIVED, FAILED }
 
-data class BatchItem(
-    val clip: Any? = null,
-    val upload: UploadId? = null,
-    val progress: Float = 0f,
-    val outcome: UploadOutcome? = null,
-    val exchange: Boolean = false,
-) {
+data class BatchItem(val clip: Any? = null, val upload: UploadId? = null, val progress: Float = 0f, val outcome: UploadOutcome? = null) {
     val done: Boolean get() = outcome != null
 }
 
@@ -139,12 +133,11 @@ private fun BatchItem.seen(rows: List<OutboxRow>, clips: List<ClipSending>, post
     if (hasFailed(row, cut)) return copy(outcome = UploadOutcome.FAILED)
     // A failed item stays failed once its row is gone; a row that is back is a retry.
     if (row == null && outcome == UploadOutcome.FAILED) return this
-    // An exchange is listed in no posts: its row gone is all that says it arrived.
-    if (row == null && upload != null && (exchange || upload in posted)) return copy(progress = 1f, outcome = UploadOutcome.ARRIVED)
+    if (row == null && upload != null && upload in posted) return copy(progress = 1f, outcome = UploadOutcome.ARRIVED)
     if (row == null && cut == null) return null
     val sent = (row?.phase as? OutboxPhase.Sending)?.progress ?: 0f
     val now = cut?.progress ?: if (clip != null) (1 + sent) / 2 else sent
-    return copy(progress = maxOf(progress, now), outcome = null, exchange = row?.exchange ?: exchange)
+    return copy(progress = maxOf(progress, now), outcome = null)
 }
 
 sealed interface OutboxEvent {
@@ -284,7 +277,7 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
                 is UploadStatus.Failed -> OutboxPhase.Failed(status.error)
             }
             val rooms = model.rooms.filter { it.id in upload.rooms }.map { it.name.value }
-            OutboxRow(upload.id, upload.kind, rooms, phase, upload.exchange)
+            OutboxRow(upload.id, upload.kind, rooms, phase)
         }
         return OutboxUiState(rows, online = model.session is SessionState.Online)
     }

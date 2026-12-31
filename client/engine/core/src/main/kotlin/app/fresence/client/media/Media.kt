@@ -1226,7 +1226,7 @@ class Media internal constructor(
             ?: failures.value[id]?.let { UploadStatus.Failed(it) }
             ?: progress.value[id]?.let { UploadStatus.Uploading(it, u.size) }
             ?: UploadStatus.Queued
-        UploadView(id, u.kind, u.rooms.map { RoomId(it) }.toSet(), status, box.exchange(u.id) != null)
+        UploadView(id, u.kind, u.rooms.map { RoomId(it) }.toSet(), status)
     }
 
     internal fun itemsNow(elements: RoomElements): Map<RoomId, List<MediaItem>> = itemsOf(

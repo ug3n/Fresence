@@ -44,8 +44,8 @@ class UploadBatchTest {
         model.value = model.value.let { it.copy(media = it.media.copy(uploads = change(it.media.uploads))) }
     }
 
-    private fun take(id: String, exchange: Boolean = false) = uploads {
-        it + UploadView(UploadId(id), Kind.KIND_PHOTO, emptySet(), UploadStatus.Queued, exchange)
+    private fun take(id: String) = uploads {
+        it + UploadView(UploadId(id), Kind.KIND_PHOTO, emptySet(), UploadStatus.Queued)
     }
 
     private fun send(id: String, sent: Long) = uploads { views ->
@@ -152,17 +152,6 @@ class UploadBatchTest {
 
         assertEquals(0f, outbox.ui.sendingProgress)
         assertEquals(1, outbox.ui.ringParts)
-    }
-
-    @Test
-    fun theRingOfAnAnswerWithNoPostEndsAtFull() = runTestOnMain {
-        val outbox = outbox()
-        take("answer", exchange = true)
-        seen(outbox)
-        cancel("answer")
-        seen(outbox)
-
-        assertEquals(0.95f, outbox.ui.sendingProgress, 0.001f)
     }
 
     @Test
