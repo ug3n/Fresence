@@ -479,7 +479,7 @@ class SettingsScreensSnapshotTest {
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")
-    fun desktopWidgetsFailed() = desktopWidgets(ShellLink.Ready(KnownShell, folder = true, ShellFailure.NOT_RESTORED))
+    fun desktopWidgetsFailed() = desktopWidgets(ShellLink.Ready(KnownShell, folder = true, ShellFailure.NotRestored))
 
     @Test
     @Snapshot("$DESKTOP_REQUIREMENT/open-a-section")

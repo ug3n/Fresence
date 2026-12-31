@@ -9,8 +9,10 @@ import app.fresence.desktop.shell.ShellStand
 private val Back = hasContentDescription("Back") and hasClickAction()
 private val Section = hasText("Desktop widgets") and hasClickAction()
 private val Look = hasText("Look") and hasClickAction()
-private val Connect = hasText("Connect") and hasClickAction()
-private val Stop = hasText("Stop") and hasClickAction()
+private val Send = hasContentDescription("Send") and hasClickAction()
+private val Stop = hasContentDescription("Stop") and hasClickAction()
+private val TryAgain = hasContentDescription("Try again") and hasClickAction()
+private val Dismiss = hasContentDescription("Dismiss") and hasClickAction()
 private val RemoveTheWidgets = hasText("Remove the widgets") and hasClickAction()
 private val Remove = hasText("Remove") and hasClickAction()
 
@@ -21,13 +23,27 @@ internal fun Device.opensDesktopWidgets() = step("opens the desktop widgets") {
     press(Section)
 }
 
+internal fun Device.connectsItsShell() = step("connects its shell") { press(Send) }
+
 internal fun Device.connectsItsShellTwiceInARow() = step("connects its shell, pressing twice") {
-    clicksTwice(Connect)
+    clicksTwice(Send)
+}
+
+internal fun Device.dismissesTheFailure() = step("dismisses the failed run") { press(Dismiss) }
+
+internal fun Device.triesAgainTwiceInARow() = step("tries again, pressing twice") {
+    clicksTwice(TryAgain)
+}
+
+internal fun Device.stopsConnecting() = step("stops the agent") { press(Stop) }
+
+internal fun Device.seesTheOfferAgain() = step("sees the offer to connect again") {
+    await("the offer to connect") { shows(Send) && !shows(Stop) }
 }
 
 internal fun Device.looksAtAnotherSectionAndBack() = step("looks at another section and back") {
     press(Look)
-    await("closed desktop widgets") { !shows(Connect) && !shows(Stop) }
+    await("closed desktop widgets") { !shows(Send) && !shows(Stop) }
     press(Section)
 }
 

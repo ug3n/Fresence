@@ -168,6 +168,20 @@ internal class DesktopShellHostTest : ShellStand() {
     }
 
     @Test
+    fun aRemovalAsSoonAsTheShellShowsConnectedIsDone() = runBlocking {
+        helperThatFinishesWhenTold()
+        host.start()
+        val removal = async(Dispatchers.Unconfined) {
+            host.link.first { it is ShellLink.Connected }
+            host.remove()
+        }
+        host.connect("helper", match = false)
+        tellTheHelperToFinish()
+        assertEquals(ShellRemoval.Done, withTimeout(10.seconds) { removal.await() })
+        assertUntouched()
+    }
+
+    @Test
     fun aRemovalWhileTheAccountStartsOverShowsTheShellFree() {
         helper(wires)
         connect()
@@ -221,17 +235,34 @@ internal class DesktopShellHostTest : ShellStand() {
     fun anAgentThatFailedLeavesNothing() {
         helper("$wires; echo 'I gave up'; exit 3")
         connect()
-        assertEquals(ShellFailure.AGENT_LEFT, assertIs<ShellLink.Ready>(ended()).failed)
-        assertEquals("I gave up", host.said())
+        assertEquals(ShellFailure.AgentLeft("Helper"), assertIs<ShellLink.Ready>(ended()).failed)
         assertUntouched()
         assertFalse(config.value.local_api)
+    }
+
+    @Test
+    fun tryingAgainDoesNotFlashTheOfferWithoutItsFailure() {
+        helper("exit 3")
+        connect()
+        ended()
+        val seen = mutableListOf<ShellLink>()
+        runBlocking {
+            val watching = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { host.link.collect { seen += it } }
+            host.connect("helper", false)
+            watching.cancel()
+        }
+        ended()
+        assertTrue(seen.none { it is ShellLink.Ready && it.failed == null }, "$seen")
+
+        runBlocking { host.dismiss() }
+        assertNull(assertIs<ShellLink.Ready>(host.link.value).failed)
     }
 
     @Test
     fun anAgentThatDidNotWireTheModuleIsAFailure() {
         helper("echo '// looked around' >> list.qml")
         connect()
-        assertEquals(ShellFailure.AGENT_LEFT, assertIs<ShellLink.Ready>(ended()).failed)
+        assertEquals(ShellFailure.AgentLeft("Helper"), assertIs<ShellLink.Ready>(ended()).failed)
         assertUntouched()
     }
 
@@ -327,7 +358,7 @@ internal class DesktopShellHostTest : ShellStand() {
         connect()
         up()
         scheduler.advanceTimeBy(31.minutes)
-        assertEquals(ShellFailure.OUT_OF_TIME, assertIs<ShellLink.Ready>(ended()).failed)
+        assertEquals(ShellFailure.OutOfTime("Helper"), assertIs<ShellLink.Ready>(ended()).failed)
         assertUntouched()
     }
 

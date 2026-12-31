@@ -24,8 +24,13 @@ sealed interface ShellLink {
     data class Connected(val known: DesktopShell?, val opensList: Boolean, val byHand: Boolean) : ShellLink
 }
 
-/** `NOT_RESTORED` is a run whose files could not all be put back. */
-enum class ShellFailure { AGENT_LEFT, OUT_OF_TIME, NOT_RESTORED }
+sealed interface ShellFailure {
+    data class AgentLeft(val agent: String) : ShellFailure
+
+    data class OutOfTime(val agent: String) : ShellFailure
+
+    data object NotRestored : ShellFailure
+}
 
 sealed interface ShellRemoval {
     data object Done : ShellRemoval
@@ -55,11 +60,10 @@ interface ShellHost : AgentCatalog {
     /** Puts every file of the shell back. */
     suspend fun stop()
 
+    suspend fun dismiss()
+
     suspend fun remove(): ShellRemoval
 
     /** False where the shell has no command for it or the command failed. */
     suspend fun openList(): Boolean
-
-    /** The last words the agent of the current or the failed run printed. */
-    fun said(): String
 }

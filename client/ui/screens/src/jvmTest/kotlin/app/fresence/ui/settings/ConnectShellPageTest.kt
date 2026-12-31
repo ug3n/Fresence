@@ -2,6 +2,7 @@ package app.fresence.ui.settings
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isToggleable
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import app.fresence.demo.DemoClock
 import app.fresence.demo.shell.SampleShell
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.shell.DesktopShell
@@ -34,6 +37,7 @@ import app.fresence.ui.app.WithRunner
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.app.showsText
 import app.fresence.ui.factory.ASK_MENU_TAG
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.plainText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,7 +76,7 @@ class ConnectShellPageTest : MainClockTest() {
     ): SampleShell {
         val shell = SampleShell(link, agents, removal = removal)
         setContent {
-            CompositionLocalProvider(LocalClipboard provides clipboard) {
+            CompositionLocalProvider(LocalClipboard provides clipboard, LocalNow provides rememberUpdatedState(DemoClock().now())) {
                 MaterialTheme { WithRunner { ConnectShellPage(shell, onBack = {}) } }
             }
         }
@@ -82,6 +86,11 @@ class ConnectShellPageTest : MainClockTest() {
 
     private fun ComposeUiTest.click(text: String) {
         onAllNodesWithText(text).onLast().performClick()
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.press(name: String) {
+        onNode(hasContentDescription(name) and hasClickAction()).performScrollTo().performClick()
         waitForIdle()
     }
 
@@ -96,7 +105,8 @@ class ConnectShellPageTest : MainClockTest() {
         assertTrue(showsText("Known Shell by Ann"))
         assertFalse(showsText("Match my desktop"), "a known shell has no look to choose")
 
-        scrollAndClick("Connect")
+        assertTrue(showsText("Connect the widgets to Known Shell"))
+        press("Send")
         assertEquals("codex", shell.asked)
         assertFalse(shell.matched)
         assertTrue(showsText("Codex is connecting the widgets"))
@@ -115,7 +125,7 @@ class ConnectShellPageTest : MainClockTest() {
         onNode(isToggleable()).performScrollTo().performClick()
         waitForIdle()
         assertTrue(showsText("Above is an example from Omarchy, the agent will match yours"))
-        scrollAndClick("Connect")
+        press("Send")
         assertTrue(shell.matched)
         assertTrue(showsText("Above is an example from Omarchy, the agent will match yours"), "the chosen look was lost when the agent started")
     }
@@ -123,39 +133,34 @@ class ConnectShellPageTest : MainClockTest() {
     @Test
     fun theAgentPickedInTheMenuConnects() = runSkikoOnMainClock {
         val shell = show(ShellLink.Ready(Known, folder = true), listOf(Codex.copy(picked = false), Claude.copy(starts = true)))
-        assertTrue(showsText("Codex will connect the widgets"), "nobody is named before the first choice")
 
         pressAgentChip()
         onNode(inAgents("Claude Code")).performClick()
         waitForIdle()
         assertNull(shell.asked, "a choice in the menu started the agent")
-        assertTrue(showsText("Claude Code will connect the widgets"))
         pressAgentChip()
         onNodeWithTag(ASK_MENU_TAG).assertDoesNotExist()
 
-        scrollAndClick("Connect")
+        press("Send")
         assertEquals("claude", shell.asked)
+        assertTrue(showsText("Claude Code is connecting the widgets"))
     }
 
     @Test
-    fun anAgentTheAppDoesNotStartGetsThePrompt() = runSkikoOnMainClock {
-        val shell = show(ShellLink.Ready(Known, folder = true))
+    fun anAgentTheAppDoesNotStartIsNotInTheMenu() = runSkikoOnMainClock {
+        show(ShellLink.Ready(Known, folder = true))
         pressAgentChip()
         onNode(inAgents("Claude Code")).assertDoesNotExist()
-        pressAgentChip()
-
-        scrollAndClick("Copy the prompt for another agent")
-        assertNull(shell.asked)
-        assertEquals(1, shell.handedOut)
-        assertEquals("Connect the Fresence widgets to my desktop shell.", clipboard.entry?.plainText())
     }
 
     @Test
     fun withNoAgentTheAppStartsOnlyThePromptIsOffered() = runSkikoOnMainClock {
         val shell = show(ShellLink.Ready(Known, folder = true), listOf(Claude))
-        assertFalse(showsText("Connect"))
-        scrollAndClick("Copy prompt")
+        onNode(hasContentDescription("Send")).assertDoesNotExist()
+        assertTrue(showsText("No agent found. Copy the prompt for your own agent"))
+        press("Copy prompt")
         assertEquals(1, shell.handedOut)
+        assertEquals("Connect the Fresence widgets to my desktop shell.", clipboard.entry?.plainText())
     }
 
     private fun ComposeUiTest.pressAgentChip() {
@@ -168,26 +173,28 @@ class ConnectShellPageTest : MainClockTest() {
     @Test
     fun aShellWithNoFolderOffersOnlyThePrompt() = runSkikoOnMainClock {
         val shell = show(ShellLink.Ready(null, folder = false))
-        assertFalse(showsText("Connect"))
-        scrollAndClick("Copy prompt")
+        onNode(hasContentDescription("Send")).assertDoesNotExist()
+        assertTrue(showsText("Connect the widgets to my shell"))
+        press("Copy prompt")
         assertEquals(1, shell.handedOut)
     }
 
     @Test
     fun stopLeavesTheShellReadyToConnectAgain() = runSkikoOnMainClock {
         val shell = show(ShellLink.Ready(Known, folder = true))
-        scrollAndClick("Connect")
-        scrollAndClick("Stop")
+        press("Send")
+        press("Stop")
         assertIs<ShellLink.Ready>(shell.link.value)
-        assertTrue(showsText("Codex will connect the widgets"))
+        onNode(hasContentDescription("Send")).assertExists()
     }
 
     @Test
-    fun aFailedRunSaysTheShellIsUntouchedAndOpensTheLastWords() = runSkikoOnMainClock {
-        show(ShellLink.Ready(Known, folder = true, ShellFailure.AGENT_LEFT))
-        assertTrue(showsText("The agent did not connect the widgets") && showsText("Your shell is as it was before"))
-        scrollAndClick("What it said")
-        assertTrue(showsText("I could not find the widget list of this shell."))
+    fun aFailedRunSaysTheShellIsUntouchedUntilDismissed() = runSkikoOnMainClock {
+        val shell = show(ShellLink.Ready(Known, folder = true, ShellFailure.AgentLeft("Codex")))
+        assertTrue(showsText("Codex did not connect the widgets. Your shell is as it was before"))
+        press("Dismiss")
+        assertNull(assertIs<ShellLink.Ready>(shell.link.value).failed)
+        onNode(hasContentDescription("Send")).assertExists()
     }
 
     @Test
@@ -197,7 +204,7 @@ class ConnectShellPageTest : MainClockTest() {
         assertIs<ShellLink.Connected>(shell.link.value)
         click("Remove")
         assertIs<ShellLink.Ready>(shell.link.value)
-        assertTrue(showsText("Codex will connect the widgets"))
+        onNode(hasContentDescription("Send")).assertExists()
     }
 
     @Test

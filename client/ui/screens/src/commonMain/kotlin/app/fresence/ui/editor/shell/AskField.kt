@@ -4,30 +4,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.toPath
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,14 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -60,35 +42,38 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
-import androidx.graphics.shapes.Morph
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
 import app.fresence.model.scene.TileRun
+import app.fresence.ui.factory.AskBody
 import app.fresence.ui.factory.AskChip
+import app.fresence.ui.factory.AskFilledButton
 import app.fresence.ui.factory.AskKind
 import app.fresence.ui.factory.AskMenu
 import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskRequest
+import app.fresence.ui.factory.AskRestHeight
 import app.fresence.ui.factory.AskResult
+import app.fresence.ui.factory.AskRunRow
+import app.fresence.ui.factory.AskSend
 import app.fresence.ui.factory.AskState
+import app.fresence.ui.factory.AskTonalButton
 import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.FieldWidth
 import app.fresence.ui.factory.PictureFault
-import app.fresence.ui.factory.WorkShape
+import app.fresence.ui.factory.askChipPlace
+import app.fresence.ui.factory.askPlate
+import app.fresence.ui.factory.askSendPlace
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.gaveUpReason
 import app.fresence.ui.factory.starter
-import app.fresence.ui.factory.workingBlocks
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.ask_drawing_card
@@ -101,7 +86,6 @@ import app.fresence.ui.resources.ask_photo_too_many
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
-import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
@@ -111,10 +95,7 @@ import app.fresence.ui.resources.tile_wait_reading
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeKind
-import app.fresence.uikit.Symbol
-import app.fresence.uikit.Tooltip
 import app.fresence.uikit.motion.KeyedContent
-import app.fresence.uikit.pressable
 import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.Motion
@@ -124,12 +105,9 @@ import app.fresence.uikit.resources.Res as KitRes
 internal const val ASK_FIELD_TAG = "ask-field"
 
 private val FieldFoot = 14.dp
-private val RestHeight = 64.dp
-private val OpenHeight = 108.dp
 private val AddBesideSend = 48.dp
 private val AddFoot = 6.dp
 private const val CHIP_FROM = 0.4f
-private const val QUARTER = 90f
 
 /** The field that asks the agent: `card` is the room id in hex, empty for the main card. */
 internal class EditorAsk(val state: AskState, val card: String, val cardsFull: Boolean, val use: (AskResult.Card) -> Unit)
@@ -160,9 +138,7 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
     ) {
         KeyedContent(
             targetState = request,
-            modifier = Modifier.fillMaxWidth().drawBehind {
-                drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(lerp(32.dp, 28.dp, open).toPx()))
-            },
+            modifier = Modifier.fillMaxWidth().askPlate(colors.surfaceContainerHighest) { open },
             transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
             contentAlignment = Alignment.BottomCenter,
             contentKey = { it != null },
@@ -231,27 +207,21 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val typed = remember { TypedText(text) }
     AnswerCall(state, ask.card, typed, field)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxWidth
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = lerp(RestHeight, OpenHeight, open))
-                .padding(start = if (subject == null) 22.dp else 10.dp, end = lerp(66.dp, textEnd, near), bottom = lerp(0.dp, OpenHeight - RestHeight, near)),
-            Arrangement.spacedBy(12.dp),
-            Alignment.CenterVertically,
-        ) {
-            if (subject != null) AskSubject(state, subject, work)
-            AskText(
-                typed.showing(text),
-                subject,
-                {
-                    typed.take(it)
-                    if (it.text != text) state.type(ask.card, it.text)
-                },
-                send,
-                Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field)
-                    .pastesPictures(state, ask.card, picker),
-            )
-        }
+    val words: @Composable RowScope.() -> Unit = {
+        if (subject != null) AskSubject(state, subject, work)
+        AskText(
+            typed.showing(text),
+            subject,
+            {
+                typed.take(it)
+                if (it.text != text) state.type(ask.card, it.text)
+            },
+            send,
+            Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field)
+                .pastesPictures(state, ask.card, picker),
+        )
+    }
+    AskBody(open, if (subject == null) 22.dp else 10.dp, textEnd, words) { width ->
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
         if (show > 0f && state.takesPictures) FieldPictures(ask, work, addsBesideSend, show)
         if (show > 0f && drawers.starter() != null) {
@@ -259,8 +229,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
                 drawers,
                 choosing.on,
                 { choosing.on = true },
-                Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = if (addsBesideSend) 110.dp else 66.dp, bottom = 10.dp)
-                    .graphicsLayer { alpha = show },
+                askChipPlace(end = if (addsBesideSend) 110.dp else 66.dp).graphicsLayer { alpha = show },
             )
         }
         AskMenu(choosing.on, drawers, width, state.agents::pick) {
@@ -268,7 +237,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             field.requestFocus()
         }
         val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
-        AskSend(near, text.isNotBlank(), press, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+        AskSend(near, text.isNotBlank(), press, askSendPlace())
     }
 }
 
@@ -318,29 +287,6 @@ internal fun AnswerCall(state: AskState, card: String, typed: TypedText, field: 
         typed.toEnd(state.draft(card))
         field.requestFocus()
         state.called(call)
-    }
-}
-
-/** The plus that opens the field and the arrow that sends are one button, `open` is how far it has turned. */
-@Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun AskSend(open: Float, ready: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val morph = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Circle) }
-    val sends = open > 0.5f
-    val named = stringResource(if (sends) Res.string.factory_send else Res.string.ask_hint)
-    Box(modifier) {
-        Tooltip(named) {
-            Box(
-                Modifier.size(44.dp).drawBehind {
-                    drawPath(morph.toPath(open).apply { transform(Matrix().apply { scale(size.width, size.height) }) }, colors.primary)
-                }.clip(CircleShape).pressable(enabled = ready || !sends, onClick = onClick).semantics { contentDescription = named },
-                Alignment.Center,
-            ) {
-                Symbol("add", Modifier.graphicsLayer { alpha = 1f - open }.rotate(QUARTER * open), tint = colors.onPrimary)
-                Symbol("arrow_upward", Modifier.graphicsLayer { alpha = open }.rotate(QUARTER * (open - 1f)), tint = colors.onPrimary)
-            }
-        }
     }
 }
 
@@ -401,48 +347,20 @@ private fun AskRequest.line(): String {
 }
 
 @Composable
-internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier, rest: Dp = RestHeight) {
-    val colors = MaterialTheme.colorScheme
+internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modifier: Modifier = Modifier, rest: Dp = AskRestHeight) {
     val drawing: TileRun.Drawing? = request.drawing
-    val working = if (drawing == null) Modifier else Modifier.clip(RoundedCornerShape(rest / 2)).workingBlocks(drawing.startedAt)
     val born: Modifier =
         if (request.kind == AskKind.CARD) {
             Modifier
         } else {
             Modifier.onPlaced { placed -> placed.boundsInRoot().takeUnless { it.isEmpty }?.let { ask.state.waits.slots.figure = it } }
         }
-    Row(
-        modifier.heightIn(min = rest).then(working).padding(start = 22.dp, end = 12.dp),
-        Arrangement.spacedBy(16.dp),
-        Alignment.CenterVertically,
-    ) {
-        Box(born.size(FigureSize), Alignment.Center) {
-            if (drawing != null) {
-                WorkShape(true, FigureSize)
-            } else {
-                @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-                Box(Modifier.size(20.dp).background(colors.primary, MaterialShapes.Cookie4Sided.toShape()))
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(request.wish.text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(request.line(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2)
-        }
+    AskRunRow(drawing?.startedAt, request.wish.text, request.line(), modifier, born, rest) {
         if (drawing == null && !request.starting && agent != null) {
-            val again = stringResource(Res.string.factory_try_again)
-            Tooltip(again) {
-                FilledIconButton({ ask.state.goOn(request.id, agent) }, Modifier.size(40.dp)) { Symbol("refresh", contentDescription = again) }
-            }
+            AskFilledButton("refresh", stringResource(Res.string.factory_try_again)) { ask.state.goOn(request.id, agent) }
         }
-        val stop = stringResource(Res.string.factory_stop)
-        Tooltip(stop) {
-            FilledTonalIconButton({ ask.state.stop(ask.card, request) }, Modifier.size(40.dp)) {
-                Symbol(if (drawing == null) "close" else "stop", contentDescription = stop)
-            }
-        }
+        AskTonalButton(if (drawing == null) "close" else "stop", stringResource(Res.string.factory_stop)) { ask.state.stop(ask.card, request) }
     }
 }
 
 internal val AskFieldMaxWidth = FieldWidth + 32.dp
-
-private val FigureSize = 22.dp

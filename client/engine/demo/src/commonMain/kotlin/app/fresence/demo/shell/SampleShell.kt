@@ -64,6 +64,11 @@ class SampleShell(
         link.value = ShellLink.Ready(run.known, folder = true)
     }
 
+    override suspend fun dismiss() {
+        val ready = link.value as? ShellLink.Ready ?: return
+        link.value = ready.copy(failed = null)
+    }
+
     override suspend fun remove(): ShellRemoval {
         val connected = link.value as? ShellLink.Connected ?: return ShellRemoval.Failed
         if (removal == ShellRemoval.Done) link.value = ShellLink.Ready(connected.known, folder = true)
@@ -74,6 +79,4 @@ class SampleShell(
         listOpened++
         return true
     }
-
-    override fun said(): String = "I could not find the widget list of this shell."
 }

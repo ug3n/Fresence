@@ -90,13 +90,9 @@ internal class DesktopShellHost(
 
     @Volatile private var found = FoundShell(ready = null, folder = null)
 
-    @Volatile private var words: LastWords? = null
-
     @Volatile private var process: AgentProcess? = null
 
     override val link: StateFlow<ShellLink> = mutableLink.asStateFlow()
-
-    override fun said(): String = words?.text().orEmpty()
 
     /** Gives back what a killed app left half done, then looks. */
     suspend fun start() = mutex.withLock {
@@ -106,11 +102,13 @@ internal class DesktopShellHost(
             ShellCopy.left(kept.run)?.let(::restore)
         }
         if (restored != null) endApi()
-        show(ShellFailure.NOT_RESTORED.takeIf { restored == false })
+        show(ShellFailure.NotRestored.takeIf { restored == false })
     }
 
+    private val atWork get() = mutableLink.value is ShellLink.Connecting && job?.isActive == true
+
     override suspend fun look() = mutex.withLock {
-        if (job?.isActive != true) show((mutableLink.value as? ShellLink.Ready)?.failed)
+        if (!atWork) show((mutableLink.value as? ShellLink.Ready)?.failed)
     }
 
     private suspend fun show(failed: ShellFailure? = null) {
@@ -152,8 +150,8 @@ internal class DesktopShellHost(
     override suspend fun connect(agent: String, match: Boolean): Boolean {
         val copied = CompletableDeferred<Boolean>()
         mutex.withLock {
-            if (job?.isActive == true) return false
-            show()
+            if (atWork) return false
+            show((mutableLink.value as? ShellLink.Ready)?.failed)
             if (mutableLink.value !is ShellLink.Ready) return false
             val folder = found.folder ?: return false
             val program = withContext(env.dispatchers.io) { agentSearch.find() }
@@ -183,10 +181,13 @@ internal class DesktopShellHost(
         mutex.withLock { job }?.cancelAndJoin()
     }
 
+    override suspend fun dismiss() = mutex.withLock {
+        if (!atWork) show()
+    }
+
     /** The link says it is connecting before the folder is copied: a large shell takes seconds. */
     private suspend fun run(program: FoundAgent, folder: Path, match: Boolean, copied: CompletableDeferred<Boolean>) {
         var end: End? = null
-        words = LastWords()
         val startedAt = env.clock.now()
         mutableLink.value = ShellLink.Connecting(found.ready?.shown, program.program.name, startedAt)
         val taken = copy(program, folder)
@@ -200,7 +201,6 @@ internal class DesktopShellHost(
             end = watch(until = startedAt + RUNS_FOR)
         } catch (e: IOException) {
             env.log.warn("shell_run_not_started", "agent" to program.program.id, cause = e)
-            words?.add(e.message.orEmpty())
             end = End.EXITED
         } finally {
             withContext(NonCancellable) { finish(program, taken, end) }
@@ -236,7 +236,7 @@ internal class DesktopShellHost(
         val command = listOf(program.file.toString()) + launch.arguments(taken.access, chosen.model, chosen.effort)
         val prompt = runPrompt(taken.access.folder, modulePath, taken.found.ready, match)
         val environment = launch.environment(RunPlace(program.file, runFiles.settings, env.log))
-        val started = AgentProcess.start(command, environment, taken.access.folder, prompt, checkNotNull(words))
+        val started = AgentProcess.start(command, environment, taken.access.folder, prompt, LastWords())
         process = started
         runFiles.keep(taken.access.folder.toString(), started.handle)
     }
@@ -271,9 +271,9 @@ internal class DesktopShellHost(
             show(
                 when {
                     connected -> null
-                    !restored -> ShellFailure.NOT_RESTORED
-                    end == End.OUT_OF_TIME -> ShellFailure.OUT_OF_TIME
-                    end == End.EXITED -> ShellFailure.AGENT_LEFT
+                    !restored -> ShellFailure.NotRestored
+                    end == End.OUT_OF_TIME -> ShellFailure.OutOfTime(program.program.name)
+                    end == End.EXITED -> ShellFailure.AgentLeft(program.program.name)
                     else -> null
                 },
             )
@@ -300,7 +300,7 @@ internal class DesktopShellHost(
     }
 
     override suspend fun remove(): ShellRemoval = mutex.withLock {
-        if (job?.isActive == true) return ShellRemoval.Failed
+        if (atWork) return ShellRemoval.Failed
         val difference = standing() ?: return if (found.ready == null) ShellRemoval.Failed else needsAgent(emptyList())
         val stuck = onDisk { difference.stuck() } ?: return ShellRemoval.Failed
         if (stuck.isNotEmpty()) return needsAgent(stuck)
