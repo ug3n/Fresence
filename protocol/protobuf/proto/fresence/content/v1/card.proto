@@ -96,6 +96,10 @@ message Layout {
   repeated Widget row = 1;
   repeated Widget detail = 2;
   string style = 3; // `<pack>@<version>` its new tiles are made in; empty = the app's own
+  // Tiles open to the room and not shown on the card, only in the card a room gets: made from AccountContent.open_tiles
+  // (cases/tile-sharing), never kept in the main card, a room's own card, a saved card or a pack. A viewer reads the first
+  // OFF_CARD_TILES_MAX, and Place.col and Place.row of them mean nothing.
+  repeated Widget off_card = 4;
 }
 
 // A tile. A viewer draws the first known form, and the fallback when it knows no form or no kind.

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "without a renewal the ages of the drawing stand",
+    "at": { "rating": "2027-01-01T08:00:00Z", "goal": null },
+    "renewed": {},
+    "want": { "rating": "2027-01-01T08:00:00Z", "goal": null }
+  },
+  {
+    "name": "a renewal gives the ages it names, the others stand",
+    "at": { "rating": "2027-01-01T08:00:00Z", "load": "2027-01-01T07:00:00Z" },
+    "renewed": { "rating": "2027-01-01T11:00:00Z" },
+    "want": { "rating": "2027-01-01T11:00:00Z", "load": "2027-01-01T07:00:00Z" }
+  },
+  {
+    "name": "an age of a fact the drawing has not is ignored",
+    "at": { "rating": "2027-01-01T08:00:00Z" },
+    "renewed": { "week": "2027-01-01T11:00:00Z" },
+    "want": { "rating": "2027-01-01T08:00:00Z" }
+  }
+]

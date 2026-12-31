@@ -96,6 +96,8 @@ const val MAX_BLOB_BYTES: Int = 16777216
 
 val MAX_PHOTO_TTL: Duration = 604800000.milliseconds
 
+const val OFF_CARD_TILES_MAX: Int = 12
+
 const val SAVED_CARD_MAX_BYTES: Int = 278528
 
 const val SAVED_CARD_NAME_MAX_CHARS: Int = 40
@@ -145,6 +147,12 @@ const val TILE_CODE_MAX_UNPACKED_BYTES: Int = 65536
 const val TILE_DRAFTS_MAX: Int = 12
 
 const val TILE_DRAWING_STATE_MAX_BYTES: Int = 16384
+
+const val TILE_FACT_TEXT_MAX_CHARS: Int = 80
+
+const val TILE_FACTS_MAX: Int = 8
+
+const val TILE_FACTS_MAX_BYTES: Int = 1024
 
 const val TILE_FORMAT: Int = 1
 
@@ -199,6 +207,8 @@ const val TILE_VIEW_MAX_BYTES: Int = 20480
 const val TILE_WISH_MAX_CHARS: Int = 1000
 
 const val TILE_WISHES_MAX: Int = 12
+
+const val TILES_PLACED_MAX: Int = 64
 
 @Serializable
 enum class PlayerKind {

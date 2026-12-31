@@ -1,0 +1,20 @@
+[
+  { "name": "a tile that is only a picture", "of": "facts", "starts": 3, "facts": 0, "sets": [], "in": "text", "text": "a", "times": 1, "want": true },
+  { "name": "eight facts, an empty set where nothing changed", "of": "facts", "starts": 3, "facts": 8, "sets": [8, 0, 8], "in": "text", "text": "a", "times": 1, "want": true },
+  { "name": "a ninth fact", "of": "facts", "starts": 1, "facts": 9, "sets": [9], "in": "text", "text": "a", "times": 1, "want": false },
+  { "name": "a start without a set", "of": "facts", "starts": 2, "facts": 1, "sets": [1], "in": "text", "text": "a", "times": 1, "want": false },
+  { "name": "sets without facts", "of": "facts", "starts": 1, "facts": 0, "sets": [0], "in": "text", "text": "a", "times": 1, "want": false },
+  { "name": "an empty first set", "of": "facts", "starts": 2, "facts": 1, "sets": [0, 1], "in": "text", "text": "a", "times": 1, "want": false },
+  { "name": "a set with a value too few", "of": "facts", "starts": 1, "facts": 2, "sets": [1], "in": "text", "text": "a", "times": 1, "want": false },
+  { "name": "two facts of one name", "of": "facts", "starts": 1, "facts": 2, "sets": [2], "in": "name", "text": "a", "times": 1, "want": false },
+  { "name": "a text of 80 characters outside the plane", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "text", "text": "😀", "times": 80, "want": true },
+  { "name": "a text of 81 characters", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "text", "text": "a", "times": 81, "want": false },
+  { "name": "a choice of 81 characters", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "choice", "text": "a", "times": 81, "want": false },
+  { "name": "a label of 81 characters", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "label", "text": "a", "times": 81, "want": false },
+  { "name": "a unit of 81 characters", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "unit", "text": "a", "times": 81, "want": false },
+  { "name": "a key", "of": "facts", "starts": 1, "facts": 1, "sets": [1], "in": "key", "text": "a", "times": 1, "want": false },
+  { "name": "facts of one moment at their bytes", "of": "fact-set", "bytes": 1024, "want": true },
+  { "name": "facts of one moment over their bytes", "of": "fact-set", "bytes": 1025, "want": false },
+  { "name": "placed tiles at their count", "of": "placed", "tiles": 64, "want": true },
+  { "name": "placed tiles over their count", "of": "placed", "tiles": 65, "want": false }
+]

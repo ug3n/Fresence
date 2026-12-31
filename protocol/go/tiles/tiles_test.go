@@ -48,11 +48,13 @@ func TestShownDrawing(t *testing.T) {
 			Want *struct {
 				Device  []byte
 				Drawing tiles.Drawing
+				FactsAt map[string]time.Time `json:"facts_at"`
 			}
 		}](t, "tile-drawings/"+file+".json") {
 			var want *tiles.ShownDrawing
 			if c.Want != nil {
 				want = &tiles.ShownDrawing{Device: c.Want.Device, Drawing: c.Want.Drawing}
+				want.FactsAt = c.Want.FactsAt
 			}
 			same(t, c.Name, tiles.Shown(c.Held, c.Now), want)
 		}
@@ -150,9 +152,10 @@ func TestRecords(t *testing.T) {
 type body struct {
 	Name, Of, Text                                 string
 	Bytes, Starts, Glyphs, Pictures, Fields, Times int
-	Unpacked, Knobs                                int
+	Unpacked, Knobs, Facts, Tiles                  int
+	In                                             string
 	Step                                           *int
-	Later                                          []int
+	Later, Sets                                    []int
 	Want                                           bool
 }
 
@@ -188,9 +191,8 @@ func fits(t *testing.T, c body) bool {
 	case "record":
 		return tiles.RecordFits(texts(c.Fields, strings.Repeat(c.Text, c.Times)))
 	default:
-		t.Fatalf("%s: unknown body %q", c.Name, c.Of)
+		return sharingFits(t, c)
 	}
-	return false
 }
 
 func texts(count int, text string) map[string]tiles.FieldValue {
@@ -203,8 +205,10 @@ func texts(count int, text string) map[string]tiles.FieldValue {
 
 func TestBounds(t *testing.T) {
 	t.Parallel()
-	for _, c := range table[body](t, "tile-bounds/fits.json") {
-		same(t, c.Name, fits(t, c), c.Want)
+	for _, file := range []string{"fits", "sharing"} {
+		for _, c := range table[body](t, "tile-bounds/"+file+".json") {
+			same(t, c.Name, fits(t, c), c.Want)
+		}
 	}
 	for _, c := range table[struct {
 		Name                           string

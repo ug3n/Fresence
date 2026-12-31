@@ -41,6 +41,7 @@ message Content {
     TileInput tile_input = 57; // account group only
     TileRecords tile_records = 58; // account group only
     RepeatsDone repeats_done = 59; // account group only
+    TilesPlaced tiles_placed = 60;
   }
 }
 

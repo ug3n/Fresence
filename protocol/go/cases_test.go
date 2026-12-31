@@ -50,7 +50,7 @@ func TestSceneCasesMatchSchema(t *testing.T) {
 
 func TestTileWireCasesMatchSchema(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"tile-drawings", "tile-inputs", "tile-records", "tile-bounds", "tile-snapshots"} {
+	for _, kind := range []string{"tile-drawings", "tile-inputs", "tile-records", "tile-bounds", "tile-snapshots", "tile-facts", "tile-sharing"} {
 		assertFoldVectors(t, kind)
 	}
 }

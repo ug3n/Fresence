@@ -1,0 +1,104 @@
+[
+  {
+    "name": "chess in another set is the same chess",
+    "placed": { "kind": 16, "from": [{ "element": "chess" }], "widget": "a" },
+    "shown": [
+      { "kind": 15, "from": [{ "element": "weather" }], "widget": "x" },
+      { "kind": 16, "from": [{ "element": "chess" }], "widget": "y" }
+    ],
+    "want": 1
+  },
+  {
+    "name": "a set without it",
+    "placed": { "kind": 16, "from": [{ "element": "chess" }], "widget": "a" },
+    "shown": [{ "kind": 15, "from": [{ "element": "weather" }], "widget": "a" }],
+    "want": -1
+  },
+  {
+    "name": "a custom tile is found by its program only",
+    "placed": { "tile": "rating" },
+    "shown": [{ "kind": 16, "from": [{ "element": "chess" }], "widget": "a" }, { "tile": "rating2" }, { "tile": "rating" }],
+    "want": 2
+  },
+  {
+    "name": "the reading of another device is another tile",
+    "placed": { "kind": 10, "from": [{ "element": "cpu", "device": "AQ==" }], "widget": "a" },
+    "shown": [{ "kind": 10, "from": [{ "element": "cpu", "device": "Ag==" }], "widget": "a" }],
+    "want": -1
+  },
+  {
+    "name": "an absent device is any",
+    "placed": { "kind": 10, "from": [{ "element": "cpu" }], "widget": "a" },
+    "shown": [{ "kind": 10, "from": [{ "element": "cpu", "device": "Ag==" }], "widget": "b" }],
+    "want": 0
+  },
+  {
+    "name": "a battery tile with one more device stays the same",
+    "placed": { "kind": 11, "from": [{ "element": "battery", "device": "AQ==" }], "widget": "a" },
+    "shown": [
+      {
+        "kind": 11,
+        "from": [{ "element": "battery", "device": "AQ==" }, { "element": "accessory:buds:battery" }],
+        "widget": "b"
+      }
+    ],
+    "want": 0
+  },
+  {
+    "name": "the one with more shared readings",
+    "placed": { "kind": 12, "from": [{ "element": "cpu", "device": "AQ==" }, { "element": "disk", "device": "AQ==" }], "widget": "a" },
+    "shown": [
+      { "kind": 12, "from": [{ "element": "cpu", "device": "AQ==" }, { "element": "memory", "device": "AQ==" }], "widget": "b" },
+      { "kind": 12, "from": [{ "element": "disk", "device": "AQ==" }, { "element": "cpu", "device": "AQ==" }], "widget": "c" }
+    ],
+    "want": 1
+  },
+  {
+    "name": "the same widget before one with more shared readings",
+    "placed": { "kind": 12, "from": [{ "element": "cpu", "device": "AQ==" }, { "element": "disk", "device": "AQ==" }], "widget": "a" },
+    "shown": [
+      { "kind": 12, "from": [{ "element": "disk", "device": "AQ==" }, { "element": "cpu", "device": "AQ==" }], "widget": "c" },
+      { "kind": 12, "from": [{ "element": "cpu", "device": "AQ==" }, { "element": "memory", "device": "AQ==" }], "widget": "a" }
+    ],
+    "want": 1
+  },
+  {
+    "name": "of equals the first",
+    "placed": { "kind": 16, "from": [{ "element": "chess" }], "widget": "a" },
+    "shown": [
+      { "kind": 16, "from": [{ "element": "chess" }], "widget": "b" },
+      { "kind": 16, "from": [{ "element": "chess" }], "widget": "c" }
+    ],
+    "want": 0
+  },
+  {
+    "name": "a text is found by its widget",
+    "placed": { "kind": 21, "widget": "b" },
+    "shown": [{ "kind": 21, "widget": "a" }, { "kind": 21, "widget": "b" }],
+    "want": 1
+  },
+  {
+    "name": "another text is not the one placed",
+    "placed": { "kind": 21, "widget": "b" },
+    "shown": [{ "kind": 21, "widget": "a" }],
+    "want": -1
+  },
+  {
+    "name": "an owner has one set of photos",
+    "placed": { "kind": 18, "widget": "b" },
+    "shown": [{ "kind": 18, "widget": "a" }],
+    "want": 0
+  },
+  {
+    "name": "a date that became a reading is another tile",
+    "placed": { "kind": 10, "widget": "a" },
+    "shown": [{ "kind": 10, "from": [{ "element": "steps" }], "widget": "a" }],
+    "want": -1
+  },
+  {
+    "name": "a kind nobody named matches nothing",
+    "placed": {},
+    "shown": [{}],
+    "want": -1
+  }
+]

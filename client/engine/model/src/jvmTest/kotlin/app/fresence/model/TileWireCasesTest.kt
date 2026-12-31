@@ -5,14 +5,22 @@ import app.fresence.model.tiles.tileBodyFits
 import com.squareup.wire.ProtoAdapter
 import fresence.content.v1.Content
 import fresence.content.v1.Date
+import fresence.content.v1.ElementRef
+import fresence.content.v1.FactSet
+import fresence.content.v1.FactValue
 import fresence.content.v1.FieldValue
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.InputFailure
 import fresence.content.v1.InputProblem
 import fresence.content.v1.InputValue
+import fresence.content.v1.Layout
+import fresence.content.v1.OpenTile
+import fresence.content.v1.PlacedTile
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.SceneStep
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileFact
 import fresence.content.v1.TileInput
 import fresence.content.v1.TilePicture
 import fresence.content.v1.TilePlace
@@ -24,7 +32,10 @@ import fresence.content.v1.TileSize
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileView
 import fresence.content.v1.TileWithdrawal
+import fresence.content.v1.TilesPlaced
+import fresence.content.v1.Widget
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
@@ -56,7 +67,7 @@ class TileWireCasesTest {
                     withdrawal = one.part("withdrawal")?.let(::withdrawal),
                 )
             }
-            val want = c.part("want")?.let { ShownDrawing(it.bytes("device"), drawing(it.getValue("drawing").jsonObject)) }
+            val want = c.part("want")?.let { ShownDrawing(it.bytes("device"), drawing(it.getValue("drawing").jsonObject), it.times("facts_at")) }
             want to shownDrawing(held, c.time("now")!!)
         }
     }
@@ -114,6 +125,7 @@ class TileWireCasesTest {
     @Test
     fun `a body over its bound is not taken`() {
         cases("tile-bounds/fits") { c -> c.flag("want") to fits(c) }
+        cases("tile-bounds/sharing") { c -> c.flag("want") to sharingFits(c) }
         cases("tile-bounds/records") { c ->
             c.text("want").ifEmpty { null } to boundOfRecords(c.int("object"), c.int("tile"), c.int("account"), c.int("objects"))?.name?.lowercase()
         }
@@ -121,6 +133,55 @@ class TileWireCasesTest {
             val made = c.objects("made").flatMap { one -> List(one.int("count")) { record(JsonObject(one - "count")) } }
             c.flag("want") to friendMayAdd(made, c.bytes("by"), c.time("at")!!)
         }
+    }
+
+    @Test
+    fun `every viewer reads the same facts`() {
+        cases("tile-facts/shown") { c ->
+            val sets = c.getValue("sets").jsonArray.map { FactSet(factValues(it.jsonArray)) }
+            factValues(c.getValue("want").jsonArray) to TileArt(fact_sets = sets).factsAt(c.int("moment"))
+        }
+        cases("tile-facts/ages") { c ->
+            fun facts(key: String) = c.getValue(key).jsonObject.map { (name, at) ->
+                TileFact(name = name, at = at.jsonPrimitive.contentOrNull?.let { Instant.parse(it).toWire() })
+            }
+            facts("want") to facts("at").renewed(c.times("renewed"))
+        }
+    }
+
+    private fun factValues(sent: JsonArray) = sent.map { FactValue(value_ = (it as? JsonObject)?.let(::field)) }
+
+    @Test
+    fun `a room gets the tiles open to it that its card does not show`() = cases("tile-sharing/off-card") { c ->
+        val open = c.objects("open").flatMap { one ->
+            val ids = one["count"]?.let { count -> List(count.jsonPrimitive.int) { one.text("id") + "$it".padStart(2, '0') } } ?: listOf(one.text("id"))
+            val rooms = one.getValue("rooms").jsonArray.map { it.jsonPrimitive.content.decodeBase64()!! }
+            ids.map { id -> id to OpenTile(widget = widget(one).copy(id = id), rooms = rooms, opened_at = one.time("opened_at")?.toWire()) }
+        }.toMap()
+        val card = c.objects("card").map(::widget)
+        val want = c.getValue("want").jsonArray.map { it.jsonPrimitive.content }
+        want to offCard(open, c.bytes("room"), Layout(row = card.take(1), detail = card.drop(1))).map { it.id }
+    }
+
+    @Test
+    fun `a placed tile is found in a changed card`() = cases("tile-sharing/placed") { c ->
+        c.int("want") to placedAmong(placed(c.getValue("placed").jsonObject), c.objects("shown").map(::placed))
+    }
+
+    private fun sharingFits(c: JsonObject): Boolean = when (val body = c.text("of")) {
+        "facts" -> {
+            val text = c.text("text").repeat(c.int("times"))
+            fun at(field: String) = text.takeIf { c.text("in") == field }
+            val value = FactValue(value_ = FieldValue(text = at("text"), choice = at("choice"), key = at("key")))
+            TileArt(
+                facts = List(c.int("facts")) { TileFact(name = at("name") ?: "$it", label = at("label").orEmpty(), unit = at("unit").orEmpty()) },
+                fact_sets = c.getValue("sets").jsonArray.map { count -> FactSet(List(count.jsonPrimitive.int) { value }) },
+            ).factsFit(c.int("starts"))
+        }
+        "fact-set" -> padded(c.int("bytes"), { FactSet(listOf(FactValue(FieldValue(place = TilePlace(name = it))))) }, FactSet.ADAPTER::encodedSize)
+            .let { TileArt(facts = listOf(TileFact(name = "a")), fact_sets = listOf(it)).factsFit(1) }
+        "placed" -> TilesPlaced(tiles = List(c.int("tiles")) { PlacedTile() }).fits()
+        else -> error("unknown body $body")
     }
 
     private fun fits(c: JsonObject): Boolean = when (val body = c.text("of")) {
@@ -174,8 +235,17 @@ class TileWireCasesTest {
     )
 
     private fun renewal(o: JsonObject) = drawing(o).let {
-        TileRenewal(seq = it.seq, upto = it.upto, rev = it.rev, starts = it.starts, valid_until = it.valid_until)
+        TileRenewal(seq = it.seq, upto = it.upto, rev = it.rev, starts = it.starts, valid_until = it.valid_until, facts_at = o.times("facts_at"))
     }
+
+    private fun placed(o: JsonObject) = PlacedTile(
+        tile = o.text("tile"),
+        kind = o.int("kind"),
+        from = o["from"]?.jsonArray.orEmpty().map { it.jsonObject }.map { ElementRef(it.text("element"), it.bytesOrNull("device") ?: ByteString.EMPTY) },
+        widget = o.text("widget"),
+    )
+
+    private fun widget(o: JsonObject) = Widget(id = o.text("id"), program = o.text("tile").takeIf { it.isNotEmpty() }?.let { ProgramTile(tile = it) })
 
     private fun withdrawal(o: JsonObject) = TileWithdrawal(seq = o.long("seq"), until = o.time("until")?.toWire())
 
@@ -234,6 +304,8 @@ class TileWireCasesTest {
     private fun JsonObject.flag(name: String): Boolean = this[name]?.jsonPrimitive?.boolean ?: false
 
     private fun JsonObject.time(name: String): Instant? = this[name]?.jsonPrimitive?.content?.let(Instant::parse)
+
+    private fun JsonObject.times(name: String) = part(name).orEmpty().keys.associateWith { getValue(name).jsonObject.time(it)!!.toWire() }
 
     private fun JsonObject.bytesOrNull(name: String): ByteString? = this[name]?.jsonPrimitive?.content?.decodeBase64()
 

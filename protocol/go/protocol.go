@@ -105,6 +105,11 @@ const (
 	TileRecordsMaxBytes       = 1024 * 1024
 	AccountRecordsMaxBytes    = 4 * 1024 * 1024
 	AccountRecordsMaxObjects  = 500
+	TileFactsMax              = 8
+	TileFactTextMaxChars      = 80 // of a label, a unit, a text and a choice
+	TileFactsMaxBytes         = 1024
+	OffCardTilesMax           = 12
+	TilesPlacedMax            = 64
 )
 
 // What one size of a canvas may cost, about three times the dearest accepted drawing (0.3 s on a weak phone). An area is in

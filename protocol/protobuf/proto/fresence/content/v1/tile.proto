@@ -35,6 +35,31 @@ message TileArt {
   repeated Outline outlines = 2;
   repeated GlyphSet glyphs = 3; // at most 4
   repeated TilePicture pictures = 4; // at most 4
+  // What the tile says apart from its look, in the order of the program, the first is the main one. None = only a picture.
+  // Facts do not raise TileDrawing.format. Facts over their bounds count as none, and the drawing stands without them.
+  repeated TileFact facts = 5; // at most TILE_FACTS_MAX
+  repeated FactSet fact_sets = 6; // one per start when there are facts, else none
+}
+
+message TileFact {
+  string name = 1; // the key in the program, unique in the tile
+  string label = 2;
+  string unit = 3;
+  bool signed = 4; // a number that is a change: its plus is shown
+  optional double min = 5;
+  optional double max = 6;
+  google.protobuf.Timestamp at = 7; // server time of the last good read of the input the fact is from; absent = from none
+}
+
+// At most TILE_FACTS_MAX_BYTES encoded.
+message FactSet {
+  repeated FactValue values = 1; // one per fact, in their order; empty = as the set before, never in the first one
+}
+
+message FactValue {
+  // Absent = nothing to say now. A text or a choice has at most TILE_FACT_TEXT_MAX_CHARS, a choice is the label a person
+  // reads, a picture is one of TileArt.pictures, a key is never here.
+  FieldValue value = 1;
 }
 
 // The tile at one size: the present scene and what changes at each later start.
@@ -80,6 +105,26 @@ message TileRenewal {
   uint64 upto = 4;
   repeated google.protobuf.Timestamp starts = 5; // as many as in the drawing
   google.protobuf.Timestamp valid_until = 6;
+  map<string, google.protobuf.Timestamp> facts_at = 7; // TileFact.at by the name of the fact; one left out stands
+}
+
+// The tiles of other members that a device has placed on its screens, the room object tile-placed/<device>, written again
+// when one is placed or removed. It names only tiles of members of the room, and an app shows it to the owner of the tile
+// only.
+message TilesPlaced {
+  repeated PlacedTile tiles = 1; // at most TILES_PLACED_MAX
+}
+
+// What a placed tile holds on to, so that it outlives a change of the owner's card. The tile it means is looked for in row,
+// detail and off_card (cases/tile-sharing).
+message PlacedTile {
+  bytes owner = 1; // account id
+  string tile = 2; // of a ProgramTile; the fields below are empty then
+  uint32 kind = 3; // the number of the field of Widget.kind
+  repeated ElementRef from = 4; // the readings it is drawn from; `device` only for one that differs between the devices
+  // Widget.id it was placed from: the first choice among equals, and the only mark of a text, a picture and a date. The photos
+  // and a season need none, an owner has one of each.
+  string widget = 5;
 }
 
 // The owner took the tile away from the room: a hide rule, incognito, a removed tile. The room object tile-withdrawn/<tile>.

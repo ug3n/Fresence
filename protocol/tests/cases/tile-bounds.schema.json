@@ -2,11 +2,49 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fresence.client/engine/model/cases/tile-bounds.json",
   "title": "Bounds of the bodies of a tile",
-  "description": "want = the body is taken. bytes is the packed art of a drawing, the encoded size of an input, of FieldValue in a touch, of TileArt unpacked (unpacked-art) or of the Struct in TileSnapshot.shared (shared), and the packed tile.js of a program or of a ProgramTile's TileView (view); a program has tile.js of unpacked bytes and source.js of text repeated times times, counted in UTF-8 bytes; knobs is the count of knobs a program declares, a TileSetup holds or a ProgramTile's TileView carries, a setup holding values of declared knobs only; step is the seconds between starts, 1 when absent; later is the count of steps of each size; a record has fields texts, each text repeated times times, counted in code points. records.json: sizes after a write, want names the bound it passes. friend.json: whether one more act of by at the time makes a record. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "description": "want = the body is taken. bytes is the packed art of a drawing, the encoded size of an input, of FieldValue in a touch, of TileArt unpacked (unpacked-art) or of the Struct in TileSnapshot.shared (shared), and the packed tile.js of a program or of a ProgramTile's TileView (view); a program has tile.js of unpacked bytes and source.js of text repeated times times, counted in UTF-8 bytes; knobs is the count of knobs a program declares, a TileSetup holds or a ProgramTile's TileView carries, a setup holding values of declared knobs only; step is the seconds between starts, 1 when absent; later is the count of steps of each size; a record has fields texts, each text repeated times times, counted in code points. sharing.json: a drawing has facts facts, each with a value in every set, sets being the count of values of each FactSet; text repeated times times stands in the field in of every fact or value; fact-set is the encoded size of one FactSet, placed the count of TilesPlaced. records.json: sizes after a write, want names the bound it passes. friend.json: whether one more act of by at the time makes a record. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
   "type": "array",
   "minItems": 1,
   "items": {
     "oneOf": [
+      {
+        "type": "object",
+        "required": ["name", "of", "starts", "facts", "sets", "in", "text", "times", "want"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "of": { "const": "facts" },
+          "starts": { "type": "integer" },
+          "facts": { "type": "integer" },
+          "sets": { "type": "array", "items": { "type": "integer" } },
+          "in": { "enum": ["name", "label", "unit", "text", "choice", "key"] },
+          "text": { "type": "string" },
+          "times": { "type": "integer" },
+          "want": { "type": "boolean" }
+        }
+      },
+      {
+        "type": "object",
+        "required": ["name", "of", "bytes", "want"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "of": { "const": "fact-set" },
+          "bytes": { "type": "integer" },
+          "want": { "type": "boolean" }
+        }
+      },
+      {
+        "type": "object",
+        "required": ["name", "of", "tiles", "want"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "of": { "const": "placed" },
+          "tiles": { "type": "integer" },
+          "want": { "type": "boolean" }
+        }
+      },
       {
         "type": "object",
         "required": [

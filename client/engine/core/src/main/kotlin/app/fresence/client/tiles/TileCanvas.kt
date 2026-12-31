@@ -77,6 +77,10 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
     } catch (e: SerializationException) {
         null
     } ?: return refused("render returned no scene")
+    val facts = when (val read = tileFacts(root["facts"])) {
+        is TileResult.Failed -> return read
+        is TileResult.Ok -> read.value
+    }
     val art = try {
         val reader = CanvasReader(root["outlines"])
         val scene = wireScene(root, reader)
@@ -84,7 +88,7 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
         if (scene.allNodes().any { node -> node.text?.glyphs.orEmpty().let { it.isNotEmpty() && glyphs.none { set -> set.name == it } } }) {
             refuse("a text names a glyph set the drawing does not have")
         }
-        TileArt(sizes = listOf(ArtSize(cols = cols, rows = rows, scene = scene)), outlines = reader.outlines, glyphs = glyphs)
+        facts.copy(sizes = listOf(ArtSize(cols = cols, rows = rows, scene = scene)), outlines = reader.outlines, glyphs = glyphs)
     } catch (e: CanvasRefused) {
         return refused(e.message.orEmpty())
     }

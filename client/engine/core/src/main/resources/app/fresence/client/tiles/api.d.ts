@@ -27,6 +27,7 @@ interface OwnTile extends TileBase {
   on?: Record<string, OwnAct>;
   moments?(t: OwnerView): number[]; // when the drawing changes with no new data, in order
   render(t: OwnerView): Drawing;
+  facts: Facts<OwnerView>;
   page?(t: OwnerView): Page; // later
 }
 
@@ -36,8 +37,26 @@ interface SharedTile extends TileBase {
   on: Record<string, FriendAct | OwnAct>; // at least one with friends: true
   moments?(t: FriendlyView): number[];
   render(t: FriendlyView): Drawing;
+  facts: Facts<FriendlyView>;
   page?(t: FriendlyView): Page; // later
 }
+
+// What the tile says, apart from how it looks: a friend may draw it in a style of their own. At most 8, the first is the main
+// one, all of them at one moment at most 1 KiB. {} is right for a tile that is only a picture. A fact says what the cell
+// already says, never more: friends get it. They are read with the `t` of render, at every moment.
+type Facts<T> = Record<string, Fact<T>>;
+type Fact<T> = {
+  label: string;
+  of?: string; // the input it is from: friends see its age
+} & (
+  | { type: "number"; unit?: string; min?: number; max?: number; signed?: true; value(t: T): number | undefined } // signed: a change, with its plus
+  | { type: "choice"; choices: string[] | Record<string, string>; value(t: T): string | undefined }
+  | { type: "text"; value(t: T): string | undefined } // at most 80 characters
+  | { type: "time"; value(t: T): number | undefined }
+  | { type: "date"; value(t: T): DateValue | undefined }
+  | { type: "place"; value(t: T): PlaceValue | undefined }
+  | { type: "picture"; value(t: T): PictureValue | undefined } // later
+);
 
 // What the check draws from. Records without `at` are of now.
 interface Sample {

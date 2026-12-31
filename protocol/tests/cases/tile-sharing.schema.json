@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-sharing.json",
+  "title": "Tiles open without the card and tiles placed by friends",
+  "description": "off-card.json: open is the entries of AccountContent.open_tiles, id the key and Widget.id, tile that of a ProgramTile, count of them made with 00, 01 and so on after the id when present; card is the widgets of row and detail of the room's card; want is the ids of Layout.off_card in order: the open tiles of the room the card does not show, by opened_at, then id, the first OFF_CARD_TILES_MAX. placed.json: placed is a PlacedTile, shown what a PlacedTile of each tile in row, detail and off_card would be; want is the index of the one it means, -1 when the room gets it no more. A custom tile is the one with the same program. A built-in one has the same kind and shares a reading, where an absent device is any; photos and a season need the kind only, another kind with no reading the same widget. Of several the same widget wins, then the one with more shared readings, then the first. Bytes are base64, times RFC 3339.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": ["name", "room", "open", "card", "want"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "room": { "type": "string", "contentEncoding": "base64" },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "rooms", "opened_at"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "tile": { "type": "string" },
+                "rooms": { "type": "array", "items": { "type": "string", "contentEncoding": "base64" } },
+                "opened_at": { "type": "string" },
+                "count": { "type": "integer", "minimum": 1, "maximum": 99 }
+              }
+            }
+          },
+          "card": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id"],
+              "additionalProperties": false,
+              "properties": { "id": { "type": "string" }, "tile": { "type": "string" } }
+            }
+          },
+          "want": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      {
+        "type": "object",
+        "required": ["name", "placed", "shown", "want"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "placed": { "$ref": "#/$defs/placed" },
+          "shown": { "type": "array", "items": { "$ref": "#/$defs/placed" } },
+          "want": { "type": "integer", "minimum": -1 }
+        }
+      }
+    ]
+  },
+  "$defs": {
+    "placed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tile": { "type": "string" },
+        "kind": { "type": "integer" },
+        "widget": { "type": "string" },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["element"],
+            "additionalProperties": false,
+            "properties": { "element": { "type": "string" }, "device": { "type": "string", "contentEncoding": "base64" } }
+          }
+        }
+      }
+    }
+  }
+}

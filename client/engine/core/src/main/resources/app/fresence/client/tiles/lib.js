@@ -460,6 +460,15 @@ function __tap(tap) {
   return { act, value, friends: !!__def.on[act].friends };
 }
 
+function __fact(name, { type, label, unit, min, max, signed, choices, value }, view) {
+  if (typeof value !== "function") throw new Error(`facts.${name}.value: not a function`);
+  const said = value(view);
+  if (type !== "choice" || said === undefined || said === null) return { name, type, label, unit, min, max, signed, value: said };
+  const known = Array.isArray(choices) ? choices.includes(said) : __own(choices || {}, said);
+  if (!known) throw new Error(`facts.${name}.value: "${said}" is not one of its choices`);
+  return { name, type, label, value: Array.isArray(choices) ? said : choices[said] };
+}
+
 function __render(input) {
   const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {} } = JSON.parse(input);
   __tone = tone, __main = null;
@@ -472,13 +481,15 @@ function __render(input) {
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
   __begin();
-  const out = __def.render({ data: seen, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 });
+  const view = { data: seen, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
+  const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view));
+  const out = __def.render(view);
   const list = nodes => nodes.flat(9).filter(Boolean);
   const nodes = list(Array.isArray(out) ? out : out.nodes);
   const back = out.back && { plate: out.back.plate || out.plate || "surfaceContainerHighest", nodes: list(out.back.nodes) };
   if (back && out.tap) throw new Error("a tile has a back or a tap of its own, not both");
   const glyphs = __glyphSets([...nodes, ...(back ? back.nodes : [])]);
-  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, glyphs, outlines: __outlines.length ? __outlines : undefined },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
+  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, glyphs, outlines: __outlines.length ? __outlines : undefined, facts },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
 }
 
 function __toned(input) {

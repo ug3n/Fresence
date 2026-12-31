@@ -50,7 +50,7 @@ fun FieldValue.fitsTouch(): Boolean = FieldValue.ADAPTER.encodedSize(this) <= TI
 fun TileRecord.fits(): Boolean = fields.size <= TILE_RECORD_FIELDS_MAX &&
     fields.values.all { it.text.orEmpty().codePointLength() <= TILE_RECORD_TEXT_MAX_CHARS }
 
-private fun String.codePointLength(): Int = length - zipWithNext().count { (one, next) -> one.isHighSurrogate() && next.isLowSurrogate() }
+internal fun String.codePointLength(): Int = length - zipWithNext().count { (one, next) -> one.isHighSurrogate() && next.isLowSurrogate() }
 
 enum class RecordsBound { ACCOUNT, TILE, OBJECT }
 

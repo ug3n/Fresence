@@ -23,6 +23,8 @@ type Drawing struct {
 	Rev        uint64      `json:"rev"`
 	Starts     []time.Time `json:"starts"`
 	ValidUntil time.Time   `json:"valid_until"`
+
+	FactsAt map[string]time.Time `json:"facts_at"` // of a renewal only
 }
 
 type Withdrawal struct {

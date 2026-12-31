@@ -1,0 +1,45 @@
+[
+  {
+    "name": "a tile goes to the rooms it is open to",
+    "room": "AQ==",
+    "open": [
+      { "id": "chess", "rooms": ["AQ==", "Ag=="], "opened_at": "2027-01-01T08:00:00Z" },
+      { "id": "steps", "rooms": ["Ag=="], "opened_at": "2027-01-01T08:00:00Z" },
+      { "id": "sleep", "rooms": [], "opened_at": "2027-01-01T08:00:00Z" }
+    ],
+    "card": [],
+    "want": ["chess"]
+  },
+  {
+    "name": "a tile the card shows is not named twice",
+    "room": "AQ==",
+    "open": [
+      { "id": "chess", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z" },
+      { "id": "a", "tile": "water", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z" },
+      { "id": "b", "tile": "sun", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z" }
+    ],
+    "card": [{ "id": "chess" }, { "id": "c", "tile": "water" }],
+    "want": ["b"]
+  },
+  {
+    "name": "the order is that of opening, then of the id",
+    "room": "AQ==",
+    "open": [
+      { "id": "c", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z" },
+      { "id": "a", "rooms": ["AQ=="], "opened_at": "2027-01-01T09:00:00Z" },
+      { "id": "b", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z" }
+    ],
+    "card": [],
+    "want": ["b", "c", "a"]
+  },
+  {
+    "name": "of more than twelve the tiles opened first stay",
+    "room": "AQ==",
+    "open": [
+      { "id": "a", "rooms": ["AQ=="], "opened_at": "2027-01-01T09:00:00Z" },
+      { "id": "t", "rooms": ["AQ=="], "opened_at": "2027-01-01T08:00:00Z", "count": 12 }
+    ],
+    "card": [],
+    "want": ["t00", "t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08", "t09", "t10", "t11"]
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "the first moment has the first set",
+    "sets": [[{ "number": 1520 }, { "text": "won" }], [{ "number": 1520 }, { "text": "yesterday" }]],
+    "moment": 0,
+    "want": [{ "number": 1520 }, { "text": "won" }]
+  },
+  {
+    "name": "a later set replaces all values",
+    "sets": [[{ "number": 1520 }, { "text": "won" }], [{ "number": 1520 }, null]],
+    "moment": 1,
+    "want": [{ "number": 1520 }, null]
+  },
+  {
+    "name": "an empty set is the one before it, not the first",
+    "sets": [[{ "number": 1 }], [{ "number": 2 }], [], [], [{ "number": 3 }]],
+    "moment": 3,
+    "want": [{ "number": 2 }]
+  },
+  {
+    "name": "a fact that has nothing to say is not an empty set",
+    "sets": [[{ "number": 1 }], [null]],
+    "moment": 1,
+    "want": [null]
+  },
+  {
+    "name": "a tile that is only a picture",
+    "sets": [],
+    "moment": 2,
+    "want": []
+  }
+]

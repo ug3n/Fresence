@@ -37,8 +37,16 @@ message AccountContent {
   map<string, Incognito> room_incognito = 23; // key = hex room id; seals that room's card and holds back its elements
   bytes write_id = 24; // random id of the write that stored this version
   repeated bytes written_on = 25; // write ids of the versions this one was edited on top of, newest first, at most 16
+  map<string, OpenTile> open_tiles = 26; // key = Widget.id
   reserved 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20;
   reserved "status", "stickers", "peeled", "day_story_off";
+}
+
+// A tile open to friends whether or not a card shows it. Without one, a tile off the card is closed.
+message OpenTile {
+  Widget widget = 1;
+  repeated bytes rooms = 2; // group ids of the rooms it is open to; a room not named here gets nothing of it
+  google.protobuf.Timestamp opened_at = 3; // of more than OFF_CARD_TILES_MAX in a room the earlier ones stay
 }
 
 // The account fields no card depends on, carried as in AccountContent.

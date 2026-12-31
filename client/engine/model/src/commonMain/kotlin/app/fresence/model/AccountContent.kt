@@ -17,6 +17,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Incognito
 import fresence.content.v1.IntegrationKey
+import fresence.content.v1.OpenTile
 import fresence.content.v1.Pack
 import fresence.content.v1.PersonSettings
 import fresence.content.v1.PrivateContent
@@ -45,6 +46,7 @@ data class AccountContent(
     val devices: List<Device> = emptyList(),
     val incognito: Incognito? = null,
     val room_incognito: Map<String, Incognito> = emptyMap(),
+    val open_tiles: Map<String, OpenTile> = emptyMap(),
     val settings: PersonSettings? = null,
     val hide: HideSettings? = null,
     val slot_secret: ByteString = ByteString.EMPTY,
@@ -77,6 +79,7 @@ data class AccountContent(
             devices = devices,
             incognito = incognito,
             room_incognito = room_incognito,
+            open_tiles = open_tiles,
             settings = settings,
             hide = hide,
             slot_secret = slot_secret,
@@ -117,6 +120,7 @@ fun assembleContent(content: ContentBlob, private: PrivateContent): AccountConte
     devices = content.devices,
     incognito = content.incognito,
     room_incognito = content.room_incognito,
+    open_tiles = content.open_tiles,
     settings = content.settings,
     hide = content.hide,
     slot_secret = content.slot_secret,
@@ -156,6 +160,7 @@ val AccountContent.entries: Map<String, AccountEntry>
         devices.forEach { add(contentEntry("devices", it.device_id.hex(), ContentBlob(devices = listOf(it)))) }
         incognito?.let { add(contentEntry("incognito", value = ContentBlob(incognito = it))) }
         room_incognito.forEach { (room, value) -> add(contentEntry("room_incognito", room, ContentBlob(room_incognito = mapOf(room to value)))) }
+        open_tiles.forEach { (id, tile) -> add(contentEntry("open_tiles", id, ContentBlob(open_tiles = mapOf(id to tile)))) }
         settings?.let { add(contentEntry("settings", value = ContentBlob(settings = it))) }
         hide?.let { add(contentEntry("hide", value = ContentBlob(hide = it))) }
         if (slot_secret.size > 0) add(contentEntry("slot_secret", value = ContentBlob(slot_secret = slot_secret)))
@@ -215,6 +220,7 @@ fun assembleEntries(entries: Collection<AccountEntry>): AccountContent {
                 devices = blob.devices + c.devices,
                 incognito = c.incognito ?: blob.incognito,
                 room_incognito = blob.room_incognito + c.room_incognito,
+                open_tiles = blob.open_tiles + c.open_tiles,
                 settings = c.settings ?: blob.settings,
                 hide = c.hide ?: blob.hide,
                 slot_secret = if (c.slot_secret.size > 0) c.slot_secret else blob.slot_secret,
@@ -315,6 +321,7 @@ fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
         tile_setups = tile_setups - removed,
         tile_grants = tile_grants - removed,
         tile_wishes = tile_wishes - removed,
+        open_tiles = open_tiles.filterValues { it.widget?.program?.tile !in removed },
     )
 }
 

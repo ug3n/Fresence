@@ -20,14 +20,15 @@ import com.squareup.wire.Instant as WireInstant
 
 class HeldDrawing(val device: ByteString, val drawing: TileDrawing? = null, val renewal: TileRenewal? = null, val withdrawal: TileWithdrawal? = null)
 
-data class ShownDrawing(val device: ByteString, val drawing: TileDrawing)
+/** [factsAt] is TileRenewal.facts_at of the renewal the drawing got. */
+data class ShownDrawing(val device: ByteString, val drawing: TileDrawing, val factsAt: Map<String, WireInstant> = emptyMap())
 
 /** The drawing every viewer picks out of what the owner's devices hold in the room, with its renewal applied. */
 fun shownDrawing(held: List<HeldDrawing>, now: Instant): ShownDrawing? {
     val withdrawn = held.mapNotNull { it.withdrawal }
         .filter { it.until?.let { end -> end.toInstant() > now } ?: true }
         .maxOfOrNull { it.seq }
-    return held.mapNotNull { one -> one.drawing?.let { ShownDrawing(one.device, it.renewedBy(one.renewal)) } }
+    return held.mapNotNull { it.shown() }
         .filter { withdrawn == null || it.drawing.seq > withdrawn }
         .maxWithOrNull(
             compareBy<ShownDrawing> { it.drawing.seq }
@@ -37,11 +38,15 @@ fun shownDrawing(held: List<HeldDrawing>, now: Instant): ShownDrawing? {
         )
 }
 
-private fun TileDrawing.renewedBy(renewal: TileRenewal?): TileDrawing {
-    if (renewal == null || renewal.rev != rev || renewal.starts.size != starts.size) return this
-    if (compareValuesBy(renewal.seq to renewal.upto, seq to upto, { it.first }, { it.second.toULong() }) < 0) return this
-    return copy(seq = renewal.seq, upto = renewal.upto, starts = renewal.starts, valid_until = renewal.valid_until)
+private fun HeldDrawing.shown(): ShownDrawing? {
+    if (drawing == null) return null
+    if (renewal == null || !drawing.takes(renewal)) return ShownDrawing(device, drawing)
+    val renewed = drawing.copy(seq = renewal.seq, upto = renewal.upto, starts = renewal.starts, valid_until = renewal.valid_until)
+    return ShownDrawing(device, renewed, renewal.facts_at)
 }
+
+private fun TileDrawing.takes(renewal: TileRenewal) = renewal.rev == rev && renewal.starts.size == starts.size &&
+    compareValuesBy(renewal.seq to renewal.upto, seq to upto, { it.first }, { it.second.toULong() }) >= 0
 
 data class ShownMoment(val moment: Int, val old: Boolean)
 

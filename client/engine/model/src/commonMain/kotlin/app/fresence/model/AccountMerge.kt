@@ -35,6 +35,7 @@ fun mergeContentBlob(base: ContentBlob, mine: ContentBlob, theirs: ContentBlob):
     devices = pick(base.devices, mine.devices, theirs.devices),
     incognito = pick(base.incognito, mine.incognito, theirs.incognito),
     room_incognito = pickEntries(base.room_incognito, mine.room_incognito, theirs.room_incognito),
+    open_tiles = pickEntries(base.open_tiles, mine.open_tiles, theirs.open_tiles),
     settings = pick(base.settings, mine.settings, theirs.settings),
     hide = pick(base.hide, mine.hide, theirs.hide),
     slot_secret = if (theirs.slot_secret.size != 0) theirs.slot_secret else mine.slot_secret,

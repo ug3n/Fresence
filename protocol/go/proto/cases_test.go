@@ -196,6 +196,31 @@ func TestTileStateCasesAreContentProtojson(t *testing.T) {
 			check(c.Name, "TileRecord", record)
 		}
 	}
+	var facts []struct {
+		Name string
+		Sets [][]json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-facts", "shown.json"), &facts)
+	for _, c := range facts {
+		for _, set := range c.Sets {
+			for _, value := range set {
+				if string(value) != "null" {
+					check(c.Name, "FieldValue", value)
+				}
+			}
+		}
+	}
+	var placed []struct {
+		Name   string
+		Placed json.RawMessage
+		Shown  []json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-sharing", "placed.json"), &placed)
+	for _, c := range placed {
+		for _, tile := range append(c.Shown, c.Placed) {
+			check(c.Name, "PlacedTile", tile)
+		}
+	}
 }
 
 func TestEdgeCasesAreContentProtojson(t *testing.T) {

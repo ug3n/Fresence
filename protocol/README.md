@@ -11,7 +11,7 @@ The contract between `client/` and `server/`: wire messages, signatures and limi
 - `go/chain/` - the account chain: hash-linked signed links that add and revoke the devices of one account.
 - `go/mls/` - reads the framing header of an MLS message, which is all the server reads of it. The cryptography is the Rust crate in `client/engine/core/native`.
 - `go/feed/`, `go/delivery/` - sizes, limits and slot rules.
-- `go/tiles/` - which drawing and state of a tile wins, the moment on show, the merge of its inputs and records, what a room gets of them, and the bounds, as in `:model`.
+- `go/tiles/` - which drawing and state of a tile wins, the moment on show, the merge of its inputs and records, what a room gets of them, its facts, the tiles open without the card, which tile a placed one means, and the bounds, as in `:model`.
 
 ```bash
 (cd protocol/protobuf && go tool buf generate)    # proto/ to go/gen/
