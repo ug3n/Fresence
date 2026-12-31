@@ -886,6 +886,43 @@ class TileRuntimeTest {
         assertEquals(true, renewedWith("gpu: { shell: 'gpu', every: '1m' }, power: { app: 'battery' }", setOf("gpu")))
     }
 
+    private fun TestScope.isDrawnOnceTheDeviceIsFree(program: (busy: String) -> String) {
+        val busyUntil = testEnv().clock.now() + 30.seconds
+        val bench = bench(TileProgram(code = program("if (Date.now() < ${busyUntil.toEpochMilliseconds()}) for (;;) {}")), line = null)
+        assertEquals<TileStatus?>(TileStatus.Failed(TileProblem.Timeout), bench.status)
+
+        advanceTimeBy(5.minutes)
+        runCurrent()
+
+        assertEquals<TileStatus?>(TileStatus.Drawn, bench.status)
+        assertEquals(listOf("up"), bench.texts)
+    }
+
+    @Test
+    fun aTileOnTheCardLeftBlankByASlowLoadIsDrawnLaterWithNoChangeOfTheTile() = runTest {
+        isDrawnOnceTheDeviceIsFree { busy -> "$busy tile({ sample: {}, render: () => [text('up', 0, 0, 12)] });" }
+    }
+
+    @Test
+    fun aTileOnTheCardLeftBlankByASlowRenderIsDrawnLaterWithNoChangeOfTheTile() = runTest {
+        isDrawnOnceTheDeviceIsFree { busy -> "tile({ sample: {}, render: () => { $busy return [text('up', 0, 0, 12)]; } });" }
+    }
+
+    @Test
+    fun aSizeThatRanOutOfTimeIsDrawnLaterThoughAnotherSizeThrows() = runTest {
+        val wide = TileSize(4, 2)
+        val busyUntil = testEnv().clock.now() + 30.seconds
+        val code = "tile({ sample: {}, render: ({ cols }) => { if (cols === 2) missing(); " +
+            "if (Date.now() < ${busyUntil.toEpochMilliseconds()}) for (;;) {} return [text('up', 0, 0, 12)]; } });"
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small, wide), emptySet()))
+        assertEquals(emptyList(), bench.drawings)
+
+        advanceTimeBy(5.minutes)
+        runCurrent()
+
+        assertEquals(setOf(wide), bench.drawings.lastOrNull()?.keys)
+    }
+
     @Test
     fun aProgramThatNoLongerDrawsLeavesADrawingNobodyRenews() = runTest {
         val throwsOnTwo = "tile({ sample: { load: 9 }, render: ({ data }) => { if (data.load === 2) throw new Error('no'); return [text('up', 0, 0, 12)]; } });"

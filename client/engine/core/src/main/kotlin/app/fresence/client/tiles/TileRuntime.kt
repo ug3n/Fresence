@@ -227,9 +227,19 @@ internal class TileRuntime(
             held.update { it - id }
             stopRenewing()
             val runner = TileRunner(id, code, part, engine)
-            when (val described = runner.describe(env.clock.now().toEpochMilliseconds())) {
+            when (val described = describe(runner)) {
                 is TileResult.Failed -> failed(described.problem)
                 is TileResult.Ok -> start(runner, described.value)
+            }
+        }
+
+        private suspend fun describe(runner: TileRunner): TileResult<TileDeclaration> {
+            val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
+            while (true) {
+                val described = runner.describe(env.clock.now().toEpochMilliseconds())
+                if (described != TileResult.Failed(TileProblem.Timeout)) return described
+                failed(TileProblem.Timeout)
+                delay(backoff.next())
             }
         }
 
@@ -293,9 +303,21 @@ internal class TileRuntime(
                     else -> lookInsides(rows)
                 }
             }
+            val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
+            var retry: Job? = null
             combine(looks, memories(declared), inputs, outside, beat) { look, states, inside, outer, _ -> Frame(look, states, inside, outer) }
                 .conflate()
-                .collect { frame -> render(runner, declared, frame) }
+                .collect { frame ->
+                    retry?.cancel()
+                    if (render(runner, declared, frame)) {
+                        retry = launch {
+                            delay(backoff.next())
+                            beat.update(Int::inc)
+                        }
+                    } else {
+                        backoff.reset()
+                    }
+                }
         }
 
         private fun memories(declared: TileDeclaration): Flow<Map<RoomId?, RoomTile>> {
@@ -414,13 +436,13 @@ internal class TileRuntime(
             return declared.readings.isNotEmpty() || outside.values.any { !it.failed }
         }
 
-        private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame) {
+        private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame): Boolean {
             val sources = sourcesOf(declared)
             val readsInside = declared.readings.isNotEmpty() || declared.lookOf != null || tile.value.rows != null
-            if (sources.any { it.need !in frame.outside } || readsInside && frame.inside == null) return
+            if (sources.any { it.need !in frame.outside } || readsInside && frame.inside == null) return false
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
-            if (data != null && share != null) data = fitting(data) ?: return
+            if (data != null && share != null) data = fitting(data) ?: return false
             if (data != null) held.update { it + (id to data) }
             share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone))
             val now = env.clock.now()
@@ -429,6 +451,7 @@ internal class TileRuntime(
                 frame.look.sizes.associateWith { size -> runner.render(input(size, frame.look, data, now, remembered, room.people)) }
             }
             show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
+            return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }
         }
 
         // Data over the bound of a shared state is not drawn; the last that fit stays.
