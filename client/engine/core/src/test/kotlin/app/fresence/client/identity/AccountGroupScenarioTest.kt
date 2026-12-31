@@ -57,6 +57,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.ClassRule
@@ -93,6 +94,8 @@ private suspend fun TestDevice.pass() {
 private suspend fun TestDevice.awaitName(name: String) = awaitModel("the name $name") { it.me?.content?.main_card?.name == name }
 
 private suspend fun TestDevice.editCard(change: (Card) -> Card) = editAccount(null) { it.copy(main_card = change(it.main_card ?: Card())) }
+
+private suspend fun TestDevice.addAvatar(image: ByteString) = editAccount(null) { it.copy(avatars = it.avatars + (image to image)) }
 
 private fun note(text: String) = Widget(id = "note", place = Place(cols = 2, rows = 1), text = TextTile(text = text))
 
@@ -672,14 +675,17 @@ class AccountGroupScenarioTest {
         assertEquals(2, phone.awaitKeys(2).size)
         laptop.awaitName("Ann")
         val group = accountGroupId(phone.account())
+        laptop.pass()
         laptop.stop()
 
         repeat(3) { phone.rename("Ann $it") }
+        phone.addAvatar("face".encodeUtf8())
+        phone.awaitQueueSent()
+        phone.pass()
         harness.expireLog(group, keepLast = 1)
         val back = harness.device("laptop again", home = laptop.home)
-        back.identity.connect()
-        back.core.rooms.refresh()
-        assertNotNull(back.identity.crypto.broken(group))
+        back.pass()
+        assertNotNull(back.identity.crypto.broken(group), "the last rename expired before the laptop read it")
 
         phone.reconnectDevice(back.deviceId())
 
