@@ -2,8 +2,8 @@
 other side. Rows that name it run under `PATHS_WINDOWS=1 tools/run/paths run w`; without the variable there is no W or D.
 
 The guest runs what the real installer put there. It needs one `DEV_SERVER_PORT=18150 tools/run/win install` first:
-wipe uninstalls, then runs the built installer again, and every start proves the installed Fresence.cfg points at the
-stand. The guest has no local API, so there is no state verb.
+wipe uninstalls, then runs the built installer again, and every start proves the cfg of each installed launcher points at
+the stand. The guest has no local API, so there is no state verb.
 """
 import os
 import re
@@ -13,8 +13,8 @@ import time
 DESKTOP_DISPLAY = 44
 LOG_TAIL = "4000"
 APP = r"$env:LOCALAPPDATA\Programs\Fresence"
-CFG = APP + r"\desktop\app\Fresence.cfg"
-PROCESSES = "Get-Process Fresence, fresence-helper -EA 0"
+CFGS = APP + r"\desktop\app\Fresence*.cfg"
+PROCESSES = "Get-Process Fresence, FresenceTray, fresence-helper -EA 0"
 # The pointer outlives the app: left over a control of the next launch, its tooltip hides text from OCR.
 BARE_WALLPAPER = (1100, 400)
 # An agent of an earlier install keeps running in the guest and holds these two, so wipe cannot remove them.
@@ -46,9 +46,12 @@ class Windows:
         return self.tool("ssh", script).replace("\r", "")
 
     def prove_origin(self):
-        options = self.guest(f"Select-String -Path {CFG} -Pattern 'fresence\\.(origin|devRelease)' | ForEach-Object Line")
-        if f"java-options=-Dfresence.origin={self.origin}" not in options.splitlines():
-            raise self.failed(f"the installed Fresence.cfg does not point at {self.origin}: {options.strip()!r}")
+        options = self.guest(f"Get-ChildItem {CFGS} | ForEach-Object {{ $_.Name; "
+                             "Select-String -Path $_ -Pattern 'fresence\\.(origin|devRelease)' | ForEach-Object Line }")
+        lines = options.splitlines()
+        cfgs = [line for line in lines if line.endswith(".cfg")]
+        if "Fresence.cfg" not in cfgs or lines.count(f"java-options=-Dfresence.origin={self.origin}") != len(cfgs):
+            raise self.failed(f"an installed launcher does not point at {self.origin}: {options.strip()!r}")
         self.out.mkdir(parents=True, exist_ok=True)
         (self.out / "origin.txt").write_text(options)
 

@@ -39,7 +39,9 @@ GUEST_APP="$GUEST_HOME\\AppData\\Local\\Programs\\Fresence"
 GUEST_SETUP="$GUEST_SRC\\unsynced\\dist\\fresence-windows-amd64-setup.exe"
 GUEST_DESKTOP="$GUEST_APP\\desktop\\Fresence.exe"
 GUEST_LOGS="$GUEST_HOME\\AppData\\Local\\fresence"
-GUEST_CFG="$GUEST_APP\\desktop\\app\\Fresence.cfg"
+GUEST_CFG_DIR="$GUEST_APP\\desktop\\app"
+LAUNCHER_CFGS_PS='function LauncherCfgs($dir) { "$dir\Fresence.cfg"; Get-Item "$dir\FresenceTray.cfg" -EA 0 | ForEach-Object FullName }'
+DESKTOP_PROCESSES_PS="function DesktopProcesses { Get-Process Fresence, FresenceTray -EA 0 | Where-Object Path -in '$GUEST_DESKTOP', '$GUEST_APP\\desktop\\FresenceTray.exe' }"
 GUEST_CLICK="$GUEST_HOME\\fresence-click.ps1"
 GUEST_DRAG="$GUEST_HOME\\fresence-drag.ps1"
 GUEST_SCROLL="$GUEST_HOME\\fresence-scroll.ps1"
@@ -254,25 +256,28 @@ check_linked() {
 
 dev_release() { echo "${DEV_WIN_RELEASE:-99.0.0-dev+$(git -C "$ROOT" rev-parse --short HEAD)}"; }
 
-# Without these options in Fresence.cfg the app talks to production and the server rejects the client header.
+# Without these options in the cfg of a launcher the app talks to production and the server rejects the client header.
 # install writes them into the app image before ISCC, so no start of a dev installer is without them;
 # update writes them again for a DEV_SERVER_PORT other than the built one.
 dev_options_ps() {
   printf '$origin=%s; $release=%s\n' "$(ps_quote "http://10.0.2.2:${DEV_SERVER_PORT:-18080}")" "$(ps_quote "$(dev_release)")"
   cat <<'PS'
-function SetDevOptions($cfg) {
-  $text = Get-Content -Raw $cfg
-  $text = $text -replace '(?m)^java-options=-Dfresence\.(origin|devRelease)=.*\r?\n', ''
-  $options = "java-options=-Dfresence.origin=$origin`njava-options=-Dfresence.devRelease=$release`n"
-  [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`n$options"))
-  Select-String -Path $cfg -Pattern '^java-options=-Dfresence\.' | ForEach-Object Line
+function SetDevOptions($dir) {
+  foreach ($cfg in LauncherCfgs $dir) {
+    $text = Get-Content -Raw $cfg
+    $text = $text -replace '(?m)^java-options=-Dfresence\.(origin|devRelease)=.*\r?\n', ''
+    $options = "java-options=-Dfresence.origin=$origin`njava-options=-Dfresence.devRelease=$release`n"
+    [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`n$options"))
+    Split-Path $cfg -Leaf
+    Select-String -Path $cfg -Pattern '^java-options=-Dfresence\.' | ForEach-Object Line
+  }
 }
 PS
 }
 
 configure_dev() {
-  guest_script "\$cfg='$GUEST_CFG'; $(dev_options_ps)" <<'PS'
-SetDevOptions $cfg
+  guest_script "\$dir='$GUEST_CFG_DIR'; $LAUNCHER_CFGS_PS; $(dev_options_ps)" <<'PS'
+SetDevOptions $dir
 PS
 }
 
@@ -324,7 +329,7 @@ install() {
   build_mls_natives "$ROOT/unsynced/mls-natives"
   tar -rf "$archive" -C "$ROOT" unsynced/mls-natives
   guest_script "\$src='$GUEST_SRC'" <<'PS'
-Get-Process Fresence, fresence-helper -EA 0 | Stop-Process -Force
+Get-Process Fresence, FresenceTray, fresence-helper -EA 0 | Stop-Process -Force
 # A java left over from an interrupted build keeps gradle-wrapper.jar open, and tar then extracts a partial tree.
 Get-Process java -EA 0 | Stop-Process -Force
 if (Test-Path $src) { Get-ChildItem $src -Force | Where-Object Name -ne 'unsynced' | Remove-Item -Recurse -Force }
@@ -333,7 +338,7 @@ New-Item -ItemType Directory -Force $src | Out-Null
 PS
   put "$archive" "$GUEST_SRC\\source.tar"
   local started=$SECONDS
-  guest_script "\$src='$GUEST_SRC'; $(dev_options_ps)" <<'PS'
+  guest_script "\$src='$GUEST_SRC'; $LAUNCHER_CFGS_PS; $(dev_options_ps)" <<'PS'
 Set-Location $src
 Run tar -xf source.tar
 Remove-Item source.tar
@@ -349,7 +354,7 @@ if ($LASTEXITCODE) {
   throw "failed: gradlew :desktopApp:createDistributable, full log in $log"
 }
 Set-Location ..
-SetDevOptions "$src\unsynced\app\build\desktopApp\compose\binaries\main\app\Fresence\app\Fresence.cfg"
+SetDevOptions "$src\unsynced\app\build\desktopApp\compose\binaries\main\app\Fresence\app"
 Run ISCC.exe /Q -DMyAppVersion=dev packaging\windows\fresence.iss
 PS
   echo "built in the guest in $((SECONDS - started))s"
@@ -360,18 +365,20 @@ PS
 }
 
 desktop_running() {
-  guest_script "\$exe='$GUEST_DESKTOP'" <<'PS' | grep -q True
-[bool](Get-Process Fresence -EA 0 | Where-Object Path -eq $exe)
+  guest_script "$DESKTOP_PROCESSES_PS" <<'PS' | grep -q True
+[bool](DesktopProcesses)
 PS
 }
 
 run() {
   vm_running || die "vm is not running; run: tools/run/win up"
-  guest_script "\$exe='$GUEST_DESKTOP'; \$cfg='$GUEST_CFG'; \$nmt=\$$([ "${1:-}" = nmt ] && echo true || echo false)" <<'PS'
-Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | Stop-Process -Force
-$text = Get-Content -Raw $cfg
-if ($nmt -and $text -notmatch 'NativeMemoryTracking') {
-  [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`njava-options=-XX:NativeMemoryTracking=summary`n"))
+  guest_script "$DESKTOP_PROCESSES_PS; $LAUNCHER_CFGS_PS; \$dir='$GUEST_CFG_DIR'; \$nmt=\$$([ "${1:-}" = nmt ] && echo true || echo false)" <<'PS'
+DesktopProcesses | Stop-Process -Force
+foreach ($cfg in LauncherCfgs $dir) {
+  $text = Get-Content -Raw $cfg
+  if ($nmt -and $text -notmatch 'NativeMemoryTracking') {
+    [IO.File]::WriteAllText($cfg, ($text -replace '\[JavaOptions\]\r?\n', "[JavaOptions]`njava-options=-XX:NativeMemoryTracking=summary`n"))
+  }
 }
 PS
   itrun "cmd /c start $GUEST_DESKTOP"
@@ -660,8 +667,8 @@ record() {
 
 mem() {
   vm_running || die "vm is not running; run: tools/run/win up"
-  guest_script "\$exe='$GUEST_DESKTOP'" <<'PS'
-$p = Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
+  guest_script "$DESKTOP_PROCESSES_PS" <<'PS'
+$p = DesktopProcesses | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
 if (-not $p) { throw 'the desktop app is not running' }
 $private = ((Get-Counter "\Process(Fresence*)\Working Set - Private").CounterSamples | Measure-Object CookedValue -Maximum).Maximum
 $jcmd = (Get-ChildItem 'C:\Program Files\Eclipse Adoptium\jdk-25*')[0].FullName + '\bin\jcmd.exe'
@@ -679,7 +686,7 @@ update() {
   itrun "\"$GUEST_SETUP\" $SILENT_SETUP_ARGS"
   configure_dev
   guest_script <<'PS'
-Get-CimInstance Win32_Process -Filter "Name = 'Fresence.exe' OR Name = 'fresence-helper.exe'" | ForEach-Object { $_.CommandLine }
+Get-CimInstance Win32_Process -Filter "Name = 'Fresence.exe' OR Name = 'FresenceTray.exe' OR Name = 'fresence-helper.exe'" | ForEach-Object { $_.CommandLine }
 PS
 }
 
@@ -760,7 +767,7 @@ wipe() {
   guest_script "\$path='$GUEST_WIPE'" <<'PS'
 Set-Content $path @'
 param([string]$app)
-Get-Process Fresence, fresence-helper -EA 0 | Stop-Process -Force
+Get-Process Fresence, FresenceTray, fresence-helper -EA 0 | Stop-Process -Force
 $uninstaller = Join-Path $app 'unins000.exe'
 if (Test-Path $uninstaller) { Start-Process $uninstaller '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait }
 Unregister-ScheduledTask -TaskName Fresence -Confirm:$false -EA 0
@@ -871,7 +878,7 @@ public static class Win {
 [Win]::SetProcessDPIAware() | Out-Null
 Add-Type -AssemblyName System.Windows.Forms
 $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$pids = @(Get-Process Fresence -EA 0 | Where-Object Path -eq $exe | ForEach-Object Id)
+$pids = @(Get-Process Fresence, FresenceTray -EA 0 | Where-Object Path -in $exe, ($exe -replace '\.exe$', 'Tray.exe') | ForEach-Object Id)
 $lines = [Collections.Generic.List[string]]@("screen=$([Win]::GetSystemMetrics(0))x$([Win]::GetSystemMetrics(1)) workarea=$($work.Width)x$($work.Height) at $($work.X),$($work.Y)")
 [Win]::EnumWindows({
   param($hwnd, $param)
