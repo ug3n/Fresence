@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.model.RoomId
 import app.fresence.ui.BarAction
+import app.fresence.ui.HeaderEnd
 import app.fresence.ui.PageDoor
 import app.fresence.ui.RoomPanelWidth
 import app.fresence.ui.avatar.Avatar
@@ -136,7 +137,7 @@ internal fun RoomHeader(
             connection?.anchor = it
         },
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = PanelTitleInset, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = PanelTitleInset, end = HeaderEnd), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.weight(1f).onGloballyPositioned { panel.title = it }.graphicsLayer { alpha = if (panel.overlaid) 0f else 1f }
                     .then(if (panel.covering) Modifier.clearAndSetSemantics {} else Modifier),

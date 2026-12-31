@@ -13,21 +13,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.ui.CornerJump
+import app.fresence.ui.CornerSlot
 import app.fresence.ui.SettingsColumn
+import app.fresence.ui.platform.HomeColumnWidth
 import app.fresence.ui.platform.Platform
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_editor_title
 import app.fresence.ui.resources.settings
 import app.fresence.ui.resources.settings_update_ready
 import app.fresence.ui.resources.update_installer_blocked
 import app.fresence.ui.resources.update_restart
 import app.fresence.ui.resources.update_show_installer
 import app.fresence.uikit.IconButton
-import app.fresence.uikit.ScreenColumnWidth
+import app.fresence.uikit.LocalColumnWidth
+import app.fresence.uikit.LocalTopBarEnd
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.resources.action_back
@@ -80,19 +86,21 @@ fun <P> SettingsDesktop(
     onSelect: (SettingsSection) -> Unit,
     onInvite: () -> Unit,
     onClose: () -> Unit,
+    onCard: () -> Unit,
     detail: @Composable (P) -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Row(Modifier.widthIn(max = ListWidth + PaneGap + ScreenColumnWidth).fillMaxHeight()) {
+            Row(Modifier.widthIn(max = HomeColumnWidth).fillMaxHeight()) {
                 RootBeside(ui, platform, rootActions(events, platform, section, onSelect, onInvite), reportNews, onClose)
                 Crossfade(
                     page,
                     Modifier.padding(start = PaneGap).weight(1f).fillMaxHeight(),
                     MaterialTheme.motionScheme.defaultEffectsSpec(),
                     label = "settings_detail",
-                ) { detail(it) }
+                ) { CompositionLocalProvider(LocalColumnWidth provides HomeColumnWidth, LocalTopBarEnd provides CornerSlot) { detail(it) } }
             }
+            if (ui.view != null && !ui.avatar.open) CornerJump("dashboard_customize", stringResource(Res.string.card_editor_title), onCard)
         }
     }
 }

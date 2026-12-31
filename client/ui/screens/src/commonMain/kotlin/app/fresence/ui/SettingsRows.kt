@@ -47,8 +47,8 @@ import app.fresence.ui.resources.roompage_failed_other
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.IconButton
+import app.fresence.uikit.LocalColumnWidth
 import app.fresence.uikit.PressSurface
-import app.fresence.uikit.ScreenColumnWidth
 import app.fresence.uikit.SectionTitle
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.TextButton
@@ -336,7 +336,7 @@ fun SettingsColumn(modifier: Modifier, gap: Dp = ColumnGap, content: @Composable
     LaunchedEffect(kept) { if (kept) scroll.scrollTo(0) }
     Box(modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = ScreenColumnWidth).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            Modifier.widthIn(max = LocalColumnWidth.current).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) { content() }
     }

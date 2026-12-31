@@ -280,7 +280,8 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     private fun go(next: List<T>) {
         val now = paged(next)
         val top = now.last()
-        val pushed = !paged(known).holds(top)
+        val shown = paged(known).last()
+        val pushed = !paged(known).holds(top) && layers.placeOf(top) !in 0..<layers.placeOf(shown)
         hold()
         now.forEach { seat(it, over = it == top) }
         if (pushed) raise(top)
@@ -293,11 +294,10 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
         }
         moved = layers.last().pageId
         swipe?.let { if (it.attached && it.entry.pageId != top.pageId) handOff(it) }
-        if (pushed && swiped == top.pageId) swiped = null
         for (page in layers.toList()) {
             val position = positions.getValue(page.pageId)
             when {
-                now.holds(page) -> position.settle(AT_REST, specOf(page))
+                now.holds(page) || pushed && page.pageId == shown.pageId -> position.settle(AT_REST, specOf(page))
                 covered(page) -> leave(page)
                 else -> position.settle(if (position.value < AT_REST) -GONE else GONE, specOf(page))
             }
@@ -315,6 +315,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
     }
 
     private fun raise(page: T) {
+        if (swiped == page.pageId) swiped = null
         if (layers.last() == page) return
         layers.remove(page)
         layers += page
@@ -359,7 +360,7 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
             position.tick(nanos, animatorScale)
             if (load != null && !position.moving) load.body = true
             if (load != null && load.ready && load.shownWhole && !position.moving && position.value == AT_REST) loads.remove(page.pageId)
-            if (!pages.holds(page) && !position.moving && abs(position.value) == GONE && load?.fading != true) leave(page)
+            if (!pages.holds(page) && !position.moving && unseen(page, position.value) && load?.fading != true) leave(page)
         }
         if (event != null) {
             val current = swipe ?: startSwipe(event)
@@ -461,7 +462,11 @@ class PageStack<T : PageKey>(val backStack: NavBackStack<T>) {
 
     private fun above(page: T): List<T> = layers.drop(layers.placeOf(page) + 1)
 
-    internal fun covered(page: T): Boolean = above(page).any { pages.holds(it) || positions[it.pageId]?.value == AT_REST }
+    internal fun covered(page: T): Boolean = above(page).any(pages::holds) || buried(page)
+
+    private fun buried(page: T): Boolean = above(page).any { positions[it.pageId]?.value == AT_REST }
+
+    private fun unseen(page: T, at: Float): Boolean = abs(at) == GONE || at == AT_REST && buried(page)
 
     internal val closable: Boolean get() = pages.size > 1
 }

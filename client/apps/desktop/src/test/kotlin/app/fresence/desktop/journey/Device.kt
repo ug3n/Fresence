@@ -403,6 +403,15 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun goesBack() = step("goes back") { window.runOnUiThread { back.backCompleted() } }
     fun hides(target: SemanticsMatcher) = window.onAllNodes(target).fetchSemanticsNodes().none { it.layoutInfo.isPlaced }
 
+    fun centerOf(button: SemanticsMatcher) = boundsOf(button).center
+
+    fun widthOf(button: SemanticsMatcher) = boundsOf(button).width
+
+    private fun boundsOf(button: SemanticsMatcher): Rect {
+        awaitSettled(button.description, button)
+        return window.onNode(button).fetchSemanticsNode().boundsInRoot
+    }
+
     fun clicksTwice(button: SemanticsMatcher) {
         val target = button and isEnabled()
         awaitSettled(button.description, target)

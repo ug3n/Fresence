@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -102,6 +103,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -192,6 +194,10 @@ import kotlin.math.roundToInt
 
 val FieldShape = RoundedCornerShape(16.dp)
 val ScreenColumnWidth = 640.dp
+
+val LocalColumnWidth = staticCompositionLocalOf { ScreenColumnWidth }
+
+val LocalTopBarEnd = staticCompositionLocalOf { 0.dp }
 
 @Composable
 fun rememberSettle(initial: Float, spec: SpringSpec<Float>): SettleValue {
@@ -820,7 +826,7 @@ fun pageBarColors(): TopAppBarColors = with(MaterialTheme.colorScheme) {
 fun FresenceTopBar(
     onBack: (() -> Unit)?,
     height: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
-    maxWidth: Dp = ScreenColumnWidth,
+    maxWidth: Dp = LocalColumnWidth.current,
     actions: @Composable RowScope.() -> Unit = {},
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     centered: Boolean = false,
@@ -836,10 +842,15 @@ fun FresenceTopBar(
             }
         }
         val width = Modifier.widthIn(max = maxWidth)
+        val end = LocalTopBarEnd.current
+        val trailing: @Composable RowScope.() -> Unit = {
+            actions()
+            Spacer(Modifier.width(end))
+        }
         if (centered) {
-            CenterAlignedTopAppBar(title, width, navigation, actions, expandedHeight = height, colors = colors)
+            CenterAlignedTopAppBar(title, width, navigation, trailing, expandedHeight = height, colors = colors)
         } else {
-            TopAppBar(title, width, navigation, actions, expandedHeight = height, colors = colors)
+            TopAppBar(title, width, navigation, trailing, expandedHeight = height, colors = colors)
         }
     }
 }

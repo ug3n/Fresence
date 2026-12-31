@@ -781,7 +781,7 @@ class UiRatchetsTest {
             "LocalTicketColor", "LocalWindowVisible", "LocalCardAmbient",
             "LocalLivingTiles", "LocalTileActs",
             "LocalRoutePush", "LocalPageBack", "LocalTileValue", "LocalTileFill",
-            "LocalCloudSprites", "LocalSeason", "LocalLoopTimes", "LocalViewerDecodeSize",
+            "LocalCloudSprites", "LocalSeason", "LocalLoopTimes", "LocalViewerDecodeSize", "LocalColumnWidth", "LocalTopBarEnd",
         )
     }
 }

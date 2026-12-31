@@ -395,6 +395,46 @@ class PageStackTest {
         assertFalse(pages.moving, "a page moves for a new argument")
     }
 
+    private class Frames(private val pages: PageStack<HomeRoute>) {
+        private var nanos = START_NANOS
+
+        fun run(count: Int) = repeat(count) {
+            pages.frame(nanos, null)
+            pages.layers.forEach {
+                pages.position(it).mounted = true
+                pages.load(it)?.let { load -> if (load.body) load.composed = true }
+            }
+            nanos += PERIOD_NANOS
+        }
+    }
+
+    @Test
+    fun aPageThatReplacesTheTopOneComesInOverItAndNotOverThePageBelow() {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Editor()))
+        val frames = Frames(pages)
+        pages.reset(SettingsPath)
+        frames.run(LEAVING_FRAMES)
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Editor(), HomeRoute.Settings), pages.layers.toList(), "the home page shows under the way in")
+        frames.run(SETTLE_FRAMES * 2)
+        assertEquals(pages.entries, pages.layers.toList())
+        assertFalse(pages.busy, "the stack never comes to rest")
+    }
+
+    @Test
+    fun goingBackToThePageBeingReplacedTakesTheNewOneOffIt() {
+        val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home, HomeRoute.Settings))
+        val frames = Frames(pages)
+        pages.reset(HomePath + HomeRoute.Editor())
+        frames.run(LEAVING_FRAMES)
+        val left = pages.drawn(HomeRoute.Editor())
+        pages.reset(SettingsPath)
+        assertEquals(listOf(HomeRoute.Home, HomeRoute.Settings, HomeRoute.Editor()), pages.layers.toList(), "the old page jumped over the new one")
+        assertEquals(left, pages.drawn(HomeRoute.Editor()))
+        frames.run(SETTLE_FRAMES * 2)
+        assertEquals(pages.entries, pages.layers.toList())
+        assertFalse(pages.busy, "the stack never comes to rest")
+    }
+
     @Test
     fun aPushAt60HzMovesAtMostASeventhOfThePageAFrame() {
         val pages = PageStack(NavBackStack<HomeRoute>(HomeRoute.Home))

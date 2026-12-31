@@ -724,7 +724,7 @@ private fun HomeScreen(
         page<HomeRoute.Settings> {
             val feedbackUi by feedback.ui.collectAsStateWithLifecycle()
             val settings = viewModelOf<SettingsState>(graph.settings)
-            SettingsHome(pages, platform, settings, rooms, feedbackUi.news > 0, computer, wide())
+            SettingsHome(pages, platform, settings, rooms, feedbackUi.news > 0, computer, wide()) { navigator.showEditor(rooms.ui.current) }
         }
         page<HomeRoute.Profile> {
             ProfilePage(viewModelOf<SettingsState>(graph.settings), platform, onBack = sectionBack())
@@ -761,6 +761,7 @@ private fun SettingsHome(
     reportNews: Boolean,
     computer: Boolean,
     wide: Boolean,
+    onCard: () -> Unit,
 ) {
     val roomName = stringResource(Res.string.home_default_room)
     val invite: () -> Unit = {
@@ -769,7 +770,7 @@ private fun SettingsHome(
         pages.reset(HomePath)
     }
     if (wide) {
-        SettingsBesideList(pages, platform, settings, reportNews, invite)
+        SettingsBesideList(pages, platform, settings, reportNews, invite, onCard)
     } else {
         SettingsPage(
             settings,
@@ -793,13 +794,23 @@ private fun SettingsHome(
 }
 
 @Composable
-private fun SettingsBesideList(pages: PageStack<HomeRoute>, platform: Platform, settings: SettingsState, reportNews: Boolean, onInvite: () -> Unit) {
+private fun SettingsBesideList(
+    pages: PageStack<HomeRoute>,
+    platform: Platform,
+    settings: SettingsState,
+    reportNews: Boolean,
+    onInvite: () -> Unit,
+    onCard: () -> Unit,
+) {
     val pane = remember(pages) { SettingsPaneState(pages) }
     val shown = pane.shown
     BackHandler(enabled = pane.nested, onBack = pages::pop)
     val ui by settings.uiState.collectAsStateWithLifecycle()
     val events = remember(settings) { settings.events() }
-    SettingsDesktop(ui, events, platform, pane.section, shown, reportNews, onSelect = pane::select, onInvite = onInvite, onClose = pane::close) { route ->
+    SettingsDesktop(
+        ui, events, platform, pane.section, shown, reportNews,
+        onSelect = pane::select, onInvite = onInvite, onClose = pane::close, onCard = onCard,
+    ) { route ->
         Box(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) pane.keep() }.onPressAt { pane.keep() }) { pages.stackEntry(route) }
     }
 }
@@ -879,6 +890,7 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onBack = pages::pop,
         onIntegrations = { pages.open(HomeRoute.Integrations) },
         onPacks = { pages.open(HomeRoute.Packs) },
+        onSettings = { pages.reset(SettingsPath) },
         layoutClass = layoutClass,
         onFactory = { visit ->
             val tile = opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value, own.leaving.value + own.letGo.value)

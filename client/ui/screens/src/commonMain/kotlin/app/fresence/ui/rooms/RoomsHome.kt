@@ -94,6 +94,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.scene.LocalTileActs
 import app.fresence.model.AccountId
 import app.fresence.model.RoomId
+import app.fresence.ui.HeaderEnd
 import app.fresence.ui.PageDoor
 import app.fresence.ui.RoomPanelWidth
 import app.fresence.ui.cat.CatRoom
@@ -563,7 +564,7 @@ private class LeftRoom(var ui: RoomUiState? = null)
 @Composable
 internal fun HomeBar(onSettings: PageDoor, connection: ConnectionPanelHost?, modifier: Modifier = Modifier, title: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.fillMaxWidth().height(HeaderSlot).onGloballyPositioned { connection?.anchor = it }.padding(start = 16.dp, end = 4.dp),
+        modifier.fillMaxWidth().height(HeaderSlot).onGloballyPositioned { connection?.anchor = it }.padding(start = 16.dp, end = HeaderEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         title()

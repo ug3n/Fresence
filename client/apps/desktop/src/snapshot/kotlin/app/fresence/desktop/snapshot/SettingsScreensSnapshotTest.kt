@@ -563,7 +563,8 @@ class SettingsScreensSnapshotTest {
         check = check,
     ) { host ->
         val ui by host.settings.uiState.collectAsState()
-        SettingsDesktop(ui, SettingsEvents(), reporting, section, host, reportNews = false, onSelect = {}, onInvite = {}, onClose = {}) { page(it) }
+        SettingsDesktop(ui, SettingsEvents(), reporting, section, host, reportNews = false, onSelect = {
+        }, onInvite = {}, onClose = {}, onCard = {}) { page(it) }
     }
 
     private fun <T> phone(state: T, content: @Composable (T) -> Unit) =

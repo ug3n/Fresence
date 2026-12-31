@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.tile.postId
 import app.fresence.model.MediaId
+import app.fresence.ui.CornerJump
 import app.fresence.ui.PageLoading
 import app.fresence.ui.avatar.Avatar
 import app.fresence.ui.avatar.rememberAvatarImage
@@ -89,6 +90,7 @@ import app.fresence.ui.resources.card_editor_unpublished
 import app.fresence.ui.resources.card_editor_unpublished_title
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.devices_scope_all
+import app.fresence.ui.resources.settings
 import app.fresence.ui.settings.AvatarEdit
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.IconButton
@@ -126,6 +128,7 @@ fun CardEditor(
     onFactory: ((FactoryVisit) -> Unit)? = null,
     ask: AskState? = null,
     sets: PanelSets? = null,
+    onSettings: (() -> Unit)? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
@@ -138,16 +141,15 @@ fun CardEditor(
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
-            EditorPage(
-                state,
-                platform,
-                onBack,
-                mounted.value > 0,
-                startBrowsing,
-                EditorLinks(onIntegrations, onPacks, onFactory, ask, sets),
-                layoutClass,
-                covered,
-            )
+            Box(covered) {
+                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory, ask, sets), layoutClass)
+                if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
+                    CornerJump("settings", stringResource(Res.string.settings)) {
+                        state.leave()
+                        onSettings()
+                    }
+                }
+            }
         }
         if (photo) Spacer(Modifier.fillMaxSize().pointerInput(Unit) {})
         state.cardTiles.review?.let { asked ->

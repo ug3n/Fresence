@@ -164,10 +164,10 @@ import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.IconButton
+import app.fresence.uikit.LocalColumnWidth
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.NoticeKind
 import app.fresence.uikit.PressSurface
-import app.fresence.uikit.ScreenColumnWidth
 import app.fresence.uikit.SectionTitle
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
@@ -253,7 +253,7 @@ fun RoomPageContent(
             }
             LazyColumn(
                 Modifier.weight(1f, fill = !flows).then(if (flows) Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold)) else Modifier)
-                    .widthIn(max = ScreenColumnWidth).fillMaxWidth(),
+                    .widthIn(max = LocalColumnWidth.current).fillMaxWidth(),
                 state = list,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
@@ -292,7 +292,7 @@ fun RoomPageContent(
                             end = 16.dp,
                             top = 8.dp,
                             bottom = 12.dp,
-                        ).widthIn(max = ScreenColumnWidth).fillMaxWidth().height(InviteHeight)
+                        ).widthIn(max = LocalColumnWidth.current).fillMaxWidth().height(InviteHeight)
                             .testTag(ROOM_PAGE_INVITE_TAG),
                         shapes = ButtonDefaults.shapes(),
                     ) {

@@ -21,7 +21,7 @@ import app.fresence.ui.resources.licenses_source
 import app.fresence.ui.resources.licenses_view
 import app.fresence.ui.resources.licenses_website
 import app.fresence.uikit.FresenceTopBar
-import app.fresence.uikit.ScreenColumnWidth
+import app.fresence.uikit.LocalColumnWidth
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 import com.mikepenz.aboutlibraries.ui.compose.style.LibraryActionBadges
@@ -47,7 +47,7 @@ fun LicensesScreen(platform: Platform, onBack: () -> Unit) {
         Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LibrariesContainer(
                 libraries,
-                Modifier.widthIn(max = ScreenColumnWidth).fillMaxWidth(),
+                Modifier.widthIn(max = LocalColumnWidth.current).fillMaxWidth(),
                 actionLabels = actions,
                 licenseDialogConfirmText = stringResource(CardRes.string.action_close),
             )
