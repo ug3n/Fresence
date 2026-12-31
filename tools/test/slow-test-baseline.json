@@ -279,6 +279,7 @@
   "design:GestureOwnerTest": 1.1,
   "desktopApp:AgentSettingsJourneyTest": 15.9,
   "desktopApp:AskCardJourneyTest": 30.3,
+  "desktopApp:AskTileJourneyTest": 42.6,
   "desktopApp:AvifDecoderTest": 1.9,
   "desktopApp:CaptureBackJourneyTest": 20.3,
   "desktopApp:CaptureClosedCameraJourneyTest": 28.2,
