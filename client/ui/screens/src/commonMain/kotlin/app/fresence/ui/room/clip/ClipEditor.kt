@@ -140,6 +140,7 @@ class ClipEditor(val take: ClipTake, carried: ClipCut? = null) {
     var paused by mutableStateOf<Duration?>(null)
     var frozen by mutableStateOf<Duration?>(null)
     var position by mutableStateOf(Duration.ZERO)
+    var length by mutableStateOf<Duration?>(null)
 
     val cut: ClipCut get() = drag?.cut ?: edits.cut
 
@@ -219,9 +220,10 @@ fun ClipTrimPlayer(editor: ClipEditor, modifier: Modifier, enabled: Boolean = tr
             limit = null,
             onEnded = { seeks.startOver() },
             modifier = Modifier.fillMaxSize(),
-            onProgress = { position, _ ->
+            onProgress = { position, length ->
                 if (position != editor.position) moves++
                 editor.position = position
+                editor.length = length
                 seeks.played(position)
             },
             pausedAt = editor.pausedAt,

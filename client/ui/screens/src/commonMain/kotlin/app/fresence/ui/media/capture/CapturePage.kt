@@ -14,46 +14,69 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.fresence.card.media.FilmFrames
 import app.fresence.model.MediaKind
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.model.offersChoice
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.capture_video
 import app.fresence.ui.resources.posts_photo
+import app.fresence.ui.room.clip.ClipEditor
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import app.fresence.uikit.theme.VideoPalette
 import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.util.lerp as lerpFloat
 
 private const val ROOMS_WITHOUT_SCROLL = 3
 private val CellCorner = 14.dp
 private val RoomPadding = 24.dp
 private val CheckSize = 18.dp
 private val CheckPlace = 26.dp
+private const val UNPLAYED_SHADE = 0.45f
+private val PlayheadWidth = 4.dp
+private val PlayheadSides = 6.dp
+private val PlayheadEnds = 5.dp
+
+internal const val CAPTURE_CELL_TAG = "capture-cell-"
 
 typealias ShotPlayer = @Composable (item: StripItem, watched: Boolean, modifier: Modifier) -> Unit
 
 @Immutable
-data class CapturePage(val rooms: List<RoomChoice> = emptyList(), val chosen: Any? = null, val player: ShotPlayer = { _, _, _ -> })
+data class CapturePage(
+    val rooms: List<RoomChoice> = emptyList(),
+    val chosen: Any? = null,
+    val player: ShotPlayer = { _, _, _ -> },
+    val clips: Map<Any, ClipEditor> = emptyMap(),
+)
 
 @Composable
 internal fun BoxScope.ShotPage(
@@ -64,12 +87,13 @@ internal fun BoxScope.ShotPage(
     online: Boolean,
     picture: @Composable (StripItem, Modifier) -> Unit,
 ) {
-    val cell: @Composable (HeldShot, () -> DpRect) -> Unit = { shot, place ->
-        ShotCell(scene, shot, shot.item.id == chosen?.id, online, picture, Modifier.at(place))
+    val cell: @Composable (HeldShot, () -> Float, () -> DpRect) -> Unit = { shot, opened, place ->
+        val placed = Modifier.raised(opened).at(place).testTag("$CAPTURE_CELL_TAG${shot.item.id}")
+        ShotCell(scene, shot, shot.item.id == chosen?.id, online, picture, page.clips[shot.item.id], opened, placed)
     }
     Shown({ scene.phase.page }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize()) {
-            ShotGrid(scene, held, cell)
+            ShotGrid(scene, held, chosen, page.clips, cell)
             when {
                 !page.rooms.offersChoice -> Unit
                 page.rooms.size <= ROOMS_WITHOUT_SCROLL -> RoomColumns(scene, page.rooms, chosen)
@@ -86,6 +110,8 @@ private fun ShotCell(
     chosen: Boolean,
     online: Boolean,
     picture: @Composable (StripItem, Modifier) -> Unit,
+    clip: ClipEditor?,
+    opened: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(CellCorner)
@@ -97,8 +123,14 @@ private fun ShotCell(
         selected = chosen
     }
     val open = scene.looking && !held.leaving
+    val filmed: @Composable (StripItem, Modifier) -> Unit = { shown, placed ->
+        Box(placed) {
+            picture(shown, Modifier.matchParentSize())
+            CellFilm(shown, clip, opened)
+        }
+    }
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, picture, online, { shape }, edged = { edged }, edgeColor = VideoPalette.OnCamera)
+        ShotFace(item, filmed, online, { shape }, edged = { edged }, edgeColor = VideoPalette.OnCamera)
     }
 }
 
@@ -109,13 +141,65 @@ internal val StripItem.kind: MediaKind
     }
 
 @Composable
-private fun ShotGrid(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
+private fun BoxScope.CellFilm(item: StripItem, clip: ClipEditor?, opened: () -> Float) {
+    val drawn by remember { derivedStateOf { opened() > 0f } }
+    val played = lastKnown(clip)
+    val file = played?.take?.file ?: (item as? StripItem.Shot)?.shot?.file
+    if (!drawn || file == null) return
+    val faded = Modifier.matchParentSize().graphicsLayer { alpha = opened().coerceIn(0f, 1f) }
+    FilmFrames(file, still = null, faded)
+    if (played != null) Box(faded.playhead(played))
+}
+
+private fun Modifier.playhead(clip: ClipEditor) = drawBehind {
+    val length = clip.length
+    val played = if (length == null || !length.isPositive()) 0f else (clip.position / length).toFloat().coerceIn(0f, 1f)
+    val at = lerpFloat(PlayheadSides.toPx(), size.width - PlayheadSides.toPx(), played)
+    drawRect(Color.Black.copy(alpha = UNPLAYED_SHADE), Offset(at, 0f), Size(size.width - at, size.height))
+    val width = PlayheadWidth.toPx()
+    val ends = PlayheadEnds.toPx()
+    drawRoundRect(Color.White, Offset(at - width / 2, ends), Size(width, size.height - 2 * ends), CornerRadius(width / 2))
+}
+
+private fun StripItem.playsAsFilm(clips: Map<Any, ClipEditor>) = kind != Kind.KIND_PHOTO && (id in clips || (this as? StripItem.Shot)?.shot?.file != null)
+
+private fun Modifier.raised(by: () -> Float) = layout { measurable, constraints ->
+    val measured = measurable.measure(constraints)
+    layout(measured.width, measured.height) { measured.place(0, 0, zIndex = by()) }
+}
+
+private fun PageGeometry.asideFor(rank: Int, film: Int?): DpOffset {
+    val from = postCell(rank)
+    val to = postCell(rank + besideFilm(rank, film))
+    return DpOffset(to.left - from.left, to.top - from.top)
+}
+
+@Composable
+private fun ShotGrid(
+    scene: CaptureScene,
+    held: List<HeldShot>,
+    chosen: StripItem?,
+    clips: Map<Any, ClipEditor>,
+    cell: @Composable (HeldShot, () -> Float, () -> DpRect) -> Unit,
+) {
+    // A closing page falls back to the newest post, and the grid must not rearrange while it fades.
+    val looked = lastKnown(chosen?.id.takeIf { scene.looking }) ?: chosen?.id
+    val staying = held.filterNot { it.leaving }
+    val film = staying.firstOrNull { it.item.id == looked && it.item.playsAsFilm(clips) }?.rank?.takeIf { scene.page.filmFits(staying.size) }
     held.forEach { shot ->
         key(shot) {
             val rank by movedTo(shot.rank.toFloat())
-            cell(shot) {
+            // A leaving post keeps its place while the others take theirs.
+            val aside = lastKnown(scene.page.asideFor(shot.rank, film).takeUnless { shot.leaving }) ?: DpOffset.Zero
+            // Straight to the new slot: along the slots a post would run to the end of its row and back.
+            val asideX by movedTo(aside.x.value)
+            val asideY by movedTo(aside.y.value)
+            val opened = movedTo(if (shot.rank == film && !shot.leaving) 1f else 0f)
+            cell(shot, { opened.value }) {
                 val before = rank.toInt()
-                lerp(scene.page.postCell(before), scene.page.postCell(before + 1), rank - before)
+                val along = lerp(scene.page.postCell(before), scene.page.postCell(before + 1), rank - before)
+                val wider = (scene.page.filmCell(shot.rank).width - along.width) * opened.value
+                DpRect(along.left + asideX.dp, along.top + asideY.dp, along.right + asideX.dp + wider, along.bottom + asideY.dp)
             }
         }
     }

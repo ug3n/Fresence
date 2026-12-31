@@ -70,11 +70,19 @@ internal val SeriesItem.hasFilm: Boolean get() = this is SeriesItem.Reel && file
 @Composable
 internal fun Film(item: SeriesItem.Reel, opened: () -> Float) {
     val drawn by remember(item.id) { derivedStateOf { opened() > 0f } }
-    val frames = rememberFilmStrip(item.file.takeIf { drawn })
-    if (!drawn) return
+    val file = item.file
+    if (!drawn || file == null) return
     val side = with(LocalDensity.current) { FilmStripSize.height.roundToPx() }
     val still = rememberClipStill(item.post, item.file, side) ?: remember(item.clip.thumbhash) { clipPreview(item.clip.thumbhash) }
-    Row(Modifier.requiredSize(FilmStripSize.width, FilmStripSize.height).graphicsLayer { alpha = (opened() / FILM_COVERS_BY).coerceIn(0f, 1f) }) {
+    val strip = Modifier.requiredSize(FilmStripSize.width, FilmStripSize.height).graphicsLayer { alpha = (opened() / FILM_COVERS_BY).coerceIn(0f, 1f) }
+    FilmFrames(file, still, strip)
+}
+
+/** Frames spread over the clip of [file], filling [modifier]; [still] stands in for each until it is decoded. */
+@Composable
+fun FilmFrames(file: String, still: ImageBitmap?, modifier: Modifier = Modifier) {
+    val frames = rememberFilmStrip(file)
+    Row(modifier) {
         frames.forEach { frame -> FilmFrame(still, frame, Modifier.weight(1f).fillMaxHeight()) }
     }
 }

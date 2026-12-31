@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.fresence.card.tile.CardAmbient
@@ -41,6 +42,8 @@ import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DEMO_START
 import app.fresence.media.ClipDecoder
+import app.fresence.media.strip.ClipStripDecoder
+import app.fresence.media.strip.ClipStripReader
 import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
@@ -50,7 +53,10 @@ import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
+import app.fresence.ui.platform.ClipTake
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.room.clip.ClipEditor
+import app.fresence.ui.room.clip.ClipMaxLength
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
@@ -62,6 +68,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asFlow
 import okio.ByteString.Companion.encodeUtf8
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -86,7 +93,17 @@ private object CyanFrames : ClipMaker {
         error("test_encodes_nothing")
 }
 
-private object YellowClip : ClipDecoder {
+private object YellowClip : ClipDecoder, ClipStripDecoder {
+    override val stripDecodesOn = EmptyCoroutineContext
+
+    override fun openStrip(file: String) = object : ClipStripReader {
+        override val length = CLIP_LENGTH
+
+        override fun frameAt(at: Duration, cell: IntSize) = solid(Color.Cyan)
+
+        override fun close() = Unit
+    }
+
     override fun firstFrame(file: String) = solid(Color.Yellow)
 
     override suspend fun play(
@@ -411,6 +428,73 @@ class CaptureMotionTest : MainClockTest() {
         state = rest
         mainClock.advanceTimeBy(SETTLED_MS)
         assertEquals(emptyMap(), playing.toMap(), "a clip plays on behind the camera")
+    }
+
+    private fun clip(key: Long): StripItem.Shot {
+        val posted = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))
+        return StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_CLIP, null, setOf(rest.room), DEMO_START, posted, file = "clip-$key"))
+    }
+
+    private val posts = listOf<StripItem>(shot(1), shot(2), clip(3), shot(4), shot(5))
+
+    private val cellTags = posts.map { "$CAPTURE_CELL_TAG${it.id}" }.toTypedArray()
+
+    private fun ComposeUiTest.showPosts(chosen: StripItem, clips: Map<Any, ClipEditor> = emptyMap()) {
+        page = CapturePage(chosen = chosen.id, clips = clips)
+        show(sent = sent(*posts.toTypedArray()))
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+    }
+
+    @Test
+    fun theChosenClipWidensToAFilmOfThreeCellsAndTheOthersMakeRoom() = runOnMainClock {
+        val editor = ClipEditor(ClipTake("clip-3", ClipMaxLength))
+        val clips = mapOf<Any, ClipEditor>(ShotKey(3) to editor)
+        showPosts(posts[0], clips)
+        val widening = trace(*cellTags) { page = CapturePage(chosen = ShotKey(3), clips = clips) }
+        cellTags.forEach { widening.assertContinuous(it) }
+        posts.indices.forEach { rank ->
+            val box = if (rank == 2) opened.filmCell(rank) else opened.postCell(rank + opened.besideFilm(rank, 2))
+            widening.assertLastAt(cellTags[rank], box)
+        }
+        editor.length = CLIP_LENGTH
+        editor.position = CLIP_LENGTH / 2
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val film = opened.filmCell(2)
+        val shown = traceFrames(0, pixels = true)
+        val pixels = shown.images.single()
+        val box = shown.px(film)
+        fun at(part: Float) = pixels[(box.left + box.width * part).toInt(), box.center.y.toInt()]
+        assertEquals(1f, at(0.25f).green, 0.05f, "no frames on the played side")
+        assertEquals(0.55f, at(0.75f).green, 0.05f, "the unplayed side is not shaded")
+        assertEquals(Color.White, at(0.5f), "no playhead in the middle")
+        val back = trace(*cellTags) { page = CapturePage(chosen = ShotKey(1), clips = clips) }
+        cellTags.forEach { back.assertContinuous(it) }
+        posts.indices.forEach { back.assertLastAt(cellTags[it], opened.postCell(it)) }
+    }
+
+    @Test
+    fun aChosenPhotoMovesNoPost() = runOnMainClock {
+        showPosts(posts[0])
+        val choosing = trace(*cellTags) { page = CapturePage(chosen = ShotKey(4)) }
+        posts.indices.forEach { rank ->
+            assertEquals(1, choosing.bounds.getValue(cellTags[rank]).distinct().size, "post $rank moved")
+            choosing.assertLastAt(cellTags[rank], opened.postCell(rank))
+        }
+    }
+
+    @Test
+    fun theFilmGoesWithItsDeletedClip() = runOnMainClock {
+        showPosts(posts[2])
+        val left = posts - posts[2]
+        val kept = cellTags.toList() - cellTags[2]
+        val deleting = trace(*cellTags) { shots = sent(*left.toTypedArray()) }
+        kept.forEachIndexed { rank, tag ->
+            deleting.assertContinuous(tag)
+            deleting.assertLastAt(tag, opened.postCell(rank))
+        }
+        deleting.assertContinuous(cellTags[2])
+        deleting.assertLastAt(cellTags[2], opened.postCell(1))
     }
 
     @Test

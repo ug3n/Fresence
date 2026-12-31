@@ -15,14 +15,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -252,6 +255,7 @@ private fun CaptureScreen(
     val outside = rememberOutside(recorder, control, shots, post, platform, rememberMediaShare(platform.mediaShare))
     val name = posted.targets.firstOrNull { it.id == post.room }?.name.orEmpty()
     val bright = remember { litScheme() }
+    val clips = remember { mutableStateMapOf<Any, ClipEditor>() }
     MaterialTheme(colorScheme = if (lit) bright else MaterialTheme.colorScheme) {
         BoxWithConstraints(modifier) {
             val insets = WindowInsets.safeDrawingWithoutKeyboard.asPaddingValues()
@@ -272,7 +276,8 @@ private fun CaptureScreen(
                 outside,
                 picture = { item, placed -> ShotPicture(item, post, placed) },
                 viewfinder = viewfinder,
-                player = { item, watched, placed -> WatchedClip(item, watched, post, placed) },
+                player = { item, watched, placed -> WatchedClip(item, watched, post, clips, placed) },
+                clips = clips,
             )
             // Notices go above the buttons, not above the room's button hidden behind the camera.
             if (state.open) NoticeAnchor(Modifier.at(geometry.controls)) { Box(Modifier.fillMaxSize()) }
@@ -355,12 +360,16 @@ private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = M
 }
 
 @Composable
-private fun WatchedClip(item: StripItem, watched: Boolean, post: PostState, modifier: Modifier = Modifier) {
+private fun WatchedClip(item: StripItem, watched: Boolean, post: PostState, clips: SnapshotStateMap<Any, ClipEditor>, modifier: Modifier = Modifier) {
     if (item.kind == Kind.KIND_PHOTO) return
     val playing = remember(item.id) { Ref<String>() }
     val file = playing.value ?: (item as? StripItem.Shot)?.shot?.file ?: item.media?.let { post.files.file(it.bytes.hex()) } ?: return
     playing.value = file
     val editor = remember(file) { ClipEditor(ClipTake(file, ClipMaxLength)) }
+    DisposableEffect(clips, item.id, editor) {
+        clips[item.id] = editor
+        onDispose { if (clips[item.id] === editor) clips.remove(item.id) }
+    }
     LaunchedEffect(editor, watched) { if (watched == (editor.paused != null)) editor.togglePause() }
     ClipTrimPlayer(editor, modifier, enabled = watched)
 }

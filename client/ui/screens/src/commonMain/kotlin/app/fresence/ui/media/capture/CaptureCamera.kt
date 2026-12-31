@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.platform.ClipSession
+import app.fresence.ui.room.clip.ClipEditor
 import app.fresence.ui.room.clip.FocusRing
 import app.fresence.ui.room.clip.FocusTap
 import app.fresence.uikit.GestureEffect
@@ -55,6 +56,7 @@ fun CaptureCamera(
     modifier: Modifier = Modifier,
     viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
     player: ShotPlayer = { _, _, _ -> },
+    clips: Map<Any, ClipEditor> = emptyMap(),
 ) {
     // A closing camera keeps this screen: a reopen mid-close has to hand it the session again.
     val open = control.state.open
@@ -74,7 +76,7 @@ fun CaptureCamera(
         preview = { LiveFrame(control, session, editing = shots.editing != null, it) },
         modifier,
         Modifier.captureTouch(control),
-        CapturePage(rooms, control.chosen, player),
+        CapturePage(rooms, control.chosen, player, clips),
         viewfinder,
         control.thrown,
         control.snapped,
