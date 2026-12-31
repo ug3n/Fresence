@@ -177,7 +177,7 @@ internal data class GridEvents(
     val onRemove: (Int) -> Unit,
     val onEmptyCell: (col: Int, row: Int) -> Unit,
     val onCarryTarget: (Place?, DropPlan?, Layout) -> Unit,
-    val onPushOut: (List<Widget>, TileOffer) -> Unit = { kept, _ -> onChange(kept) },
+    val onPushOut: (List<Widget>, PushOutOffer) -> Unit = { kept, _ -> onChange(kept) },
 )
 
 @Composable
@@ -230,7 +230,7 @@ internal fun GridEditor(tiles: GridTiles, look: GridLook, carry: GridCarry, even
             )
             pushOut(
                 kept,
-                TileOffer(PushedOut(out.size)) { back ->
+                PushOutOffer(PushedOut(out.size)) { back ->
                     val now = back.widgets(kind)
                     val gone = out.mapTo(HashSet()) { before[it].id }
                     departing = null

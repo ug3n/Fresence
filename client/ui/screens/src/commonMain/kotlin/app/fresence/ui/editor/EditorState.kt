@@ -92,7 +92,7 @@ data class EditorSet(val id: String, val name: String?, val label: StringResourc
 // set: null when the room went back to the main card.
 data class SetUndo(val scope: EditorScope, val set: EditorSet?, val roomName: String?)
 
-internal class TileOffer(val pill: PushedOut, val undone: (Layout) -> Unit = {})
+internal class PushOutOffer(val pill: PushedOut, val undone: (Layout) -> Unit = {})
 
 internal data class UndoOffer(val pill: PushedOut? = null, val timed: Any? = null, val take: () -> Unit = {}, val lapse: (Any) -> Unit = {})
 
@@ -111,7 +111,7 @@ internal sealed interface UndoEntry {
         }
     }
 
-    class Tiles(scope: EditorScope, before: Layout, override val after: Layout, val offer: TileOffer) : Layouts(scope, before) {
+    class Tiles(scope: EditorScope, before: Layout, override val after: Layout, val offer: PushOutOffer) : Layouts(scope, before) {
         fun matters(current: Layout): Boolean {
             val back = over(current)
             return back != current.fitted() || leftOut(current, back)
@@ -182,14 +182,14 @@ sealed interface EditorEvent {
 }
 
 sealed interface EditorEdit {
-    class Tiles internal constructor(val before: Layout, val after: Layout, internal val offer: TileOffer? = null) : EditorEdit
+    class Tiles internal constructor(val before: Layout, val after: Layout, internal val offer: PushOutOffer? = null) : EditorEdit
 
     class Place internal constructor(
         internal val addition: Addition,
         internal val variant: TileVariant,
         internal val at: TileDrop,
         internal val made: MadeTile,
-        internal val offer: TileOffer? = null,
+        internal val offer: PushOutOffer? = null,
     ) : EditorEdit
 
     class Version internal constructor(internal val put: VersionPut) : EditorEdit
@@ -370,7 +370,7 @@ class EditorState(
 
     fun edit(before: Layout, after: Layout) = edit(before, after, null)
 
-    private fun edit(before: Layout, after: Layout, offer: TileOffer?) {
+    private fun edit(before: Layout, after: Layout, offer: PushOutOffer?) {
         val full = ui.layout
         val merged = if (before == full) after else full.applying(before, after)
         if (merged == null) return
@@ -378,7 +378,7 @@ class EditorState(
         offerBack(full, offer)
     }
 
-    private fun offerBack(before: Layout, offer: TileOffer?) {
+    private fun offerBack(before: Layout, offer: PushOutOffer?) {
         val after = ui.layout
         if (offer != null && after != before) entry = UndoEntry.Tiles(ui.scope, before, after, offer) else endSetUndo()
     }

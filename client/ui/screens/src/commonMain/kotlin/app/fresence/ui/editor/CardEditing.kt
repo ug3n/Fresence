@@ -138,7 +138,7 @@ internal class CardEditing(
     val weatherPlace: WeatherPlace? = null,
     private val device: () -> okio.ByteString?,
 ) {
-    fun edit(after: Layout, offer: TileOffer? = null) = onEdit(EditorEdit.Tiles(shown, after, offer))
+    fun edit(after: Layout, offer: PushOutOffer? = null) = onEdit(EditorEdit.Tiles(shown, after, offer))
 
     fun editGrid(grid: GridKind, next: List<Widget>) = edit(shown.withWidgets(grid, next))
 
@@ -147,8 +147,8 @@ internal class CardEditing(
         val removed = tiles.getOrNull(index)?.id ?: return
         edit(
             shown.withWidgets(grid, tiles.removed(index)),
-            TileOffer(PushedOut(1)) { back ->
-                if (back.widgets(grid).none { it.id == removed }) return@TileOffer
+            PushOutOffer(PushedOut(1)) { back ->
+                if (back.widgets(grid).none { it.id == removed }) return@PushOutOffer
                 selection.activate(grid)
                 selection.select(removed)
             },
@@ -161,10 +161,10 @@ internal class CardEditing(
         val was = shown.widgets(grid).firstOrNull { it.id == chosen }?.gridPlace?.size
         val now = next.firstOrNull { it.id == chosen }?.gridPlace?.size
         val change = if (was == now) PlacedChange.MOVED else PlacedChange.RESIZED
-        edit(shown.withWidgets(grid, next), TileOffer(PushedOut(0, change)))
+        edit(shown.withWidgets(grid, next), PushOutOffer(PushedOut(0, change)))
     }
 
-    fun pushOut(grid: GridKind, kept: List<Widget>, offer: TileOffer) = edit(shown.withWidgets(grid, kept), offer)
+    fun pushOut(grid: GridKind, kept: List<Widget>, offer: PushOutOffer) = edit(shown.withWidgets(grid, kept), offer)
 
     fun editCommands(next: List<Command>) = onEdit(EditorEdit.Commands(next))
 
@@ -181,8 +181,8 @@ internal class CardEditing(
             ?.also { added(it, addition, into, k) }
             ?.id
 
-    private fun added(plan: DropPlan, addition: Addition, into: Int?, k: GridKind, write: (TileOffer?) -> Unit = { edit(plan.layout, it) }) {
-        write(TileOffer(PushedOut(plan.pushed.size)).takeIf { plan.pushed.isNotEmpty() })
+    private fun added(plan: DropPlan, addition: Addition, into: Int?, k: GridKind, write: (PushOutOffer?) -> Unit = { edit(plan.layout, it) }) {
+        write(PushOutOffer(PushedOut(plan.pushed.size)).takeIf { plan.pushed.isNotEmpty() })
         val opened = plan.id.takeIf { addition.open }
         if (into != null) {
             selection.replace(k, opened)
@@ -213,7 +213,7 @@ internal class CardEditing(
         dropAt(addition, variant, at) { placed, _, offer -> onEdit(EditorEdit.Place(addition, placed, at, made, offer)) }
     }
 
-    private fun dropAt(addition: Addition, variant: TileVariant, at: TileDrop, write: (TileVariant, DropPlan, TileOffer?) -> Unit) {
+    private fun dropAt(addition: Addition, variant: TileVariant, at: TileDrop, write: (TileVariant, DropPlan, PushOutOffer?) -> Unit) {
         val placed = variantIn(PendingAddition(kind, addition, variant), at.grid)
         val plan = putAt(PutContext(shown, commands, device()), addition, placed, at)
         if (plan?.restyled != null) {
@@ -243,7 +243,7 @@ internal class CardEditing(
 
     /** False when the tile it was made from did not take it and it went on the card as a new one. */
     fun receive(arrival: TileArrival, opens: Boolean = true): Boolean {
-        val offer = TileOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
+        val offer = PushOutOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
         if (arrival.from != null && update(arrival.from, arrival, offer)) return true
         val grid = if (arrival.lookOf == null && arrival.size.rows > 1) GridKind.DETAIL else kind
         val (addition, variant) = own(arrival.ref, arrival.size, arrival.lookOf, grid, opens)
@@ -261,7 +261,7 @@ internal class CardEditing(
     /** Closes what is open on the card, for a widget that has left it. */
     fun deselect() = selection.select(null)
 
-    private fun update(from: String, arrival: TileArrival, offer: TileOffer?): Boolean {
+    private fun update(from: String, arrival: TileArrival, offer: PushOutOffer?): Boolean {
         val drawing = SceneTile(ref = arrival.ref)
         for (grid in GridKind.entries) {
             val list = shown.widgets(grid)

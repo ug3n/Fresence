@@ -60,7 +60,7 @@ import fresence.content.v1.SceneDrawing
 import fresence.content.v1.Widget
 import kotlin.time.Instant
 
-internal data class TileDrawing(val view: WidgetView, val file: String?, val unavailable: Boolean)
+internal data class OwnTileView(val view: WidgetView, val file: String?, val unavailable: Boolean)
 
 /** The samples the editor draws from; a tile being placed or tuned is drawn from them before the card has it. */
 @Stable
@@ -71,10 +71,10 @@ internal class DrawnSamples(
     private val media: MediaFiles? = null,
     private val missing: List<MadeTile> = emptyList(),
 ) {
-    fun onCard(widget: Widget, now: Instant): TileDrawing {
+    fun onCard(widget: Widget, now: Instant): OwnTileView {
         val view = ownView(widget, now) ?: editorTileView(widget, elements, now)
         val post = view.newestPost()?.postId
-        return TileDrawing(view, post?.let { media?.file(it) }, post != null && media?.unavailable(post) == true)
+        return OwnTileView(view, post?.let { media?.file(it) }, post != null && media?.unavailable(post) == true)
     }
 
     fun view(widget: Widget, kept: PersonCardView?, now: Instant): WidgetView {

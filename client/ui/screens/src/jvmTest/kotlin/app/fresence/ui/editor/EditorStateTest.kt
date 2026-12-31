@@ -91,7 +91,7 @@ class EditorStateTest : MainClockTest() {
     fun undoOfAStretchKeepsWhatWasEditedSince() = runTestOnMain {
         val editor = twoTiles()
 
-        editor.editing().pushOut(GridKind.DETAIL, listOf(tile("cpu", 0, cols = 2)), TileOffer(PushedOut(1)))
+        editor.editing().pushOut(GridKind.DETAIL, listOf(tile("cpu", 0, cols = 2)), PushOutOffer(PushedOut(1)))
         editor.relabel()
         editor.undo()
 

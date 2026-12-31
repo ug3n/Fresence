@@ -218,7 +218,7 @@ class EditorSavingChaosTest : MainClockTest() {
         var versions = 0
         fun change(next: Layout) {
             history += editor.ui.layout
-            editor.submit(EditorEdit.Tiles(editor.ui.layout, next, TileOffer(PushedOut(1))))
+            editor.submit(EditorEdit.Tiles(editor.ui.layout, next, PushOutOffer(PushedOut(1))))
         }
         fun undoes(context: String) {
             val offered = editor.pill != null
