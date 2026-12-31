@@ -18,6 +18,8 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 private const val SIDE = 20f
 private const val SQUARE_BYTES = 20 * 20 * 4
@@ -85,6 +87,31 @@ class CanvasPicturesTest {
         assertEquals(3, replays)
         pictures.drawn(second)
         assertEquals(4, replays)
+    }
+
+    @Test
+    fun aPictureLookedUpForAPainterIsHeldAtOnce() {
+        val pictures = CanvasPictures(counting, disk = null, limit = 2 * SQUARE_BYTES)
+        val shown = key(color = "#f00")
+        pictures.drawn(shown)
+        pictures.join(painter = this, shown.canvas)
+        assertNotNull(pictures.kept(shown, painter = this))
+        listOf("#0f0", "#00f").forEach { pictures.drawn(key(color = it)) }
+        assertNotNull(pictures.kept(shown))
+        assertEquals(3, replays)
+    }
+
+    @Test
+    fun theLargestScaleGoesDownInCoarseStepsWithinTheBound() {
+        val limit = 4 * SQUARE_BYTES
+        val pictures = CanvasPictures(counting, disk = null, limit = limit)
+        val scales = (1..40).map { count ->
+            pictures.join(painter = count, square("primary"))
+            val key = key(scale = pictures.largestScale)
+            assertTrue(count * 2 * key.width * key.height * 4 <= limit, "$count canvases at ${key.scale}")
+            key.scale
+        }
+        assertTrue(scales.distinct().zipWithNext().all { (larger, smaller) -> larger / smaller > 1.18f }, "$scales")
     }
 
     @Test

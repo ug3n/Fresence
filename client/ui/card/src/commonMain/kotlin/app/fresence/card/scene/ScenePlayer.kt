@@ -169,7 +169,18 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         var busy = !plate.resting || !spanX.resting || !spanY.resting
         for (node in roots) if (node.step(dt)) busy = true
         roots = roots.filterNot { it.gone }
+        if (settling && !busy) dropPicturesOfGoneNodes()
         settling = busy
+    }
+
+    private fun dropPicturesOfGoneNodes() {
+        val drawn = mutableSetOf<LivePicture>()
+        fun walk(node: LiveNode) {
+            node.picture?.let(drawn::add)
+            node.children.forEach(::walk)
+        }
+        roots.forEach(::walk)
+        pictures.values.retainAll(drawn)
     }
 
     fun plateColor(): Color = plate.now()

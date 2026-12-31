@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -113,6 +114,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.skia.Bitmap
@@ -129,7 +131,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlin.time.TimeSource
 import app.fresence.card.scene.Num as PlayedNum
 import app.fresence.card.scene.SceneNode as PlayedNode
 import fresence.content.v1.Scene as WireScene
@@ -812,14 +813,15 @@ class SceneFramesTest {
     }
 
     @Composable
-    private fun CanvasBox(color: String, tag: String, side: Int = 20, redraw: () -> Int = { 0 }) {
+    private fun CanvasBox(color: String, tag: String, side: Int = 20, colors: ColorScheme = canvasColors, redraw: () -> Int = { 0 }) {
         val scene = remember(color) { canvasScene(color) }
-        val painter = rememberSceneCanvases(scene, canvasColors).getValue("c")
+        val painter = rememberSceneCanvases(scene, colors).getValue("c")
         Box(
             Modifier.size(side.dp).testTag(tag).graphicsLayer().background(Color.White).drawBehind {
                 redraw()
-                // As the player does, a new drawing is drawn anew: the painter's new list is not a state of its own.
+                // As the player does, a new drawing or theme is drawn anew: neither is a state of the painter.
                 scene.hashCode()
+                colors.hashCode()
                 with(painter) { draw(size) }
             },
         )
@@ -850,29 +852,35 @@ class SceneFramesTest {
     }
 
     @Test
-    fun aPictureOnItsWayToABusyUiThreadIsNotHeldPastTheBound() {
+    fun aPictureOnItsWayToABusyUiThreadIsHeldWithinTheBoundAndNotReplayedAgain() = runComposeUiTest {
         val limit = 2 * CANVAS_BYTES
-        canvasesKept(limit)
+        val pictures = canvasesKept(limit)
         val host = checkNotNull(canvasHosts[Unit])
-        val loads = List(6) { index ->
-            val scene = canvasScene("#${index}00000")
-            val painter = CanvasPainter(host)
-            painter.show(scene, checkNotNull(scene.nodes.single().canvas), canvasColors, back = false, largestScale = 1f)
-            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(ImageBitmap(20, 20)), Size(20f, 20f)) {
-                with(painter) { draw(size) }
-            }
-            // A UI thread of its own, not run again once the replay is done: what the replay handed back still waits there.
-            val ui = StandardTestDispatcher()
-            val load = CoroutineScope(ui).launch { painter.load() }
-            val deadline = TimeSource.Monotonic.markNow() + 30.seconds
-            while (replayedPictures.size <= index) {
-                check(deadline.hasNotPassedNow()) { "canvas $index was not replayed" }
-                ui.scheduler.runCurrent()
-                runBlocking(CanvasDispatchers.replay) {}
-            }
+        val scenes = List(6) { canvasScene("#${it}00000") }
+        val painters = scenes.map { scene ->
+            CanvasPainter(host).also { it.show(scene, checkNotNull(scene.nodes.single().canvas), canvasColors, back = false) }
+        }
+        fun drawn(painter: CanvasPainter): Color {
+            val target = ImageBitmap(20, 20)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(target), Size(20f, 20f)) { with(painter) { draw(size) } }
+            return target.toPixelMap()[5, 5]
+        }
+        painters.forEach { drawn(it) }
+        // A UI thread of its own for each, not run again once the replay is done.
+        val uis = List(painters.size) { StandardTestDispatcher(TestCoroutineScheduler()) }
+        val loads = painters.mapIndexed { index, painter ->
+            val load = CoroutineScope(uis[index]).launch { painter.load() }
+            replayedUntil { (replayedPictures.size > index).also { replayed -> if (!replayed) uis[index].scheduler.runCurrent() } }
             load
         }
         assertAliveWithin(limit, "while the painters wait for their UI threads")
+        assertTrue(pictures.bytes <= limit)
+
+        replayedUntil {
+            uis.forEach { it.scheduler.runCurrent() }
+            painters.withIndex().all { (index, painter) -> drawn(painter) == Color(index * 0x10, 0, 0) }
+        }
+        assertEquals(painters.size, replayedPictures.size)
         loads.forEach { it.cancel() }
     }
 
@@ -905,36 +913,155 @@ class SceneFramesTest {
     }
 
     @Test
-    fun canvasPaintersAndTheirFadesKeepNoMoreThanTheBound() = runComposeUiTest {
-        val limit = 4 * CANVAS_BYTES
-        canvasesKept(limit)
-        var shade by mutableIntStateOf(0)
-        showCanvases {
-            Column { repeat(10) { index -> key(index) { CanvasBox("#${shade + 1}0${index}000", "c$index") } } }
-        }
-        replayedUntil { replayedPictures.size >= 10 }
-        waitForIdle()
-        assertAliveWithin(limit, "after the first pictures")
-
-        shade = 1
-        replayedUntil { replayedPictures.size >= 20 }
+    fun aNewThemeCrossFadesTheCanvas() = runComposeUiTest {
+        canvasesKept()
+        var colors by mutableStateOf(canvasColors.copy(primary = Color.Red))
+        showCanvases { CanvasBox("primary", "c", colors = colors) }
+        replayedUntil { corner() == Color.Red }
+        mainClock.autoAdvance = false
+        colors = canvasColors.copy(primary = Color.Green)
+        replayedUntil { corner() != Color.Red }
         mainClock.advanceTimeBy(150)
-        waitForIdle()
-        assertAliveWithin(limit, "in the fade")
+        val middle = corner()
+        assertTrue(middle.red > 0.1f && middle.green > 0.1f, "$middle")
+        mainClock.advanceTimeBy(600)
+        assertEquals(Color.Green, corner())
     }
 
     @Test
-    fun aCanvasPictureThatLeftIsBroughtBackWhenItIsDrawnAgain() = runComposeUiTest {
+    fun aNewSizeOfACanvasDoesNotFade() = runComposeUiTest {
+        val pictures = canvasesKept()
+        var side by mutableIntStateOf(20)
+        var draws = 0
+        showCanvases {
+            CanvasBox("#ff0000", "c", side = side) {
+                draws++
+                0
+            }
+        }
+        replayedUntil { corner() == Color.Red }
+        mainClock.autoAdvance = false
+        side = 30
+        val larger = CanvasKey(canvas("#ff0000", commands = 1), canvasOutlines, canvasColors, 1.5f, "test")
+        replayedUntil { pictures.kept(larger) != null }
+        mainClock.advanceTimeBy(100)
+        val before = draws
+        mainClock.advanceTimeBy(600)
+        assertEquals(before, draws)
+        assertEquals(Color.Red, corner())
+    }
+
+    @Test
+    fun canvasesOfSeveralTilesStayWithinTheBoundAndEachShowsItsPicture() = runComposeUiTest {
+        val limit = 4 * CANVAS_BYTES
+        val pictures = canvasesKept(limit)
+        var tiles by mutableIntStateOf(3)
+        var shade by mutableIntStateOf(1)
+        var redraw by mutableIntStateOf(0)
+        showCanvases {
+            Column { repeat(tiles) { index -> key(index) { CanvasBox("#${shade}0${index}000", "c$index") { redraw } } } }
+        }
+        fun ComposeUiTest.assertEachShown(moment: String, replays: Int) {
+            fun shown() = List(tiles) { corner("c$it") }
+            val expected = List(tiles) { Color(shade * 0x10, it * 0x10, 0) }
+            replayedUntil {
+                assertTrue(pictures.bytes <= limit, "${pictures.bytes} bytes are kept $moment")
+                replayedPictures.size >= replays && shown() == expected
+            }
+            mainClock.advanceTimeBy(APPEAR_MS)
+            waitForIdle()
+            redraw++
+            waitForIdle()
+            assertEquals(expected, shown(), moment)
+            mainClock.advanceTimeBy(APPEAR_MS)
+            waitForIdle()
+            runBlocking(CanvasDispatchers.replay) {}
+            assertEquals(replays, replayedPictures.size, moment)
+            assertTrue(pictures.bytes <= limit, "${pictures.bytes} bytes are kept $moment")
+            assertAliveWithin(limit, moment)
+        }
+        assertEachShown("with the first tiles", replays = 3)
+        tiles = 10
+        assertEachShown("with more tiles", replays = 3 + 10)
+        shade = 2
+        assertEachShown("after new lists", replays = 3 + 10 + 10)
+    }
+
+    @Test
+    fun pastTheBoundACanvasThatComesOrLeavesDoesNotReplayTheOthers() = runComposeUiTest {
+        canvasesKept(4 * CANVAS_BYTES)
+        var tiles by mutableIntStateOf(10)
+        showCanvases {
+            Column { repeat(tiles) { index -> key(index) { CanvasBox("#10${index.toString(16)}000", "c$index") } } }
+        }
+        fun ComposeUiTest.assertReplayed(replays: Int) {
+            replayedUntil { replayedPictures.size >= replays && List(tiles) { corner("c$it") } == List(tiles) { Color(0x10, it * 0x10, 0) } }
+            mainClock.advanceTimeBy(APPEAR_MS)
+            waitForIdle()
+            runBlocking(CanvasDispatchers.replay) {}
+            assertEquals(replays, replayedPictures.size, "with $tiles tiles")
+        }
+        assertReplayed(10)
+        tiles = 11
+        assertReplayed(11)
+        tiles = 10
+        assertReplayed(11)
+    }
+
+    @Test
+    fun aCanvasThatLeavesGoesOutWithItsPictureAndThenLetsGoOfIt() = runComposeUiTest {
+        val limit = 2 * CANVAS_BYTES
+        val pictures = canvasesKept(limit)
+        val stays = SceneNode(x = at(100f), y = at(30f), fill = "#0000ff", shape = SceneShape(shape = "rect", w = at(4f), h = at(4f)))
+        val leaves = SceneNode(x = at(40f), y = at(30f), canvas = canvas("#ff0000", commands = 1))
+        var nodes by mutableStateOf(listOf(stays, leaves))
+        setContent { Drawing(WireScene(width = 152f, height = 72f, nodes = nodes)) }
+        fun redness() = pixel(38, 28).let { it.red - it.green }
+        replayedUntil { redness() == 1f }
+        mainClock.advanceTimeBy(APPEAR_MS)
+        mainClock.autoAdvance = false
+        nodes = listOf(stays)
+        mainClock.advanceTimeBy(100)
+        val leaving = redness()
+        assertTrue(leaving in 0.15f..0.95f, "$leaving on its way out")
+        mainClock.advanceTimeBy(APPEAR_MS)
+        val left = redness()
+        assertTrue(left < 0.1f, "$left once it has left")
+        pictures.bringWhole(listOf("#00ff00", "#0000ff"))
+        assertAliveWithin(limit, "after the canvas has left")
+    }
+
+    private fun CanvasPictures.bringWhole(colors: List<String>): List<CanvasKey> {
+        val keys = colors.map { CanvasKey(canvas(it, commands = 1), canvasOutlines, canvasColors, 1f, "test") }
+        runBlocking { keys.forEach { picture(it) } }
+        return keys
+    }
+
+    @Test
+    fun aShownCanvasPictureIsNotPushedOutByOthers() = runComposeUiTest {
         val pictures = canvasesKept(2 * CANVAS_BYTES)
         var redraw by mutableIntStateOf(0)
         showCanvases { CanvasBox("#ff0000", "c") { redraw } }
         replayedUntil { corner() == Color.Red }
-        runBlocking {
-            listOf("#00ff00", "#0000ff").forEach { pictures.picture(CanvasKey(canvas(it, commands = 1), canvasOutlines, canvasColors, 1f, "test")) }
-        }
+        pictures.bringWhole(listOf("#00ff00", "#0000ff"))
         redraw++
-        replayedUntil { replayedPictures.size == 4 }
+        mainClock.advanceTimeBy(APPEAR_MS)
+        waitForIdle()
+        assertEquals(Color.Red, corner())
+        assertEquals(3, replayedPictures.size)
+        assertTrue(pictures.bytes <= 2 * CANVAS_BYTES)
+    }
+
+    @Test
+    fun aTileThatLeftLetsGoOfItsPicture() = runComposeUiTest {
+        val pictures = canvasesKept(2 * CANVAS_BYTES)
+        var shown by mutableStateOf(true)
+        showCanvases { if (shown) CanvasBox("#ff0000", "c") }
         replayedUntil { corner() == Color.Red }
+        shown = false
+        waitForIdle()
+        val others = pictures.bringWhole(listOf("#00ff00", "#0000ff"))
+        assertTrue(others.all { pictures.kept(it) != null })
     }
 
     @Test

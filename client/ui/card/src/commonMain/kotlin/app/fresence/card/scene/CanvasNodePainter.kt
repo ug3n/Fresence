@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -27,10 +28,14 @@ import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,36 +56,30 @@ private fun processHost(context: PlatformContext): CanvasHost? = canvasHosts[Uni
     CanvasHost(CanvasPictures(replayer, SingletonImageLoader.get(context).diskCache), build)
 }?.also { canvasHosts[Unit] = it }
 
-private class CanvasContent(
-    val canvas: SceneCanvas,
-    val outlines: List<Outline>,
-    val colors: ColorScheme,
-    size: CanvasCost?,
-    val back: Boolean,
-    val largestScale: Float,
-) {
+private class CanvasContent(val canvas: SceneCanvas, val outlines: List<Outline>, val colors: ColorScheme, size: CanvasCost?, val back: Boolean) {
     val refusal = size?.refusal?.let { CanvasPicture.Refused(it) }
     val sizeRibbons = size?.ribbons ?: 0f
 }
 
-private data class CanvasAsk(val content: CanvasContent, val scale: Float, val again: Int = 0) {
-    fun key(build: String) = CanvasKey(content.canvas, content.outlines, content.colors, scale, build, content.sizeRibbons)
+/** [scale] is that of the place the canvas is drawn in, the picture may be a smaller one. */
+private data class CanvasAsk(val content: CanvasContent, val scale: Float) {
+    fun key(build: String, largestScale: Float) =
+        CanvasKey(content.canvas, content.outlines, content.colors, min(scale, largestScale), build, content.sizeRibbons)
 }
 
-private class Replayed(val ask: CanvasAsk, val key: CanvasKey)
+private class Replayed(val ask: CanvasAsk, val key: CanvasKey, val image: ImageBitmap)
 
 /**
  * One canvas node. It draws the picture it has until the one for its new list, size or theme is there.
- * It holds keys and no pictures, so that [CanvasPictures] alone decides what stays in memory.
+ * [CanvasPictures] counts what it draws: [front], and [under] in a fade.
  */
-internal class CanvasPainter(private val host: CanvasHost?) : Painter() {
+internal class CanvasPainter(private val host: CanvasHost?) :
+    Painter(),
+    RememberObserver {
     private var content: CanvasContent? = null
-    private var asked: CanvasAsk? = null
     private var front: Replayed? = null
-    private var under: CanvasKey? = null
+    private var under: Replayed? = null
     private var share by mutableFloatStateOf(1f)
-    private var waiting = false
-    private var asksAgain = 0
     private val wanted = MutableStateFlow<CanvasAsk?>(null)
     private var arrived by mutableIntStateOf(0)
     private var refusal by mutableStateOf<Pair<CanvasContent, CanvasPicture.Refused>?>(null)
@@ -97,49 +96,84 @@ internal class CanvasPainter(private val host: CanvasHost?) : Painter() {
 
     override val intrinsicSize: Size get() = Size.Unspecified
 
-    fun show(scene: Scene, canvas: SceneCanvas, colors: ColorScheme, back: Boolean, largestScale: Float) {
-        val next = CanvasContent(canvas, scene.outlines, colors, scene.canvasesCost, back, largestScale)
+    fun show(scene: Scene, canvas: SceneCanvas, colors: ColorScheme, back: Boolean) {
+        val next = CanvasContent(canvas, scene.outlines, colors, scene.canvasesCost, back)
         val now = content
         val same = now != null && now.canvas == canvas && now.outlines == scene.outlines && now.colors === colors &&
-            now.refusal?.reason == next.refusal?.reason && now.sizeRibbons == next.sizeRibbons &&
-            now.back == back && now.largestScale == largestScale
-        if (!same) content = next
+            now.refusal?.reason == next.refusal?.reason && now.sizeRibbons == next.sizeRibbons && now.back == back
+        if (same) return
+        content = next
+        if (next.refusal == null) host?.pictures?.join(this, canvas) else letGo()
     }
+
+    private fun letGo() {
+        front = null
+        under = null
+        leave()
+    }
+
+    private fun leave() {
+        wanted.value = null
+        host?.pictures?.leave(this)
+    }
+
+    override fun onRemembered() = Unit
+
+    // The player draws a node on its way out with the painter it had, so the pictures stay with it.
+    override fun onForgotten() = leave()
+
+    override fun onAbandoned() = leave()
 
     suspend fun load() {
         val host = host ?: return
-        val replayed = MutableStateFlow<Replayed?>(null)
         coroutineScope {
-            // Not collectLatest: a picture that comes during a fade waits for its end.
-            launch { replayed.filterNotNull().collect { take(host.pictures, it) } }
-            wanted.collectLatest { ask -> ask?.let { replay(host, it) }?.let { replayed.value = it } }
+            var fade: Job? = null
+            combine(wanted.filterNotNull(), host.pictures.largestScales) { ask, largest -> ask to min(ask.scale, largest) }
+                .distinctUntilChanged()
+                .collectLatest { (ask, scale) ->
+                    holdShown()
+                    // The bound has room for two pictures of a painter: the next one is not made before a fade is over.
+                    fade?.join()
+                    val next = replay(host, ask, scale)
+                    if (next != null && ask == wanted.value) fade = take(next)
+                }
         }
     }
 
-    private suspend fun replay(host: CanvasHost, ask: CanvasAsk): Replayed? {
-        suspend fun digest() = withContext(CanvasDispatchers.digest) { ask.key(host.build) }
-        val shown = front?.takeIf { host.pictures.kept(it.key) != null }
-        var key = if (shown != null && shown.ask.content.canvas != ask.content.canvas) digest() else null
+    private suspend fun replay(host: CanvasHost, ask: CanvasAsk, scale: Float): Replayed? {
+        suspend fun digest() = withContext(CanvasDispatchers.digest) { ask.key(host.build, scale) }
+        val shown = front
+        if (shown?.ask == ask && shown.key.scale == scale) return null
+        // More canvases came: the room this one gives up is already counted as theirs.
+        val yields = shown?.ask == ask && shown.key.scale > scale
+        var key = if (shown == null || yields || shown.ask.content.canvas != ask.content.canvas) digest() else null
         // A size in motion or a theme that fades asks every frame: the last one is replayed.
-        if (shown != null && (key == null || host.pictures.kept(key) == null)) delay(SETTLE_MS)
+        if (shown != null && !yields && (key == null || host.pictures.kept(key) == null)) delay(SETTLE_MS)
         if (key == null) key = digest()
-        val refused = host.pictures.refusal(key) ?: return Replayed(ask, key)
+        val refused = host.pictures.refusal(key, painter = this) ?: return host.pictures.kept(key)?.let { Replayed(ask, key, it.image) }
         refusal = ask.content to refused
         return null
     }
 
-    private suspend fun take(pictures: CanvasPictures, next: Replayed) {
-        if (next.ask.content.back != content?.back) return
-        if (next.ask.copy(again = 0) == asked) waiting = false
-        val now = front
-        val fades = now != null && !next.ask.content.looksAs(now.ask.content) && pictures.kept(now.key) != null
-        under = now?.key.takeIf { fades }
+    private fun CoroutineScope.take(next: Replayed): Job? {
+        val fades = front?.let { !next.ask.content.looksAs(it.ask.content) } ?: false
+        under = front.takeIf { fades }
         front = next
         share = if (fades) 0f else 1f
         arrived++
-        if (!fades) return
-        animate(0f, 1f, animationSpec = Motion.crossfade()) { value, _ -> share = value }
-        under = null
+        holdShown()
+        if (!fades) return null
+        return launch {
+            animate(0f, 1f, animationSpec = Motion.crossfade()) { value, _ -> share = value }
+            under = null
+            // The recorded layer keeps the old picture until it is drawn again.
+            arrived++
+            holdShown()
+        }
+    }
+
+    private fun holdShown() {
+        host?.pictures?.hold(this, listOfNotNull(front?.key, under?.key))
     }
 
     private fun CanvasContent.looksAs(other: CanvasContent) = canvas == other.canvas && outlines == other.outlines && colors === other.colors
@@ -158,45 +192,28 @@ internal class CanvasPainter(private val host: CanvasHost?) : Painter() {
         arrived
         val host = host ?: return
         val content = content?.takeIf { it.refusal == null } ?: return
-        val scale = min(size.width / content.canvas.w, content.largestScale)
+        val scale = size.width / content.canvas.w
         if (!(scale > 0f) || !scale.isFinite()) return
         val ask = CanvasAsk(content, scale)
-        if (ask != asked) ask(host, ask)
-        drawKept(host.pictures, ask)
+        if (ask != wanted.value) ask(host, ask)
+        val new = front?.image ?: return
+        val old = under?.image
+        val box = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        if (old == null) drawImage(new, dstSize = box, alpha = alpha, colorFilter = filter) else crossFade(old, new, box)
     }
 
     private fun ask(host: CanvasHost, ask: CanvasAsk) {
-        asked = ask
         // Only a first picture or another face is looked up here: the key hashes the list, too dear for every frame of a motion.
         val now = front
-        val kept = if (now == null || now.ask.content.back != ask.content.back) {
-            ask.key(host.build).takeIf { host.pictures.kept(it) != null }
-        } else {
-            null
+        if (now == null || now.ask.content.back != ask.content.back) {
+            val key = ask.key(host.build, host.pictures.largestScale)
+            host.pictures.kept(key, painter = this)?.let {
+                front = Replayed(ask, key, it.image)
+                under = null
+                holdShown()
+            }
         }
-        if (kept != null) {
-            front = Replayed(ask, kept)
-            under = null
-        }
-        waiting = kept == null
-        wanted.value = ask.takeIf { waiting }
-    }
-
-    private fun DrawScope.drawKept(pictures: CanvasPictures, ask: CanvasAsk) {
-        val front = front ?: return
-        // The old one first: of the two it is then the one to leave.
-        val old = under?.let { pictures.kept(it) }?.image
-        val new = pictures.kept(front.key)?.image
-        if (new == null && !waiting) {
-            waiting = true
-            wanted.value = ask.copy(again = ++asksAgain)
-        }
-        val box = IntSize(size.width.roundToInt(), size.height.roundToInt())
-        if (old != null && new != null) {
-            crossFade(old, new, box)
-        } else {
-            (new ?: old)?.let { drawImage(it, dstSize = box, alpha = alpha, colorFilter = filter) }
-        }
+        wanted.value = ask
     }
 
     // Added up in a layer of their own: one picture over another would let the card through in the middle.
@@ -220,12 +237,11 @@ internal fun rememberSceneCanvases(scene: Scene, colors: ColorScheme, back: Bool
     if (canvases.isEmpty()) return emptyMap()
     val context = LocalPlatformContext.current
     val host = remember(context) { processHost(context) }
-    val largestScale = host?.pictures?.largestScale(canvases.values) ?: 1f
     val painters = mutableMapOf<String, CanvasPainter>()
     for ((path, canvas) in canvases) {
         key(path) {
             val painter = remember(host) { CanvasPainter(host) }
-            painter.show(scene, canvas, colors, back, largestScale)
+            painter.show(scene, canvas, colors, back)
             LaunchedEffect(painter) { painter.load() }
             painters[path] = painter
         }
