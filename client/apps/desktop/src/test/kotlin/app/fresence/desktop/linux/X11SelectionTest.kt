@@ -1,5 +1,7 @@
 package app.fresence.desktop.linux
 
+import app.fresence.desktop.api.await
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -24,8 +26,6 @@ import kotlin.test.assertNull
 private const val XVFB = "/usr/bin/Xvfb"
 private const val OWNED_BYTES = 5_000_000
 private val TEST_DISPLAYS = 200..299
-private const val SOCKET_POLLS = 500
-private const val SOCKET_POLL_MS = 10L
 private const val IN_CHUNKS = "chunks"
 private const val IN_ONE_PROPERTY = "one"
 
@@ -48,7 +48,8 @@ object SelectionOwner {
         }
         Toolkit.getDefaultToolkit().systemClipboard.setContents(picture, null)
         println("owned")
-        Thread.sleep(TimeUnit.MINUTES.toMillis(1))
+        // Until the test kills this process or goes away itself.
+        System.`in`.read()
     }
 
     // The XWayland bridge of Hyprland writes the whole picture at once, however large it is.
@@ -118,7 +119,8 @@ class X11SelectionTest {
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start()
         try {
-            awaitSocket(socketOf(number), server)
+            runBlocking { await { socketOf(number).exists() || !server.isAlive } }
+            check(server.isAlive) { "Xvfb exited" }
             val java = File(System.getProperty("java.home"), "bin/java").path
             val options = listOf("-Djava.awt.headless=false", "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"))
             val command = listOf(java) + options + listOf(SelectionOwner::class.java.name, way)
@@ -137,13 +139,4 @@ class X11SelectionTest {
     }
 
     private fun socketOf(number: Int) = File("/tmp/.X11-unix/X$number")
-
-    private fun awaitSocket(socket: File, server: Process) {
-        repeat(SOCKET_POLLS) {
-            if (socket.exists()) return
-            check(server.isAlive) { "Xvfb exited" }
-            Thread.sleep(SOCKET_POLL_MS)
-        }
-        error("Xvfb did not open $socket")
-    }
 }

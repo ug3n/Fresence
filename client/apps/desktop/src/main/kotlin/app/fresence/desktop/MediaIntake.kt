@@ -49,9 +49,16 @@ internal class MediaIntake(private val reports: LogReports, private val place: S
             }
         } catch (e: Exception) {
             log(way, "failed", "types" to contents?.let(::mimeTypes)?.joinToString(","), cause = e)
-            val links = contents?.takeIf { way.followsLinks }?.let { runCatching { imageLinks(it) }.getOrNull() }.orEmpty()
+            val links = linksLeft(way, contents)
             if (links.isEmpty()) Intake.Missing(Res.string.picture_unreadable) else Intake.Linked(links, mimeTypes(contents!!))
         }
+    }
+
+    private fun linksLeft(way: IntakeWay, contents: Transferable?): List<URI> = try {
+        if (way.followsLinks) contents?.let(::imageLinks).orEmpty() else emptyList()
+    } catch (e: Exception) {
+        log(way, "links_failed", cause = e)
+        emptyList()
     }
 
     fun converted(way: IntakeWay, found: Intake.Unconverted): Flow<TakenMedia> = flow {
