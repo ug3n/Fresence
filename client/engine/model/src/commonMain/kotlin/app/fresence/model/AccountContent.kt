@@ -12,6 +12,7 @@ import app.fresence.protocol.TILE_WISH_MAX_CHARS
 import com.squareup.wire.Instant
 import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
+import fresence.content.v1.CustomTile
 import fresence.content.v1.Device
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Incognito
@@ -22,9 +23,13 @@ import fresence.content.v1.PrivateContent
 import fresence.content.v1.SavedCard
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileDraft
+import fresence.content.v1.TileGrants
 import fresence.content.v1.TileProgram
+import fresence.content.v1.TileSetup
 import fresence.content.v1.TileState
+import fresence.content.v1.TileVersion
 import fresence.content.v1.TileWish
+import fresence.content.v1.TileZone
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import fresence.content.v1.AccountContent as ContentBlob
@@ -55,6 +60,11 @@ data class AccountContent(
     val tile_agent: TileAgentLink? = null,
     val saved_cards: Map<String, SavedCard> = emptyMap(),
     val sends_readings: Map<String, Boolean> = emptyMap(),
+    val custom_tiles: Map<String, CustomTile> = emptyMap(),
+    val tile_versions: Map<String, TileVersion> = emptyMap(),
+    val tile_zone: TileZone? = null,
+    val tile_setups: Map<String, TileSetup> = emptyMap(),
+    val tile_grants: Map<String, TileGrants> = emptyMap(),
     val privateUnknownFields: ByteString = ByteString.EMPTY,
     val foreign: Map<String, AccountEntry> = emptyMap(),
 ) {
@@ -86,6 +96,11 @@ data class AccountContent(
             tile_agent = tile_agent,
             saved_cards = saved_cards,
             sends_readings = sends_readings,
+            custom_tiles = custom_tiles,
+            tile_versions = tile_versions,
+            tile_zone = tile_zone,
+            tile_setups = tile_setups,
+            tile_grants = tile_grants,
             unknownFields = privateUnknownFields,
         )
 
@@ -117,6 +132,11 @@ fun assembleContent(content: ContentBlob, private: PrivateContent): AccountConte
     tile_agent = private.tile_agent,
     saved_cards = private.saved_cards,
     sends_readings = private.sends_readings,
+    custom_tiles = private.custom_tiles,
+    tile_versions = private.tile_versions,
+    tile_zone = private.tile_zone,
+    tile_setups = private.tile_setups,
+    tile_grants = private.tile_grants,
     privateUnknownFields = private.unknownFields,
 )
 
@@ -150,6 +170,11 @@ val AccountContent.entries: Map<String, AccountEntry>
         tile_agent?.let { add(privateEntry("tile_agent", value = PrivateContent(tile_agent = it))) }
         saved_cards.forEach { (id, card) -> add(privateEntry("saved_cards", id, PrivateContent(saved_cards = mapOf(id to card)))) }
         sends_readings.forEach { (device, sends) -> add(privateEntry("sends_readings", device, PrivateContent(sends_readings = mapOf(device to sends)))) }
+        custom_tiles.forEach { (id, tile) -> add(privateEntry("custom_tiles", id, PrivateContent(custom_tiles = mapOf(id to tile)))) }
+        tile_versions.forEach { (key, version) -> add(privateEntry("tile_versions", key, PrivateContent(tile_versions = mapOf(key to version)))) }
+        tile_zone?.let { add(privateEntry("tile_zone", value = PrivateContent(tile_zone = it))) }
+        tile_setups.forEach { (id, setup) -> add(privateEntry("tile_setups", id, PrivateContent(tile_setups = mapOf(id to setup)))) }
+        tile_grants.forEach { (id, grants) -> add(privateEntry("tile_grants", id, PrivateContent(tile_grants = mapOf(id to grants)))) }
     }.associateBy(::accountKey).let { known ->
         if (foreign.isEmpty()) known else (known.keys + foreign.keys).associateWith { key -> restated(known[key], foreign[key]) }
     }
@@ -208,6 +233,11 @@ fun assembleEntries(entries: Collection<AccountEntry>): AccountContent {
                 tile_agent = p.tile_agent ?: private.tile_agent,
                 saved_cards = private.saved_cards + p.saved_cards,
                 sends_readings = private.sends_readings + p.sends_readings,
+                custom_tiles = private.custom_tiles + p.custom_tiles,
+                tile_versions = private.tile_versions + p.tile_versions,
+                tile_zone = laterUsed(private.tile_zone, p.tile_zone),
+                tile_setups = private.tile_setups + p.tile_setups,
+                tile_grants = private.tile_grants + p.tile_grants,
             )
         }
     }
@@ -276,11 +306,17 @@ private fun draftKey(tile: String, version: Int) = "$tile/$version"
  * stays, and so does one of a tile that a saved card holds.
  */
 fun AccountContent.withoutLeftovers(before: AccountContent): AccountContent {
-    val removed = (before.tiles.keys - tiles.keys).filterNot(::heldBySet).toSet()
+    val removed = (before.tiles.keys + before.custom_tiles.keys).filterNot(::holdsTile).toSet()
     if (removed.isEmpty()) return this
     return copy(
         tile_states = tile_states - removed,
         tile_drafts = tile_drafts.filterKeys { it.substringBeforeLast('/') !in removed },
+        tile_versions = tile_versions.filterKeys { it.substringBeforeLast('/') !in removed },
+        tile_setups = tile_setups - removed,
+        tile_grants = tile_grants - removed,
         tile_wishes = tile_wishes - removed,
     )
 }
+
+private fun AccountContent.holdsTile(tile: String): Boolean = tile in tiles || tile in custom_tiles || heldBySet(tile) ||
+    saved_cards.values.any { card -> card.custom_tiles.keys.any { it.tileOrigin == tile.tileOrigin } }

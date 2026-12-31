@@ -250,7 +250,7 @@ private fun TileProgram.setLike(other: TileProgram) = setAs(other) == this
 
 private fun TileProgram.setAs(other: TileProgram) = copy(knobs = other.knobs, living = other.living, tone = other.tone, choices = other.choices)
 
-private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, plan, makeup, made_at, theme, corrected)
+private fun SavedCard.body() = listOf(layout, tiles.mapValues { it.value.setAs(TileProgram()) }, custom_tiles, plan, makeup, made_at, theme, corrected)
 
 /** Puts `after` into every saved card that holds `before`, the program it takes the place of on the card. */
 fun AccountContent.writtenToSets(tile: String, before: TileProgram?, after: TileProgram): AccountContent {
@@ -275,7 +275,9 @@ fun mergeSavedCard(base: SavedCard, mine: SavedCard, newest: SavedCard): SavedCa
     return made.copy(
         name = if (mine.name == base.name) newest.name else mine.name,
         tiles = tiles,
+        tile_setups = pickEntries(base.tile_setups, mine.tile_setups, newest.tile_setups).filterKeys { it in made.custom_tiles },
         used = if (mine.used == base.used) newest.used else mine.used,
+        unknownFields = newest.unknownFields,
     )
 }
 

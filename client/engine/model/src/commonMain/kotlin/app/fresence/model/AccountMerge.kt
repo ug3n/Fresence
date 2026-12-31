@@ -5,11 +5,20 @@ import app.fresence.model.scene.withProgramRef
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
 import app.fresence.protocol.CARD_GRID_COLS
 import app.fresence.protocol.CARD_ROW_GRID_ROWS
+import com.squareup.wire.Instant
+import com.squareup.wire.ProtoAdapter
+import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
+import fresence.content.v1.CustomTile
 import fresence.content.v1.IntegrationKey
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.PrivateContent
+import fresence.content.v1.RepeatsDone
+import fresence.content.v1.TileGrants
+import fresence.content.v1.TileSetup
+import fresence.content.v1.TileVersion
+import fresence.content.v1.TileZone
 import fresence.content.v1.Widget
 import okio.ByteString
 import fresence.content.v1.AccountContent as ContentBlob
@@ -34,7 +43,8 @@ fun mergeContentBlob(base: ContentBlob, mine: ContentBlob, theirs: ContentBlob):
 )
 
 // The same for the "private" blob. The two feedback maps and the marks merge per key. Own integration keys merge per
-// provider; a key removed on either side stays removed.
+// provider; a key removed on either side stays removed. The maps of custom tiles and the zone give the same value whichever
+// side is mine: a removal wins, then the later version, and what has no time is settled by its bytes.
 fun mergePrivateBlob(base: PrivateContent, mine: PrivateContent, theirs: PrivateContent): PrivateContent = PrivateContent(
     feedback_devices = pickEntries(base.feedback_devices, mine.feedback_devices, theirs.feedback_devices),
     feedback_seen = pickEntries(base.feedback_seen, mine.feedback_seen, theirs.feedback_seen),
@@ -45,6 +55,11 @@ fun mergePrivateBlob(base: PrivateContent, mine: PrivateContent, theirs: Private
     tile_agent = pick(base.tile_agent, mine.tile_agent, theirs.tile_agent),
     saved_cards = pickEntries(base.saved_cards, mine.saved_cards, theirs.saved_cards),
     sends_readings = pickEntries(base.sends_readings, mine.sends_readings, theirs.sends_readings),
+    custom_tiles = pickEntries(base.custom_tiles, mine.custom_tiles, theirs.custom_tiles, settledBy(CustomTile.ADAPTER)),
+    tile_versions = pickEntries(base.tile_versions, mine.tile_versions, theirs.tile_versions, settledBy(TileVersion.ADAPTER) { it.put_at }),
+    tile_zone = laterUsed(mine.tile_zone, theirs.tile_zone),
+    tile_setups = pickEntries(base.tile_setups, mine.tile_setups, theirs.tile_setups, settledBy(TileSetup.ADAPTER)),
+    tile_grants = pickEntries(base.tile_grants, mine.tile_grants, theirs.tile_grants, settledBy(TileGrants.ADAPTER)),
     keys = pickList(base.keys, mine.keys, theirs.keys, { it.provider }, ::mergedKey).sortedBy { it.provider },
     unknownFields = pick(base.unknownFields, mine.unknownFields, theirs.unknownFields),
 )
@@ -52,7 +67,23 @@ fun mergePrivateBlob(base: PrivateContent, mine: PrivateContent, theirs: Private
 fun mergeContent(base: AccountContent, mine: AccountContent, theirs: AccountContent): AccountContent = assembleContent(
     mergeContentBlob(base.contentBlob, mine.contentBlob, theirs.contentBlob),
     mergePrivateBlob(base.privateBlob, mine.privateBlob, theirs.privateBlob),
+).copy(foreign = pickEntries(base.foreign, mine.foreign, theirs.foreign, settledBy(AccountEntry.ADAPTER)))
+
+/** The zone the tiles count their days in, of two writes in any order: the later use, then the lower device id. */
+fun laterUsed(one: TileZone?, other: TileZone?): TileZone? = listOfNotNull(one, other).maxWithOrNull(
+    compareBy<TileZone, Instant?>(byTime) { it.used_at }.thenByDescending { it.device }.thenBy { TileZone.ADAPTER.encodeByteString(it) },
 )
+
+/** Of two words that a device added later has everything, that of its last Add: a device removed and added again waits anew. */
+fun laterAdd(one: RepeatsDone?, other: RepeatsDone?): RepeatsDone? = listOfNotNull(one, other).maxWithOrNull(
+    compareBy<RepeatsDone> { it.added_seq }.thenBy { RepeatsDone.ADAPTER.encodeByteString(it) },
+)
+
+private val byTime: Comparator<Instant?> = compareBy({ it?.getEpochSecond() ?: Long.MIN_VALUE }, { it?.getNano() ?: 0 })
+
+private fun <V : Any> settledBy(adapter: ProtoAdapter<V>, time: (V) -> Instant? = { null }): (V?, V?) -> V? = { one, other ->
+    if (one == null || other == null) null else maxOf(one, other, compareBy(byTime, time).thenBy { adapter.encodeByteString(it) })
+}
 
 fun mergeCard(base: Card, mine: Card, newest: Card): Card = newest.copy(
     name = pick(base.name, mine.name, newest.name),
@@ -221,7 +252,7 @@ private fun <V : Any> pickList(base: List<V>, mine: List<V>, theirs: List<V>, id
     }
 }
 
-private fun <V : Any> pickEntries(
+internal fun <V : Any> pickEntries(
     base: Map<String, V>,
     mine: Map<String, V>,
     theirs: Map<String, V>,
