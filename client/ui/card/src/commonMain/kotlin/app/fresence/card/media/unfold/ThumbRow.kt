@@ -1,5 +1,6 @@
 package app.fresence.card.media.unfold
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -22,6 +23,9 @@ internal class ThumbRow(private val count: Int, private val width: Float, privat
     private val columns = thumbColumns(count)
 
     val height: Float = sizes.stripHeight(count)
+
+    /** Half a pixel in the columns and lines of [place]. */
+    val restThreshold = Offset(Offset.VisibilityThreshold.x / step, Offset.VisibilityThreshold.y / lineStep)
 
     val maxScroll: Float = (2 * sizes.inset + columns * step - sizes.cellGap - width).coerceAtLeast(0f)
 

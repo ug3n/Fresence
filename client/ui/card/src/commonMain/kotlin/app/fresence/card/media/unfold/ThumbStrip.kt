@@ -1,6 +1,5 @@
 package app.fresence.card.media.unfold
 
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
@@ -175,7 +174,7 @@ internal fun ThumbStrip(strip: ThumbStripState, viewer: MediaViewerState, items:
             .graphicsLayer { alpha = (place.p * CELLS_FADE).coerceIn(0f, 1f) }
             .claimsHold(cardAmbient().claims),
     ) {
-        val rolled = animateOffsetAsState(strip.pointed ?: strip.row.place(viewer.heading), Motion.panel(Offset.VisibilityThreshold))
+        val rolled = animateOffsetAsState(strip.pointed ?: strip.row.place(viewer.heading), Motion.panel(strip.row.restThreshold))
         Box(Modifier.matchParentSize().cutToSides(strip.side)) {
             items.forEachIndexed { at, item ->
                 key(item.id) {

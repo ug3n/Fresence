@@ -964,6 +964,25 @@ class CardMediaPanelTest {
         onNodeWithTag(CLIP_GLYPH_TAG).assertDoesNotExist()
     }
 
+    @Test
+    fun theCookieDoesNotSnapOntoItsThumbnailAtTheEndOfARoll() = runComposeUiTest {
+        open(*many())
+        val from = centre("post0")
+        val to = centre("post1")
+        mainClock.autoAdvance = false
+
+        checkNotNull(place.viewer).flipTo(1)
+        val rolled = List(SLIDE_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            onNodeWithTag(CARD_MEDIA_COOKIE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.x
+        }
+
+        val cell = to.x - from.x
+        val widest = (listOf(from.x) + rolled).zipWithNext { one, next -> next - one }.max()
+        assertTrue(widest < cell / 4, "the cookie took $widest of a $cell cell in one frame: $rolled")
+        assertEquals(to.x, rolled.last(), 1f)
+    }
+
     @OptIn(DelicateCoilApi::class)
     @Test
     fun theCookieStandsOnTheCurrentThumbnailAndRollsAfterTheMouse() = runComposeUiTest {
