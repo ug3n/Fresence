@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -31,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -627,5 +630,102 @@ class CaptureControlTest : MainClockTest() {
         control.foreground()
         runCurrent()
         assertEquals(2, session.used.size)
+    }
+
+    private suspend fun TestScope.postArrives(): MediaId {
+        clock.advance(1.seconds)
+        val upload = agent.post(LocalFile("late.jpg"), Kind.KIND_PHOTO, setOf(Sample.friends), 1.hours, notify = false)
+        runCurrent()
+        return checkNotNull(agent.model.value.media.postIds[upload])
+    }
+
+    private fun TestScope.lookAtPosts(control: CaptureControl) {
+        control.actions(CaptureActions()).look()
+        runCurrent()
+    }
+
+    @Test
+    fun aPostArrivingWhileThePageIsOpenDoesNotTakeOverTheShownOne() = runTestOnMain {
+        val control = camera()
+        postArrives()
+        val shown = shots.ui.items.first().id
+        lookAtPosts(control)
+
+        val arrived = postArrives()
+
+        assertEquals(arrived, shots.ui.items.first().id)
+        assertEquals(shown, control.chosen)
+    }
+
+    @Test
+    fun whenTheShownPostIsGoneTheNewestOneIsShownAndStays() = runTestOnMain {
+        val control = camera()
+        val older = postArrives()
+        val shown = postArrives()
+        lookAtPosts(control)
+
+        agent.deleteMedia(shown)
+        runCurrent()
+        postArrives()
+
+        assertEquals<Any?>(older, control.chosen)
+    }
+
+    @Test
+    fun aClipStillBeingHandedOverIsTheOneShownOnceItIsThere() = runTestOnMain {
+        val control = camera()
+        postArrives()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        clock.advance(1.seconds)
+        control.release()
+        lookAtPosts(control)
+
+        starting.complete(Unit)
+        runCurrent()
+        postArrives()
+
+        assertEquals<Any?>(shots.ui.shots.single().key, control.chosen)
+    }
+
+    @Test
+    fun aClipHandedOverLateLeavesAPickedPostOnScreen() = runTestOnMain {
+        val control = camera()
+        val older = postArrives()
+        postArrives()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        control.release()
+        lookAtPosts(control)
+        control.actions(CaptureActions()).select(shots.ui.items.first { it.id == older })
+
+        starting.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, shots.ui.shots.size)
+        assertEquals<Any?>(older, control.chosen)
+    }
+
+    @Test
+    fun aClipHandedOverLateDoesNotTakeThePlaceOfALaterPhoto() = runTestOnMain {
+        val control = camera()
+        val starting = CompletableDeferred<Unit>()
+        session.onStart = { starting.await() }
+        control.hold()
+        control.release()
+        clock.advance(1.seconds)
+        control.press()
+        control.release()
+        runCurrent()
+        val photo = shots.ui.shots.single().key
+        lookAtPosts(control)
+
+        starting.complete(Unit)
+        runCurrent()
+
+        assertEquals(2, shots.ui.shots.size)
+        assertEquals<Any?>(photo, control.chosen)
     }
 }

@@ -57,6 +57,10 @@ class CaptureControl(
         private set
     var chosen by mutableStateOf<Any?>(null)
         private set
+    private var listed = emptySet<Any>()
+
+    // Counts shots ordered and thumbnails picked: a clip still on its way is shown only if neither came after it.
+    private var pins = 0
     var thrown by mutableIntStateOf(0)
         private set
     var snapped by mutableIntStateOf(0)
@@ -171,7 +175,7 @@ class CaptureControl(
 
     fun actions(outside: CaptureActions): CaptureActions = outside.copy(
         look = {
-            chosen = null
+            chosen = shots.ui.items.firstOrNull()?.id
             go(CaptureStep(state.look()))
         },
         undo = shots::undo,
@@ -191,7 +195,10 @@ class CaptureControl(
         flip = { go(CaptureStep(state.flip())) },
         gallery = { if (!state.fingerDown && !shots.ui.full) outside.gallery() },
         discard = { if (state.deletable) go(state.discard()) },
-        select = { chosen = it.id },
+        select = {
+            pins++
+            chosen = it.id
+        },
         toggleRoom = { item, room ->
             if (item is StripItem.Shot) shots.setRooms(item.shot.key, item.rooms.toggled(room)) else outside.toggleRoom(item, room)
         },
@@ -252,6 +259,9 @@ class CaptureControl(
         }
         val shown = if (ui.items.isEmpty()) state.returnToCamera() else state
         go(CaptureStep(shown.copy(blocked = blocked)))
+        val items = ui.items.map { it.id }
+        if (chosen in listed && chosen !in items) chosen = items.firstOrNull()
+        listed = items.toSet()
     }
 
     private fun choose(next: CaptureState, haptic: Haptic) {
@@ -284,6 +294,7 @@ class CaptureControl(
         when (order) {
             CaptureOrder.PHOTO -> {
                 snapped++
+                pins++
                 photo()
             }
             CaptureOrder.RECORD -> record()
@@ -359,9 +370,15 @@ class CaptureControl(
         val room = state.room
         val visit = shots.visit
         val takenAt = shots.now()
+        val order = ++pins
         onCamera(dropped = { haptics.play(Haptic.SEND_FAILED) }) { session ->
             val clip = session.detach()
-            if (clip == null) haptics.play(Haptic.SEND_FAILED) else shots.add(ClipShot(clip), room, clip.cover, visit, takenAt)
+            if (clip == null) {
+                haptics.play(Haptic.SEND_FAILED)
+                return@onCamera
+            }
+            val key = shots.add(ClipShot(clip), room, clip.cover, visit, takenAt)
+            if (order == pins) chosen = key
         }
     }
 
