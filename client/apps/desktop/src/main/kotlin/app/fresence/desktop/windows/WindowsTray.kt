@@ -15,6 +15,8 @@ import app.fresence.desktop.TrayPresence
 import app.fresence.ui.platform.AppIcon
 import app.fresence.ui.rooms.NoticeOpens
 import app.fresence.ui.rooms.StickerNotice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.awt.MenuItem
 import java.awt.Point
 import java.awt.PopupMenu
@@ -131,4 +133,7 @@ private fun AwtTrayIcon(
             SystemTray.getSystemTray().remove(trayIcon)
         }
     }
+    val pin = remember { TrayPin.ofRunning() }
+    LaunchedEffect(pin) { withContext(Dispatchers.IO) { pin?.take() } }
+    DisposableEffect(pin) { onDispose { pin?.give() } }
 }
