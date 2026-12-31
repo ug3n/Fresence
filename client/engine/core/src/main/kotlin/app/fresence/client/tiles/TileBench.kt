@@ -782,6 +782,7 @@ class TileBench(
             }
         }
         drawGaps(drawings, declared, now)
+        (runner.fixedHosts(declared, now) as? TileResult.Failed)?.let { drawings.found.add(it.problem) }
         samples?.drawRows(drawings, declared.own, now)
         drawings.weigh()
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }

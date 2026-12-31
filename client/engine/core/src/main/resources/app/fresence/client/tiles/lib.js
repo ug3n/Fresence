@@ -352,28 +352,53 @@ function __describe() {
     name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(sample),
     partKeys: Object.fromEntries(parts.map(([key, part]) => [key, Object.keys(part)])),
     stateful: !!state, daily: __own(__PERIODS, String(reset)), acts, knobs, own: __def.look === "own", moves: !!__def.living, holdsRequest: "request" in __def,
+    settings: __settings(__def.settings),
   });
 }
 
-const __VIEW_KEYS = ["name", "knobs", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs"];
+const __VIEW_KEYS = ["name", "knobs", "settings", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs"];
 
 const __MAX_NEEDS = 8;
 
 function __need(name, need) {
   if (!/^[a-zA-Z]\w{0,31}$/.test(name)) throw new Error(`needs: "${name}" is not a name of letters and digits`);
   if (!need || typeof need !== "object") throw new Error(`needs.${name}: write { app: "..." }, { shell: "..." } or { url: "..." }`);
-  const { app, shell, url, every, read, label, optional, from, accessories, ...unknown } = need;
+  const { app, shell, url, headers, uses, every, read, label, optional, from, accessories, ...unknown } = need;
   const [extra] = Object.keys(unknown);
-  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and every, read, label, optional, from or accessories`);
+  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and headers, uses, every, read, label, optional, from or accessories`);
   const given = [app, shell, url].filter(source => source !== undefined);
-  if (given.length !== 1 || typeof given[0] !== "string" || !given[0]) throw new Error(`needs.${name}: takes exactly one of app, shell and url, as one text`);
-  if (url && !/^https:\/\//.test(url)) throw new Error(`needs.${name}.url: only https:// is allowed`);
+  const made = typeof url === "function";
+  if (given.length !== 1 || !made && (typeof given[0] !== "string" || !given[0])) throw new Error(`needs.${name}: takes exactly one of app, shell and url, as one text`);
+  if (url && !made && !/^https:\/\//.test(url)) throw new Error(`needs.${name}.url: only https:// is allowed`);
+  if ((headers !== undefined || uses !== undefined) && url === undefined) throw new Error(`needs.${name}: headers and uses are only for url`);
+  if (uses !== undefined && !(Array.isArray(uses) && uses.every(key => typeof key === "string"))) throw new Error(`needs.${name}.uses: a list of names of settings`);
   if (read && app) throw new Error(`needs.${name}.read: only for shell and url`);
   if (optional && !app) throw new Error(`needs.${name}.optional: only for app; a line or an address that fails gives failed: true`);
   if (from !== undefined && (from !== "many" || !app)) throw new Error(`needs.${name}.from: only "many", for an app reading of several devices`);
   if (accessories && (app !== "battery" || !from)) throw new Error(`needs.${name}.accessories: only for app: "battery" with from: "many"`);
   const pace = every === undefined ? undefined : __seconds(every);
-  return { label: typeof label === "string" ? label : undefined, app, shell, url, every: pace,optional: !!optional, many: !!from, accessories: !!accessories };
+  return {
+    label: typeof label === "string" ? label : undefined, app, shell, url: made ? "" : url, uses, asks: made || headers !== undefined,
+    every: pace, optional: !!optional, many: !!from, accessories: !!accessories,
+  };
+}
+
+function __address(name, settings) {
+  const { url, headers } = __src.needs[name];
+  const made = part => typeof part === "function" ? part(settings) : part;
+  const sent = Object.entries(made(headers) || {}).map(([key, value]) => [key, String(value)]);
+  return JSON.stringify({ url: String(made(url)), headers: Object.fromEntries(sent) });
+}
+
+const __SETTING_TYPES = ["number", "date", "time", "text", "place", "choice", "switch", "key", "picture"];
+
+function __settings(settings) {
+  if (settings === undefined) return undefined;
+  return Object.fromEntries(Object.entries(settings).map(([name, { type, value, choices }]) => {
+    if (!__SETTING_TYPES.includes(type)) throw new Error(`settings.${name}.type: there is ${__SETTING_TYPES.join(", ")}`);
+    if (type === "key" && value !== undefined) throw new Error(`settings.${name}: a key has no value in the program, it is the person's`);
+    return [name, { type, value, choices: choices && (Array.isArray(choices) ? choices : Object.keys(choices)) }];
+  }));
 }
 
 function __describeNeeds(needs) {

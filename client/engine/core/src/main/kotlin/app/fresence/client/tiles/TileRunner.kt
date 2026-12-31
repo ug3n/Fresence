@@ -15,6 +15,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -28,7 +29,7 @@ internal val LOAD_BUDGET = 2.seconds
 private const val MAX_OUTPUT_CHARS = 128 * 1024
 private const val MAX_DATA_CHARS = 32 * 1024
 internal const val TILE_FILE = "tile.js"
-private const val SOURCE_FILE = "source.js"
+internal const val SOURCE_FILE = "source.js"
 
 /** A program that declares `api` runs in a development build only. The build is a fact of the whole process, unset is closed. */
 internal object TileApi {
@@ -66,13 +67,16 @@ class TileActLabel(val label: String, val friends: Boolean)
 /**
  * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
  * gives the reading of each chosen device as a row, `accessories` lets the user choose theirs too. `label` names it in the
- * tile's settings.
+ * tile's settings. `url` is empty when a function makes the address; `asks` marks an address that only
+ * [TileRunner.address] can make, `uses` the settings it gets.
  */
 @Serializable
 data class TileNeed(
     val app: String? = null,
     val shell: String? = null,
     val url: String? = null,
+    val uses: List<String> = emptyList(),
+    val asks: Boolean = false,
     val every: Long? = null,
     val optional: Boolean = false,
     val many: Boolean = false,
@@ -103,6 +107,7 @@ class TileDeclaration(
     val moves: Boolean = false,
     val holdsRequest: Boolean = false,
     val needs: Map<String, TileNeed> = emptyMap(),
+    val settings: Map<String, TileSetting> = emptyMap(),
     val partKeys: Map<String, List<String>> = emptyMap(),
     /** The built-in tile the program is drawn over; it reads the rows of that tile and nothing else. */
     val lookOf: String? = null,
@@ -195,6 +200,7 @@ class TileRunner(
         if (unknown.isNotEmpty()) {
             return TileResult.Failed(TileProblem.Thrown("source.app: no ${unknown.joinToString()}, there is ${TILE_READINGS.joinToString()}", null))
         }
+        whole.settingsFault()?.let { return TileResult.Failed(TileProblem.Thrown(it, null, SOURCE_FILE)) }
         val (name, need) = whole.needs.entries.firstOrNull { (_, need) -> need.many && need.app !in PER_DEVICE } ?: return TileResult.Ok(whole)
         return TileResult.Failed(TileProblem.Thrown("needs.$name.from: ${need.app} is the same on every device", null, SOURCE_FILE))
     }
@@ -206,6 +212,16 @@ class TileRunner(
         if (output is TileResult.Ok && output.value.length > MAX_DATA_CHARS) return TileResult.Failed(TileProblem.DataTooLarge)
         return decoded(output)
     }
+
+    /**
+     * The address of an input, made from the settings it uses and no other. A fresh engine makes it, so no setting is left
+     * in the one that reads the answers.
+     */
+    internal suspend fun address(need: String, settings: Map<String, JsonElement>, now: Long): TileResult<MadeAddress> =
+        TileEngine(tileId, source, thread = thread, file = SOURCE_FILE).use { fresh ->
+            val input = JsonArray(listOf(JsonPrimitive(need), JsonObject(settings)))
+            decoded(run(now, "address", input.toString(), fresh))
+        }
 
     /** What the program makes of the printed output of its one line, or of its one address, as it stands in the data. */
     suspend fun readPrinted(printed: String, declared: TileDeclaration, now: Long): TileResult<JsonObject> {

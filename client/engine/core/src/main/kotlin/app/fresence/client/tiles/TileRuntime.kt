@@ -13,6 +13,7 @@ import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.dressed
 import app.fresence.model.scene.lookOf
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -150,6 +151,7 @@ internal class TileRuntime(
     private val attention: StateFlow<TileAttention>,
     private val shell: TileShell?,
     private val fetch: suspend (String) -> String,
+    private val ask: suspend (TileAddress) -> String,
     private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Life?) -> Unit,
     private val random: Random = Random.Default,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
@@ -423,7 +425,8 @@ internal class TileRuntime(
                 val since = env.clock.now()
                 val read = outsideIncognito {
                     catchNonCancel({ e -> TileResult.Failed(TileProblem.Thrown(e.message ?: e::class.simpleName.orEmpty(), null)) }) {
-                        runner.read(source.read(), declared.keysOf(source.need), since.toEpochMilliseconds(), source.need)
+                        val at = since.toEpochMilliseconds()
+                        runner.read(printed(runner, declared, source, at), declared.keysOf(source.need), at, source.need)
                     }
                 } ?: continue
                 val pace = paceOf(source.every, source.least)
@@ -445,6 +448,19 @@ internal class TileRuntime(
                     }
                 }
             }
+        }
+
+        // No grant is stored yet, so an input is allowed the host its program is proved to keep.
+        private suspend fun printed(runner: TileRunner, declared: TileDeclaration, source: Source, now: Long): String {
+            val name = source.need
+            val need = declared.needs[name]
+            if (name == null || need?.url == null || !need.asks && need.uses.isEmpty()) return source.read()
+            val host = when (val hosts = runner.fixedHosts(declared, now)) {
+                is TileResult.Failed -> throw TileSourceFailure(hosts.problem.describe())
+                is TileResult.Ok -> hosts.value.getValue(name)
+            }
+            val allowed = listOf(AllowedHost(host = host, settings = need.uses))
+            return runner.answerOf(declared, name, declared.settingDefaults(), allowed, now, ask)
         }
 
         // A program without named inputs is not told of the failure, and is not drawn before its first data.

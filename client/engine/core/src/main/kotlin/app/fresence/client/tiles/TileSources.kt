@@ -1,10 +1,27 @@
 package app.fresence.client.tiles
 
+import fresence.content.v1.AllowedHost
+import fresence.content.v1.Date
+import fresence.content.v1.FieldValue
+import fresence.content.v1.TilePlace
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URLEncoder
 import kotlin.time.Duration
 
 const val MAX_PRINTED_BYTES = 256 * 1024
+
+private const val KEY_TYPE = "key"
+private const val MASK = "***"
+private const val LEAST_MASKED_CHARS = 4
+private const val E4 = 10_000.0
 
 /** Runs a line the user approved on this device and gives what it printed, at most [MAX_PRINTED_BYTES] of it. */
 fun interface TileShell {
@@ -16,3 +33,155 @@ internal fun failedInput(last: JsonObject = JsonObject(emptyMap())) = JsonObject
 
 /** `message` is for the agent and may quote the output of the source, so it is never logged. */
 class TileSourceFailure(message: String) : Exception(message)
+
+@Serializable
+class TileSetting(val type: String, val value: JsonPrimitive? = null, val choices: List<String> = emptyList())
+
+@Serializable
+internal class MadeAddress(val url: String, val headers: Map<String, String> = emptyMap())
+
+/** An address that passed the permission of its host. It prints no more than the host, the rest may hold a key. */
+internal class TileAddress(val url: HttpUrl, val headers: Map<String, String> = emptyMap()) {
+    override fun toString() = "TileAddress(${url.hostPort})"
+}
+
+internal val HttpUrl.hostPort: String get() = if (port == HttpUrl.defaultPort(scheme)) host else "$host:$port"
+
+internal fun TileDeclaration.settingsFault(): String? {
+    needs.forEach { (name, need) ->
+        need.uses.firstOrNull { it !in settings }?.let { return "needs.$name.uses: there is no setting \"$it\"" }
+    }
+    val (key, users) = settings.filterValues { it.type == KEY_TYPE }.keys
+        .map { key -> key to needs.filterValues { key in it.uses }.keys }
+        .firstOrNull { it.second.size > 1 } ?: return null
+    return "needs.${users.joinToString()}: the key \"$key\" goes to one input only"
+}
+
+internal fun TileDeclaration.settingDefaults(): Map<String, JsonElement> = settings.mapNotNull { (name, setting) -> setting.value?.let { name to it } }.toMap()
+
+internal fun FieldValue.toSettingJson(): JsonElement? = number?.let(::JsonPrimitive)
+    ?: (text ?: choice ?: key)?.let(::JsonPrimitive)
+    ?: on?.let(::JsonPrimitive)
+    ?: time?.let(::JsonPrimitive)
+    ?: date?.let(::dateJson)
+    ?: place?.let(::placeJson)
+
+private fun dateJson(date: Date) = buildJsonObject {
+    put("year", date.year)
+    put("month", date.month)
+    put("day", date.day)
+}
+
+private fun placeJson(place: TilePlace) = buildJsonObject {
+    put("name", place.name)
+    put("lat", place.lat_e4 / E4)
+    put("lon", place.lon_e4 / E4)
+}
+
+private fun TileDeclaration.keysIn(values: Map<String, JsonElement>): List<String> = values
+    .filterKeys { settings[it]?.type == KEY_TYPE }
+    .map { it.value.jsonPrimitive.content }
+    .filter { it.length >= LEAST_MASKED_CHARS }
+
+private fun String.without(keys: List<String>): String = keys.flatMap(::formsOf).fold(this) { text, key -> text.replace(key, MASK) }
+
+private fun formsOf(key: String): List<String> {
+    val encoded = URLEncoder.encode(key, "UTF-8")
+    val quoted = JsonPrimitive(key).toString().removeSurrounding("\"")
+    return listOf(key, encoded, encoded.replace("+", "%20"), quoted)
+}
+
+private fun TileSetting.sample(round: Int): JsonElement {
+    val first = round == 0
+    // The second text moves the host wherever the program lets a setting reach it.
+    val text = if (first) "one" else ".two@three.invalid"
+    return when (type) {
+        "number" -> JsonPrimitive(if (first) 1 else 7919)
+        "switch" -> JsonPrimitive(!first)
+        "choice" -> JsonPrimitive(choices.getOrNull(round % choices.size.coerceAtLeast(1)) ?: text)
+        "time" -> JsonPrimitive(if (first) 0 else 1439)
+        "date" -> dateSample(first)
+        "place" -> placeSample(text, first)
+        "picture" -> pictureSample(text)
+        else -> JsonPrimitive(text)
+    }
+}
+
+private fun dateSample(first: Boolean) = buildJsonObject {
+    put("year", if (first) 2001 else 2037)
+    put("month", if (first) 1 else 11)
+    put("day", if (first) 2 else 28)
+}
+
+private fun placeSample(name: String, first: Boolean) = buildJsonObject {
+    put("name", name)
+    put("lat", if (first) 0 else 55)
+    put("lon", if (first) 0 else 82)
+}
+
+private fun pictureSample(name: String) = buildJsonObject {
+    put("picture", name)
+    put("w", 1)
+    put("h", 1)
+}
+
+/**
+ * The host of each address of the program, by input name. Two sets of values, and every choice, have to give the same
+ * scheme and host.
+ */
+internal suspend fun TileRunner.fixedHosts(declared: TileDeclaration, now: Long): TileResult<Map<String, String>> {
+    val hosts = declared.needs.filterValues { it.url != null }.map { (name, need) ->
+        val used = need.uses.mapNotNull { key -> declared.settings[key]?.let { key to it } }
+        val rounds = maxOf(2, used.maxOfOrNull { it.second.choices.size } ?: 0)
+        val seen = (0 until rounds).map { round ->
+            val made = if (need.asks) {
+                when (val made = address(name, used.associate { (key, setting) -> key to setting.sample(round) }, now)) {
+                    is TileResult.Failed -> return made
+                    is TileResult.Ok -> made.value.url
+                }
+            } else {
+                need.url.orEmpty()
+            }
+            made.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }?.hostPort
+        }
+        val host = seen.first()?.takeIf { first -> seen.all { it == first } }
+            ?: return TileResult.Failed(TileProblem.Thrown("needs.$name.url: https with a host that no setting changes", null, SOURCE_FILE))
+        name to host
+    }
+    return TileResult.Ok(hosts.toMap())
+}
+
+internal fun List<AllowedHost>.allows(host: String, uses: List<String>) = any { it.host == host && it.settings.containsAll(uses) }
+
+/**
+ * The answer of the address of an input, every key in it masked. Nothing leaves for a host that [allowed] does not let
+ * have each setting the input uses. A failure never quotes a key.
+ */
+internal suspend fun TileRunner.answerOf(
+    declared: TileDeclaration,
+    name: String,
+    values: Map<String, JsonElement>,
+    allowed: List<AllowedHost>,
+    now: Long,
+    ask: suspend (TileAddress) -> String,
+): String {
+    val need = declared.needs.getValue(name)
+    need.uses.firstOrNull { it !in values }?.let { throw TileSourceFailure("the setting \"$it\" has no value") }
+    val used = values.filterKeys { it in need.uses }
+    val keys = declared.keysIn(used)
+    val made = if (need.asks) {
+        when (val made = address(name, used, now)) {
+            is TileResult.Failed -> throw TileSourceFailure("the address could not be made: ${made.problem.describe().without(keys)}")
+            is TileResult.Ok -> made.value
+        }
+    } else {
+        MadeAddress(need.url.orEmpty())
+    }
+    val url = made.url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw TileSourceFailure("only https:// is allowed")
+    if (!allowed.allows(url.hostPort, need.uses)) throw TileSourceFailure("${url.hostPort} is not allowed for this input")
+    return try {
+        ask(TileAddress(url, made.headers)).without(keys)
+    } catch (e: TileSourceFailure) {
+        throw TileSourceFailure(e.message.orEmpty().without(keys))
+    }
+}

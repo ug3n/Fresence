@@ -19,6 +19,7 @@
     states: () => __states(),
     sample: () => JSON.stringify(__sample()),
     read: input => __read(...JSON.parse(input)),
+    address: input => __address(...JSON.parse(input)),
   };
   // The answer says whether the program read the clock while it loaded.
   globalThis.__load = () => guard(() => {

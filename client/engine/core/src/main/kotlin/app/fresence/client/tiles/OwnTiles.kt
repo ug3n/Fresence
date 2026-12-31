@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
 private val FLUSH_WAIT = 2.seconds
@@ -89,6 +90,14 @@ internal class OwnTiles(
         throw TileSourceFailure(e.message)
     }
 
+    private suspend fun asked(address: TileAddress): String = try {
+        withContext(env.dispatchers.io) { addresses.fetchOfHost(address.url, address.headers) }
+    } catch (e: BoundedTextFailure) {
+        throw TileSourceFailure(e.message)
+    } catch (e: IOException) {
+        throw TileSourceFailure(e.message ?: "no answer")
+    }
+
     private val runtime = TileRuntime(
         env,
         merge(shown.map { }, config.map { }).map { ownTiles(shown.value, config.value) }.distinctUntilChanged(),
@@ -97,6 +106,7 @@ internal class OwnTiles(
         attention,
         shell,
         ::fetched,
+        ::asked,
         publisher::submitScenes,
         sharing = shared,
         elsewhere = deviceReadings.ofOthers,

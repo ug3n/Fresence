@@ -106,6 +106,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         attention,
         { line, _ -> source(line) },
         { source(it) },
+        { source(it.url.toString()) },
         { _, scenes, settle, room, state, look, life ->
             lives += life
             if (life?.renewed == false && drawnFor[room] == scenes) return@TileRuntime
