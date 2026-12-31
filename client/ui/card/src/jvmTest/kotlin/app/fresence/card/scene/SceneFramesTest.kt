@@ -108,8 +108,11 @@ import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.skia.Bitmap
@@ -126,6 +129,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 import app.fresence.card.scene.Num as PlayedNum
 import app.fresence.card.scene.SceneNode as PlayedNode
 import fresence.content.v1.Scene as WireScene
@@ -834,9 +838,42 @@ class SceneFramesTest {
         }
     }
 
-    private fun aliveBytes(): Int {
+    // On the replay thread, so between two replays: a picture still being drawn is not one anyone keeps.
+    private fun aliveBytes(): Int = runBlocking(CanvasDispatchers.replay) {
         System.gc()
-        return replayedPictures.mapNotNull { it.get() }.sumOf { it.width * it.height * 4 }
+        replayedPictures.mapNotNull { it.get() }.sumOf { it.width * it.height * 4 }
+    }
+
+    private fun assertAliveWithin(limit: Int, moment: String) {
+        val alive = aliveBytes()
+        assertTrue(alive <= limit, "$alive bytes of pictures are alive $moment")
+    }
+
+    @Test
+    fun aPictureOnItsWayToABusyUiThreadIsNotHeldPastTheBound() {
+        val limit = 2 * CANVAS_BYTES
+        canvasesKept(limit)
+        val host = checkNotNull(canvasHosts[Unit])
+        val loads = List(6) { index ->
+            val scene = canvasScene("#${index}00000")
+            val painter = CanvasPainter(host)
+            painter.show(scene, checkNotNull(scene.nodes.single().canvas), canvasColors, back = false, largestScale = 1f)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(ImageBitmap(20, 20)), Size(20f, 20f)) {
+                with(painter) { draw(size) }
+            }
+            // A UI thread of its own, not run again once the replay is done: what the replay handed back still waits there.
+            val ui = StandardTestDispatcher()
+            val load = CoroutineScope(ui).launch { painter.load() }
+            val deadline = TimeSource.Monotonic.markNow() + 30.seconds
+            while (replayedPictures.size <= index) {
+                check(deadline.hasNotPassedNow()) { "canvas $index was not replayed" }
+                ui.scheduler.runCurrent()
+                runBlocking(CanvasDispatchers.replay) {}
+            }
+            load
+        }
+        assertAliveWithin(limit, "while the painters wait for their UI threads")
+        loads.forEach { it.cancel() }
     }
 
     @Test
@@ -877,14 +914,13 @@ class SceneFramesTest {
         }
         replayedUntil { replayedPictures.size >= 10 }
         waitForIdle()
-        assertTrue(aliveBytes() <= limit, "${aliveBytes()} bytes of pictures are alive")
+        assertAliveWithin(limit, "after the first pictures")
 
         shade = 1
         replayedUntil { replayedPictures.size >= 20 }
         mainClock.advanceTimeBy(150)
-        runBlocking(CanvasDispatchers.replay) {}
         waitForIdle()
-        assertTrue(aliveBytes() <= limit, "${aliveBytes()} bytes of pictures are alive in the fade")
+        assertAliveWithin(limit, "in the fade")
     }
 
     @Test

@@ -123,14 +123,9 @@ internal class CanvasPainter(private val host: CanvasHost?) : Painter() {
         // A size in motion or a theme that fades asks every frame: the last one is replayed.
         if (shown != null && (key == null || host.pictures.kept(key) == null)) delay(SETTLE_MS)
         if (key == null) key = digest()
-        return when (val picture = host.pictures.picture(key)) {
-            is CanvasPicture.Drawn -> Replayed(ask, key)
-
-            is CanvasPicture.Refused -> {
-                refusal = ask.content to picture
-                null
-            }
-        }
+        val refused = host.pictures.refusal(key) ?: return Replayed(ask, key)
+        refusal = ask.content to refused
+        return null
     }
 
     private suspend fun take(pictures: CanvasPictures, next: Replayed) {

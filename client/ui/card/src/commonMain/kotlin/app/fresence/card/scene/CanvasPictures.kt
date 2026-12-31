@@ -56,9 +56,15 @@ class CanvasPictures(private val replayer: CanvasReplayer, private val disk: Dis
     /** The picture in memory, for a first frame that must not wait. */
     fun kept(key: CanvasKey): CanvasPicture.Drawn? = kept[key.id]?.let { CanvasPicture.Drawn(it) }
 
-    suspend fun picture(key: CanvasKey): CanvasPicture = kept(key)
-        ?: stored(key)
-        ?: withContext(CanvasDispatchers.replay) { kept(key) ?: replayed(key) }
+    suspend fun picture(key: CanvasKey): CanvasPicture = brought(key) { it }
+
+    /** As [picture], and hands none out: one on its way back to a busy thread is held past the limit. Null once it is kept. */
+    suspend fun refusal(key: CanvasKey): CanvasPicture.Refused? = brought(key) { it as? CanvasPicture.Refused ?: Unit } as? CanvasPicture.Refused
+
+    /** [told] runs before the dispatcher is left, so only what it returns travels back. */
+    private suspend fun <T : Any> brought(key: CanvasKey, told: (CanvasPicture) -> T): T = kept(key)?.let(told)
+        ?: withContext(CanvasDispatchers.disk) { stored(key)?.let(told) }
+        ?: withContext(CanvasDispatchers.replay) { told(kept(key) ?: replayed(key)) }
 
     private suspend fun replayed(key: CanvasKey): CanvasPicture {
         val picture = replayer.picture(key.canvas, key.outlines, key.colors, key.scale, key.sizeRibbons)
@@ -74,16 +80,14 @@ class CanvasPictures(private val replayer: CanvasReplayer, private val disk: Dis
         return CanvasPicture.Drawn(image)
     }
 
-    private suspend fun stored(key: CanvasKey): CanvasPicture.Drawn? = withContext(CanvasDispatchers.disk) {
-        attempt {
-            disk?.openSnapshot(key.id)?.use { snapshot ->
-                val digest = disk.fileSystem.read(snapshot.metadata) { readByteString() }
-                val bytes = disk.fileSystem.read(snapshot.data) { readByteArray() }
-                if (bytes.toByteString().sha256() != digest) return@use null
-                bytes.decodeToImageBitmap().takeIf { it.width == key.width && it.height == key.height }
-            }
-        }.getOrNull()?.let { keep(key, it) }
-    }
+    private suspend fun stored(key: CanvasKey): CanvasPicture.Drawn? = attempt {
+        disk?.openSnapshot(key.id)?.use { snapshot ->
+            val digest = disk.fileSystem.read(snapshot.metadata) { readByteString() }
+            val bytes = disk.fileSystem.read(snapshot.data) { readByteArray() }
+            if (bytes.toByteString().sha256() != digest) return@use null
+            bytes.decodeToImageBitmap().takeIf { it.width == key.width && it.height == key.height }
+        }
+    }.getOrNull()?.let { keep(key, it) }
 
     private suspend fun store(key: CanvasKey, image: ImageBitmap) {
         attempt {
