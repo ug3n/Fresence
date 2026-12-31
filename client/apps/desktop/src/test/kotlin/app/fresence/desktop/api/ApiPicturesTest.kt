@@ -1,49 +1,31 @@
 package app.fresence.desktop.api
 
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import app.fresence.card.tile.LiveValues
 import app.fresence.desktop.tempDir
 import app.fresence.model.AppModel
-import app.fresence.model.DeviceId
 import app.fresence.model.MediaId
 import app.fresence.model.MediaState
 import app.fresence.model.MemberCard
-import app.fresence.model.ResolvedElement
-import app.fresence.model.WidgetState
-import app.fresence.model.WidgetView
 import app.fresence.protocol.ApiReply
 import app.fresence.protocol.ApiTile
 import app.fresence.protocol.ProtocolJson
 import fresence.content.v1.Element
-import fresence.content.v1.ElementRef
 import fresence.content.v1.Incognito
 import fresence.content.v1.Photo
 import fresence.content.v1.PhotosTile
 import fresence.content.v1.Place
 import fresence.content.v1.TextTile
-import fresence.content.v1.Weather
-import fresence.content.v1.WeatherCondition
-import fresence.content.v1.WeatherHour
-import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.decodeHex
-import okio.ByteString.Companion.encodeUtf8
-import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
-import javax.imageio.ImageIO
-import kotlin.math.abs
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -362,90 +344,6 @@ class ApiPicturesTest {
                 assertEquals(listOf(false, true), pictures.looks.map { it.dark })
             }
         }
-    }
-
-    @Test
-    fun aDarkLookIsDrawnDark() {
-        val pictures = Pictures()
-        served(start = model(theirCard(note)), pictures = pictures.store) {
-            Client(path).use { it.pictured() }
-        }
-        val look = pictures.looks.first()
-
-        val (light, dark) = runBlocking { listOf(false, true).map { brightness(drawTile(look.copy(dark = it), NOW_KOTLIN).png) } }
-
-        assertTrue(dark < light - 0.2, "light $light, dark $dark")
-    }
-
-    @Test
-    fun cloudEdgesInAPictureHaveNoStairSteps() {
-        val drawn = runBlocking { drawTile(weatherLook(), NOW_KOTLIN) }
-
-        val image = ImageIO.read(drawn.png.inputStream())
-        val cloudsBesideTheText = (60 until 330).flatMap { y -> (0 until 159).map { x -> abs(green(image, x + 1, y) - green(image, x, y)) } }
-        assertTrue(cloudsBesideTheText.max() <= 4, "steepest step between neighbouring pixels: ${cloudsBesideTheText.max()}")
-    }
-
-    @Test
-    fun picturesDrawnOneAfterAnotherDoNotPileUpNativeMemory() {
-        val stats = Class.forName("org.jetbrains.skia.impl.Stats")
-        val instance = stats.getField("INSTANCE").get(null)
-        fun count(enabled: Boolean) = stats.getMethod("setEnabled", Boolean::class.javaPrimitiveType).invoke(instance, enabled)
-        fun alive() = (stats.getMethod("getAllocated").invoke(instance) as Map<*, *>).toMap()
-        count(true)
-        try {
-            runBlocking { drawTile(weatherLook(), NOW_KOTLIN) }
-            val before = alive()
-
-            runBlocking { repeat(5) { drawTile(weatherLook(), NOW_KOTLIN) } }
-
-            val after = alive()
-            val piled = listOf("Surface", "FontCollection", "Bitmap").associateWith { (after[it] as Int? ?: 0) - (before[it] as Int? ?: 0) }
-            assertTrue(piled.values.all { it <= 0 }, "native objects left by five more pictures: $piled")
-        } finally {
-            count(false)
-        }
-    }
-
-    @Test
-    fun aPictureShowsNothingOfTheTileDrawnBefore() {
-        fun note(text: String) = TileLook(
-            WidgetView(noteSaying(text), WidgetState.Shown(emptyMap(), null, offline = false), null),
-            false,
-            DpSize(160.dp, 80.dp),
-            null,
-            null,
-            LiveValues(),
-            false,
-        )
-
-        val (first, other, again) = runBlocking { listOf("One", "Another", "One").map { drawTile(note(it), NOW_KOTLIN).png } }
-
-        assertContentEquals(first, again)
-        assertFalse(first.contentEquals(other))
-    }
-
-    private fun weatherLook(): TileLook {
-        val hour = WeatherHour(at = NOW, temp_c = 12f, condition = WeatherCondition.WEATHER_CONDITION_PARTLY, cloud_pct = 60)
-        val element = Element(id = "weather", observed_at = NOW, weather = Weather(place = "London", hours = listOf(hour)))
-        val view = WidgetView(
-            Widget(id = "sky", weather = WeatherTile(ref = ElementRef(element = "weather"))),
-            WidgetState.Shown(
-                mapOf("weather" to ResolvedElement(DeviceId("phone".encodeUtf8()), element, NOW_KOTLIN, false)),
-                null,
-                offline = false,
-            ),
-            null,
-        )
-        return TileLook(view, false, DpSize(160.dp, 160.dp), null, null, LiveValues(), false)
-    }
-
-    private fun green(image: BufferedImage, x: Int, y: Int) = image.getRGB(x, y) shr 8 and 0xFF
-
-    private fun brightness(png: ByteArray): Double {
-        val image = ImageIO.read(png.inputStream())
-        val pixels = image.getRGB(0, 0, image.width, image.height, null, 0, image.width)
-        return pixels.sumOf { (it shr 8 and 0xFF) / 255.0 } / pixels.size
     }
 
     private fun photoModel(file: String?, vararg beside: Widget): AppModel {

@@ -100,6 +100,13 @@ internal suspend fun drawTile(look: TileLook, now: Instant, patience: Duration =
     }
 }
 
+internal suspend fun putEaselsAway() = withContext(Dispatchers.Main) {
+    painting.withLock {
+        easels.values.forEach { it.scene.close() }
+        easels.clear()
+    }
+}
+
 @OptIn(InternalComposeUiApi::class)
 @Suppress("DEPRECATION")
 @Composable
