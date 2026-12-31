@@ -1155,7 +1155,7 @@ class MediaStatesTest : MainClockTest() {
         assertEquals(OutboxPhase.Failed(ClientError.Offline), rows[2].phase)
         assertEquals(1, outbox.ui.failed.size)
         assertTrue(outbox.ui.waiting)
-        assertEquals(0.4f, outbox.ui.sendingProgress)
+        assertEquals(0.19f, outbox.ui.sendingProgress, 0.001f)
     }
 
     @Test
@@ -1172,7 +1172,7 @@ class MediaStatesTest : MainClockTest() {
         val outbox = outbox()
         state.on(PostEvent.VideoPicked(videos.video))
         outbox.sendClip(assertNotNull(state.clipJob(videos.video, ClipCut(Duration.ZERO, 5.seconds), held, decoder = null)))
-        backgroundScope.launch(BroadcastFrameClock()) { outbox.ring.follow(null, outbox.ui.sendingProgress, of = outbox.ui.ringSend) }
+        backgroundScope.launch(BroadcastFrameClock()) { outbox.ring.follow(emptySet(), outbox.ui.sendingProgress, outbox.ui.ringSend) }
         runCurrent()
 
         made.complete(Unit)

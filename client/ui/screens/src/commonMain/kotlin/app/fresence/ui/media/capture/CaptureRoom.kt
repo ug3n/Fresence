@@ -63,6 +63,7 @@ import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.send_failed
 import app.fresence.ui.room.CameraGlyph
+import app.fresence.ui.room.FabGlyph
 import app.fresence.ui.room.KeepScreenTurn
 import app.fresence.ui.room.ScreenBrightness
 import app.fresence.ui.room.ScreenTurn
@@ -142,11 +143,11 @@ private class CaptureRoomCamera(private val control: CaptureControl) : RoomCamer
     override fun recordClip() = control.openFor(CaptureMode.VIDEO)
 
     @Composable
-    override fun Button(menuOpen: Boolean, onMenu: () -> Unit) = CaptureButton(control, menuOpen, onMenu)
+    override fun Button(menuOpen: Boolean, checked: Boolean, onMenu: () -> Unit) = CaptureButton(control, menuOpen, checked, onMenu)
 }
 
 @Composable
-private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: () -> Unit) {
+private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, checked: Boolean, onMenu: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val description = stringResource(Res.string.photo_source_camera)
     val full = stringResource(Res.string.capture_full).takeIf { control.state.blocked == CaptureBlock.FULL && !menuOpen }
@@ -184,7 +185,7 @@ private fun CaptureButton(control: CaptureControl, menuOpen: Boolean, onMenu: ()
             }
             .then(touch),
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        FabGlyph(checked, { colors.onPrimaryContainer }) {
             CameraGlyph(control.state.camera, { colors.onPrimaryContainer }, size = ClipFabGlyph, cross = menuOpen)
         }
     }

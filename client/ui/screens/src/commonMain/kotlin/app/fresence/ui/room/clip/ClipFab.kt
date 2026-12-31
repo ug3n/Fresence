@@ -61,6 +61,8 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.clip_fab_hold
 import app.fresence.ui.resources.media_add
 import app.fresence.ui.room.CameraGlyph
+import app.fresence.ui.room.FabGlyph
+import app.fresence.ui.room.FabUpload
 import app.fresence.ui.room.LocalRoomSwipe
 import app.fresence.uikit.Button
 import app.fresence.uikit.inset
@@ -78,7 +80,7 @@ private val RECORD_GLYPH_SCALE = ClipRecordGlyph / ClipFabGlyph
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun ClipFab(recorder: ClipRecorder, control: ClipControl, menuOpen: Boolean, onTap: () -> Unit, sending: Boolean = false) {
+fun ClipFab(recorder: ClipRecorder, control: ClipControl, menuOpen: Boolean, onTap: () -> Unit, upload: FabUpload = FabUpload()) {
     val scope = rememberCoroutineScope()
     val threshold = with(LocalDensity.current) { ClipSwipeThreshold.toPx() }
     val catchReach = with(LocalDensity.current) { ClipCatchReach.toPx() }
@@ -87,7 +89,7 @@ fun ClipFab(recorder: ClipRecorder, control: ClipControl, menuOpen: Boolean, onT
     val description = stringResource(Res.string.media_add)
     val covered by remember(control) { derivedStateOf { control.gesture.live && control.gesture.revealed } }
     val coverAlpha by animateFloatAsState(if (covered) 0f else 1f, MaterialTheme.motionScheme.fastEffectsSpec())
-    val hinted = control.hints.tried == 0 && !menuOpen && !sending
+    val hinted = control.hints.tried == 0 && !menuOpen && !upload.sending
     control.answer.Expires()
     val answer = control.answer.value
     val lastAnswer = key(control) { lastWhile(answer, answer != null) }
@@ -177,7 +179,7 @@ fun ClipFab(recorder: ClipRecorder, control: ClipControl, menuOpen: Boolean, onT
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CameraGlyph(control.camera, { ink }, size = ClipFabGlyph, cross = menuOpen)
+            FabGlyph(upload.checked, { ink }) { CameraGlyph(control.camera, { ink }, size = ClipFabGlyph, cross = menuOpen) }
             AnimatedVisibility(
                 labeled,
                 enter = expandHorizontally(Motion.panel()) + fadeIn(motion.fastEffectsSpec()),

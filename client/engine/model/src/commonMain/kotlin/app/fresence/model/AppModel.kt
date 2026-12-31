@@ -203,7 +203,7 @@ data class MediaState(
     val postIds: Map<UploadId, MediaId> = emptyMap(),
 )
 
-data class UploadView(val id: UploadId, val kind: MediaKind, val rooms: Set<RoomId>, val status: UploadStatus)
+data class UploadView(val id: UploadId, val kind: MediaKind, val rooms: Set<RoomId>, val status: UploadStatus, val exchange: Boolean = false)
 
 sealed interface UploadStatus {
     data object Queued : UploadStatus

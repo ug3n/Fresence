@@ -165,7 +165,7 @@ internal fun SourceTile(icon: String, label: String, modifier: Modifier, large: 
 
 @Composable
 @Suppress("ktlint:compose:modifier-missing-check")
-fun PhotoFab(answer: Answer<ClipAnswer>, onClick: () -> Unit) {
+fun PhotoFab(answer: Answer<ClipAnswer>, checked: Boolean = false, onClick: () -> Unit) {
     answer.Expires()
     val said = answer.value
     val last = key(answer) { lastWhile(said, said != null) }
@@ -185,7 +185,7 @@ fun PhotoFab(answer: Answer<ClipAnswer>, onClick: () -> Unit) {
         val end by animateDpAsState(if (said != null) 20.dp else 0.dp, Motion.drawer)
         val inset = Modifier.heightIn(min = ClipFabSize).inset(start = { start }, end = { end })
         Row(inset, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Symbol("add_a_photo", contentDescription = stringResource(Res.string.media_add))
+            FabGlyph(checked, { ink }) { Symbol("add_a_photo", contentDescription = stringResource(Res.string.media_add)) }
             AnimatedVisibility(
                 said != null,
                 enter = expandHorizontally(Motion.panel(IntSize.VisibilityThreshold)) + fadeIn(motion.fastEffectsSpec()),

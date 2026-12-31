@@ -23,6 +23,7 @@ import app.fresence.ui.media.MediaEvent
 import app.fresence.ui.media.PendingMedia
 import fresence.media.v1.Kind
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val FRAME_MS = 16L
@@ -63,6 +64,27 @@ class UploadRingTest {
     }
 
     @Test
+    fun theFullRingDoesNotDropToEmptyInOneFrameWhenTheNextOneStarts() = runEagerOnMainClock {
+        mainClock.autoAdvance = false
+        var send by mutableStateOf("first")
+        var sent by mutableFloatStateOf(1f)
+        setContent { MaterialTheme { FabOutboxMark(sending = true, sent, waiting = false, Modifier.size(80.dp), send = send) } }
+        fun lines() = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.ProgressBarRangeInfo].current }
+        repeat((1_500 / FRAME_MS).toInt()) { mainClock.advanceTimeByFrame() }
+        assertEquals(listOf(1f), lines(), "the ring was not full before")
+
+        send = "next"
+        sent = 0f
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        val crossing = lines()
+
+        assertTrue(1f in crossing && crossing.size == 2, "the full ring was gone at once: $crossing")
+        repeat((1_000 / FRAME_MS).toInt()) { mainClock.advanceTimeByFrame() }
+        assertEquals(listOf(0f), lines(), "the old ring stayed")
+    }
+
+    @Test
     fun theArrivalRingStartsWhereTheUploadLineWasDrawnNotWhereTheServerWas() = runEagerOnMainClock {
         mainClock.autoAdvance = false
         val upload = UploadId("clip")
@@ -73,7 +95,7 @@ class UploadRingTest {
         setContent {
             MaterialTheme {
                 Box(Modifier.size(80.dp)) {
-                    FabOutboxMark(sending, 0.9f, waiting = false, Modifier.matchParentSize(), upload, ring)
+                    FabOutboxMark(sending, 0.9f, waiting = false, Modifier.matchParentSize(), setOf(upload), ring)
                     if (landed) {
                         val uploaded = { ring.takeOver(upload, 0.9f) }
                         ArrivalFab(sent, landed = true, leaving = false, Modifier.matchParentSize(), flown = true, uploaded = uploaded)

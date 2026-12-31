@@ -75,7 +75,13 @@ object Motion {
 
     val arrivalSweep: FiniteAnimationSpec<Float> = tween(900, easing = FastOutSlowInEasing)
 
-    val uploadFollow: FiniteAnimationSpec<Float> = tween(1_000, easing = LinearEasing)
+    private const val UPLOAD_FOLLOW_MS = 1_000
+    val uploadFollow: FiniteAnimationSpec<Float> = tween(UPLOAD_FOLLOW_MS, easing = LinearEasing)
+
+    const val UPLOAD_DRAINED_MS = 600L
+    const val UPLOAD_FILL_MS = UPLOAD_FOLLOW_MS + 100L
+    const val UPLOAD_CHECK_MS = 750L
+    val ringSplit: FiniteAnimationSpec<Float> = tween(300, easing = FastOutSlowInEasing)
 
     val arrivalLeave: FiniteAnimationSpec<Float> = tween(650, easing = FastOutSlowInEasing)
 

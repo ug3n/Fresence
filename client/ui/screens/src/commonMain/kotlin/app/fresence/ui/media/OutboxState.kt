@@ -13,10 +13,13 @@ import app.fresence.model.UploadStatus
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.room.FabUpload
 import app.fresence.ui.room.UploadRing
+import app.fresence.ui.room.clip.ClipStage
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
 import app.fresence.uikit.attempt
+import app.fresence.uikit.theme.Motion
 import fresence.media.v1.Kind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,9 +41,11 @@ sealed interface OutboxPhase {
     data class Failed(val error: ClientError) : OutboxPhase
 }
 
-data class OutboxRow(val id: UploadId, val kind: MediaKind, val rooms: List<String>, val phase: OutboxPhase)
+data class OutboxRow(val id: UploadId, val kind: MediaKind, val rooms: List<String>, val phase: OutboxPhase, val exchange: Boolean = false)
 
 class ClipJob(val video: VideoFile, val cut: ClipCut, val maker: ClipMaker, val decoder: ClipDecoder?, val order: PostOrder)
+
+private const val BATCH_UNANSWERED = 0.95f
 
 internal val UploadStatus.Uploading.fraction: Float get() = (sent.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
 
@@ -49,31 +54,120 @@ data class ClipSending(val key: Any, val made: Float = 0f, val upload: UploadId?
     val progress: Float get() = if (upload == null) made / 2 else (1 + uploaded) / 2
 }
 
+data class BatchItem(val clip: Any? = null, val upload: UploadId? = null, val progress: Float = 0f, val done: Boolean = false, val exchange: Boolean = false)
+
+data class UploadBatch(
+    val items: List<BatchItem>,
+    val total: Float = 0f,
+    val totalAtChange: Float = 0f,
+    val leftAtChange: Float = 0f,
+    val checked: Boolean = false,
+    val key: Any = Any(),
+) {
+    val drained: Boolean get() = items.all { it.done }
+    val uploads: Set<UploadId> get() = items.mapNotNullTo(mutableSetOf()) { it.upload }
+
+    val full: Boolean get() = total >= 1f
+
+    fun filled(): UploadBatch = copy(total = 1f)
+
+    fun checked(): UploadBatch = copy(checked = true)
+
+    fun knows(row: OutboxRow): Boolean = items.any { it.upload == row.id }
+
+    fun knows(clip: ClipSending): Boolean = items.any { it.clip === clip.key }
+}
+
+internal fun UploadBatch?.next(rows: List<OutboxRow>, clips: List<ClipSending>, posted: Set<UploadId>): UploadBatch? {
+    // A full ring is over: what is taken after it starts its own.
+    val closed = this != null && full &&
+        (rows.any { it.phase !is OutboxPhase.Failed && !knows(it) } || clips.any { !knows(it) })
+    val batch = takeUnless { closed }
+    val old = batch?.items.orEmpty()
+    val over = if (closed) this.uploads else emptySet()
+    val items = old.withNew(rows, clips, over).mapNotNull { item ->
+        val seen = item.seen(rows, clips, posted)
+        seen?.takeUnless { it.done && old.none { before -> before.id == item.id } }
+    }
+    return if (items.isEmpty()) null else batch.advancedTo(items)
+}
+
+// A row listed before its clip learnt the upload is the clip's item.
+private fun List<BatchItem>.withNew(rows: List<OutboxRow>, clips: List<ClipSending>, over: Set<UploadId>): List<BatchItem> {
+    val known = filterNot { item -> item.clip == null && clips.any { it.upload == item.upload } }
+    val clipsJoined = clips.filter { clip -> known.none { it.clip === clip.key } }.map { BatchItem(clip = it.key) }
+    val named = (known + clipsJoined).map { item -> item.copy(upload = clips.firstOrNull { it.key === item.clip }?.upload ?: item.upload) }
+    return named + rows.filter { row -> row.id !in over && named.none { it.upload == row.id } }.map { BatchItem(upload = it.id) }
+}
+
+private fun UploadBatch?.advancedTo(items: List<BatchItem>): UploadBatch {
+    val batch = this
+    val old = batch?.items.orEmpty()
+    val left = items.fold(0f) { sum, item -> sum + (1 - item.progress) }
+    val same = batch != null && items.map { it.id } == old.map { it.id }
+    val from = if (same) batch.totalAtChange else batch?.total ?: 0f
+    val of = if (batch == null) {
+        items.size.toFloat()
+    } else if (same) {
+        batch.leftAtChange
+    } else {
+        left
+    }
+    val moved = if (of > 0) 1 - left / of else 1f
+    val total = maxOf(batch?.total ?: 0f, from + maxOf(0f, BATCH_UNANSWERED - from) * moved)
+    return UploadBatch(items, total, from, of, same && batch.checked, batch?.key ?: Any())
+}
+
+private val BatchItem.id: Any? get() = clip ?: upload
+
+private fun BatchItem.seen(rows: List<OutboxRow>, clips: List<ClipSending>, posted: Set<UploadId>): BatchItem? {
+    if (done) return this
+    val row = rows.firstOrNull { it.id == upload }
+    val cut = clips.firstOrNull { it.key === clip }
+    if (row?.phase is OutboxPhase.Failed) return null
+    // An exchange is listed in no posts: its row gone is all that says it arrived.
+    if (row == null && upload != null && (exchange || upload in posted)) return copy(progress = 1f, done = true)
+    if (row == null && cut == null) return null
+    val sent = (row?.phase as? OutboxPhase.Sending)?.progress ?: 0f
+    val now = cut?.progress ?: if (clip != null) (1 + sent) / 2 else sent
+    return copy(progress = maxOf(progress, now), exchange = row?.exchange ?: exchange)
+}
+
 sealed interface OutboxEvent {
     class Posted(val sent: MediaEvent.Sent) : OutboxEvent
 
     class Failed(val job: ClipJob, val error: ClientError) : OutboxEvent
 }
 
+internal data class FabLanding(val arrival: ArrivalPhase.Flying?, val ringsIt: Boolean)
+
 data class OutboxUiState(
     val rows: List<OutboxRow> = emptyList(),
     val online: Boolean = true,
     val clips: List<ClipSending> = emptyList(),
     val events: List<OutboxEvent> = emptyList(),
+    val batch: UploadBatch? = null,
 ) {
     val failed: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Failed }
     val sending: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Sending }
     val waiting: Boolean get() = rows.any { it.phase is OutboxPhase.Waiting }
     val underWay: Boolean get() = sending.isNotEmpty() || online && waiting || clips.any(::hasNoRow)
     val held: Boolean get() = !online && waiting
-    private val ringClip: ClipSending? get() = clips.firstOrNull { online || hasNoRow(it) }
-    private val ringRow: OutboxRow? get() = sending.firstOrNull() ?: rows.firstOrNull { it.phase is OutboxPhase.Waiting }
-    val ringUpload: UploadId? get() = ringClip.let { if (it != null) it.upload else ringRow?.id }
-    val ringSend: Any? get() = ringClip?.key ?: ringRow?.id
-    val sendingProgress: Float
-        get() = ringClip?.progress
-            ?: sending.map { (it.phase as OutboxPhase.Sending).progress }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
-            ?: 0f
+    val ringUp: Boolean get() = batch != null && (online || underWay)
+    val ringUploads: Set<UploadId> get() = batch?.uploads.orEmpty()
+    val ringSend: Any? get() = batch?.key
+    val ringParts: Int get() = batch?.items?.size ?: 1
+    val ringChecked: Boolean get() = ringUp && batch?.checked == true
+    val sendingProgress: Float get() = batch?.total ?: 0f
+
+    // The picture that lands on the button, and whether the ring round it is now that picture's.
+    internal fun landingOn(post: PostUiState, clips: ClipRecorderState?): FabLanding {
+        val covered = post.send is SendPhase.Closing || clips?.control?.gesture?.stage == ClipStage.SENT
+        val arrival = (post.flow.post.arrival as? ArrivalPhase.Flying)?.takeUnless { covered }
+        return FabLanding(arrival, arrival?.stage?.shown == true && batch?.drained != false)
+    }
+
+    internal fun fabUpload(arriving: Boolean, landing: FabLanding): FabUpload = FabUpload(underWay || arriving, ringChecked && !landing.ringsIt)
 
     private fun hasNoRow(clip: ClipSending) = rows.none { it.id == clip.upload }
 }
@@ -95,7 +189,7 @@ internal suspend fun Flow<AppModel>.awaitPosted(upload: UploadId, progress: (Flo
 // Uploads of the account that the server does not have yet, for the post button's mark and the posts tile badge. Retry
 // and cancel are in the connection panel. A clip sent from the editor is made here: the room that asked may be left.
 class OutboxState(private val agent: MediaPosting) : UiViewModel() {
-    private val flow = MutableStateFlow(project(agent.model.value))
+    private val flow = MutableStateFlow(project(agent.model.value).batched())
     val uiState: StateFlow<OutboxUiState> = flow.asStateFlow()
     private val making = Mutex()
 
@@ -105,25 +199,38 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
 
     init {
         work.launch {
-            agent.model.map(::project).distinctUntilChanged().collect { now -> flow.update { it.copy(rows = now.rows, online = now.online) } }
+            agent.model.map(::project).distinctUntilChanged().collect { now -> change { it.copy(rows = now.rows, online = now.online) } }
+        }
+        work.launch {
+            flow.map { state -> state.batch?.takeIf { it.drained }?.items }.distinctUntilChanged().collect { drained ->
+                if (drained == null || joined(drained, Motion.UPLOAD_DRAINED_MS)) return@collect
+                close { it.filled() }
+                if (joined(drained, Motion.UPLOAD_FILL_MS)) return@collect
+                close { it.checked() }
+                if (joined(drained, Motion.UPLOAD_CHECK_MS)) return@collect
+                close { null }
+            }
         }
     }
 
+    private suspend fun joined(drained: List<BatchItem>, within: Long): Boolean =
+        withTimeoutOrNull(within) { flow.first { it.batch?.items != drained } } != null
+
     fun sendClip(job: ClipJob) {
         val key = Any()
-        flow.update { it.copy(clips = it.clips + ClipSending(key)) }
+        change { it.copy(clips = it.clips + ClipSending(key)) }
         work.launch {
             try {
                 attempt { make(job, key) }
                     .onSuccess { sent ->
                         move(key) { copy(upload = sent.upload) }
-                        ring.uploadsAs(sent.upload, key)
+                        flow.value.batch?.let { ring.uploadsAs(sent.upload, it.key) }
                         flow.update { it.copy(events = it.events + OutboxEvent.Posted(sent)) }
                         agent.model.awaitPosted(sent.upload) { move(key) { copy(uploaded = it) } }
                     }
                     .onFailure { error -> flow.update { it.copy(events = it.events + OutboxEvent.Failed(job, error.asClientError())) } }
             } finally {
-                flow.update { state -> state.copy(clips = state.clips.filter { it.key !== key }) }
+                change { state -> state.copy(clips = state.clips.filter { it.key !== key }) }
             }
         }
     }
@@ -138,9 +245,15 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
         }
     }
 
-    private fun move(key: Any, change: ClipSending.() -> ClipSending) {
-        flow.update { state -> state.copy(clips = state.clips.map { if (it.key === key) it.change() else it }) }
+    private fun move(key: Any, step: ClipSending.() -> ClipSending) {
+        change { state -> state.copy(clips = state.clips.map { if (it.key === key) it.step() else it }) }
     }
+
+    private fun close(step: (UploadBatch) -> UploadBatch?) = flow.update { state -> state.copy(batch = state.batch?.let { if (it.drained) step(it) else it }) }
+
+    private fun change(to: (OutboxUiState) -> OutboxUiState) = flow.update { to(it).batched() }
+
+    private fun OutboxUiState.batched() = copy(batch = batch.next(rows, clips, agent.model.value.media.postIds.keys))
 
     private fun project(model: AppModel): OutboxUiState {
         val rows = model.media.uploads.map { upload ->
@@ -149,7 +262,8 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
                 is UploadStatus.Uploading -> OutboxPhase.Sending(status.fraction)
                 is UploadStatus.Failed -> OutboxPhase.Failed(status.error)
             }
-            OutboxRow(upload.id, upload.kind, model.rooms.filter { it.id in upload.rooms }.map { it.name.value }, phase)
+            val rooms = model.rooms.filter { it.id in upload.rooms }.map { it.name.value }
+            OutboxRow(upload.id, upload.kind, rooms, phase, upload.exchange)
         }
         return OutboxUiState(rows, online = model.session is SessionState.Online)
     }

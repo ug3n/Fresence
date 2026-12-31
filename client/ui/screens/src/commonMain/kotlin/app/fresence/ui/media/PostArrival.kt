@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,8 +45,10 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipFirstFrame
 import app.fresence.ui.model.roomLabel
-import app.fresence.ui.room.FabRingSize
-import app.fresence.ui.room.FabRingStroke
+import app.fresence.ui.room.FabOutboxMark
+import app.fresence.ui.room.RingFront
+import app.fresence.ui.room.UploadArcs
+import app.fresence.ui.room.UploadRing
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.PictureInset
 import app.fresence.uikit.Symbol
@@ -81,6 +81,18 @@ enum class ArrivalStage {
 
     val shown: Boolean get() = this == LANDED || this == LEAVING
 }
+
+@Composable
+internal fun OutboxRingMark(state: OutboxUiState, ring: UploadRing, handedOver: Boolean, modifier: Modifier = Modifier) = FabOutboxMark(
+    state.ringUp && !handedOver,
+    state.sendingProgress,
+    state.held,
+    modifier,
+    state.ringUploads,
+    ring,
+    state.ringSend,
+    state.ringParts,
+)
 
 @Composable
 internal fun PostMediaFile(post: PostState, row: PostRow) {
@@ -117,6 +129,7 @@ fun ArrivalFab(
     flown: Boolean = false,
     cover: ImageBitmap? = null,
     uploaded: () -> Float = { 1f },
+    arcs: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     val pop = rememberSettle(if (flown) 1f else 0f, Motion.bouncyPart())
@@ -124,15 +137,11 @@ fun ArrivalFab(
     val shown by animateFloatAsState(if (leaving) 0f else 1f, Motion.arrivalLeave)
     val sweep = remember(landed) { Animatable(if (landed) uploaded() else 1f) }
     LaunchedEffect(sweep) { sweep.animateTo(1f, Motion.arrivalSweep) }
+    val parts = remember(landed) { arcs.toFloat() }
+    val front = remember(landed) { RingFront() }
     Box(modifier.testTag(ARRIVAL_FAB_TAG), contentAlignment = Alignment.Center) {
         if (landed) {
-            CircularProgressIndicator(
-                progress = { sweep.value },
-                modifier = Modifier.requiredSize(FabRingSize).graphicsLayer { alpha = shown },
-                color = colors.primary,
-                trackColor = Color.Transparent,
-                strokeWidth = FabRingStroke,
-            )
+            UploadArcs({ sweep.value }, { parts }, { front }, Color.Transparent, Modifier.graphicsLayer { alpha = shown })
         }
         SentPicture(
             sent,

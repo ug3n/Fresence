@@ -74,7 +74,7 @@ import app.fresence.ui.resources.media_deleted_clip
 import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.room.ClipFabLift
-import app.fresence.ui.room.FabOutboxMark
+import app.fresence.ui.room.FabUpload
 import app.fresence.ui.room.LocalRoomSwipe
 import app.fresence.ui.room.MediaMenuShell
 import app.fresence.ui.room.PhotoFab
@@ -83,7 +83,6 @@ import app.fresence.ui.room.clip.ClipFab
 import app.fresence.ui.room.clip.ClipFabSize
 import app.fresence.ui.room.clip.ClipFromVideoScreen
 import app.fresence.ui.room.clip.ClipOverlay
-import app.fresence.ui.room.clip.ClipStage
 import app.fresence.ui.room.clip.DirectSend
 import app.fresence.ui.room.clip.FabMargin
 import app.fresence.ui.room.clip.StepLayer
@@ -123,17 +122,17 @@ interface RoomCamera {
     fun recordClip()
 
     @Composable
-    fun Button(menuOpen: Boolean, onMenu: () -> Unit)
+    fun Button(menuOpen: Boolean, checked: Boolean, onMenu: () -> Unit)
 }
 
 @Composable
-private fun RoomFab(camera: RoomCamera?, clips: ClipRecorderState?, menuOpen: Boolean, busy: Boolean, answer: Answer<ClipAnswer>, onTap: () -> Unit) {
+private fun RoomFab(camera: RoomCamera?, clips: ClipRecorderState?, menuOpen: Boolean, upload: FabUpload, answer: Answer<ClipAnswer>, onTap: () -> Unit) {
     if (camera != null) {
-        camera.Button(menuOpen, onTap)
+        camera.Button(menuOpen, upload.checked, onTap)
     } else if (clips != null) {
-        ClipFab(clips.recorder, clips.control, menuOpen = menuOpen, onTap = onTap, sending = busy)
+        ClipFab(clips.recorder, clips.control, menuOpen = menuOpen, onTap = onTap, upload = upload)
     } else {
-        PhotoFab(answer, onClick = onTap)
+        PhotoFab(answer, upload.checked, onTap)
     }
 }
 
@@ -201,23 +200,23 @@ fun BoxScope.PostLayer(
                     contentAlignment = Alignment.Center,
                 ) {
                     val sending by outbox.uiState.collectAsStateWithLifecycle()
-                    RoomFab(camera, clips, phase.menuOpen, sending.underWay || phase.arriving, fabAnswer) { toggleMenu() }
-                    val clipLanding = clips?.control?.gesture?.stage == ClipStage.SENT
-                    (phase.arrival as? ArrivalPhase.Flying)?.takeIf { ui.send !is SendPhase.Closing && !clipLanding }?.let {
+                    val landing = sending.landingOn(ui, clips)
+                    RoomFab(camera, clips, phase.menuOpen, sending.fabUpload(phase.arriving, landing), fabAnswer) { toggleMenu() }
+                    landing.arrival?.let {
                         key(it.sent) {
                             ArrivalFab(
                                 it.sent,
-                                it.stage.shown,
+                                landing.ringsIt,
                                 it.stage == ArrivalStage.LEAVING,
                                 Modifier.matchParentSize(),
                                 flown = !desktop && it.sent.flown,
                                 cover = it.sent.cover,
                                 uploaded = { outbox.ring.takeOver(it.sent.upload, it.uploaded) },
+                                arcs = sending.ringParts,
                             )
                         }
                     }
-                    val mark = Modifier.matchParentSize()
-                    FabOutboxMark(sending.underWay, sending.sendingProgress, sending.held, mark, sending.ringUpload, outbox.ring, sending.ringSend)
+                    OutboxRingMark(sending, outbox.ring, landing.ringsIt, Modifier.matchParentSize())
                 }
             }
         }
