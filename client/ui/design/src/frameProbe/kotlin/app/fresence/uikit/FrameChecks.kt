@@ -36,6 +36,7 @@ private const val MOVING_DP = 0.05f
 internal const val CORNER_JUMP_DP = 1.85f
 private const val CORNER_DEFICIT = 0.2146018f
 private const val SAME_PICTURE_OKLAB = 3f
+private const val HARD_CUT = 0.6f
 private const val LAND_TOLERANCE_PX = 1f
 private const val FULL_SCREEN_SHARE = 0.8f
 private const val GHOST_TOLERANCE = 0.02f
@@ -327,6 +328,23 @@ internal fun staysPutProblem(name: String, edges: List<Pair<Float, Float>?>, tol
     if (moved >= 0) return "$name left its place at frame ${from + moved}: top and bottom ${edges[moved]}, on the first frame $home"
     val gone = edges.indexOf(null)
     return if (gone < 0) null else "$name was gone at frame ${from + gone}"
+}
+
+// [at] are shares of the region's width and height.
+internal fun PixelMap.patchAt(region: Rect, at: List<Offset>): List<Color> = at.map {
+    this[(region.left + region.width * it.x).toInt().coerceIn(0, width - 1), (region.top + region.height * it.y).toInt().coerceIn(0, height - 1)]
+}
+
+// Catches both a blank region and one that lets what lies behind show through: [drawn] says what may be seen there.
+internal fun notDrawnProblem(name: String, patch: List<Color>, drawn: (Color) -> Boolean): String? {
+    val wrong = patch.indices.filterNot { drawn(patch[it]) }
+    return if (wrong.isEmpty()) null else "$name is blank or seen through at points $wrong: ${wrong.map { patch[it] }}"
+}
+
+// A crossfade takes several frames; a channel moving further than [limit] in one is a cut.
+internal fun hardCutProblem(name: String, before: List<Color>, after: List<Color>, limit: Float = HARD_CUT): String? {
+    val cut = before.indices.filter { channelDistance(before[it].toArgb(), after[it].toArgb()) > limit }
+    return if (cut.isEmpty()) null else "$name cut in one frame at points $cut: ${cut.map { before[it] }} -> ${cut.map { after[it] }}"
 }
 
 private val unit255 = FloatArray(256) { it / 255f }

@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
@@ -57,6 +56,11 @@ import app.fresence.uikit.Chaos
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.Haptics
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.captureWindowLayers
+import app.fresence.uikit.hardCutProblem
+import app.fresence.uikit.jumpProblem
+import app.fresence.uikit.notDrawnProblem
+import app.fresence.uikit.patchAt
 import app.fresence.uikit.twitchyTimeout
 import app.fresence.uikit.twitchyTouches
 import kotlinx.coroutines.CompletableDeferred
@@ -65,10 +69,12 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val SEED = 20261231
+private const val SWEEP_PARTS = 4
 private const val ACTIONS = 200
 private const val FRAME_MS = 16L
 private const val SETTLE_FRAMES = 6
@@ -95,10 +101,71 @@ private val OnTheCamera =
     listOf("tap", "tap", "tap", "tap", "hold", "hold", "undo", "undo", "look", "look", "right", "zoom", "close", "mode", "server", "server")
 private val OnThePage = listOf("choose", "choose", "choose", "trash", "trash", "trash", "room", "room", "right", "camera", "server", "server", "close")
 
+private const val SETTLED = 45
+private const val CARD_MARGIN = 3f
+private const val SAME = 0.02f
+private const val LEAK = 0.1f
+private const val SATURATED = 0.2f
+private const val CELL = "the cell "
+private val Preview = Color.Magenta
+
+// Green is each picture's strongest channel and the preview's weakest, so any blend of pictures keeps it and a leak of the preview does not.
+private val Pictures = listOf(Color.Cyan, Color.Yellow, Color(0xFF80FF80))
+private val InFrame = listOf(Offset(0.3f, 0.3f), Offset(0.7f, 0.3f), Offset(0.3f, 0.7f), Offset(0.7f, 0.7f), Offset(0.3f, 0.5f), Offset(0.7f, 0.5f))
+
+// Clear of the ring at the edge, of the trouble circle in the middle and of the count in the top right.
+private val InTile = listOf(Offset(0.15f, 0.15f), Offset(0.15f, 0.85f), Offset(0.85f, 0.85f))
+private val InCell = listOf(Offset(0.12f, 0.12f))
+
+private fun isPicture(c: Color): Boolean {
+    val strongest = maxOf(c.red, c.green, c.blue)
+    return c.green >= maxOf(c.red, c.blue) - LEAK && strongest - minOf(c.red, c.green, c.blue) >= SATURATED * strongest
+}
+
+private fun isPreview(c: Color) = c.red >= 0.5f && c.blue >= 0.5f && c.green <= LEAK
+
+private class Track(val from: Int, var last: Rect) {
+    val steps = mutableListOf<Float?>()
+}
+
 private data class ShootSeen(val card: Rect?, val frame: Rect?, val looking: Boolean, val cells: Set<String>, val selected: String?)
 
+/**
+ * One seed by default. The sweep is opt-in: `tools/build/gradle :screens:jvmTest --tests '*CaptureShootChaosTest' -Dtwitchy.seeds=20`
+ * plays 20 seeds in one run, and `-Dtwitchy.seed=<n>` replays the one a failure names.
+ */
 @OptIn(ExperimentalTestApi::class)
 class CaptureShootChaosTest : MainClockTest() {
+    @Test
+    fun fastShootingLosesNothingAndShowsEveryShotAsItself() = play(part = 0)
+
+    @Test
+    fun secondQuarterOfTheSweep() = play(part = 1)
+
+    @Test
+    fun thirdQuarterOfTheSweep() = play(part = 2)
+
+    @Test
+    fun lastQuarterOfTheSweep() = play(part = 3)
+
+    // A sweep in one method outlives the five minutes a test is given.
+    private fun play(part: Int) {
+        val touches = twitchyTouches(ACTIONS)
+        val all = SEED until SEED + (System.getProperty("twitchy.seeds")?.toInt() ?: 1)
+        val seeds = all.filter { (it - SEED) % SWEEP_PARTS == part }
+        val failures = seeds.mapNotNull { seed ->
+            runCatching { runOnMainClock(testTimeout = twitchyTimeout(touches)) { with(ShootRun(seed)) { play(touches) } } }
+                .exceptionOrNull()?.let { seed to it }
+        }
+        failures.firstOrNull()?.let { (_, first) ->
+            val each = failures.joinToString("\n") { (seed, failure) -> "SEEDFAIL $seed ${failure.message?.substringAfter("]:")?.take(160)}" }
+            throw AssertionError("failed seeds ${failures.map { it.first }}\n$each\nthe first: ${first.message}", first)
+        }
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private class ShootRun(private val seed: Int) {
     private val geometry = CaptureGeometry(Screen)
     private val clock = DemoClock()
     private val sample = SampleAgent(clock)
@@ -154,9 +221,21 @@ class CaptureShootChaosTest : MainClockTest() {
         delete = { if (it is StripItem.Post) runBlocking { sample.deleteMedia(it.ref.id) } },
     )
 
+    private var liveFor = 0
+    private var cameraFor = 0
+    private var pageFor = 0
+    private var openFor = 0
+    private var itemsFor = 0
+    private var patches = mapOf<String, List<Color>>()
+    private var cardLook: List<Color>? = null
+    private val pictured = mutableSetOf<String>()
+    private val tracks = mutableMapOf<String, Track>()
+    private val doings = mutableMapOf<Int, String>()
+
     @Composable
     private fun TestPicture(whole: WholeShot?, item: StripItem, modifier: Modifier = Modifier) {
-        Box(modifier.testTag("$PICTURE_TAG${item.id}").background(Color.Gray)) {
+        val colour = Pictures[item.id.hashCode().mod(Pictures.size)]
+        Box(modifier.testTag("$PICTURE_TAG${item.id}").background(colour)) {
             val picture = item.cover ?: return@Box
             val size = Size(picture.width.toFloat(), picture.height.toFloat())
             WholePicture(whole, size, Modifier.fillMaxSize()) { placed, scale -> Image(picture, null, placed, contentScale = scale) }
@@ -166,6 +245,7 @@ class CaptureShootChaosTest : MainClockTest() {
     private fun ComposeUiTest.host() {
         session = FakeClipSession { mainClock.currentTime.milliseconds }
         session.maxZoom = 4f
+        session.viewfinder = { Box(it.background(Preview)) }
         session.onShoot = { gate() }
         session.onFinish = { check(gate()) { "the clip was not finished" } }
         shots = closing(CaptureShots(agent, clock))
@@ -259,6 +339,12 @@ class CaptureShootChaosTest : MainClockTest() {
             cells.mapTo(mutableSetOf()) { it.first },
             cells.firstOrNull { (_, node) -> node.all().any { it.config.getOrNull(SemanticsProperties.Selected) == true } }?.first,
         )
+        doings[frameCount] = doing
+        follow("the card", now.card)
+        follow("the frame", now.frame)
+        (tracks.keys.filter { it.startsWith(CELL) } - cells.mapTo(mutableSetOf()) { CELL + it.first }).forEach(::arrive)
+        if (now.looking) cells.forEach { (id, node) -> follow(CELL + id, node.boundsInRoot) }
+        checkPixels(now, cells.map { it.first to it.second.boundsInRoot }, what)
         val before = last
         last = now
         if (before == null) return
@@ -276,6 +362,70 @@ class CaptureShootChaosTest : MainClockTest() {
             assertEquals(before.selected, now.selected, "$what: the chosen picture switched by itself")
         }
     }
+
+    private fun follow(name: String, rect: Rect?) {
+        if (rect == null) return arrive(name)
+        val track = tracks.getOrPut(name) { Track(frameCount, rect) }
+        val from = track.last
+        if (track.last !== rect) {
+            track.steps += maxOf(abs(rect.left - from.left), abs(rect.top - from.top), abs(rect.right - from.right), abs(rect.bottom - from.bottom))
+        }
+        track.last = rect
+    }
+
+    // A path is judged whole: a step is a jump only against the steps around it.
+    private fun arrive(name: String) {
+        val track = tracks.remove(name) ?: return
+        jumpProblem(name, track.steps)?.let { problem ->
+            val at = track.steps.indices.filter { jumpProblem(name, track.steps.take(it + 2)) != null }.firstOrNull() ?: 0
+            fail("seed $seed, path from frame ${track.from}, ${doings[track.from + at + 1]}: $problem")
+        }
+    }
+
+    private fun ComposeUiTest.checkPixels(now: ShootSeen, cells: List<Pair<String, Rect>>, what: String) {
+        val state = control.state
+        val camera = state.open && !now.looking
+        cameraFor = if (camera) cameraFor + 1 else 0
+        liveFor = if (camera && state.blocked == null) liveFor + 1 else 0
+        pageFor = if (now.looking) pageFor + 1 else 0
+        openFor = if (state.open) openFor + 1 else 0
+        itemsFor = if (shots.ui.items.isNotEmpty()) itemsFor + 1 else 0
+        val image = captureWindowLayers()
+        val seen = mutableMapOf<String, List<Color>>()
+        val where = "seed $seed, frame $frameCount, $what"
+        fun look(name: String, region: Rect, at: List<Offset>, drawn: (Color) -> Boolean, cuts: Boolean = true) {
+            val patch = image.patchAt(region, at)
+            notDrawnProblem(name, patch, drawn)?.let { fail("$where: $it") }
+            patches[name]?.takeIf { cuts }?.let { before -> hardCutProblem(name, before, patch)?.let { fail("$where: $it") } }
+            seen[name] = patch
+        }
+        val frame = now.frame
+        if (frame != null && liveFor > SETTLED) look("the live frame", frame, InFrame, ::isPreview)
+        if (frame != null && pageFor > SETTLED && itemsFor > SETTLED) look("the frame of the page", frame, InFrame, ::isPicture)
+        if (cameraFor > SETTLED && itemsFor > SETTLED) look("the sent tile", geometry.sent.px(), InTile, ::isPicture, cuts = false)
+        val card = now.card
+        if (card != null && openFor > SETTLED) {
+            val edges = listOf(card.left + CARD_MARGIN, card.right - CARD_MARGIN).map { x -> image[x.toInt(), card.center.y.toInt()] }
+            val look = cardLook ?: edges.also { cardLook = it }
+            hardCutProblem("the card", look, edges, SAME)?.let { fail("$where: $it") }
+        }
+        if (pageFor > SETTLED) {
+            // A clip plays its own frames over its cell, and this test has no file to decode.
+            val standing = shots.ui.items.filter { it.kind == MediaKind.KIND_PHOTO }.mapTo(mutableSetOf()) { "${it.id}" }
+            // A post crossing on its way to another slot covers its neighbour, mark and all.
+            val clear = cells.filter { (id, region) -> cells.none { it.first != id && it.second.overlaps(region) } }
+            clear.filter { it.first in standing }.forEach { (id, region) ->
+                val patch = image.patchAt(region, InCell)
+                if (patch.all(::isPicture)) pictured += id
+                if (id in pictured) notDrawnProblem("the cell of $id", patch, ::isPicture)?.let { fail("$where: $it") }
+            }
+        } else {
+            pictured.clear()
+        }
+        patches = seen
+    }
+
+    private fun DpRect.px() = Rect(left.value, top.value, right.value, bottom.value)
 
     private fun checkStep(name: String, before: Rect?, now: Rect?, what: String) {
         if (before == null || now == null) return
@@ -325,7 +475,11 @@ class CaptureShootChaosTest : MainClockTest() {
     private fun DpRect.middle() = Offset((left.value + right.value) / 2, (top.value + bottom.value) / 2)
 
     private fun ComposeUiTest.tap(at: Offset) {
-        onRoot().performTouchInput { click(at) }
+        // No time passes in the gesture itself: a click() would run frames nobody looks at.
+        onRoot().performTouchInput {
+            down(at)
+            up()
+        }
         waitForIdle()
     }
 
@@ -436,14 +590,8 @@ class CaptureShootChaosTest : MainClockTest() {
         return true
     }
 
-    @Test
-    fun fastShootingLosesNothingAndShowsEveryShotAsItself() {
-        val touches = twitchyTouches(ACTIONS)
-        runOnMainClock(testTimeout = twitchyTimeout(touches)) { play(touches) }
-    }
-
-    private fun ComposeUiTest.play(touches: Int) {
-        chaos = Chaos(this, SEED, Kinds, LOG)
+    fun ComposeUiTest.play(touches: Int) {
+        chaos = Chaos(this, seed, Kinds, LOG)
         host()
         frames(SETTLE_FRAMES)
         val initial = shots.ui.items.map { it.id }.toSet()
@@ -458,8 +606,11 @@ class CaptureShootChaosTest : MainClockTest() {
             frames(chaos.random.nextInt(SHORTEST_GAP, LONGEST_GAP))
         }
         rest()
+        tracks.keys.toList().forEach(::arrive)
         checkRest(initial)
-        if (chaos.fixed) Kinds.forEach { assertTrue(chaos.count(it) >= MIN_PLAYED, "$it is played too rarely: ${Kinds.associateWith(chaos::count)}, $keys") }
+        if (chaos.fixed && seed == SEED) {
+            Kinds.forEach { assertTrue(chaos.count(it) >= MIN_PLAYED, "$it is played too rarely: ${Kinds.associateWith(chaos::count)}, $keys") }
+        }
     }
 
     private fun pick(): String = when (control.state.stage) {
