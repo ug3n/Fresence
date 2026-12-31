@@ -27,7 +27,8 @@ class GlyphLine internal constructor(val canvas: SceneCanvas, val outlines: List
  */
 fun glyphLine(shown: String, raw: String, set: GlyphSet, outlines: List<Outline>, size: Float): GlyphLine? {
     val places = glyphPlaces(raw) ?: return null
-    if (shown.length > places.size) return null
+    // The cost check counts nothing for a set with a broken glyph, used or not.
+    if (shown.length > places.size || set.glyphs.any { !(it.advance >= 0f) }) return null
     val glyphs = shown.map { set.glyph(it) ?: return null }
     return set.line(glyphs, outlines, size)
 }
@@ -45,7 +46,8 @@ internal fun glyphPlaces(raw: String): List<Char?>? {
     return places.takeIf { all -> all.all { it == null || it in GLYPH_CHARS } }
 }
 
-internal fun GlyphSet.glyph(char: Char): Glyph? = glyphs.firstOrNull { it.char.length == 1 && it.char[0] == char }
+// The last of two equal ones, as the cost check counts it.
+internal fun GlyphSet.glyph(char: Char): Glyph? = glyphs.lastOrNull { it.char.length == 1 && it.char[0] == char }
 
 internal fun GlyphSet.line(line: List<Glyph>, outlines: List<Outline>, size: Float): GlyphLine? {
     if (line.isEmpty() || !(size > 0f) || !(height > 0f) || line.any { !(it.advance >= 0f) }) return null

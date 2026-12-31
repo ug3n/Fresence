@@ -1,5 +1,6 @@
 package app.fresence.card.scene
 
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.Tap
@@ -47,7 +48,10 @@ class SceneNode(
     val canvas: SceneCanvas? = null,
 )
 
-/** [outlines] is the table of the drawing, which the commands of a canvas name by number. [canvasesCost] is of both faces together. */
+/**
+ * [outlines] is the table of the drawing, which the commands of a canvas name by number. [canvasesCost] is of both faces together.
+ * A text names one of [glyphs]; there are none when the cost is refused.
+ */
 class Scene(
     val width: Float,
     val height: Float,
@@ -57,6 +61,7 @@ class Scene(
     val back: Scene? = null,
     val outlines: List<Outline> = emptyList(),
     val canvasesCost: CanvasCost? = null,
+    val glyphs: List<GlyphSet> = emptyList(),
 )
 
 private val SceneJson = Json { isLenient = true }

@@ -51,6 +51,7 @@ private const val HALF_TURN = 180f
 internal const val STEPS_PER_UNIT = 10
 private const val LUMA_LAYERS = 3
 private const val MASK_LAYERS = 2
+private const val UNSIZED_TEXT = 16f
 
 /** [refusal] is why nobody may draw the list, null when it is inside the bounds. [ribbons] is the length of all ribbons in units. */
 class CanvasCost internal constructor(val refusal: String?, val ribbons: Float)
@@ -70,7 +71,8 @@ fun canvasCost(scene: WireScene, outlines: List<Outline>, pictures: Int = 0, gly
         nodes.mapNotNull { it.canvas }.forEach { add(it, sizeArea = width * height) }
         for (text in nodes.mapNotNull { it.text }) {
             val set = glyphs.firstOrNull { it.name == text.glyphs } ?: continue
-            add(text.text, set, text.size.largest(), sizeArea = width * height)
+            val size = text.size.largest().takeIf { it >= 1f && it.isFinite() } ?: UNSIZED_TEXT
+            add(text.text, set, size, sizeArea = width * height)
         }
     }
 

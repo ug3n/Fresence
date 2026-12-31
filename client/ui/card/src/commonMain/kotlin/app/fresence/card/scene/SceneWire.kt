@@ -1,10 +1,12 @@
 package app.fresence.card.scene
 
+import app.fresence.model.allNodes
 import app.fresence.model.brokenBound
 import app.fresence.model.scene.TILE_TEXT_MARGIN
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
 import app.fresence.protocol.CARD_GRID_COLS
 import fresence.content.v1.Ease
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneGoo
 import fresence.content.v1.SceneLine
@@ -18,16 +20,19 @@ private const val MIN_LOOP_S = 0.4f
 private const val DEFAULT_PLATE = "surfaceContainerHighest"
 
 /** Null when the viewer draws the widget's fallback instead. */
-fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList()): Scene? {
+fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList(), glyphs: List<GlyphSet> = emptyList()): Scene? {
     if (wire.undrawn().brokenBound() != null) return null
     val (width, height) = wire.drawnSize() ?: return null
     val plate = drawableWord("fill", wire.plate).orEmpty().ifEmpty { DEFAULT_PLATE }
-    val cost = canvasCost(wire, outlines)
+    val cost = canvasCost(wire, outlines, glyphs = glyphs)
+    if (cost.refusal != null && wire.allNodes().none { it.canvas != null }) return null
+    val sets = glyphs.takeIf { cost.refusal == null }.orEmpty()
     val back = wire.back?.takeIf { wire.tap == null }?.let {
         val backPlate = drawableWord("fill", it.plate).orEmpty().ifEmpty { plate }
-        Scene(width, height, backPlate, nodes(it.nodes, "").map { node -> node.fittedIn(width) }, outlines = outlines, canvasesCost = cost)
+        val backNodes = nodes(it.nodes, "").map { node -> node.fittedIn(width) }
+        Scene(width, height, backPlate, backNodes, outlines = outlines, canvasesCost = cost, glyphs = sets)
     }
-    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines, cost)
+    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines, cost, sets)
 }
 
 internal fun WireScene.drawnSize(): Pair<Float, Float>? {
@@ -156,6 +161,7 @@ private fun Fields.body(sent: WireNode): NodeKind? {
     num("maxW", text.max_w)
     word("align", text.align)
     word("base", text.base)
+    if (kind == NodeKind.TEXT) word("glyphs", text.glyphs)
     return kind
 }
 

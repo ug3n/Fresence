@@ -23,7 +23,7 @@ internal val Widget.sceneTile: String? get() = scene?.ref?.element?.removePrefix
 /** [art] holds the whole scene of the tile, so it is drawn in place of [wire], which has no canvas. */
 @Composable
 internal fun rememberScene(wire: WireScene?, art: TileArt? = null): Scene? = remember(wire, art) {
-    wire?.let { art?.let { drawn -> drawn.sizes.single().scene?.let { sceneOf(it, drawn.outlines) } } ?: sceneOf(it) }
+    wire?.let { art?.let { drawn -> drawn.sizes.single().scene?.let { sceneOf(it, drawn.outlines, drawn.glyphs) } } ?: sceneOf(it) }
 }
 
 @Composable
