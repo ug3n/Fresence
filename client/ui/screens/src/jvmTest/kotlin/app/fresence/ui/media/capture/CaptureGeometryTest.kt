@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import app.fresence.ui.media.MAX_POSTS
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.test.Test
@@ -152,32 +153,36 @@ class CaptureGeometryTest {
         for (rooms in 0..6) PageGeometry(this, rooms).check(this, rooms)
     }
 
-    private fun PageGeometry.tiles(rooms: Int) = List(3, ::postCell) + listOf(delete, shutter, share) + if (rooms in 2..3) List(rooms, ::room) else emptyList()
+    private fun PageGeometry.tiles(rooms: Int) =
+        List(MAX_POSTS, ::postCell) + listOf(delete, shutter, share) + if (rooms in 2..3) List(rooms, ::room) else emptyList()
 
     @Test
-    fun thePageIsLowerThanTheCameraAndStandsOnTheSameEdge() = everyPage { camera, rooms ->
-        assertTrue(card within camera.card, "the page $card leaves the camera ${camera.card}")
-        assertEquals(camera.card.bottom, card.bottom)
-        assertEquals(camera.frame.width.value, frame.width.value, 0.1f)
-        (tiles(rooms) + frame).forEach { assertTrue(it.top >= card.top - Slack && it.bottom <= card.bottom + Slack, "$it leaves the page $card") }
+    fun thePageKeepsTheCardThePictureAndTheBottomRowOfTheCamera() = everyPage { camera, _ ->
+        assertEquals(camera.card, card)
+        assertEquals(camera.frame, frame)
+        assertEquals(listOf(camera.left, camera.shutter, camera.right), listOf(delete, shutter, share))
     }
 
     @Test
-    fun aUsualPageOfPostsKeepsThePictureAndOneRowOfRooms() {
-        val page = PageGeometry(of(390, 844), rooms = 3)
-        assertNear(at(20, 221, 350, 350), page.frame, "picture")
-        assertNear(at(20, 579, 350, 109), page.posts, "strip")
-        assertNear(at(20, 696, 111, 48), page.room(0), "first room")
-        assertNear(at(20, 752, 111, 64), page.delete, "delete")
+    fun allTenPostsAreSeenBetweenThePictureAndTheButtons() = everyPage { _, rooms ->
+        val below = if (rooms > 1) roomRow else delete
+        List(MAX_POSTS, ::postCell).forEach {
+            assertTrue(it within posts, "$it leaves the space of the posts $posts")
+            assertTrue(it.top >= frame.bottom - Slack || it.left >= frame.right - Slack, "$it covers the picture $frame")
+            assertTrue(it.bottom <= below.top + Slack, "$it runs into $below")
+        }
     }
 
     @Test
-    fun thePageOfOneRoomLeavesNoEmptyRowUnderThePosts() {
-        val page = PageGeometry(of(390, 844), rooms = 1)
-        assertNear(at(20, 277, 350, 350), page.frame, "picture")
-        assertNear(at(20, 635, 350, 109), page.posts, "strip")
-        assertNear(at(32, 647, 85, 85), page.postCell(0), "first post")
-        assertNear(at(20, 752, 111, 64), page.delete, "delete")
+    fun postsStandFiveAcrossOverTheRoomsAndFourWithOneRoom() {
+        val several = PageGeometry(of(390, 844), rooms = 3)
+        assertEquals(several.postCell(0).top, several.postCell(4).top)
+        assertEquals(several.postCell(0).left, several.postCell(5).left)
+        assertNear(at(20, 648, 350, 48), several.roomRow, "rooms")
+        val alone = PageGeometry(of(390, 844), rooms = 1)
+        assertEquals(alone.postCell(0).left, alone.postCell(4).left)
+        assertNear(at(43, 470, 70, 70), alone.postCell(0), "first post")
+        assertNear(at(20, 470, 350, 226), alone.posts, "posts of one room")
     }
 
     @Test

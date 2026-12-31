@@ -45,7 +45,7 @@ import app.fresence.uikit.resources.Res as KitRes
 import app.fresence.uikit.resources.action_retry as kitRetry
 
 private const val UPLOAD_SHADE = 0.4f
-private val ChosenEdge = 4.dp
+private val ChosenEdge = 3.dp
 private val CountSize = 26.dp
 private val CountInset = 7.dp
 private val SplitGap = 4.dp

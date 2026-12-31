@@ -1,42 +1,43 @@
 package app.fresence.ui.media.capture
 
 import androidx.compose.ui.unit.DpRect
-import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.width
+import app.fresence.ui.media.MAX_POSTS
 
 private val RoomHeight = 48.dp
-private val PageButton = 64.dp
+private val LeastCell = 48.dp
+private const val COLUMNS_ALONE = 4
+private const val COLUMNS_OVER_ROOMS = 5
+private const val ROWS = 3
 
 class PageGeometry(camera: CaptureGeometry, private val rooms: Int) {
-    private val postsHeight = camera.strip.height
-    private val controlsHeight = postsHeight + (if (rooms > 1) Gap + RoomHeight else 0.dp) + Gap + PageButton
+    val card = camera.card
+    val frame = camera.frame
+    val delete = camera.left
+    val shutter = camera.shutter
+    val share = camera.right
+
     private val left = camera.controls.left
     private val width = camera.controls.width
-    private val top = camera.controls.bottom - controlsHeight
-    private val beside = camera.frame.right <= camera.controls.left
+    private val bottom = delete.top - Gap
+    val roomRow = box(left, bottom - RoomHeight, width, RoomHeight)
+    val posts = DpRect(left, camera.controls.top, left + width, if (rooms > 1) roomRow.top - Gap else bottom)
 
-    val card = camera.card.let {
-        val inside = if (beside) controlsHeight.coerceAtLeast(camera.frame.height) else camera.frame.height + Gap + controlsHeight
-        DpRect(it.left, it.bottom - Inset * 2 - inside, it.right, it.bottom)
-    }
-    val frame = box(camera.frame.left, card.top + Inset, camera.frame.width, camera.frame.height)
-    val posts = box(left, top, width, postsHeight)
-    val roomRow = box(left, posts.bottom + Gap, width, RoomHeight)
-    val delete = camera.left.lowered()
-    val shutter = camera.shutter.lowered()
-    val share = camera.right.lowered()
+    private val columns = if (rooms > 1) COLUMNS_OVER_ROOMS else COLUMNS_ALONE
 
-    fun postCell(rank: Int): DpRect {
-        val side = posts.height - Inset * 2
-        return box(left + Inset + (side + Gap) * rank, top + Inset, side, side)
-    }
+    // The third row is spare room; a short window gives it up to keep every cell a finger wide.
+    private val rows = if (posts.height >= LeastCell * ROWS + Gap * (ROWS - 1)) ROWS else (MAX_POSTS + columns - 1) / columns
+    private val cell = min((width - Gap * (columns - 1)) / columns, (posts.height - Gap * (rows - 1)) / rows)
+    private val cellsLeft = left + (width - cell * columns - Gap * (columns - 1)) / 2
+    private val cellsTop = posts.top + (posts.height - cell * rows - Gap * (rows - 1)) / 2
+
+    fun postCell(rank: Int): DpRect = box(cellsLeft + (cell + Gap) * (rank % columns), cellsTop + (cell + Gap) * (rank / columns), cell, cell)
 
     fun room(index: Int): DpRect {
         val each = (width - Gap * (rooms - 1)) / rooms
         return box(left + (each + Gap) * index, roomRow.top, each, RoomHeight)
     }
 }
-
-private fun DpRect.lowered() = DpRect(left, bottom - PageButton, right, bottom)

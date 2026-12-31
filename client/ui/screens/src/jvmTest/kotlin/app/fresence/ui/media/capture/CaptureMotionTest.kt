@@ -48,6 +48,7 @@ import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.VideoFile
 import app.fresence.uikit.FrameTrace
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.traceFrames
 import fresence.local.v1.ViewfinderShape
@@ -122,7 +123,8 @@ class CaptureMotionTest : MainClockTest() {
         shots = sent
         setContent {
             MaterialTheme {
-                CompositionLocalProvider(*LocalCardAmbient providesWithMedia remember { CardAmbient(YellowClip) }) {
+                val media = LocalCardAmbient providesWithMedia remember { CardAmbient(YellowClip) }
+                CompositionLocalProvider(*media, LocalNow provides remember { mutableStateOf(DEMO_START) }) {
                     Box(Modifier.size(390.dp, 844.dp)) {
                         CaptureTiles(
                             state,

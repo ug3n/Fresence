@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +40,7 @@ import app.fresence.ui.resources.posts_photo
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
+import app.fresence.uikit.theme.VideoPalette
 import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
 
@@ -70,7 +69,7 @@ internal fun BoxScope.ShotPage(
     }
     Shown({ scene.phase.page }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize()) {
-            ShotStrip(scene, held, cell)
+            ShotGrid(scene, held, cell)
             when {
                 !page.rooms.offersChoice -> Unit
                 page.rooms.size <= ROOMS_WITHOUT_SCROLL -> RoomColumns(scene, page.rooms, chosen)
@@ -99,7 +98,7 @@ private fun ShotCell(
     }
     val open = scene.looking && !held.leaving
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, picture, online, { shape }, edged = { edged }, edgeColor = scene.ink.solid)
+        ShotFace(item, picture, online, { shape }, edged = { edged }, edgeColor = VideoPalette.OnCamera)
     }
 }
 
@@ -110,27 +109,14 @@ internal val StripItem.kind: MediaKind
     }
 
 @Composable
-private fun ShotCells(held: List<HeldShot>, area: DpRect, cellAt: (Int) -> DpRect, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
+private fun ShotGrid(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
     held.forEach { shot ->
         key(shot) {
             val rank by movedTo(shot.rank.toFloat())
             cell(shot) {
                 val before = rank.toInt()
-                val place = lerp(cellAt(before), cellAt(before + 1), rank - before)
-                DpRect(place.left - area.left, place.top - area.top, place.right - area.left, place.bottom - area.top)
+                lerp(scene.page.postCell(before), scene.page.postCell(before + 1), rank - before)
             }
-        }
-    }
-}
-
-@Composable
-private fun ShotStrip(scene: CaptureScene, held: List<HeldShot>, cell: @Composable (HeldShot, () -> DpRect) -> Unit) {
-    val area = scene.page.posts
-    val last = scene.page.postCell((held.size - 1).coerceAtLeast(0))
-    Tile(area, { scene.ink.tile }) {
-        Box(Modifier.fillMaxSize().horizontalScrollWithWheel(rememberScrollState())) {
-            val inset = scene.page.postCell(0).left - area.left
-            Box(Modifier.size(last.right - area.left + inset, area.height)) { ShotCells(held, area, scene.page::postCell, cell) }
         }
     }
 }

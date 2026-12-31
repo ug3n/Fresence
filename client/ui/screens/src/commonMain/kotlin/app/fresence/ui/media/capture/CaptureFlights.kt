@@ -4,8 +4,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -17,11 +19,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -29,8 +34,11 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.fresence.uikit.theme.Motion
+import app.fresence.uikit.theme.VideoPalette
+import app.fresence.uikit.time.agoText
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.time.Instant
 
 internal const val CAPTURE_SHOT_TAG = "capture-shot"
 internal const val CAPTURE_THROWN_TAG = "capture-thrown"
@@ -41,6 +49,9 @@ private const val SHOT_DIM_MS = 110
 private const val THROWN_FADES_FROM = 1.5f
 private const val DRAWN_AT_REST = 2
 private val ThrownEnd = 12.dp
+private val AgeInset = 14.dp
+private val AgeShadeHeight = 72.dp
+private val ageShade = VideoPalette.CameraBackdrop.copy(alpha = 0.5f)
 
 @Stable
 internal class HeldShot(item: StripItem, pops: Boolean, present: Boolean) {
@@ -188,10 +199,29 @@ internal fun FlyingShots(
                     ShotFace(shot.item, picture, online, { outline.asTaken }) { leaving(scene.phase.list) }
                     Shown({ if (shot.stacked) scene.phase.page else 0f }, Modifier.matchParentSize()) {
                         player(shot.item, scene.looking && shot.item.id == chosen?.id, Modifier.fillMaxSize())
+                        ShotAge(shot.item.at)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShotAge(at: Instant) {
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val from = size.height - AgeShadeHeight.toPx()
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, ageShade), from, size.height), Offset(0f, from))
+        },
+    ) {
+        Text(
+            agoText(at),
+            Modifier.align(Alignment.BottomStart).padding(start = AgeInset, bottom = AgeInset),
+            style = MaterialTheme.typography.labelLarge,
+            color = VideoPalette.OnCamera,
+            maxLines = 1,
+        )
     }
 }
 
