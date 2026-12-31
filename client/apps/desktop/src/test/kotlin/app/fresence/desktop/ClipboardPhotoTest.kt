@@ -4,6 +4,7 @@ import app.fresence.desktop.tileagent.PICTURE_MAX_SIDE
 import com.sun.net.httpserver.HttpServer
 import okhttp3.OkHttpClient
 import org.jetbrains.skia.Image
+import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
@@ -19,9 +20,11 @@ import java.nio.file.Files
 import java.util.Base64
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ClipboardPhotoTest {
     @Test
@@ -36,6 +39,35 @@ class ClipboardPhotoTest {
         val photo = Files.createTempFile("fresence-clipboard-", ".png").toFile().apply { writeBytes(PNG) }
         assertNull(pictureBytes(photo, atMost = PNG.size - 1))
         assertEquals(PNG.toList(), pictureBytes(photo, atMost = PNG.size)?.toList())
+    }
+
+    @Test
+    fun aCopiedPictureCutShortByTheXBridgeIsPastedWhole() {
+        val whole = PNG + ByteArray(X11_SELECTION_CAP)
+        val clipboard = clipboardOf(PNG_STREAM to whole.copyOf(X11_SELECTION_CAP))
+        val path = photoOf(OnDemandContents(clipboard) { type -> whole.takeIf { type == "image/png" } })
+        assertContentEquals(whole, File(path!!).readBytes())
+    }
+
+    @Test
+    fun aPictureCutShortWithNothingToReadItWholeIsNotPasted() {
+        val clipboard = clipboardOf(PNG_STREAM to (PNG + ByteArray(X11_SELECTION_CAP)).copyOf(X11_SELECTION_CAP))
+        assertFailsWith<IOException> { photoOf(OnDemandContents(clipboard) { null }) }
+    }
+
+    @Test
+    fun aCopiedWebpWithoutADecodedImageIsPasted() {
+        val webp = DataFlavor("image/webp;class=java.io.InputStream")
+        val contents = OnDemandContents(clipboardOf(webp to WEBP)) { null }
+        assertTrue(fieldTakes(contents))
+        assertContentEquals(WEBP, File(photoOf(contents)!!).readBytes())
+    }
+
+    @Test
+    fun aCopiedBmpIsPastedAsAPictureTheAgentTakes() {
+        val bmp = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(8, 6, BufferedImage.TYPE_INT_RGB), "bmp", it) }.toByteArray()
+        val path = photoOf(contents(DataFlavor("image/bmp;class=java.io.InputStream") to bmp.inputStream()))
+        assertTrue(isPhoto(File(path!!)))
     }
 
     @Test
@@ -155,6 +187,17 @@ class ClipboardPhotoTest {
         assertNull(convertedPhoto(photo))
     }
 
+    private fun clipboardOf(picture: Pair<DataFlavor, ByteArray>) = Clipboard("test").apply {
+        setContents(
+            object : Transferable {
+                override fun getTransferDataFlavors() = arrayOf(picture.first)
+                override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == picture.first
+                override fun getTransferData(flavor: DataFlavor): Any = picture.second.inputStream()
+            },
+            null,
+        )
+    }
+
     private fun jpegOf(width: Int, height: Int) =
         ByteArrayOutputStream().also { ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "jpg", it) }.toByteArray()
 
@@ -180,6 +223,7 @@ class ClipboardPhotoTest {
 
     private companion object {
         const val SUB_IFD_SIZE = 2 + 4 * 12 + 4
+        val PNG_STREAM = DataFlavor("image/png;class=java.io.InputStream")
         const val PHOTOMETRIC_YCBCR = 6
         const val PHOTOMETRIC_CFA = 32803
         val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())

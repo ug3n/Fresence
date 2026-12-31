@@ -2,6 +2,7 @@ package app.fresence.desktop
 
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.desktop.ffmpeg.image
+import app.fresence.desktop.linux.wlPaste
 import app.fresence.desktop.tileagent.PICTURE_MAX_SIDE
 import app.fresence.desktop.tileagent.PICTURE_QUALITY
 import app.fresence.ui.platform.TakenMedia
@@ -30,15 +31,24 @@ import kotlin.time.toJavaDuration
 
 private const val PASTED_PREFIX = "fresence-paste-"
 
-internal fun clipboardContents(): Transferable? = OnDemandContents(Toolkit.getDefaultToolkit().systemClipboard)
+// sun.awt.X11.XSelection.MAX_LENGTH: the JDK reads that many 32-bit words of a selection and drops the rest.
+internal const val X11_SELECTION_CAP = 4_000_000
+
+private val PICTURE_TYPES = listOf("png", "jpeg", "webp", "gif", "bmp", "tiff", "avif", "heif", "heic").map { "image/$it" }
+
+internal fun clipboardContents(): Transferable? = OnDemandContents(Toolkit.getDefaultToolkit().systemClipboard, ::wlPaste)
 
 // Clipboard.getContents fetches every format at once, so a copied picture would hold up a paste that only needs the text.
-internal class OnDemandContents(private val clipboard: Clipboard) : Transferable {
+internal class OnDemandContents(private val clipboard: Clipboard, private val pastBridge: (type: String) -> ByteArray? = { null }) : Transferable {
     override fun getTransferDataFlavors(): Array<DataFlavor> = clipboard.availableDataFlavors
 
     override fun isDataFlavorSupported(flavor: DataFlavor) = clipboard.isDataFlavorAvailable(flavor)
 
-    override fun getTransferData(flavor: DataFlavor): Any = clipboard.getData(flavor)
+    override fun getTransferData(flavor: DataFlavor): Any {
+        val type = "${flavor.primaryType}/${flavor.subType}"
+        val whole = if (type in PICTURE_TYPES && flavor.isRepresentationClassInputStream) pastBridge(type) else null
+        return whole?.inputStream() ?: clipboard.getData(flavor)
+    }
 }
 
 internal fun copyToClipboard(image: Image) = Toolkit.getDefaultToolkit().systemClipboard.setContents(ImageSelection(image), null)
@@ -72,11 +82,35 @@ internal fun photoOf(contents: Transferable): String? {
     val files = copiedFiles(contents)
     files.firstOrNull(::isPhoto)?.let { return it.absolutePath }
     draggedImage(contents)?.let { return it.absolutePath }
+    encodedPicture(contents)?.let { return it.absolutePath }
     if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return null
-    val image = contents.getTransferData(DataFlavor.imageFlavor) as Image
+    return pastedPng(contents.getTransferData(DataFlavor.imageFlavor) as Image).absolutePath
+}
+
+private fun pictureFlavor(contents: Transferable): DataFlavor? {
+    val streams = contents.transferDataFlavors.filter { it.isRepresentationClassInputStream }
+    return PICTURE_TYPES.firstNotNullOfOrNull { type -> streams.firstOrNull { it.isMimeTypeEqual(type) } }
+}
+
+// The bytes as they were copied: AWT cannot decode WebP, AVIF or HEIF into an image.
+private fun encodedPicture(contents: Transferable): File? {
+    val flavor = pictureFlavor(contents) ?: return null
+    val bytes = (contents.getTransferData(flavor) as InputStream).use(InputStream::readBytes)
+    if (bytes.size == X11_SELECTION_CAP) throw IOException("picture cut at the X11 selection limit, wl-clipboard reads it whole")
+    photoExtension(bytes)?.let { return pastedFile(it, bytes) }
+    val source = pastedFile(flavor.subType, bytes)
+    return ImageIO.read(source)?.let(::pastedPng) ?: convertedPhoto(source)
+}
+
+private fun pastedFile(extension: String, bytes: ByteArray): File = File.createTempFile(PASTED_PREFIX, ".$extension").apply {
+    deleteOnExit()
+    writeBytes(bytes)
+}
+
+private fun pastedPng(image: Image): File {
     val file = File.createTempFile(PASTED_PREFIX, ".png").apply { deleteOnExit() }
     ImageIO.write(image.toBuffered(), "png", file)
-    return file.absolutePath
+    return file
 }
 
 internal fun pictureBytes(file: File, atMost: Int): ByteArray? = when {
@@ -91,7 +125,8 @@ internal fun mediaOf(contents: Transferable): TakenMedia? {
 }
 
 internal fun fieldTakes(contents: Transferable): Boolean = copiedFiles(contents).isNotEmpty() ||
-    !contents.isDataFlavorSupported(DataFlavor.stringFlavor) && contents.isDataFlavorSupported(DataFlavor.imageFlavor)
+    !contents.isDataFlavorSupported(DataFlavor.stringFlavor) &&
+    (contents.isDataFlavorSupported(DataFlavor.imageFlavor) || pictureFlavor(contents) != null)
 
 // Several files are a line: each gets its turn, and one that cannot be added says so in its own.
 internal fun mediaLineOf(contents: Transferable): List<TakenMedia> {
