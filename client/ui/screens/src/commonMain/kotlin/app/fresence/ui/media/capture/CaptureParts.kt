@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -51,6 +54,7 @@ internal val SmallCorner = 16.dp
 internal val FaceIcon = 26.dp
 internal val ShutterCorner = 28.dp
 internal val RoomButton = 56.dp
+private val LabelInset = 8.dp
 internal const val SCRIM = 0.6f
 internal const val DIMMED = 0.35f
 private const val TILE_TINT = 0.08f
@@ -154,7 +158,17 @@ internal fun Face(icon: String, label: String?, tint: Color, size: Dp = FaceIcon
 internal fun Face(label: String?, tint: Color, glyph: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         glyph()
-        if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, color = tint, maxLines = 1)
+        if (label != null) {
+            Text(
+                label,
+                Modifier.padding(horizontal = LabelInset),
+                style = MaterialTheme.typography.labelLarge,
+                color = tint,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
