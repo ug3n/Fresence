@@ -5,6 +5,7 @@ import app.fresence.model.scene.TILE_TEXT_MARGIN
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
 import app.fresence.protocol.CARD_GRID_COLS
 import fresence.content.v1.Ease
+import fresence.content.v1.Outline
 import fresence.content.v1.SceneGoo
 import fresence.content.v1.SceneLine
 import kotlin.math.min
@@ -17,16 +18,29 @@ private const val MIN_LOOP_S = 0.4f
 private const val DEFAULT_PLATE = "surfaceContainerHighest"
 
 /** Null when the viewer draws the widget's fallback instead. */
-fun sceneOf(wire: WireScene): Scene? {
-    if (wire.brokenBound() != null) return null
+fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList()): Scene? {
+    if (wire.undrawn().brokenBound() != null) return null
     val width = side(wire.width, sceneSpan(2), sceneSpan(CARD_GRID_COLS)) ?: return null
     val height = side(wire.height, sceneSpan(1), sceneSpan(CARD_DETAIL_GRID_ROWS)) ?: return null
     val plate = drawableWord("fill", wire.plate).orEmpty().ifEmpty { DEFAULT_PLATE }
     val back = wire.back?.takeIf { wire.tap == null }?.let {
-        Scene(width, height, drawableWord("fill", it.plate).orEmpty().ifEmpty { plate }, nodes(it.nodes, "").map { node -> node.fittedIn(width) })
+        val backPlate = drawableWord("fill", it.plate).orEmpty().ifEmpty { plate }
+        Scene(width, height, backPlate, nodes(it.nodes, "").map { node -> node.fittedIn(width) }, outlines = outlines)
     }
-    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back)
+    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines)
 }
+
+// The commands of a canvas are bounded by their cost, the rest of the scene by the bounds of a scene.
+private fun WireScene.undrawn() = copy(
+    nodes = nodes.map { it.undrawn() },
+    back = back?.let { back -> back.copy(nodes = back.nodes.map { it.undrawn() }) },
+)
+
+private fun WireNode.undrawn(): WireNode = copy(
+    canvas = canvas?.copy(ops = emptyList()),
+    clip = clip?.undrawn(),
+    group = group?.let { group -> group.copy(children = group.children.map { it.undrawn() }) },
+)
 
 private fun SceneNode.fittedIn(width: Float): SceneNode {
     val turned = nums["rotate"].restsAt(0f) && nums["scale"].restsAt(1f)
@@ -94,6 +108,7 @@ private fun node(sent: WireNode, path: String): SceneNode? {
             node(it, "$id/clip")
         },
         sent.tap,
+        canvas = sent.canvas.takeIf { kind == NodeKind.PICTURE },
     )
 }
 
@@ -109,6 +124,11 @@ private fun Fields.body(sent: WireNode): NodeKind? {
         word("gradient", shape.gradient)
         num("angle", shape.angle)
         return NodeKind.SHAPE
+    }
+    sent.canvas?.let { canvas ->
+        nums["w"] = Num.Rest(canvas.w).within("w")
+        nums["h"] = Num.Rest(canvas.h).within("h")
+        return NodeKind.PICTURE
     }
     sent.path?.let { path ->
         word("d", path.d)

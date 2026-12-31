@@ -21,7 +21,7 @@ private const val TILE_PREFIX = "tile_"
 internal fun rememberScene(wire: WireScene?): Scene? = remember(wire) { wire?.let(::sceneOf) }
 
 @Composable
-internal fun SceneWidget(widget: Widget, scene: Scene) {
+internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (CanvasPicture.Refused) -> Unit) {
     val acts = LocalTileActs.current
     val haptics = rememberHaptics()
     val now = minute().value.toEpochMilliseconds()
@@ -41,5 +41,5 @@ internal fun SceneWidget(widget: Widget, scene: Scene) {
     val wholeSpeaks = (turnable && scene.back != null) || (onTap != null && scene.tap != null)
     val described = if (wholeSpeaks) Modifier else Modifier.semantics { contentDescription = words(scene) }
     val kept = if (tile != null && acts?.inSeries(tile) == true) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
-    SceneTile(scene, Modifier.fillMaxSize().then(described).then(kept), words = words, onTap = onTap, turnable = turnable)
+    SceneTile(scene, Modifier.fillMaxSize().then(described).then(kept), words = words, onTap = onTap, turnable = turnable, refused = refused)
 }

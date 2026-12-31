@@ -1,5 +1,6 @@
 package app.fresence.card.scene
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +63,7 @@ fun SceneTile(
     words: (Scene) -> String = { "" },
     onTap: ((Tap) -> Unit)? = null,
     turnable: Boolean = true,
+    refused: (@Composable (CanvasPicture.Refused) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val texts = rememberSceneTexts()
@@ -77,7 +79,8 @@ fun SceneTile(
     val turns = turnable && scene.back != null
     val side = rememberSceneSide(shown, turns)
     val face = side.face(scene)
-    val content = rememberPlayed(player, face, colors, wallMs, animate = shown && moving)
+    val canvases = rememberSceneCanvases(face, colors)
+    val content = rememberPlayed(player, face, colors, wallMs, canvases, animate = shown && moving)
     val paused = LocalLivePaused.current
     val awake = plays(wants = withinAnimationLimit(shown && moving && player.loops)) { tile ->
         Modifier.onPlacedAtRest(paused) {
@@ -105,6 +108,8 @@ fun SceneTile(
             player.extent
         }
     }
+    val refusal = canvases.values.firstNotNullOfOrNull { it.refused }
+    if (refusal != null && refused != null) return Box(modifier, propagateMinConstraints = true) { refused(refusal) }
     SceneFace(
         face = face,
         side = side.takeIf { turns },
@@ -120,14 +125,21 @@ fun SceneTile(
 }
 
 @Composable
-private fun rememberPlayed(player: ScenePlayer, face: Scene, colors: ColorScheme, wallMs: () -> Long, animate: Boolean): Any {
+private fun rememberPlayed(
+    player: ScenePlayer,
+    face: Scene,
+    colors: ColorScheme,
+    wallMs: () -> Long,
+    canvases: Map<String, CanvasPainter>,
+    animate: Boolean,
+): Any {
     val content = remember(player, face, colors) {
         player.show(face, colors, wallMs(), animate)
         face to colors
     }
     val pictures = rememberScenePictures(face)
-    return remember(player, content, pictures) {
-        player.hang(pictures, animate)
+    return remember(player, content, pictures, canvases) {
+        player.hang(pictures, animate, canvases)
         content to pictures
     }
 }

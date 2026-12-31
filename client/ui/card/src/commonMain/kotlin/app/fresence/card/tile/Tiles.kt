@@ -93,6 +93,7 @@ import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 import androidx.compose.ui.graphics.lerp as lerpColor
+import app.fresence.card.scene.Scene as PlayedScene
 import fresence.content.v1.Color as ColorRole
 import fresence.content.v1.Widget as FreshWidget
 
@@ -323,7 +324,7 @@ fun WidgetTile(
                         WidgetKind.AIR -> AirTile(shownView, fill)
                         WidgetKind.FLIGHT -> if (flight != null) FlightTile(shownView, flight, fill)
                         WidgetKind.SEASON -> SeasonTile(shownView)
-                        WidgetKind.SCENE -> if (scene != null) SceneWidget(widget, scene) else SceneAwaited(widget)
+                        WidgetKind.SCENE -> if (scene != null) DrawnScene(widget, scene) else SceneAwaited(widget)
                         else -> Unit
                     }
                 }
@@ -406,6 +407,13 @@ fun CanvasTile(picture: CanvasPicture, name: String, modifier: Modifier = Modifi
             is CanvasPicture.Refused -> Placeholder(WidgetKind.SCENE.symbol, name, Modifier.padding(inset()))
         }
     }
+}
+
+@Composable
+internal fun DrawnScene(widget: FreshWidget, scene: PlayedScene) {
+    val type = stringResource(WidgetKind.SCENE.label)
+    val name = widget.label.ifBlank { widget.scene?.ref?.element?.removePrefix("tile_").orEmpty() }.ifBlank { type }
+    SceneWidget(widget, scene) { CanvasTile(it, name, Modifier.fillMaxSize()) }
 }
 
 @Composable

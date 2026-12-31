@@ -1,5 +1,7 @@
 package app.fresence.card.scene
 
+import fresence.content.v1.Outline
+import fresence.content.v1.SceneCanvas
 import fresence.content.v1.Tap
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -42,9 +44,19 @@ class SceneNode(
     val file: String? = null,
     val lines: Int = 0,
     val lineHeight: Float? = null,
+    val canvas: SceneCanvas? = null,
 )
 
-class Scene(val width: Float, val height: Float, val plate: String, val nodes: List<SceneNode>, val tap: Tap? = null, val back: Scene? = null)
+/** [outlines] is the table of the drawing, which the commands of a canvas name by number. */
+class Scene(
+    val width: Float,
+    val height: Float,
+    val plate: String,
+    val nodes: List<SceneNode>,
+    val tap: Tap? = null,
+    val back: Scene? = null,
+    val outlines: List<Outline> = emptyList(),
+)
 
 private val SceneJson = Json { isLenient = true }
 

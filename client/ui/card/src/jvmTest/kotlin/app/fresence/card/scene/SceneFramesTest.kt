@@ -2,6 +2,7 @@ package app.fresence.card.scene
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CanvasTile
+import app.fresence.card.tile.DrawnScene
+import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.framesRequested
 import app.fresence.uikit.runComposeUiTest
@@ -72,13 +76,21 @@ import coil3.decode.DataSource
 import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
+import fresence.content.v1.CanvasFill
+import fresence.content.v1.CanvasOp
+import fresence.content.v1.CanvasPaint
 import fresence.content.v1.Num
+import fresence.content.v1.Outline
 import fresence.content.v1.SceneBack
+import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneShape
 import fresence.content.v1.SceneText
 import fresence.content.v1.Tap
+import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.decodeHex
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.IRect
@@ -88,8 +100,11 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import app.fresence.card.scene.Num as PlayedNum
 import app.fresence.card.scene.SceneNode as PlayedNode
 import fresence.content.v1.Scene as WireScene
@@ -111,6 +126,7 @@ private object AnimationsOff : MotionDurationScale {
 private const val TURN_TAG = "turning"
 private const val SETTLE_MS = 1_500L
 private const val SEED = 7
+private const val REPLAY_CLOCK_MS = 600_000L
 private val Cup = Offset(116f, 36f)
 private val Beside = Offset(40f, 60f)
 
@@ -622,5 +638,63 @@ class SceneFramesTest {
         val widths = (1..8).map { drawn(running, it * (11 * 60 + 11) * 1000L) }
         assertTrue(widths.max() - widths.min() < 0.05f, "a running time changes its width: $widths")
         assertTrue(drawn("11:11") < drawn(running, (11 * 60 + 11) * 1000L) - 0.5f, "a text that stands still shares no layout with a running one")
+    }
+
+    private val canvasOutlines = listOf(Outline(verbs = "MLLLZ", steps = listOf(0, 0, 100, 0, 0, 100, -100, 0)))
+    private val canvasColors = lightColorScheme()
+
+    private fun at(value: Float) = Num(value_ = value)
+
+    private fun canvas(color: String, commands: Int): SceneCanvas {
+        val fill = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(color = color)))
+        return SceneCanvas(w = 20f, h = 20f, ops = List(commands) { fill })
+    }
+
+    private fun ComposeUiTest.showCanvas(color: () -> String, commands: Int) = setContent {
+        val drawing = SceneNode(x = at(40f), y = at(30f), canvas = canvas(color(), commands))
+        val above = SceneNode(x = at(33f), y = at(23f), fill = "#0000ff", shape = SceneShape(shape = "rect", w = at(4f), h = at(4f)))
+        val wire = WireScene(width = 152f, height = 72f, nodes = listOf(drawing, above))
+        MaterialTheme(canvasColors) {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0))) {
+                Box(Modifier.size(152.dp, 72.dp).testTag("tile")) { DrawnScene(Widget(label = "Sunset"), assertNotNull(sceneOf(wire, canvasOutlines))) }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.awaitReplay(pictures: CanvasPictures, color: String, commands: Int) {
+        val key = CanvasKey(canvas(color, commands), canvasOutlines, canvasColors, 1f, "test")
+        mainClock.advanceTimeUntil(timeoutMillis = REPLAY_CLOCK_MS) {
+            val kept = pictures.kept(key) != null
+            // The replay posts its picture back before it leaves its one thread.
+            runBlocking(CanvasDispatchers.replay) {}
+            kept
+        }
+    }
+
+    private fun ComposeUiTest.pixel(x: Int, y: Int): Color = onNodeWithTag("tile").captureToImage().toPixelMap()[x, y]
+
+    @Test
+    fun aCanvasIsDrawnAboutItsCentreUnderTheNodesAfterIt() = runComposeUiTest {
+        val pictures = CanvasPictures(SkiaCanvasReplayer, disk = null)
+        canvasHosts[Unit] = CanvasHost(pictures, "test")
+        var color by mutableStateOf("#ff0000")
+        // Enough commands for the bytes to pass the bound of a whole scene.
+        showCanvas({ color }, commands = 1000)
+        awaitReplay(pictures, "#ff0000", commands = 1000)
+        assertEquals(Color.Red, pixel(38, 28))
+        assertNotEquals(Color.Red, pixel(45, 35))
+        assertNotEquals(Color.Red, pixel(27, 25))
+        assertEquals(Color.Blue, pixel(33, 23))
+
+        color = "#00ff00"
+        awaitReplay(pictures, "#00ff00", commands = 1000)
+        assertEquals(Color.Green, pixel(38, 28))
+        canvasHosts.remove(Unit)
+    }
+
+    @Test
+    fun aCanvasPastTheBoundsGivesThePlaceholderWithTheName() = runComposeUiTest {
+        showCanvas({ "#ff0000" }, commands = 1501)
+        onNodeWithText("Sunset").assertExists()
     }
 }

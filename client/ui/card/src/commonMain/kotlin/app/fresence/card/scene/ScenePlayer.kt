@@ -48,6 +48,7 @@ private const val KICK_DECAY = 1.1f
 private const val MS = 1000f
 private const val SPAN_TICK_MS = 1000L
 private const val MAX_SHRINK = 0.1f
+private const val CANVAS_FILE = "canvas:"
 private val PressInset = 3.dp
 
 internal class ScenePlayer(private val texts: SceneTexts, private val shared: LoopTime? = null) {
@@ -99,17 +100,19 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         shown = true
     }
 
-    fun hang(images: Map<String, Painter?>, animate: Boolean) {
+    /** [canvases] are by the way of ids to their node. */
+    fun hang(images: Map<String, Painter?>, animate: Boolean, canvases: Map<String, Painter> = emptyMap()) {
         val held = mutableSetOf<String>()
         fun walk(node: LiveNode, path: String) {
             if (node.kind == NodeKind.PICTURE) {
                 held += path
                 val picture = pictures.getOrPut(path, ::LivePicture)
                 node.picture = picture
-                val file = node.file
-                if (file != null && file !in images) {
+                val canvas = canvases[path]
+                val file = if (canvas != null) CANVAS_FILE else node.file
+                if (canvas == null && (node.isCanvas || file != null && file !in images)) {
                     picture.expect()
-                } else if (picture.aim(file, file?.let(images::get), animate)) {
+                } else if (picture.aim(file, canvas ?: file?.let(images::get), animate)) {
                     settling = true
                 }
             }
@@ -418,6 +421,8 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         var text: LiveText? = null
         var goo: Goo? = null
         var file: String? = null
+        var isCanvas = false
+            private set
         var lines = 0
             private set
         var lineHeight: Float? = null
@@ -480,6 +485,7 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         fun take(node: SceneNode, scheme: ColorScheme, animate: Boolean, time: SceneTime) {
             words = node.words
             file = node.file
+            isCanvas = node.canvas != null
             lines = node.lines
             lineHeight = node.lineHeight
             waits = if (!resized && (animate || presence < 1f)) (node.nums["delay"] as? Num.Rest)?.value?.div(MS) ?: 0f else 0f
