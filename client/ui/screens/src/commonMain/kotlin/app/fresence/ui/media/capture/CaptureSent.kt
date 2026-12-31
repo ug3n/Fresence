@@ -2,6 +2,7 @@ package app.fresence.ui.media.capture
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +45,7 @@ import app.fresence.uikit.resources.Res as KitRes
 import app.fresence.uikit.resources.action_retry as kitRetry
 
 private const val UPLOAD_SHADE = 0.4f
+private val ChosenEdge = 4.dp
 private val CountSize = 26.dp
 private val CountInset = 7.dp
 private val SplitGap = 4.dp
@@ -87,14 +90,22 @@ internal fun BoxScope.ShotFace(
     online: Boolean,
     outline: () -> Shape,
     landed: Boolean = true,
+    edged: () -> Float = { 0f },
+    edgeColor: Color = Color.Unspecified,
     ringed: () -> Float = { 1f },
 ) {
     picture(item, Modifier.fillMaxSize())
-    if (item is StripItem.Shot) ShotTrouble(item.shot, online, outline, landed, ringed)
+    val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, landed, ringed) else NoRing
+    // The ring takes the place of the selection edge: one outline at a time.
+    Shown({ edged() * (1f - ring()) }, Modifier.matchParentSize()) {
+        Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()))
+    }
 }
 
+private val NoRing = { 0f }
+
 @Composable
-private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, landed: Boolean, ringed: () -> Float) {
+private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, landed: Boolean, ringed: () -> Float): () -> Float {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
     val posted = shot.phase is ShotPhase.Posted
@@ -120,6 +131,7 @@ private fun BoxScope.ShotTrouble(shot: CaptureShot, online: Boolean, outline: ()
             Symbol("priority_high", size = 24.dp, tint = colors.onErrorContainer)
         }
     }
+    return { uploading * ringed() }
 }
 
 @Composable

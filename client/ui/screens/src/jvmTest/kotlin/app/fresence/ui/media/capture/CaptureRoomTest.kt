@@ -27,6 +27,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.LocalFile
+import app.fresence.model.MediaKind
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.Heard
@@ -34,25 +36,34 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.TestBack
 import app.fresence.ui.app.TestShell
 import app.fresence.ui.app.runSkikoOnMainClock
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.ClipSession
 import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
+import app.fresence.ui.platform.PhotoSources
 import app.fresence.uikit.captureToImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import okio.BufferedSource
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 private const val PREVIEW = "preview"
 private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
+private const val SAME_PICTURE = 0.05f
 private val UpperRowAtLeast = 200.dp
 private val Phone = Size(390f, 844f)
 
@@ -68,8 +79,16 @@ class CaptureRoomTest : MainClockTest() {
         viewfinder = { Box(it.testTag(PREVIEW)) }
     }
     private val back = TestBack()
+    private var decoding = CompletableDeferred(Unit)
 
     private val platform = object : BarePlatform() {
+        override val photoSources = object : PhotoSources by PhotoSources.None {
+            override suspend fun decode(source: BufferedSource): ImageBitmap {
+                decoding.await()
+                return source.readByteArray().decodeToImageBitmap()
+            }
+        }
+
         override val mediaShare = object : MediaShare {
             override suspend fun share(file: String, mime: String): MediaShared {
                 shared += file to mime
@@ -283,5 +302,60 @@ class CaptureRoomTest : MainClockTest() {
         val notice = onNodeWithText("Undo").fetchSemanticsNode().boundsInRoot
         val buttons = onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue(notice.bottom <= buttons.top - with(density) { UpperRowAtLeast.toPx() })
+    }
+
+    private fun ComposeUiTest.slotColors(): List<Color> {
+        val pixels = onRoot().captureToImage().toPixelMap()
+        return onAllNodes(hasContentDescription("Photo")).fetchSemanticsNodes()
+            .map { it.boundsInRoot.center }
+            .filter { it.x < pixels.width }
+            .map { pixels[it.x.toInt(), it.y.toInt()] }
+    }
+
+    @Test
+    fun theChosenThumbnailBeingSentHasOneOutline() = runSkikoOnMainClock(Phone) {
+        agent.uploadsHeld = true
+        session.shown = solid(Color.Green)
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+
+        val cell = onAllNodes(hasContentDescription("Photo"))[0].fetchSemanticsNode().boundsInRoot
+        val besideTheRing = onRoot().captureToImage().toPixelMap()[(cell.left + 1.5f * density.density).toInt(), cell.center.y.toInt()]
+
+        assertTrue(besideTheRing.green > besideTheRing.red, "the selection edge is drawn around the ring: $besideTheRing")
+    }
+
+    @Test
+    fun thePostsPageOpenedAgainShowsEachSlotsOwnPictureAtOnce() = runSkikoOnMainClock(Phone) {
+        runBlocking {
+            listOf(Color.Red, Color.Green, Color.Blue, Color.Yellow, Color.Cyan, Color.Magenta).forEach {
+                agent.post(LocalFile(solidFile(it)), MediaKind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false)
+            }
+        }
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+        val first = slotColors()
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+        waitForIdle()
+
+        decoding = CompletableDeferred()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+
+        val again = slotColors()
+        assertEquals(first.size, again.size)
+        first.zip(again).forEachIndexed { slot, (was, shown) ->
+            // A kept preview is smaller than the picture it stands for.
+            val off = maxOf(abs(was.red - shown.red), abs(was.green - shown.green), abs(was.blue - shown.blue))
+            assertTrue(off < SAME_PICTURE, "slot $slot reopened as $shown, its picture is $was")
+        }
     }
 }

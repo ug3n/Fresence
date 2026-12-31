@@ -1,7 +1,11 @@
 package app.fresence.ui.media
 
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.IntSize
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.seriesItem
 import app.fresence.media.ClipDecoder
@@ -59,6 +63,7 @@ import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -66,6 +71,18 @@ import kotlin.time.Instant
 
 const val MAX_POSTS = 10
 private const val THUMBNAILS_KEPT = 4
+private const val PREVIEW_SIDE = 384
+
+private fun ImageBitmap.preview(): ImageBitmap {
+    val scale = PREVIEW_SIDE.toFloat() / maxOf(width, height)
+    if (scale >= 1f) return this
+    val small = ImageBitmap((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+    val paint = Paint().apply { filterQuality = FilterQuality.Medium }
+    Canvas(small).drawImageRect(this, dstSize = IntSize(small.width, small.height), paint = paint)
+    return small
+}
+
+private fun <K, V> Map<K, V>.newest(count: Int): Map<K, V> = entries.toList().takeLast(count).associate { it.key to it.value }
 
 private val SEND_FAILURE_HOLD: Duration = 6.seconds
 internal val CATCH_UP: Duration = 2.seconds
@@ -113,6 +130,7 @@ class PostState(
     val quickSends = PostQuickSends(::publish, work, agent) { events += MediaEvent.SendFailed(it) }
     private var failures by published(emptyMap<MediaId, PostFailure>())
     private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
+    private var previews = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
 
     private val state = MutableStateFlow(derive())
@@ -529,7 +547,7 @@ class PostState(
         events -= event
     }
 
-    fun cachedThumbnail(ref: MediaRef): ImageBitmap? = thumbnails[ref]
+    fun cachedThumbnail(ref: MediaRef): ImageBitmap? = thumbnails[ref] ?: previews[ref]
 
     suspend fun thumbnail(ref: MediaRef): ImageBitmap? {
         if (ref.kind != Kind.KIND_PHOTO) return null
@@ -537,7 +555,10 @@ class PostState(
         val bitmap = attempt {
             agent.openMedia(ref).source.use { sources.decode(it.buffer()) }
         }.getOrNull()
-        if (bitmap != null) thumbnails = (thumbnails + (ref to bitmap)).entries.toList().takeLast(THUMBNAILS_KEPT).associate { it.key to it.value }
+        if (bitmap != null) {
+            thumbnails = (thumbnails + (ref to bitmap)).newest(THUMBNAILS_KEPT)
+            previews = (previews + (ref to bitmap.preview())).newest(MAX_POSTS)
+        }
         return bitmap
     }
 

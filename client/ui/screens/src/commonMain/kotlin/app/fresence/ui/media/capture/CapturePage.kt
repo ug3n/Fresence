@@ -1,6 +1,5 @@
 package app.fresence.ui.media.capture
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,7 +46,6 @@ import fresence.media.v1.Kind
 import org.jetbrains.compose.resources.stringResource
 
 private const val ROOMS_WITHOUT_SCROLL = 3
-private val ChosenEdge = 4.dp
 private val CellCorner = 14.dp
 private val RoomPadding = 24.dp
 private val CheckSize = 18.dp
@@ -93,7 +91,7 @@ private fun ShotCell(
 ) {
     val shape = RoundedCornerShape(CellCorner)
     val item = held.item
-    val edge by shownWhen(chosen)
+    val edged by shownWhen(chosen)
     val label = stringResource(if (item.kind == Kind.KIND_PHOTO) Res.string.posts_photo else Res.string.capture_video)
     val named = Modifier.semantics(mergeDescendants = true) {
         contentDescription = label
@@ -101,8 +99,7 @@ private fun ShotCell(
     }
     val open = scene.looking && !held.leaving
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, picture, online, { shape })
-        Shown({ edge }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().border(ChosenEdge, scene.ink.solid, shape)) }
+        ShotFace(item, picture, online, { shape }, edged = { edged }, edgeColor = scene.ink.solid)
     }
 }
 
