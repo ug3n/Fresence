@@ -102,7 +102,11 @@ internal fun LensTile(scene: CaptureScene, zoom: Float, lenses: List<Float>) {
             val step = if (stops.size < 2) LensTarget else geometry.lensCenter(0, stops.size) - geometry.lensCenter(1, stops.size)
             val target = min(LensTarget, step)
             val fadesOver = (step.value - LENS_HIDDEN_UNDER).coerceIn(1f, LENS_FADES_OVER)
-            Tile(column.inside(column), { ink.tile }, Modifier.filled(ink.fill) { (column.bottom - y + LensHalf) / column.height })
+            val lowest = geometry.lensCenter(0, stops.size)
+            val highest = geometry.lensCenter(stops.lastIndex, stops.size)
+            val climbed = if (stops.size < 2) 0f else (lowest - y) / (lowest - highest)
+            val filled = column.bottom - y + LensHalf + (highest - LensHalf - column.top) * climbed
+            Tile(column.inside(column), { ink.tile }, Modifier.filled(ink.fill) { filled / column.height })
             stops.forEachIndexed { index, lens ->
                 val center = geometry.lensCenter(index, stops.size)
                 val apart = abs((center - y).value)
