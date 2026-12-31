@@ -220,6 +220,8 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
         return key
     }
 
+    fun cover(key: ShotKey, frame: ImageBitmap) = change(key) { copy(cover = frame) }
+
     fun retry(key: ShotKey) {
         val shot = project(taken.value, agent.model.value).shots.firstOrNull { it.key == key && it.retryable && !it.retryWaits } ?: return
         val upload = shot.upload ?: return start(key)

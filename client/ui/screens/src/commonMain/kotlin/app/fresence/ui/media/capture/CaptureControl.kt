@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -390,21 +391,27 @@ class CaptureControl(
     // Waits for the camera to open but not in its turn: the next shot starts while this photo is still being written.
     private fun photo() {
         val room = state.room
-        val picture = attached?.shownFrame()
+        // Until a flip ordered before this tap is carried out, the viewfinder shows the other camera.
+        val picture = attached?.takeIf { opened == state.camera }?.shownFrame()
         val given = attached
         val next = attaching
         val visit = shots.visit
         val takenAt = shots.now()
+        val framed = CompletableDeferred<ImageBitmap?>()
         val still = scope.async(start = CoroutineStart.UNDISPATCHED) {
             // The shot starts inside the turn, so a stop ordered after it finds it under way.
             val shot = turns.withLock {
-                sessionFor(given, next, visit, capture = true)?.let { async(start = CoroutineStart.UNDISPATCHED) { it.shoot() } }
+                sessionFor(given, next, visit, capture = true)?.let { session ->
+                    async(start = CoroutineStart.UNDISPATCHED) { session.shoot { if (picture == null) framed.complete(session.shownFrame()) } }
+                }
             }
             val written = shot?.await()
+            framed.complete(null)
             if (written == null) haptics.play(Haptic.SEND_FAILED)
             written
         }
-        shots.add(PhotoShot(still, deleteFile), room, picture, visit, takenAt)
+        val key = shots.add(PhotoShot(still, deleteFile), room, picture, visit, takenAt)
+        if (picture == null) scope.launch(start = CoroutineStart.UNDISPATCHED) { framed.await()?.let { shots.cover(key, it) } }
     }
 
     private fun onCamera(capture: Boolean = false, dropped: () -> Unit = {}, work: suspend (ClipSession) -> Unit) {

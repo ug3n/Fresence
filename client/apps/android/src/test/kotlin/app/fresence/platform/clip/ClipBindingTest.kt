@@ -1,11 +1,17 @@
 package app.fresence.platform.clip
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ClipBindingTest {
     private val broken = mutableSetOf<String>()
     private var covers = 0
@@ -76,5 +82,23 @@ class ClipBindingTest {
         assertFailsWith<IllegalStateException> { bind("front", recording = true) }
 
         assertEquals(1, recorders)
+    }
+
+    @Test
+    fun aShotTappedRightAfterABindWaitsForTheFirstFrame() = runTest(UnconfinedTestDispatcher()) {
+        bind("front")
+        binding.streaming()
+        binding.unbind()
+        bind("front")
+        var taken = false
+        launch {
+            binding.firstFrame()
+            taken = true
+        }
+        assertFalse(taken)
+
+        binding.streaming()
+
+        assertTrue(taken)
     }
 }

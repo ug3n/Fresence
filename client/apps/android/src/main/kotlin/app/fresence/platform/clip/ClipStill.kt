@@ -39,7 +39,7 @@ internal class ClipStill(private val context: Context, log: Logger) {
         bind(useCase.takeIf { joined })
     }
 
-    suspend fun shoot(source: () -> ShotSource?): StillShot? = turns.take {
+    suspend fun shoot(source: suspend () -> ShotSource?): StillShot? = turns.take {
         source()?.let { from ->
             shutter.shoot { file ->
                 if (joining.joined) {

@@ -30,6 +30,7 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
     var onFinish: suspend () -> Unit = {}
     var onStart: suspend () -> Unit = {}
     var onShoot: suspend () -> Unit = {}
+    var onFirstFrame: suspend () -> Unit = {}
     var onUse: suspend () -> Unit = {}
     var still: ImageBitmap? = null
     var shown: ImageBitmap? = null
@@ -152,7 +153,9 @@ class FakeClipSession(private val clock: () -> Duration = { Duration.ZERO }) : C
         live = null
     }
 
-    override suspend fun shoot(): StillShot? {
+    override suspend fun shoot(framed: () -> Unit): StillShot? {
+        onFirstFrame()
+        framed()
         photographed++
         orders += "shoot"
         onShoot()

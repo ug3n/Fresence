@@ -156,7 +156,7 @@ private class FlowSession(private val take: CueTake) : ClipSession {
 
     override suspend fun discard() = take.clear()
 
-    override suspend fun shoot(): StillShot? = null
+    override suspend fun shoot(framed: () -> Unit): StillShot? = null
 
     override suspend fun detach(): DetachedClip? = null
 }

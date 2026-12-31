@@ -3,6 +3,7 @@ package app.fresence.platform.clip
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
 
 // The camera the session holds, and whether the preview still waits for its frames.
 internal class ClipBinding<K : Any, C : Any>(private val release: () -> Unit, private val renewRecorder: () -> Unit) {
@@ -10,6 +11,12 @@ internal class ClipBinding<K : Any, C : Any>(private val release: () -> Unit, pr
     val camera: C? get() = bound?.second
     var switching by mutableStateOf(false)
         private set
+
+    private var frame = CompletableDeferred(Unit)
+    val framed: Boolean get() = frame.isCompleted
+
+    // Returns at the first frame of the camera bound last, or once nothing is bound.
+    suspend fun firstFrame() = frame.await()
 
     // A failed open goes back to the previous camera; without one nothing stays bound.
     fun bind(key: K, cover: () -> Unit, recording: Boolean = false, open: (K) -> C): C {
@@ -34,16 +41,21 @@ internal class ClipBinding<K : Any, C : Any>(private val release: () -> Unit, pr
 
     fun streaming() {
         switching = false
+        frame.complete(Unit)
     }
 
     fun unbind() {
         release()
         bound = null
+        frame.complete(Unit)
     }
 
     private fun replace(key: K, recording: Boolean, open: (K) -> C): C {
         unbind()
         if (!recording) renewRecorder()
-        return open(key).also { bound = key to it }
+        return open(key).also {
+            bound = key to it
+            frame = CompletableDeferred()
+        }
     }
 }

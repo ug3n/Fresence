@@ -156,8 +156,9 @@ interface ClipSession : ClipFrames {
 
     suspend fun stop()
 
+    // Waits for the first frame of the camera in use, calls [framed] while it shows, then takes the photo.
     // Null when this session takes no photo.
-    suspend fun shoot(): StillShot?
+    suspend fun shoot(framed: () -> Unit = {}): StillShot?
 
     // Ends the recording and keeps the camera open, so the next start need not wait for this clip's file.
     suspend fun detach(): DetachedClip?

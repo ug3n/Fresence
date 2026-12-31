@@ -123,7 +123,7 @@ private object IdleSession : ClipSession {
 
     override suspend fun discard() {}
 
-    override suspend fun shoot(): StillShot? = null
+    override suspend fun shoot(framed: () -> Unit): StillShot? = null
 
     override suspend fun detach(): DetachedClip? = null
 }

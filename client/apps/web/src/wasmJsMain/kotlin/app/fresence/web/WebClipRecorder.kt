@@ -445,8 +445,9 @@ private class WebClipSession : ClipSession {
         ClipResult.Done(cutClipUrl(url, kept.start, minOf(kept.end, recorded), kept.muted))
     }
 
-    override suspend fun shoot(): StillShot? {
+    override suspend fun shoot(framed: () -> Unit): StillShot? {
         if (opened == null) return null
+        framed()
         return takeStill(rig, STILL_QUALITY).await<JsString?>()?.let { StillShot(it.toString()) }
     }
 

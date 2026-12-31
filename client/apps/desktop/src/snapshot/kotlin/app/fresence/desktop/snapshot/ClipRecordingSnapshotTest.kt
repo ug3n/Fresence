@@ -112,7 +112,7 @@ internal class SnapshotClipSession(torchUnit: Boolean, private val now: () -> Du
         carried = Duration.ZERO
     }
 
-    override suspend fun shoot(): StillShot? = null
+    override suspend fun shoot(framed: () -> Unit): StillShot? = null
 
     override suspend fun detach(): DetachedClip? = null
 }

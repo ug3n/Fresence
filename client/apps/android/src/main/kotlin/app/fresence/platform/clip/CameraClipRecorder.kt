@@ -91,6 +91,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -103,6 +104,9 @@ private const val CLIP_SUFFIX = ".mp4"
 private const val DEFAULT_ZOOM = 1f
 internal val SQUARE = Rational(1, 1)
 private val SwitchBlur = 24.dp
+
+// Under the limit a flip waits for a shot, so the shot is not cut off by it.
+private val FirstFrameTimeout = 2.seconds
 
 // The blur stays with the picture while it fades out: the preview streams again before the picture is gone.
 private class Cover(val frame: ImageBitmap, val switched: Boolean)
@@ -484,12 +488,15 @@ private class CameraClipSession(private val context: Context, private val export
     }
 
     override fun shownFrame(): ImageBitmap? = view?.takeIf {
-        binding.camera != null && !binding.switching && it.previewStreamState.value == PreviewView.StreamState.STREAMING
+        binding.camera != null && binding.framed && !binding.switching && it.previewStreamState.value == PreviewView.StreamState.STREAMING
     }?.coverFrame()
 
     // Outside the session's mutex: the next clip starts while a shot is still being written.
-    override suspend fun shoot(): StillShot? = still.shoot {
+    override suspend fun shoot(framed: () -> Unit): StillShot? = still.shoot {
+        // Waits inside the shot, so a flip or stop ordered meanwhile finds it under way.
+        withTimeoutOrNull(FirstFrameTimeout) { binding.firstFrame() } ?: log.warn("clip_still_without_first_frame")
         binding.camera?.let { camera ->
+            framed()
             ShotSource(
                 mirrored = camera.cameraInfo.lensFacing == CameraSelector.LENS_FACING_FRONT,
                 shown = view.takeUnless { binding.switching },

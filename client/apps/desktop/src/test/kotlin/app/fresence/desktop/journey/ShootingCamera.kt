@@ -119,7 +119,10 @@ internal class ShootingCamera(private val clipSize: Int = 0) : ClipRecorder {
             since = null
         }
 
-        override suspend fun shoot() = StillShot(somePhoto()).also { stills.incrementAndGet() }
+        override suspend fun shoot(framed: () -> Unit): StillShot {
+            framed()
+            return StillShot(somePhoto()).also { stills.incrementAndGet() }
+        }
 
         override suspend fun detach(): DetachedClip? {
             since ?: return null
