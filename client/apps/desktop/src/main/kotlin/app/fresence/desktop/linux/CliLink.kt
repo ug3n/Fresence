@@ -1,7 +1,7 @@
 package app.fresence.desktop.linux
 
-import app.fresence.desktop.LAUNCHER_PROPERTY
 import app.fresence.desktop.ProcessLog
+import app.fresence.desktop.start.Launchers
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -13,7 +13,7 @@ private const val LAUNCHER_LINK_NAME = "fresence-desktop"
 // For installs older than the command: self-update swaps the app directory only, so install.sh never linked it.
 internal fun ensureCliLink(
     binDir: Path = Path.of(System.getProperty("user.home"), ".local", "bin"),
-    launcher: Path? = System.getProperty(LAUNCHER_PROPERTY)?.takeIf { it.isNotBlank() }?.let(Path::of),
+    launcher: Path? = Launchers.running()?.window,
     resources: Path? = System.getProperty("compose.application.resources.dir")?.let(Path::of),
 ): Boolean {
     val cli = resources?.resolve(CLI_NAME)?.takeIf(Files::isExecutable) ?: return false

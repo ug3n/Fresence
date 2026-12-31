@@ -85,6 +85,11 @@ class WerCrashesTest {
     }
 
     @Test
+    fun aCrashOfTheTrayLauncherIsReported() {
+        assertTrue(werCrashEvent(report("C:\\Users\\me\\AppData\\Local\\Programs\\Fresence\\desktop\\FresenceTray.exe")) != null)
+    }
+
+    @Test
     fun desktopPathMatchesWithoutRegardToCase() {
         assertTrue(werCrashEvent(report("c:\\x\\DESKTOP\\fresence.EXE")) != null)
     }

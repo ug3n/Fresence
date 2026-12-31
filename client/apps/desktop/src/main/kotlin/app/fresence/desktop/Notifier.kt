@@ -7,6 +7,7 @@ import app.fresence.client.stickers.StickerArrival
 import app.fresence.client.unmuted
 import app.fresence.desktop.linux.imageHint
 import app.fresence.desktop.linux.noticePicture
+import app.fresence.desktop.start.Launchers
 import app.fresence.model.AppModel
 import app.fresence.model.scene.TileLineAsk
 import app.fresence.model.scene.TileLineLeft
@@ -92,7 +93,7 @@ private fun sendNotification(summary: String, body: String, replaces: UInt32, pi
 private fun DBusConnection.notifications() = getRemoteObject(NOTIFICATIONS, NOTIFICATIONS_PATH, Notifications::class.java)
 
 private fun DBusConnection.send(summary: String, body: String, replaces: UInt32, picture: ImageBitmap?, actions: List<String> = emptyList()): UInt32 {
-    val look = noticeLook(System.getProperty(LAUNCHER_PROPERTY))
+    val look = noticeLook(Launchers.running()?.window?.toString())
     val hints = look.hints + listOfNotNull(picture?.let { "image-data" to imageHint(it) })
     return notifications().Notify(APP_NAME, replaces, look.icon, summary, body, actions, hints, SERVER_DEFAULT_TIMEOUT)
 }

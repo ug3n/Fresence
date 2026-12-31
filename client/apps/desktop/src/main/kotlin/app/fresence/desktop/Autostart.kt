@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.fresence.desktop.linux.AutostartHint
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.start.Launchers
 import app.fresence.model.AppModel
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
@@ -52,14 +53,17 @@ import app.fresence.uikit.resources.Res as KitRes
 private const val ENTRY_FILE = "fresence.desktop"
 private const val TRAY_ARGUMENT = "--tray"
 private const val HIDDEN_ENTRY = "Hidden=true"
-internal const val LAUNCHER_PROPERTY = "jpackage.app-path"
 private const val EXEC_RESERVED = " \t\n\"'\\><~|&;$*?#()`"
 private const val EXEC_ESCAPED = "\"`$\\"
 private const val SHELL_SAFE = "-_./:@%+=,"
 
 enum class AutostartState { ENABLED, DISABLED, ABSENT }
 
-class Autostart internal constructor(dir: Path, private val launcher: String, private val arrangeDesktop: (Path, String, String, Boolean) -> AutostartHint?) {
+class Autostart internal constructor(
+    dir: Path,
+    private val launchers: Launchers,
+    private val arrangeDesktop: (Path, String, String, Boolean) -> AutostartHint?,
+) {
     private val file = dir.resolve(ENTRY_FILE)
     private val current = MutableStateFlow(read())
     val state: StateFlow<AutostartState> = current
@@ -67,7 +71,7 @@ class Autostart internal constructor(dir: Path, private val launcher: String, pr
     fun setEnabled(enabled: Boolean) {
         try {
             Files.createDirectories(file.parent)
-            Files.writeString(file, entry(launcher, enabled))
+            Files.writeString(file, entry(launchers.tray.toString(), enabled))
         } catch (e: IOException) {
             ProcessLog.warn("desktop_autostart_write_failed", cause = e)
         }
@@ -79,7 +83,20 @@ class Autostart internal constructor(dir: Path, private val launcher: String, pr
         if (read() == AutostartState.ABSENT) setEnabled(true)
     }
 
+    private fun followTrayLauncher() {
+        val wanted = entry(launchers.tray.toString(), enabled = true)
+        val writtenByTheApp = listOf(launchers.window, launchers.trayFile).map { entry(it.toString(), enabled = true) }
+        try {
+            if (!Files.exists(file)) return
+            val text = Files.readString(file)
+            if (text != wanted && text in writtenByTheApp) Files.writeString(file, wanted)
+        } catch (e: IOException) {
+            ProcessLog.warn("desktop_autostart_write_failed", cause = e)
+        }
+    }
+
     suspend fun start(model: Flow<AppModel>) {
+        withContext(Dispatchers.IO) { followTrayLauncher() }
         arranged()
         model.first { it.me != null }
         withContext(Dispatchers.IO) { enableIfUndecided() }
@@ -87,7 +104,7 @@ class Autostart internal constructor(dir: Path, private val launcher: String, pr
 
     internal suspend fun arranged(): AutostartHint? = withContext(Dispatchers.IO) { arrange() }
 
-    private fun arrange(): AutostartHint? = arrangeDesktop(file, launcher, TRAY_ARGUMENT, current.value == AutostartState.ENABLED)
+    private fun arrange(): AutostartHint? = arrangeDesktop(file, launchers.tray.toString(), TRAY_ARGUMENT, current.value == AutostartState.ENABLED)
 
     private fun read(): AutostartState {
         if (!Files.exists(file)) return AutostartState.ABSENT
@@ -102,8 +119,7 @@ class Autostart internal constructor(dir: Path, private val launcher: String, pr
 
 internal fun systemAutostart(): Autostart? {
     val autostart = osCapabilities.autostart ?: return null
-    val launcher = System.getProperty(LAUNCHER_PROPERTY)?.takeIf { it.isNotBlank() } ?: return null
-    return autostart(launcher)
+    return autostart(Launchers.running() ?: return null)
 }
 
 internal fun entry(launcher: String, enabled: Boolean): String = buildString {

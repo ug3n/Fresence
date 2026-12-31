@@ -1,8 +1,8 @@
 package app.fresence.desktop
 
+import app.fresence.desktop.start.Launchers
 import app.fresence.desktop.windows.playerName
 import app.fresence.protocol.HelperApp
-import java.io.File
 
 private val PATH_SEPARATORS = charArrayOf('\\', '/')
 
@@ -45,4 +45,4 @@ private fun isOwn(exe: String?, installDir: String?): Boolean {
     return exe.regionMatches(0, installDir, 0, installDir.length, ignoreCase = true) && exe[installDir.length] in PATH_SEPARATORS
 }
 
-internal fun ownInstallDir(): String? = System.getProperty(LAUNCHER_PROPERTY)?.takeIf { it.isNotBlank() }?.let { File(it).parent }
+internal fun ownInstallDir(): String? = Launchers.running()?.window?.parent?.toString()

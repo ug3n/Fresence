@@ -5,6 +5,7 @@ import app.fresence.client.selfupdate.ReleaseAsset
 import app.fresence.desktop.AppImage
 import app.fresence.desktop.StagedAppImage
 import app.fresence.desktop.UpdateOwner
+import app.fresence.desktop.start.Launchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.nio.file.Path
 
@@ -15,8 +16,8 @@ internal interface AppInstall {
 
     fun owner(outsideHome: Boolean): UpdateOwner
 
-    // The command that starts `launcher` again once this process is gone, whose single-instance claim would otherwise take it.
-    fun restartCommand(launcher: Path, args: List<String>): List<String>
+    // The command that starts the app again once this process is gone, whose single-instance claim would otherwise take it.
+    fun restartCommand(launchers: Launchers, tray: Boolean): List<String>
 
     fun releaseAsset(arch: String): ReleaseAsset
 

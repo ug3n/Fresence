@@ -9,6 +9,7 @@ import app.fresence.client.selfupdate.isNewer
 import app.fresence.desktop.ffmpeg.image
 import app.fresence.desktop.os.AppInstall
 import app.fresence.desktop.os.osCapabilities
+import app.fresence.desktop.start.Launchers
 import app.fresence.model.ClientError
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
@@ -57,7 +58,9 @@ internal const val JPACKAGE_LAUNCHER_ENV = "_JPACKAGE_LAUNCHER"
 
 internal enum class UpdateOwner { APP, SYSTEM }
 
-internal class AppImage(val launcher: Path, val version: String, val install: AppInstall = osCapabilities.appInstall) {
+internal class AppImage(running: Path, val version: String, val install: AppInstall = osCapabilities.appInstall) {
+    val launchers = Launchers(running)
+    val launcher: Path = launchers.window
     val dir: Path = install.appDir(launcher)
     val staged: Path = dir.resolveSibling("${dir.fileName}.staged")
     val retired: Path = dir.resolveSibling("${dir.fileName}.old")
@@ -69,9 +72,9 @@ internal class AppImage(val launcher: Path, val version: String, val install: Ap
 
     companion object {
         fun running(): AppImage? {
-            val launcher = System.getProperty("jpackage.app-path") ?: return null
+            val launchers = Launchers.running() ?: return null
             val version = System.getProperty("fresence.release") ?: return null
-            return AppImage(Path.of(launcher), version)
+            return AppImage(launchers.window, version)
         }
     }
 }
@@ -104,9 +107,21 @@ internal object ArchiveInstall : AppInstall {
 
     override fun owner(outsideHome: Boolean): UpdateOwner = if (outsideHome) UpdateOwner.SYSTEM else UpdateOwner.APP
 
-    override fun restartCommand(launcher: Path, args: List<String>): List<String> {
-        val waitForParentExit = "cat >/dev/null; exec \"\$@\" </dev/null"
-        return listOf("/bin/sh", "-c", waitForParentExit, "sh", launcher.toString()) + args
+    // The staged image replaces this one while the shell waits, so whether it has a tray launcher is only known then.
+    override fun restartCommand(launchers: Launchers, tray: Boolean): List<String> {
+        val waitForParentExit = "cat >/dev/null"
+        val start = "exec \"\$@\" </dev/null"
+        if (!tray) return listOf("/bin/sh", "-c", "$waitForParentExit; $start", "sh", launchers.window.toString())
+        val dropOneLauncher = "if [ -x \"\$1\" ]; then set -- \"\$1\" \"\$3\"; else shift; fi"
+        return listOfNotNull(
+            "/bin/sh",
+            "-c",
+            "$waitForParentExit; $dropOneLauncher; $start",
+            "sh",
+            launchers.trayFile.toString(),
+            launchers.window.toString(),
+            LaunchRequest.TRAY.flag,
+        )
     }
 
     override fun releaseAsset(arch: String): ReleaseAsset {
@@ -125,8 +140,10 @@ internal object SetupInstall : AppInstall {
     override fun owner(outsideHome: Boolean): UpdateOwner = UpdateOwner.APP
 
     // The jpackage launcher's job lets what the app starts break away, so the new process outlives this one.
-    override fun restartCommand(launcher: Path, args: List<String>): List<String> =
-        listOf(launcher.toString(), afterExitArg(ProcessHandle.current().pid())) + args
+    override fun restartCommand(launchers: Launchers, tray: Boolean): List<String> {
+        val launcher = if (tray) launchers.tray else launchers.window
+        return listOfNotNull(launcher.toString(), afterExitArg(ProcessHandle.current().pid()), LaunchRequest.TRAY.flag.takeIf { tray })
+    }
 
     override fun releaseAsset(arch: String): ReleaseAsset =
         ReleaseAsset("fresence-windows-amd64$SETUP_SUFFIX", MIN_ASSET_BYTES, MAX_ASSET_BYTES) { "fresence-$it$SETUP_SUFFIX" }
@@ -138,7 +155,7 @@ internal fun relaunchCommand(image: AppImage, setup: Path?, tray: Boolean): List
     // Keep in agreement with LaunchRequest in packaging/windows/fresence.iss.
     listOf(setup.toString(), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LAUNCH=${if (tray) "tray" else "window"}")
 } else {
-    image.install.restartCommand(image.launcher, listOfNotNull(LaunchRequest.TRAY.flag.takeIf { tray }))
+    image.install.restartCommand(image.launchers, tray)
 }
 
 private fun spawnDetached(command: List<String>): Process = ProcessBuilder(command).apply { environment().remove(JPACKAGE_LAUNCHER_ENV) }

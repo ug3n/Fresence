@@ -14,8 +14,7 @@ private const val FLUSH_TIMEOUT_MS = 10_000L
 private const val MAX_REPORTS_PER_START = 5
 private const val SENT_REPORTS_FILE = "wer-sent.txt"
 private const val REPORT_FILE = "Report.wer"
-private const val CRASH_FOLDER_PREFIX = "AppCrash_Fresence.exe_"
-private const val DESKTOP_APP_PATH_SUFFIX = "\\desktop\\Fresence.exe"
+private val desktopExes = listOf("Fresence.exe", "FresenceTray.exe")
 private const val FILETIME_TICKS_PER_MS = 10_000L
 private const val FILETIME_EPOCH_OFFSET_MS = 11_644_473_600_000L
 
@@ -34,11 +33,8 @@ internal fun reportWerCrashes(crashDir: File, roots: List<File> = werRoots()) {
     val sentFile = File(crashDir, SENT_REPORTS_FILE)
     val sent = sentFile.takeIf(File::exists)?.readLines().orEmpty().toSet()
 
-    @Suppress("ktlint:standard:max-line-length")
     val pending = roots
-        .flatMap { root ->
-            root.listFiles { f -> f.isDirectory && f.name.startsWith(CRASH_FOLDER_PREFIX, ignoreCase = true) && f.name !in sent }.orEmpty().toList()
-        }
+        .flatMap { root -> root.listFiles { f -> f.isDirectory && isDesktopCrash(f.name) && f.name !in sent }.orEmpty().toList() }
         .mapNotNull { folder -> readWerReport(folder)?.let { folder to it } }
         .sortedByDescending { (folder, _) -> folder.lastModified() }
         .take(MAX_REPORTS_PER_START)
@@ -48,6 +44,8 @@ internal fun reportWerCrashes(crashDir: File, roots: List<File> = werRoots()) {
     crashDir.mkdirs()
     sentFile.appendText(pending.joinToString("") { (folder, _) -> folder.name + "\n" })
 }
+
+private fun isDesktopCrash(folder: String) = desktopExes.any { folder.startsWith("AppCrash_${it}_", ignoreCase = true) }
 
 private fun werRoots(): List<File> = listOfNotNull(System.getenv("LOCALAPPDATA"), System.getenv("ProgramData")).flatMap { base ->
     werFolders.map { File(base, "Microsoft/Windows/WER/$it") }
@@ -71,7 +69,8 @@ internal fun werCrashEvent(report: String): SentryEvent? {
         .filter { it.size == 2 }
         .associate { (key, value) -> key to value }
     if (fields["EventType"] != APP_CRASH) return null
-    if (fields["AppPath"]?.endsWith(DESKTOP_APP_PATH_SUFFIX, ignoreCase = true) != true) return null
+    val appPath = fields["AppPath"] ?: return null
+    if (desktopExes.none { appPath.endsWith("\\desktop\\$it", ignoreCase = true) }) return null
     fun sig(field: AppCrashSig) = fields["Sig[${field.ordinal}].Value"]
     val code = sig(AppCrashSig.EXCEPTION_CODE)?.lowercase()?.takeIf(String::isNotEmpty) ?: return null
     val offset = sig(AppCrashSig.EXCEPTION_OFFSET)?.trimStart('0')?.lowercase().orEmpty()

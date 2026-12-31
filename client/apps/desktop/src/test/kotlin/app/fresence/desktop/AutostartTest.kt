@@ -1,6 +1,7 @@
 package app.fresence.desktop
 
 import app.fresence.desktop.linux.Hyprland
+import app.fresence.desktop.start.Launchers
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.AppModel
@@ -33,7 +34,7 @@ class AutostartTest {
     private val retry = units.resolve("app-fresence@autostart.service.d").resolve("fresence.conf")
 
     private fun autostart(vararg active: String = arrayOf("xdg-desktop-autostart.target"), launcher: String = this.launcher) =
-        Autostart(dir, launcher, Hyprland(env = { "abc" }, unitActive = { it in active })::arrangeAutostart)
+        Autostart(dir, Launchers(Path.of(launcher)), Hyprland(env = { "abc" }, unitActive = { it in active })::arrangeAutostart)
 
     @Test
     fun withoutFileTheChoiceIsUndecided() {
@@ -41,7 +42,7 @@ class AutostartTest {
     }
 
     @Test
-    fun enabledEntryStartsTheLauncherInTheTray() {
+    fun anImageWithoutATrayLauncherAutostartsTheWindowOneInTheTray() {
         autostart().setEnabled(true)
         assertEquals(
             "[Desktop Entry]\nType=Application\nName=Fresence\nExec=$launcher --tray\nTerminal=false\n",

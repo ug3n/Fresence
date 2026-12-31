@@ -1,8 +1,8 @@
 package app.fresence.desktop.windows
 
 import app.fresence.client.runtime.Logger
-import app.fresence.desktop.LAUNCHER_PROPERTY
 import app.fresence.desktop.LaunchRequest
+import app.fresence.desktop.start.Launchers
 import app.fresence.desktop.windows.Win32.offset
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.incognito_show
@@ -51,7 +51,7 @@ internal fun claimAppUserModelId() {
 }
 
 internal suspend fun publishJumpList(log: Logger) {
-    val launcher = System.getProperty(LAUNCHER_PROPERTY)?.takeIf { it.isNotBlank() }?.let(Path::of) ?: return
+    val launcher = Launchers.running()?.window ?: return
     val tasks = listOf(
         JumpTask(loadString(Res.string.jumplist_hide_hour), LaunchRequest.INCOGNITO_HOUR),
         JumpTask(loadString(Res.string.jumplist_hide), LaunchRequest.INCOGNITO),

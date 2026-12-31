@@ -45,6 +45,7 @@ import app.fresence.desktop.linux.portalAccent
 import app.fresence.desktop.linux.sessionWindows
 import app.fresence.desktop.linux.xwaylandDisplayScale
 import app.fresence.desktop.sessionBus
+import app.fresence.desktop.start.Launchers
 import app.fresence.desktop.steam.LinuxSteam
 import app.fresence.desktop.steam.WindowsSteam
 import app.fresence.desktop.steam.steamGames
@@ -100,7 +101,7 @@ internal class OsCapabilities(
     val accent: AccentSource,
     val tray: TrayHost,
     val appInstall: AppInstall,
-    val autostart: ((launcher: String) -> Autostart)?,
+    val autostart: ((launchers: Launchers) -> Autostart)?,
     val revealCommand: (file: Path) -> List<String>,
     val localApi: (suspend (core: Core, version: String, scope: CoroutineScope, log: Logger) -> Unit)?,
     val systemCrashReports: ((crashDir: File) -> Unit)?,
@@ -139,7 +140,7 @@ private fun linuxCapabilities() = OsCapabilities(
     accent = firstAccent(portalAccent(), illogicalImpulseAccent()),
     tray = StatusNotifierHost,
     appInstall = ArchiveInstall,
-    autostart = { launcher -> Autostart(userConfigDir(XdgDirs).resolve("autostart"), launcher, compositor::arrangeAutostart) },
+    autostart = { launchers -> Autostart(userConfigDir(XdgDirs).resolve("autostart"), launchers, compositor::arrangeAutostart) },
     revealCommand = { file -> listOf("xdg-open", file.parent.toString()) },
     localApi = { core, version, scope, log -> serveDesktopApi(core, version, scope, log, onOn = { ensureCliLink() }) },
     systemCrashReports = null,
