@@ -146,7 +146,7 @@ enum class SceneBound { VERSION, BYTES, NODES, GOO, BLOBS, TEXT, PATH, LOOP_KEYS
 /** The first bound of `scene.proto` the scene breaks, the grid size aside. */
 fun Scene.brokenBound(): SceneBound? {
     if (version > SCENE_VERSION) return SceneBound.VERSION
-    val sent = (nodes + back?.nodes.orEmpty()).flatMap { it.withDescendants() }
+    val sent = allNodes()
     return when {
         sent.size > SCENE_MAX_NODES -> SceneBound.NODES
         sent.count { it.goo != null } > SCENE_MAX_GOO -> SceneBound.GOO
@@ -159,6 +159,9 @@ fun Scene.brokenBound(): SceneBound? {
         else -> null
     }
 }
+
+/** Both faces, with clips and the children of groups at any depth. */
+fun Scene.allNodes(): List<SceneNode> = (nodes + back?.nodes.orEmpty()).flatMap { it.withDescendants() }
 
 private fun SceneNode.withDescendants(): List<SceneNode> =
     listOf(this) + clip?.withDescendants().orEmpty() + group?.children.orEmpty().flatMap { it.withDescendants() }

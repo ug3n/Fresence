@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +97,7 @@ import fresence.content.v1.Place
 import fresence.content.v1.SceneBack
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneGroup
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneShape
 import fresence.content.v1.SceneText
@@ -670,9 +672,13 @@ class SceneFramesTest {
     private fun ComposeUiTest.showCanvas(color: () -> String, commands: Int) = setContent {
         val drawing = SceneNode(x = at(40f), y = at(30f), canvas = canvas(color(), commands))
         val above = SceneNode(x = at(33f), y = at(23f), fill = "#0000ff", shape = SceneShape(shape = "rect", w = at(4f), h = at(4f)))
-        val wire = WireScene(width = 152f, height = 72f, nodes = listOf(drawing, above))
+        Drawing(WireScene(width = 152f, height = 72f, nodes = listOf(drawing, above)))
+    }
+
+    @Composable
+    private fun Drawing(wire: WireScene) {
         MaterialTheme(canvasColors) {
-            CompositionLocalProvider(LocalDensity provides Density(1f), LocalNow provides mutableStateOf(Instant.fromEpochSeconds(0))) {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalNow provides remember { mutableStateOf(Instant.fromEpochSeconds(0)) }) {
                 Box(Modifier.size(152.dp, 72.dp).testTag("tile")) { DrawnScene(Widget(label = "Sunset"), assertNotNull(sceneOf(wire, canvasOutlines))) }
             }
         }
@@ -760,5 +766,22 @@ class SceneFramesTest {
     fun aCanvasPastTheBoundsGivesThePlaceholderWithTheName() = runComposeUiTest {
         showCanvas({ "#ff0000" }, commands = 1501)
         onNodeWithText("Sunset").assertExists()
+    }
+
+    @Test
+    fun canvasesTooDearOnlyTogetherAreNotReplayedAndGiveThePlaceholder() = runComposeUiTest {
+        var replays = 0
+        val replayer = CanvasReplayer { drawing, colors -> SkiaCanvasReplayer.replay(drawing, colors).also { replays++ } }
+        canvasHosts[Unit] = CanvasHost(CanvasPictures(replayer, disk = null), "test")
+        fun node(color: String) = SceneNode(x = at(40f), y = at(30f), canvas = canvas(color, commands = 600))
+        val grouped = SceneNode(group = SceneGroup(listOf(node("#00ff00"))))
+        val back = SceneBack(nodes = listOf(node("#0000ff")))
+        setContent { Drawing(WireScene(width = 152f, height = 72f, nodes = listOf(node("#ff0000"), grouped), back = back)) }
+        onNodeWithText("Sunset").assertExists()
+        mainClock.advanceTimeBy(APPEAR_MS)
+        waitForIdle()
+        runBlocking(CanvasDispatchers.replay) {}
+        assertEquals(0, replays)
+        canvasHosts.remove(Unit)
     }
 }

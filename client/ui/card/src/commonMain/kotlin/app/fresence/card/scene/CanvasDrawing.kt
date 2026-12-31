@@ -45,12 +45,14 @@ fun interface CanvasReplayer {
     fun replay(drawing: CanvasDrawing, colors: ColorScheme): ImageBitmap
 }
 
-/** [scale] is pixels in a unit. */
-suspend fun CanvasReplayer.picture(canvas: SceneCanvas, outlines: List<Outline>, colors: ColorScheme, scale: Float): CanvasPicture =
+internal fun ribbonStepFor(length: Float): Float = max(RIBBON_STEP, length / RIBBON_POINTS_MAX)
+
+/** [scale] is pixels in a unit. [sizeRibbons] is the length of the ribbons of the whole size, which share one budget of points. */
+suspend fun CanvasReplayer.picture(canvas: SceneCanvas, outlines: List<Outline>, colors: ColorScheme, scale: Float, sizeRibbons: Float = 0f): CanvasPicture =
     withContext(CanvasDispatchers.replay) {
         val cost = canvasCost(canvas, outlines)
         if (cost.refusal != null) return@withContext CanvasPicture.Refused(cost.refusal)
-        attempt { replay(CanvasDrawing(canvas, outlines, scale, cost.ribbons), colors) }
+        attempt { replay(CanvasDrawing(canvas, outlines, scale, max(cost.ribbons, sizeRibbons)), colors) }
             .fold({ CanvasPicture.Drawn(it) }, { CanvasPicture.Refused("not drawn: ${it::class.simpleName} ${it.message}") })
     }
 
@@ -59,7 +61,7 @@ class CanvasDrawing internal constructor(internal val canvas: SceneCanvas, priva
     val width: Int = max(1, ceil(canvas.w * scale).toInt())
     val height: Int = max(1, ceil(canvas.h * scale).toInt())
 
-    private val ribbonStep = max(RIBBON_STEP, ribbons / RIBBON_POINTS_MAX)
+    private val ribbonStep = ribbonStepFor(ribbons)
     private val paths = arrayOfNulls<Path>(outlines.size)
 
     internal fun path(index: Int): Path = paths[index] ?: outlines[index].whole().also { paths[index] = it }

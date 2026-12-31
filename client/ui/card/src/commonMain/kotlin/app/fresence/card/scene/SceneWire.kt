@@ -20,14 +20,20 @@ private const val DEFAULT_PLATE = "surfaceContainerHighest"
 /** Null when the viewer draws the widget's fallback instead. */
 fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList()): Scene? {
     if (wire.undrawn().brokenBound() != null) return null
-    val width = side(wire.width, sceneSpan(2), sceneSpan(CARD_GRID_COLS)) ?: return null
-    val height = side(wire.height, sceneSpan(1), sceneSpan(CARD_DETAIL_GRID_ROWS)) ?: return null
+    val (width, height) = wire.drawnSize() ?: return null
     val plate = drawableWord("fill", wire.plate).orEmpty().ifEmpty { DEFAULT_PLATE }
+    val cost = canvasCost(wire, outlines)
     val back = wire.back?.takeIf { wire.tap == null }?.let {
         val backPlate = drawableWord("fill", it.plate).orEmpty().ifEmpty { plate }
-        Scene(width, height, backPlate, nodes(it.nodes, "").map { node -> node.fittedIn(width) }, outlines = outlines)
+        Scene(width, height, backPlate, nodes(it.nodes, "").map { node -> node.fittedIn(width) }, outlines = outlines, canvasesCost = cost)
     }
-    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines)
+    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines, cost)
+}
+
+internal fun WireScene.drawnSize(): Pair<Float, Float>? {
+    val drawnWidth = side(width, sceneSpan(2), sceneSpan(CARD_GRID_COLS)) ?: return null
+    val drawnHeight = side(height, sceneSpan(1), sceneSpan(CARD_DETAIL_GRID_ROWS)) ?: return null
+    return drawnWidth to drawnHeight
 }
 
 // The commands of a canvas are bounded by their cost, the rest of the scene by the bounds of a scene.

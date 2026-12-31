@@ -27,6 +27,7 @@ class CanvasKey(
     internal val colors: ColorScheme,
     internal val scale: Float,
     build: String,
+    internal val sizeRibbons: Float = 0f,
 ) {
     internal val width = max(1, ceil(canvas.w * scale).toInt())
     internal val height = max(1, ceil(canvas.h * scale).toInt())
@@ -38,6 +39,7 @@ class CanvasKey(
         writeUtf8(build)
         writeUtf8(colors.toString())
         writeInt(scale.toRawBits())
+        writeInt(ribbonStepFor(sizeRibbons).toRawBits())
         part(canvas.encodeByteString())
         outlines.forEach { part(it.encodeByteString()) }
     }.sha256().hex()
@@ -55,7 +57,7 @@ class CanvasPictures(private val replayer: CanvasReplayer, private val disk: Dis
         ?: withContext(CanvasDispatchers.replay) { kept(key) ?: replayed(key) }
 
     private suspend fun replayed(key: CanvasKey): CanvasPicture {
-        val picture = replayer.picture(key.canvas, key.outlines, key.colors, key.scale)
+        val picture = replayer.picture(key.canvas, key.outlines, key.colors, key.scale, key.sizeRibbons)
         if (picture is CanvasPicture.Drawn) {
             keep(key, picture.image)
             store(key, picture.image)

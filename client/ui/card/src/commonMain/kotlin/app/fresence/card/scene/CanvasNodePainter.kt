@@ -41,12 +41,13 @@ private fun processHost(context: PlatformContext): CanvasHost? = canvasHosts[Uni
     CanvasHost(CanvasPictures(replayer, SingletonImageLoader.get(context).diskCache), build)
 }?.also { canvasHosts[Unit] = it }
 
-private class CanvasContent(val canvas: SceneCanvas, val outlines: List<Outline>, val colors: ColorScheme) {
-    val refusal = canvasCost(canvas, outlines).refusal?.let { CanvasPicture.Refused(it) }
+private class CanvasContent(val canvas: SceneCanvas, val outlines: List<Outline>, val colors: ColorScheme, size: CanvasCost?) {
+    val refusal = size?.refusal?.let { CanvasPicture.Refused(it) }
+    val sizeRibbons = size?.ribbons ?: 0f
 }
 
 private data class CanvasAsk(val content: CanvasContent, val scale: Float) {
-    fun key(build: String) = CanvasKey(content.canvas, content.outlines, content.colors, scale, build)
+    fun key(build: String) = CanvasKey(content.canvas, content.outlines, content.colors, scale, build, content.sizeRibbons)
 }
 
 /** One canvas node. It draws the picture it has until the one for its new list, size or theme is there. */
@@ -70,10 +71,12 @@ internal class CanvasPainter(private val host: CanvasHost?) : Painter() {
 
     override val intrinsicSize: Size get() = Size.Unspecified
 
-    fun show(canvas: SceneCanvas, outlines: List<Outline>, colors: ColorScheme) {
+    fun show(canvas: SceneCanvas, outlines: List<Outline>, colors: ColorScheme, size: CanvasCost?) {
+        val next = CanvasContent(canvas, outlines, colors, size)
         val now = content
-        if (now != null && now.canvas == canvas && now.outlines == outlines && now.colors === colors) return
-        content = CanvasContent(canvas, outlines, colors)
+        val same = now != null && now.canvas == canvas && now.outlines == outlines && now.colors === colors &&
+            now.refusal?.reason == next.refusal?.reason && now.sizeRibbons == next.sizeRibbons
+        if (!same) content = next
     }
 
     suspend fun load() {
@@ -134,7 +137,7 @@ internal fun rememberSceneCanvases(scene: Scene, colors: ColorScheme): Map<Strin
     for ((path, canvas) in canvases) {
         key(path) {
             val painter = remember(host) { CanvasPainter(host) }
-            painter.show(canvas, scene.outlines, colors)
+            painter.show(canvas, scene.outlines, colors, scene.canvasesCost)
             LaunchedEffect(painter) { painter.load() }
             painters[path] = painter
         }

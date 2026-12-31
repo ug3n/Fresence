@@ -1,5 +1,6 @@
 package app.fresence.card.scene
 
+import app.fresence.model.allNodes
 import app.fresence.protocol.CANVAS_BITMAP_CELLS_MAX
 import app.fresence.protocol.CANVAS_BLURS_MAX
 import app.fresence.protocol.CANVAS_BLUR_MAX_RADIUS
@@ -38,6 +39,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import fresence.content.v1.Scene as WireScene
 
 private const val LARGEST = 100_000f
 private const val LARGEST_SIDE = 640f
@@ -51,14 +53,20 @@ private const val MASK_LAYERS = 2
 class CanvasCost internal constructor(val refusal: String?, val ribbons: Float)
 
 /** Reckons what a replay of [canvas] would draw, without drawing: the owner's check and every viewer have to agree. */
-fun canvasCost(canvas: SceneCanvas, outlines: List<Outline>, pictures: Int = 0): CanvasCost {
-    val count = CanvasCount(canvas, outlines, pictures)
-    return try {
-        count.whole()
-        CanvasCost(null, count.ribbons)
-    } catch (refused: CanvasRefused) {
-        CanvasCost(refused.reason, 0f)
-    }
+fun canvasCost(canvas: SceneCanvas, outlines: List<Outline>, pictures: Int = 0): CanvasCost =
+    CanvasCount(outlines, pictures).reckoned { add(canvas, sizeArea = canvas.w * canvas.h) }
+
+/** [canvasCost] of all canvases of one size together: they share its bounds, and areas are areas of [scene]. */
+fun canvasCost(scene: WireScene, outlines: List<Outline>, pictures: Int = 0): CanvasCost = CanvasCount(outlines, pictures).reckoned {
+    val (width, height) = scene.drawnSize() ?: refuse("a size over the grid")
+    scene.allNodes().mapNotNull { it.canvas }.forEach { add(it, sizeArea = width * height) }
+}
+
+private fun CanvasCount.reckoned(count: CanvasCount.() -> Unit): CanvasCost = try {
+    count()
+    CanvasCost(null, ribbons)
+} catch (refused: CanvasRefused) {
+    CanvasCost(refused.reason, 0f)
 }
 
 private class CanvasRefused(val reason: String) : Exception(reason)
@@ -178,26 +186,40 @@ private fun pointsOf(verb: Char): Int = when (verb) {
     else -> refuse("an outline has the unknown verb $verb")
 }
 
-private class CanvasCount(private val canvas: SceneCanvas, private val outlines: List<Outline>, private val pictures: Int) {
+private class CanvasCount(private val outlines: List<Outline>, private val pictures: Int) {
     private val measured = arrayOfNulls<Measured>(outlines.size)
     private var tile = 1f
+    private var own = 1f
+    private var pictured = 0f
     private var ops = 0
     private var segments = 0
     private var layers = 0f
+    private var ownLayers = 0f
     private var blurs = 0
     private var noise = 0f
+    private var ownNoise = 0f
     private var chars = 0
     private var cells = 0
     private var dashes = 0f
     var ribbons = 0f
         private set
 
-    fun whole() {
+    fun add(canvas: SceneCanvas, sizeArea: Float) {
         positive("the size of a canvas", canvas.w, canvas.h)
         need(max(canvas.w, canvas.h) <= LARGEST_SIDE) { "a canvas over $LARGEST_SIDE units" }
         val seen = Box(0f, 0f, canvas.w, canvas.h)
-        tile = seen.area
+        tile = sizeArea
+        own = seen.area
+        ownLayers = 0f
+        ownNoise = 0f
+        layerPicturesPastOneArea(own / tile)
         all(canvas.ops, Spot(1f, 0f, 0f, 1f, 0f, 0f, seen, depth = 0))
+    }
+
+    private fun layerPicturesPastOneArea(areas: Float) {
+        val before = max(0f, pictured - 1f)
+        pictured += areas
+        pile(max(0f, pictured - 1f) - before)
     }
 
     private fun all(list: List<CanvasOp>, spot: Spot) {
@@ -233,8 +255,13 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
     }
 
     private fun layered(times: Int, seen: Box) {
-        layers += times * seen.area / tile
-        need(layers <= CANVAS_LAYERS_AREA_MAX) { "layers over $CANVAS_LAYERS_AREA_MAX areas of the tile" }
+        ownLayers += times * seen.area / own
+        pile(times * seen.area / tile)
+    }
+
+    private fun pile(areas: Float) {
+        layers += areas
+        need(max(layers, ownLayers) <= CANVAS_LAYERS_AREA_MAX) { "layers over $CANVAS_LAYERS_AREA_MAX areas of the tile" }
     }
 
     private fun blur(radius: Float, spot: Spot) {
@@ -389,7 +416,8 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
         checked(paint.gain)
         need(paint.octaves in 1..CANVAS_NOISE_OCTAVES_MAX) { "noise takes 1 to $CANVAS_NOISE_OCTAVES_MAX octaves" }
         noise += covered.area / tile * paint.octaves
-        need(noise <= CANVAS_NOISE_AREA_MAX) { "noise over $CANVAS_NOISE_AREA_MAX areas of the tile" }
+        ownNoise += covered.area / own * paint.octaves
+        need(max(noise, ownNoise) <= CANVAS_NOISE_AREA_MAX) { "noise over $CANVAS_NOISE_AREA_MAX areas of the tile" }
     }
 
     private fun pattern(pattern: CanvasPattern, spot: Spot, covered: Box) {

@@ -13,16 +13,20 @@ import fresence.content.v1.CanvasNoise
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.CanvasPaint
 import fresence.content.v1.CanvasPattern
+import fresence.content.v1.CanvasRibbon
 import fresence.content.v1.CanvasStop
 import fresence.content.v1.CanvasStroke
 import fresence.content.v1.CanvasText
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
+import fresence.content.v1.SceneNode
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import fresence.content.v1.Scene as WireScene
 
 private const val SIDE = 152f
 
@@ -128,5 +132,34 @@ class CanvasCostTest {
     fun `dashes of all strokes are counted together`() {
         val dashed = CanvasOp(stroke = CanvasStroke(paint = red, width = 1f, dash = listOf(0.16f, 0.16f)))
         refused("dashes", dashed, dashed)
+    }
+
+    private fun sizeCost(outline: Outline, vararg canvases: SceneCanvas) =
+        canvasCost(WireScene(width = SIDE, height = SIDE, nodes = canvases.map { SceneNode(canvas = it) }), listOf(outline))
+
+    private fun size(vararg canvases: SceneCanvas): String? = sizeCost(square, *canvases).refusal
+
+    @Test
+    fun `long ribbons of two canvases are not refused and share one budget of points`() {
+        val zigzag = Outline(verbs = "M" + "L".repeat(9), steps = listOf(0, 0) + List(9) { listOf(if (it % 2 == 0) 10_000 else -10_000, 0) }.flatten())
+        val long = SceneCanvas(w = SIDE, h = SIDE, ops = listOf(CanvasOp(ribbon = CanvasRibbon(widths = listOf(1f), paint = red))))
+        val cost = sizeCost(zigzag, long, long)
+        assertNull(cost.refusal)
+        assertEquals(18_000f, cost.ribbons)
+    }
+
+    @Test
+    fun `the pictures of many canvases count as layers of the size`() {
+        val empty = SceneCanvas(w = SIDE, h = SIDE)
+        assertNull(size(*Array(49) { empty }))
+        assertContains(assertNotNull(size(*Array(50) { empty })), "layers")
+    }
+
+    @Test
+    fun `a canvas larger than its size is counted in areas of the size`() {
+        val layer = CanvasOp(layer = CanvasLayer(ops = listOf(fill)))
+        val doubled = SceneCanvas(w = 2 * SIDE, h = 2 * SIDE, ops = List(13) { layer })
+        assertNull(canvasCost(doubled, listOf(square)).refusal)
+        assertContains(assertNotNull(size(doubled)), "layers")
     }
 }

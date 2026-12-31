@@ -47,7 +47,7 @@ class SceneNode(
     val canvas: SceneCanvas? = null,
 )
 
-/** [outlines] is the table of the drawing, which the commands of a canvas name by number. */
+/** [outlines] is the table of the drawing, which the commands of a canvas name by number. [canvasesCost] is of both faces together. */
 class Scene(
     val width: Float,
     val height: Float,
@@ -56,6 +56,7 @@ class Scene(
     val tap: Tap? = null,
     val back: Scene? = null,
     val outlines: List<Outline> = emptyList(),
+    val canvasesCost: CanvasCost? = null,
 )
 
 private val SceneJson = Json { isLenient = true }
