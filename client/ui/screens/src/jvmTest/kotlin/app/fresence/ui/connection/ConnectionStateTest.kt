@@ -271,6 +271,7 @@ class ConnectionStateTest : MainClockTest() {
         stage.connection(Connection.NoNetwork)
         stage.pending(photo, delete)
         runCurrent()
+        advanceTimeBy(TroubleGrace + 1.seconds)
 
         val rows = state.ui.value.rows.associateBy { it.write.kind }
         assertFalse(rows.getValue(PendingKind.Delete).canCancel)
@@ -407,11 +408,37 @@ class ConnectionStateTest : MainClockTest() {
         advanceTimeBy(10.seconds)
         assertFalse(state.ui.value.flagged)
 
-        stage.pending(photo)
+        stage.pending(delete)
         runCurrent()
         advanceTimeBy(TroubleGrace + 1.seconds)
         assertTrue(state.ui.value.flagged)
         assertFalse(state.ui.value.failed)
+    }
+
+    @Test
+    fun healthyUploadsStayOutOfThePanelAndBringNoIcon() = runTestOnMain {
+        val state = state()
+        fun upload(id: String, sends: PendingState) = photo.copy(target = PendingTarget.Upload(UploadId(id), setOf(Sample.friends)), state = sends)
+        val failed = upload("failed", PendingState.Failed(ClientError.Failed("media_rejected")))
+
+        stage.pending(upload("sending", PendingState.Sending(0.4f)), upload("queued", PendingState.Waiting).copy(kind = PendingKind.Clip))
+        runCurrent()
+        advanceTimeBy(TroubleGrace + 1.seconds)
+        assertEquals(emptyList(), state.ui.value.rows)
+        assertFalse(state.ui.value.flagged)
+
+        stage.pending(failed, upload("queued", PendingState.Waiting))
+        runCurrent()
+        assertEquals(listOf(failed), state.ui.value.rows.map { it.write })
+
+        stage.connection(Connection.NoNetwork)
+        runCurrent()
+        advanceTimeBy(TroubleGrace + 1.seconds)
+        assertEquals(2, state.ui.value.rows.size)
+
+        stage.connection(Connection.Connected)
+        runCurrent()
+        assertEquals(listOf(failed), state.ui.value.rows.map { it.write })
     }
 
     @Test
@@ -426,12 +453,8 @@ class ConnectionStateTest : MainClockTest() {
         state.retry(photoRow)
         runCurrent()
         assertEquals(listOf(failed), stage.retried)
-        assertEquals(PendingState.Sending(0f), state.ui.value.rows.first { it.write.kind == PendingKind.Photo }.write.state)
-        assertFalse(state.ui.value.failed)
-
-        state.cancel(state.ui.value.rows.first { it.write.kind == PendingKind.Photo })
-        runCurrent()
         assertEquals(listOf(PendingKind.Delete), state.ui.value.rows.map { it.write.kind })
+        assertFalse(state.ui.value.failed)
 
         state.cancel(state.ui.value.rows.single())
         runCurrent()

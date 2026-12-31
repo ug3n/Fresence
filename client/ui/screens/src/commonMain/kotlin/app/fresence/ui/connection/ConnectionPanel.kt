@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,7 +91,6 @@ import app.fresence.ui.resources.outbox_reason_rejected
 import app.fresence.ui.resources.outbox_reason_too_large
 import app.fresence.ui.resources.outbox_reason_unreadable
 import app.fresence.ui.resources.outbox_remove
-import app.fresence.ui.resources.outbox_sending
 import app.fresence.ui.resources.outbox_soon
 import app.fresence.ui.resources.room_connecting
 import app.fresence.ui.resources.room_no_internet
@@ -119,7 +117,6 @@ private val SegmentInner = 6.dp
 private val RowGap = 2.dp
 private val RowMinHeight = 64.dp
 private val CancelSize = 48.dp
-private const val PERCENT = 100
 internal const val CONNECTION_PANEL_TAG = "connection_panel"
 
 internal enum class HostPanel { CONNECTION, NOTICE }
@@ -393,9 +390,6 @@ private fun PendingRowView(events: ConnectionPanelEvents, row: PendingRow, onlin
     ) {
         val line = failure?.let { roomErrorText(it) } ?: row.line(online)
         RowText(row.title(), line, if (failed || failure != null) colors.error else colors.onSurfaceVariant, live = failure != null)
-        (row.write.state as? PendingState.Sending)?.takeIf { it.progress > 0f }?.let { sending ->
-            LinearProgressIndicator(progress = { sending.progress }, Modifier.padding(top = 8.dp).fillMaxWidth(), drawStopIndicator = {})
-        }
         if (row.canRetry) {
             Button(onClick = { events.retry(row) }, modifier = Modifier.padding(top = 8.dp), shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(KitRes.string.action_retry))
@@ -454,12 +448,7 @@ private fun PendingRow.line(online: Boolean): String? {
     return when (val state = write.state) {
         is PendingState.Held -> stringResource(limitText(state.error))
         is PendingState.Failed -> stringResource(state.error.reasonText())
-        is PendingState.Sending ->
-            if (state.progress > 0f) {
-                stringResource(Res.string.outbox_sending, "${(state.progress * PERCENT).toInt()}%")
-            } else {
-                stringResource(Res.string.connection_line_sending)
-            }
+        is PendingState.Sending -> stringResource(Res.string.connection_line_sending)
         PendingState.Waiting -> stringResource(
             when {
                 write.kind == PendingKind.Delete -> Res.string.connection_line_delete

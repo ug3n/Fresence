@@ -1014,7 +1014,6 @@
     <string name="outbox_waiting">Ждет сети, отправится само</string>
     <string name="outbox_soon">Скоро отправится само</string>
     <string name="outbox_waiting_space">Ждет места на сервере, отправится само</string>
-    <string name="outbox_sending">Отправляется, %1$s</string>
     <string name="outbox_failed_photo">Фото не отправлено</string>
     <string name="outbox_failed_clip">Видео не отправлено</string>
     <string name="outbox_reason_too_large">Слишком большое для сервера</string>

@@ -166,7 +166,7 @@ class ConnectionPanelTest : MainClockTest() {
 
         onNodeWithText("Retry").performClick()
         settle()
-        onNodeWithText("Sending").assertExists()
+        assertIcon(false)
         assertEquals(1, stage.retried.size)
     }
 
@@ -232,7 +232,7 @@ class ConnectionPanelTest : MainClockTest() {
         onNodeWithText("Retry").performClick()
         settle()
         onAllNodesWithText("No connection to the server", substring = true).assertCountEquals(0)
-        onNodeWithText("Sending").assertExists()
+        assertIcon(false)
     }
 
     @Test

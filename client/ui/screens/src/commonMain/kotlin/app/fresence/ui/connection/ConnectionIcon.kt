@@ -41,8 +41,6 @@ import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 
 private val IconDisc = 32.dp
-private val ProgressRing = 24.dp
-private const val TRACK_ALPHA = 0.18f
 internal const val CONNECTION_ICON_TAG = "connection_icon"
 
 internal enum class ConnectionGlyph { CONNECTING, NO_NETWORK, SERVER_DOWN, FAILED, SENDING, WAITING, WARNING }
@@ -58,10 +56,6 @@ internal fun ConnectionUi.glyph(): ConnectionGlyph? = when {
     warnings.isNotEmpty() -> ConnectionGlyph.WARNING
     else -> null
 }
-
-private fun ConnectionUi.sendingProgress(): Float? =
-    rows.mapNotNull { (it.write.state as? PendingState.Sending)?.progress?.takeIf { progress -> progress > 0f } }
-        .takeIf { it.isNotEmpty() }?.average()?.toFloat()
 
 @Composable
 internal fun ConnectionIcon(host: ConnectionPanelHost) {
@@ -98,7 +92,7 @@ internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: ()
                 )
                 Box(Modifier.size(IconDisc).fill({ disc }, CircleShape), contentAlignment = Alignment.Center) {
                     Crossfade(shown, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { glyph ->
-                        Box(contentAlignment = Alignment.Center) { GlyphContent(glyph, ui.sendingProgress(), description, problem) }
+                        Box(contentAlignment = Alignment.Center) { GlyphContent(glyph, description, problem) }
                     }
                 }
             }
@@ -107,7 +101,7 @@ internal fun ConnectionIconContent(ui: ConnectionUi, open: Boolean, onToggle: ()
 }
 
 @Composable
-private fun GlyphContent(glyph: ConnectionGlyph?, progress: Float?, description: String, problem: Boolean) {
+private fun GlyphContent(glyph: ConnectionGlyph?, description: String, problem: Boolean) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         problem -> colors.onErrorContainer
@@ -126,15 +120,6 @@ private fun GlyphContent(glyph: ConnectionGlyph?, progress: Float?, description:
                 else -> "cloud_upload"
             }
             Symbol(name, size = BarGlyph, tint = tint, contentDescription = description)
-            if (glyph == ConnectionGlyph.SENDING && progress != null) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.size(ProgressRing),
-                    color = colors.primary,
-                    trackColor = colors.primary.copy(alpha = TRACK_ALPHA),
-                    strokeWidth = 2.dp,
-                )
-            }
         }
     }
 }

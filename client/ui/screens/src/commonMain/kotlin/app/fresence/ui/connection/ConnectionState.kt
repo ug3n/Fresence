@@ -94,6 +94,11 @@ data class PendingRow(val write: PendingWrite) {
             (refused || write.kind !in CancelledOnlyWhenRefused)
 }
 
+private val Posts = setOf(PendingKind.Photo, PendingKind.Clip)
+
+// A post that needs nobody: the post button shows it, the connection panel and its icon do not.
+private fun PendingWrite.goesByItself(online: Boolean): Boolean = kind in Posts && (state is PendingState.Sending || online && state == PendingState.Waiting)
+
 private const val MS_IN_MINUTE = 60_000L
 
 sealed interface AccountProblem {
@@ -164,8 +169,10 @@ private data class Parts(
         val owed = account.takeUnless { projected.signedIn && it != AccountProblem.NoRoom }
         // A request that failed before the core tracks a connection: there is no account yet.
         val unreached = owed == AccountProblem.Offline && (shown == null || shown == Trouble.CONNECTING)
+        val trouble = if (unreached) Trouble.UNREACHED else shown
         return projected.copy(
-            trouble = if (unreached) Trouble.UNREACHED else shown,
+            trouble = trouble,
+            rows = projected.rows.filterNot { it.write.goesByItself(online = trouble == null) },
             busy = lingering,
             offlineSince = projected.offlineSince.takeIf { shown == Trouble.SERVER_DOWN },
             problem = problem,
@@ -201,7 +208,8 @@ class ConnectionState(private val agent: PendingWrites, private val clock: Clock
             }
         }
         work.launch {
-            agent.model.map { model -> model.pending.isNotEmpty() to model.pending.any { it.state is PendingState.Failed } }
+            agent.model.map { model -> model.pending.filterNot { it.goesByItself(online = true) } }
+                .map { owed -> owed.isNotEmpty() to owed.any { it.state is PendingState.Failed } }
                 .distinctUntilChanged()
                 .collectLatest { (any, failed) ->
                     if (any && !failed && !parts.lingering) delay(grace)

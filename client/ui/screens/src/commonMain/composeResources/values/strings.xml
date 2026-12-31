@@ -991,7 +991,6 @@
     <string name="outbox_waiting">Waits for the network, will send itself</string>
     <string name="outbox_soon">Will send itself soon</string>
     <string name="outbox_waiting_space">Waits for space on the server, will send itself</string>
-    <string name="outbox_sending">Sending, %1$s</string>
     <string name="outbox_failed_photo">Photo not sent</string>
     <string name="outbox_failed_clip">Video not sent</string>
     <string name="outbox_reason_too_large">Too large for the server</string>
