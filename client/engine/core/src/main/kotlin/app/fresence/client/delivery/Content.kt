@@ -54,6 +54,7 @@ import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.accountKey
 import app.fresence.model.tiles.compareRank
 import app.fresence.model.tiles.tileBodyFits
+import app.fresence.protocol.TILE_RECORDS_OBJECT_MAX_BYTES
 import app.fresence.protocol.decodeUntrusted
 import fresence.content.v1.Answer
 import fresence.content.v1.Card
@@ -63,6 +64,7 @@ import fresence.content.v1.Forwards
 import fresence.content.v1.Note
 import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
+import fresence.content.v1.TileRecords
 import fresence.content.v1.Tombstone
 import fresence.local.v1.ContentWrite
 import fresence.local.v1.SendAttempt
@@ -144,6 +146,7 @@ private const val TILE_VIEW_KEY = "tile-program/"
 private const val TILE_STATE_KEY = "tile-state/"
 private const val TOUCHES_KEY = "touches/"
 private const val READING_KEY = "reading/"
+private const val TILE_RECORDS_KEY = "tile-records/"
 
 internal fun sceneKey(key: String): Boolean = key.startsWith(SCENE_KEY) || key.startsWith(SCENE_PATCH_KEY)
 
@@ -154,18 +157,24 @@ internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(T
 
 internal fun readingKey(key: String): Boolean = key.startsWith(READING_KEY)
 
-private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || key.startsWith(REPEATS_DONE_KEY) || readingKey(key)
+// The device in the key of a records object is a part of its name and not the sender: a repeat of any own device is the same
+// object, and it outlives its device.
+private fun recordsKey(key: String): Boolean = key.startsWith(TILE_RECORDS_KEY)
+
+private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || key.startsWith(REPEATS_DONE_KEY) ||
+    readingKey(key) || recordsKey(key)
 
 internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
 
 // The order in which a device added later needs the logged objects: what keeps it from publishing what the person
-// hid, then what the person looks at first. Removals come after all of these.
+// hid, then what the person looks at first. Records can be megabytes and go last. Removals come after all of these.
 private val REPEAT_ORDER: List<(String) -> Boolean> = listOf(
     { it == "account/hide" || it == "account/incognito" || it.startsWith("account/room_incognito/") },
     { it == "account/main_card" || it.startsWith("account/room_cards/") },
     { it == "card" || drawnKey(it) || tileKey(it) },
     { it == "account/name_secret" || it == "avatar" || it.startsWith("avatar/") },
     { it == "hidden" || it.startsWith(NOTE_KEY) || it.startsWith(ANSWER_KEY) },
+    { !recordsKey(it) },
     { true },
 )
 
@@ -202,10 +211,19 @@ internal fun objectKey(content: Content): String? = when {
 }
 
 private fun bodyFits(content: Content): Boolean = tileBodyFits(content) &&
-    content.answer?.let { Answer.ADAPTER.encodedSize(it) <= ANSWER_MAX_BYTES } != false
+    content.answer?.let { Answer.ADAPTER.encodedSize(it) <= ANSWER_MAX_BYTES } != false &&
+    content.tile_records?.fits() != false
 
 private fun deviceNamedKey(content: Content): String? = content.reading?.element?.let { "$READING_KEY${it.id}" }
     ?: content.repeats_done?.let { "$REPEATS_DONE_KEY${it.device.hex()}" }
+    ?: content.tile_records?.let(::tileRecordsKey)
+
+internal fun tileRecordsKey(records: TileRecords): String = with(records) { "$TILE_RECORDS_KEY$tile/$month/${device.hex()}/$part" }
+
+private val MONTH_OR_YEAR = Regex("""\d{4}(-\d{2})?""")
+
+internal fun TileRecords.fits(): Boolean = tile.isNotEmpty() && MONTH_OR_YEAR.matches(month) && device.size > 0 &&
+    TileRecords.ADAPTER.encodedSize(this) <= TILE_RECORDS_OBJECT_MAX_BYTES
 
 private fun interactiveKey(content: Content): String? = content.tile_view?.let { tileViewKey(it.tile) }
     ?: content.tile_snapshot?.let { tileStateKey(it.tile) }
@@ -702,6 +720,14 @@ private fun AccountWrite.stillOver(queue: List<ContentWrite>, group: ByteString)
 // A row left in the queue by a lost state goes once the device is loaded again (dropEchoed).
 private suspend inline fun unlessLost(isRead: () -> Boolean): Boolean = catchNonCancel({ e -> if (e is MlsStateLost) false else throw e }, isRead)
 
+private fun Logger.wedged(group: ByteString, e: Exception) {
+    if (e is ClientError.UpgradeRequired) {
+        warn("content_write_wedged", "group" to group.hex(), cause = e)
+    } else {
+        error("content_write_wedged", "group" to group.hex(), cause = e)
+    }
+}
+
 private fun Written.logged() = LoggedObject(key, seq, content, own, valueSeq)
 
 private fun ContentStore.overLog(row: ContentWrite, write: AccountWrite): AccountWrite? =
@@ -932,6 +958,9 @@ internal class ContentWriter(
         .map(::queuedEdit)
         .filterNot { it.content.restates() }
 
+    // With the refused ones: the next write of the object takes their place in the queue and has to hold their records.
+    fun unsentRecords(group: ByteArray): List<TileRecords> = contentOf(group) { true }.filterNot { it.restates() }.mapNotNull { it.tile_records }
+
     fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
 
     private fun leaving(group: ByteArray): List<Content> = contentOf(group) { it.refused == null }
@@ -946,6 +975,13 @@ internal class ContentWriter(
     // row leaves; such a row is dropped when the object moved. A user edit leaves it null and always goes out.
     suspend fun write(group: ByteArray, content: Content, restating: AccountId? = null) {
         writeRow(group, content, restating)
+    }
+
+    // Returns once the write is on disk. The loop sends it, and a refusal stays on its row.
+    suspend fun queue(group: ByteArray, content: Content) {
+        val row = ContentWrite(group.toByteString(), content.encodeByteString())
+        enqueue(listOf(row)) ?: throw notHeld(row.group)
+        resend.wake()
     }
 
     // One user edit of several objects: all are on disk before the first leaves, and a refusal of one is thrown only after
@@ -1047,7 +1083,7 @@ internal class ContentWriter(
         } catch (e: Exception) {
             when (fateOfRow(leaving, e)) {
                 WriteFate.Final -> throw if (e.putsOutOf(leaving.group)) ClientError.NotFound(RoomReason.NOT_FOUND) else e
-                WriteFate.Wedged -> wedged(leaving.group, e)
+                WriteFate.Wedged -> env.log.wedged(leaving.group, e)
                 WriteFate.Retry -> {
                     hold(leaving, e)
                     env.log.info("content_write_deferred", cause = e)
@@ -1439,14 +1475,6 @@ internal class ContentWriter(
         return if (progressOf(row).strikes >= MLS_STRIKES) WriteFate.Wedged else fate
     }
 
-    private fun wedged(group: ByteString, e: Exception) {
-        if (e is ClientError.UpgradeRequired) {
-            env.log.warn("content_write_wedged", "group" to group.hex(), cause = e)
-        } else {
-            env.log.error("content_write_wedged", "group" to group.hex(), cause = e)
-        }
-    }
-
     private suspend fun classify(row: ContentWrite, e: Exception): SendOutcome {
         queuedAtRead.replace(row.group, emptyList())
         return outcomeOf(row, e)
@@ -1459,7 +1487,7 @@ internal class ContentWriter(
             SendOutcome.Done
         }
         WriteFate.Wedged -> {
-            wedged(row.group, e)
+            env.log.wedged(row.group, e)
             SendOutcome.Retry(WEDGED_WAIT, reconnectCuts = false)
         }
         WriteFate.Retry -> when (e) {

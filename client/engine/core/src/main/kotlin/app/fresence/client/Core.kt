@@ -164,6 +164,7 @@ class Core(
     private val data: RoomDataGraph = RoomDataGraph(base, group, photos)
     internal val accountData get() = data.accountData
     internal val serverClock get() = data.serverClock
+    internal val tileRecords get() = data.tileRecords
     internal val cards get() = data.cards
     internal val feed get() = data.feed
     internal val stickers get() = data.stickers

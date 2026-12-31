@@ -20,6 +20,7 @@ import app.fresence.client.rooms.RememberedJoins
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.Stickers
+import app.fresence.client.tiles.TileRecordBook
 import fresence.local.v1.Outbox
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.random.Random
@@ -38,6 +39,8 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
     }
 
     val serverClock = base.serverClock
+
+    val tileRecords = TileRecordBook(identity.state, base.contentStore, writer, serverClock, base.random)
 
     val intake = SectionIntake(env, identity, rooms, base.contentStore)
 
