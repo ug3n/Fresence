@@ -1,0 +1,65 @@
+[
+  {
+    "name": "one state holds",
+    "log": [
+      { "tile": "water", "round": 1, "upto": 5 }
+    ],
+    "want": 0
+  },
+  {
+    "name": "a reset wins over a later place in the log",
+    "log": [
+      { "tile": "water", "round": 2, "upto": 3 },
+      { "tile": "water", "round": 1, "upto": 9, "seq": 9 }
+    ],
+    "want": 0
+  },
+  {
+    "name": "in one round the further fold wins",
+    "log": [
+      { "tile": "water", "round": 1, "upto": 7 },
+      { "tile": "water", "round": 1, "upto": 5, "seq": 9 }
+    ],
+    "want": 0
+  },
+  {
+    "name": "of one round and upto the higher seq wins, though earlier in the log",
+    "log": [
+      { "tile": "water", "round": 1, "upto": 5, "seq": 12 },
+      { "tile": "water", "round": 1, "upto": 5, "seq": 11 }
+    ],
+    "want": 0
+  },
+  {
+    "name": "of equals the later in the log wins",
+    "log": [
+      { "tile": "water", "round": 1, "upto": 5, "seq": 12 },
+      { "tile": "water", "round": 1, "upto": 5, "seq": 12 }
+    ],
+    "want": 1
+  },
+  {
+    "name": "without a seq the later in the log wins",
+    "log": [
+      { "tile": "water", "round": 1, "upto": 5 },
+      { "tile": "water", "round": 1, "upto": 5 }
+    ],
+    "want": 1
+  },
+  {
+    "name": "the rev of the view does not count",
+    "log": [
+      { "tile": "water", "rev": 9, "round": 1, "upto": 5 },
+      { "tile": "water", "rev": 2, "round": 1, "upto": 5 }
+    ],
+    "want": 1
+  },
+  {
+    "name": "a round over the signed range is the higher one",
+    "log": [
+      { "tile": "water", "round": 2147483648, "upto": 1 },
+      { "tile": "water", "round": 1, "upto": 1 }
+    ],
+    "want": 0
+  }
+]

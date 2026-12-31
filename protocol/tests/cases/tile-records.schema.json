@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fresence.client/engine/model/cases/tile-records.json",
   "title": "Records of a tile over its objects",
-  "description": "merge.json: TileRecords objects of one tile, joined by id into want, by at and then id, deleted ones included. edited.json: the edited_at of a version that replaces one with replaced, absent for a record a fold made. folded.json: the id of the record a friend's touch becomes, the first 16 bytes of the SHA-256 of sized(room) sized(device) round as uint32 n as uint64, big-endian, sized as in tile-inputs; n is a decimal string. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "description": "merge.json: TileRecords objects of one tile, joined by id into want, by at and then id, deleted ones included. edited.json: the edited_at of a version that replaces one with replaced, absent for a record a fold made. folded.json: the id of the record a friend's touch becomes, the first 16 bytes of the SHA-256 of sized(room) sized(device) round as uint32 n as uint64, big-endian, sized as in tile-inputs; n is a decimal string. room.json: want is the ids of what a room, by its group id, and `share` for it get of the joined records of a tile, in their order: deleted ones left out, the owner's own with no room in every room, one that names a room in that room only, and a friend's act that names no room in none. The owner sees all of them. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
   "type": "array",
   "minItems": 1,
   "items": {
@@ -95,6 +95,39 @@
           "want": {
             "type": "string",
             "contentEncoding": "base64"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "room",
+          "records",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "room": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "want": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "contentEncoding": "base64"
+            }
           }
         }
       }

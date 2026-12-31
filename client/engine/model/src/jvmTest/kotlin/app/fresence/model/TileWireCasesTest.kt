@@ -1,5 +1,9 @@
 package app.fresence.model
 
+import app.fresence.model.tiles.compareRank
+import app.fresence.model.tiles.tileBodyFits
+import com.squareup.wire.ProtoAdapter
+import fresence.content.v1.Content
 import fresence.content.v1.Date
 import fresence.content.v1.FieldValue
 import fresence.content.v1.GlyphSet
@@ -15,7 +19,10 @@ import fresence.content.v1.TilePlace
 import fresence.content.v1.TileRecord
 import fresence.content.v1.TileRecords
 import fresence.content.v1.TileRenewal
+import fresence.content.v1.TileSetup
 import fresence.content.v1.TileSize
+import fresence.content.v1.TileSnapshot
+import fresence.content.v1.TileView
 import fresence.content.v1.TileWithdrawal
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -85,6 +92,26 @@ class TileWireCasesTest {
     }
 
     @Test
+    fun `every viewer draws the same moment`() = cases("tile-drawings/moment") { c ->
+        val want = c.getValue("want").jsonObject
+        ShownMoment(want.int("moment"), want.flag("old")) to drawing(c.getValue("drawing").jsonObject).momentAt(c.time("now")!!)
+    }
+
+    @Test
+    fun `every device holds the same state of a tile`() = cases("tile-snapshots/order") { c ->
+        val log = c.objects("log").map {
+            TileSnapshot(rev = it.long("rev"), round = it.long("round").toInt(), upto = it.long("upto"), seq = it.long("seq"))
+        }
+        c.int("want") to log.indices.reversed().maxWith { one, other -> compareRank(log[one], log[other]) }
+    }
+
+    @Test
+    fun `a room gets its own acts only`() = cases("tile-records/room") { c ->
+        val want = c.getValue("want").jsonArray.map { it.jsonPrimitive.content.decodeBase64()!! }
+        want to roomRecords(c.objects("records").map(::record), c.bytes("room")).map { it.id }
+    }
+
+    @Test
     fun `a body over its bound is not taken`() {
         cases("tile-bounds/fits") { c -> c.flag("want") to fits(c) }
         cases("tile-bounds/records") { c ->
@@ -106,11 +133,23 @@ class TileWireCasesTest {
             glyphs = List(c.int("glyphs")) { GlyphSet() },
             pictures = List(c.int("pictures")) { TilePicture() },
         ).fits(c.int("starts"))
+        "unpacked-art" -> padded(c.int("bytes"), { TileArt(glyphs = listOf(GlyphSet(name = it))) }, TileArt.ADAPTER::encodedSize).fits(1)
+        "program" -> programFits(c.int("bytes"), c.int("unpacked"), c.text("text").repeat(c.int("times")))
+        "knobs" -> TileSetup(knobs = List(c.int("knobs")) { "$it" to FieldValue(on = true) }.toMap()).fits()
+        "shared" -> tileBodyFits(Content(tile_snapshot = TileSnapshot(shared = sharedOf(c.int("bytes")))))
+        "view" -> tileBodyFits(Content(tile_view = viewOf(c.int("bytes"), c.int("knobs"))))
         "input" -> padded(c.int("bytes"), { TileInput(tile = it) }, TileInput.ADAPTER::encodedSize).fits()
         "asked" -> padded(c.int("bytes"), { FieldValue(text = it) }, FieldValue.ADAPTER::encodedSize).fitsTouch()
         "record" -> TileRecord(fields = List(c.int("fields")) { "$it" to FieldValue(text = c.text("text").repeat(c.int("times"))) }.toMap()).fits()
         else -> error("unknown body $body")
     }
+
+    private fun sharedOf(bytes: Int) = padded(bytes, { mapOf("a" to it) }, ProtoAdapter.STRUCT_MAP::encodedSize)
+
+    private fun viewOf(packed: Int, knobs: Int) = TileView(
+        packed = ByteArray(packed).toByteString(),
+        knobs = List(knobs) { "$it" to "a" }.toMap(),
+    )
 
     private fun <T> padded(bytes: Int, make: (String) -> T, size: (T) -> Int): T =
         (bytes downTo 0).asSequence().map { make("a".repeat(it)) }.first { size(it) <= bytes }.also { assertEquals(bytes, size(it)) }
@@ -160,6 +199,7 @@ class TileWireCasesTest {
         id = o.bytesOrNull("id") ?: ByteString.EMPTY,
         at = o.time("at")?.toWire(),
         by_ = o.bytesOrNull("by") ?: ByteString.EMPTY,
+        room = o.bytesOrNull("room") ?: ByteString.EMPTY,
         fields = o.part("fields")?.mapValues { field(it.value.jsonObject) }.orEmpty(),
         edited_at = o.time("edited_at")?.toWire(),
         deleted = o.flag("deleted"),

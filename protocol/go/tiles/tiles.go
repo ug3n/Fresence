@@ -80,6 +80,40 @@ func compareShown(a, b *ShownDrawing) int {
 	return cmp.Or(compareVersion(a.Drawing, b.Drawing), a.ValidUntil.Compare(b.ValidUntil), bytes.Compare(b.Device, a.Device))
 }
 
+type Moment struct {
+	Moment int  `json:"moment"`
+	Old    bool `json:"old"`
+}
+
+// MomentAt is what of the drawing on show a viewer draws at server time `now`.
+func MomentAt(drawing Drawing, now time.Time) Moment {
+	passed := 0
+	for i, start := range drawing.Starts {
+		if !start.After(now) {
+			passed = i
+		}
+	}
+	return Moment{Moment: passed, Old: !now.Before(drawing.ValidUntil)}
+}
+
+// Snapshot is what orders the TileSnapshot writes of a tile in one room.
+type Snapshot struct {
+	Round uint32 `json:"round"`
+	Upto  uint64 `json:"upto"`
+	Seq   int64  `json:"seq"`
+}
+
+// LatestSnapshot is the index of the one that holds among writes in the order of the log, -1 for none.
+func LatestSnapshot(log []Snapshot) int {
+	best := -1
+	for i, s := range log {
+		if best < 0 || cmp.Or(cmp.Compare(s.Round, log[best].Round), cmp.Compare(s.Upto, log[best].Upto), cmp.Compare(s.Seq, log[best].Seq)) >= 0 {
+			best = i
+		}
+	}
+	return best
+}
+
 type InputValue struct {
 	Data any       `json:"data"`
 	At   time.Time `json:"at"`
@@ -232,6 +266,16 @@ type Record struct {
 	Fields   map[string]FieldValue `json:"fields"`
 	EditedAt time.Time             `json:"edited_at"`
 	Deleted  bool                  `json:"deleted"`
+	Room     []byte                `json:"room"`
+}
+
+// RoomRecords is what a room and `share` for it get of the joined records of a tile. A friend's act that names no room
+// goes to none.
+func RoomRecords(records []Record, room []byte) []Record {
+	return slices.DeleteFunc(slices.Clone(records), func(r Record) bool {
+		everywhere := len(r.Room) == 0 && len(r.By) == 0
+		return r.Deleted || !everywhere && (len(r.Room) == 0 || !bytes.Equal(r.Room, room))
+	})
 }
 
 type Records struct {
@@ -291,11 +335,22 @@ func DrawingFits(packed int, starts []time.Time) bool {
 	return packed <= protocol.TileArtMaxPackedBytes && len(starts) > 0 && len(starts) <= protocol.TileMomentsMax && rising
 }
 
-// ArtFits takes the count of `later` of each size.
-func ArtFits(later []int, starts, glyphs, pictures int) bool {
-	return !slices.ContainsFunc(later, func(n int) bool { return n != starts-1 }) &&
+// ArtFits takes the size of the unpacked TileArt and the count of `later` of each size.
+func ArtFits(unpacked int, later []int, starts, glyphs, pictures int) bool {
+	return unpacked <= protocol.TileArtMaxUnpackedBytes &&
+		!slices.ContainsFunc(later, func(n int) bool { return n != starts-1 }) &&
 		glyphs <= protocol.TileArtGlyphSetsMax && pictures <= protocol.TileArtPicturesMax
 }
+
+// ProgramFits takes the sizes of tile.js packed and unpacked; a TileView has no source.
+func ProgramFits(packed, unpacked int, source string) bool {
+	return packed <= protocol.TileCodeMaxPackedBytes && unpacked <= protocol.TileCodeMaxUnpackedBytes &&
+		len(source) <= protocol.TileSourceMaxBytes
+}
+
+func KnobsFit(knobs int) bool { return knobs <= protocol.TileKnobsMax }
+
+func SharedFits(encoded int) bool { return encoded <= protocol.TileSharedMaxBytes }
 
 func InputFits(encoded int) bool { return encoded <= protocol.TileInputMaxBytes }
 

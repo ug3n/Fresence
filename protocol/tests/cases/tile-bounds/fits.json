@@ -158,5 +158,107 @@
     "text": "a",
     "times": 1,
     "want": false
+  },
+  {
+    "name": "a program at its bounds",
+    "of": "program",
+    "bytes": 16384,
+    "unpacked": 65536,
+    "text": "a",
+    "times": 32768,
+    "want": true
+  },
+  {
+    "name": "tile.js over its packed bytes",
+    "of": "program",
+    "bytes": 16385,
+    "unpacked": 1,
+    "text": "a",
+    "times": 1,
+    "want": false
+  },
+  {
+    "name": "tile.js over its unpacked bytes",
+    "of": "program",
+    "bytes": 1,
+    "unpacked": 65537,
+    "text": "a",
+    "times": 1,
+    "want": false
+  },
+  {
+    "name": "source.js over its bytes",
+    "of": "program",
+    "bytes": 1,
+    "unpacked": 1,
+    "text": "a",
+    "times": 32769,
+    "want": false
+  },
+  {
+    "name": "source.js is counted in UTF-8 bytes",
+    "of": "program",
+    "bytes": 1,
+    "unpacked": 1,
+    "text": "é",
+    "times": 16385,
+    "want": false
+  },
+  {
+    "name": "art at its unpacked bytes",
+    "of": "unpacked-art",
+    "bytes": 524288,
+    "want": true
+  },
+  {
+    "name": "art over its unpacked bytes",
+    "of": "unpacked-art",
+    "bytes": 524289,
+    "want": false
+  },
+  {
+    "name": "shared at its bytes",
+    "of": "shared",
+    "bytes": 16384,
+    "want": true
+  },
+  {
+    "name": "shared over its bytes",
+    "of": "shared",
+    "bytes": 16385,
+    "want": false
+  },
+  {
+    "name": "two knobs",
+    "of": "knobs",
+    "knobs": 2,
+    "want": true
+  },
+  {
+    "name": "a third knob",
+    "of": "knobs",
+    "knobs": 3,
+    "want": false
+  },
+  {
+    "name": "a room's view of a program at its bounds",
+    "of": "view",
+    "bytes": 16384,
+    "knobs": 2,
+    "want": true
+  },
+  {
+    "name": "a room's view over the packed bytes of tile.js",
+    "of": "view",
+    "bytes": 16385,
+    "knobs": 0,
+    "want": false
+  },
+  {
+    "name": "a room's view with a third knob",
+    "of": "view",
+    "bytes": 1,
+    "knobs": 3,
+    "want": false
   }
 ]

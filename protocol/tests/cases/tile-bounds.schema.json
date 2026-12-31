@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fresence.client/engine/model/cases/tile-bounds.json",
   "title": "Bounds of the bodies of a tile",
-  "description": "want = the body is taken. bytes is the packed art of a drawing and the encoded size of an input or of FieldValue in a touch; step is the seconds between starts, 1 when absent; later is the count of steps of each size; a record has fields texts, each text repeated times times, counted in code points. records.json: sizes after a write, want names the bound it passes. friend.json: whether one more act of by at the time makes a record. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "description": "want = the body is taken. bytes is the packed art of a drawing, the encoded size of an input, of FieldValue in a touch, of TileArt unpacked (unpacked-art) or of the Struct in TileSnapshot.shared (shared), and the packed tile.js of a program or of a ProgramTile's TileView (view); a program has tile.js of unpacked bytes and source.js of text repeated times times, counted in UTF-8 bytes; knobs is the count of knobs a program declares, a TileSetup holds or a ProgramTile's TileView carries, a setup holding values of declared knobs only; step is the seconds between starts, 1 when absent; later is the count of steps of each size; a record has fields texts, each text repeated times times, counted in code points. records.json: sizes after a write, want names the bound it passes. friend.json: whether one more act of by at the time makes a record. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
   "type": "array",
   "minItems": 1,
   "items": {
@@ -94,7 +94,9 @@
           "of": {
             "enum": [
               "input",
-              "asked"
+              "asked",
+              "unpacked-art",
+              "shared"
             ]
           },
           "bytes": {
@@ -131,6 +133,97 @@
             "type": "string"
           },
           "times": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "bytes",
+          "unpacked",
+          "text",
+          "times",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "program"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "unpacked": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "knobs",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "knobs"
+          },
+          "knobs": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "bytes",
+          "knobs",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "view"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "knobs": {
             "type": "integer"
           },
           "want": {

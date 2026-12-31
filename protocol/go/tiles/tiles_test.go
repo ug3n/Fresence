@@ -59,6 +59,45 @@ func TestShownDrawing(t *testing.T) {
 	}
 }
 
+func TestMomentAt(t *testing.T) {
+	t.Parallel()
+	for _, c := range table[struct {
+		Name    string
+		Now     time.Time
+		Drawing tiles.Drawing
+		Want    tiles.Moment
+	}](t, "tile-drawings/moment.json") {
+		same(t, c.Name, tiles.MomentAt(c.Drawing, c.Now), c.Want)
+	}
+}
+
+func TestLatestSnapshot(t *testing.T) {
+	t.Parallel()
+	for _, c := range table[struct {
+		Name string
+		Log  []tiles.Snapshot
+		Want int
+	}](t, "tile-snapshots/order.json") {
+		same(t, c.Name, tiles.LatestSnapshot(c.Log), c.Want)
+	}
+}
+
+func TestRoomRecords(t *testing.T) {
+	t.Parallel()
+	for _, c := range table[struct {
+		Name    string
+		Room    []byte
+		Records []tiles.Record
+		Want    [][]byte
+	}](t, "tile-records/room.json") {
+		got := [][]byte{}
+		for _, record := range tiles.RoomRecords(c.Records, c.Room) {
+			got = append(got, record.ID)
+		}
+		same(t, c.Name, got, c.Want)
+	}
+}
+
 func TestMergeInputs(t *testing.T) {
 	t.Parallel()
 	for _, c := range table[struct {
@@ -108,44 +147,64 @@ func TestRecords(t *testing.T) {
 	}
 }
 
+type body struct {
+	Name, Of, Text                                 string
+	Bytes, Starts, Glyphs, Pictures, Fields, Times int
+	Unpacked, Knobs                                int
+	Step                                           *int
+	Later                                          []int
+	Want                                           bool
+}
+
+func fits(t *testing.T, c body) bool {
+	t.Helper()
+	switch c.Of {
+	case "drawing":
+		step := 1
+		if c.Step != nil {
+			step = *c.Step
+		}
+		starts := make([]time.Time, c.Starts)
+		for i := range starts {
+			starts[i] = time.Unix(int64(1_800_000_000+i*step), 0)
+		}
+		return tiles.DrawingFits(c.Bytes, starts)
+	case "art":
+		return tiles.ArtFits(0, c.Later, c.Starts, c.Glyphs, c.Pictures)
+	case "unpacked-art":
+		return tiles.ArtFits(c.Bytes, nil, 1, 0, 0)
+	case "program":
+		return tiles.ProgramFits(c.Bytes, c.Unpacked, strings.Repeat(c.Text, c.Times))
+	case "view":
+		return tiles.ProgramFits(c.Bytes, 0, "") && tiles.KnobsFit(c.Knobs)
+	case "knobs":
+		return tiles.KnobsFit(c.Knobs)
+	case "shared":
+		return tiles.SharedFits(c.Bytes)
+	case "input":
+		return tiles.InputFits(c.Bytes)
+	case "asked":
+		return tiles.AskedFits(c.Bytes)
+	case "record":
+		return tiles.RecordFits(texts(c.Fields, strings.Repeat(c.Text, c.Times)))
+	default:
+		t.Fatalf("%s: unknown body %q", c.Name, c.Of)
+	}
+	return false
+}
+
+func texts(count int, text string) map[string]tiles.FieldValue {
+	fields := map[string]tiles.FieldValue{}
+	for i := range count {
+		fields[strconv.Itoa(i)] = tiles.FieldValue{Text: &text}
+	}
+	return fields
+}
+
 func TestBounds(t *testing.T) {
 	t.Parallel()
-	for _, c := range table[struct {
-		Name, Of, Text                                 string
-		Bytes, Starts, Glyphs, Pictures, Fields, Times int
-		Step                                           *int
-		Later                                          []int
-		Want                                           bool
-	}](t, "tile-bounds/fits.json") {
-		var got bool
-		switch c.Of {
-		case "drawing":
-			step := 1
-			if c.Step != nil {
-				step = *c.Step
-			}
-			starts := make([]time.Time, c.Starts)
-			for i := range starts {
-				starts[i] = time.Unix(int64(1_800_000_000+i*step), 0)
-			}
-			got = tiles.DrawingFits(c.Bytes, starts)
-		case "art":
-			got = tiles.ArtFits(c.Later, c.Starts, c.Glyphs, c.Pictures)
-		case "input":
-			got = tiles.InputFits(c.Bytes)
-		case "asked":
-			got = tiles.AskedFits(c.Bytes)
-		case "record":
-			text := strings.Repeat(c.Text, c.Times)
-			fields := map[string]tiles.FieldValue{}
-			for i := range c.Fields {
-				fields[strconv.Itoa(i)] = tiles.FieldValue{Text: &text}
-			}
-			got = tiles.RecordFits(fields)
-		default:
-			t.Fatalf("%s: unknown body %q", c.Name, c.Of)
-		}
-		same(t, c.Name, got, c.Want)
+	for _, c := range table[body](t, "tile-bounds/fits.json") {
+		same(t, c.Name, fits(t, c), c.Want)
 	}
 	for _, c := range table[struct {
 		Name                           string

@@ -43,6 +43,14 @@ private fun TileDrawing.renewedBy(renewal: TileRenewal?): TileDrawing {
     return copy(seq = renewal.seq, upto = renewal.upto, starts = renewal.starts, valid_until = renewal.valid_until)
 }
 
+data class ShownMoment(val moment: Int, val old: Boolean)
+
+/** What of the drawing on show a viewer draws at server time [now]. */
+fun TileDrawing.momentAt(now: Instant): ShownMoment = ShownMoment(
+    moment = starts.indexOfLast { it.toInstant() <= now }.coerceAtLeast(0),
+    old = valid_until?.let { now >= it.toInstant() } ?: true,
+)
+
 /** An input over all devices. A failure stays beside a later value; [failed] says that it is the later one. */
 data class InputReading(
     val value: InputValue? = null,
@@ -100,6 +108,11 @@ fun mergeRecords(objects: List<TileRecords>): List<TileRecord> = objects.sortedB
     .groupBy { it.id }.values
     .map { versions -> versions.maxWith(compareBy(byTime) { it.edited_at }) }
     .sortedWith(compareBy<TileRecord, WireInstant?>(byTime) { it.at }.thenBy { it.id })
+
+/** What a room and `share` for it get of the joined records of a tile. A friend's act that names no room goes to none. */
+fun roomRecords(records: List<TileRecord>, room: ByteString): List<TileRecord> = records.filter {
+    !it.deleted && if (it.room.size == 0) it.by_.size == 0 else it.room == room
+}
 
 /** The `edited_at` of a new version; [replaced] is null for a record a fold made. */
 fun editedAt(now: Instant, replaced: Instant?): Instant = maxOf(now, replaced?.plus(1.milliseconds) ?: now)

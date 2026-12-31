@@ -164,6 +164,40 @@ func TestTileWireCasesAreContentProtojson(t *testing.T) {
 	}
 }
 
+func TestTileStateCasesAreContentProtojson(t *testing.T) {
+	t.Parallel()
+	files := buildFiles(t, buildImage(t))
+	check := func(where, name string, raw json.RawMessage) { unmarshalContent(t, files, name, where, raw) }
+	var moments []struct {
+		Name    string
+		Drawing json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-drawings", "moment.json"), &moments)
+	for _, c := range moments {
+		check(c.Name, "TileDrawing", c.Drawing)
+	}
+	var snapshots []struct {
+		Name string
+		Log  []json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-snapshots", "order.json"), &snapshots)
+	for _, c := range snapshots {
+		for _, snapshot := range c.Log {
+			check(c.Name, "TileSnapshot", snapshot)
+		}
+	}
+	var rooms []struct {
+		Name    string
+		Records []json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-records", "room.json"), &rooms)
+	for _, c := range rooms {
+		for _, record := range c.Records {
+			check(c.Name, "TileRecord", record)
+		}
+	}
+}
+
 func TestEdgeCasesAreContentProtojson(t *testing.T) {
 	t.Parallel()
 	files := buildFiles(t, buildImage(t))

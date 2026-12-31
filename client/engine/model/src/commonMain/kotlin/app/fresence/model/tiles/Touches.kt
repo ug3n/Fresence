@@ -1,9 +1,12 @@
 package app.fresence.model.tiles
 
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import app.fresence.protocol.TILE_CODE_MAX_PACKED_BYTES
 import app.fresence.protocol.TILE_DRAWING_STATE_MAX_BYTES
+import app.fresence.protocol.TILE_KNOBS_MAX
 import app.fresence.protocol.TILE_OWNER_TOUCH_HOLD_MILLIS
 import app.fresence.protocol.TILE_SHARED_DATA_MAX_BYTES
+import app.fresence.protocol.TILE_SHARED_MAX_BYTES
 import app.fresence.protocol.TILE_SNAPSHOT_MAX_BYTES
 import app.fresence.protocol.TILE_STROKE_MAX_BYTES
 import app.fresence.protocol.TILE_TOUCHES_MAX
@@ -89,7 +92,8 @@ suspend fun foldTouches(snapshot: TileSnapshot, held: List<HeldTouches>, head: L
 private suspend fun TileReplay.after(snapshot: TileSnapshot, touches: List<OrderedTouch>, owner: ByteString): TileState? =
     stateAfter(TileState(keys = snapshot.state, acted_at = snapshot.acted_at), touches, owner, snapshot.zone_minutes)
 
-fun compareRank(one: TileSnapshot, other: TileSnapshot): Int = compareValuesBy(one, other, { it.round.toUInt() }, { it.upto.toULong() })
+/** Of equals the later in the log wins. */
+fun compareRank(one: TileSnapshot, other: TileSnapshot): Int = compareValuesBy(one, other, { it.round.toUInt() }, { it.upto.toULong() }, { it.seq })
 
 // Time is the floor, so a device that lost the earlier rounds still moves forward.
 fun roundAfter(held: TileSnapshot?, at: Instant): Int = maxOf((held?.round?.toUInt() ?: 0u) + 1u, at.epochSeconds.toUInt()).toInt()
@@ -124,14 +128,20 @@ fun TileTouches.touched(shown: TileSnapshot, device: ByteString, act: String, at
 }
 
 fun tileBodyFits(content: Content): Boolean {
-    content.tile_view?.let { return TileView.ADAPTER.encodedSize(it) <= TILE_VIEW_MAX_BYTES && it.code.encodeUtf8().size <= TILE_CODE_MAX_BYTES }
+    content.tile_view?.let { return it.fits() }
     content.tile_snapshot?.let {
         return TileSnapshot.ADAPTER.encodedSize(it) <= TILE_SNAPSHOT_MAX_BYTES &&
-            structSize(it.state) <= TILE_DRAWING_STATE_MAX_BYTES && structSize(it.data_) <= TILE_SHARED_DATA_MAX_BYTES
+            structSize(it.state) <= TILE_DRAWING_STATE_MAX_BYTES && structSize(it.data_) <= TILE_SHARED_DATA_MAX_BYTES &&
+            structSize(it.shared) <= TILE_SHARED_MAX_BYTES
     }
     content.tile_touches?.let { return TileTouches.ADAPTER.encodedSize(it) <= TILE_TOUCHES_MAX_BYTES }
     return true
 }
+
+// The knobs of an older custom tile are not counted: only a view with a packed program is a ProgramTile's.
+private fun TileView.fits(): Boolean = TileView.ADAPTER.encodedSize(this) <= TILE_VIEW_MAX_BYTES &&
+    code.encodeUtf8().size <= TILE_CODE_MAX_BYTES && packed.size <= TILE_CODE_MAX_PACKED_BYTES &&
+    (packed.size == 0 || (knobs?.size ?: 0) <= TILE_KNOBS_MAX)
 
 private fun structSize(struct: Map<String, *>?): Int = struct?.let { ProtoAdapter.STRUCT_MAP.encodedSize(it) } ?: 0
 

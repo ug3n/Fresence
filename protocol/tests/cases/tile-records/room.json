@@ -1,0 +1,49 @@
+[
+  {
+    "name": "a room gets the owner's records and what was done in it",
+    "room": "AQE=",
+    "records": [
+      { "id": "AQ==", "at": "2027-01-01T08:00:00Z" },
+      { "id": "Ag==", "at": "2027-01-01T09:00:00Z", "by": "Ynk=", "room": "AQE=" },
+      { "id": "Aw==", "at": "2027-01-01T10:00:00Z", "by": "Ynk=", "room": "AgI=" },
+      { "id": "BA==", "at": "2027-01-01T11:00:00Z" }
+    ],
+    "want": ["AQ==", "Ag==", "BA=="]
+  },
+  {
+    "name": "one friend's acts in two rooms stay apart",
+    "room": "AgI=",
+    "records": [
+      { "id": "AQ==", "at": "2027-01-01T08:00:00Z", "by": "Ynk=", "room": "AQE=" },
+      { "id": "Ag==", "at": "2027-01-01T09:00:00Z", "by": "Ynk=", "room": "AgI=" }
+    ],
+    "want": ["Ag=="]
+  },
+  {
+    "name": "a deleted record goes to no room",
+    "room": "AQE=",
+    "records": [
+      { "id": "AQ==", "at": "2027-01-01T08:00:00Z", "deleted": true },
+      { "id": "Ag==", "at": "2027-01-01T09:00:00Z", "by": "Ynk=", "room": "AQE=", "deleted": true },
+      { "id": "Aw==", "at": "2027-01-01T10:00:00Z" }
+    ],
+    "want": ["Aw=="]
+  },
+  {
+    "name": "a friend's act that names no room goes to none",
+    "room": "AQE=",
+    "records": [
+      { "id": "AQ==", "at": "2027-01-01T08:00:00Z", "by": "Ynk=" },
+      { "id": "Ag==", "at": "2027-01-01T09:00:00Z" }
+    ],
+    "want": ["Ag=="]
+  },
+  {
+    "name": "the owner's record of one room stays in it",
+    "room": "AgI=",
+    "records": [
+      { "id": "AQ==", "at": "2027-01-01T08:00:00Z", "room": "AQE=" }
+    ],
+    "want": []
+  }
+]

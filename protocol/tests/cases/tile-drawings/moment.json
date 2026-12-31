@@ -1,0 +1,53 @@
+[
+  {
+    "name": "the first drawing is on show from its start",
+    "now": "2027-01-01T10:00:00Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 0, "old": false }
+  },
+  {
+    "name": "a moment before the next start",
+    "now": "2027-01-01T10:59:59.999Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 0, "old": false }
+  },
+  {
+    "name": "the next one begins at its start",
+    "now": "2027-01-01T11:00:00Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 1, "old": false }
+  },
+  {
+    "name": "a viewer a little behind the first start shows the first",
+    "now": "2027-01-01T09:59:58Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 0, "old": false }
+  },
+  {
+    "name": "several starts passed at once",
+    "now": "2027-01-01T11:30:00Z",
+    "drawing": {
+      "starts": ["2027-01-01T10:00:00Z", "2027-01-01T10:30:00Z", "2027-01-01T11:00:00Z", "2027-01-01T11:45:00Z"],
+      "valid_until": "2027-01-01T12:00:00Z"
+    },
+    "want": { "moment": 2, "old": false }
+  },
+  {
+    "name": "the last one is old from valid_until",
+    "now": "2027-01-01T12:00:00Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 1, "old": true }
+  },
+  {
+    "name": "the last one stays days later",
+    "now": "2027-01-04T12:00:00Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z", "2027-01-01T11:00:00Z"], "valid_until": "2027-01-01T12:00:00Z" },
+    "want": { "moment": 1, "old": true }
+  },
+  {
+    "name": "a drawing with no end is old",
+    "now": "2027-01-01T10:00:00Z",
+    "drawing": { "starts": ["2027-01-01T10:00:00Z"] },
+    "want": { "moment": 0, "old": true }
+  }
+]
