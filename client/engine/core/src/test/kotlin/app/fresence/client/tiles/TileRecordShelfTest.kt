@@ -43,6 +43,8 @@ private fun full(device: ByteString = phone, part: Int = 0, tile: String = WATER
         .takeWhile { it.fits() }.last()
 }
 
+private fun shelfOf(objects: List<TileRecords>, device: ByteString) = TileRecordShelf(objects, device) { 0 }
+
 private fun TileRecordShelf.write(record: TileRecord, month: String = MARCH): TileRecords = (put(WATER, month, record) as Shelved.In).written
 
 class TileRecordShelfTest {
@@ -50,7 +52,7 @@ class TileRecordShelfTest {
     fun aRecordThatDoesNotFitGoesOnInTheNextPartAndTheFullOneStaysAsItIs() {
         val march = full()
 
-        val written = TileRecordShelf(listOf(march), phone).write(note("new"))
+        val written = shelfOf(listOf(march), phone).write(note("new"))
 
         assertEquals(objectOf(listOf(note("new")), part = 1), written)
     }
@@ -62,10 +64,10 @@ class TileRecordShelfTest {
             .let { held -> generateSequence(held) { it.copy(records = it.records + note("pad-${it.records.size}", "")) }.takeWhile { it.fits() }.last() }
         val longer = note("short", minute = 1)
 
-        val moved = TileRecordShelf(listOf(march), phone).write(longer)
+        val moved = shelfOf(listOf(march), phone).write(longer)
         assertEquals(objectOf(listOf(longer), part = 1), moved)
 
-        val both = TileRecordShelf(listOf(march, moved), phone)
+        val both = shelfOf(listOf(march, moved), phone)
         assertEquals(longer, both.recordsOf(WATER).single { it.id == short.id })
         assertEquals(objectOf(listOf(short.deletedAt(2)), part = 1), both.write(short.deletedAt(2)))
     }
@@ -75,16 +77,16 @@ class TileRecordShelfTest {
         val theirs = objectOf(listOf(note("glass")), device = tablet)
         val edited = note("glass", "less", minute = 1)
 
-        val written = TileRecordShelf(listOf(theirs), phone).write(edited, month = APRIL)
+        val written = shelfOf(listOf(theirs), phone).write(edited, month = APRIL)
 
         assertEquals(objectOf(listOf(edited), device = phone, month = MARCH), written)
-        assertEquals(listOf(edited), TileRecordShelf(listOf(theirs, written), phone).recordsOf(WATER))
+        assertEquals(listOf(edited), shelfOf(listOf(theirs, written), phone).recordsOf(WATER))
     }
 
     @Test
     fun aTileOverItsBoundAfterDevicesMetTakesNoRecordButLetsOldOnesBeDeletedAndOtherTilesGrow() {
         val parts = List(17) { full(device = if (it == 0) tablet else phone, part = it) }
-        val shelf = TileRecordShelf(parts, phone)
+        val shelf = shelfOf(parts, phone)
 
         assertEquals(Shelved.Full(RecordsBound.TILE), shelf.put(WATER, MARCH, note("new")))
         assertTrue(shelf.put(WATER, MARCH, parts[1].records.first().deletedAt(1)) is Shelved.In)
@@ -94,7 +96,7 @@ class TileRecordShelfTest {
 
     @Test
     fun anAccountWithAllItsObjectsStartsNoOtherButFillsTheOnesItHas() {
-        val shelf = TileRecordShelf(List(ACCOUNT_RECORDS_MAX_OBJECTS) { objectOf(listOf(note("r$it")), tile = "tile$it") }, phone)
+        val shelf = shelfOf(List(ACCOUNT_RECORDS_MAX_OBJECTS) { objectOf(listOf(note("r$it")), tile = "tile$it") }, phone)
 
         assertEquals(Shelved.Full(RecordsBound.ACCOUNT), shelf.put(WATER, MARCH, note("new")))
         assertTrue(shelf.put("tile7", MARCH, note("new")) is Shelved.In)
