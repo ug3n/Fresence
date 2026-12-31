@@ -84,7 +84,7 @@ class TileWaitState(tiles: CustomTiles, cards: CustomCards, scope: CoroutineScop
         scope.launch {
             combine(tiles.tileAgentHost?.run ?: flowOf(null), tiles.view, cards.cards) { run, view, drawn ->
                 val tile = view.tiles.firstOrNull { it.id == run?.tile }
-                TileWaitEvent.Ran(run, drawn.any { it.id == run?.tile }, tile?.name.orEmpty(), tile?.firstDrawnBy(run) != false, tile?.open == false)
+                TileWaitEvent.Ran(run, drawn.any { it.id == run?.tile }, tile?.name.orEmpty(), tile?.firstDrawnBy(run) != false, tile != null)
             }.collect(::send)
         }
     }

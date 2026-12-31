@@ -3,7 +3,11 @@ package app.fresence.ui.factory
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
+import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.shell.DesktopShell
 import app.fresence.model.shell.ShellHost
 import app.fresence.model.shell.ShellLink
@@ -52,6 +56,16 @@ class AgentSignStateTest {
 
         scope.launch(start = CoroutineStart.UNDISPATCHED) { state.seeingCards() }
         assertEquals(AgentSign.Quiet, sign)
+    }
+
+    @Test
+    fun aRequestOfNoKindIsNotCalledATileUntilItIsNamedOne() {
+        tiles.view.value = CustomTilesView(unnamed = listOf(UnnamedRequest("t", TileWishView.Working("tea"))))
+        host.run.value = TileRun.Drawing("t", "Helper", AT)
+        assertEquals(AgentSign.ReadingRequest, sign)
+
+        tiles.view.value = CustomTilesView(listOf(CustomTile("t", "", null, emptyList(), TileWishView.Working("tea"), null)))
+        assertEquals(AgentSign.DrawingTile, sign)
     }
 
     @Test

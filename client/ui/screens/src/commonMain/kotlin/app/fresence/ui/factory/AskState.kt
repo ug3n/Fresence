@@ -9,6 +9,7 @@ import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.PictureRead
 import app.fresence.model.scene.PictureRefusal
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
@@ -100,9 +101,9 @@ fun askSubject(middle: AskMiddle, chosen: CustomTile?, builtin: AskResult.Builti
 val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
 
 /** A request the agent runs comes first, then the newest result not answered, then the newest request that waits. */
-fun askMiddle(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant, opened: String? = null): AskMiddle {
+fun askMiddle(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant, opened: String? = null): AskMiddle {
     val drawing = run as? TileRun.Drawing
-    val requests = requests(tiles, cards, run)
+    val requests = requests(view, cards, run)
     requests.firstOrNull { it.drawing != null }?.let { return AskMiddle.InWork(it) }
     cards.firstOrNull { it.id == opened && it.layout != null }?.let {
         return AskMiddle.Opened(AskResult.Card(it, it.madeAt ?: Instant.DISTANT_PAST))
@@ -120,15 +121,14 @@ private fun drawn(cards: List<CustomCard>): List<AskResult.Card> =
 private fun TileWishView?.isOver(id: String, drawing: TileRun.Drawing?) = this == null || this is TileWishView.Improving && drawing?.tile != id
 
 /** Newest first as far as the account tells the time. */
-private fun requests(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?): List<AskRequest> {
+private fun requests(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?): List<AskRequest> {
     val drawing = run as? TileRun.Drawing
     fun request(id: String, kind: AskKind, wish: TileWishView?) = wish?.takeUnless { it.isOver(id, drawing) }?.let {
         AskRequest(id, kind, it, drawing?.takeIf { run -> run.tile == id }, (run as? TileRun.Failed)?.takeIf { run -> run.tile == id })
     }
     val asked = cards.mapNotNull { card -> request(card.id, AskKind.CARD, card.wish)?.let { it to card.madeAt } } +
-        tiles.mapNotNull { tile ->
-            request(tile.id, if (tile.open) AskKind.OPEN else AskKind.TILE, tile.wish)?.let { it to (tile.wish as? TileWishView.Waiting)?.since }
-        }
+        (view.tiles.map { Triple(it.id, AskKind.TILE, it.wish) } + view.unnamed.map { Triple(it.id, AskKind.OPEN, it.wish) })
+            .mapNotNull { (id, kind, wish) -> request(id, kind, wish)?.let { it to (wish as? TileWishView.Waiting)?.since } }
     return asked.sortedByDescending { it.second ?: Instant.DISTANT_PAST }.map { it.first }
 }
 
@@ -258,7 +258,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     val remade: Flow<List<Remade>> = combine(asked, tiles.view, host?.run ?: flowOf(null)) { links, view, run ->
         val drawing = run as? TileRun.Drawing
-        view.tiles.filter { !it.open && it.wish.isOver(it.id, drawing) }
+        view.tiles.filter { it.wish.isOver(it.id, drawing) }
             .mapNotNull { tile -> links[tile.id]?.takeIf { it.isAnsweredBy(tile) } }
     }
 
@@ -268,8 +268,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         host?.run ?: flowOf(null),
         combine(store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(), opened, ::Pair),
         starting,
-    ) { view, all, run, (asks, set), ids -> middleOf(view.tiles, all, run, asks.first, asks.second, set).startingOn(ids) }
-        .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value.tiles, cards.cards.value, host?.run?.value, config.answered_asks, since()))
+    ) { view, all, run, (asks, set), ids -> middleOf(view, all, run, asks.first, asks.second, set).startingOn(ids) }
+        .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
     private fun AskMiddle.startingOn(ids: Set<String>) =
         if (this is AskMiddle.InWork && request.id in ids) AskMiddle.InWork(request.copy(starting = true)) else this
@@ -285,8 +285,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     private fun since(): Long = config.asks_since_ms.takeIf { it != 0L } ?: clock.now().toEpochMilliseconds()
 
-    private fun middleOf(tiles: List<CustomTile>, cards: List<CustomCard>, run: TileRun?, answered: List<String>, since: Long, set: String? = null) =
-        askMiddle(tiles, cards, run, answered.toSet(), Instant.fromEpochMilliseconds(since.takeIf { it != 0L } ?: since()), set)
+    private fun middleOf(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?, answered: List<String>, since: Long, set: String? = null) =
+        askMiddle(view, cards, run, answered.toSet(), Instant.fromEpochMilliseconds(since.takeIf { it != 0L } ?: since()), set)
 
     /** Stands a set in the middle; `correcting` also asks for the words. */
     fun openSet(card: String, correcting: Boolean) {

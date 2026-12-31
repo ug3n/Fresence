@@ -31,6 +31,7 @@ import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.tileVersions
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
@@ -192,7 +193,8 @@ internal class CustomTileFacade(
     private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>, awaited: Map<String, Device>): CustomTilesView {
         if (content == null) return CustomTilesView()
         val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
-        val tiles = (content.tiles.keys + drafted + content.tile_wishes.filterValues { it.card.model() == null }.keys).distinct().sorted().map { id ->
+        val (unnamed, named) = content.tile_wishes.filterValues { it.card.model() == null }.entries.partition { it.value.open_ != null }
+        val tiles = (content.tiles.keys + drafted + named.map { it.key }).distinct().sorted().map { id ->
             val versions = content.tileVersions(id)
             val placed = content.tiles[id]
             CustomTile(
@@ -203,7 +205,6 @@ internal class CustomTileFacade(
                     TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
                 },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
-                open = content.tile_wishes[id]?.open_ != null,
                 trouble = placed?.let { statuses[id]?.trouble() ?: awaited[id]?.let(TileTrouble::AwaitsDrawing) },
                 onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
             )
@@ -211,7 +212,8 @@ internal class CustomTileFacade(
         val agent = content.tile_agent?.let {
             TileAgentView(it.client, DeviceId(it.device), status.takeIf { _ -> it.device == device() })
         }
-        return CustomTilesView(tiles, agent)
+        val requests = unnamed.sortedBy { it.key }.mapNotNull { (id, wish) -> wish.view(env.clock.now())?.let { UnnamedRequest(id, it) } }
+        return CustomTilesView(tiles, agent, unnamed = requests)
     }
 
     private fun TileStatus.trouble(): TileTrouble? = when (this) {

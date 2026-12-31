@@ -19,6 +19,7 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -49,8 +50,8 @@ private val waiting = TileWishView.Waiting("a clock", at(50))
 private fun card(id: String, made: Long, wish: TileWishView? = null, laidOut: Boolean = true) =
     CustomCard(id, id, if (laidOut) Layout() else null, CardMakeup.MIX, at(made), wish)
 
-private fun tile(id: String, made: Long?, wish: TileWishView? = null, open: Boolean = false) =
-    CustomTile(id, id, null, listOfNotNull(made?.let { TileVersion(1, "", at(it)) }), wish, null, open)
+private fun tile(id: String, made: Long?, wish: TileWishView? = null) =
+    CustomTile(id, id, null, listOfNotNull(made?.let { TileVersion(1, "", at(it)) }), wish, null)
 
 private class Case(
     val name: String,
@@ -59,6 +60,7 @@ private class Case(
     val cards: List<CustomCard> = emptyList(),
     val run: TileRun? = null,
     val answered: Set<String> = emptySet(),
+    val unnamed: List<UnnamedRequest> = emptyList(),
 )
 
 private fun AskMiddle.told() = when (this) {
@@ -752,7 +754,8 @@ class AskStateTest : MainClockTest() {
         val drawing = TileRun.Drawing("t", "agent", at(60))
         listOf(
             Case("nothing asked", "own"),
-            Case("waits", "work t", tiles = listOf(tile("t", null, waiting, open = true))),
+            Case("waits", "work t", tiles = listOf(tile("t", null, waiting))),
+            Case("a request of no kind waits", "work t", unnamed = listOf(UnnamedRequest("t", waiting))),
             Case("cut run waits", "work c", cards = listOf(card("c", 50, waiting, laidOut = false))),
             Case("in work", "work t drawing", tiles = listOf(tile("t", null, TileWishView.Working("x"))), run = drawing),
             Case("run beats a result", "work t drawing", listOf(tile("t", null, waiting)), listOf(card("c", 90)), drawing),
@@ -769,7 +772,7 @@ class AskStateTest : MainClockTest() {
             Case("result removed", "own", answered = setOf("b@80000")),
             Case("older than this device looks", "own", cards = listOf(card("c", 5))),
         ).forEach { case ->
-            val middle = askMiddle(case.tiles, case.cards, case.run, case.answered, at(10))
+            val middle = askMiddle(CustomTilesView(case.tiles, unnamed = case.unnamed), case.cards, case.run, case.answered, at(10))
             assertEquals(case.middle, middle.told(), case.name)
         }
     }

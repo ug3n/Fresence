@@ -228,6 +228,8 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
 
     fun statusOfAPing() = request("ping") {}.status
 
+    fun readsTheGuide() = call("tile_guide") {}
+
     fun namesACard(card: String) = call("request_kind") {
         put("id", card)
         put("kind", "card")

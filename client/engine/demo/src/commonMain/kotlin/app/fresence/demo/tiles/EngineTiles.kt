@@ -48,7 +48,8 @@ internal class EngineTiles(
     private val onCard = mutableMapOf<String, Job>()
 
     override val view: StateFlow<CustomTilesView> = combine(samples.view, engine.view, pasted) { ready, real, pasted ->
-        CustomTilesView((ready.tiles.filter { it.id !in pasted } + real.tiles.filter { it.id in pasted }).sortedBy { it.id }, ready.agent)
+        val tiles = (ready.tiles.filter { it.id !in pasted } + real.tiles.filter { it.id in pasted }).sortedBy { it.id }
+        CustomTilesView(tiles, ready.agent, unnamed = ready.unnamed)
     }.stateIn(scope, SharingStarted.Eagerly, samples.view.value)
 
     private fun of(tile: String) = if (tile in pasted.value) engine else samples

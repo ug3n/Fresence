@@ -12,6 +12,7 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -27,7 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Instant
 
 private val MADE = Instant.fromEpochSeconds(70)
-private val OWN = CustomTile("own", "own", TileSetup(), listOf(TileVersion(1, "", MADE)), null, null, false, onCard = 1)
+private val OWN = CustomTile("own", "own", TileSetup(), listOf(TileVersion(1, "", MADE)), null, null, onCard = 1)
 private val TYPED = listOf("", " ", "greener", "a clock ", "x".repeat(WISH_CHARS))
 private val BUILTIN = AskResult.Builtin("widget", "like this one:")
 
@@ -35,7 +36,9 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
     val answers = mutableMapOf<String, CompletableDeferred<ClientError?>>()
     val run = MutableStateFlow<TileRun?>(null)
     val drawing get() = run.value as? TileRun.Drawing
-    val tiles get() = drawn.view.value.tiles
+    var tiles = drawn.view.value.tiles
+        private set
+    val unnamed = mutableSetOf<String>()
     var stops by drawn::stops
 
     override val tileAgentHost = object : TileAgentHost by host {
@@ -50,13 +53,20 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
     }
 
     fun change(tile: String, to: (CustomTile) -> CustomTile?) {
-        drawn.view.value = CustomTilesView(tiles.mapNotNull { if (it.id == tile) to(it) else it })
+        publish(tiles.mapNotNull { if (it.id == tile) to(it) else it })
         if (tiles.none { it.id == tile } && drawing?.tile == tile) run.value = null
     }
 
+    private fun publish(all: List<CustomTile>) {
+        tiles = all
+        val (asked, named) = all.partition { it.id in unnamed }
+        drawn.view.value = CustomTilesView(named, unnamed = asked.mapNotNull { one -> one.wish?.let { UnnamedRequest(one.id, it) } })
+    }
+
     fun draws(tile: String, wish: TileWishView? = null) = change(tile) {
+        unnamed -= tile
         val next = TileVersion((it.versions.lastOrNull()?.number ?: 0) + 1, "", MADE)
-        it.copy(versions = it.versions + next, wish = wish ?: it.wish, setup = TileSetup(), open = false)
+        it.copy(versions = it.versions + next, wish = wish ?: it.wish, setup = TileSetup())
     }
 
     override suspend fun ask(request: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, madeAt: Instant?, remakes: String?) =
@@ -69,13 +79,17 @@ private class AskedAccount(private val drawn: Drawn, private val refusing: Refus
         answers -= id
         refusing.ask(id, text, null, "", CardMakeup.MIX)
         val wish = TileWishView.Waiting(text, MADE)
-        if (tiles.none { it.id == id }) drawn.view.value = CustomTilesView(tiles + CustomTile(id, id, null, emptyList(), wish, null, true))
+        if (tiles.none { it.id == id }) {
+            unnamed += id
+            publish(tiles + CustomTile(id, id, null, emptyList(), wish, null))
+        }
         change(id) { it.copy(wish = wish) }
     }
 
     override suspend fun stopAsking(tile: String) {
         drawn.stopAsking(tile)
-        change(tile) { it.copy(wish = null, open = false).takeIf { left -> left.versions.isNotEmpty() } }
+        unnamed -= tile
+        change(tile) { it.copy(wish = null).takeIf { left -> left.versions.isNotEmpty() } }
         if (drawing?.tile == tile) run.value = null
     }
 }
@@ -96,7 +110,7 @@ private class AskWalk(private val scope: TestScope, seed: Int) {
 
     private fun over(tile: CustomTile) = tile.wish == null || tile.wish is TileWishView.Improving && account.drawing?.tile != tile.id
 
-    private fun offered(): Set<Remade> = account.tiles.filter { !it.open && over(it) }.mapNotNull { tile ->
+    private fun offered(): Set<Remade> = account.tiles.filter { it.id !in account.unnamed && over(it) }.mapNotNull { tile ->
         standing[tile.id]?.takeIf { it !is Remade.Version || tile.versions.any { v -> v.number > it.before } }?.takeIf { tile.versions.isNotEmpty() }
     }.toSet()
 

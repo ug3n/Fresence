@@ -45,6 +45,7 @@ import app.fresence.ui.resources.agent_sign_card_ready
 import app.fresence.ui.resources.agent_sign_shell
 import app.fresence.ui.resources.agent_sign_shell_ready
 import app.fresence.ui.resources.tile_wait_open
+import app.fresence.ui.resources.tile_wait_reading
 import app.fresence.ui.resources.tile_wait_ready
 import app.fresence.ui.resources.tile_wait_sign
 import app.fresence.uikit.theme.Motion
@@ -77,6 +78,9 @@ sealed interface AgentSign {
 
     data object DrawingCard : Working
 
+    /** At work on a request whose kind it has not named. */
+    data object ReadingRequest : Working
+
     data object ConnectingShell : Working
 
     data class TileReady(val tile: String, val name: String) : Ready
@@ -102,7 +106,7 @@ private fun AgentSign.after(link: ShellLink): AgentSign = when (link) {
 private val TileWait.sign: AgentSign
     get() = when (this) {
         TileWait.Quiet -> AgentSign.Quiet
-        is TileWait.Drawing -> AgentSign.DrawingTile
+        is TileWait.Drawing -> if (named) AgentSign.DrawingTile else AgentSign.ReadingRequest
         is TileWait.Made -> AgentSign.TileReady(tile, name)
     }
 
@@ -168,6 +172,7 @@ private fun AgentSign.words(): String = when (this) {
     AgentSign.Quiet -> ""
     AgentSign.DrawingTile -> stringResource(Res.string.tile_wait_sign)
     AgentSign.DrawingCard -> stringResource(Res.string.agent_sign_card)
+    AgentSign.ReadingRequest -> stringResource(Res.string.tile_wait_reading)
     AgentSign.ConnectingShell -> stringResource(Res.string.agent_sign_shell)
     is AgentSign.TileReady -> stringResource(Res.string.tile_wait_ready, name)
     AgentSign.CardReady -> stringResource(Res.string.agent_sign_card_ready)

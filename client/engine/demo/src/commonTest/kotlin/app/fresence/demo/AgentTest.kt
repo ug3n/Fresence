@@ -41,7 +41,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -67,10 +66,13 @@ class AgentTest {
         val id = tiles.newCustomTile()
         fun asked() = tiles.view.value.tiles.single { it.id == id }
 
+        fun unnamed() = tiles.view.value.unnamed.map { it.id }
+
         tiles.ask(id, "something about tea", over = null, keepAs = "My card", makeup = CardMakeup.MIX)
-        assertTrue(asked().open)
+        assertEquals(listOf(id), unnamed())
+        assertEquals(emptyList(), tiles.view.value.tiles.filter { it.id == id })
         testScheduler.advanceTimeBy(3.seconds)
-        assertFalse(asked().open)
+        assertEquals(emptyList(), unnamed())
         testScheduler.advanceTimeBy(3.seconds)
 
         assertEquals(listOf(1), asked().versions.map { it.number })

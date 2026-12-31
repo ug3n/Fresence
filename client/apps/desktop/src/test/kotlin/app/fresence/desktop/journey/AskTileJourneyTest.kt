@@ -19,8 +19,10 @@ class AskTileJourneyTest {
         val tile = ann.wishes().keys.single()
         ann.seesInTheAskField("Reading the request")
         ann.leavesTheEditor()
+        ann.seesTheSign("Reading the request")
+        ann.namesTheRequestATile(secret, tile)
         ann.opensTheSignOfTheTile("Drawing a tile")
-        ann.draws(secret, tile)
+        ann.drawsTheNamedTile(secret, tile)
         ann.seesTheAgentLeave()
         ann.seesTheTileLand()
         ann.leavesTheEditor()
@@ -54,7 +56,7 @@ class AskTileJourneyTest {
         ann.leavesTheEditor()
         ann.restartsTheApp()
         val secret = ann.seesTheAgentStartAgain(first)
-        ann.seesTheSign("Drawing a tile")
+        ann.seesTheSign("Reading the request")
         ann.draws(secret, tile)
         ann.seesTheAgentLeave()
         ann.opensTheSignOfTheTile("is ready")
@@ -74,10 +76,17 @@ class AskTileJourneyTest {
     }
 }
 
+private fun Device.namesTheRequestATile(secret: String, tile: String) {
+    UsersAgent(this).runs(secret).namesATile(tile)
+}
+
 private fun Device.draws(secret: String, tile: String) {
-    val agent = UsersAgent(this).runs(secret)
-    agent.namesATile(tile)
-    agent.draws(null, tile, DRAWS)
+    namesTheRequestATile(secret, tile)
+    drawsTheNamedTile(secret, tile)
+}
+
+private fun Device.drawsTheNamedTile(secret: String, tile: String) {
+    UsersAgent(this).runs(secret).draws(null, tile, DRAWS)
 }
 
 private fun Device.seesTheTileLand() = step("sees the tile land") {

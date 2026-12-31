@@ -335,7 +335,7 @@ private fun AskRequest.line(): String {
         }
 
         drawing != null -> stringResource(
-            if (drawing.calledAt == null) Res.string.tile_wait_reading else Res.string.tile_wait_drawing,
+            if (kind == AskKind.OPEN || drawing.calledAt == null) Res.string.tile_wait_reading else Res.string.tile_wait_drawing,
             drawing.agent,
         )
 

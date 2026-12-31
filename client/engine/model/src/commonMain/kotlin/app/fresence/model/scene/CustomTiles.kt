@@ -109,10 +109,11 @@ data class CustomTile(
     val versions: List<TileVersion>,
     val wish: TileWishView?,
     val trouble: TileTrouble?,
-    /** A request of [CustomTiles.ask] whose kind the agent has not named: it may become a tile, a card or a change of one. */
-    val open: Boolean = false,
     val onCard: Int? = null,
 )
+
+/** A request of [CustomTiles.ask] whose kind the agent has not named: it may become a tile, a card or a change of one. */
+data class UnnamedRequest(val id: String, val wish: TileWishView)
 
 enum class TileAgentStatus { AWAY, LISTENING, WORKING }
 
@@ -131,6 +132,7 @@ data class CustomTilesView(
     val agent: TileAgentView? = null,
     val ideas: List<TileIdea>? = null,
     val asks: TileLineAsk? = null,
+    val unnamed: List<UnnamedRequest> = emptyList(),
 ) {
     /**
      * A tap on the user's own `tile` is taken: it is set up and nothing stops it here. Another device's missing drawing

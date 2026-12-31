@@ -28,6 +28,7 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.scene.declaresTile
 import app.fresence.model.scene.sceneElement
 import app.fresence.ui.onboarding.sample.ref
@@ -78,7 +79,7 @@ private val AGENT_PROGRAMS = mapOf("opencode" to "OpenCode", "codex" to "Codex",
 private val TAKEN_AFTER = 2.seconds
 private val WRITTEN_AFTER = 3.seconds
 
-private class Held(val program: SampleProgram, val tile: CustomTile, val shown: String? = null)
+private class Held(val program: SampleProgram, val tile: CustomTile, val shown: String? = null, val unnamed: Boolean = false)
 
 private class Tap(override val tile: String, val before: String?) : TileUndo
 
@@ -139,7 +140,7 @@ abstract class SampleTiles internal constructor(
             connect()
             wishes.remove(tile)?.cancel()
             agentRun.value = TileRun.Drawing(tile, name, tileClock.now())
-            change(tile, asked.program) { it.copy(wish = TileWishView.Working(wish.text), open = false) }
+            change(tile, asked.program, unnamed = false) { it.copy(wish = TileWishView.Working(wish.text)) }
             wishes[tile] = agentScope.launch {
                 delay(WRITTEN_AFTER)
                 addVersion(tile, asked.program, READY_TILE_NOTE)
@@ -190,10 +191,10 @@ abstract class SampleTiles internal constructor(
         val old = held.value[tile]?.program
         val idea = if (connected != null && old == null) ideaIn(text) else null
         val program = old ?: SAMPLE_PROGRAMS.firstOrNull { it.key == idea?.program } ?: unusedProgram()
-        change(tile, program) { it.copy(wish = TileWishView.Waiting(text, tileClock.now()), open = open) }
+        change(tile, program, unnamed = open) { it.copy(wish = TileWishView.Waiting(text, tileClock.now())) }
         wishes[tile] = agentScope.launch {
             delay(TAKEN_AFTER)
-            change(tile, program) { it.copy(wish = TileWishView.Working(text), open = false) }
+            change(tile, program, unnamed = false) { it.copy(wish = TileWishView.Working(text)) }
             listening(TileAgentStatus.WORKING)
             delay(WRITTEN_AFTER)
             addVersion(tile, program, idea?.note ?: READY_TILE_NOTE)
@@ -206,7 +207,7 @@ abstract class SampleTiles internal constructor(
         agentRun.update { run -> run.takeUnless { it?.tile == tile } }
         listening(TileAgentStatus.LISTENING)
         val program = held.value[tile]?.program ?: return
-        change(tile, program) { it.copy(wish = null, open = false) }
+        change(tile, program, unnamed = false) { it.copy(wish = null) }
         if (held.value[tile]?.tile?.versions?.isEmpty() == true) forget(tile)
     }
 
@@ -291,7 +292,7 @@ abstract class SampleTiles internal constructor(
     }
 
     private fun show(tile: String, state: String?) {
-        held.update { all -> all[tile]?.let { all + (tile to Held(it.program, it.tile, state)) } ?: all }
+        held.update { all -> all[tile]?.let { all + (tile to Held(it.program, it.tile, state, it.unnamed)) } ?: all }
         draw(tile)
     }
 
@@ -312,13 +313,14 @@ abstract class SampleTiles internal constructor(
         return number
     }
 
-    private fun change(tile: String, program: SampleProgram, edit: (CustomTile) -> CustomTile) {
+    private fun change(tile: String, program: SampleProgram, unnamed: Boolean? = null, edit: (CustomTile) -> CustomTile) {
         held.update { all ->
             val old = all[tile] ?: Held(program, CustomTile(tile, program.name, null, emptyList(), null, null))
             val edited = edit(old.tile)
             val awaits = program.line?.takeIf { edited.setup != null && it != approved.value[tile] }
             val onCard = edited.setup?.let { edited.onCard ?: edited.versions.lastOrNull()?.number }
-            all + (tile to Held(program, edited.copy(trouble = awaits?.let { TileTrouble.AwaitsApproval(listOf(it)) }, onCard = onCard), old.shown))
+            val shown = edited.copy(trouble = awaits?.let { TileTrouble.AwaitsApproval(listOf(it)) }, onCard = onCard)
+            all + (tile to Held(program, shown, old.shown, unnamed ?: old.unnamed))
         }
         publish()
     }
@@ -328,7 +330,7 @@ abstract class SampleTiles internal constructor(
         publish()
     }
 
-    private fun publish() = shownView.update { it.copy(tiles = tilesOf(held.value)) }
+    private fun publish() = shownView.update { it.copy(tiles = tilesOf(held.value), unnamed = unnamedOf(held.value)) }
 
     private fun draw(tile: String) {
         val drawn = held.value[tile]?.takeIf { it.tile.setup != null } ?: return
@@ -356,7 +358,10 @@ abstract class SampleTiles internal constructor(
     }
 }
 
-private fun tilesOf(held: Map<String, Held>): List<CustomTile> = held.values.map { it.tile }.sortedBy { it.id }
+private fun tilesOf(held: Map<String, Held>): List<CustomTile> = held.values.filterNot { it.unnamed }.map { it.tile }.sortedBy { it.id }
+
+private fun unnamedOf(held: Map<String, Held>): List<UnnamedRequest> =
+    held.values.filter { it.unnamed }.mapNotNull { one -> one.tile.wish?.let { UnnamedRequest(one.tile.id, it) } }.sortedBy { it.id }
 
 private fun readyScene(program: SampleProgram, size: TileSize, state: String?, knobs: Map<String, KnobValue>): Scene {
     fun distance(scene: SampleScene) = program.knobs.sumOf { knob ->
