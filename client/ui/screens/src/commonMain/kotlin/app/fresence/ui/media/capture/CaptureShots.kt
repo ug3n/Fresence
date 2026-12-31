@@ -163,7 +163,7 @@ data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: I
 private data class Taken(
     val shots: List<CaptureShot> = emptyList(),
     val takenBack: Set<UploadId> = emptySet(),
-    val forgottenPosts: Map<MediaId, ForgottenShot> = emptyMap(),
+    val forgotten: Map<UploadId, ForgottenShot> = emptyMap(),
     val removed: Set<String> = emptySet(),
     // Taken from the tap on Edit until the held post is released or replaced: one clip is edited at a time.
     val underEdit: ShotKey? = null,
@@ -454,13 +454,16 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     private fun forget(key: ShotKey) {
         val delivery = deliveries.remove(key)
         val shot = shot(key)
-        val media = (shot?.phase as? ShotPhase.Posted)?.media
-        val live = agent.model.value.media.items.values.flatMapTo(mutableSetOf()) { items -> items.map { it.ref.id } }
+        val upload = shot?.upload
+        val model = agent.model.value
+        val live = model.media.items.values.flatMapTo(mutableSetOf()) { items -> items.map { it.ref.id } }
         taken.update { now ->
-            val stillPosted = now.forgottenPosts.filterKeys { it in live }
+            // A post may land well after its shot is forgotten, so the newest entries stay with no post in sight.
+            val known = if (upload == null) now.forgotten else now.forgotten + (upload to ForgottenShot(key, shot.cover))
+            val recent = known.keys.toList().takeLast(MAX_POSTS)
             now.freed(key).copy(
                 shots = now.shots.filter { it.key != key },
-                forgottenPosts = if (media == null) stillPosted else stillPosted + (media to ForgottenShot(key, shot.cover)),
+                forgotten = known.filterKeys { it in recent || model.media.postIds[it] in live },
             )
         }
         delivery?.job?.cancel()
@@ -505,9 +508,10 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
         .groupBy { (_, item) -> item.ref.id }
     val shown = taken.shots.mapNotNull { shot -> shot.upload?.let(model.media.postIds::get) }
     val leaving = taken.takenBack.mapNotNull(model.media.postIds::get)
+    val forgotten = taken.forgotten.entries.mapNotNull { (upload, shot) -> model.media.postIds[upload]?.let { it to shot } }.toMap()
     val posts = (live - shown.toSet() - leaving.toSet()).values.map { entries ->
         val item = entries.first().second
-        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt, taken.forgottenPosts[item.ref.id])
+        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt, forgotten[item.ref.id])
     }
     val shots = taken.shots.asReversed()
         .filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }

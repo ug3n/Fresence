@@ -11,6 +11,8 @@ import app.fresence.model.MediaKind
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
+import app.fresence.model.UploadStatus
+import app.fresence.model.UploadView
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
@@ -22,8 +24,13 @@ import app.fresence.ui.platform.ClipResult
 import app.fresence.ui.platform.DetachedClip
 import app.fresence.ui.platform.StillShot
 import app.fresence.ui.platform.VideoFile
+import fresence.media.v1.Kind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -612,6 +619,57 @@ class CaptureShotsTest : MainClockTest() {
 
         shots.undo(shots.take(Clip()))
         runCurrent()
+        assertEquals(key, shots.ui.items.first().id)
+    }
+
+    @Test
+    fun aPostThatShowsUpLateIsStillThePictureThatWasTaken() = runTestOnMain {
+        val late = MutableStateFlow(false)
+        val lagging = object : Agent by agent {
+            override val model = combine(sample.model, late) { model, hidden ->
+                if (hidden) model.copy(media = model.media.copy(items = emptyMap())) else model
+            }.stateIn(backgroundScope, SharingStarted.Eagerly, sample.model.value)
+        }
+        val shots = closing(CaptureShots(lagging, clock))
+        runCurrent()
+        sample.uploadsHeld = true
+        val keys = List(2) { shots.take(finished()) }
+        runCurrent()
+
+        late.value = true
+        sample.uploadsHeld = false
+        runCurrent()
+        advanceTimeBy(5.seconds)
+        late.value = false
+        runCurrent()
+
+        assertEquals(keys.toSet<Any>(), shots.ui.items.take(2).map { it.id }.toSet())
+    }
+
+    @Test
+    fun aFailedShotSentAfterTheVisitIsStillThePictureThatWasTaken() = runTestOnMain {
+        val failed = MutableStateFlow<UploadId?>(null)
+        val failing = object : Agent by agent {
+            override val model = combine(sample.model, failed) { model, id ->
+                if (id == null) return@combine model
+                val upload = UploadView(id, Kind.KIND_CLIP, setOf(Sample.friends), UploadStatus.Failed(ClientError.Offline))
+                model.copy(media = model.media.copy(items = emptyMap(), uploads = listOf(upload), postIds = emptyMap()))
+            }.stateIn(backgroundScope, SharingStarted.Eagerly, sample.model.value)
+        }
+        val shots = closing(CaptureShots(failing, clock))
+        runCurrent()
+        sample.uploadsHeld = true
+        val key = shots.take(finished())
+        runCurrent()
+        failed.value = shots.ui.shots.single().upload
+        runCurrent()
+        shots.endVisit()
+        runCurrent()
+
+        failed.value = null
+        sample.uploadsHeld = false
+        runCurrent()
+
         assertEquals(key, shots.ui.items.first().id)
     }
 
