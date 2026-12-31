@@ -286,7 +286,7 @@
   "desktopApp:CaptureBackJourneyTest": 20.3,
   "desktopApp:CaptureClosedCameraJourneyTest": 28.2,
   "desktopApp:CaptureEditJourneyTest": 45.4,
-  "desktopApp:CaptureFullJourneyTest": 21.1,
+  "desktopApp:CaptureFullJourneyTest": 27.9,
   "desktopApp:CaptureSendsJourneyTest": 16.2,
   "desktopApp:CaptureSoundJourneyTest": 29.5,
   "desktopApp:CardJourneyTest": 32.2,
