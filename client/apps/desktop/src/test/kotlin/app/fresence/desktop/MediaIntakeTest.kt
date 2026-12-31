@@ -53,6 +53,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.ui.resources.flyout_paste_empty
+import app.fresence.ui.resources.picture_unreadable
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.runDesktopComposeUiTest
@@ -367,7 +368,18 @@ class MediaIntakeTest {
 
     @Test
     fun copiedTextIsNotTakenAsMedia() {
-        assertEquals(Intake.Missing, intake.read(IntakeWay.PASTE) { StringSelection("hello") })
+        assertEquals(Intake.Missing(Res.string.flyout_paste_empty), intake.read(IntakeWay.PASTE) { StringSelection("hello") })
+    }
+
+    @Test
+    fun aDropCutShortByTheJdkIsFetchedByItsLinkOrSaysItCannotBeRead() {
+        val png = DataFlavor("image/png;class=java.io.InputStream")
+        val links = DataFlavor("text/uri-list;class=java.lang.String")
+        val cut = ByteArray(4_000_000)
+
+        val linked = intake.read(IntakeWay.DROP) { Copied(png to cut.inputStream(), links to "https://example.org/poster.png") }
+        assertEquals(listOf(URI("https://example.org/poster.png")), (linked as Intake.Linked).links)
+        assertEquals(Intake.Missing(Res.string.picture_unreadable), intake.read(IntakeWay.DROP) { Copied(png to cut.inputStream()) })
     }
 
     @Test
@@ -428,7 +440,7 @@ class MediaIntakeTest {
             override fun getTransferData(flavor: DataFlavor): Any = throw IOException("owner_gone")
         }
 
-        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), fieldPaste(gone))
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.picture_unreadable)), fieldPaste(gone))
     }
 
     @Test
@@ -447,7 +459,7 @@ class MediaIntakeTest {
         assertTrue(DesktopPlatform(clipboard = { huge }, ui = ui).mediaPicker.paste { brought += it })
         runBlocking { job.children.toList().joinAll() }
 
-        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.flyout_paste_empty)), brought)
+        assertEquals(listOf<TakenMedia>(TakenMedia.Rejected(Res.string.picture_unreadable)), brought)
     }
 
     @Test

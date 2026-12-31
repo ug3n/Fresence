@@ -26,6 +26,7 @@ import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
+import app.fresence.ui.resources.picture_unreadable
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CompletableDeferred
@@ -294,6 +295,7 @@ class AskStateTest : MainClockTest() {
         assertEquals(null, choose(null))
         assertEquals(PictureFault.NOT_A_PICTURE, choose(TakenMedia.Video("film")))
         assertEquals(PictureFault.NOT_A_PICTURE, choose(TakenMedia.Rejected(Res.string.flyout_drop_not_photo)))
+        assertEquals(PictureFault.UNREADABLE, choose(TakenMedia.Rejected(Res.string.picture_unreadable)))
         assertEquals(PictureFault.TOO_LARGE, choose(TakenMedia.Photo("huge")))
         assertEquals(listOf("cat"), state.held("0a"))
     }

@@ -2,7 +2,7 @@ package app.fresence.desktop
 
 import app.fresence.client.runtime.PhotoEncoding
 import app.fresence.desktop.ffmpeg.image
-import app.fresence.desktop.linux.wlPaste
+import app.fresence.desktop.linux.x11Selection
 import app.fresence.desktop.tileagent.PICTURE_MAX_SIDE
 import app.fresence.desktop.tileagent.PICTURE_QUALITY
 import app.fresence.ui.platform.TakenMedia
@@ -31,23 +31,28 @@ import kotlin.time.toJavaDuration
 
 private const val PASTED_PREFIX = "fresence-paste-"
 
-// sun.awt.X11.XSelection.MAX_LENGTH: the JDK reads that many 32-bit words of a selection and drops the rest.
-internal const val X11_SELECTION_CAP = 4_000_000
-
 private val PICTURE_TYPES = listOf("png", "jpeg", "webp", "gif", "bmp", "tiff", "avif", "heif", "heic").map { "image/$it" }
 
-internal fun clipboardContents(): Transferable? = OnDemandContents(Toolkit.getDefaultToolkit().systemClipboard, ::wlPaste)
+// sun.awt.X11.XSelection.MAX_LENGTH: the JDK reads that many 32-bit words of a clipboard or a drag and drops the rest.
+private const val X11_SELECTION_CAP = 4_000_000
+
+internal fun clipboardContents(): Transferable? {
+    val toolkit = Toolkit.getDefaultToolkit()
+    val onX11 = toolkit.javaClass.name == "sun.awt.X11.XToolkit"
+    return OnDemandContents(toolkit.systemClipboard, if (onX11) ({ x11Selection(it) }) else null)
+}
 
 // Clipboard.getContents fetches every format at once, so a copied picture would hold up a paste that only needs the text.
-internal class OnDemandContents(private val clipboard: Clipboard, private val pastBridge: (type: String) -> ByteArray? = { null }) : Transferable {
+internal class OnDemandContents(private val clipboard: Clipboard, private val selection: ((type: String) -> ByteArray?)? = null) : Transferable {
     override fun getTransferDataFlavors(): Array<DataFlavor> = clipboard.availableDataFlavors
 
     override fun isDataFlavorSupported(flavor: DataFlavor) = clipboard.isDataFlavorAvailable(flavor)
 
+    // The JDK would cut a picture short on X11, so there it is never asked for one.
     override fun getTransferData(flavor: DataFlavor): Any {
         val type = "${flavor.primaryType}/${flavor.subType}"
-        val whole = if (type in PICTURE_TYPES && flavor.isRepresentationClassInputStream) pastBridge(type) else null
-        return whole?.inputStream() ?: clipboard.getData(flavor)
+        if (selection == null || type !in PICTURE_TYPES || !flavor.isRepresentationClassInputStream) return clipboard.getData(flavor)
+        return selection.invoke(type)?.inputStream() ?: throw IOException("the clipboard owner did not hand over $type")
     }
 }
 
@@ -92,11 +97,16 @@ private fun pictureFlavor(contents: Transferable): DataFlavor? {
     return PICTURE_TYPES.firstNotNullOfOrNull { type -> streams.firstOrNull { it.isMimeTypeEqual(type) } }
 }
 
+private fun pictureStream(contents: Transferable, flavor: DataFlavor): ByteArray {
+    val bytes = (contents.getTransferData(flavor) as InputStream).use(InputStream::readBytes)
+    if (bytes.size == X11_SELECTION_CAP) throw IOException("picture cut at the X11 selection limit")
+    return bytes
+}
+
 // The bytes as they were copied: AWT cannot decode WebP, AVIF or HEIF into an image.
 private fun encodedPicture(contents: Transferable): File? {
     val flavor = pictureFlavor(contents) ?: return null
-    val bytes = (contents.getTransferData(flavor) as InputStream).use(InputStream::readBytes)
-    if (bytes.size == X11_SELECTION_CAP) throw IOException("picture cut at the X11 selection limit, wl-clipboard reads it whole")
+    val bytes = pictureStream(contents, flavor)
     photoExtension(bytes)?.let { return pastedFile(it, bytes) }
     val source = pastedFile(flavor.subType, bytes)
     return ImageIO.read(source)?.let(::pastedPng) ?: convertedPhoto(source)
@@ -237,7 +247,7 @@ private fun draggedImage(contents: Transferable): File? {
     val flavor = contents.transferDataFlavors.firstOrNull { flavor ->
         flavor.isMimeTypeEqual("application/octet-stream") && flavor.isRepresentationClassInputStream && flavor.getParameter("name") != null
     } ?: return null
-    val bytes = (contents.getTransferData(flavor) as InputStream).use(InputStream::readBytes)
+    val bytes = pictureStream(contents, flavor)
     if (!isPhoto(bytes)) return null
     return File.createTempFile("fresence-drop-", "." + File(flavor.getParameter("name")).extension).apply {
         deleteOnExit()

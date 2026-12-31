@@ -91,9 +91,9 @@ internal class WindowMediaIntake(private val platform: DesktopPlatform, reports:
             }
             is Intake.Unconverted -> inTurn { intake.converted(way, found).collect(take) }
             is Intake.Linked -> scope.launch { take(intake.download(way, found) ?: TakenMedia.Rejected(way.missing)) }
-            Intake.Missing -> {
+            is Intake.Missing -> {
                 if (way == IntakeWay.PASTE && !(platform.fieldOpen && holdsFiles(contents))) return false
-                take(TakenMedia.Rejected(way.missing))
+                take(TakenMedia.Rejected(found.notice))
             }
         }
         return true

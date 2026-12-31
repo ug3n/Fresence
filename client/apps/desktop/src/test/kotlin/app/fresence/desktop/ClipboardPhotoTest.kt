@@ -42,23 +42,31 @@ class ClipboardPhotoTest {
     }
 
     @Test
-    fun aCopiedPictureCutShortByTheXBridgeIsPastedWhole() {
-        val whole = PNG + ByteArray(X11_SELECTION_CAP)
-        val clipboard = clipboardOf(PNG_STREAM to whole.copyOf(X11_SELECTION_CAP))
+    fun aCopiedPictureCutShortByTheJdkIsPastedWhole() {
+        val whole = PNG + ByteArray(JDK_SELECTION_BYTES)
+        val clipboard = clipboardOf(PNG_STREAM to whole.copyOf(JDK_SELECTION_BYTES))
         val path = photoOf(OnDemandContents(clipboard) { type -> whole.takeIf { type == "image/png" } })
         assertContentEquals(whole, File(path!!).readBytes())
     }
 
     @Test
-    fun aPictureCutShortWithNothingToReadItWholeIsNotPasted() {
-        val clipboard = clipboardOf(PNG_STREAM to (PNG + ByteArray(X11_SELECTION_CAP)).copyOf(X11_SELECTION_CAP))
+    fun aPictureTheOwnerDoesNotHandOverIsNotPastedCutShort() {
+        val clipboard = clipboardOf(PNG_STREAM to PNG)
         assertFailsWith<IOException> { photoOf(OnDemandContents(clipboard) { null }) }
+    }
+
+    @Test
+    fun aDraggedPictureCutShortByTheJdkIsNotTaken() {
+        val cut = (PNG + ByteArray(JDK_SELECTION_BYTES)).copyOf(JDK_SELECTION_BYTES)
+        val named = DataFlavor("application/octet-stream;class=java.io.InputStream;name=\"poster.png\"")
+        assertFailsWith<IOException> { photoOf(contents(PNG_STREAM to cut.inputStream())) }
+        assertFailsWith<IOException> { photoOf(contents(named to cut.inputStream())) }
     }
 
     @Test
     fun aCopiedWebpWithoutADecodedImageIsPasted() {
         val webp = DataFlavor("image/webp;class=java.io.InputStream")
-        val contents = OnDemandContents(clipboardOf(webp to WEBP)) { null }
+        val contents = OnDemandContents(clipboardOf(webp to WEBP))
         assertTrue(fieldTakes(contents))
         assertContentEquals(WEBP, File(photoOf(contents)!!).readBytes())
     }
@@ -223,6 +231,7 @@ class ClipboardPhotoTest {
 
     private companion object {
         const val SUB_IFD_SIZE = 2 + 4 * 12 + 4
+        const val JDK_SELECTION_BYTES = 4_000_000
         val PNG_STREAM = DataFlavor("image/png;class=java.io.InputStream")
         const val PHOTOMETRIC_YCBCR = 6
         const val PHOTOMETRIC_CFA = 32803

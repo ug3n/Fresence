@@ -18,6 +18,8 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileWishView
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.picture_unreadable
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
 import fresence.content.v1.Layout
@@ -152,7 +154,7 @@ private class Outgoing(val text: String, val pictures: List<RequestPicture>) {
 }
 
 /** Why a picture did not get into the field or did not go with a request. */
-enum class PictureFault { TOO_MANY, TOO_LARGE, NOT_A_PICTURE, NOT_KEPT }
+enum class PictureFault { TOO_MANY, TOO_LARGE, NOT_A_PICTURE, UNREADABLE, NOT_KEPT }
 
 class PictureComplaint(val fault: PictureFault)
 
@@ -347,7 +349,10 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     }
 
     fun takeMedia(card: String, media: TakenMedia, picker: MediaPicker) {
-        if (media !is TakenMedia.Photo) return refuse(card, PictureFault.NOT_A_PICTURE)
+        if (media !is TakenMedia.Photo) {
+            val unreadable = media is TakenMedia.Rejected && media.notice == Res.string.picture_unreadable
+            return refuse(card, if (unreadable) PictureFault.UNREADABLE else PictureFault.NOT_A_PICTURE)
+        }
         addPictures(card, listOf(suspend { picker.readPicture(media.path, REQUEST_PICTURE_MAX_BYTES) ?: throw PictureOversize() }))
     }
 

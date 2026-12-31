@@ -152,7 +152,7 @@ class FlyoutActionsState(
             is Intake.Found -> show(listOf(read.media) + read.rest)
             is Intake.Linked -> prepare { listOf(intake.download(way, read) ?: TakenMedia.Rejected(way.missing)) }
             is Intake.Unconverted -> prepare { intake.converted(way, read).toList() }
-            Intake.Missing -> show(FlyoutPanel.Photo(notice = way.missing))
+            is Intake.Missing -> show(FlyoutPanel.Photo(notice = read.notice))
         }
     }
 

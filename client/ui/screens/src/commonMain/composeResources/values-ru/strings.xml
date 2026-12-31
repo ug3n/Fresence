@@ -872,6 +872,7 @@
     <string name="flyout_paste">Вставить</string>
     <string name="flyout_drop_short">или перетащи сюда</string>
     <string name="flyout_paste_empty">В буфере нет фото или видео</string>
+    <string name="picture_unreadable">Не получилось прочитать фото. Сохрани его и добавь файлом</string>
     <string name="flyout_drop_not_photo">Это не фото и не видео</string>
     <string name="media_send_title">Отправить фото или видео</string>
     <string name="media_drop_zone">Перетащи фото или видео</string>

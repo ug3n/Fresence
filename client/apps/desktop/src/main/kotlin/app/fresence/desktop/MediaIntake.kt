@@ -5,6 +5,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.ui.resources.flyout_paste_empty
+import app.fresence.ui.resources.picture_unreadable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,7 @@ internal sealed interface Intake {
     data class Found(val media: TakenMedia, val rest: List<TakenMedia> = emptyList()) : Intake
     data class Linked(val links: List<URI>, val types: List<String>) : Intake
     data class Unconverted(val files: List<File>) : Intake
-    data object Missing : Intake
+    data class Missing(val notice: StringResource) : Intake
 }
 
 internal class MediaIntake(private val reports: LogReports, private val place: String, private val http: OkHttpClient) {
@@ -43,12 +44,13 @@ internal class MediaIntake(private val reports: LogReports, private val place: S
                 links.isNotEmpty() -> Intake.Linked(links, mimeTypes(contents!!))
                 else -> {
                     contents?.let { unrecognized(way, it) }
-                    Intake.Missing
+                    Intake.Missing(way.missing)
                 }
             }
         } catch (e: Exception) {
             log(way, "failed", "types" to contents?.let(::mimeTypes)?.joinToString(","), cause = e)
-            Intake.Missing
+            val links = contents?.takeIf { way.followsLinks }?.let { runCatching { imageLinks(it) }.getOrNull() }.orEmpty()
+            if (links.isEmpty()) Intake.Missing(Res.string.picture_unreadable) else Intake.Linked(links, mimeTypes(contents!!))
         }
     }
 

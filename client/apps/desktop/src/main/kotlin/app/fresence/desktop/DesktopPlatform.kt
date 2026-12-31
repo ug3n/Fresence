@@ -70,6 +70,8 @@ import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.report.FeedbackReport
 import app.fresence.ui.report.SentReports
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.picture_unreadable
 import app.fresence.ui.room.SeenMediaFile
 import app.fresence.ui.season.activeSeason
 import app.fresence.uikit.DynamicColors
@@ -260,7 +262,7 @@ class DesktopPlatform(
                 null
             } ?: return false
             ui.launch {
-                var media: List<TakenMedia> = listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
+                var media: List<TakenMedia> = listOf(TakenMedia.Rejected(Res.string.picture_unreadable))
                 try {
                     media = withContext(Dispatchers.IO) { fieldMedia(contents) }
                 } finally {
@@ -279,7 +281,8 @@ class DesktopPlatform(
     private suspend fun fieldMedia(contents: Transferable) = when (val read = fieldIntake.read(IntakeWay.PASTE) { contents }) {
         is Intake.Found -> listOf(read.media) + read.rest
         is Intake.Unconverted -> fieldIntake.converted(IntakeWay.PASTE, read).toList()
-        else -> listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
+        is Intake.Missing -> listOf(TakenMedia.Rejected(read.notice))
+        is Intake.Linked -> listOf(TakenMedia.Rejected(IntakeWay.PASTE.missing))
     }
 
     internal fun take(media: TakenMedia) {

@@ -105,6 +105,7 @@ import app.fresence.ui.resources.factory_send
 import app.fresence.ui.resources.factory_stop
 import app.fresence.ui.resources.factory_try_again
 import app.fresence.ui.resources.factory_waiting
+import app.fresence.ui.resources.picture_unreadable
 import app.fresence.ui.resources.tile_wait_drawing
 import app.fresence.ui.resources.tile_wait_reading
 import app.fresence.uikit.LocalNow
@@ -183,6 +184,7 @@ private fun TellComplaint(state: AskState) {
         PictureFault.TOO_MANY -> stringResource(Res.string.ask_photo_too_many, REQUEST_PICTURES_MAX)
         PictureFault.TOO_LARGE -> stringResource(Res.string.ask_photo_too_large)
         PictureFault.NOT_A_PICTURE -> stringResource(Res.string.ask_photo_not_a_picture)
+        PictureFault.UNREADABLE -> stringResource(Res.string.picture_unreadable)
         PictureFault.NOT_KEPT -> stringResource(KitRes.string.error_failed)
     }
     val runner = LocalRunner.current

@@ -851,6 +851,7 @@
     <string name="flyout_paste">Paste</string>
     <string name="flyout_drop_short">or drag it here</string>
     <string name="flyout_paste_empty">No photo or video on the clipboard</string>
+    <string name="picture_unreadable">Could not read the picture. Save it and add the file</string>
     <string name="flyout_drop_not_photo">That is not a photo or a video</string>
     <string name="media_send_title">Send a photo or clip</string>
     <string name="media_drop_zone">Drag a photo or video here</string>
