@@ -10,6 +10,7 @@ import app.fresence.client.identity.LoggedObject
 import app.fresence.client.identity.OwnWrite
 import app.fresence.client.identity.QueueMoved
 import app.fresence.client.identity.foldRank
+import app.fresence.client.identity.isRemoval
 import app.fresence.client.identity.newestByKey
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
@@ -169,8 +170,7 @@ private val REPEAT_ORDER: List<(String) -> Boolean> = listOf(
 )
 
 internal fun repeatRank(content: Content): Int {
-    val account = content.account
-    val removal = content.tombstone != null || account != null && account.content == null && account.private_content == null
+    val removal = content.tombstone != null || content.account?.isRemoval == true
     val key = objectKey(content).orEmpty()
     return if (removal) REPEAT_ORDER.size else REPEAT_ORDER.indexOfFirst { it(key) }
 }
@@ -702,7 +702,7 @@ private fun AccountWrite.stillOver(queue: List<ContentWrite>, group: ByteString)
 // A row left in the queue by a lost state goes once the device is loaded again (dropEchoed).
 private suspend inline fun unlessLost(isRead: () -> Boolean): Boolean = catchNonCancel({ e -> if (e is MlsStateLost) false else throw e }, isRead)
 
-private fun Written.logged() = LoggedObject(key, seq, content, own)
+private fun Written.logged() = LoggedObject(key, seq, content, own, valueSeq)
 
 private fun ContentStore.overLog(row: ContentWrite, write: AccountWrite): AccountWrite? =
     write.over(all(row.group).map(Written::logged).newestByKey()[objectKey(write.content)])

@@ -45,9 +45,19 @@ private const val NAME_SECRET_BYTES = 32
 class OwnWrite(val seq: Long, val content: Content)
 
 // own is the last write of the object this device made, which a later one of another own device may have replaced.
-internal class LoggedObject(val key: String, val seq: Long, val content: Content, val own: OwnWrite? = null)
+internal class LoggedObject(val key: String, val seq: Long, val content: Content, val own: OwnWrite? = null, val valueSeq: Long = seq)
+
+private val REMOVAL_WINS = setOf("custom_tiles", "tile_versions", "tile_setups", "tile_grants")
+
+internal val AccountEntry.isRemoval: Boolean get() = content == null && private_content == null
+
+private val Content.yieldsToRemoval: Boolean get() = account?.let { it.name in REMOVAL_WINS && !it.isRemoval } == true
+
+private val Content.yieldsToTheLog: Boolean
+    get() = yieldsToRemoval || account?.private_content?.tile_zone != null || repeats_done != null
 
 // A queued object. An edit of a card or a saved card carries the logged one it changed and that object's log seq, 0 if none.
+// An edit of an object of REMOVAL_WINS carries the valueSeq alone.
 // madeOver is the write of the object that was queued then, which an edit of a card contains.
 internal class AccountWrite(
     val content: Content,
@@ -56,18 +66,23 @@ internal class AccountWrite(
     val baseSaved: SavedCard? = null,
     val madeOver: Content? = null,
 ) {
-    val merges: Boolean get() = baseCard != null || baseSaved != null || content.account?.private_content?.tile_zone != null
+    val merges: Boolean get() = baseCard != null || baseSaved != null || content.repeats_seq == 0L && content.yieldsToTheLog
 
     // The write as it leaves over the newest logged object, the same instance when the log changes nothing in it. Null when
-    // a removal the edit never saw or a later used zone is there. An own write logged past the base is an earlier edit this one was made on top of.
+    // a removal the edit never saw, a later used zone or a later RepeatsDone is there. An own write logged past the base is
+    // an earlier edit this one was made on top of.
     fun over(newest: LoggedObject?): AccountWrite? {
         val earlier = newest?.own?.takeIf { it.seq > base }?.content
         return when {
             baseSaved != null -> savedOver(baseSaved, newest, earlier)
             baseCard != null -> cardOver(baseCard, newest, earlier)
-            else -> takeUnless { newest != null && foldRank(newest.content, content) > 0 }
+            newest == null -> this
+            else -> takeUnless { foldRank(newest.content, content) > 0 || removedUnseen(newest, earlier) }
         }
     }
+
+    private fun removedUnseen(newest: LoggedObject, earlier: Content?): Boolean = content.yieldsToRemoval &&
+        newest.content.account?.isRemoval == true && newest.valueSeq > base && newest.content != earlier
 
     private fun cardOver(before: Card, newest: LoggedObject?, earlier: Content?): AccountWrite? {
         val from = earlier?.account?.card ?: before
@@ -144,15 +159,15 @@ private fun AccountEntry.withCard(card: Card): AccountEntry = copy(
 // What a room without a card of its own shows, as the card an edit of it starts from. The name stays the main card's.
 private fun inherited(main: Card?): Card = (main ?: Card()).copy(name = "")
 
-private fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>, waiting: Content?): AccountWrite {
+internal fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>, waiting: Content?): AccountWrite {
     val content = Content(account = entry)
     val saved = entry.savedCard
     if (saved != null) {
         val logged = logged[key]
         return AccountWrite(content, logged?.seq ?: 0, baseSaved = logged?.content?.account?.savedCard, madeOver = waiting)
     }
-    if (entry.card == null) return AccountWrite(content)
     val held = logged[key]
+    if (entry.card == null) return AccountWrite(content, if (content.yieldsToRemoval) held?.valueSeq ?: 0 else 0)
     val none = if (entry.name == MAIN_CARD) {
         Card()
     } else {
@@ -184,7 +199,8 @@ private fun AccountContent.withDraftedCards(basedOn: AccountContent, drafted: Ac
 // from whichever own device it came. An object is one field, one map entry or one device of the account, and an edit
 // writes only the objects it changed, so edits of different objects never meet. Two devices editing one object keep the
 // later log entry, with these exceptions. The zone of the tiles is that of the later use, and a queued one is dropped for a
-// later used one. A RepeatsDone is that of the later Add. A queued edit of a card or a saved card is merged over the newest
+// later used one. A RepeatsDone is that of the later Add, and a queued one is dropped for it. An edit of an object of
+// REMOVAL_WINS is dropped for a removal it never saw. A queued edit of a card or a saved card is merged over the newest
 // before it leaves. An edit is in the outbox on disk before it is sent and is shown on top of the log until its write is in
 // the log, so an edit made offline or cut short by a kill goes out when the connection returns.
 internal class AccountData(
