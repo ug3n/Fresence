@@ -2,6 +2,7 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.Internal
 import org.gradle.process.CommandLineArgumentProvider
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -382,6 +383,11 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     val cli = layout.buildDirectory.file("compose/binaries/main/app/Fresence/lib/app/resources/fresence").get().asFile
     val os = hostOs
     val image = layout.buildDirectory.dir("compose/binaries/main/app/Fresence")
+    // A launcher reads its JVM options from the cfg of its own name; Launchers.kt starts into the tray through this copy.
+    val trayCopies = when (os) {
+        HostOs.LINUX -> mapOf("bin/Fresence" to "bin/FresenceTray", "lib/app/Fresence.cfg" to "lib/app/FresenceTray.cfg")
+        HostOs.WINDOWS -> mapOf("Fresence.exe" to "FresenceTray.exe", "app/Fresence.cfg" to "app/FresenceTray.cfg")
+    }
     val trimmed = argon2Jar.flatMap { it.archiveFile }
     dependsOn(argon2Jar)
     inputs.file(trimmed).withPropertyName("argon2Jar").withPathSensitivity(PathSensitivity.NONE)
@@ -391,6 +397,10 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         when (os) {
             HostOs.LINUX -> check(cli.setExecutable(true, false)) { "cli_not_executable path=$cli" }
             HostOs.WINDOWS -> Unit
+        }
+        trayCopies.forEach { (from, to) ->
+            val root = image.get().asFile.toPath()
+            Files.copy(root.resolve(from), root.resolve(to), StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 }
@@ -441,18 +451,19 @@ compose.desktop {
 tasks.register("trainAotCache") {
     dependsOn("createDistributable")
     val image = layout.buildDirectory.dir("compose/binaries/main/app/Fresence").get().asFile
-    val (appDirPath, launcherPath) = when (hostOs) {
-        HostOs.LINUX -> "lib/app" to "bin/Fresence"
-        HostOs.WINDOWS -> "app" to "Fresence.exe"
+    val (appDirPath, launcherPath, trayLauncherPath) = when (hostOs) {
+        HostOs.LINUX -> Triple("lib/app", "bin/Fresence", "bin/FresenceTray")
+        HostOs.WINDOWS -> Triple("app", "Fresence.exe", "FresenceTray.exe")
     }
     doLast {
         val appDir = image.resolve(appDirPath)
         val launcher = image.resolve(launcherPath)
         val cache = appDir.resolve("fresence.aot")
+        val trayCache = appDir.resolve("fresence-tray.aot")
         val aotConfig = temporaryDir.resolve("fresence.aotconf")
         // The single-instance socket lives under XDG_RUNTIME_DIR or LOCALAPPDATA, and a unix socket path is capped at 108 bytes.
         val home = Files.createTempDirectory("fresence-aot").toFile()
-        fun launch(log: String, options: String, vararg args: String): Process = ProcessBuilder(launcher.path, *args).apply {
+        fun launch(log: String, options: String, vararg args: String, through: File = launcher): Process = ProcessBuilder(through.path, *args).apply {
             environment()["JAVA_TOOL_OPTIONS"] = options
             listOf("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR")
                 .forEach { environment()[it] = home.resolve(it).apply { mkdirs() }.path }
@@ -471,19 +482,39 @@ tasks.register("trainAotCache") {
             error("aot_train_quit_timeout log=$temporaryDir/record.log")
         }
         check(aotConfig.isFile) { "aot_train_no_config log=$temporaryDir/record.log" }
-        // Cached adapters fail to link at run time on Temurin 25.0.4 and print a warning per adapter.
-        val create = launch(
-            "create",
-            "-XX:AOTMode=create -XX:AOTConfiguration=$aotConfig -XX:AOTCache=$cache -XX:+UnlockDiagnosticVMOptions -XX:-AOTAdapterCaching -XX:-AOTStubCaching",
-        )
-        check(create.waitFor(5, TimeUnit.MINUTES) && create.exitValue() == 0 && cache.isFile) { "aot_train_create_failed log=$temporaryDir/create.log" }
-        val cfg = appDir.resolve("Fresence.cfg")
+        fun create(log: String, into: File, vararg extra: String): Boolean {
+            // Cached adapters fail to link at run time on Temurin 25.0.4 and print a warning per adapter.
+            val options = listOf(
+                "-XX:AOTMode=create",
+                "-XX:AOTConfiguration=$aotConfig",
+                "-XX:AOTCache=$into",
+                "-XX:+UnlockDiagnosticVMOptions",
+                "-XX:-AOTAdapterCaching",
+                "-XX:-AOTStubCaching",
+                *extra,
+            )
+            val process = launch(log, options.joinToString(" "))
+            if (!process.waitFor(5, TimeUnit.MINUTES)) process.destroyForcibly()
+            return !process.isAlive && process.exitValue() == 0 && into.isFile
+        }
+        check(create("create", cache)) { "aot_train_create_failed log=$temporaryDir/create.log" }
+        // Linking every cached class at start costs a tray, which loads under half of them, tens of MB.
+        val lazy = create("create-tray", trayCache, "-XX:-AOTClassLinking")
+        if (!lazy) {
+            trayCache.delete()
+            logger.warn("aot_train_tray_create_failed log=$temporaryDir/create-tray.log")
+        }
         val options = Regex("""\[JavaOptions](\r?\n)""")
-        cfg.writeText(cfg.readText().replace(options, "[JavaOptions]\$1java-options=-XX:AOTCache=\\\$APPDIR/${cache.name}\$1"))
-        check("AOTCache" in cfg.readText()) { "aot_train_cfg_unchanged cfg=$cfg" }
-        val start = launch("start", "", "--quit")
-        check(start.waitFor(30, TimeUnit.SECONDS) && start.exitValue() == 0 && "AOT cache" !in temporaryDir.resolve("start.log").readText()) {
-            "aot_train_cache_refused log=$temporaryDir/start.log"
+        listOf(launcher to cache, image.resolve(trayLauncherPath) to if (lazy) trayCache else cache).forEach { (each, used) ->
+            val name = each.nameWithoutExtension
+            val cfg = appDir.resolve("$name.cfg")
+            cfg.writeText(cfg.readText().replace(options, "[JavaOptions]\$1java-options=-XX:AOTCache=\\\$APPDIR/${used.name}\$1"))
+            check("AOTCache" in cfg.readText()) { "aot_train_cfg_unchanged cfg=$cfg" }
+            val start = launch("start-$name", "", "--quit", through = each)
+            val log = temporaryDir.resolve("start-$name.log")
+            check(start.waitFor(30, TimeUnit.SECONDS) && start.exitValue() == 0 && "AOT cache" !in log.readText()) {
+                "aot_train_cache_refused log=$log"
+            }
         }
         home.deleteRecursively()
     }

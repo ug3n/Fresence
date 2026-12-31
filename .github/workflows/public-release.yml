@@ -202,9 +202,12 @@ jobs:
         env:
           FRESENCE_SENTRY_DSN: ${{ vars.FRESENCE_SENTRY_DSN }}
 
-      - name: Check that the app-image carries the fresence command and the shell module
+      - name: Check that the app-image carries the tray launcher, the fresence command and the shell module
         run: |
-          resources=unsynced/app/build/desktopApp/compose/binaries/main/app/Fresence/lib/app/resources
+          app=unsynced/app/build/desktopApp/compose/binaries/main/app/Fresence
+          test -x "$app/bin/FresenceTray"
+          test -f "$app/lib/app/fresence-tray.aot"
+          resources=$app/lib/app/resources
           test -x "$resources/fresence"
           test -f "$resources/completions/_fresence"
           test -f "$resources/shell/Fresence.qml"
