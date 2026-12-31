@@ -440,7 +440,7 @@ class ClipStills(internal val offMain: suspend (suspend () -> ImageBitmap?) -> I
     internal val turn = Mutex()
 
     // Touched only inside turn: frames belongs to the caller's thread, this one to the lock.
-    internal val decodedInTurn = LinkedHashMap<String, ImageBitmap>()
+    internal val decodedInTurn = FrameCache<ImageBitmap>(CLIP_FRAME_CACHE_SIZE)
 
     companion object {
         val Shared = ClipStills()
@@ -457,18 +457,11 @@ suspend fun cachedClipFrame(key: String, file: String, side: Int, decoder: ClipD
     stills.frames.get(key, side)?.let { return it }
     val frame = stills.offMain {
         stills.turn.withLock {
-            val turnKey = "$key@$side"
-            val decoded = stills.decodedInTurn
-            decoded[turnKey] ?: clipFirstFrame(file, side, decoder)?.also {
-                decoded[turnKey] = it
-                while (decoded.size > DECODED_IN_TURN_SIZE) decoded.remove(decoded.keys.first())
-            }
+            stills.decodedInTurn.get(key, side) ?: clipFirstFrame(file, side, decoder)?.also { stills.decodedInTurn.put(key, side, it) }
         }
     }
     return frame?.also { stills.frames.put(key, side, it) }
 }
-
-private const val DECODED_IN_TURN_SIZE = 8
 
 @Composable
 fun rememberClipStill(clip: ClipPost, file: String?, side: Int): ImageBitmap? {

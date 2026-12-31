@@ -42,12 +42,16 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.decode.DataSource
+import coil3.decode.DecodeUtils
 import coil3.intercept.Interceptor
 import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.ImageResult
+import coil3.request.Options
+import coil3.request.maxBitmapSize
 import coil3.size.Precision
+import coil3.size.pxOrElse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
@@ -62,6 +66,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -78,6 +83,18 @@ internal class AnimatedImageTooLarge(width: Int, height: Int) :
 
 internal fun requireAnimatedPixelBudget(width: Int, height: Int) {
     if (width.toLong() * height > ANIMATED_IMAGE_MAX_PIXELS) throw AnimatedImageTooLarge(width, height)
+}
+
+internal fun animatedFrameSize(width: Int, height: Int, options: Options): IntSize {
+    val shrink = DecodeUtils.computeSizeMultiplier(
+        width,
+        height,
+        options.size.width.pxOrElse { width },
+        options.size.height.pxOrElse { height },
+        options.scale,
+        options.maxBitmapSize,
+    ).coerceAtMost(1.0)
+    return IntSize(ceil(width * shrink).toInt(), ceil(height * shrink).toInt())
 }
 
 internal suspend fun settleAnimation(animated: Boolean, limit: Duration?, onSettled: (Boolean) -> Unit) {

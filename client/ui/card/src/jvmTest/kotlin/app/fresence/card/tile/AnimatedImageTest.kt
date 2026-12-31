@@ -13,7 +13,7 @@ class AnimatedImageTest {
     private val frameClock = TestScope()
     private val image = AnimatedImage(
         Codec.makeFromData(Data.makeFromBytes(javaClass.getResource("/animated.gif")!!.readBytes())),
-        frameClock,
+        scope = frameClock,
     )
     private val canvas = Surface.makeRasterN32Premul(image.width, image.height).canvas
 

@@ -13,60 +13,67 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-class CachedClipFrameTest {
-    private val decoder = object : ClipDecoder {
-        override fun firstFrame(file: String): ImageBitmap? = null
+private class StillDecoder(private val still: () -> ImageBitmap?) : ClipDecoder {
+    var decodes = 0
+        private set
 
-        override suspend fun play(
-            file: String,
-            sound: Boolean,
-            limit: Duration?,
-            pausedAt: StateFlow<Duration?>,
-            show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
-        ) = Unit
+    override fun firstFrame(file: String): ImageBitmap? {
+        decodes++
+        return still()
     }
 
+    override suspend fun play(
+        file: String,
+        sound: Boolean,
+        limit: Duration?,
+        pausedAt: StateFlow<Duration?>,
+        show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
+    ) = Unit
+}
+
+class CachedClipFrameTest {
     @Test
     fun aDecodeWhoseCallerNeverResumesDoesNotBlockTheNextDecode() {
+        val broken = StillDecoder { null }
         val abandoned = StandardTestDispatcher()
-        CoroutineScope(abandoned).launch { cachedClipFrame("abandoned", "a.mp4", side = 100, decoder = decoder) }
+        CoroutineScope(abandoned).launch { cachedClipFrame("abandoned", "a.mp4", side = 100, decoder = broken) }
         abandoned.scheduler.runCurrent()
 
         runBlocking {
             withTimeout(DECODE_DEADLINE) {
-                assertNull(cachedClipFrame("next", "b.mp4", side = 100, decoder = decoder))
+                assertNull(cachedClipFrame("next", "b.mp4", side = 100, decoder = broken))
             }
         }
     }
 
     @Test
     fun tilesOfOneClipDecodeItsFrameOnce() {
-        var decodes = 0
-        val counting = object : ClipDecoder {
-            override fun firstFrame(file: String): ImageBitmap? {
-                decodes++
-                return ImageBitmap(2, 2)
-            }
-
-            override suspend fun play(
-                file: String,
-                sound: Boolean,
-                limit: Duration?,
-                pausedAt: StateFlow<Duration?>,
-                show: (frame: ImageBitmap, position: Duration, length: Duration) -> Unit,
-            ) = Unit
-        }
+        val decoder = StillDecoder { ImageBitmap(2, 2) }
 
         runBlocking {
             withTimeout(DECODE_DEADLINE) {
-                List(TILES) { async { cachedClipFrame("tiled", "c.mp4", side = 100, decoder = counting) } }.awaitAll()
+                List(TILES) { async { cachedClipFrame("tiled", "c.mp4", side = 100, decoder = decoder) } }.awaitAll()
             }
         }
 
-        assertEquals(1, decodes)
+        assertEquals(1, decoder.decodes)
+    }
+
+    @Test
+    fun aClipWhoseTileGrewKeepsOnlyItsLargestFrame() = runBlocking {
+        val decoder = StillDecoder { ImageBitmap(2, 2) }
+        val stills = ClipStills()
+
+        cachedClipFrame("grown", "d.mp4", side = 100, decoder = decoder, stills = stills)
+        val large = cachedClipFrame("grown", "d.mp4", side = 400, decoder = decoder, stills = stills)
+
+        assertEquals(2, decoder.decodes)
+        assertSame(large, stills.decodedInTurn.get("grown", side = 100))
+        assertSame(large, stills.frames.get("grown", side = 100))
     }
 
     private companion object {
