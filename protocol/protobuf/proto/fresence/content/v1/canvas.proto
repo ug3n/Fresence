@@ -4,8 +4,10 @@ package fresence.content.v1;
 
 // The draw commands a program recorded. A viewer replays them once into a picture, clipped to the tile, and runs no code of
 // the owner. Units are those of Scene, angles are degrees clockwise, a blur is a CSS blur radius, a colour is written as in
-// Scene. Before the first command the viewer reckons the cost of the whole list with the function the owner's check uses;
-// it shows the placeholder for a list over the bounds, a number that is not finite and an index with nothing behind it.
+// Scene. Before the first command the viewer reckons the cost of the whole list with the function the owner's check uses:
+// what is drawn, not what is stored, so an outline counts each time it is used, a glyph for each character, and an op in a
+// pattern once. It shows the placeholder for a list over a CANVAS bound of protocol.go, a number that is not finite, an index
+// with nothing behind it, `verbs` that do not fit `steps` and `cells` that are not whole rows.
 message SceneCanvas {
   float w = 1;
   float h = 2;
@@ -70,6 +72,8 @@ message CanvasBackdrop {
   CanvasLens lens = 4; // a finish: a viewer that cannot bend the picture leaves it out
 }
 
+// At `d` inside the edge, d < depth, a point shows what lies `bend * (1 - sqrt(1 - (1 - d / depth)^2))` further in along the
+// normal of the edge.
 message CanvasLens {
   float x = 1;
   float y = 2;
@@ -78,6 +82,7 @@ message CanvasLens {
   float radius = 5;
   float depth = 6; // the width of the bent rim
   float bend = 7; // the shift at the edge
+  float dispersion = 8; // 0-1, how far red and blue part from green towards the corners
 }
 
 // The content shows where the mask is opaque, with `luma` where it is bright.

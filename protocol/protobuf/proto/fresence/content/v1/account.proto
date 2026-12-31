@@ -58,8 +58,10 @@ message PrivateContent {
   map<string, SavedCard> saved_cards = 14; // key = card id; the user's own sets
   map<string, bool> sends_readings = 15; // key = device id in hex; its app sends readings to the account's other devices
   map<string, CustomTile> custom_tiles = 16; // key = tile id
-  map<string, TileVersion> tile_versions = 17; // key = tile id/version number, counted from 1
+  map<string, TileVersion> tile_versions = 17; // key = tile id/16 random hex digits
   TileZone tile_zone = 18;
+  map<string, TileSetup> tile_setups = 19; // key = tile id
+  map<string, TileGrants> tile_grants = 20; // key = tile id
 }
 
 // A whole card the user keeps, made by the agent or taken from the card on show. It holds the programs of its custom
@@ -75,6 +77,7 @@ message SavedCard {
   string theme = 8; // the words of the first request, empty for a card the user laid out
   bool corrected = 9;
   map<string, CustomTile> custom_tiles = 10; // key = tile id
+  map<string, TileSetup> tile_setups = 11; // key = tile id
 }
 
 enum CardMakeup {
@@ -98,7 +101,9 @@ message TileWish {
   repeated WishQuestion asked = 11; // at most 3, once a request
   map<string, WishAnswer> answers = 12; // by question id
   CardPlan plan = 13;
-  google.protobuf.Timestamp waits_since = 14; // for the person; no agent takes the wish while it is set
+  // For the person; no agent takes the wish while it is set. Whoever sets it sets given_up to 3 with it, which keeps the agent
+  // of an app that does not know this field away, and an app that does reads this one first.
+  google.protobuf.Timestamp waits_since = 14;
 }
 
 message WishQuestion {

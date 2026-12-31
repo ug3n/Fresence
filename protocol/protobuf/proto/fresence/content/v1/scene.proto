@@ -37,7 +37,9 @@ message Tap {
   }
   bool friends = 4; // friends may run it too
   // Instead of an act: an https address or a tel: number the app opens. It reaches a room only when the program opens it to
-  // friends; a viewer names the host and asks before the first opening of it.
+  // friends; a viewer names the host and asks before the first opening of it. The viewer checks it itself, whoever sent it:
+  // https with a host and no user part, shown in punycode, or tel: with digits and a leading plus, shown in full. A tap with an
+  // act and an address does nothing.
   string open = 5;
 }
 

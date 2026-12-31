@@ -89,6 +89,10 @@ const (
 	TileArtMaxPackedBytes     = 64 * 1024
 	TileArtMaxUnpackedBytes   = 512 * 1024
 	TileArtPicturesMax        = 4
+	TileArtGlyphSetsMax       = 4
+	TileMomentsMax            = 96
+	TileSourceMaxBytes        = 32 * 1024
+	TileInputMaxBytes         = 16 * 1024
 	TileCodeMaxPackedBytes    = 16 * 1024
 	TileCodeMaxUnpackedBytes  = 64 * 1024
 	TileKnobsMax              = 2
@@ -96,8 +100,26 @@ const (
 	TileAskedMaxBytes         = 800
 	TileRecordFieldsMax       = 4
 	TileRecordTextMaxChars    = 200
+	TileFriendRecordsPerDay   = 50 // of one friend on one tile; a touch past it is folded into nothing
 	TileRecordsObjectMaxBytes = 64 * 1024
 	TileRecordsMaxBytes       = 1024 * 1024
 	AccountRecordsMaxBytes    = 4 * 1024 * 1024
 	AccountRecordsMaxObjects  = 500
+)
+
+// What one size of a canvas may cost, about three times the dearest accepted drawing (0.3 s on a weak phone). An area is in
+// areas of the tile. The nesting stays far below the 100 levels a protobuf reader takes, at two a group.
+const (
+	CanvasOpsMax          = 1500
+	CanvasSegmentsMax     = 12000
+	CanvasDepthMax        = 16
+	CanvasLayersAreaMax   = 48
+	CanvasBlursMax        = 64
+	CanvasBlurMaxRadius   = 40 // units
+	CanvasNoiseAreaMax    = 48 // area times octaves
+	CanvasNoiseOctavesMax = 4
+	CanvasPatternCellsMax = 16000 // of one paint
+	CanvasDashesMax       = 2000  // of one stroke
+	CanvasBitmapCellsMax  = 16384
+	CanvasCharsMax        = 1000
 )

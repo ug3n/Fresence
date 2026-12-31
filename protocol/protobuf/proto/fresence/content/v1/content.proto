@@ -40,6 +40,7 @@ message Content {
     TileOffer tile_offer = 56;
     TileInput tile_input = 57; // account group only
     TileRecords tile_records = 58; // account group only
+    RepeatsDone repeats_done = 59; // account group only
   }
 }
 
@@ -74,12 +75,12 @@ message TileView {
   string tile = 1;
   string code = 2; // render, on and the knobs they use; never the source part
   google.protobuf.Struct knobs = 3;
-  fixed64 rev = 4; // hash of code and knobs
+  fixed64 rev = 4; // hash of code and knobs; the code unpacked, two libraries pack it differently
   uint32 runtime = 5; // grows when `on` could behave differently; a viewer with another one draws the scene
   string tone = 6; // the owner's look, as in TileProgram; not part of rev
   optional bool living = 7;
   string style = 8; // `<pack>@<version>` whose helpers the code calls
-  bytes packed = 9; // for a ProgramTile, the code in raw DEFLATE; `code` is empty then
+  bytes packed = 9; // for a ProgramTile, the whole tile.js in raw DEFLATE; `code` is empty then
 }
 
 // The owner's state of that tile in one room, tile-state/<tile>. Of two, the higher (round, upto) wins, then the later
@@ -96,6 +97,11 @@ message TileSnapshot {
   google.protobuf.Timestamp acted_at = 9; // the clock of the state, a daily reset counts from it
   // For a ProgramTile, what `share` returned on the owner's device; `state` and `data` are absent then.
   google.protobuf.Struct shared = 10;
+  // For a ProgramTile, as TileDrawing.seq. `shared` is made from records and settings too, so of two with the same round and
+  // `upto` the higher one wins before the place in the log is asked.
+  int64 seq = 11;
+  string zone = 12; // for a ProgramTile, IANA, in place of zone_minutes: a friend's device reckons the owner's day by it
+  uint32 day_starts = 13; // minutes after midnight
 }
 
 // The last touch of a device that the state covers.
