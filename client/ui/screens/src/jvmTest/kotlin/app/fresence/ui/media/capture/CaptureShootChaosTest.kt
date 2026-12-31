@@ -113,9 +113,12 @@ private val Preview = Color.Magenta
 private val Pictures = listOf(Color.Cyan, Color.Yellow, Color(0xFF80FF80))
 private val InFrame = listOf(Offset(0.3f, 0.3f), Offset(0.7f, 0.3f), Offset(0.3f, 0.7f), Offset(0.7f, 0.7f), Offset(0.3f, 0.5f), Offset(0.7f, 0.5f))
 
-// Clear of the ring at the edge, of the trouble circle in the middle and of the count in the top right.
-private val InTile = listOf(Offset(0.15f, 0.15f), Offset(0.15f, 0.85f), Offset(0.85f, 0.85f))
-private val InCell = listOf(Offset(0.12f, 0.12f))
+// Clear of the trouble circle in the middle and of the count in the top right, and inside the tile as small as a new shot starts:
+// nearer the edge, its growing corner crosses the point and reads as a cut.
+private val InTile = listOf(Offset(0.25f, 0.25f), Offset(0.25f, 0.75f), Offset(0.75f, 0.75f))
+
+// Between the trouble circle and the upload ring, which bends over the corner at 0.12.
+private val InCell = listOf(Offset(0.2f, 0.2f))
 
 private fun isPicture(c: Color): Boolean {
     val strongest = maxOf(c.red, c.green, c.blue)
@@ -402,7 +405,7 @@ private class ShootRun(private val seed: Int) {
         val frame = now.frame
         if (frame != null && liveFor > SETTLED) look("the live frame", frame, InFrame, ::isPreview)
         if (frame != null && pageFor > SETTLED && itemsFor > SETTLED) look("the frame of the page", frame, InFrame, ::isPicture)
-        if (cameraFor > SETTLED && itemsFor > SETTLED) look("the sent tile", geometry.sent.px(), InTile, ::isPicture, cuts = false)
+        if (cameraFor > SETTLED && itemsFor > SETTLED) look("the sent tile", geometry.sent.px(), InTile, ::isPicture)
         val card = now.card
         if (card != null && openFor > SETTLED) {
             val edges = listOf(card.left + CARD_MARGIN, card.right - CARD_MARGIN).map { x -> image[x.toInt(), card.center.y.toInt()] }
