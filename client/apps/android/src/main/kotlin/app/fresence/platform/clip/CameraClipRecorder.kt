@@ -2,10 +2,12 @@ package app.fresence.platform.clip
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.media.MediaMetadataRetriever
 import android.util.Rational
 import androidx.activity.ComponentActivity
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.cameraCharacteristics
 import androidx.camera.camera2.interop.cameraId
 import androidx.camera.core.AspectRatio
@@ -91,7 +93,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -105,8 +106,9 @@ private const val DEFAULT_ZOOM = 1f
 internal val SQUARE = Rational(1, 1)
 private val SwitchBlur = 24.dp
 
-// Under the limit a flip waits for a shot, so the shot is not cut off by it.
+// Together under the limit a flip waits for a shot, so the shot is not cut off by it.
 private val FirstFrameTimeout = 2.seconds
+private val ExposureTimeout = 800.milliseconds
 
 // The blur stays with the picture while it fades out: the preview streams again before the picture is gone.
 private class Cover(val frame: ImageBitmap, val switched: Boolean)
@@ -183,7 +185,12 @@ private fun ProcessCameraProvider.describe(camera: ClipCamera): Array<Pair<Strin
 }.getOrDefault(emptyArray())
 
 // CameraX takes an explicit `false` of the preview or of the video as off for both, so neither is ever set to it.
-private fun clipPreview(steady: Boolean): Preview = Preview.Builder().apply { if (steady) setPreviewStabilizationEnabled(true) }.build()
+// CameraX 1.7.0 replaces the deprecated extender's capture callback only on SessionConfig, not on a use case of a group.
+@Suppress("DEPRECATION")
+private fun clipPreview(steady: Boolean, results: CameraCaptureSession.CaptureCallback): Preview = Preview.Builder().apply {
+    if (steady) setPreviewStabilizationEnabled(true)
+    Camera2Interop.Extender(this).setSessionCaptureCallback(results)
+}.build()
 
 // No setVideoStabilizationEnabled: it narrows every stream of the session, the photo more than the viewfinder on some
 // phones, and switched on for a recording only it zooms the viewfinder in as the recording starts.
@@ -227,7 +234,8 @@ private class CameraClipSession(private val context: Context, private val export
 
     // CameraX may never finalize a recording whose camera is unbound first.
     private val detached = mutableListOf<Part>()
-    private var preview = clipPreview(steady = false)
+    private val exposure: SettledExposure = SettledExposure { ContextCompat.getMainExecutor(context).execute { binding.exposed() } }
+    private var preview = clipPreview(steady = false, exposure)
     private var previewSteady = false
     private var video: VideoCapture<Recorder>? = null
     private var cameras: ProcessCameraProvider? = null
@@ -375,7 +383,7 @@ private class CameraClipSession(private val context: Context, private val export
     private fun steadyPreview(steady: Boolean) {
         if (steady == previewSteady) return
         preview.setSurfaceProvider(null)
-        preview = clipPreview(steady)
+        preview = clipPreview(steady, exposure)
         previewSteady = steady
         view?.let { preview.setSurfaceProvider(it.surfaceProvider) }
     }
@@ -494,7 +502,11 @@ private class CameraClipSession(private val context: Context, private val export
     // Outside the session's mutex: the next clip starts while a shot is still being written.
     override suspend fun shoot(framed: () -> Unit): StillShot? = still.shoot {
         // Waits inside the shot, so a flip or stop ordered meanwhile finds it under way.
-        withTimeoutOrNull(FirstFrameTimeout) { binding.firstFrame() } ?: log.warn("clip_still_without_first_frame")
+        if (!binding.firstFrame(FirstFrameTimeout)) {
+            log.warn("clip_still_without_first_frame")
+        } else if (!binding.exposureSettled(ExposureTimeout)) {
+            log.warn("clip_still_unsettled_exposure")
+        }
         binding.camera?.let { camera ->
             framed()
             ShotSource(

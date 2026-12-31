@@ -3,6 +3,7 @@ package app.fresence.platform.clip
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,6 +11,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClipBindingTest {
@@ -92,7 +95,7 @@ class ClipBindingTest {
         bind("front")
         var taken = false
         launch {
-            binding.firstFrame()
+            binding.firstFrame(2.seconds)
             taken = true
         }
         assertFalse(taken)
@@ -100,5 +103,57 @@ class ClipBindingTest {
         binding.streaming()
 
         assertTrue(taken)
+    }
+
+    @Test
+    fun theFirstShotOfACameraWaitsForItsExposure() = runTest(UnconfinedTestDispatcher()) {
+        bind("front")
+        binding.streaming()
+        var settled: Boolean? = null
+        launch { settled = binding.exposureSettled(800.milliseconds) }
+        assertNull(settled)
+
+        binding.exposed()
+
+        assertEquals(true, settled)
+    }
+
+    @Test
+    fun aCameraThatNeverSettlesIsShotAtTheLimitAndNotAskedAgain() = runTest {
+        bind("front")
+        binding.streaming()
+
+        assertFalse(binding.exposureSettled(800.milliseconds))
+        assertEquals(800, currentTime)
+        binding.exposureSettled(800.milliseconds)
+
+        assertEquals(800, currentTime)
+    }
+
+    @Test
+    fun aCameraThatShowsNoFrameMakesOnlyOneShotWait() = runTest {
+        bind("front")
+
+        assertFalse(binding.firstFrame(2.seconds))
+        assertFalse(binding.firstFrame(2.seconds))
+
+        assertEquals(2000, currentTime)
+    }
+
+    @Test
+    fun exposureReportedBeforeTheNewCameraShowsAFrameDoesNotCount() = runTest(UnconfinedTestDispatcher()) {
+        bind("front")
+        binding.streaming()
+        binding.exposed()
+        bind("back")
+        binding.exposed()
+        binding.streaming()
+        var taken = false
+        launch {
+            binding.exposureSettled(800.milliseconds)
+            taken = true
+        }
+
+        assertFalse(taken)
     }
 }
