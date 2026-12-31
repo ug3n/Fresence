@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.runtime.CoreEnv
+import app.fresence.client.runtime.backoffDelay
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -68,12 +70,17 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import okio.ByteString
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
 
 private const val KEPT_PROGRAMS = 32
 private const val KEPT_LOOKS = 32
 private val KEPT_PREVIEWS = KEPT_LOOKS * TILE_SIZES.size
+private val FIRST_RETRY = 1.seconds
+private val LONGEST_RETRY = 1.minutes
+private const val PREVIEW_RETRIES = 6
 private const val ANSWER_FORM = "Answer with one sentence about the idea, in the language of the task, and then one code block with the whole program: " +
     "tile({ ... }); first and, when the tile has a source, source({ ... }); below it in the same block. " +
     "No other code, no HTML, no preview, no part of the program. When asked for a change, answer with the whole program again."
@@ -115,10 +122,16 @@ private data class Asked(val look: TileLook, val program: TileProgram?, val appr
 
 private class Loaded(val runner: TileRunner, val program: TileResult<Program>, val shared: Live?)
 
+private class Sketch(val preview: TilePreview, val late: Boolean = false)
+
+private class Late(val from: Any, val retried: Int)
+
 private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
     private val latest = mutableMapOf<TileSize, TilePreview>()
     private val current = mutableMapOf<TileSize, TilePreview>()
+    private val late = mutableSetOf<TileSize>()
     private var of: Asked? = null
+    private var drawnFrom: Any? = null
     var whole = false
 
     fun turnTo(asked: Asked) {
@@ -126,9 +139,22 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
         of = asked
     }
 
-    fun put(size: TileSize, preview: TilePreview) {
-        latest[size] = preview
-        current[size] = preview
+    fun toDraw(from: Any, wanted: List<TileSize>): List<TileSize> {
+        val again = from == drawnFrom
+        drawnFrom = null
+        return if (again) wanted.filter { it in late } else wanted
+    }
+
+    fun put(size: TileSize, sketch: Sketch) {
+        latest[size] = sketch.preview
+        current[size] = sketch.preview
+        if (sketch.late) late += size else late -= size
+    }
+
+    fun lateAfter(from: Any, last: Late?): Late? {
+        drawnFrom = from
+        if (late.isEmpty()) return null
+        return Late(from, if (last?.from == from) last.retried + 1 else 0)
     }
 
     fun lastAt(size: TileSize) = latest[size] ?: TilePreview()
@@ -136,7 +162,7 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
     fun shown(): Map<TileSize, TilePreview> = current.toMap()
 }
 
-private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean)
+private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean, val late: Boolean)
 
 private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
     fun programOver(held: AccountContent, tile: String): TileProgram {
@@ -251,21 +277,23 @@ internal class CustomTileFacade(
         var held = Sketches(null, emptySet())
         val newest = MutableStateFlow<Asked?>(null)
         val drawing = MutableStateFlow<TileDeclaration?>(null)
-        combine(looks, content, config, live, drawing.flatMapLatest(::readNow)) { look, content, config, live, read ->
+        val late = MutableStateFlow<Late?>(null)
+        val inputs = combine(looks, content, config, live, drawing.flatMapLatest(::readNow)) { look, content, config, live, read ->
             val asked = Asked(look, content.program(look.tile, look.version), config.approvedLines(look.tile))
             Triple(asked, live.of(look, content.program(look.tile, null)), read)
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
+        combine(inputs, late.retries()) { input, _ -> input }
             .onEach { (asked) -> newest.value = asked }
             .conflate()
-            .collect { (asked, live, read) ->
+            .collect { input ->
+                val (asked, live, read) = input
                 val wanted = sizes(asked.look.size)
                 if (held.tile != asked.look.tile || held.sizes != wanted.toSet()) {
                     held = Sketches(asked.look.tile, wanted.toSet())
                     val kept = wanted.mapNotNull { size -> drawn.value[asked.at(size)]?.let { size to it } }
                     if (kept.size == wanted.size) {
                         held.turnTo(asked)
-                        kept.forEach { (size, preview) -> held.put(size, preview) }
+                        kept.forEach { (size, preview) -> held.put(size, Sketch(preview)) }
                         held.whole = true
                         emit(held.shown())
                     }
@@ -273,21 +301,30 @@ internal class CustomTileFacade(
                 held.turnTo(asked)
                 val loaded = loaded(asked, live)
                 drawing.value = (loaded?.program as? TileResult.Ok)?.value?.declared
-                for ((index, size) in wanted.withIndex()) {
+                val missing = held.toDraw(input, wanted)
+                for ((index, size) in missing.withIndex()) {
                     // A first map is finished even when stale, or a dragged knob would never let one out.
                     if (index > 0 && held.whole && !asked.drawsAs(newest.value)) return@collect
                     val one = asked.at(size)
-                    val preview = preview(one, loaded, live, read, held.lastAt(size))
-                    if (preview.problem == null) keep(one, preview)
-                    held.put(size, preview)
-                    if (held.whole && (index == 0 || index == wanted.lastIndex)) emit(held.shown())
+                    val sketch = preview(one, loaded, live, read, held.lastAt(size))
+                    if (sketch.preview.problem == null) keep(one, sketch.preview)
+                    held.put(size, sketch)
+                    if (held.whole && (index == 0 || index == missing.lastIndex)) emit(held.shown())
                 }
                 if (!held.whole) {
                     held.whole = true
                     emit(held.shown())
                 }
+                late.update { held.lateAfter(input, it) }
             }
     }.conflate()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun Flow<Late?>.retries(): Flow<Unit> = transformLatest { late ->
+        if (late == null || late.retried >= PREVIEW_RETRIES) return@transformLatest
+        delay(backoffDelay(late.retried, FIRST_RETRY, LONGEST_RETRY))
+        emit(Unit)
+    }.onStart { emit(Unit) }
 
     private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? =
         if (placed == null || look.state != null) null else Live(data[look.tile], states[look.tile], placed)
@@ -325,12 +362,12 @@ internal class CustomTileFacade(
     private suspend fun TileProgram.readsLike(declared: TileDeclaration, tile: String) =
         (load(runner(tile, this), this) as? TileResult.Ok)?.value?.declared?.readsLike(declared) == true
 
-    private suspend fun preview(asked: Asked, loaded: Loaded?, live: Live?, read: JsonObject?, last: TilePreview): TilePreview {
+    private suspend fun preview(asked: Asked, loaded: Loaded?, live: Live?, read: JsonObject?, last: TilePreview): Sketch {
         val (look, _, approved) = asked
-        if (loaded == null) return last.copy(problem = "there is no such version")
+        if (loaded == null) return Sketch(last.copy(problem = "there is no such version"))
         val now = env.clock.now()
         val known = when (val result = loaded.program) {
-            is TileResult.Failed -> return last.copy(problem = result.problem.describe())
+            is TileResult.Failed -> return Sketch(last.copy(problem = result.problem.describe()), result.problem == TileProblem.Timeout)
             is TileResult.Ok -> result.value
         }
         val data = look.state?.let(known.states::get) ?: loaded.shared?.data ?: read
@@ -351,17 +388,19 @@ internal class CustomTileFacade(
         if (rendered is TileResult.Failed) {
             env.log.warn("tile_preview_failed", "tile" to look.tile, "size" to "${look.size.cols}x${look.size.rows}", "reason" to rendered.problem.logName)
         }
-        return TilePreview(
+        val problem = (rendered as? TileResult.Failed)?.problem
+        val preview = TilePreview(
             scene = (rendered as? TileResult.Ok)?.value ?: last.scene,
             knobs = knobs(known.declared.knobs, look.setup.knobs),
             states = known.states.keys.toList(),
             toned = known.toned,
             moves = known.declared.moves,
             unapproved = known.declared.lines - approved,
-            problem = (rendered as? TileResult.Failed)?.problem?.describe(),
+            problem = problem?.describe(),
             lookOf = known.declared.lookOf,
             inputs = known.declared.deviceInputs(),
         )
+        return Sketch(preview, known.late || problem == TileProblem.Timeout)
     }
 
     private suspend fun load(runner: TileRunner, of: TileProgram): TileResult<Program> {
@@ -378,9 +417,9 @@ internal class CustomTileFacade(
         }
         val states = runner.states(now)
         val toned = runner.toned(now)
-        val program = Program(declared, (states as? TileResult.Ok)?.value.orEmpty(), (toned as? TileResult.Ok)?.value == true)
-        val toldAll = TileResult.Failed(TileProblem.Timeout).let { it != states && it != toned }
-        if (toldAll) programs.update { if (it.size < KEPT_PROGRAMS) it + (key to program) else mapOf(key to program) }
+        val late = TileResult.Failed(TileProblem.Timeout).let { it == states || it == toned }
+        val program = Program(declared, (states as? TileResult.Ok)?.value.orEmpty(), (toned as? TileResult.Ok)?.value == true, late)
+        if (!late) programs.update { if (it.size < KEPT_PROGRAMS) it + (key to program) else mapOf(key to program) }
         return TileResult.Ok(program)
     }
 

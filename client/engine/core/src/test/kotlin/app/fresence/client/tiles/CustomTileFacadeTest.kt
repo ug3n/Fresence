@@ -61,8 +61,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 private const val PLAIN = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val TONED = "tile({ name: \"Tone\", sample: {}, render: () => ({ plate: tones(\"primary\").plate, nodes: [] }) });"
@@ -823,6 +825,83 @@ class CustomTileFacadeTest {
         testScheduler.advanceTimeBy(2.minutes)
 
         assertEquals(listOf("Hot"), held.preview(look("heat").copy(size = TileSize(4, 1))).first().states)
+    }
+
+    private suspend fun TestScope.isDrawnOnceTheDeviceIsFree(program: (busy: String) -> String) {
+        val held = Factory(this, loadBudget = 500.milliseconds)
+        val busyUntil = held.env.clock.now() + 2.seconds
+        held.stores("heat", program("if (Date.now() < ${busyUntil.toEpochMilliseconds()}) for (;;) {}"))
+        val shown = watch(held.preview(look("heat")))
+        assertEquals(listOf(null), shown.map { it.scene })
+
+        testScheduler.advanceTimeBy(1.minutes)
+        runCurrent()
+
+        assertNotNull(shown.last().scene)
+        val drawn = shown.size
+        testScheduler.advanceTimeBy(10.minutes)
+        runCurrent()
+        assertEquals(drawn, shown.size)
+    }
+
+    @Test
+    fun aGalleryCellLeftBlankByASlowLoadIsDrawnLaterWithNoChangeOfTheTile() = runTest {
+        isDrawnOnceTheDeviceIsFree { busy -> "$busy $HEATED" }
+    }
+
+    @Test
+    fun aGalleryCellLeftBlankByASlowRenderIsDrawnLaterWithNoChangeOfTheTile() = runTest {
+        isDrawnOnceTheDeviceIsFree { busy -> HEATED.replace("=> ({ plate", "=> { $busy return ({ plate").replace("nodes: [] }) });", "nodes: [] }); } });") }
+    }
+
+    @Test
+    fun aGalleryCellGetsItsStatesLaterWhenTheyRanOutOfTime() = runTest {
+        val held = Factory(this, loadBudget = 500.milliseconds)
+        val busyUntil = held.env.clock.now() + 2.seconds
+        val slow = "now => { if (now < ${busyUntil.toEpochMilliseconds()}) for (;;) {} return { \"Hot\": { hot: true } }; }"
+        held.stores("heat", HEATED.replace("{ \"Hot\": { hot: true } }", slow))
+        val shown = watch(held.preview(look("heat")))
+        assertEquals(emptyList(), shown.last().states)
+
+        testScheduler.advanceTimeBy(1.minutes)
+        runCurrent()
+
+        assertEquals(listOf("Hot"), shown.last().states)
+    }
+
+    @Test
+    fun aGalleryCellThatNeverDrawsInTimeIsGivenUpOn() = runTest {
+        val held = Factory(this, loadBudget = 20.milliseconds)
+        held.stores("bars", ENDLESS)
+        val shown = watch(held.preview(look("bars")))
+
+        testScheduler.advanceTimeBy(1.hours)
+        runCurrent()
+
+        assertEquals(7, shown.size)
+    }
+
+    @Test
+    fun onlyTheSizesThatRanOutOfTimeAreDrawnAgain() = runTest {
+        val held = Factory(this)
+        val busyUntil = held.env.clock.now() + 2.seconds
+        held.stores(
+            "clock",
+            "tile({ sample: {}, render: ({ cols }) => { if (cols === 4 && Date.now() < ${busyUntil.toEpochMilliseconds()}) for (;;) {} " +
+                "return { nodes: [text(String(Date.now()), 0, 0, 12)] }; } });",
+        )
+        val seen = mutableListOf<Map<TileSize, TilePreview>>()
+        backgroundScope.launch { held.tiles.tilePreviews(flowOf(look("clock"))).toList(seen) }
+        runCurrent()
+        val first = seen.last()
+
+        testScheduler.advanceTimeBy(1.minutes)
+        runCurrent()
+
+        val (wide, others) = TILE_SIZES.partition { it.cols == 4 }
+        assertEquals(wide.map { null }, wide.map { first.getValue(it).scene })
+        wide.forEach { assertNotNull(seen.last().getValue(it).scene) }
+        assertEquals(others.map { first.getValue(it).scene }, others.map { seen.last().getValue(it).scene })
     }
 
     @Test
