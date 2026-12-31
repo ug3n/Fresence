@@ -99,10 +99,7 @@ internal fun Editor(
     CarryAlongEdges(work)
     env.tiles?.let { own ->
         OwnTilesOnCard(own.card, work.editing, opens = gallery == null)
-        when (own) {
-            is EditorTiles.InField -> PlaceRemade(own.field, own.card, work.editing)
-            is EditorTiles.OnPage -> Unit
-        }
+        own.field?.let { PlaceRemade(it, own.card, work.editing) }
     }
     if (gallery != null) ZonesEditor(work, layoutClass, gallery) else SheetEditor(work, editorWidth(layoutClass))
 }

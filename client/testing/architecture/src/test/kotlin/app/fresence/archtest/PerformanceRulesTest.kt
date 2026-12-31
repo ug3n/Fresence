@@ -188,7 +188,6 @@ private val animatedReadsToday = mapOf(
         ClipFab.kt: ClipFab.fill=1 ClipFab.ink=1
         ClipLevel.kt: ClipTopRow.timerColor=1
         ClipRecording.kt: ClipOverlay.litAmount=1
-        FactoryStage.kt: TileBox.height=1 TileBox.width=1
         Feedback.kt: AttachChip.container=1 AttachChip.content=1 AttachChip.edge=1
         MediaMenu.kt: PhotoFab.fill=1 PhotoFab.ink=1
         OfferTicket.kt: AnswerButton.containerColor=1

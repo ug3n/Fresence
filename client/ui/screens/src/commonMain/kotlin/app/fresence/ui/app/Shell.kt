@@ -38,7 +38,6 @@ import app.fresence.model.RoomAdmin
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.inviteLinkOrNull
-import app.fresence.model.scene.TileSize
 import app.fresence.ui.Packs
 import app.fresence.ui.connection.ConnectionPanelHost
 import app.fresence.ui.connection.ConnectionPanelLayer
@@ -47,7 +46,6 @@ import app.fresence.ui.connection.ServerDialog
 import app.fresence.ui.connection.ServerState
 import app.fresence.ui.editor.AgentLineSheet
 import app.fresence.ui.editor.CardEditor
-import app.fresence.ui.editor.EditorCardPictures
 import app.fresence.ui.editor.EditorSaves
 import app.fresence.ui.editor.EditorSavingNotice
 import app.fresence.ui.editor.EditorScope
@@ -63,8 +61,6 @@ import app.fresence.ui.energy.EnergyScreen
 import app.fresence.ui.factory.AgentSign
 import app.fresence.ui.factory.AgentSignChip
 import app.fresence.ui.factory.AskState
-import app.fresence.ui.factory.FactoryScreen
-import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
@@ -93,7 +89,6 @@ import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.platform.rememberLayoutClass
 import app.fresence.ui.platform.shareText
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.home_default_room
 import app.fresence.ui.resources.join_invalid
 import app.fresence.ui.resources.join_waits_account
@@ -646,7 +641,6 @@ private fun HomeScreen(
             RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }
         }
         page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
-        page<HomeRoute.Factory> { route -> FactoryHost(route, graph, navigator, editor, platform) }
         page<HomeRoute.Packs> { editor?.let { PacksHost(it, ask, navigator, agent, platform, layoutClass) } }
         connectionPages(graph, platform, pages) { wide() }
         page<HomeRoute.Devices> {
@@ -875,15 +869,8 @@ private fun HomeNavigator.showAgentWork(sign: AgentSign, room: RoomId?) {
 @Composable
 private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavigator, agent: Agent, platform: Platform, layoutClass: LayoutClass) {
     val pages = navigator.pages
-    val opened = navigator.opened
     val own = editor.cardTiles
-    LaunchedEffect(opened, own) { combine(own.tiles.view, own.cards.cards, ::Pair).collect { (view, cards) -> opened.dropDrawn(view, cards) } }
-    LaunchedEffect(opened, own) {
-        own.letGo.collect {
-            opened.forget(it)
-            own.forgotten(it)
-        }
-    }
+    LaunchedEffect(own) { own.letGo.collect { own.forgotten(it) } }
     CardEditor(
         editor,
         platform,
@@ -892,12 +879,8 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onPacks = { pages.open(HomeRoute.Packs) },
         onSettings = { pages.reset(SettingsPath) },
         layoutClass = layoutClass,
-        onFactory = { visit ->
-            val tile = opened.factoryTile(visit, own.tiles.view.value, own.cards.cards.value, own.leaving.value + own.letGo.value)
-            navigator.openFactory(tile ?: own.tiles.newCustomTile(), visit)
-        },
         ask = ask,
-        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }, navigator.openSetCard(field = null)),
+        sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }),
     )
 }
 
@@ -907,49 +890,6 @@ private fun PacksHost(editor: EditorState, ask: AskState?, navigator: HomeNaviga
     val field = ask.askedIn(widePane(layoutClass))
     SetsPage(editor, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(field))
     AgentLineSheet(editor)
-}
-
-@Composable
-private fun FactoryHost(route: HomeRoute.Factory, graph: AppGraph, navigator: HomeNavigator, editor: EditorState?, platform: Platform) {
-    val pages = navigator.pages
-    val opened = navigator.opened
-    val opening = rememberSaveable(route.tile) { Random.nextLong().toString() }
-    val create = graph.factory(route.tile, TileSize(route.cols, route.rows), opened.draftOn(route.tile))
-    val factory = viewModelOf<FactoryState>(create, opening)
-    val page by factory.page.collectAsStateWithLifecycle()
-    val draft = factory.draft()
-    SideEffect { opened.keep(draft) }
-    val leave = { if (pages.top == route) pages.pop() }
-    val runner = LocalRunner.current
-    val card = editor?.cardTiles
-    val keptName = stringResource(Res.string.card_kept_name)
-    FactoryScreen(
-        factory,
-        share = platform.sharing?.let { it::share },
-        hover = platform.hasHover,
-        pictures = EditorCardPictures,
-        correcting = route.correcting,
-        onBack = pages::pop,
-        onUse = { id ->
-            if (pages.top == route && editor != null) {
-                editor.useCard(id, keptName)
-                pages.pop()
-                if (pages.top == HomeRoute.Packs) pages.pop()
-            }
-        },
-        onPlace = { tile, lines ->
-            if (pages.top == route && card != null) {
-                runner.runOnce("tile-place-${tile.look.tile}", { card.place(tile, lines, from = route.from) }) { leave() }
-            }
-        },
-        onRemove = {
-            runner.runOnce("tile-remove-${route.tile}", { card?.remove(route.tile) }) {
-                factory.markRemoved()
-                leave()
-            }
-        },
-    )
-    editor?.let { AgentLineSheet(it) }
 }
 
 @Composable

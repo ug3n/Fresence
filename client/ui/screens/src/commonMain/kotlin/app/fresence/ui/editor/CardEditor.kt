@@ -65,8 +65,6 @@ import app.fresence.ui.factory.ApprovalSheet
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.EditorTiles
-import app.fresence.ui.factory.FactoryEvents
-import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.layer.drawnWhile
 import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.layer.lastWhile
@@ -125,7 +123,6 @@ fun CardEditor(
     onIntegrations: (() -> Unit)? = null,
     onPacks: () -> Unit = {},
     layoutClass: LayoutClass = LayoutClass.PHONE,
-    onFactory: ((FactoryVisit) -> Unit)? = null,
     ask: AskState? = null,
     sets: PanelSets? = null,
     onSettings: (() -> Unit)? = null,
@@ -142,7 +139,7 @@ fun CardEditor(
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
             Box(covered) {
-                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onFactory, ask, sets), layoutClass)
+                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, ask, sets), layoutClass)
                 if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
                     CornerJump("settings", stringResource(Res.string.settings)) {
                         state.leave()
@@ -156,17 +153,13 @@ fun CardEditor(
             key(asked) {
                 ApprovalSheet(
                     asked.line,
-                    FactoryEvents(
-                        onPlace = { state.cardTiles.answerLine(asked, approved = true) },
-                        onDismissApproval = { state.cardTiles.answerLine(asked, approved = false) },
-                    ),
+                    onAllow = { state.cardTiles.answerLine(asked, approved = true) },
+                    onDismiss = { state.cardTiles.answerLine(asked, approved = false) },
                 )
             }
         }
         state.approval?.let { asked ->
-            key(asked) {
-                ApprovalSheet(asked.line, state.answering(asked), asked.forAgent)
-            }
+            key(asked) { AgentApproval(state, asked) }
         }
         AvatarEdit(state.avatar, platform, ui.accountName.orEmpty(), ui.avatar?.bytes, ui.ownAvatar, followsAccount = true)
     }
@@ -176,21 +169,15 @@ fun CardEditor(
 @Composable
 internal fun AgentLineSheet(state: EditorState) {
     val asked = state.approval?.takeIf { it.forAgent } ?: return
-    key(asked) { ApprovalSheet(asked.line, state.answering(asked), forAgent = true) }
+    key(asked) { AgentApproval(state, asked) }
 }
 
-private fun EditorState.answering(asked: LineApproval) = FactoryEvents(onPlace = { approveLine(asked) }, onDismissApproval = { leaveLine(asked) })
+@Composable
+private fun AgentApproval(state: EditorState, asked: LineApproval) =
+    ApprovalSheet(asked.line, onAllow = { state.approveLine(asked) }, onDismiss = { state.leaveLine(asked) }, forAgent = asked.forAgent)
 
-private class EditorLinks(
-    val onIntegrations: (() -> Unit)?,
-    val onPacks: () -> Unit,
-    val onFactory: ((FactoryVisit) -> Unit)?,
-    val ask: AskState?,
-    val sets: PanelSets?,
-) {
-    fun tiles(card: CardTiles, pane: Dp?): EditorTiles? = onFactory?.let { visit ->
-        ask.askedIn(pane)?.let { EditorTiles.InField(card, it) } ?: EditorTiles.OnPage(card, visit)
-    }
+private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val ask: AskState?, val sets: PanelSets?) {
+    fun tiles(card: CardTiles, pane: Dp?) = EditorTiles(card, ask.askedIn(pane))
 
     fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(ask.askedIn(pane))
 }

@@ -45,6 +45,8 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Instant
 
+internal const val WISH_CHARS = 1000
+
 /** [OPEN] while the agent has not named what it will be. */
 enum class AskKind { OPEN, TILE, CARD }
 

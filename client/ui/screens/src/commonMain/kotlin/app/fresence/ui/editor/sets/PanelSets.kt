@@ -14,20 +14,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.ui.editor.PaneGroupInset
 import app.fresence.ui.factory.AskState
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.card_kept_name
+import org.jetbrains.compose.resources.stringResource
 
 private const val PANEL_COLUMNS = 2
 private val PanelSetGap = 12.dp
 
-class PanelSets(val state: SetsState, val open: (card: String, correcting: Boolean) -> Unit) {
-    /** With the field on screen a set opens in the middle of the editor. */
-    fun inField(field: AskState?) = field?.let { PanelSets(state, it::openSet) } ?: this
+class PanelSets(val state: SetsState, val field: AskState? = null) {
+    fun inField(field: AskState?) = PanelSets(state, field)
 }
 
 @Composable
 internal fun panelSetCells(sets: PanelSets, sources: List<String>, throwAwayOnly: Boolean): List<SetCell> {
     val cards by sets.state.cards.collectAsStateWithLifecycle()
     AskedSetDialog(sets.state, cards)
-    val own = sets.state.own(cards).map { ownCell(it, sets.state, sets.open.takeUnless { throwAwayOnly }) }
+    val field = sets.field
+    val keptName = stringResource(Res.string.card_kept_name)
+    val open: (String) -> Unit = { card -> field?.openSet(card, correcting = false) ?: sets.state.useOwn(card, keptName) }
+    val askChange: ((String) -> Unit)? = field?.let { asked -> { card -> asked.openSet(card, correcting = true) } }
+    val own = sets.state.own(cards).map {
+        ownCell(it, sets.state, open.takeUnless { throwAwayOnly }, askChange.takeUnless { throwAwayOnly })
+    }
     val use = sets.state::use.takeUnless { throwAwayOnly }
     return own + sets.state.ready().map { readyCell(it, sources, use) }
 }

@@ -43,7 +43,6 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTrouble
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
-import app.fresence.ui.resources.factory_open
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_drawing
@@ -80,8 +79,7 @@ private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
 internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
 
 /**
- * The panel of a placed tile the user made: the devices it reads, its knobs and tones, then its versions or the way to
- * the Factory.
+ * The panel of a placed tile the user made: the devices it reads, its knobs and tones, then its versions.
  */
 @Composable
 internal fun OwnTilePanel(
@@ -114,25 +112,13 @@ internal fun OwnTilePanel(
             onKnob = { knob, value -> own.card.tune(look.copy(setup = setup.copy(knobs = setup.knobs + (knob to value)))) },
             onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
         )
-        if (said.toned) TonePanel(setup.tone, tones, FactoryEvents(onTone = { own.card.tune(look.copy(setup = setup.copy(tone = it))) }))
-        when (own) {
-            is EditorTiles.InField -> if (tile.versions.size > 1) VersionsRow(tile.versions.size) { own.field.versionsOf = widget.id }
-
-            is EditorTiles.OnPage -> {
-                val openFactory = {
-                    own.card.flush()
-                    own.visit(FactoryVisit(tile.id, size, widget.id))
-                }
-                FilledTonalButton(onClick = openFactory, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(Res.string.factory_open))
-                }
-            }
-        }
+        if (said.toned) TonePanel(setup.tone, tones, { own.card.tune(look.copy(setup = setup.copy(tone = it))) })
+        own.field?.takeIf { tile.versions.size > 1 }?.let { VersionsRow(tile.versions.size) { it.versionsOf = widget.id } }
     }
 }
 
 @Composable
-internal fun OwnTileRemoval(own: EditorTiles.InField, widget: Widget, modifier: Modifier = Modifier) {
+internal fun OwnTileRemoval(own: EditorTiles, widget: Widget, modifier: Modifier = Modifier) {
     val tile = own.madeTile(widget) ?: return
     val colors = MaterialTheme.colorScheme
     FilledTonalButton(
@@ -149,13 +135,9 @@ internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modif
     val trouble = tile.trouble ?: return
     Column(modifier) {
         Text(troubleText(own, trouble), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        if (trouble !is TileTrouble.AwaitsApproval) return@Column
-        when (own) {
-            is EditorTiles.InField -> TextButton({ own.card.reviewLines(tile.id, trouble.lines) }) {
-                Text(stringResource(Res.string.tile_review_line))
-            }
-
-            is EditorTiles.OnPage -> Unit
+        if (trouble !is TileTrouble.AwaitsApproval || own.field == null) return@Column
+        TextButton({ own.card.reviewLines(tile.id, trouble.lines) }) {
+            Text(stringResource(Res.string.tile_review_line))
         }
     }
 }
@@ -242,12 +224,7 @@ internal val Widget.tileSize: TileSize get() = TileSize(cols, rows)
 
 @Composable
 private fun troubleText(own: EditorTiles, trouble: TileTrouble): String = when (trouble) {
-    is TileTrouble.AwaitsApproval -> stringResource(
-        when (own) {
-            is EditorTiles.InField -> Res.string.factory_trouble_unallowed
-            is EditorTiles.OnPage -> Res.string.factory_trouble_approval
-        },
-    )
+    is TileTrouble.AwaitsApproval -> stringResource(if (own.field != null) Res.string.factory_trouble_unallowed else Res.string.factory_trouble_approval)
 
     is TileTrouble.AwaitsReading -> when {
         trouble.toUpdate.isNotEmpty() ->

@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -19,13 +18,7 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
 import app.fresence.model.RoomId
-import app.fresence.model.scene.CustomCard
-import app.fresence.model.scene.CustomTilesView
 import app.fresence.ui.factory.AskState
-import app.fresence.ui.factory.FactoryDraft
-import app.fresence.ui.factory.FactoryVisit
-import app.fresence.ui.factory.MadeTileSize
-import app.fresence.ui.factory.isHeld
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.room.EditorVisit
 import app.fresence.ui.rooms.RoomsState
@@ -81,9 +74,6 @@ internal sealed interface HomeRoute : PageKey {
         override val holdsCards get() = true
     }
 
-    @Serializable
-    data class Factory(val tile: String, val cols: Int, val rows: Int, val from: String? = null, val correcting: Boolean = false) : HomeRoute
-
     @Serializable data object Devices : HomeRoute
 
     @Serializable data object Hide : HomeRoute
@@ -123,7 +113,6 @@ internal val HomeRoute.inSettingsPane: Boolean
         HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
         HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets, HomeRoute.ConnectShell -> true
         HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
-        is HomeRoute.Factory -> false
     }
 
 internal fun settingsPaneRun(path: List<HomeRoute>): List<HomeRoute> {
@@ -205,7 +194,6 @@ internal val HomeRoutesConfiguration = SavedStateConfiguration {
             subclass(HomeRoute.Profile::class)
             subclass(HomeRoute.Editor::class)
             subclass(HomeRoute.Packs::class)
-            subclass(HomeRoute.Factory::class)
             subclass(HomeRoute.Devices::class)
             subclass(HomeRoute.Hide::class)
             subclass(HomeRoute.Lifetimes::class)
@@ -237,46 +225,12 @@ private val HomeBackStackSaver = Saver<NavBackStack<HomeRoute>, SavedState>(
 
 // What the home screen has open that its back stack does not hold.
 @Stable
-internal class HomeOpened(panel: String? = null, drafts: List<FactoryDraft> = emptyList()) {
+internal class HomeOpened(panel: String? = null) {
     // The room page a computer shows beside the cards, as hex.
     var panel by mutableStateOf(panel)
 
-    /** The unsent words of the Factory by the tile or the card they are for, the last changed last. */
-    var drafts by mutableStateOf(drafts.associateBy { it.subject })
-        private set
-
-    fun draftOn(tile: String): FactoryDraft? = drafts[tile] ?: drafts.values.lastOrNull { it.tile == tile }
-
-    fun keep(draft: FactoryDraft) {
-        val others = drafts.filterValues { it.subject != draft.subject && it.tile != draft.tile }
-        drafts = if (draft.isEmpty) others else others + (draft.subject to draft)
-    }
-
-    fun dropDrawn(view: CustomTilesView, cards: List<CustomCard>) {
-        drafts = drafts.values.mapNotNull { if (it.onTheWay) it.followed(view, cards) else it }.associateBy { it.subject }
-    }
-
-    fun forget(removed: Set<String>) {
-        drafts = drafts - removed
-    }
-
-    /** A new tile asked for again is one the account does not hold, first the one still waiting for its answer. */
-    fun factoryTile(visit: FactoryVisit, view: CustomTilesView, cards: List<CustomCard>, leaving: Set<String> = emptySet()): String? {
-        if (visit.tile != null) return visit.tile
-        val unasked = drafts.values.filter { it.madeAt == null && it.subject !in leaving && !isHeld(it.subject, view, cards) }
-        val next = unasked.lastOrNull { it.handed } ?: unasked.lastOrNull { !it.recalled } ?: unasked.lastOrNull()
-        return next?.tile
-    }
-
     companion object {
-        /** A saved state has room for one pasted answer. */
-        val Saver = listSaver<HomeOpened, String?>(
-            save = {
-                val answered = it.drafts.values.lastOrNull { draft -> draft.refusal?.standing?.answer != null }
-                listOf(it.panel) + it.drafts.values.flatMap { draft -> draft.saved(withAnswer = draft === answered) }
-            },
-            restore = { saved -> HomeOpened(saved.first(), FactoryDraft.restored(saved.drop(1))) },
-        )
+        val Saver = Saver<HomeOpened, String>(save = { it.panel }, restore = { HomeOpened(it) })
     }
 }
 
@@ -331,9 +285,8 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
 
     fun reopenEditor(room: RoomId?) = openEditor(EditorVisit(room ?: rooms.ui.current), onRoom = room != null)
 
-    fun openFactory(tile: String, visit: FactoryVisit) = pages.open(HomeRoute.Factory(tile, visit.size.cols, visit.size.rows, visit.from))
-
-    fun openSetCard(field: AskState?): (String, Boolean) -> Unit = { card, correcting -> pages.openSet(card, correcting, field?.let { it::openSet }) }
+    fun openSetCard(field: AskState?): ((String, Boolean) -> Unit)? =
+        field?.let { asked -> { card, correcting -> pages.openSet(card, correcting, asked::openSet) } }
 
     // A request from outside the app: an editor already on top keeps its room.
     fun showEditor(room: RoomId?) {
@@ -343,13 +296,9 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
     fun showReports() = pages.reset(ReportsPath)
 }
 
-internal fun PageStack<HomeRoute>.openSet(card: String, correcting: Boolean, inField: ((String, Boolean) -> Unit)?) {
-    if (inField == null) {
-        open(HomeRoute.Factory(card, MadeTileSize.cols, MadeTileSize.rows, correcting = correcting))
-    } else {
-        if (top == HomeRoute.Packs) pop()
-        inField(card, correcting)
-    }
+internal fun PageStack<HomeRoute>.openSet(card: String, correcting: Boolean, inField: (String, Boolean) -> Unit) {
+    if (top == HomeRoute.Packs) pop()
+    inField(card, correcting)
 }
 
 @Composable

@@ -78,7 +78,6 @@ import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.ui.factory.CaptionGap
-import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.OfferActions
@@ -379,7 +378,7 @@ private fun MadeTile.variant() = TileVariant(null, GridSize(look.size.cols, look
 private fun YourTiles.offers(): List<Offer> = made.mapNotNull { one ->
     val tile = newTile(WidgetKind.SCENE, TILE_PREFIX + one.look.tile)?.sized(one.variant()) ?: return@mapNotNull null
     val actions =
-        OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) }, onOpen = { own.open(one.look.tile) }.takeIf { own is EditorTiles.OnPage })
+        OfferActions(onRemove = { own.card.askToRemove(one.look.tile, one.name) })
     val slot = slots?.let { TileSlot(it, one.look.tile, drawn = MadeTileSize in one.drawings) }
     Offer(tile, one.name, actions, liftable = one.ref != null, slot = slot) { at ->
         if (at == null) onAdd(one) else onPlace(one, at)

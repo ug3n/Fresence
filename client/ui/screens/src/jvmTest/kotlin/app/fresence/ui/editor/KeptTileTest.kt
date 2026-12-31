@@ -43,10 +43,12 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
-import app.fresence.ui.factory.FactoryVisit
+import app.fresence.ui.factory.AskState
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
+import app.fresence.ui.platform.LayoutClass
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Element
@@ -74,6 +76,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val PANEL_FRAMES = 60
+private const val PANE_WIDTH = 1200
+private const val PANE_HEIGHT = 800
 
 private fun everySizeSaid() = TILE_SIZES.associateWith { TilePreview(scene = saying("drawn ${it.cols}x${it.rows}")) }
 
@@ -179,7 +183,7 @@ class KeptTileTest : MainClockTest() {
         val content = me.content.copy(main_card = card.copy(layout = WireLayout(detail = listOf(coffee))))
         var state: EditorState? = null
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(SampleAgent(clock, initial.copy(me = me.copy(content = content))), onState = { state = it }, onFactory = {})
+            showCardEditor(SampleAgent(clock, initial.copy(me = me.copy(content = content))), onState = { state = it })
             onNodeWithContentDescription("cups", substring = true).assertDoesNotExist()
 
             val look = TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup())
@@ -207,7 +211,7 @@ class KeptTileTest : MainClockTest() {
         }
         var state: EditorState? = null
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, onState = { state = it }, onFactory = {})
+            showCardEditor(agent, onState = { state = it })
 
             val gallerySized = TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup())
             runOnIdle { checkNotNull(state).cardTiles.tune(gallerySized) }
@@ -236,7 +240,7 @@ class KeptTileTest : MainClockTest() {
         }
         var state: EditorState? = null
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, onState = { state = it }, onFactory = {})
+            showCardEditor(agent, onState = { state = it })
             val look = TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup())
             runOnIdle { checkNotNull(state).cardTiles.tune(look) }
             mainClock.advanceTimeBy(100)
@@ -255,7 +259,7 @@ class KeptTileTest : MainClockTest() {
         board.cardDrawsAsTheSketch(TileSize(2, 2))
         var state: EditorState? = null
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(board.agent, onState = { state = it }, onFactory = {})
+            showCardEditor(board.agent, onState = { state = it })
             val tiles = checkNotNull(state).cardTiles
             runOnIdle { tiles.tune(TileLook("coffee", version = null, size = TileSize(2, 2), state = null, setup = TileSetup())) }
             runOnIdle { tiles.flush() }
@@ -280,7 +284,7 @@ class KeptTileTest : MainClockTest() {
         val board = OwnTileBoard(row = listOf(WireWidget(id = "cup").at(0, 0, 2, 1)))
         board.cardDraws(TileSize(2, 1))
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(board.agent, onFactory = {})
+            showCardEditor(board.agent)
             onNodeWithContentDescription("card 2x1", substring = true).assertExists()
 
             stretchToTheFullRow()
@@ -294,7 +298,7 @@ class KeptTileTest : MainClockTest() {
         val board = OwnTileBoard(row = listOf(WireWidget(id = "cup").at(0, 0, 2, 1)), drawnElsewhere = true)
         board.cardDraws(TileSize(2, 1))
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(board.agent, onFactory = {})
+            showCardEditor(board.agent)
 
             stretchToTheFullRow()
 
@@ -337,7 +341,7 @@ class KeptTileTest : MainClockTest() {
             override val customTiles = sized
         }
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, startBrowsing = true, onFactory = {})
+            showCardEditor(agent, startBrowsing = true)
             onNode(hasScrollToKeyAction()).performScrollToKey("yours")
             mainClock.advanceTimeBy(1000)
             onNodeWithText("Water").performScrollTo()
@@ -364,7 +368,7 @@ class KeptTileTest : MainClockTest() {
         runBlocking { agent.setLayout(row = listOf(WireWidget(text = TextTile(text = "Hi")).at(2, 0, 2, 1)), detail = emptyList(), commands = emptyList()) }
         var state: EditorState? = null
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, startBrowsing = true, onState = { state = it }, onFactory = {})
+            showCardEditor(agent, startBrowsing = true, onState = { state = it })
             onNode(hasScrollToKeyAction()).performScrollToKey("yours")
             mainClock.advanceTimeBy(1000)
             onNodeWithText("Water").performScrollTo()
@@ -384,7 +388,7 @@ class KeptTileTest : MainClockTest() {
         var state: EditorState? = null
         val write = CompletableDeferred<Unit>()
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(SampleAgent(DemoClock()), onState = { state = it }, onFactory = {})
+            showCardEditor(SampleAgent(DemoClock()), onState = { state = it })
             val editor = checkNotNull(state)
             runOnIdle { checkNotNull(editor.saves.placeOwn(editor.ui.scope, "mine", write, col = 0)) }
             mainClock.advanceTimeBy(1000)
@@ -406,7 +410,7 @@ class KeptTileTest : MainClockTest() {
         val coffee = WireWidget(id = "cup", scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + "coffee"))).at(0, 0, 2, 2)
         val content = me.content.copy(main_card = card.copy(layout = WireLayout(detail = listOf(coffee))))
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(SampleAgent(clock, initial.copy(me = me.copy(content = content))), onFactory = {})
+            showCardEditor(SampleAgent(clock, initial.copy(me = me.copy(content = content))))
             onAllNodesWithTag(GRID_TILE_TAG).onFirst().performClick()
             mainClock.advanceTimeBy(1000)
 
@@ -431,9 +435,9 @@ class KeptTileTest : MainClockTest() {
         val agent = object : Agent by sample {
             override val customTiles = slowToRun
         }
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, onFactory = {})
-            val row = grids().row
+        runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, ask = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock())))
+            val row = grids(wide = true).row
             onRoot().performTouchInput { click(row.cellCenter(col = 2, row = 0, cols = 2, rows = 1)) }
             mainClock.advanceTimeBy(1000)
 
@@ -441,7 +445,7 @@ class KeptTileTest : MainClockTest() {
             onRoot().performTouchInput { click(row.cellCenter(col = 0, row = 0, cols = 2, rows = 1)) }
             fun watch() = List(PANEL_FRAMES) {
                 mainClock.advanceTimeByFrame()
-                shows("Open in the Factory") to shows("Too many after")
+                shows("Versions") to shows("Too many after")
             }
             val unanswered = watch()
             answer.complete(Unit)
@@ -455,25 +459,9 @@ class KeptTileTest : MainClockTest() {
     private fun ComposeUiTest.shows(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
     @Test
-    fun theMenuOfAnOwnTileInTheGalleryOpensItInTheFactoryAndPutsNothingOnTheCard() {
-        val agent = SampleAgent(DemoClock())
-        val before = agent.layout()
-        val visits = mutableListOf<FactoryVisit>()
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(agent, startBrowsing = true, onFactory = { visits += it })
-            openMenuOf("Water")
-            onNodeWithText("Open in the Factory").performClick()
-            mainClock.advanceTimeBy(1000)
-        }
-
-        assertEquals("water", visits.single().tile)
-        assertEquals(before, agent.layout())
-    }
-
-    @Test
     fun theMenuOfAnOwnTileInTheGalleryAsksBeforeItRemovesTheTile() {
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            showCardEditor(SampleAgent(DemoClock()), startBrowsing = true, onFactory = {})
+            showCardEditor(SampleAgent(DemoClock()), startBrowsing = true)
             openMenuOf("Water")
             onNodeWithText("Remove").performClick()
             mainClock.advanceTimeBy(1000)

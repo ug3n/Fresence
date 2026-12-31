@@ -49,7 +49,7 @@ import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.card_editor_use_main
-import app.fresence.ui.resources.editor_group_activity
+import app.fresence.ui.resources.editor_values
 import app.fresence.ui.resources.packs_open
 import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.SHEET_HANDLE_TAG
@@ -77,7 +77,7 @@ class CardEditorSheetTest : MainClockTest() {
     @Test
     fun switchingTheRoomTabDoesNotJumpTheSheet() {
         val agent = SampleAgent(DemoClock())
-        val sheetRow = runBlocking { getString(Res.string.editor_group_activity) }
+        val sheetRow = runBlocking { getString(Res.string.editor_values) }
         runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
             lateinit var state: EditorState
             setContent {

@@ -84,7 +84,7 @@ internal fun CustomTiles.toneScenes(looks: Flow<TileLook>): Flow<Map<TileTone, S
 
 /** A null `selected` is the program's own tone, which the contract does not name. */
 @Composable
-internal fun TonePanel(selected: TileTone?, scenes: Map<TileTone, Scene>, events: FactoryEvents, modifier: Modifier = Modifier) {
+internal fun TonePanel(selected: TileTone?, scenes: Map<TileTone, Scene>, onTone: (TileTone) -> Unit, modifier: Modifier = Modifier) {
     val hue = (selected as? TileTone.Hue)?.degrees
     var last by remember { mutableIntStateOf(hue ?: FIRST_HUE) }
     SideEffect { hue?.let { last = it } }
@@ -92,11 +92,11 @@ internal fun TonePanel(selected: TileTone?, scenes: Map<TileTone, Scene>, events
         Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(TONE_GAP, Alignment.CenterHorizontally)) {
             val cell = Modifier.weight(1f, fill = false).widthIn(max = LARGEST_TONE)
             for (tone in TileTone.Named.entries) {
-                ToneCell(stringResource(tone.label()), tone == selected, { events.onTone(tone) }, cell) { corner ->
+                ToneCell(stringResource(tone.label()), tone == selected, { onTone(tone) }, cell) { corner ->
                     FactoryTile(scenes[tone], Modifier.fillMaxSize(), corner, sceneColor("${tone.name.lowercase()}Container", MaterialTheme.colorScheme))
                 }
             }
-            ToneCell(stringResource(Res.string.factory_tone_own), hue != null, { if (hue == null) events.onTone(TileTone.Hue(last)) }, cell) { corner ->
+            ToneCell(stringResource(Res.string.factory_tone_own), hue != null, { if (hue == null) onTone(TileTone.Hue(last)) }, cell) { corner ->
                 HueWheel(Modifier.fillMaxSize().clip(RoundedCornerShape(corner)))
             }
         }
@@ -106,7 +106,7 @@ internal fun TonePanel(selected: TileTone?, scenes: Map<TileTone, Scene>, events
             exit =
             fadeOut(Motion.disclose()) + shrinkVertically(Motion.panel(IntSize.VisibilityThreshold)),
         ) {
-            HueSlider(hue ?: last, { events.onTone(TileTone.Hue(it)) }, Modifier.padding(top = 12.dp))
+            HueSlider(hue ?: last, { onTone(TileTone.Hue(it)) }, Modifier.padding(top = 12.dp))
         }
     }
 }

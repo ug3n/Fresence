@@ -740,6 +740,8 @@ class EditorCatalogHandoverTest : EditorCatalogScenes() {
         settle()
         editor!!.editBy { it.copy(row = it.row.drop(1), detail = it.detail.drop(1)) }
         settle()
+        showSection(GallerySection.SYSTEM)
+        settle()
         onNodeWithText("Uptime").performScrollTo()
         settle()
         val thumb = onNodeWithTag("$OFFER_TILE_TAG:Uptime", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

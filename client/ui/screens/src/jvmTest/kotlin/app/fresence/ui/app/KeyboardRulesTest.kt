@@ -35,7 +35,6 @@ private val FieldsWithoutFocus = mapOf(
     "SharedInlineField" to "shared field wrapper, the caller passes focusRequester on the first field",
     "TimeTextField" to "optional place and custom minutes fields of the Time form, the title takes focus",
     "PollsOptionTile" to "poll option fields, the title field above takes focus",
-    "AskField" to "the tile and the ready ideas are the content of the Tile Factory, the keyboard would cover them",
     "AskText" to "the card is the content of the editor, the field under it stays closed until it is clicked",
     "AddEntry" to "inline add field of an opened list, focus would raise the keyboard on every open",
     "KeyField" to "the steps of the key sheet are read first, the keyboard would cover them",
@@ -54,7 +53,6 @@ private val FilesThatFollowTheKeyboard = mapOf(
     "Hide.kt" to "settings screen with its own field",
     "LinkScanScreens.kt" to "the page for a pasted code keeps its field above the keyboard",
     "EditorRoot.kt" to "the editor area fits above the keyboard on purpose",
-    "FactoryScreen.kt" to "the ask field sits at the foot of the page above the keyboard, the tile over it takes what is left",
     "HoldMenuFrame.kt" to "the menu lifts by the keyboard overlap, the layout behind keeps its size",
     "StickerPhoneEditor.kt" to "the paper takes the room left above the keyboard, the buttons ride on it",
 )

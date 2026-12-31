@@ -45,7 +45,6 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
-import app.fresence.ui.resources.factory_make
 import app.fresence.ui.resources.factory_remove_note
 import app.fresence.ui.resources.factory_remove_title
 import app.fresence.ui.resources.factory_remove_unnamed
@@ -62,7 +61,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.runningFold
 import org.jetbrains.compose.resources.stringResource
 
-internal const val MAKE_TILE_TAG = "make_tile"
 internal const val ASKED_TILE_TAG = "asked_tile"
 internal val MadeTileSize = TileSize(2, 2)
 private val OwnCellShape = RoundedCornerShape(22.dp)
@@ -120,18 +118,9 @@ fun rememberAskedTiles(tiles: CustomTiles, cards: CustomCards): List<AskedTile> 
     }
 }
 
-@Composable
-internal fun MakeTile(size: DpSize, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    OwnCell(stringResource(Res.string.factory_make), size, colors.primaryContainer, onClick, modifier.testTag(MAKE_TILE_TAG)) { cookie ->
-        Cookie(cookie, colors.primary)
-        Symbol("add", size = cookie * 0.46f, tint = colors.onPrimary)
-    }
-}
-
 /** The place the tile of a request will take. */
 @Composable
-internal fun AskedCell(asked: AskedTile, size: DpSize, corner: Dp, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AskedCell(asked: AskedTile, size: DpSize, corner: Dp, onClick: (() -> Unit)?, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val working = asked.wish is TileWishView.Working
     val shape = if (asked.drawing) RoundedCornerShape(corner) else OwnCellShape
@@ -161,7 +150,7 @@ private fun OwnCell(
     label: String,
     size: DpSize,
     plate: Color,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     actions: OfferActions? = null,
     shape: Shape = OwnCellShape,
@@ -169,7 +158,8 @@ private fun OwnCell(
 ) {
     val touches = remember { MutableInteractionSource() }
     val side = min(size.width, size.height)
-    Column(modifier.width(side).pressable(onClickLabel = label, interactionSource = touches, indication = null, onClick = onClick)) {
+    val press = onClick?.let { Modifier.pressable(onClickLabel = label, interactionSource = touches, indication = null, onClick = it) }
+    Column(modifier.width(side).then(press ?: Modifier)) {
         Box(
             Modifier.size(side).clip(shape).background(plate).indication(touches, LocalIndication.current),
             Alignment.Center,

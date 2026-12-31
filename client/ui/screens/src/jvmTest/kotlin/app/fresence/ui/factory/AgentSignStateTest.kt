@@ -4,7 +4,9 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
+import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileWishView
 import app.fresence.model.scene.UnnamedRequest
@@ -26,16 +28,22 @@ import kotlin.time.Instant
 
 private val AT = Instant.fromEpochSeconds(1_000)
 
+private inline fun <reified T : Any> answering(vararg getters: Pair<String, Any>): T {
+    val answers = getters.toMap()
+    return Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ -> answers.getValue(method.name) } as T
+}
+
 class AgentSignStateTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
-    private val host = Host()
-    private val tiles = Tiles(tileAgentHost = host)
+    private val run = MutableStateFlow<TileRun?>(null)
+    private val view = MutableStateFlow(CustomTilesView())
+    private val tiles = answering<CustomTiles>(
+        "getView" to view,
+        "getTileAgentHost" to answering<TileAgentHost>("getRun" to run),
+    )
     private val cards = MutableStateFlow(emptyList<CustomCard>())
     private val link = MutableStateFlow<ShellLink>(ShellLink.Ready(null, folder = true))
-    private val shell = Proxy.newProxyInstance(ShellHost::class.java.classLoader, arrayOf(ShellHost::class.java)) { _, method, _ ->
-        check(method.name == "getLink")
-        link
-    } as ShellHost
+    private val shell = answering<ShellHost>("getLink" to link)
     private val drawnCards = object : CustomCards by CustomCards.None {
         override val cards = this@AgentSignStateTest.cards
     }
@@ -48,10 +56,10 @@ class AgentSignStateTest {
     @Test
     fun aCardBeingDrawnHasASignAndOneOnceItIsMadeUntilCardsAreSeen() {
         cards.value = listOf(CustomCard("sea", "Sea", Layout(), CardMakeup.OWN, AT, null))
-        host.run.value = TileRun.Drawing("sea", "Helper", AT)
+        run.value = TileRun.Drawing("sea", "Helper", AT)
         assertEquals(AgentSign.DrawingCard, sign)
 
-        host.run.value = TileRun.Made("sea", "Helper", card = true)
+        run.value = TileRun.Made("sea", "Helper", card = true)
         assertEquals(AgentSign.CardReady, sign)
 
         scope.launch(start = CoroutineStart.UNDISPATCHED) { state.seeingCards() }
@@ -60,11 +68,11 @@ class AgentSignStateTest {
 
     @Test
     fun aRequestOfNoKindIsNotCalledATileUntilItIsNamedOne() {
-        tiles.view.value = CustomTilesView(unnamed = listOf(UnnamedRequest("t", TileWishView.Working("tea"))))
-        host.run.value = TileRun.Drawing("t", "Helper", AT)
+        view.value = CustomTilesView(unnamed = listOf(UnnamedRequest("t", TileWishView.Working("tea"))))
+        run.value = TileRun.Drawing("t", "Helper", AT)
         assertEquals(AgentSign.ReadingRequest, sign)
 
-        tiles.view.value = CustomTilesView(listOf(CustomTile("t", "", null, emptyList(), TileWishView.Working("tea"), null)))
+        view.value = CustomTilesView(listOf(CustomTile("t", "", null, emptyList(), TileWishView.Working("tea"), null)))
         assertEquals(AgentSign.DrawingTile, sign)
     }
 

@@ -66,7 +66,7 @@ class MadeTileArrivalTest {
     }
 
     @Test
-    fun aTileMadeInTheFactoryLandsOnTheCardAtItsSize() {
+    fun aMadeTileLandsOnTheCardAtItsSize() {
         arrive(ref("coffee"), SMALL)
 
         val tile = card.detail.single()

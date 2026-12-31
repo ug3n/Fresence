@@ -236,24 +236,8 @@ class CardTiles(
     private fun failed(event: String, tile: String, error: Throwable) = logWarn(event, arrayOf("tile" to tile), error)
 }
 
-/** What the Factory opens with: a tile of the user's or a new one, the tile of the card it takes the place of, the request already typed. */
-class FactoryVisit(val tile: String?, val size: TileSize, val from: String? = null)
-
-/** The user's own tiles in the card editor: asked and changed in the field on screen, or on the Factory page. */
-sealed interface EditorTiles {
-    val card: CardTiles
-
-    /** Goes on with a tile that was asked for and is not drawn yet. */
-    fun open(tile: String)
-
-    class InField(override val card: CardTiles, val field: AskState) : EditorTiles {
-        override fun open(tile: String) {
-            val agent = field.agents.drawers.value.starter()?.id ?: return
-            field.goOn(tile, agent)
-        }
-    }
-
-    class OnPage(override val card: CardTiles, val visit: (FactoryVisit) -> Unit) : EditorTiles {
-        override fun open(tile: String) = visit(FactoryVisit(tile, MadeTileSize))
+data class EditorTiles(val card: CardTiles, val field: AskState?) {
+    val goOn: ((String) -> Unit)? = field?.let { asked ->
+        { tile -> asked.agents.drawers.value.starter()?.id?.let { asked.goOn(tile, it) } }
     }
 }

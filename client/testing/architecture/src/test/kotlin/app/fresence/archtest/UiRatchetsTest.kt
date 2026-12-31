@@ -720,7 +720,7 @@ class UiRatchetsTest {
                 SendSheet.kt BoxScope.SendStep 107/2/7
                 SendSheet.kt SendSheet 54/0/5
                 SettingsRows.kt SettingsRow 67/0/15
-                Shell.kt HomeScreen 204/8/17
+                Shell.kt HomeScreen 203/8/17
                 Shell.kt Shell 97/5/13
                 StickerEditor.kt AwaitPointerEventScope.draw 9/0/2
                 StickerPile.kt StickerPile.drag 15/0/2

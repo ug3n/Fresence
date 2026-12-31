@@ -78,6 +78,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.account_rename
 import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.action_more
+import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_card_throw
 import app.fresence.ui.resources.packs_title
 import app.fresence.ui.resources.sets_ask_change
@@ -119,9 +120,10 @@ internal class SetCell(
 )
 
 @Composable
-fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolean, onBack: () -> Unit, onOpen: (card: String, correcting: Boolean) -> Unit) {
+fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolean, onBack: () -> Unit, inField: ((String, Boolean) -> Unit)?) {
     val onTopNow by rememberUpdatedState(onTop)
     val sets = remember(state, agent) { SetsState(agent, state) }
+    val keptName = stringResource(Res.string.card_kept_name)
     SetsScreen(
         sets,
         platform.builtinSources,
@@ -132,7 +134,19 @@ fun SetsPage(state: EditorState, agent: Agent, platform: Platform, onTop: Boolea
                 onBack()
             }
         },
-        onOpen = { card, correcting -> if (onTopNow) onOpen(card, correcting) },
+        onOpen = { card ->
+            when {
+                !onTopNow -> Unit
+
+                inField != null -> inField(card, false)
+
+                else -> {
+                    sets.useOwn(card, keptName)
+                    onBack()
+                }
+            }
+        },
+        onAskChange = inField?.let { open -> { card -> if (onTopNow) open(card, true) } },
     )
 }
 
@@ -142,7 +156,8 @@ internal fun SetsScreen(
     sources: List<String>,
     onBack: () -> Unit,
     onUse: (ReadySet) -> Unit,
-    onOpen: (card: String, correcting: Boolean) -> Unit,
+    onOpen: (card: String) -> Unit,
+    onAskChange: ((card: String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val cards by sets.cards.collectAsStateWithLifecycle()
@@ -156,7 +171,7 @@ internal fun SetsScreen(
         val labels = listOf(stringResource(Res.string.sets_tab_own), stringResource(Res.string.sets_tab_ready))
         PillSwitch(labels, tab.ordinal, onSelect = { sets.pick(SetsTab.entries[it]) }, modifier = Modifier.padding(bottom = 16.dp))
         val cells = when (tab) {
-            SetsTab.OWN -> own.map { ownCell(it, sets, onOpen) }
+            SetsTab.OWN -> own.map { ownCell(it, sets, onOpen, onAskChange) }
             SetsTab.READY -> sets.ready().map { readyCell(it, sources, onUse) }
         }
         if (cells.isEmpty()) NoSets(Modifier.weight(1f)) else SetGrid(cells, Modifier.weight(1f))
@@ -171,12 +186,12 @@ internal fun AskedSetDialog(sets: SetsState, cards: List<CustomCard>) {
     key(asked) { SetDialog(sets, card, asked) }
 }
 
-internal fun ownCell(set: OwnSet, sets: SetsState, onOpen: ((String, Boolean) -> Unit)?): SetCell {
+internal fun ownCell(set: OwnSet, sets: SetsState, onOpen: ((String) -> Unit)?, onAskChange: ((String) -> Unit)?): SetCell {
     val id = set.card.id
     val menu = @Composable {
-        SetMenu(onAskChange = onOpen?.let { { it(id, true) } }, onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) })
+        SetMenu(onAskChange = onAskChange?.let { { it(id) } }, onRename = { sets.ask(SetAsk.Rename(id)) }, onThrow = { sets.ask(SetAsk.Remove(id)) })
     }
-    return SetCell(id, set.card.title, set.onShow, onOpen?.let { { it(id, false) } }, menu) {
+    return SetCell(id, set.card.title, set.onShow, onOpen?.let { { it(id) } }, menu) {
         val drawings by remember(id) { sets.drawings(id) }.collectAsStateWithLifecycle(emptyMap())
         CardPreview(set.card, drawings, live = false)
     }

@@ -647,7 +647,7 @@ class CardEditorSnapshotTest {
             act()
             waitForIdle()
         }, pointerHeld = pictures.isNotEmpty(), check = check) { editor ->
-            CardEditor(editor.state, platform, onBack = {}, onFactory = {}, ask = editor.ask)
+            CardEditor(editor.state, platform, onBack = {}, ask = editor.ask)
         }
     }
 

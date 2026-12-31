@@ -31,7 +31,6 @@ import androidx.compose.ui.zIndex
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_more
 import app.fresence.ui.resources.action_remove
-import app.fresence.ui.resources.factory_open
 import app.fresence.uikit.Symbol
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,7 +40,7 @@ internal val CaptionGap = 6.dp
 private val MenuRoom = 16.dp
 private val MenuTouch = 40.dp
 
-internal class OfferActions(val onRemove: () -> Unit, val onOpen: (() -> Unit)? = null)
+internal class OfferActions(val onRemove: () -> Unit)
 
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
@@ -89,9 +88,6 @@ private fun OfferMenu(actions: OfferActions) = Box(Modifier.size(MenuRoom)) {
         Symbol("more_vert", size = 18.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = stringResource(Res.string.action_more))
     }
     DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.large, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        actions.onOpen?.let {
-            DropdownMenuItem({ Text(stringResource(Res.string.factory_open)) }, picking(it), leadingIcon = { Symbol("edit") })
-        }
         val danger = MaterialTheme.colorScheme.error
         DropdownMenuItem(
             { Text(stringResource(Res.string.action_remove)) },

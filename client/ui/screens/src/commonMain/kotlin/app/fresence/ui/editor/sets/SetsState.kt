@@ -61,6 +61,10 @@ class SetsState(private val agent: Agent, private val editor: EditorState) {
 
     fun use(set: ReadySet) = editor.applySet(set.pack.id)
 
+    fun useOwn(card: String, keepAs: String) {
+        editor.useCard(card, keepAs)
+    }
+
     fun ask(ask: SetAsk) {
         asked = ask
     }

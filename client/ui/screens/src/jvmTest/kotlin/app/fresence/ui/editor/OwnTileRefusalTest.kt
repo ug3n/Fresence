@@ -111,7 +111,7 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
     }
 
     private fun ComposeUiTest.gallery(account: OwnTileAccount) {
-        showCardEditor(account.agent, startBrowsing = true, onFactory = {})
+        showCardEditor(account.agent, startBrowsing = true)
     }
 
     private fun ComposeUiTest.tapTheWaterOffer() {
@@ -134,12 +134,6 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
         val water = grids(wide = true).row.cellCenter(col = 2, row = 0, cols = 2, rows = 1)
         onRoot().performTouchInput { click(water) }
         pass()
-    }
-
-    private fun ComposeUiTest.openTheFactoryOfTheWaterTile() {
-        tapTheWaterTile()
-        onNodeWithText("Open in the Factory").performScrollTo().performClick()
-        pass(2000)
     }
 
     private fun ComposeUiTest.assertRefusalShown() {
@@ -206,64 +200,6 @@ class OwnTileRefusalTest : EditorCatalogScenes() {
             assertRefusalShown()
             assertEquals(1, account.waterOnTheCardFriendsSee())
             onNodeWithText("Water").assertExists()
-        }
-    }
-
-    @Test
-    fun aRefusedAddFromTheFactorySaysWhyAndStaysInTheFactory() {
-        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply {
-            putWaterOnTheCard()
-            refuse()
-        }
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            editorInTheApp(account)
-            openTheFactoryOfTheWaterTile()
-            holdTheNoticeTimer()
-
-            onNodeWithContentDescription("Add to card").performClick()
-            pass()
-
-            assertEquals(1, account.places)
-            assertRefusalShown()
-            onNodeWithContentDescription("Add to card").assertExists()
-        }
-    }
-
-    @Test
-    fun aDoubleTapOnAddInTheFactoryPlacesTheTileOnce() {
-        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply { putWaterOnTheCard() }
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            editorInTheApp(account)
-            openTheFactoryOfTheWaterTile()
-
-            onNodeWithContentDescription("Add to card").performClick()
-            pass(100)
-            onNodeWithContentDescription("Add to card").performClick()
-            pass(100)
-
-            assertEquals(1, account.places)
-        }
-    }
-
-    @Test
-    fun aRefusedRemoveFromTheFactorySaysWhyAndStaysInTheFactory() {
-        val account = OwnTileAccount(SampleAgent(DemoClock(), servesAgent = false)).apply {
-            putWaterOnTheCard()
-            refuse()
-        }
-        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
-            editorInTheApp(account)
-            openTheFactoryOfTheWaterTile()
-            onNodeWithContentDescription("Remove").performClick()
-            pass()
-            holdTheNoticeTimer()
-
-            onNodeWithText("Remove").performClick()
-            pass()
-
-            assertEquals(1, account.removals)
-            assertRefusalShown()
-            onNodeWithContentDescription("Add to card").assertExists()
         }
     }
 

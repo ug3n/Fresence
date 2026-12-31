@@ -359,17 +359,6 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
-    fun aSetFromThePacksPageOfANarrowWindowWithNoAgentOfItsOwnOpensInTheFactory() {
-        inNarrowWindow(accountWithMadeCard(others = 0, sample = SampleAgent(DemoClock(), servesAgent = false))) {
-            onNodeWithText("Choose a pack").performClick()
-            settle()
-            onNodeWithContentDescription("Made").performClick()
-            settle()
-            onNodeWithText("Tile Factory").assertExists()
-        }
-    }
-
-    @Test
     fun theLineOfANarrowWindowTakesPicturesAndStaysOpenWhileItsButtonsAreHeld() {
         val sample = SampleAgent(DemoClock())
         val picker = PastingPicker()
@@ -824,7 +813,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "note", onFactory = {}, ask = ask)
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "note", ask = ask)
             waitForIdle()
             onRoot().performKeyInput { pressKey(Key.Backspace) }
             mainClock.advanceTimeBy(HOVER_MS)
@@ -980,7 +969,7 @@ class EditorPanelTest : MainClockTest() {
             override val customTiles = none
         }
         val ask = closing(AskState(mine, none, agent.customCards, app.fresence.demo.DemoClock()))
-        showCardEditor(mine, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+        showCardEditor(mine, layoutClass = LayoutClass.DESKTOP, ask = ask)
         val yours = runBlocking { getString(GallerySection.YOURS.label) }
         onNodeWithContentDescription(yours).assertDoesNotExist()
         val first = onNodeWithContentDescription(runBlocking { getString(GallerySection.ACTIVITY.label) })
@@ -997,7 +986,7 @@ class EditorPanelTest : MainClockTest() {
         val agent = withATileOfAWholeCard()
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, openOn = "cup", ask = ask)
             mainClock.advanceTimeBy(SETTLE_MS)
             waitForIdle()
             val picture = onNodeWithTag(ASK_SUBJECT_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
@@ -1011,7 +1000,7 @@ class EditorPanelTest : MainClockTest() {
         val agent = withATileOfAWholeCard()
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, ask = ask)
             mainClock.advanceTimeBy(SETTLE_MS)
             onNodeWithContentDescription(runBlocking { getString(GallerySection.ACTIVITY.label) }).assertExists()
             onNodeWithContentDescription(runBlocking { getString(GallerySection.YOURS.label) }).assertDoesNotExist()
@@ -1053,7 +1042,7 @@ class EditorPanelTest : MainClockTest() {
                 }
             }
             mainClock.autoAdvance = false
-            onAllNodes(isToggleable())[1].performClick()
+            onAllNodes(isToggleable())[2].performClick()
             repeat(2) { mainClock.advanceTimeByFrame() }
             val first = pictures()
             mainClock.autoAdvance = true
@@ -1070,7 +1059,7 @@ class EditorPanelTest : MainClockTest() {
         val agent = SampleAgent(app.fresence.demo.DemoClock())
         val before = agent.layout()
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
-            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, sets = { PanelSets(SetsState(agent, it)) { _, _ -> } })
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, sets = { PanelSets(SetsState(agent, it)) })
             onNodeWithText("Sets").performClick()
             mainClock.advanceTimeBy(HOVER_MS)
             onNodeWithContentDescription("Friends").performClick()
@@ -1184,9 +1173,8 @@ class EditorPanelTest : MainClockTest() {
                 agent,
                 layoutClass = layoutClass,
                 onState = onState,
-                onFactory = {},
                 ask = ask,
-                sets = { PanelSets(SetsState(agent, it)) { _, _ -> } },
+                sets = { PanelSets(SetsState(agent, it)) },
             )
             waitForIdle()
             check(sample, cards)
@@ -1201,7 +1189,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runDesktopOnMainClock(PANE_WIDTH, LOW_PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
-            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", ask = ask)
             waitForIdle()
             fun settle() {
                 mainClock.advanceTimeBy(HOVER_MS)
@@ -1230,7 +1218,7 @@ class EditorPanelTest : MainClockTest() {
         val agent = sampleWithCup(SampleAgent(DemoClock()))
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, DemoClock()))
-            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            showCardEditor(agent, layoutClass = LayoutClass.DESKTOP, ask = ask)
             waitForIdle()
             onAllNodesWithContentDescription("More options").onFirst().performScrollTo().performClick()
             mainClock.advanceTimeBy(HOVER_MS)
@@ -1255,7 +1243,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, agent.customTiles, agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", onFactory = {}, ask = ask)
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, openOn = "cup", ask = ask)
             waitForIdle()
             mainClock.advanceTimeBy(HOVER_MS)
             waitForIdle()
@@ -1285,7 +1273,7 @@ class EditorPanelTest : MainClockTest() {
         var reachedTheWindow = 0
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask) { editor ->
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, ask = ask) { editor ->
                 Box(
                     Modifier.onKeyEvent {
                         if (it.key == Key.V && it.isCtrlPressed && it.type == KeyEventType.KeyDown) reachedTheWindow++
@@ -1439,7 +1427,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(sample, tiles, sample.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(sample, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask)
+            showCardEditor(sample, computer, LayoutClass.DESKTOP, ask = ask)
             onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))).performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             onNode(isSelectable() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG))).performMouseInput { click() }
@@ -1525,7 +1513,7 @@ class EditorPanelTest : MainClockTest() {
         }
         runDesktopOnMainClock(PANE_WIDTH, PANE_HEIGHT) {
             val ask = closing(AskState(agent, Pictured(agent.customTiles, KeptPictures()), agent.customCards, app.fresence.demo.DemoClock()))
-            showCardEditor(agent, computer, LayoutClass.DESKTOP, onFactory = {}, ask = ask, open = open)
+            showCardEditor(agent, computer, LayoutClass.DESKTOP, ask = ask, open = open)
             val field = onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(ASK_FIELD_TAG)))
             field.performClick()
             mainClock.advanceTimeBy(SETTLE_MS)

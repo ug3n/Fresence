@@ -6,7 +6,6 @@ import app.fresence.card.sticker.ExchangeFace
 import app.fresence.media.LogError
 import app.fresence.model.Agent
 import app.fresence.model.RoomId
-import app.fresence.model.scene.TileSize
 import app.fresence.model.shell.ShellHost
 import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.connection.NoticeState
@@ -15,8 +14,6 @@ import app.fresence.ui.editor.EditorSaves
 import app.fresence.ui.editor.EditorState
 import app.fresence.ui.editor.PackPreviewState
 import app.fresence.ui.factory.AskState
-import app.fresence.ui.factory.FactoryDraft
-import app.fresence.ui.factory.FactoryState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.media.ClipRecorderState
 import app.fresence.ui.media.OutboxState
@@ -131,8 +128,6 @@ class AppGraph(
 
     internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, accessories: Accessories?, logWarn: LogError) =
         factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile, accessories) }
-
-    fun factory(tile: String, size: TileSize, draft: FactoryDraft?) = factory { FactoryState(agent.customTiles, tile, size, clock, draft, agent.customCards) }
 
     fun packPreview(link: String, sources: List<String>) = linkSheet { PackPreviewState(agent, link, clock, sources) }
 

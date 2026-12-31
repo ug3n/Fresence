@@ -7,7 +7,6 @@ import app.fresence.ui.editor.EditorCatalogPhoneChaosTest
 import app.fresence.ui.editor.EditorResizeChaosTest
 import app.fresence.ui.editor.EditorSheetChaosTest
 import app.fresence.ui.editor.GridChaosTest
-import app.fresence.ui.factory.FactoryVersionsChaosTest
 import app.fresence.ui.media.PostFlowChaosTest
 import app.fresence.ui.room.CardLongPressChaosTest
 import app.fresence.ui.room.HoldMenuChaosTest
@@ -47,7 +46,6 @@ internal val TwitchyScreens: Map<KClass<out HomeRoute>, TwitchyCoverage> = mapOf
         EditorSheetChaosTest::class,
     ),
     HomeRoute.Packs::class to optedOut(PLAIN_PAGE),
-    HomeRoute.Factory::class to twitched(FactoryVersionsChaosTest::class),
     HomeRoute.RoomPage::class to optedOut("RoomPage.kt $NO_TWITCH_YET"),
     HomeRoute.Profile::class to optedOut("the avatar crop $NO_TWITCH_YET"),
     HomeRoute.Report::class to optedOut("the screenshot markup $NO_TWITCH_YET"),

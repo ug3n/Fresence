@@ -224,10 +224,7 @@ internal fun LazyListScope.versionsOr(versions: ShownVersions?, onFirstRow: (Int
 @Composable
 internal fun TileRemoval(work: EditorWork) {
     val widget = work.index?.let(work.widgets::get) ?: return
-    when (val own = work.env.tiles) {
-        is EditorTiles.InField -> OwnTileRemoval(own, widget)
-        is EditorTiles.OnPage, null -> Unit
-    }
+    work.env.tiles?.takeIf { it.field != null }?.let { OwnTileRemoval(it, widget) }
 }
 
 internal class ShownVersions(val own: EditorTiles, val tile: String, val close: () -> Unit)
@@ -254,7 +251,7 @@ internal fun sheetPage(work: EditorWork, content: SheetContent, items: EditorPan
     val rows: LazyListScope.() -> Unit = {
         versionsOr(versions, { firstRow.value = it }) {
             with(items) { sheet(room) }
-            if (widget?.ownTile != null && work.env.tiles is EditorTiles.InField) item { TileRemoval(work) }
+            if (widget?.ownTile != null && work.env.tiles?.field != null) item { TileRemoval(work) }
         }
     }
     return SheetPage(head.title ?: items.title, close, rows, pinned, versions?.let { { firstRow.value } })
@@ -271,10 +268,7 @@ private fun PageHead(title: String, close: () -> Unit) {
 @Composable
 internal fun shownVersions(work: EditorWork, view: PanelView): ShownVersions? {
     val own = work.env.tiles ?: return null
-    val field = when (own) {
-        is EditorTiles.InField -> own.field
-        is EditorTiles.OnPage -> return null
-    }
+    val field = own.field ?: return null
     val chosen = (view as? PanelView.Tile)?.id
     SideEffect { if (field.versionsOf != null && field.versionsOf != chosen) field.versionsOf = null }
     val open = chosen != null && field.versionsOf == chosen

@@ -35,11 +35,7 @@ import app.fresence.ui.factory.AskedCell
 import app.fresence.ui.factory.AskedTile
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.EditorTiles
-import app.fresence.ui.factory.FactoryVisit
-import app.fresence.ui.factory.MAKE_TILE_TAG
 import app.fresence.ui.factory.MadeTile
-import app.fresence.ui.factory.MadeTileSize
-import app.fresence.ui.factory.MakeTile
 import app.fresence.ui.factory.Remade
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
@@ -145,7 +141,7 @@ internal fun List<AskedTile>.besides(field: AskMiddle): List<AskedTile> = filter
 
 internal class LeadCell(val key: String, val draw: @Composable (DpSize, Dp, Modifier) -> Unit)
 
-/** The first group of the gallery:the way into the Factory, the requests that have no tile yet and the tiles that do. */
+/** The first group of the gallery: the requests that have no tile yet and the tiles that do. */
 class YourTiles internal constructor(
     val own: EditorTiles,
     val made: List<MadeTile>,
@@ -154,18 +150,11 @@ class YourTiles internal constructor(
     internal val onAdd: (MadeTile) -> Unit,
     internal val slots: TileSlots? = null,
 ) {
-    internal val isEmpty: Boolean get() = own is EditorTiles.InField && made.isEmpty() && asked.isEmpty()
+    internal val isEmpty: Boolean get() = made.isEmpty() && asked.isEmpty()
 
-    internal fun lead(): List<LeadCell> {
-        val make = when (own) {
-            is EditorTiles.InField -> emptyList()
-
-            is EditorTiles.OnPage -> listOf(
-                LeadCell(MAKE_TILE_TAG) { size, _, modifier -> MakeTile(size, { own.visit(FactoryVisit(null, MadeTileSize)) }, modifier) },
-            )
-        }
-        return make + asked.map { one ->
-            LeadCell(one.tile) { size, corner, modifier -> AskedCell(one, size, corner, { own.open(one.tile) }, { remove(one) }, modifier) }
+    internal fun lead(): List<LeadCell> = asked.map { one ->
+        LeadCell(one.tile) { size, corner, modifier ->
+            AskedCell(one, size, corner, own.goOn?.let { { it(one.tile) } }, { remove(one) }, modifier)
         }
     }
 
@@ -185,10 +174,7 @@ internal fun rememberShownGallery(
 ): ShownGallery {
     val plain = rememberGallerySamples(gallery)
     val runner = LocalRunner.current
-    val field = when (tiles) {
-        is EditorTiles.InField -> tiles.field.middle.collectAsStateWithLifecycle().value
-        is EditorTiles.OnPage, null -> AskMiddle.Own
-    }
+    val field = tiles?.field?.middle?.collectAsStateWithLifecycle()?.value ?: AskMiddle.Own
     val yours = tiles?.let {
         val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
         YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace, slots = slots, onAdd = { one ->

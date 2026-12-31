@@ -151,9 +151,8 @@ class ZonesBuildShots {
                                 onBack = {},
                                 startBrowsing = false,
                                 layoutClass = LayoutClass.DESKTOP,
-                                onFactory = {},
                                 ask = ask,
-                                sets = remember { PanelSets(SetsState(agent, state)) { _, _ -> } },
+                                sets = remember { PanelSets(SetsState(agent, state)) },
                             )
                         }
                     }

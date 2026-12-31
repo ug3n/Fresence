@@ -12,8 +12,6 @@
     "client/apps/android/src/main/res/drawable-ru-nodpi/widget_preview_*.webp",
     "client/ui/card/src/commonMain/composeResources/drawable/demo_*_cover.png",
     "client/ui/card/src/commonMain/composeResources/drawable/demo_game_header.png",
-    "client/ui/screens/src/commonMain/composeResources/drawable/card_example_*.png",
-    "client/ui/screens/src/commonMain/composeResources/drawable-ru/card_example_*.png",
     "client/ui/screens/src/commonMain/composeResources/drawable/ic_presence.xml",
     "client/ui/screens/src/commonMain/composeResources/drawable/pack_preview_friends.jpg",
     "client/ui/screens/src/commonMain/composeResources/files/demo_avatar.webp",

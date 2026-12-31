@@ -42,7 +42,6 @@ import app.fresence.ui.app.TileTime
 import app.fresence.ui.app.closing
 import app.fresence.ui.builtinSources
 import app.fresence.ui.factory.EditorTiles
-import app.fresence.ui.factory.FactoryVisit
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.MadeTileSize
 import app.fresence.ui.factory.TileDrop
@@ -308,7 +307,7 @@ internal fun ComposeUiTest.showEditor(
         val saves = remember { closing(EditorSaves(agent)) }
         val account = remember { customTiles?.let { AgentWithTiles(agent, it) } ?: agent }
         val state = remember { closing(EditorState(account, platform.builtinSources, null, saves)) }
-        val tiles = remember { customTiles?.let { EditorTiles.OnPage(state.cardTiles) {} } }
+        val tiles = remember { customTiles?.let { EditorTiles(state.cardTiles, field = null) } }
         TileTime(
             Instant.parse("2026-09-30T09:00:00Z"),
             LocalRunner provides runner,
@@ -363,7 +362,6 @@ internal fun ComposeUiTest.showCardEditor(
     start: RoomId? = null,
     openOn: String? = null,
     onState: (EditorState) -> Unit = {},
-    onFactory: ((FactoryVisit) -> Unit)? = null,
     ask: app.fresence.ui.factory.AskState? = null,
     sets: (EditorState) -> app.fresence.ui.editor.sets.PanelSets? = { null },
     open: () -> Boolean = { true },
@@ -383,7 +381,6 @@ internal fun ComposeUiTest.showCardEditor(
                         onBack = {},
                         startBrowsing = startBrowsing,
                         layoutClass = layoutClass,
-                        onFactory = onFactory,
                         ask = ask,
                         sets = panelSets,
                     )

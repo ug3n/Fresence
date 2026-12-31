@@ -1,7 +1,5 @@
 package app.fresence.ui.factory
 
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -33,33 +28,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.model.scene.KnobValue
-import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileKnob
-import app.fresence.model.scene.TileSize
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.factory_motion
-import app.fresence.ui.resources.factory_now
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.SegmentedChoice
 import app.fresence.uikit.rememberHaptics
-import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToLong
 
 /** Knobs of the program, then the Motion switch of a program that can move by itself. */
-@Composable
-internal fun DetailsPanel(page: FactoryPage.Stage, events: FactoryEvents, modifier: Modifier = Modifier) {
-    KnobList(page.knobs, page.preview.moves, page.living, events.onKnob, events.onMotion, modifier.verticalScroll(rememberScrollState()))
-}
-
 @Composable
 internal fun KnobList(
     knobs: List<TileKnob>,
@@ -165,37 +149,4 @@ private fun SwitchRow(label: String, on: Boolean, onValue: (Boolean) -> Unit) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Switch(on, onCheckedChange = null)
     }
-}
-
-@Composable
-internal fun SizePanel(selected: TileSize, events: FactoryEvents, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        for (size in TILE_SIZES) {
-            val on = size == selected
-            val corner by animateDpAsState(if (on) 28.dp else 16.dp, Motion.panel(Dp.VisibilityThreshold), label = "sizeCorner")
-            Box(
-                Modifier.weight(1f).height(72.dp)
-                    .graphicsLayer {
-                        shape = RoundedCornerShape(corner)
-                        clip = true
-                    }
-                    .background(if (on) colors.secondaryContainer else colors.surfaceContainerHigh)
-                    .selectable(on, role = Role.RadioButton) { events.onSize(size) }
-                    .semantics { contentDescription = "${size.cols}x${size.rows}" },
-                Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(10.dp * size.cols, 10.dp * size.rows)
-                        .background(if (on) colors.onSecondaryContainer else colors.onSurfaceVariant, RoundedCornerShape(4.dp)),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StatesPanel(states: List<String>, selected: String?, events: FactoryEvents, modifier: Modifier = Modifier) {
-    val now = stringResource(Res.string.factory_now)
-    SegmentedChoice(listOf<String?>(null) + states, selected, label = { it ?: now }, modifier = modifier.fillMaxWidth(), onSelect = events.onState)
 }
