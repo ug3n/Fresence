@@ -709,8 +709,23 @@ class CaptureControlTest : MainClockTest() {
     }
 
     @Test
+    fun theSentTileTappedBeforeAPhotoHasAPictureOpensThePostItShows() = runTestOnMain {
+        val control = camera()
+        session.onShoot = { awaitCancellation() }
+        val shown = shots.ui.items.first().id
+        control.press()
+        control.release()
+        runCurrent()
+
+        lookAtPosts(control)
+
+        assertEquals<Any?>(shown, control.chosen)
+    }
+
+    @Test
     fun aClipHandedOverLateDoesNotTakeThePlaceOfALaterPhoto() = runTestOnMain {
         val control = camera()
+        session.shown = ImageBitmap(1, 1)
         val starting = CompletableDeferred<Unit>()
         session.onStart = { starting.await() }
         control.hold()

@@ -55,11 +55,14 @@ import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 private const val PREVIEW = "preview"
+private const val SHOT_FRAMES = 12
+private const val LIT = 0.9f
 private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
 private const val SAME_PICTURE = 0.05f
@@ -176,6 +179,70 @@ class CaptureRoomTest : MainClockTest() {
         waitForIdle()
 
         assertEquals(1, session.photographed)
+    }
+
+    private fun ComposeUiTest.screen() = onRoot().captureToImage().toPixelMap()
+
+    private fun ComposeUiTest.shutterTappedWith(written: CompletableDeferred<Unit>) {
+        session.viewfinder = { Box(it.background(Color.White).testTag(PREVIEW)) }
+        session.onShoot = { written.await() }
+        room()
+        tapRoomButton()
+        waitForIdle()
+        mainClock.autoAdvance = false
+        onNodeWithTag(CAPTURE_SHUTTER_TAG, useUnmergedTree = true).performClick()
+    }
+
+    private fun ComposeUiTest.viewfinderLight(): List<Float> {
+        val centre = onNodeWithTag(PREVIEW, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        return List(SHOT_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            screen()[centre.x.toInt(), centre.y.toInt()].green
+        }
+    }
+
+    @Test
+    fun aPhotoThatFailsBeforeTheCameraHasAFrameNeverDarkensTheViewfinder() = runSkikoOnMainClock(Phone) {
+        val written = CompletableDeferred<Unit>()
+        session.photographs = false
+        shutterTappedWith(written)
+        val whileTaken = viewfinderLight()
+        written.complete(Unit)
+        val afterwards = viewfinderLight()
+
+        assertEquals(emptyList(), (whileTaken + afterwards).filter { it < LIT }, "$whileTaken then $afterwards")
+    }
+
+    @Test
+    fun aPhotoOfALiveViewfinderDarkensItAtTheTapBeforeItsFileIsWritten() = runSkikoOnMainClock(Phone) {
+        session.shown = solid(Color.Red)
+        shutterTappedWith(CompletableDeferred())
+        val light = viewfinderLight()
+
+        assertTrue(light.any { it < LIT }, "the shot waited for its file: $light")
+    }
+
+    @Test
+    fun aShotTappedBeforeTheCameraHasAFrameShowsNoEmptyTile() = runSkikoOnMainClock(Phone) {
+        val written = CompletableDeferred<Unit>()
+        val firstFrame = CompletableDeferred<Unit>()
+        session.onFirstFrame = {
+            firstFrame.await()
+            session.shown = solid(Color.Red)
+        }
+        shutterTappedWith(written)
+        val before = screen()
+        viewfinderLight()
+        val waiting = screen()
+        firstFrame.complete(Unit)
+        written.complete(Unit)
+        val light = viewfinderLight()
+        val tile = onNodeWithTag(CAPTURE_SHOT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val (x, y) = tile.center.x.toInt() to tile.center.y.toInt()
+
+        assertEquals(before[x, y], waiting[x, y], "a tile without a picture was shown")
+        assertNotEquals(before[x, y], screen()[x, y], "the taken photo did not reach its tile")
+        assertTrue(light.any { it < LIT }, "a taken photo did not darken the viewfinder: $light")
     }
 
     @Test

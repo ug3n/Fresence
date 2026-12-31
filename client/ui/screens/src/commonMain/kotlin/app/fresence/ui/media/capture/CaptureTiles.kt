@@ -113,7 +113,7 @@ internal data class CaptureScene(
 @Composable
 fun CaptureTiles(
     state: CaptureState,
-    shots: CaptureShotsUi,
+    allShots: CaptureShotsUi,
     geometry: CaptureGeometry,
     meter: CaptureMeter,
     lenses: List<Float>,
@@ -128,6 +128,7 @@ fun CaptureTiles(
     thrown: Int = 0,
     snapped: Int = 0,
 ) {
+    val shots = remember(allShots) { allShots.onScreen() }
     val flight = rememberThrow(thrown)
     val frame = rememberGraphicsLayer()
     val outline = remember(viewfinder) { ShotOutline(viewfinder) }

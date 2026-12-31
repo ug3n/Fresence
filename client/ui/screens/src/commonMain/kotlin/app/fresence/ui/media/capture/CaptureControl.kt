@@ -176,7 +176,7 @@ class CaptureControl(
 
     fun actions(outside: CaptureActions): CaptureActions = outside.copy(
         look = {
-            chosen = shots.ui.items.firstOrNull()?.id
+            chosen = shots.ui.onScreen().items.firstOrNull()?.id
             go(CaptureStep(state.look()))
         },
         undo = shots::undo,
@@ -258,9 +258,9 @@ class CaptureControl(
             ui.full -> CaptureBlock.FULL
             else -> null
         }
-        val shown = if (ui.items.isEmpty()) state.returnToCamera() else state
+        val items = ui.onScreen().items.map { it.id }
+        val shown = if (items.isEmpty()) state.returnToCamera() else state
         go(CaptureStep(shown.copy(blocked = blocked)))
-        val items = ui.items.map { it.id }
         if (chosen in listed && chosen !in items) chosen = items.firstOrNull()
         listed = items.toSet()
     }

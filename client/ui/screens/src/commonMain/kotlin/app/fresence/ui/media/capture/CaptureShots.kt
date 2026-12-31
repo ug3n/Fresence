@@ -59,6 +59,9 @@ interface ShotSource {
 
     suspend fun finish(): ClipResult<String>
 
+    // True once the shot itself is in hand, false for a photo the camera could not take.
+    suspend fun captured(): Boolean = true
+
     suspend fun delivered()
 
     suspend fun discard()
@@ -78,6 +81,8 @@ class PhotoShot(private val still: Deferred<StillShot?>, private val deleteFile:
     override val kind = Kind.KIND_PHOTO
 
     override suspend fun finish() = still.await()?.let { ClipResult.Done(it.file) } ?: ClipResult.Empty
+
+    override suspend fun captured() = still.await() != null
 
     override suspend fun delivered() = Unit
 
@@ -119,6 +124,7 @@ data class CaptureShot(
     val retryable: Boolean = false,
     val noPlace: Boolean = false,
     val retrying: Boolean = false,
+    val captured: Boolean = true,
 ) {
     val retryWaits: Boolean get() = retryable && (noPlace || retrying)
 
@@ -160,6 +166,9 @@ val StripItem.media: MediaId?
 @Immutable
 data class CaptureShotsUi(val items: List<StripItem> = emptyList(), val count: Int = 0, val online: Boolean = true, val editing: ClipEditing? = null) {
     val full: Boolean get() = count >= MAX_POSTS
+
+    // A photo with no viewfinder frame and no file is nothing to show yet. One with a frame shows at the tap, long before its file.
+    fun onScreen(): CaptureShotsUi = copy(items = items.filterNot { it is StripItem.Shot && !it.shot.captured && it.shot.cover == null })
     val shots: List<CaptureShot> get() = items.mapNotNull { (it as? StripItem.Shot)?.shot }
     val undoable: CaptureShot? get() = (items.firstOrNull() as? StripItem.Shot)?.shot?.takeIf { it.ofThisVisit }
 }
@@ -214,9 +223,12 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     fun add(source: ShotSource, room: RoomId, cover: ImageBitmap?, visit: Int = this.visit, takenAt: Instant = now()): ShotKey {
         val key = ShotKey(++lastKey)
         deliveries[key] = Delivery(source)
-        val shot = CaptureShot(key, source.kind, cover, setOf(room), takenAt, ofThisVisit = visit == this.visit)
+        val shot = CaptureShot(key, source.kind, cover, setOf(room), takenAt, ofThisVisit = visit == this.visit, captured = false)
         taken.update { it.copy(shots = it.shots + shot) }
         start(key)
+        work.launch(start = CoroutineStart.UNDISPATCHED) {
+            if (attempt { source.captured() }.getOrDefault(false)) change(key) { copy(captured = true) }
+        }
         return key
     }
 
