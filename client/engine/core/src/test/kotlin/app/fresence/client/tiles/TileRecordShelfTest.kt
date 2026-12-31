@@ -43,18 +43,29 @@ private fun full(device: ByteString = phone, part: Int = 0, tile: String = WATER
         .takeWhile { it.fits() }.last()
 }
 
-private fun shelfOf(objects: List<TileRecords>, device: ByteString) = TileRecordShelf(objects, device) { 0 }
+private const val DRAWN = 700
+
+private fun shelfOf(objects: List<TileRecords>, device: ByteString) = TileRecordShelf(objects, device) { DRAWN }
 
 private fun TileRecordShelf.write(record: TileRecord, month: String = MARCH): TileRecords = (put(WATER, month, record) as Shelved.In).written
 
 class TileRecordShelfTest {
     @Test
-    fun aRecordThatDoesNotFitGoesOnInTheNextPartAndTheFullOneStaysAsItIs() {
+    fun aRecordThatDoesNotFitGoesToAPartWithADrawnNumberWhichAnUnseenPartDoesNotHave() {
         val march = full()
 
         val written = shelfOf(listOf(march), phone).write(note("new"))
 
-        assertEquals(objectOf(listOf(note("new")), part = 1), written)
+        assertEquals(objectOf(listOf(note("new")), part = DRAWN), written)
+    }
+
+    @Test
+    fun aRecordGoesToTheOpenPartThoughTheFullOneHasAHigherNumber() {
+        val open = objectOf(listOf(note("first")), part = 3)
+
+        val written = shelfOf(listOf(full(part = 9), open), phone).write(note("new"))
+
+        assertEquals(objectOf(listOf(note("first"), note("new")), part = 3), written)
     }
 
     @Test
@@ -65,11 +76,11 @@ class TileRecordShelfTest {
         val longer = note("short", minute = 1)
 
         val moved = shelfOf(listOf(march), phone).write(longer)
-        assertEquals(objectOf(listOf(longer), part = 1), moved)
+        assertEquals(objectOf(listOf(longer), part = DRAWN), moved)
 
         val both = shelfOf(listOf(march, moved), phone)
         assertEquals(longer, both.recordsOf(WATER).single { it.id == short.id })
-        assertEquals(objectOf(listOf(short.deletedAt(2)), part = 1), both.write(short.deletedAt(2)))
+        assertEquals(objectOf(listOf(short.deletedAt(2)), part = DRAWN), both.write(short.deletedAt(2)))
     }
 
     @Test
@@ -79,7 +90,7 @@ class TileRecordShelfTest {
 
         val written = shelfOf(listOf(theirs), phone).write(edited, month = APRIL)
 
-        assertEquals(objectOf(listOf(edited), device = phone, month = MARCH), written)
+        assertEquals(objectOf(listOf(edited), device = phone, month = MARCH, part = DRAWN), written)
         assertEquals(listOf(edited), shelfOf(listOf(theirs, written), phone).recordsOf(WATER))
     }
 

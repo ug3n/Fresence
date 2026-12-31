@@ -117,7 +117,7 @@ internal class TileRecordBook(
         val group = accountGroupId(me.account)
         val unsent = writer.unsentRecords(group)
         val logged = store.all(group.toByteString()).mapNotNull { it.content.tile_records }
-        return TileRecordShelf((logged + unsent).associateBy(::tileRecordsKey).values.toList(), me.device.bytes, random::firstPart)
+        return TileRecordShelf((logged + unsent).associateBy(::tileRecordsKey).values.toList(), me.device.bytes, random::newPart)
     }
 }
 

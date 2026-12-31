@@ -71,7 +71,7 @@ internal class RecordDevice(private val log: RecordLog, name: String) {
 
     private fun shelf(): TileRecordShelf {
         val logged = store.all(GROUP).mapNotNull { it.content.tile_records }
-        return TileRecordShelf((logged + queue.values.mapNotNull { it.tile_records }).associateBy(::tileRecordsKey).values.toList(), id, random::firstPart)
+        return TileRecordShelf((logged + queue.values.mapNotNull { it.tile_records }).associateBy(::tileRecordsKey).values.toList(), id, random::newPart)
     }
 
     fun records(tile: String): List<TileRecord> = shelf().recordsOf(tile)
