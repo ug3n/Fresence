@@ -101,7 +101,7 @@ fun CaptureTiles(
     lenses: List<Float>,
     roomName: String,
     actions: CaptureActions,
-    picture: @Composable (StripItem, Modifier) -> Unit,
+    picture: ShotPictures,
     preview: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     shutterModifier: Modifier = Modifier,

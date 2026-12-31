@@ -85,14 +85,15 @@ internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
 @Composable
 internal fun BoxScope.ShotFace(
     item: StripItem,
-    picture: @Composable (StripItem, Modifier) -> Unit,
+    picture: ShotPictures,
     online: Boolean,
     outline: () -> Shape,
     edged: () -> Float = { 0f },
     edgeColor: Color = Color.Unspecified,
+    whole: WholeShot? = null,
     ringed: () -> Float = { 1f },
 ) {
-    picture(item, Modifier.fillMaxSize())
+    picture(whole, item, Modifier.fillMaxSize())
     val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, ringed) else NoRing
     // The ring takes the place of the selection edge: one outline at a time.
     Shown({ edged() * (1f - ring()) }, Modifier.matchParentSize()) {

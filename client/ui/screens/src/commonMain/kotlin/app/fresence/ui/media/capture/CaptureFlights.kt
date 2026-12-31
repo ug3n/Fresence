@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -184,7 +185,7 @@ internal fun FlyingShots(
     chosen: StripItem?,
     online: Boolean,
     outline: ShotOutline,
-    picture: @Composable (StripItem, Modifier) -> Unit,
+    picture: ShotPictures,
     player: ShotPlayer,
 ) {
     val opened = rememberOpenedShots(scene, held.firstOrNull { it.item.id == chosen?.id })
@@ -193,12 +194,16 @@ internal fun FlyingShots(
             // The edit tile draws this picture itself while it widens.
             val here = { if (scene.phase.editStarted) 0f else scene.phase.controls }
             val box = { lerp(scene.geometry.sent, scene.page.frame, scene.phase.list) }
+            val phase by rememberUpdatedState(scene.phase)
             Shown({ opened.shown(shot) { held.popsAllAbove(shot) } * here() }, Modifier.at(box)) {
+                val whole = remember { WholeShot { phase.list } }
                 val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
                 Box(Modifier.matchParentSize().popped(shot).then(tagged).cutTo(outline) { scene.phase.list }) {
-                    ShotFace(shot.item, picture, online, { outline.asTaken }) { leaving(scene.phase.list) }
+                    WholeShotFace(whole) {
+                        ShotFace(shot.item, picture, online, { outline.asTaken }, whole = whole) { leaving(scene.phase.list) }
+                    }
                     Shown({ if (shot.stacked) scene.phase.page else 0f }, Modifier.matchParentSize()) {
-                        player(shot.item, scene.looking && shot.item.id == chosen?.id, Modifier.fillMaxSize())
+                        player(shot.item, scene.looking && shot.item.id == chosen?.id, Modifier.wholeAt(whole))
                         ShotAge(shot.item.at)
                     }
                 }

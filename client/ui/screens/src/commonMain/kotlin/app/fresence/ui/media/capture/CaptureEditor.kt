@@ -37,7 +37,7 @@ private val StripInsetAcross = 12.dp
 private val StripInsetDown = 18.dp
 
 @Composable
-internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, outline: ShotOutline, picture: @Composable (StripItem, Modifier) -> Unit) {
+internal fun BoxScope.ClipEditTiles(scene: CaptureScene, shots: CaptureShotsUi, outline: ShotOutline, picture: ShotPictures) {
     val editing = lastKnown(scene.editing) ?: return
     val phase = scene.phase
     if (!phase.editStarted) return

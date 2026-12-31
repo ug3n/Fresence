@@ -52,7 +52,7 @@ fun CaptureCamera(
     rooms: List<RoomChoice>,
     roomName: String,
     outside: CaptureActions,
-    picture: @Composable (StripItem, Modifier) -> Unit,
+    picture: ShotPictures,
     modifier: Modifier = Modifier,
     viewfinder: ViewfinderShape = ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED,
     player: ShotPlayer = { _, _, _ -> },

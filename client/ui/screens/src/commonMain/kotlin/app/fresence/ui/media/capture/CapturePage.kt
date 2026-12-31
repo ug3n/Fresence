@@ -84,14 +84,7 @@ data class CapturePage(
 )
 
 @Composable
-internal fun BoxScope.ShotPage(
-    scene: CaptureScene,
-    page: CapturePage,
-    held: List<HeldShot>,
-    chosen: StripItem?,
-    online: Boolean,
-    picture: @Composable (StripItem, Modifier) -> Unit,
-) {
+internal fun BoxScope.ShotPage(scene: CaptureScene, page: CapturePage, held: List<HeldShot>, chosen: StripItem?, online: Boolean, picture: ShotPictures) {
     val cell: @Composable (HeldShot, () -> Float, () -> DpRect, (Boolean) -> Unit) -> Unit = { shot, opened, place, seeking ->
         val sought = page.clips[shot.item.id].takeIf { scene.looking && !shot.leaving && shot.item.id == chosen?.id }
         val placed = Modifier.raised(opened).at(place).testTag("$CAPTURE_CELL_TAG${shot.item.id}")
@@ -116,7 +109,7 @@ private fun ShotCell(
     held: HeldShot,
     chosen: Boolean,
     online: Boolean,
-    picture: @Composable (StripItem, Modifier) -> Unit,
+    picture: ShotPictures,
     clip: ClipEditor?,
     opened: () -> Float,
     modifier: Modifier = Modifier,
@@ -130,7 +123,7 @@ private fun ShotCell(
         selected = chosen
     }
     val open = scene.looking && !held.leaving
-    val filmed: @Composable (StripItem, Modifier) -> Unit = { shown, placed ->
+    val filmed: ShotPictures = { shown, placed ->
         Box(placed) {
             picture(shown, Modifier.matchParentSize())
             CellFilm(shown, clip, opened)

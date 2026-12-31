@@ -29,6 +29,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.node.Ref
@@ -274,7 +275,7 @@ private fun CaptureScreen(
                 posted.targets,
                 roomLabel(name),
                 outside,
-                picture = { item, placed -> ShotPicture(item, post, placed) },
+                picture = { item, placed -> ShotPicture(item, post, this, placed) },
                 viewfinder = viewfinder,
                 player = { item, watched, placed -> WatchedClip(item, watched, post, clips, placed) },
                 clips = clips,
@@ -335,7 +336,7 @@ private fun rememberOutside(
 private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { it.media == media }
 
 @Composable
-private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = Modifier) {
+private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, modifier: Modifier = Modifier) {
     val posted by post.uiState.collectAsStateWithLifecycle()
     val shot = (item as? StripItem.Shot)?.shot
     val cover = item.cover
@@ -352,10 +353,10 @@ private fun ShotPicture(item: StripItem, post: PostState, modifier: Modifier = M
             Symbol("photo_camera", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
-            file != null && shot.kind == Kind.KIND_PHOTO -> AsyncImage(file, null, fill, contentScale = ContentScale.Crop)
-            file != null -> ClipPicture(file, fill)
+            file != null && shot.kind == Kind.KIND_PHOTO -> PhotoFile(whole, file, fill)
+            file != null -> ClipPicture(whole, file, fill)
         }
-        if (row != null) PostPicture(post, row, fill)
+        if (row != null) PostPicture(post, row, whole, fill)
     }
 }
 
@@ -380,15 +381,29 @@ internal fun WatchedFile(key: Any, file: String, watched: Boolean, clips: Snapsh
 }
 
 @Composable
-private fun PostPicture(post: PostState, row: PostRow, modifier: Modifier = Modifier) {
+private fun PostPicture(post: PostState, row: PostRow, whole: WholeShot?, modifier: Modifier = Modifier) {
     val bitmap by produceState(post.cachedThumbnail(row.ref), row.ref) { value = post.thumbnail(row.ref) }
     val shown = row.clip?.let { rememberPostedFrame(post, row.media, it, PictureSide) } ?: bitmap
-    shown?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+    shown?.let { BitmapPicture(whole, it, modifier) }
 }
 
 @Composable
-private fun ClipPicture(file: String, modifier: Modifier = Modifier) {
+private fun ClipPicture(whole: WholeShot?, file: String, modifier: Modifier = Modifier) {
     val decoder = cardAmbient().decoder
     val frame by produceState<ImageBitmap?>(null, file) { value = clipFirstFrame(file, decoder = decoder) }
-    frame?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) }
+    frame?.let { BitmapPicture(whole, it, modifier) }
+}
+
+@Composable
+private fun BitmapPicture(whole: WholeShot?, bitmap: ImageBitmap, modifier: Modifier = Modifier) {
+    val source = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
+    WholePicture(whole, source, modifier) { placed, scale -> Image(bitmap, null, placed, contentScale = scale) }
+}
+
+@Composable
+private fun PhotoFile(whole: WholeShot?, file: String, modifier: Modifier = Modifier) {
+    var source by remember(file) { mutableStateOf(Size.Unspecified) }
+    WholePicture(whole, source, modifier) { placed, scale ->
+        AsyncImage(file, null, placed, contentScale = scale, onSuccess = { source = it.painter.intrinsicSize })
+    }
 }
