@@ -186,6 +186,34 @@ class CaptureGeometryTest {
     }
 
     @Test
+    fun theFilmStartsEarlierInItsRowWhenThereIsNoRoomToTheRight() {
+        val page = PageGeometry(of(390, 844), rooms = 3)
+        assertEquals(listOf(0, 2, 2, 2), List(4) { page.besideFilm(it, film = 0) })
+        assertEquals(listOf(0, 0, 3, 3, -2, 2), List(6) { page.besideFilm(it, film = 4) })
+        assertEquals(page.postCell(2).left, page.filmCell(4).left)
+        assertEquals(page.postCell(4).right, page.filmCell(4).right)
+    }
+
+    @Test
+    fun theOtherPostsMoveRoundTheFilmAndStayBetweenThePictureAndTheButtons() = everyPage { _, _ ->
+        if (!filmFits(MAX_POSTS)) return@everyPage
+        for (film in 0 until MAX_POSTS) {
+            val others = (0 until MAX_POSTS).filter { it != film }.map { postCell(it + besideFilm(it, film)) }
+            assertApart(others + filmCell(film))
+            (others + filmCell(film)).forEach { assertTrue(it within posts, "$it of the film at $film leaves $posts") }
+        }
+    }
+
+    @Test
+    fun aShortWindowWithRoomsHasSpareCellsForTheFilmOnlyUpToEightPosts() {
+        val short = PageGeometry(of(360, 640), rooms = 3)
+        assertTrue(short.filmFits(8))
+        assertTrue(!short.filmFits(9))
+        for (film in 0 until MAX_POSTS) assertTrue(short.filmCell(film) within short.posts)
+        assertTrue(PageGeometry(of(360, 640), rooms = 1).filmFits(MAX_POSTS))
+    }
+
+    @Test
     fun thePageHasNoOverlapAndAFingerHitsItsTiles() = everyPage { _, rooms ->
         assertApart(tiles(rooms) + frame)
         tiles(rooms).forEach { assertTrue(it.width >= Finger - Slack && it.height >= Finger - Slack, "$it is under 48 dp") }

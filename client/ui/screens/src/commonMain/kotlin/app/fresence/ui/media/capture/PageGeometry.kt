@@ -12,6 +12,7 @@ private val LeastCell = 48.dp
 private const val COLUMNS_ALONE = 4
 private const val COLUMNS_OVER_ROOMS = 5
 private const val ROWS = 3
+private const val FILM_CELLS = 3
 
 class PageGeometry(camera: CaptureGeometry, private val rooms: Int) {
     val card = camera.card
@@ -35,6 +36,20 @@ class PageGeometry(camera: CaptureGeometry, private val rooms: Int) {
     private val cellsTop = posts.top + (posts.height - cell * rows - Gap * (rows - 1)) / 2
 
     fun postCell(rank: Int): DpRect = box(cellsLeft + (cell + Gap) * (rank % columns), cellsTop + (cell + Gap) * (rank / columns), cell, cell)
+
+    fun filmFits(count: Int): Boolean = count + FILM_CELLS - 1 <= columns * rows
+
+    fun filmCell(film: Int): DpRect = postCell(filmStart(film)).let { it.copy(right = postCell(filmStart(film) + FILM_CELLS - 1).right) }
+
+    // Slots the post of [rank] moves by while the clip of rank [film] stands as a strip in its row.
+    fun besideFilm(rank: Int, film: Int?): Int = when {
+        film == null || rank < filmStart(film) -> 0
+        rank < film -> FILM_CELLS
+        rank == film -> filmStart(film) - film
+        else -> FILM_CELLS - 1
+    }
+
+    private fun filmStart(film: Int) = film - film % columns + minOf(film % columns, columns - FILM_CELLS)
 
     fun room(index: Int): DpRect {
         val each = (width - Gap * (rooms - 1)) / rooms
