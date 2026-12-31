@@ -24,11 +24,13 @@ import app.fresence.model.CatalogState
 import app.fresence.model.MediaId
 import app.fresence.model.MediaRef
 import app.fresence.model.SessionState
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.ui.onboarding.sample.sampleMediaFile
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.room.TroubleGrace
 import app.fresence.uikit.attempt
 import app.fresence.uikit.minuteOf
+import fresence.content.v1.TileArt
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
@@ -66,8 +69,10 @@ internal class WidgetSpec(
     val title: Int,
     val description: Int,
     val preview: Int,
-    val signature: (AppModel, String?, Instant) -> Any?,
-)
+    private val look: (AppModel, String?, Instant, Map<CanvasSlot, TileArt>) -> Any?,
+) {
+    fun signature(model: AppModel, choice: String?, now: Instant, canvases: Map<CanvasSlot, TileArt> = emptyMap()): Any? = look(model, choice, now, canvases)
+}
 
 private val Specs = mapOf(
     HomeWidget.FRIENDS to WidgetSpec(
@@ -77,7 +82,7 @@ private val Specs = mapOf(
         R.string.widget_friends,
         R.string.widget_friends_description,
         R.drawable.widget_preview_friends,
-    ) { model, roomId, now -> listOf(model.friendsView(roomId, now), model.friendsTime(roomId, now), demoClock(roomId, now)) },
+    ) { model, roomId, now, _ -> listOf(model.friendsView(roomId, now), model.friendsTime(roomId, now), demoClock(roomId, now)) },
     HomeWidget.FRIEND to WidgetSpec(
         ::FriendWidget,
         FriendWidgetReceiver::class.java,
@@ -85,7 +90,7 @@ private val Specs = mapOf(
         R.string.widget_friend,
         R.string.widget_friend_description,
         R.drawable.widget_preview_friend,
-    ) { model, accountId, now -> listOf(model.friendView(accountId, now), model.friendTime(accountId, now), demoClock(accountId, now)) },
+    ) { model, accountId, now, _ -> listOf(model.friendView(accountId, now), model.friendTime(accountId, now), demoClock(accountId, now)) },
     HomeWidget.PHOTOS to WidgetSpec(
         ::PhotoWidget,
         PhotoWidgetReceiver::class.java,
@@ -93,7 +98,7 @@ private val Specs = mapOf(
         R.string.widget_photos,
         R.string.widget_photos_description,
         R.drawable.widget_preview_photos,
-    ) { model, roomId, now ->
+    ) { model, roomId, now, _ ->
         val media = model.photoView(roomId, now)
         listOf(media, media?.expiryTime(now), demoClock(roomId, now))
     },
@@ -104,7 +109,7 @@ private val Specs = mapOf(
         R.string.widget_me,
         R.string.widget_me_description,
         R.drawable.widget_preview_me,
-    ) { model, _, now -> model.meView(now)?.let { view -> listOf(view, view.timeLeft(now)) } },
+    ) { model, _, now, _ -> model.meView(now)?.let { view -> listOf(view, view.timeLeft(now)) } },
     HomeWidget.TILE to WidgetSpec(
         ::TileWidget,
         TileWidgetReceiver::class.java,
@@ -112,7 +117,7 @@ private val Specs = mapOf(
         R.string.widget_tile,
         R.string.widget_tile_description,
         R.drawable.widget_preview_tile,
-    ) { model, choice, now -> listOf(model.tileLook(choice, now), demoClock(choice, now)) },
+    ) { model, choice, now, canvases -> listOf(model.tileLook(choice, now, canvases), demoClock(choice, now)) },
 )
 
 internal val HomeWidget.spec get() = Specs.getValue(this)
@@ -130,7 +135,7 @@ internal suspend fun <V> GlanceAppWidget.provideFeedContent(
     val key = home.spec.key
     provideContent {
         val choice = key?.let { currentState<Preferences>()[it] }
-        val shown by remember(choice) { feed.source(choice).map { it.view(choice) }.distinctUntilChanged() }
+        val shown by remember(choice) { combine(feed.source(choice), feed.canvases) { model, _ -> model.view(choice) }.distinctUntilChanged() }
             .collectAsState(feed.initial(choice).view(choice))
         WidgetScope(palette) { content(shown, joinHint) }
     }
@@ -164,10 +169,16 @@ private suspend fun placedWidgets(context: Context): Map<GlanceId, Placed> {
     }.toMap()
 }
 
-suspend fun updateWidgets(context: Context, model: AppModel, shown: Map<GlanceId, Any?>, onlyChanged: Boolean): Map<GlanceId, Any?> {
+suspend fun updateWidgets(
+    context: Context,
+    model: AppModel,
+    canvases: Map<CanvasSlot, TileArt>,
+    shown: Map<GlanceId, Any?>,
+    onlyChanged: Boolean,
+): Map<GlanceId, Any?> {
     val placed = placedWidgets(context)
     val now = minuteOf(Clock.System.now())
-    val views = placed.mapValues { (_, it) -> it.spec.signature(model, it.choice, now) }
+    val views = placed.mapValues { (_, it) -> it.spec.signature(model, it.choice, now, canvases) }
     val stale = if (onlyChanged) changedViews(shown, views) else views.keys
     val failed = stale.filter { id ->
         attempt { placed.getValue(id).widget.update(context, id) }
@@ -227,7 +238,7 @@ internal suspend fun throttleWidgetContent(
 
 private fun Context.isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
-class WidgetFeed(private val context: Context, private val source: StateFlow<AppModel>) {
+class WidgetFeed(private val context: Context, private val source: StateFlow<AppModel>, private val drawnCanvases: StateFlow<Map<CanvasSlot, TileArt>>) {
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> context.app.log.error("widget_feed_failed", cause = e) },
     )
@@ -238,6 +249,8 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
     private val demoFiles = ConcurrentHashMap<MediaId, String>()
     private val screen = MutableStateFlow(isInteractive())
     val content: StateFlow<AppModel> = state.asStateFlow()
+    private val art = MutableStateFlow(drawnCanvases.value)
+    val canvases: StateFlow<Map<CanvasSlot, TileArt>> = art.asStateFlow()
     val now: StateFlow<Instant> = minute.asStateFlow()
     private val dark = MutableStateFlow(context.isNight())
     val night: StateFlow<Boolean> = dark.asStateFlow()
@@ -245,11 +258,22 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
 
     fun start() {
         scope.launch { throttleWidgetContent(source, state, WIDGET_MIN_INTERVAL, isInteractive = ::isInteractive) }
-        scope.launch { content.drop(1).collect { refreshWidgets(onlyChanged = true) } }
+        scope.launch { throttleCanvases() }
+        scope.launch { combine(content, canvases) { model, drawn -> model to drawn }.drop(1).collect { refreshWidgets(onlyChanged = true) } }
         scope.launch { screen.collectLatest { on -> if (on) tickEveryMinute() } }
     }
 
+    /** A canvas may change while the scenes in the model stay, at most once an interval as they do. */
+    private suspend fun throttleCanvases() {
+        drawnCanvases.collect {
+            if (!isInteractive()) return@collect
+            art.value = it
+            delay(WIDGET_MIN_INTERVAL)
+        }
+    }
+
     fun screenOn() {
+        art.value = drawnCanvases.value
         state.value = source.value
         minute.value = Clock.System.now()
         screen.value = true
@@ -270,6 +294,7 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
 
     /** Shows the user's own change without waiting for the next redraw. */
     suspend fun showNow() {
+        art.value = drawnCanvases.value
         state.value = source.value
         refreshWidgets(onlyChanged = true)
     }
@@ -283,7 +308,7 @@ class WidgetFeed(private val context: Context, private val source: StateFlow<App
     }
 
     private suspend fun refreshWidgets(onlyChanged: Boolean) = refreshing.withLock {
-        shown = updateWidgets(context, content.value, shown, onlyChanged)
+        shown = updateWidgets(context, content.value, canvases.value, shown, onlyChanged)
     }
 
     private fun isInteractive() = context.getSystemService(PowerManager::class.java).isInteractive

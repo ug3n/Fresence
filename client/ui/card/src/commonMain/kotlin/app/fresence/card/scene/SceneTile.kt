@@ -171,6 +171,8 @@ fun SceneStill(scene: Scene, modifier: Modifier = Modifier) {
     val player = remember(texts, scene, colors) {
         ScenePlayer(texts).apply { show(scene, colors, Clock.System.now().toEpochMilliseconds(), animate = false) }
     }
+    val canvases = rememberSceneCanvases(scene, colors)
+    remember(player, canvases) { if (canvases.isNotEmpty()) player.hang(emptyMap(), animate = false, canvases = canvases) }
     Spacer(modifier.drawsScene(player))
 }
 

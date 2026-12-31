@@ -6,6 +6,7 @@ import app.fresence.demo.withSceneTiles
 import app.fresence.model.AppModel
 import app.fresence.model.ElementId
 import app.fresence.model.MemberCard
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.LookValues
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.lookRefs
@@ -24,6 +25,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneSizes
 import fresence.content.v1.SceneTile
+import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,6 +33,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.toJavaDuration
 import kotlin.time.toJavaInstant
+import fresence.content.v1.TileSize as ArtSize
 
 class HomeTilesTest {
     private val now = DEMO_START
@@ -144,6 +147,17 @@ class HomeTilesTest {
         val plain = assertIs<HomeTileDrawing.Builtin>(withLook(square).chargeDrawing())
 
         assertEquals(0.5f, plain.view.batteries.single().element?.element?.battery?.level)
+    }
+
+    @Test
+    fun aTileCarriesTheCanvasArtOfItsSize() {
+        val plain = model.homeTiles(now).first { it.key == commits }
+        val art = TileArt(sizes = listOf(ArtSize()))
+        val canvases = mapOf(CanvasSlot("commits", plain.size, plain.room, plain.owner) to art)
+
+        val drawing = assertIs<HomeTileDrawing.Drawn>(model.homeTiles(now, canvases).first { it.key == commits }.drawing)
+
+        assertEquals(art, drawing.art[drawing.scene])
     }
 
     @Test

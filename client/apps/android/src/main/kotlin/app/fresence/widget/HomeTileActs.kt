@@ -12,6 +12,7 @@ import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.taps
 import app.fresence.client.runtime.Logger
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TileTouched
@@ -22,6 +23,7 @@ import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -61,7 +63,8 @@ internal class HomeTileActs(private val model: StateFlow<AppModel>, private val 
     suspend fun act(key: String, tap: Tap): Boolean {
         val tapped = order.withLock { run(key, tap) } ?: return false
         if (!tapped.me) return false
-        return withTimeoutOrNull(DrawingWait) { model.first { it.tile(key)?.drawing != tapped.drawing } } != null
+        val drawings = combine(model, tiles.canvases) { model, canvases -> model.tile(key, canvases)?.drawing }
+        return withTimeoutOrNull(DrawingWait) { drawings.first { it != tapped.drawing } != null } == true
     }
 
     private suspend fun run(key: String, tap: Tap): HomeTile? {
@@ -84,9 +87,9 @@ internal class HomeTileActs(private val model: StateFlow<AppModel>, private val 
         tap.friends && tiles.touchTile(FriendTile(tile.room, tile.owner, tile.tile), tap.act, tap.knob) is TileTouched.Taken
 
     /** A tap may start the process, and the tile and its program come up some time after it. */
-    private suspend fun ready(key: String): HomeTile? = combine(model, tiles.view) { model, view ->
-        model.tile(key)?.takeIf { !it.me || view.takesActs(it.tile) }
+    private suspend fun ready(key: String): HomeTile? = combine(model, tiles.view, tiles.canvases) { model, view, canvases ->
+        model.tile(key, canvases)?.takeIf { !it.me || view.takesActs(it.tile) }
     }.mapNotNull { it }.firstOrNull()
 
-    private fun AppModel.tile(key: String): HomeTile? = (homeTile(key, clock.now()) as? HomeTileView.Shown)?.tile
+    private fun AppModel.tile(key: String, canvases: Map<CanvasSlot, TileArt>): HomeTile? = (homeTile(key, clock.now(), canvases) as? HomeTileView.Shown)?.tile
 }

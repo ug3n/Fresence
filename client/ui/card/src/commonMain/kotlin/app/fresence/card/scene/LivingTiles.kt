@@ -14,6 +14,13 @@ import app.fresence.model.RoomId
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileSize
 import fresence.content.v1.TileArt
+import fresence.content.v1.Scene as WireScene
+
+fun Map<CanvasSlot, TileArt>.artFor(tile: String, size: TileSize, room: RoomId?, owner: AccountId?): TileArt? =
+    this[CanvasSlot(tile, size, room, owner)] ?: if (owner == null) this[CanvasSlot(tile, size)] else null
+
+/** [wire] as it is drawn: [art] holds the whole scene of its size, which stands in for [wire] with no canvas. */
+fun drawnScene(wire: WireScene, art: TileArt?): Scene? = art?.sizes?.singleOrNull()?.scene?.let { sceneOf(it, art.outlines, art.glyphs) } ?: sceneOf(wire)
 
 val LocalLivingTiles = staticCompositionLocalOf<LivingTiles?> { null }
 
@@ -31,10 +38,7 @@ class LivingTiles(
     private val owner: AccountId? = null,
     private val canvases: () -> Map<CanvasSlot, TileArt> = { emptyMap() },
 ) {
-    internal fun canvasArt(tile: String, size: TileSize): TileArt? {
-        val drawn = canvases()
-        return drawn[CanvasSlot(tile, size, room, owner)] ?: if (owner == null) drawn[CanvasSlot(tile, size)] else null
-    }
+    internal fun canvasArt(tile: String, size: TileSize): TileArt? = canvases().artFor(tile, size, room, owner)
 
     private val tiles = mutableStateListOf<LivingTile>()
     private val chosen by derivedStateOf { tiles.minByOrNull { it.distance } }

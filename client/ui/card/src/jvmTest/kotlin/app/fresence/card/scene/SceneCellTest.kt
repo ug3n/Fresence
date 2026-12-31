@@ -8,11 +8,20 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import fresence.content.v1.CanvasFill
+import fresence.content.v1.CanvasOp
+import fresence.content.v1.CanvasPaint
+import fresence.content.v1.Num
+import fresence.content.v1.Outline
+import fresence.content.v1.SceneCanvas
 import fresence.content.v1.Tap
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import fresence.content.v1.Scene as WireScene
+import fresence.content.v1.SceneNode as WireNode
 
 private const val WIDTH = 150
 private const val HEIGHT = 170
@@ -31,6 +40,31 @@ class SceneCellTest {
         }
 
     private fun cell(vararg boxes: String, height: Int = HEIGHT, corner: Float = 0f) = drawn(scene(boxes.toList()), height, corner).image.toPixelMap()
+
+    @Test
+    fun aBitmapOfASceneWithACanvasHasTheCanvasPixels() {
+        val fill = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(color = "#ff0000")))
+        val square = listOf(Outline(verbs = "MLLLZ", steps = listOf(0, 0, 100, 0, 0, 100, -100, 0)))
+        val node = WireNode(x = Num(value_ = 40f), y = Num(value_ = 30f), canvas = SceneCanvas(w = 20f, h = 20f, ops = listOf(fill)))
+        val wire = WireScene(width = 152f, height = 72f, plate = "#0000ff", nodes = listOf(node))
+        val scene = checkNotNull(sceneOf(wire, square))
+        val host = CanvasHost(CanvasPictures(SkiaCanvasReplayer, disk = null), "test")
+        val colors = lightColorScheme()
+        fun <T> opened(use: (ScenePlayer, CellCanvases) -> T): T {
+            val player = ScenePlayer(SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), emptyMap()))
+            player.show(scene, colors, 0L, animate = false)
+            return CellCanvases(player, scene, colors) { host }.use { use(player, it) }
+        }
+
+        val replayed = opened { player, canvases -> runBlocking { canvases.replayed { player.drawCell(304, 144, 0f) } } }
+        val next = opened { player, canvases -> player.drawCell(304, 144, 0f) to canvases.whole }
+
+        val map = replayed.image.toPixelMap()
+        assertEquals(Color.Red, map[70, 50])
+        assertEquals(plate, map[20, 20])
+        assertEquals(Color.Red, next.first.image.toPixelMap()[70, 50])
+        assertTrue(next.second)
+    }
 
     private fun taps(box: String, whole: Tap? = null, least: Float = 0f): List<CellTap> {
         val plain = scene(listOf(box))

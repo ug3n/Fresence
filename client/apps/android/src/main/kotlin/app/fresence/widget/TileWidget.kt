@@ -55,12 +55,14 @@ import app.fresence.app
 import app.fresence.card.builtin.SceneStrings
 import app.fresence.card.builtin.builtinBatteryScene
 import app.fresence.card.builtin.loadSceneStrings
+import app.fresence.card.scene.CellRequest
 import app.fresence.card.scene.CellTap
 import app.fresence.card.scene.SceneCell
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.ticks
 import app.fresence.client.runtime.Logger
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.ui.platform.HomeWidget
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.status_incognito
@@ -70,6 +72,7 @@ import app.fresence.ui.settings.HomeTileDrawing
 import app.fresence.ui.settings.HomeTileView
 import app.fresence.ui.settings.homeTile
 import app.fresence.uikit.now
+import fresence.content.v1.TileArt
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.ln
@@ -96,7 +99,8 @@ class TileWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val choose = actionStartActivity(chooseTile(context, GlanceAppWidgetManager(context).getAppWidgetId(id)))
         val strings = loadSceneStrings()
-        provideFeedContent(context, HomeWidget.TILE, { homeTile(accountOf(it), Clock.System.now()) }) { view, joinHint ->
+        val shownTile: AppModel.(String?) -> HomeTileView = { homeTile(accountOf(it), Clock.System.now(), context.app.widgets.canvases.value) }
+        provideFeedContent(context, HomeWidget.TILE, shownTile) { view, joinHint ->
             TileContent(view, joinHint, choose, strings)
         }
     }
@@ -114,8 +118,8 @@ private fun chooseTile(context: Context, widgetId: Int): Intent =
     Intent(context, WidgetSetupActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
 
 /** What a placed tile looks like now, with [now] only where time alone changes the picture. */
-internal fun AppModel.tileLook(choice: String?, now: Instant): List<Any?> {
-    val view = homeTile(accountOf(choice), now)
+internal fun AppModel.tileLook(choice: String?, now: Instant, canvases: Map<CanvasSlot, TileArt> = emptyMap()): List<Any?> {
+    val view = homeTile(accountOf(choice), now, canvases)
     val ticks = view is HomeTileView.Shown && view.tile.drawing.ticks(now)
     return listOf(view, now.takeIf { ticks })
 }
@@ -169,30 +173,14 @@ private fun TileNote(text: String, action: Action? = null, button: String? = nul
 @Composable
 private fun DrawnTile(tile: HomeTile, strings: SceneStrings) {
     val context = LocalContext.current
-    val feed = context.app.widgets
-    val night by feed.night.collectAsState()
-    val palette = LocalPalette.current
     val size = LocalSize.current
     val drawing = when (val whole = tile.drawing) {
         is HomeTileDrawing.Drawn -> whole.sceneFor(size).let { whole.copy(scene = it, scenes = listOf(it)) }
         is HomeTileDrawing.Builtin -> whole
     }
-    val minute = now().takeIf(drawing::ticks)
     val metrics = context.resources.displayMetrics
     val pixels = remember(size, metrics) { CellPixels(size, metrics) }
-    val drawn = remember(drawing, pixels, palette, night, minute) {
-        val corner = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) * pixels.perPixel
-        val wall = Clock.System.now()
-        orNoPicture(context.app.log, tile.tile) {
-            val scene = when (drawing) {
-                is HomeTileDrawing.Drawn -> sceneOf(drawing.scene)
-                is HomeTileDrawing.Builtin -> builtinBatteryScene(drawing.view, strings, feed.scenes::widthOf, wall)
-            }
-            scene?.let {
-                feed.scenes.draw(it, palette.scheme(night), pixels.width, pixels.height, corner, pixels.of(LeastTapSide), wall.toEpochMilliseconds())
-            }
-        }
-    }
+    val drawn = rememberCell(drawing, tile.tile, pixels, strings)
     if (drawn == null) {
         TileNote(context.getString(R.string.widget_tile_failed))
         return
@@ -207,6 +195,34 @@ private fun DrawnTile(tile: HomeTile, strings: SceneStrings) {
     }
 }
 
+/** Null where the drawing failed. */
+@Composable
+private fun rememberCell(drawing: HomeTileDrawing, tile: String, pixels: CellPixels, strings: SceneStrings): SceneCell? {
+    val context = LocalContext.current
+    val feed = context.app.widgets
+    val night by feed.night.collectAsState()
+    val palette = LocalPalette.current
+    val minute = now().takeIf(drawing::ticks)
+    val keys = arrayOf(drawing, pixels, palette, night, minute)
+    val request = remember(*keys) {
+        val corner = context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) * pixels.perPixel
+        val wall = Clock.System.now()
+        val scene = when (drawing) {
+            is HomeTileDrawing.Drawn -> drawing.played(drawing.scene)
+            is HomeTileDrawing.Builtin -> builtinBatteryScene(drawing.view, strings, feed.scenes::widthOf, wall)
+        }
+        scene?.let {
+            CellRequest(it, palette.scheme(night), pixels.width, pixels.height, corner, pixels.of(LeastTapSide), wall.toEpochMilliseconds())
+        }
+    }
+    val atOnce = remember(*keys) { request?.let { orNoPicture(context.app.log, tile) { feed.scenes.draw(it) } } }
+    // Until the canvases are replayed the widget keeps the picture it had.
+    val replayed = rememberLoaded(*keys) {
+        request?.takeIf { atOnce?.whole == false }?.let { orNoPicture(context.app.log, tile) { feed.scenes.replayed(it) } }
+    }
+    return atOnce?.takeIf { it.whole } ?: replayed ?: atOnce
+}
+
 @Composable
 private fun TapArea(tile: HomeTile, area: CellTap, at: DpBox) {
     Box(GlanceModifier.fillMaxSize().padding(start = at.left, top = at.top)) {
@@ -215,7 +231,7 @@ private fun TapArea(tile: HomeTile, area: CellTap, at: DpBox) {
 }
 
 /** A failed drawing leaves a note in the cell: HyperOS stops starting an app whose process died twice in a row. */
-internal fun orNoPicture(log: Logger, tile: String, draw: () -> SceneCell?): SceneCell? {
+internal inline fun orNoPicture(log: Logger, tile: String, draw: () -> SceneCell?): SceneCell? {
     val cause = try {
         return draw()
     } catch (e: Exception) {

@@ -206,7 +206,8 @@ class FresenceApplication :
     val widgets: WidgetFeed by lazy {
         val first = checkNotNull(running) { "widgets need a core" }
         val model = runs.flatMapLatest { it.core.model }.stateIn(actions, SharingStarted.Eagerly, first.core.model.value)
-        WidgetFeed(this, model)
+        val canvases = runs.flatMapLatest { it.core.customTiles.canvases }.stateIn(actions, SharingStarted.Eagerly, first.core.customTiles.canvases.value)
+        WidgetFeed(this, model, canvases)
     }
 
     private val mediaDir by lazy { File(noBackupFilesDir, MEDIA_DIR) }

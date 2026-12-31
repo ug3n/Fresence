@@ -3,6 +3,7 @@ package app.fresence.widget
 import app.fresence.client.RecordingLogger
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
@@ -12,6 +13,7 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.TileUndo
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +36,7 @@ private val unused = Proxy.newProxyInstance(CustomTiles::class.java.classLoader,
 
 private class Tiles(private val onAct: () -> Unit) : CustomTiles by unused {
     override val view = MutableStateFlow(CustomTilesView(listOf(CustomTile(WATER, WATER, TileSetup(), emptyList(), wish = null, trouble = null))))
+    override val canvases = MutableStateFlow(emptyMap<CanvasSlot, TileArt>())
     val acts = mutableListOf<Pair<String, KnobValue?>>()
     val touches = mutableListOf<FriendTile>()
     var throws = false

@@ -35,6 +35,7 @@ import app.fresence.AndroidPlatform
 import app.fresence.R
 import app.fresence.app
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsColumn
 import app.fresence.ui.SettingsGroup
@@ -53,6 +54,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.rememberMinute
 import app.fresence.uikit.rememberTicker
 import app.fresence.uikit.theme.FresenceTheme
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -83,7 +85,7 @@ class WidgetSetupActivity : ComponentActivity() {
             else -> return finish()
         }
         val core = app.running?.core ?: return finish()
-        if (widget is TileWidget) return setContent { TileSetup(core.model, widget, widgetId) }
+        if (widget is TileWidget) return setContent { TileSetup(core.model, core.customTiles.canvases, widget, widgetId) }
         setContent {
             val scope = rememberCoroutineScope()
             val model by core.model.collectAsState()
@@ -120,10 +122,11 @@ class WidgetSetupActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun TileSetup(source: StateFlow<AppModel>, widget: TileWidget, widgetId: Int) {
+    private fun TileSetup(source: StateFlow<AppModel>, drawn: StateFlow<Map<CanvasSlot, TileArt>>, widget: TileWidget, widgetId: Int) {
         val scope = rememberCoroutineScope()
         val model by source.collectAsState()
-        val real = remember(model) { model.homeTiles(Clock.System.now()).map { it.key to it } }
+        val canvases by drawn.collectAsState()
+        val real = remember(model, canvases) { model.homeTiles(Clock.System.now(), canvases).map { it.key to it } }
         val demo = remember {
             val now = Clock.System.now()
             widgetDemos.flatMap { demo -> demo.model(now).homeTiles(now).map { demo.friendChoice(it.key) to it } }

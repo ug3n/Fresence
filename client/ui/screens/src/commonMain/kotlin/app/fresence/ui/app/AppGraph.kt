@@ -73,7 +73,7 @@ class AppGraph(
     private val shellHost: ShellHost? = null,
 ) {
     val id = Random.nextLong()
-    val widgets = factory { WidgetsState(agent, clock) }
+    val widgets = factory { WidgetsState(agent, clock, agent.customTiles.canvases) }
     val view = factory { ViewState(agent, clock) }
     val hide = factory { HideState(agent) }
     val integrationKeys = factory { IntegrationKeysState(agent, confirmed) }

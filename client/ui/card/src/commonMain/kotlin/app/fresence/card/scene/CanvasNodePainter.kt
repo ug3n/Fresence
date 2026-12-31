@@ -96,6 +96,8 @@ internal class CanvasPainter(private val host: CanvasHost?) :
 
     override val intrinsicSize: Size get() = Size.Unspecified
 
+    val pictured: Boolean get() = front != null
+
     fun show(scene: Scene, canvas: SceneCanvas, colors: ColorScheme, back: Boolean) {
         val next = CanvasContent(canvas, scene.outlines, colors, scene.canvasesCost, back)
         val now = content
@@ -123,6 +125,13 @@ internal class CanvasPainter(private val host: CanvasHost?) :
     override fun onForgotten() = leave()
 
     override fun onAbandoned() = leave()
+
+    suspend fun loadOnce() {
+        val host = host ?: return
+        val ask = wanted.value ?: return
+        front = replay(host, ask, min(ask.scale, host.pictures.largestScale)) ?: return
+        holdShown()
+    }
 
     suspend fun load() {
         val host = host ?: return
@@ -247,6 +256,31 @@ internal fun rememberSceneCanvases(scene: Scene, colors: ColorScheme, back: Bool
         }
     }
     return painters
+}
+
+/** The canvases of [scene] in [player], for a picture that is not drawn again when a replay ends. */
+internal class CellCanvases(player: ScenePlayer, scene: Scene, colors: ColorScheme, host: () -> CanvasHost?) : AutoCloseable {
+    private val painters: Map<String, CanvasPainter> = scene.canvases().let { canvases ->
+        if (canvases.isEmpty()) return@let emptyMap()
+        val found = host()
+        canvases.mapValues { (_, canvas) -> CanvasPainter(found).apply { show(scene, canvas, colors, back = false) } }
+    }
+
+    init {
+        if (painters.isNotEmpty()) player.hang(emptyMap(), animate = false, canvases = painters)
+    }
+
+    /** False after a drawing that left a canvas empty. */
+    val whole: Boolean get() = painters.values.all { it.pictured }
+
+    /** The first [cell] tells each canvas its size, the second one has the pictures of all. */
+    suspend fun <T> replayed(cell: () -> T): T {
+        cell()
+        painters.values.forEach { it.loadOnce() }
+        return cell()
+    }
+
+    override fun close() = painters.values.forEach { it.onForgotten() }
 }
 
 private fun Scene.canvases(): Map<String, SceneCanvas> {
