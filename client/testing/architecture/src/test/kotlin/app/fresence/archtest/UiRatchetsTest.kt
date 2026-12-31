@@ -779,7 +779,7 @@ class UiRatchetsTest {
             "LocalTilesClosing", "LocalAnimationLimit", "LocalRoomStill",
             "LocalChessUserMissing", "LocalWeatherAwaited", "LocalAccess", "LocalTileTextMeasurer", "LocalRuleSlots",
             "LocalTicketColor", "LocalWindowVisible", "LocalCardAmbient",
-            "LocalLivingTiles", "LocalTileActs",
+            "LocalLivingTiles", "LocalTileActs", "LocalBuiltAhead",
             "LocalRoutePush", "LocalPageBack", "LocalTileValue", "LocalTileFill",
             "LocalCloudSprites", "LocalSeason", "LocalLoopTimes", "LocalViewerDecodeSize", "LocalColumnWidth", "LocalTopBarEnd",
         )

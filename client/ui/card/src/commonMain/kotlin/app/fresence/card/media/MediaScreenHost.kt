@@ -130,7 +130,7 @@ private fun ScreenChromeLayer(screen: MediaScreen) {
     }
 }
 
-internal val FadesEachDraw = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+val FadesEachDraw = if (ModulatedAlphaReachesNestedLayers) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
 
 private fun Modifier.fadesWhilePulled(arrived: () -> Float = { 1f }, away: () -> Float) = graphicsLayer {
     alpha = arrived() * (1f - dismissFraction(away()))

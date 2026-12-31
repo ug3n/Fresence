@@ -25,6 +25,10 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpOffset
@@ -444,6 +448,28 @@ class CaptureMotionTest : MainClockTest() {
         opening.assertContinuous(CAPTURE_SHUTTER_TAG)
         opening.assertLastAt(CAPTURE_SHUTTER_TAG, geometry.shutter)
         opening.assertNoPop("card", opening.px(geometry.card))
+    }
+
+    @Test
+    fun theFirstOpeningDoesNotHitchOnAllTheTilesBuiltInOneFrame() = runOnMainClock {
+        val tagged = listOf(CAPTURE_MODE_TAG, CAPTURE_LENS_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG).map { hasTestTag(it) }
+        val groups = tagged + hasContentDescription("Flash") + hasText("Friends")
+        fun ComposeUiTest.built() = groups.filter { onAllNodes(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        fun ComposeUiTest.placed(group: SemanticsMatcher) = onAllNodes(group, useUnmergedTree = true).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
+        show(from = rest.copy(stage = CaptureStage.Closed))
+        state = rest
+        var before = emptyList<SemanticsMatcher>()
+        var builtUnseen = false
+        repeat(FRAMES) { frame ->
+            mainClock.advanceTimeBy(FRAME_MS)
+            val now = built()
+            val fresh = now - before.toSet()
+            assertTrue(fresh.size <= 2, "frame $frame built ${fresh.map { it.description }} at once")
+            if (now.size == groups.size && before.size < groups.size) builtUnseen = now.none { placed(it) }
+            before = now
+        }
+        assertTrue(builtUnseen, "a tile could be tapped or read out before it was seen")
+        groups.forEach { assertTrue(placed(it), "${it.description} never came") }
     }
 
     @Test

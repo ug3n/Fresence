@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -39,6 +40,9 @@ import kotlin.time.Duration
 
 internal const val CAPTURE_FRAME_TAG = "capture-frame"
 internal const val CAPTURE_CARD_TAG = "capture-card"
+private const val BUILD_FIRST_FROM = 0f
+private const val BUILD_SECOND_FROM = 0.12f
+private const val BUILD_THIRD_FROM = 0.3f
 
 @Immutable
 data class CaptureMeter(val zoom: Float = 1f, val elapsed: Duration = Duration.ZERO, val voice: Float = 0f, val silent: Boolean = false)
@@ -121,12 +125,12 @@ fun CaptureTiles(
             Backdrop(scene)
             Box(Modifier.matchParentSize().insideCard(scene)) {
                 CameraFrame(scene, frame, viewfinder, { taken.dim.value }, preview)
-                SentTiles(scene, shots, roomName)
-                FlashTile(scene)
-                VoiceTile(scene, meter)
-                LensTile(scene, meter.zoom, lenses.ifEmpty { listOf(1f) })
-                LeftTile(scene, shots.full, chosen)
-                RightTile(scene, chosen)
+                BuiltFrom(BUILD_FIRST_FROM, scene.phase) { SentTiles(scene, shots, roomName) }
+                BuiltFrom(BUILD_FIRST_FROM, scene.phase) { FlashTile(scene) }
+                BuiltFrom(BUILD_SECOND_FROM, scene.phase) { VoiceTile(scene, meter) }
+                BuiltFrom(BUILD_THIRD_FROM, scene.phase) { LensTile(scene, meter.zoom, lenses.ifEmpty { listOf(1f) }) }
+                BuiltFrom(BUILD_THIRD_FROM, scene.phase) { LeftTile(scene, shots.full, chosen) }
+                BuiltFrom(BUILD_SECOND_FROM, scene.phase) { RightTile(scene, chosen) }
                 ShotPage(scene, page, held, chosen, shots.online, picture)
                 ClipEditTiles(scene, shots, outline, picture)
             }
@@ -142,6 +146,12 @@ fun CaptureTiles(
             }
         }
     }
+}
+
+@Composable
+private fun BuiltFrom(open: Float, phase: CapturePhase, tiles: @Composable () -> Unit) {
+    val ahead = remember(open, phase) { { phase.open > open && phase.open < 1f } }
+    CompositionLocalProvider(LocalBuiltAhead provides ahead, content = tiles)
 }
 
 private fun CaptureScene.growingCard() = lerp(around(geometry.shutter, RoomButton), card, phase.open)

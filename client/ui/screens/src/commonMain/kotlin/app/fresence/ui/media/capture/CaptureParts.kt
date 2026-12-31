@@ -11,11 +11,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import app.fresence.card.media.FadesEachDraw
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.cardSurface
@@ -109,16 +112,37 @@ internal fun Modifier.filled(color: Color, level: () -> Float) = drawBehind {
     drawRect(color, Offset(0f, size.height * (1f - part)), Size(size.width, size.height * part))
 }
 
-@Composable
-internal fun Shown(alpha: () -> Float, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    if (isSeen(alpha)) Box(modifier.fade(alpha), contentAlignment = Alignment.Center, content = content)
-}
+private val NotAhead: () -> Boolean = { false }
+
+internal val LocalBuiltAhead = staticCompositionLocalOf { NotAhead }
 
 @Composable
-private fun isSeen(alpha: () -> Float): Boolean {
-    val read by rememberUpdatedState(alpha)
-    val seen by remember { derivedStateOf { read() > 0f } }
-    return seen
+internal fun Shown(alpha: () -> Float, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val tile = LocalBuiltAhead.current !== NotAhead
+    Built(alpha) { unseen ->
+        val faded = if (tile) Modifier.tileFade(alpha) else Modifier.fade(alpha)
+        Box(unseen.then(modifier).then(faded), contentAlignment = Alignment.Center, content = content)
+    }
+}
+
+private fun Modifier.tileFade(shown: () -> Float) = graphicsLayer {
+    alpha = shown().coerceIn(0f, 1f)
+    compositingStrategy = FadesEachDraw
+}
+
+// Built ahead and still unseen, a box is measured and not placed: nothing draws it, taps it or reads it out.
+@Composable
+private fun Built(shown: () -> Float, box: @Composable (Modifier) -> Unit) {
+    val read by rememberUpdatedState(shown)
+    val ahead = LocalBuiltAhead.current
+    val seen = remember { derivedStateOf { read() > 0f } }
+    val built by remember(ahead) { derivedStateOf { seen.value || ahead() } }
+    if (!built) return
+    val placedOnceSeen = Modifier.layout { measurable, constraints ->
+        val measured = measurable.measure(constraints)
+        layout(measured.width, measured.height) { if (seen.value) measured.place(0, 0) }
+    }
+    CompositionLocalProvider(LocalBuiltAhead provides NotAhead) { box(placedOnceSeen) }
 }
 
 @Composable
@@ -144,11 +168,12 @@ internal fun Tile(
     label: String? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    if (!isSeen(shown)) return
-    val named = if (label == null) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label }
-    val pressed = if (onClick == null) Modifier else Modifier.pressable(onClick = onClick)
-    val shaped = Modifier.at(place).fade(shown).clip(RoundedCornerShape(corner)).drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed)
-    Box(shaped, contentAlignment = Alignment.Center, content = content)
+    Built(shown) { unseen ->
+        val named = if (label == null) Modifier else Modifier.semantics(mergeDescendants = true) { contentDescription = label }
+        val pressed = if (onClick == null) Modifier else Modifier.pressable(onClick = onClick)
+        val placed = unseen.at(place).tileFade(shown).clip(RoundedCornerShape(corner))
+        Box(placed.drawBehind { drawRect(color()) }.then(modifier).then(named).then(pressed), contentAlignment = Alignment.Center, content = content)
+    }
 }
 
 @Composable
