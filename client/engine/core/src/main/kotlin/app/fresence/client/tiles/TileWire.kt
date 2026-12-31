@@ -35,7 +35,12 @@ internal fun wireScene(json: String): Scene? {
     } catch (e: SerializationException) {
         null
     } ?: return null
-    val nodes = Nodes()
+    return wireScene(root)
+}
+
+/** Without a [canvas] reader a canvas node is left out: its commands mean nothing without the outlines of the same render. */
+internal fun wireScene(root: JsonObject, canvas: CanvasReader? = null): Scene {
+    val nodes = Nodes(canvas)
     return Scene(
         version = SCENE_VERSION,
         width = root.float("w") ?: 0f,
@@ -48,8 +53,9 @@ internal fun wireScene(json: String): Scene? {
 }
 
 // One node over the bound is enough for the check to refuse the scene, so no more are read.
-private class Nodes {
+private class Nodes(private val canvas: CanvasReader?) {
     private var left = SCENE_MAX_NODES + 1
+    private val read = if (canvas == null) kinds else kinds + "canvas"
 
     fun list(sent: JsonElement?, parent: String): List<SceneNode> =
         (sent as? JsonArray).orEmpty().mapIndexedNotNull { index, item -> node(item, "$parent/$index") }
@@ -58,7 +64,7 @@ private class Nodes {
     private fun node(sent: JsonElement?, path: String): SceneNode? {
         if (sent !is JsonObject || left == 0) return null
         val kind = sent.word("k")
-        if (kind !in kinds) return null
+        if (kind !in read) return null
         left--
         val id = sent.word("id").ifEmpty { "$path:$kind" }
         val node = SceneNode(
@@ -83,6 +89,7 @@ private class Nodes {
             "goo" -> node.copy(goo = sent.goo())
             "liquid" -> node.copy(liquid = SceneLiquid(sent.num("level"), sent.num("amp"), sent.num("length"), sent.num("speed")))
             "text" -> node.copy(text = sent.text())
+            "canvas" -> node.copy(canvas = canvas?.canvas(sent))
             else -> node.copy(icon = sent.text())
         }
     }

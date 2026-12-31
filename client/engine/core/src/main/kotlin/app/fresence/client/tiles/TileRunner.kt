@@ -6,6 +6,7 @@ import app.fresence.model.SceneBound
 import app.fresence.model.brokenBound
 import app.fresence.model.toWire
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.Serializable
@@ -225,6 +226,12 @@ class TileRunner(
     suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "render", renderInput(input))) {
         is TileResult.Failed -> output
         is TileResult.Ok -> sceneOf(output.value)
+    }
+
+    /** [render] with what the program drew on its canvases: one size of a tile and the outlines its commands name. */
+    suspend fun draw(input: TileInput): TileResult<TileArt> = when (val output = run(input.now, "render", renderInput(input))) {
+        is TileResult.Failed -> output
+        is TileResult.Ok -> tileArt(output.value, input.cols, input.rows)
     }
 
     /** Whether a render of the sample asks for `tones`. */

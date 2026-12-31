@@ -34,9 +34,9 @@ const between = (from, to, start, end) => ({ from, to, start, end });
 const shape = (name, x, y, size, more = {}) =>
   ({ k: "shape", shape: name, x, y, w: Array.isArray(size) ? size[0] : size, h: Array.isArray(size) ? size[1] : size, ...more });
 const lobes = (n, depth = 0.16) => n < 3 ? "circle" : `lobes:${Math.round(n)}:${depth}`;
-const rect = (x, y, w, h, r = Math.min(w, h) * 0.25, more = {}) => ({ k: "shape", shape: `round:${(w / h).toFixed(3)}:${(r / Math.max(w, h)).toFixed(3)}`, x: x + w / 2, y: y + h / 2, w: Math.max(w, h), h: Math.max(w, h), ...more });
+let rect = (x, y, w, h, r = Math.min(w, h) * 0.25, more = {}) =>({ k: "shape", shape: `round:${(w / h).toFixed(3)}:${(r / Math.max(w, h)).toFixed(3)}`, x: x + w / 2, y: y + h / 2, w: Math.max(w, h), h: Math.max(w, h), ...more });
 const outline = (name, x, y, size, width, color, share = 1, more = {}) => shape(name, x, y, size, { stroke: color, width, trim: [0, share], ...more });
-const path = (d, x, y, more = {}) => ({ k: "path", d, x, y, ...more });
+let path = (d, x, y, more = {}) =>({ k: "path", d, x, y, ...more });
 const line = (points, more = {}) => ({ k: "line", points: points.flat(), ...more });
 const goo = (blobs, more = {}) => ({ k: "goo", blobs: blobs.flat(), ...more });
 const liquid = (level, more = {}) => ({ k: "liquid", level, ...more });
@@ -466,12 +466,13 @@ function __render(input) {
   const seen = { ...(data || __sample()), ...(memory && __remembered(memory, now, zone)) };
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
+  __begin();
   const out = __def.render({ data: seen, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 });
   const list = nodes => nodes.flat(9).filter(Boolean);
   const nodes = list(Array.isArray(out) ? out : out.nodes);
   const back = out.back && { plate: out.back.plate || out.plate || "surfaceContainerHighest", nodes: list(out.back.nodes) };
   if (back && out.tap) throw new Error("a tile has a back or a tap of its own, not both");
-  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back }, (k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
+  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, outlines: __outlines.length ? __outlines : undefined },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
 }
 
 function __toned(input) {
