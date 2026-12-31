@@ -188,6 +188,7 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
     private var noise = 0f
     private var chars = 0
     private var cells = 0
+    private var dashes = 0f
     var ribbons = 0f
         private set
 
@@ -307,7 +308,8 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
             notNegative("a dash", *stroke.dash.toFloatArray())
             val period = stroke.dash.sum()
             need(stroke.dash.size % 2 == 0 && period > 0f) { "a dash takes pairs of on and off" }
-            need(outline.length / period * (stroke.dash.size / 2) <= CANVAS_DASHES_MAX) { "over $CANVAS_DASHES_MAX dashes in a stroke" }
+            dashes += outline.length / period * (stroke.dash.size / 2)
+            need(dashes <= CANVAS_DASHES_MAX) { "over $CANVAS_DASHES_MAX dashes" }
         }
         inked(stroke.paint, stroke.effects, spot, outline.box.wider(stroke.width))
     }
@@ -323,6 +325,7 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
     private fun text(text: CanvasText, spot: Spot) {
         chars += text.text.length
         need(chars <= CANVAS_CHARS_MAX) { "over $CANVAS_CHARS_MAX characters" }
+        need(canvasHasFont(text.font)) { "no font ${text.font}" }
         checked(text.x, text.y)
         positive("the size of a text", text.size)
         notNegative("the width of a text", text.max, text.rim_width)

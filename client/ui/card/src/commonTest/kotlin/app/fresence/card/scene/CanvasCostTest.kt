@@ -105,6 +105,7 @@ class CanvasCostTest {
     fun `an index or a row with nothing behind it is refused`() {
         refused("no outline", CanvasOp(fill = CanvasFill(outline = 1, paint = red)))
         refused("no picture", CanvasOp(image = CanvasImage(picture = 0, w = 9f, h = 9f)))
+        refused("no font", CanvasOp(text = CanvasText(text = "a", font = "comic", size = 9f, paint = red)))
         refused("newer version", CanvasOp())
         val black = listOf("#000000")
         fun bitmap(vararg cells: Byte) = CanvasOp(bitmap = CanvasBitmap(cell = 1f, cols = 2, cells = cells.toByteString(), palette = black))
@@ -121,5 +122,11 @@ class CanvasCostTest {
         allowed(dashed(dash = 0.16f))
         refused("dashes", dashed(dash = 0.15f))
         refused("pairs", dashed(dash = 0f))
+    }
+
+    @Test
+    fun `dashes of all strokes are counted together`() {
+        val dashed = CanvasOp(stroke = CanvasStroke(paint = red, width = 1f, dash = listOf(0.16f, 0.16f)))
+        refused("dashes", dashed, dashed)
     }
 }

@@ -119,7 +119,7 @@ const (
 	CanvasNoiseAreaMax    = 48 // area times octaves
 	CanvasNoiseOctavesMax = 4
 	CanvasPatternCellsMax = 16000 // of one paint
-	CanvasDashesMax       = 2000  // of one stroke
+	CanvasDashesMax       = 2000  // of all strokes
 	CanvasBitmapCellsMax  = 16384
 	CanvasCharsMax        = 1000
 )

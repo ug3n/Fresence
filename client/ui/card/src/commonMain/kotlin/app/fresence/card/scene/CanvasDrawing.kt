@@ -195,6 +195,8 @@ private val CanvasFiles = mapOf(
     "icon" to "material_symbols_rounded",
 )
 
+internal fun canvasHasFont(name: String): Boolean = name in FlexFaces || name in CanvasFiles
+
 /** Weights go in steps, so that a list cannot ask for a thousand faces. The flexible font has no Cyrillic. */
 internal fun canvasFace(name: String, weight: Int, text: String): CanvasFace {
     val flex = FlexFaces[name]
