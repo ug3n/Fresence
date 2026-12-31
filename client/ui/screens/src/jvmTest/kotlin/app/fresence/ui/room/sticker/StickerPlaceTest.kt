@@ -121,6 +121,7 @@ class StickerPlaceTest : MainClockTest() {
     private var sticks = true
     private var kept: KeptSticker? = null
     private var error = Color.Unspecified
+    private val opened = mutableListOf<Int>()
 
     private fun ComposeUiTest.room(hover: Boolean = true, model: AppModel = agent.model.value): PersonUi {
         mainClock.autoAdvance = false
@@ -144,6 +145,7 @@ class StickerPlaceTest : MainClockTest() {
                             Modifier.width(400.dp),
                             hold = menu,
                             incomingSticker = draft?.takeIf { it.flying || it.inPlace }?.inFlight,
+                            onOpenSticker = { _, index, _, _ -> opened += index },
                         )
                         HoldMenuOverlay(menu, status, dims = !hover, hover = hover, onEditCard = {}, onSticker = { friend ->
                             draft = StickerDraft(
@@ -197,7 +199,7 @@ class StickerPlaceTest : MainClockTest() {
 
     private fun ComposeUiTest.openFromOutline() {
         hoverCorner("Theo")
-        onNodeWithTag(NEW_STICKER_TAG).performClick()
+        onNodeWithTag(NEW_STICKER_TAG).performMouseInput { click(Offset(width / 4f, height / 2f)) }
         settle()
     }
 
@@ -215,6 +217,19 @@ class StickerPlaceTest : MainClockTest() {
         onNodeWithTag(NEW_STICKER_TAG).assertExists()
         hover("Theo")
         onNodeWithTag(NEW_STICKER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aClickWhereTheOutlinePassesBehindAStickerOpensItAndWritesNoNewOne() = runOnMainClock {
+        room()
+        hoverCorner("Theo")
+        val outline = onNodeWithTag(NEW_STICKER_TAG).fetchSemanticsNode().boundsInRoot
+        val front = onAllNodes(opensASticker).fetchSemanticsNodes().map { it.boundsInRoot }.minBy { it.left }
+        assertTrue(front.left < outline.right, "the outline no longer reaches under the front sticker")
+        onRoot().performMouseInput { click(Offset((front.left + outline.right) / 2, front.center.y)) }
+        settle()
+        assertEquals(1, opened.size, "the sticker did not open")
+        assertNull(draft, "a new sticker was started instead")
     }
 
     @Test

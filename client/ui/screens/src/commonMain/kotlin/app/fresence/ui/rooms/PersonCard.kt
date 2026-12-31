@@ -448,6 +448,7 @@ fun PersonCard(
                     }
                 }
             }
+            StickerOffer(target, held, pointed = overCorner && !incomingSticker && showStickers && !unfolding.raised) { room.value }
             if (stickers.isNotEmpty() && !unfolding.footGone && (card.stickers.isNotEmpty() || stickersFade.value > 0f)) {
                 StickerRow(
                     stickers,
@@ -460,7 +461,6 @@ fun PersonCard(
                     onOpen = { index -> onOpenSticker?.invoke(index, scroll.frame, notes.value) },
                 )
             }
-            StickerOffer(target, held, pointed = overCorner && !incomingSticker && showStickers && !unfolding.raised) { room.value }
         }
     }
 }
