@@ -22,9 +22,9 @@ internal class BoundedText(http: OkHttpClient, private val version: String, priv
         return http.newCall(request).await().use { it.text() }
     }
 
-    /** As [fetch] with headers, and no redirect leaves the host of `url`. No failure quotes the address or a header. */
-    suspend fun fetchOfHost(url: HttpUrl, headers: Map<String, String>): String {
-        if (!url.isHttps) throw BoundedTextFailure("only https:// is allowed")
+    /** As [fetch] with headers, and no redirect leaves the host of `address`. No failure quotes the address or a header. */
+    suspend fun fetchOfHost(address: HttpsAddress, headers: Map<String, String>): String {
+        val url = address.url
         var next = url
         repeat(MAX_REDIRECTS + 1) {
             unredirected.newCall(request(next, headers)).await().use { response ->

@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.IOException
+import okio.IOException
 import kotlin.time.Duration.Companion.seconds
 
 private val FLUSH_WAIT = 2.seconds

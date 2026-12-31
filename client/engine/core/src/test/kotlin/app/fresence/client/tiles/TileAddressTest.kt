@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.rpc.BoundedText
 import app.fresence.client.rpc.BoundedTextFailure
+import app.fresence.client.rpc.HttpsAddress
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TilePackage
@@ -9,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -147,7 +147,7 @@ class TileAddressTest {
         }.build()
 
         assertFailsWith<BoundedTextFailure> {
-            BoundedText(http, "test", maxBytes = 1024).fetchOfHost("https://example.com/one".toHttpUrl(), mapOf("X-Key" to KEY))
+            BoundedText(http, "test", maxBytes = 1024).fetchOfHost(checkNotNull(HttpsAddress.of("https://example.com/one")), mapOf("X-Key" to KEY))
         }
 
         assertEquals(listOf("https://example.com/one", "https://example.com/two"), asked)

@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.runtime.Backoff
+import app.fresence.client.runtime.Serial
 import app.fresence.model.InputReading
 import app.fresence.model.mergeInputs
 import kotlinx.coroutines.CoroutineScope
@@ -19,8 +20,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -67,7 +66,7 @@ internal class TileInputReader(
     private class Running(val input: AskedInput, random: Random) {
         val share = random.nextDouble()
         val backoff = Backoff(FIRST_READ_RETRY, LONGEST_READ_RETRY, random)
-        val reading = Mutex()
+        val reading = Serial()
 
         /** This device reads no sooner, whatever the objects say: a failure without a network leaves none. */
         val notBefore = MutableStateFlow(Instant.DISTANT_PAST)
@@ -144,16 +143,16 @@ internal class TileInputReader(
         return true
     }
 
-    private suspend fun read(run: Running) = run.reading.withLock {
+    private suspend fun read(run: Running) = run.reading.run("read") {
         val input = run.input
-        val source = input.read ?: return@withLock
-        val result = outsideIncognito(source) ?: return@withLock
+        val source = input.read ?: return@run
+        val result = outsideIncognito(source) ?: return@run
         val at = now()
         val failed = result is InputRead.Failed
         if (!failed) run.backoff.reset()
         run.notBefore.value = at + if (failed) maxOf(input.every, run.backoff.next()) else input.every
         // Without a connection of its own the network is the suspect, not the site.
-        if (failed && !device.value.online) return@withLock
+        if (failed && !device.value.online) return@run
         val written = objects.value.ownOf(input.key)
         val held = own.value[input.key] ?: written ?: InputObject(tile = input.key.tile, input = input.key.input, device = id)
         val next = held.after(result, input.asked, at)

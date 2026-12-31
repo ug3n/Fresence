@@ -1,5 +1,7 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.rpc.HttpsAddress
+import app.fresence.client.rpc.formEncoded
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Date
 import fresence.content.v1.FieldValue
@@ -11,9 +13,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import java.net.URLEncoder
 import kotlin.time.Duration
 
 const val MAX_PRINTED_BYTES = 256 * 1024
@@ -41,11 +40,9 @@ class TileSetting(val type: String, val value: JsonPrimitive? = null, val choice
 internal class MadeAddress(val url: String, val headers: Map<String, String> = emptyMap())
 
 /** An address that passed the permission of its host. It prints no more than the host, the rest may hold a key. */
-internal class TileAddress(val url: HttpUrl, val headers: Map<String, String> = emptyMap()) {
+internal class TileAddress(val url: HttpsAddress, val headers: Map<String, String> = emptyMap()) {
     override fun toString() = "TileAddress(${url.hostPort})"
 }
-
-internal val HttpUrl.hostPort: String get() = if (port == HttpUrl.defaultPort(scheme)) host else "$host:$port"
 
 internal fun TileDeclaration.settingsFault(): String? {
     needs.forEach { (name, need) ->
@@ -86,7 +83,7 @@ private fun TileDeclaration.keysIn(values: Map<String, JsonElement>): List<Strin
 private fun String.without(keys: List<String>): String = keys.flatMap(::formsOf).fold(this) { text, key -> text.replace(key, MASK) }
 
 private fun formsOf(key: String): List<String> {
-    val encoded = URLEncoder.encode(key, "UTF-8")
+    val encoded = formEncoded(key)
     val quoted = JsonPrimitive(key).toString().removeSurrounding("\"")
     return listOf(key, encoded, encoded.replace("+", "%20"), quoted)
 }
@@ -142,7 +139,7 @@ internal suspend fun TileRunner.fixedHosts(declared: TileDeclaration, now: Long)
             } else {
                 need.url.orEmpty()
             }
-            made.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }?.hostPort
+            HttpsAddress.of(made)?.takeUnless { it.namesUser }?.hostPort
         }
         val host = seen.first()?.takeIf { first -> seen.all { it == first } }
             ?: return TileResult.Failed(TileProblem.Thrown("needs.$name.url: https with a host that no setting changes", null, SOURCE_FILE))
@@ -177,7 +174,7 @@ internal suspend fun TileRunner.answerOf(
     } else {
         MadeAddress(need.url.orEmpty())
     }
-    val url = made.url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw TileSourceFailure("only https:// is allowed")
+    val url = HttpsAddress.of(made.url) ?: throw TileSourceFailure("only https:// is allowed")
     if (!allowed.allows(url.hostPort, need.uses)) throw TileSourceFailure("${url.hostPort} is not allowed for this input")
     return try {
         ask(TileAddress(url, made.headers)).without(keys)
