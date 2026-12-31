@@ -1,11 +1,13 @@
 package app.fresence.model
 
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import app.fresence.protocol.TILE_CODE_MAX_PACKED_BYTES
 import app.fresence.protocol.TILE_DRAFTS_MAX
 import app.fresence.protocol.TILE_NAME_MAX_CHARS
 import app.fresence.protocol.TILE_NOTE_MAX_CHARS
 import app.fresence.protocol.TILE_PROGRAMS_MAX
 import app.fresence.protocol.TILE_PROGRAM_MAX_BYTES
+import app.fresence.protocol.TILE_SOURCE_MAX_BYTES
 import app.fresence.protocol.TILE_STATE_MAX_BYTES
 import app.fresence.protocol.TILE_WISHES_MAX
 import app.fresence.protocol.TILE_WISH_MAX_CHARS
@@ -271,7 +273,18 @@ fun tileRefusal(before: AccountContent, after: AccountContent): String? {
 
         after.tile_wishes.size > TILE_WISHES_MAX && after.tile_wishes.keys.any { it !in before.tile_wishes } -> "tile_wishes_full"
 
-        else -> savedCardRefusal(before, after)
+        else -> customTileRefusal(before, after) ?: savedCardRefusal(before, after)
+    }
+}
+
+private fun customTileRefusal(before: AccountContent, after: AccountContent): String? {
+    val versions = after.tile_versions.changedFrom(before.tile_versions)
+    val tiles = after.custom_tiles.changedFrom(before.custom_tiles) + versions.mapNotNull { it.tile }
+    return when {
+        tiles.any { it.code.size > TILE_CODE_MAX_PACKED_BYTES || it.source.encodeUtf8().size > TILE_SOURCE_MAX_BYTES } -> "tile_code_too_large"
+        tiles.any { it.name.length > TILE_NAME_MAX_CHARS } || versions.any { it.note.length > TILE_NOTE_MAX_CHARS } -> "tile_too_large"
+        !after.tile_setups.changedFrom(before.tile_setups).all { it.fits() } -> "tile_too_large"
+        else -> null
     }
 }
 

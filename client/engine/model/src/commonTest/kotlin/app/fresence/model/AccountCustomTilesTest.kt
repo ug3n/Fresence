@@ -1,5 +1,10 @@
 package app.fresence.model
 
+import app.fresence.protocol.TILE_CODE_MAX_PACKED_BYTES
+import app.fresence.protocol.TILE_KNOBS_MAX
+import app.fresence.protocol.TILE_NAME_MAX_CHARS
+import app.fresence.protocol.TILE_NOTE_MAX_CHARS
+import app.fresence.protocol.TILE_SOURCE_MAX_BYTES
 import com.squareup.wire.Instant
 import fresence.content.v1.AccountEntry
 import fresence.content.v1.AllowedHost
@@ -40,6 +45,27 @@ class AccountCustomTilesTest {
     private fun zone(name: String, used: Long, device: Int = 1) = TileZone(zone = name, device = ByteString.of(device.toByte()), used_at = at(used))
 
     private fun AccountContent.throughTheLog() = assembleEntries(entries.values.map { AccountEntry.ADAPTER.decode(AccountEntry.ADAPTER.encode(it)) })
+
+    @Test
+    fun `an edit that puts a custom tile over its size is refused and one another device wrote stays`() {
+        fun refusal(after: AccountContent) = tileRefusal(full, after)
+        fun placed(tile: CustomTile) = full.copy(custom_tiles = full.custom_tiles + ("new" to tile))
+        fun versioned(version: TileVersion) = full.copy(tile_versions = full.tile_versions + ("new/00000000000000aa" to version))
+        val heavyCode = water.copy(code = ByteArray(TILE_CODE_MAX_PACKED_BYTES + 1).toByteString())
+        val heavySource = water.copy(source = "я".repeat(TILE_SOURCE_MAX_BYTES / 2 + 1))
+        val longName = water.copy(name = "n".repeat(TILE_NAME_MAX_CHARS + 1))
+        val crowded = TileSetup(knobs = List(TILE_KNOBS_MAX + 1) { "k$it" to FieldValue(on = true) }.toMap())
+
+        for (tile in listOf(heavyCode, heavySource)) {
+            assertEquals("tile_code_too_large", refusal(placed(tile)))
+            assertEquals("tile_code_too_large", refusal(versioned(TileVersion(tile = tile))))
+        }
+        assertEquals("tile_too_large", refusal(placed(longName)))
+        assertEquals("tile_too_large", refusal(versioned(TileVersion(tile = water, note = "n".repeat(TILE_NOTE_MAX_CHARS + 1)))))
+        assertEquals("tile_too_large", refusal(full.copy(tile_setups = mapOf("water" to crowded))))
+        assertEquals(null, refusal(placed(water.copy(code = ByteArray(TILE_CODE_MAX_PACKED_BYTES).toByteString()))))
+        assertEquals(null, tileRefusal(placed(heavyCode), placed(heavyCode).copy(tile_setups = mapOf("sun" to goal))))
+    }
 
     @Test
     fun `each entry of the custom tile maps is an object of its own and reads back`() {
