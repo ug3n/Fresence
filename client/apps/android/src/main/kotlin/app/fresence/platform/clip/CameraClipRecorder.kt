@@ -181,12 +181,9 @@ private fun ProcessCameraProvider.describe(camera: ClipCamera): Array<Pair<Strin
 // CameraX takes an explicit `false` of the preview or of the video as off for both, so neither is ever set to it.
 private fun clipPreview(steady: Boolean): Preview = Preview.Builder().apply { if (steady) setPreviewStabilizationEnabled(true) }.build()
 
-// A persistent recording keeps its VideoCapture across a camera switch, so it asks for stabilization only when every
-// camera supports it; preview stabilization, rebuilt per camera, stabilizes the recording as well.
-private fun ProcessCameraProvider.videoSteady(): Boolean = ClipCamera.entries.map { it.selector }.filter { hasCamera(it) }
-    .all { Recorder.getVideoCapabilities(getCameraInfo(it)).isStabilizationSupported }
-
-private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Recorder> = VideoCapture.Builder(
+// No setVideoStabilizationEnabled: it narrows every stream of the session, the photo more than the viewfinder on some
+// phones, and switched on for a recording only it zooms the viewfinder in as the recording starts.
+internal fun clipVideoCapture(mime: String): VideoCapture<Recorder> = VideoCapture.Builder(
     Recorder.Builder()
         .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
         .setVideoMimeType(mime)
@@ -195,7 +192,7 @@ private fun clipVideoCapture(steady: Boolean, mime: String): VideoCapture<Record
         .setTargetAudioChannelCount(1)
         .setTargetAudioEncodingBitRate(CLIP_AUDIO_BITRATE)
         .build(),
-).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).apply { if (steady) setVideoStabilizationEnabled(true) }.build()
+).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
 
 // CameraX 1.7.0 squeezes a refused combination into one shared stream, where the video of a persistent recording never
 // comes back after a camera switch: its surface is already closed.
@@ -237,7 +234,7 @@ private class CameraClipSession(private val context: Context, private val export
     // next recording pending with no error, so only a running recording keeps its Recorder (fixed in 1.8.0-alpha01).
     private val binding = ClipBinding<CameraSelector, Camera>(
         release = { cameras?.unbind(*listOfNotNull(preview, video, still.useCase).toTypedArray()) },
-        renewRecorder = { video = cameras?.let { clipVideoCapture(it.videoSteady(), clipVideoMime(log)) } },
+        renewRecorder = { video = cameras?.let { clipVideoCapture(clipVideoMime(log)) } },
     )
     override var zoomRatio by mutableFloatStateOf(DEFAULT_ZOOM)
         private set
@@ -370,7 +367,7 @@ private class CameraClipSession(private val context: Context, private val export
         cover = (shownFrame() ?: cover?.frame)?.let { Cover(it, switched = true) }
     }
 
-    // The photo has no guaranteed streams beside a stabilized preview, there only the recording is stabilized.
+    // The photo has no guaranteed streams beside a stabilized preview, so only a camera bound without it gets one.
     private fun steadyPreview(steady: Boolean) {
         if (steady == previewSteady) return
         preview.setSurfaceProvider(null)
