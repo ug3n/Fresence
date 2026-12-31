@@ -41,7 +41,7 @@ private fun kindFallback(widget: Widget): Fallback {
         widget.photos != null -> Fallback(icon = "photo_library", label = "Photos and clips")
         widget.air != null -> Fallback(icon = "air", label = "Air quality")
         widget.flight != null -> Fallback(icon = "flight", label = "Flight")
-        widget.scene != null -> Fallback(icon = "widgets", label = "Custom tile")
+        widget.scene != null || widget.program != null -> Fallback(icon = "widgets", label = "Custom tile")
         widget.image != null -> Fallback(icon = "image", label = "Image")
         widget.season != null -> Fallback(icon = "ac_unit", label = "New Year", text = "${widget.season.year}")
         widget.text != null -> Fallback(icon = "notes", label = widget.text.text, text = widget.text.subtext)

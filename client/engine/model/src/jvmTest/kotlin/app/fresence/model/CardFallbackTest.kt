@@ -14,6 +14,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.MediaTile
 import fresence.content.v1.PhotosTile
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.SceneTile
 import fresence.content.v1.SeasonKind
 import fresence.content.v1.SeasonTile
@@ -44,6 +45,7 @@ class CardFallbackTest {
         "flight" to Widget(flight = FlightTile()),
         "season" to Widget(season = SeasonTile(SeasonKind.SEASON_KIND_NEW_YEAR, 2027)),
         "scene" to Widget(scene = SceneTile()),
+        "program" to Widget(program = ProgramTile()),
     )
 
     private fun protoBlock(file: String, message: String, oneof: String): List<String> {
