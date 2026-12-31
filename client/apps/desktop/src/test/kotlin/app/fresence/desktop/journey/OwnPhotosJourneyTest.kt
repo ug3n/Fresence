@@ -7,25 +7,22 @@ private const val ROOM = "Lisbon trip"
 
 class OwnPhotosJourneyTest {
     @Test
-    fun aPhotoIsDeletedFromTheCardAndTheFriendLosesItOnlyAfterUndo() =
-        journey("deleting an own photo from the card", phone("ann"), computer("bob")) { (ann, bob) ->
-            listOf(ann, bob).forEach(Device::opensTheApp)
-            ann.isCalled("Ann")
-            bob.isCalled("Bob")
-            ann.hasFriend(bob)
-            ann.sendsAPhoto()
-            ann.sendsAPhoto()
-            bob.hasPhotosOf(ann, 2)
-            ann.opensItsTwoPhotos()
-            ann.swipesToTheOtherPhoto()
-            ann.tapsThePictureAndKeepsTheControls()
-            ann.swipesToTheOtherPhoto()
-            ann.deletesTheShownPhoto()
-            ann.takesTheDeleteBack()
-            ann.deletesTheShownPhoto()
-            bob.hasPhotosOf(ann, 1)
-            ann.throwsThePictureUpAndAway()
-        }
+    fun aPhotoIsDeletedFromTheCardAndTheFriendLosesIt() = journey("deleting an own photo from the card", phone("ann"), computer("bob")) { (ann, bob) ->
+        listOf(ann, bob).forEach(Device::opensTheApp)
+        ann.isCalled("Ann")
+        bob.isCalled("Bob")
+        ann.hasFriend(bob)
+        ann.sendsAPhoto()
+        ann.sendsAPhoto()
+        bob.hasPhotosOf(ann, 2)
+        ann.opensItsTwoPhotos()
+        ann.swipesToTheOtherPhoto()
+        ann.tapsThePictureAndKeepsTheControls()
+        ann.swipesToTheOtherPhoto()
+        ann.deletesTheShownPhoto()
+        bob.hasPhotosOf(ann, 1)
+        ann.throwsThePictureUpAndAway()
+    }
 
     @Test
     fun onAComputerThePhotoOpenInTheCardChangesItsRoomsAndIsDeleted() =
@@ -40,8 +37,6 @@ class OwnPhotosJourneyTest {
             bob.hasPhotosOf(ann, 2)
             ann.opensItsTwoPhotos()
             ann.showsThePhotoInOneMoreRoom(ROOM)
-            ann.deletesTheShownPhoto()
-            ann.takesTheDeleteBack()
             ann.deletesTheShownPhoto()
             bob.hasPhotosOf(ann, 1)
             ann.closesThePicture()

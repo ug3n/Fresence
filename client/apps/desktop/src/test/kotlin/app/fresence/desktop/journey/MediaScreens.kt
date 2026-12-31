@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -41,7 +42,7 @@ private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) 
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Cancel = hasText("Cancel") and hasClickAction()
-private val Undo = hasText("Undo") and hasClickAction()
+private val DeleteAgain = hasContentDescription("Tap again to delete") and hasClickAction()
 private val Segments = hasTestTag(VIEWER_DOTS)
 private val FivePhotos = hasText("5 photos") and hasClickAction()
 private val Thumbnail = SemanticsMatcher("is a thumbnail of the card viewer") { node ->
@@ -122,7 +123,7 @@ internal fun Device.tapsThePictureAndKeepsTheControls() = step("taps the picture
 }
 
 internal fun Device.throwsThePictureUpAndAway() = step("throws the picture up and away") {
-    touches(isRoot()) { swipe(onThePicture, onThePicture - Offset(0f, height * 0.35f), durationMillis = 120) }
+    touches(isRoot() and hasAnyDescendant(CloseViewer)) { swipe(onThePicture, onThePicture - Offset(0f, height * 0.35f), durationMillis = 120) }
     await("the closed viewer") { !shows(CloseViewer) }
 }
 
@@ -138,14 +139,8 @@ internal fun Device.opensItsPhotoFromTheCameraMenu() = step("opens its photo fro
 internal fun Device.deletesTheShownPhoto() = step("deletes the shown photo") {
     onFrames {
         press(DeletePhoto)
-        await("Undo") { shows(Undo) }
-    }
-}
-
-internal fun Device.takesTheDeleteBack() = step("takes the delete back") {
-    onFrames {
-        press(Undo)
-        await("closed Undo") { !shows(Undo) }
+        press(DeleteAgain)
+        await("the disarmed trash") { !shows(DeleteAgain) }
     }
 }
 
