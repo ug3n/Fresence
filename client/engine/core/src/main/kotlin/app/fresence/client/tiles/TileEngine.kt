@@ -31,9 +31,13 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private const val THREAD_STACK_BYTES = 8L * 1024 * 1024
 internal val RunTimeout = 250.milliseconds
+
+// A good program that a busy device stopped gets this once; the budget keeps it far below on a free one.
+internal val SecondTimeout = 1.seconds
 
 // Every device loads the program of an act at this time, so a clock read outside of `on` gives all of them one state.
 private const val ACT_LOAD_TIME = 0L
@@ -81,6 +85,11 @@ internal class TileEngine(
      * that one loads the engine's own classes, most of a second on a slow device.
      */
     val took: Duration get() = tookSoFar.value
+
+    private val usedSoFar = MutableStateFlow(Duration.ZERO)
+
+    /** As `took`, without what the thread spent waiting for a processor. */
+    val used: Duration get() = usedSoFar.value
 
     suspend fun act(state: TileState, act: TileAct): TileResult<TileTurn> {
         val request = request("act", seed(0, ByteString.EMPTY, act.now), act.now, actInput(state, act), loadedAt = ACT_LOAD_TIME)
@@ -163,7 +172,7 @@ internal class TileEngine(
     suspend fun describe(now: Long): TileResult<TileDeclaration> = decoded(patiently(request("describe", tileId.hashCode(), now, "")).flat())
 
     suspend fun render(input: TileInput): TileResult<Scene> =
-        when (val output = run(request("render", tileId.hashCode(), input.now, renderInput(input))).flat()) {
+        when (val output = patiently(request("render", tileId.hashCode(), input.now, renderInput(input))).flat()) {
             is TileResult.Failed -> output
             is TileResult.Ok -> sceneOf(output.value)
         }
@@ -201,13 +210,14 @@ internal class TileEngine(
     // A pause of the device can take one run over its time.
     private suspend fun patiently(request: Request): TileResult<TileResult<String>> {
         val first = run(request)
-        return if (first.flat() == TileResult.Failed(TileProblem.Timeout)) run(request) else first
+        return if (first.flat() == TileResult.Failed(TileProblem.Timeout)) run(request, SecondTimeout) else first
     }
 
     /** The outer result is the start of the program, the inner one this call. */
     private suspend fun run(request: Request, limit: Duration = RunTimeout): TileResult<TileResult<String>> = withContext(thread) {
         SharedEngine.boot()
         val from = clock()
+        val usedBefore = ThreadTime.now()
         try {
             val program = kept.value?.takeIf { it.standsAt(request.loadedAt) } ?: when (val loaded = load(request.loadedAt, limit)) {
                 is TileResult.Failed -> return@withContext loaded
@@ -218,6 +228,8 @@ internal class TileEngine(
         } finally {
             val ran = clock() - from
             tookSoFar.update { it + ran }
+            val used = ThreadTime.now() - usedBefore
+            usedSoFar.update { it + used }
         }
     }
 

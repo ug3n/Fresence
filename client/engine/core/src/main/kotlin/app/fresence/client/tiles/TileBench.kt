@@ -49,6 +49,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
+import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -64,6 +65,7 @@ private const val UNNAMED_AGENT = "agent"
 private const val MAX_PROBLEM_CHARS = 300
 private const val TIMEOUTS_TO_GIVE_UP = 3
 private const val NEAR_MISSES_TOLD = 3
+private const val PERCENT = 100
 
 /** The state of the drawings made of what a shell line printed. */
 const val PRINTED_STATE = "what the line printed"
@@ -729,15 +731,22 @@ class TileBench(
     private class Drawings(private val now: Long, val runner: TileRunner, private val schemes: Map<String, TilePalette>, val sizes: List<TileSize>) {
         val found = Findings()
         val drawn = mutableListOf<TileDrawing>()
+        private val costs = mutableListOf<TileBudget.Drawn<TilePlace>>()
         private var timeouts = 0
 
         val givenUp get() = timeouts >= TIMEOUTS_TO_GIVE_UP
 
+        suspend fun weigh() {
+            if (givenUp) return
+            runner.budget(now).use { it.over(costs) }.forEach { (place, cost) -> found.add(TileProblem.OverBudget(cost), place) }
+        }
+
         suspend fun draw(place: TilePlace, data: JsonObject? = null, remembered: TileState? = null): Scene? {
             if (givenUp) return null
             val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered)
+            val before = runner.used
             return when (val result = runner.render(input)) {
-                is TileResult.Ok -> result.value
+                is TileResult.Ok -> result.value.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
 
                 is TileResult.Failed -> {
                     found.add(result.problem, place)
@@ -774,6 +783,7 @@ class TileBench(
         }
         drawGaps(drawings, declared, now)
         samples?.drawRows(drawings, declared.own, now)
+        drawings.weigh()
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
         runner.actEngine().use { kept ->
             for (act in declared.acts.keys) {
@@ -894,6 +904,9 @@ fun TileProblem.describe(): String = when (this) {
     TileProblem.StateTooLarge -> "the state is too large"
     TileProblem.DataTooLarge -> "the data is too large"
     is TileProblem.OverBound -> "the scene is over a bound" + bound?.let { ": $it" }.orEmpty()
+    is TileProblem.OverBudget ->
+        "a drawing takes ${ceil(cost / DRAWING_BUDGET * PERCENT).toInt()}% of the work a tile may do: " +
+            "keep fewer nodes and compute less inside render"
     is TileProblem.Unrepeatable ->
         "act \"$act\" gives another state when it runs again, so friends would not see yours: " +
             "make the new state from the state, the event, Math.random and Date only"

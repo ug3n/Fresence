@@ -137,6 +137,9 @@ sealed interface TileProblem {
     /** `bound` is null when the output is too large to read at all. */
     data class OverBound(val bound: SceneBound?) : TileProblem
 
+    /** `cost` is in drawings of the reference program. */
+    data class OverBudget(val cost: Double) : TileProblem
+
     /** An engine that has already run the act gives another state than a new one. */
     data class Unrepeatable(val act: String) : TileProblem
 }
@@ -248,8 +251,13 @@ class TileRunner(
     // A pause of the device can take one run over its time.
     private suspend fun run(now: Long, call: String, input: String = "", engine: TileEngine = view): TileResult<String> {
         val first = engine.call(call, now, input)
-        return if (first == TileResult.Failed(TileProblem.Timeout)) engine.call(call, now, input) else first
+        return if (first == TileResult.Failed(TileProblem.Timeout)) engine.call(call, now, input, SecondTimeout) else first
     }
+
+    internal fun budget(now: Long) = TileBudget(this, thread, now)
+
+    /** The time of its thread the view has taken so far. */
+    internal val used: Duration get() = view.used
 
     internal companion object {
         val engineThread = TileEngine.wasmThread
