@@ -187,7 +187,7 @@ private fun claudeRules(access: FolderAccess): String = buildJsonObject {
     putJsonObject("permissions") {
         putJsonArray("allow") { add("Edit(/${access.folder}/**)") }
         putJsonArray("deny") {
-            (access.readOnly + access.module).forEach {
+            access.readOnly.plusElement(access.module).forEach {
                 add("Edit(/$it)")
                 add("Edit(/$it/**)")
             }
