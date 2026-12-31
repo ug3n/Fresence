@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.clipFirstFrame
+import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.room.FabOutboxMark
 import app.fresence.ui.room.RingFront
@@ -119,7 +121,7 @@ private fun SentPicture(sent: MediaEvent.Sent, cover: ImageBitmap?, modifier: Mo
 }
 
 // The full ring takes over from the outbox progress ring at the same size and stroke. A picture that flew in from the
-// send step is already in place and does not pop.
+// send step is already in place and does not pop. Once checked it leaves the button, whose glyph is then the check.
 @Composable
 fun ArrivalFab(
     sent: MediaEvent.Sent,
@@ -127,11 +129,14 @@ fun ArrivalFab(
     leaving: Boolean,
     modifier: Modifier = Modifier,
     flown: Boolean = false,
-    cover: ImageBitmap? = null,
+    cover: ImageBitmap? = sent.cover,
     uploaded: () -> Float = { 1f },
     arcs: Int = 1,
+    checked: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val revealed = key(sent) { lastWhile(checked, checked) }
+    val picture by animateFloatAsState(if (revealed) 0f else 1f, Motion.swapIn)
     val pop = rememberSettle(if (flown) 1f else 0f, Motion.bouncyPart())
     LaunchedEffect(sent) { pop.settle(1f) }
     val shown by animateFloatAsState(if (leaving) 0f else 1f, Motion.arrivalLeave)
@@ -152,7 +157,7 @@ fun ArrivalFab(
                     val scale = pop.value * (LEAVE_TO_SCALE + (1 - LEAVE_TO_SCALE) * shown)
                     scaleX = scale
                     scaleY = scale
-                    alpha = shown
+                    alpha = shown * picture
                 }
                 .clip(CircleShape),
         )

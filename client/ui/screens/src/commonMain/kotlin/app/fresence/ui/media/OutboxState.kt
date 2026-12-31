@@ -72,6 +72,7 @@ data class UploadBatch(
     val uploads: Set<UploadId> get() = items.mapNotNullTo(mutableSetOf()) { it.upload }
 
     val full: Boolean get() = total >= 1f
+    val failed: Boolean get() = items.any { it.outcome == UploadOutcome.FAILED }
 
     fun filled(): UploadBatch = copy(total = 1f)
 
@@ -146,7 +147,7 @@ sealed interface OutboxEvent {
     class Failed(val job: ClipJob, val error: ClientError) : OutboxEvent
 }
 
-internal data class FabLanding(val arrival: ArrivalPhase.Flying?, val ringsIt: Boolean)
+internal data class FabLanding(val arrival: ArrivalPhase.Flying?, val ringsIt: Boolean, val checksIt: Boolean)
 
 data class OutboxUiState(
     val rows: List<OutboxRow> = emptyList(),
@@ -154,6 +155,7 @@ data class OutboxUiState(
     val clips: List<ClipSending> = emptyList(),
     val events: List<OutboxEvent> = emptyList(),
     val batch: UploadBatch? = null,
+    val endedFailed: Set<UploadId> = emptySet(),
 ) {
     val failed: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Failed }
     val sending: List<OutboxRow> get() = rows.filter { it.phase is OutboxPhase.Sending }
@@ -171,10 +173,13 @@ data class OutboxUiState(
     internal fun landingOn(post: PostUiState, clips: ClipRecorderState?): FabLanding {
         val covered = post.send is SendPhase.Closing || clips?.control?.gesture?.stage == ClipStage.SENT
         val arrival = (post.flow.post.arrival as? ArrivalPhase.Flying)?.takeUnless { covered }
-        return FabLanding(arrival, arrival?.stage?.shown == true && batch?.drained != false)
+        val upload = arrival?.sent?.upload
+        val failed = batch?.failed == true || upload in endedFailed
+        val ringsIt = arrival?.stage?.shown == true && batch?.drained != false && !failed
+        return FabLanding(arrival, ringsIt, checksIt = ringChecked && upload in ringUploads)
     }
 
-    internal fun fabUpload(arriving: Boolean, landing: FabLanding): FabUpload = FabUpload(underWay || arriving, ringChecked && !landing.ringsIt)
+    internal fun fabUpload(arriving: Boolean): FabUpload = FabUpload(underWay || arriving, ringChecked)
 
     private fun hasNoRow(clip: ClipSending) = rows.none { it.id == clip.upload }
 }
@@ -212,9 +217,14 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
             flow.map { state -> state.batch?.takeIf { it.drained }?.items }.distinctUntilChanged().collect { drained ->
                 if (drained == null || joined(drained, Motion.UPLOAD_DRAINED_MS)) return@collect
                 if (drained.all { it.outcome == UploadOutcome.ARRIVED } && joinedBeforeCheck(drained)) return@collect
-                close { null }
+                drop()
             }
         }
+    }
+
+    private fun drop() = flow.update { state ->
+        val over = state.batch?.takeIf { it.drained } ?: return@update state
+        state.copy(batch = null, endedFailed = if (over.failed) over.uploads else emptySet())
     }
 
     private suspend fun joinedBeforeCheck(drained: List<BatchItem>): Boolean {
@@ -263,7 +273,7 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
         change { state -> state.copy(clips = state.clips.map { if (it.key === key) it.step() else it }) }
     }
 
-    private fun close(step: (UploadBatch) -> UploadBatch?) = flow.update { state -> state.copy(batch = state.batch?.let { if (it.drained) step(it) else it }) }
+    private fun close(step: (UploadBatch) -> UploadBatch) = flow.update { state -> state.copy(batch = state.batch?.let { if (it.drained) step(it) else it }) }
 
     private fun change(to: (OutboxUiState) -> OutboxUiState) = flow.update { to(it).batched() }
 

@@ -1,5 +1,6 @@
 package app.fresence.ui.room
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -7,20 +8,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import app.fresence.model.LocalFile
 import app.fresence.model.UploadId
 import app.fresence.ui.app.runEagerOnMainClock
+import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.media.ARRIVAL_FAB_TAG
 import app.fresence.ui.media.ArrivalFab
 import app.fresence.ui.media.MediaEvent
 import app.fresence.ui.media.PendingMedia
+import app.fresence.uikit.captureToImage
 import fresence.media.v1.Kind
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +36,7 @@ import kotlin.test.assertTrue
 
 private const val FRAME_MS = 16L
 private const val LARGEST_STEP = 0.02f
+private const val BUTTON = "button"
 
 @OptIn(ExperimentalTestApi::class)
 class UploadRingTest {
@@ -82,6 +91,39 @@ class UploadRingTest {
         assertTrue(1f in crossing && crossing.size == 2, "the full ring was gone at once: $crossing")
         repeat((1_000 / FRAME_MS).toInt()) { mainClock.advanceTimeByFrame() }
         assertEquals(listOf(0f), lines(), "the old ring stayed")
+    }
+
+    @Test
+    fun aCheckedArrivalLeavesTheButtonInsideItsRingAndStaysOff() = runSkikoOnMainClock {
+        mainClock.autoAdvance = false
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile("/tmp/checked.jpg"), Kind.KIND_PHOTO), emptyList(), UploadId("checked"))
+        var checked by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(80.dp).testTag(BUTTON).background(Color.White), contentAlignment = Alignment.Center) {
+                    FabGlyph(checked, { Color.Black }) { Box(Modifier.size(24.dp).background(Color.Red)) }
+                    ArrivalFab(sent, landed = true, leaving = false, Modifier.matchParentSize(), flown = true, checked = checked)
+                }
+            }
+        }
+        fun pixels() = onNodeWithTag(BUTTON).captureToImage().toPixelMap()
+        fun settle() = repeat((1_500 / FRAME_MS).toInt()) { mainClock.advanceTimeByFrame() }
+        settle()
+        val (width, height) = pixels().let { it.width to it.height }
+        fun off() = pixels().let { it[width / 2 - width / 5, height / 2] }
+        fun ring() = pixels().let { image -> (0 until height / 2).map { image[width / 2, it] }.first { it != Color.White } }
+        val covered = off()
+        val arc = ring()
+        assertTrue(covered != Color.White, "the picture was not on the button")
+
+        checked = true
+        settle()
+        assertEquals(Color.White, off(), "the picture still covers the button")
+        assertEquals(arc, ring(), "the ring left with the picture")
+
+        checked = false
+        settle()
+        assertEquals(Color.White, off(), "the picture came back when the batch ended")
     }
 
     @Test

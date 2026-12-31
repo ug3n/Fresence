@@ -201,7 +201,7 @@ fun BoxScope.PostLayer(
                 ) {
                     val sending by outbox.uiState.collectAsStateWithLifecycle()
                     val landing = sending.landingOn(ui, clips)
-                    RoomFab(camera, clips, phase.menuOpen, sending.fabUpload(phase.arriving, landing), fabAnswer) { toggleMenu() }
+                    RoomFab(camera, clips, phase.menuOpen, sending.fabUpload(phase.arriving), fabAnswer) { toggleMenu() }
                     landing.arrival?.let {
                         key(it.sent) {
                             ArrivalFab(
@@ -210,9 +210,9 @@ fun BoxScope.PostLayer(
                                 it.stage == ArrivalStage.LEAVING,
                                 Modifier.matchParentSize(),
                                 flown = !desktop && it.sent.flown,
-                                cover = it.sent.cover,
                                 uploaded = { outbox.ring.takeOver(it.sent.upload, it.uploaded) },
                                 arcs = sending.ringParts,
+                                checked = landing.checksIt,
                             )
                         }
                     }

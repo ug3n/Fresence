@@ -3,6 +3,7 @@ package app.fresence.ui.media
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
+import app.fresence.model.LocalFile
 import app.fresence.model.MediaId
 import app.fresence.model.MediaPosting
 import app.fresence.model.SessionState
@@ -61,6 +62,11 @@ class UploadBatchTest {
     private fun arrive(id: String) {
         model.value = model.value.let { it.copy(media = it.media.copy(postIds = it.media.postIds + (UploadId(id) to MediaId(id.encodeUtf8())))) }
         cancel(id)
+    }
+
+    private fun flying(id: String): PostUiState {
+        val sent = MediaEvent.Sent(PendingMedia(LocalFile(id), Kind.KIND_PHOTO), emptyList(), UploadId(id))
+        return PostUiState(flow = PostFlow(PostPhase.Closed(ArrivalPhase.Flying(sent, ArrivalStage.LANDED))))
     }
 
     private fun assertOneLineThatNeverFalls() {
@@ -152,6 +158,38 @@ class UploadBatchTest {
 
         assertEquals(0f, outbox.ui.sendingProgress)
         assertEquals(1, outbox.ui.ringParts)
+    }
+
+    @Test
+    fun theCheckIsNotHiddenByAPictureStillInFlight() = runTestOnMain {
+        val outbox = outbox()
+        take("a")
+        seen(outbox)
+        arrive("a")
+        seen(outbox)
+        advanceTimeBy(1_800)
+        runCurrent()
+
+        val landing = outbox.ui.landingOn(flying("a"), null)
+
+        assertTrue(outbox.ui.fabUpload(arriving = true).checked)
+    }
+
+    @Test
+    fun aPictureInFlightDoesNotRingFullOverAFailedUpload() = runTestOnMain {
+        val outbox = outbox()
+        take("a")
+        take("b")
+        seen(outbox)
+        fail("a")
+        arrive("b")
+        seen(outbox)
+
+        repeat(30) {
+            assertFalse(outbox.ui.landingOn(flying("b"), null).ringsIt, "a full ring over a failed upload after ${it * 100} ms")
+            advanceTimeBy(100)
+            runCurrent()
+        }
     }
 
     @Test
