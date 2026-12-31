@@ -224,6 +224,8 @@ declare function elapsed(game: Json): string;
 
 declare function canvas(x: number, y: number, w: number, h: number, draw: (c: Canvas) => void, more: { id: string }): Node;
 
+// A text with glyphs is drawn in them when it holds digits and ":" only. A glyph stands on y = 0 from x = 0 to advance and
+// rises to -height; what is further out than a quarter of the height is cut off. size of the text is the height on the tile.
 interface GlyphSet {
   height: number;
   draw: Record<string, { advance: number; draw(c: Canvas): void }>; // 0-9 and ":"

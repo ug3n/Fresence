@@ -17,9 +17,13 @@ import fresence.content.v1.CanvasRibbon
 import fresence.content.v1.CanvasStop
 import fresence.content.v1.CanvasStroke
 import fresence.content.v1.CanvasText
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
+import fresence.content.v1.Num
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
 import okio.ByteString.Companion.toByteString
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -49,6 +53,35 @@ class CanvasCostTest {
     private fun refused(reason: String, vararg ops: CanvasOp) = assertContains(assertNotNull(refusal(ops.toList())), reason)
 
     private fun times(count: Int, op: CanvasOp) = Array(count) { op }
+
+    private fun counted(text: String, glyphs: String = "hand"): String? {
+        val set = GlyphSet(
+            name = "hand",
+            height = 10f,
+            glyphs = "0123456789:".map { Glyph(char = it.toString(), advance = 6f, ops = List(if (it == '0') 200 else 1) { fill }) },
+        )
+        val node = SceneNode(text = SceneText(text = text, size = Num(value_ = 20f), glyphs = glyphs))
+        return canvasCost(WireScene(width = SIDE, height = SIDE, nodes = listOf(node)), listOf(square), glyphs = listOf(set)).refusal
+    }
+
+    @Test
+    fun `a text in glyphs counts a glyph for each character`() {
+        assertNull(counted("0".repeat(7)))
+        assertContains(assertNotNull(counted("0".repeat(8))), "commands")
+        assertNull(counted("1".repeat(8)))
+    }
+
+    @Test
+    fun `a running text counts the dearest glyph in every place it may fill`() {
+        assertContains(assertNotNull(counted("{until:0:ms}")), "commands")
+    }
+
+    @Test
+    fun `a text drawn in its face counts no glyphs`() {
+        assertNull(counted("0".repeat(8) + " h"))
+        assertNull(counted("0".repeat(8), glyphs = "brush"))
+        assertNull(counted("0".repeat(8), glyphs = ""))
+    }
 
     @Test
     fun `a list may reach each bound and not pass it`() {

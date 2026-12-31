@@ -26,6 +26,8 @@ import fresence.content.v1.CanvasShade
 import fresence.content.v1.CanvasStop
 import fresence.content.v1.CanvasText
 import fresence.content.v1.CanvasTextPath
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import kotlinx.coroutines.runBlocking
@@ -35,6 +37,8 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SIDE = 40f
@@ -61,6 +65,21 @@ class CanvasReplayTest {
     private fun drawn(vararg ops: CanvasOp): PixelMap {
         val picture = replayed(*ops)
         return assertIs<CanvasPicture.Drawn>(picture, (picture as? CanvasPicture.Refused)?.reason).image.toPixelMap()
+    }
+
+    @Test
+    fun `a line of glyphs is drawn digit by digit and only as far as it was counted`() {
+        val digit = CanvasOp(group = CanvasGroup(dy = -40f, ops = listOf(fill(red))))
+        val set = GlyphSet(height = 40f, glyphs = "0123456789:".map { Glyph(char = it.toString(), advance = 60f, ops = listOf(digit)) })
+
+        val line = assertNotNull(glyphLine("12", "12", set, outlines, size = 20f))
+        val picture = runBlocking { SkiaCanvasReplayer.picture(line.canvas, line.outlines, lightColorScheme(), scale = 1f) }
+        val pixels = assertIs<CanvasPicture.Drawn>(picture, (picture as? CanvasPicture.Refused)?.reason).image.toPixelMap()
+
+        assertEquals(Triple(60f, 20f, 5f), Triple(line.width, line.ascent, line.margin))
+        assertEquals(listOf(Color.Red, Color.Transparent, Color.Red), listOf(15, 30, 45).map { pixels[it, 15] })
+        assertNull(glyphLine("1 h", "1 h", set, outlines, size = 20f))
+        assertNull(glyphLine("100000000", "{until:0:d}", set, outlines, size = 20f))
     }
 
     @Test

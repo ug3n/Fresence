@@ -88,7 +88,7 @@ private class Nodes(private val canvas: CanvasReader?) {
             "line" -> node.copy(line = sent.line())
             "goo" -> node.copy(goo = sent.goo())
             "liquid" -> node.copy(liquid = SceneLiquid(sent.num("level"), sent.num("amp"), sent.num("length"), sent.num("speed")))
-            "text" -> node.copy(text = sent.text())
+            "text" -> node.copy(text = sent.text().copy(glyphs = if (canvas == null) "" else sent.word("glyphs")))
             "canvas" -> node.copy(canvas = canvas?.canvas(sent))
             else -> node.copy(icon = sent.text())
         }

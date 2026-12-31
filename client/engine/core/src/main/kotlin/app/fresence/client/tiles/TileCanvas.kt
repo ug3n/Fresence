@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.SceneBound
+import app.fresence.model.allNodes
 import app.fresence.model.brokenBound
 import app.fresence.protocol.CANVAS_BITMAP_CELLS_MAX
 import app.fresence.protocol.CANVAS_CHARS_MAX
@@ -38,6 +39,8 @@ import fresence.content.v1.CanvasStroke
 import fresence.content.v1.CanvasSweep
 import fresence.content.v1.CanvasText
 import fresence.content.v1.CanvasTextPath
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
@@ -57,6 +60,11 @@ import fresence.content.v1.TileSize as ArtSize
 
 private const val MAX_JSON_NESTING = 1000
 private const val MAX_PALETTE = 255
+private const val MAX_GLYPH_SETS = 4
+
+// A viewer draws a glyph two groups deep in a line of its own.
+private const val GLYPH_DEPTH = 2
+private val GLYPH_CHARS = "0123456789:".map { it.toString() }
 
 /** The output of lib.js `__render` as one size of a tile with the outlines its canvases draw. */
 internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> {
@@ -71,7 +79,11 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
     val art = try {
         val reader = CanvasReader(root["outlines"])
         val scene = wireScene(root, reader)
-        TileArt(sizes = listOf(ArtSize(cols = cols, rows = rows, scene = scene)), outlines = reader.outlines)
+        val glyphs = reader.glyphSets(root["glyphs"])
+        if (scene.allNodes().any { node -> node.text?.glyphs.orEmpty().let { it.isNotEmpty() && glyphs.none { set -> set.name == it } } }) {
+            refuse("a text names a glyph set the drawing does not have")
+        }
+        TileArt(sizes = listOf(ArtSize(cols = cols, rows = rows, scene = scene)), outlines = reader.outlines, glyphs = glyphs)
     } catch (e: CanvasRefused) {
         return refused(e.message.orEmpty())
     }
@@ -103,7 +115,11 @@ internal fun TileArt.hasCanvas(): Boolean = published() != sizes.single().scene
 private fun SceneNode.published(): SceneNode? = if (canvas != null) {
     null
 } else {
-    copy(clip = clip?.published(), group = group?.let { group -> group.copy(children = group.children.mapNotNull { it.published() }) })
+    copy(
+        text = text?.copy(glyphs = ""),
+        clip = clip?.published(),
+        group = group?.let { group -> group.copy(children = group.children.mapNotNull { it.published() }) },
+    )
 }
 
 private fun String.nesting(): Int {
@@ -142,6 +158,27 @@ internal class CanvasReader(sent: JsonElement?) {
     val outlines: List<Outline> = if (sent == null) emptyList() else sent.array("outlines").map { outline(it.obj("an outline")) }
 
     fun canvas(sent: JsonObject) = SceneCanvas(w = sent.number("w"), h = sent.number("h"), ops = list(sent["ops"], 0, patterned = false))
+
+    fun glyphSets(sent: JsonElement?): List<GlyphSet> {
+        if (sent == null) return emptyList()
+        val sets = sent.array("glyph sets")
+        need(sets.size <= MAX_GLYPH_SETS) { "over $MAX_GLYPH_SETS glyph sets" }
+        return sets.map { glyphSet(it.obj("a glyph set")) }
+    }
+
+    // A set is bounded like a canvas of its own: what a text draws with it is for the cost check to count.
+    private fun glyphSet(sent: JsonObject): GlyphSet {
+        ops = 0
+        segments = 0
+        chars = 0
+        cells = 0
+        val glyphs = sent["glyphs"].array("glyphs").map {
+            val glyph = it.obj("a glyph")
+            Glyph(char = glyph.string("char"), advance = glyph.number("advance"), ops = list(glyph["ops"], GLYPH_DEPTH, patterned = false))
+        }
+        need(glyphs.map { it.char } == GLYPH_CHARS) { "a glyph set draws 0-9 and the colon" }
+        return GlyphSet(name = sent.string("name"), height = sent.number("height"), glyphs = glyphs)
+    }
 
     private fun outline(sent: JsonObject): Outline {
         val verbs = sent.string("verbs")

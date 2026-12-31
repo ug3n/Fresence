@@ -383,6 +383,43 @@ class Recorder {
   }
 }
 
+const __DIGITS = "0123456789:", __MAX_GLYPH_SETS = 4;
+
+function __glyphSet(name) {
+  const sets = __def.glyphs || {};
+  if (Object.keys(sets).length > __MAX_GLYPH_SETS) throw new Error(`glyphs: at most ${__MAX_GLYPH_SETS} sets`);
+  if (!Object.hasOwn(sets, name)) throw new Error(`glyphs: the program has no set "${name}"`);
+  const { height, draw = {} } = sets[name];
+  if (__finite(height, "the height of a glyph set") <= 0) throw new Error("glyphs: the height of a set is over 0");
+  const extra = Object.keys(draw).find(char => char.length !== 1 || !__DIGITS.includes(char));
+  if (extra !== undefined) throw new Error(`glyphs: a set draws 0-9 and ":", not "${extra}"`);
+  const glyphs = [...__DIGITS].map(char => {
+    const glyph = draw[char];
+    if (!glyph) throw new Error(`glyphs: the set "${name}" has no "${char}"`);
+    const advance = __finite(glyph.advance, "an advance");
+    return { char, advance, ops: new Recorder(advance, height).inside(c => glyph.draw(c)) };
+  });
+  return { name, height, glyphs };
+}
+
+function __glyphSets(nodes) {
+  const named = new Set();
+  const look = node => {
+    if (!node) return;
+    if (node.k === "text" && node.glyphs) named.add(String(node.glyphs));
+    look(node.clip);
+    [node.children].flat(9).forEach(look);
+  };
+  nodes.forEach(look);
+  if (!named.size) return undefined;
+  __recording = true;
+  try {
+    return [...named].map(__glyphSet);
+  } finally {
+    __recording = false;
+  }
+}
+
 function canvas(x, y, w, h, draw, more = {}) {
   if (__recording) throw new Error("canvas: a canvas inside a canvas");
   __numbers([x, y, w, h], "the place of a canvas");

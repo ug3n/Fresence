@@ -22,6 +22,8 @@ import fresence.content.v1.CanvasPattern
 import fresence.content.v1.CanvasRadial
 import fresence.content.v1.CanvasStop
 import fresence.content.v1.CanvasText
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import kotlinx.coroutines.runBlocking
@@ -34,6 +36,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val SIDE = 40f
@@ -64,6 +67,19 @@ class AndroidCanvasReplayTest {
     }
 
     private fun Bitmap.inked() = (0 until width).any { x -> (0 until height).any { y -> Color.alpha(getPixel(x, y)) > 50 } }
+
+    @Test
+    fun `a line of glyphs is drawn digit by digit`() {
+        val digit = CanvasOp(group = CanvasGroup(dy = -40f, ops = listOf(fill(red))))
+        val set = GlyphSet(height = 40f, glyphs = "0123456789:".map { Glyph(char = it.toString(), advance = 60f, ops = listOf(digit)) })
+
+        val line = assertNotNull(glyphLine("12", "12", set, outlines, size = 20f))
+        val picture = runBlocking { replayer.picture(line.canvas, line.outlines, lightColorScheme(), scale = 1f) }
+        val pixels = assertIs<CanvasPicture.Drawn>(picture, (picture as? CanvasPicture.Refused)?.reason)
+            .image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+
+        assertEquals(listOf(Color.RED, Color.TRANSPARENT, Color.RED), listOf(15, 30, 45).map { pixels.getPixel(it, 15) })
+    }
 
     @Test
     fun `a group moves its children and its clip`() {

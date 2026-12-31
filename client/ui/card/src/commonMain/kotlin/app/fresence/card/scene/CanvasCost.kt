@@ -30,6 +30,8 @@ import fresence.content.v1.CanvasPattern
 import fresence.content.v1.CanvasRibbon
 import fresence.content.v1.CanvasStroke
 import fresence.content.v1.CanvasText
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import kotlin.math.PI
@@ -39,6 +41,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import fresence.content.v1.Num as WireNum
 import fresence.content.v1.Scene as WireScene
 
 private const val LARGEST = 100_000f
@@ -56,10 +59,53 @@ class CanvasCost internal constructor(val refusal: String?, val ribbons: Float)
 fun canvasCost(canvas: SceneCanvas, outlines: List<Outline>, pictures: Int = 0): CanvasCost =
     CanvasCount(outlines, pictures).reckoned { add(canvas, sizeArea = canvas.w * canvas.h) }
 
-/** [canvasCost] of all canvases of one size together: they share its bounds, and areas are areas of [scene]. */
-fun canvasCost(scene: WireScene, outlines: List<Outline>, pictures: Int = 0): CanvasCost = CanvasCount(outlines, pictures).reckoned {
-    val (width, height) = scene.drawnSize() ?: refuse("a size over the grid")
-    scene.allNodes().mapNotNull { it.canvas }.forEach { add(it, sizeArea = width * height) }
+/**
+ * [canvasCost] of all canvases of one size together: they share its bounds, and areas are areas of [scene]. A text in one
+ * of the [glyphs] counts as the glyphs it draws.
+ */
+fun canvasCost(scene: WireScene, outlines: List<Outline>, pictures: Int = 0, glyphs: List<GlyphSet> = emptyList()): CanvasCost =
+    CanvasCount(outlines, pictures).reckoned {
+        val (width, height) = scene.drawnSize() ?: refuse("a size over the grid")
+        val nodes = scene.allNodes()
+        nodes.mapNotNull { it.canvas }.forEach { add(it, sizeArea = width * height) }
+        for (text in nodes.mapNotNull { it.text }) {
+            val set = glyphs.firstOrNull { it.name == text.glyphs } ?: continue
+            add(text.text, set, text.size.largest(), sizeArea = width * height)
+        }
+    }
+
+private fun WireNum?.largest(): Float {
+    if (this == null) return 0f
+    loop?.let { return it.keys.maxOrNull() ?: 0f }
+    span?.let { return max(it.from, it.to) }
+    return value_ ?: 0f
+}
+
+/** What one glyph adds to each bound that all of a size share; [areas] is its own picture in areas of the tile. */
+private data class Tally(
+    val ops: Int,
+    val segments: Int,
+    val layers: Float,
+    val blurs: Int,
+    val noise: Float,
+    val chars: Int,
+    val cells: Int,
+    val dashes: Float,
+    val ribbons: Float,
+    val areas: Float,
+) {
+    fun atWorst(other: Tally) = Tally(
+        max(ops, other.ops),
+        max(segments, other.segments),
+        max(layers, other.layers),
+        max(blurs, other.blurs),
+        max(noise, other.noise),
+        max(chars, other.chars),
+        max(cells, other.cells),
+        max(dashes, other.dashes),
+        max(ribbons, other.ribbons),
+        max(areas, other.areas),
+    )
 }
 
 private fun CanvasCount.reckoned(count: CanvasCount.() -> Unit): CanvasCost = try {
@@ -216,6 +262,70 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
         all(canvas.ops, Spot(1f, 0f, 0f, 1f, 0f, 0f, seen, depth = 0))
     }
 
+    /** A running text is counted with the dearest glyph in every place it may fill. */
+    fun add(raw: String, set: GlyphSet, size: Float, sizeArea: Float) {
+        val places = glyphPlaces(raw) ?: return
+        if (places.isEmpty()) return
+        val each = set.glyphs.associate { glyph -> glyph.char to (alone(set, glyph, size, sizeArea) ?: return) }
+        val dearest = each.values.reduceOrNull(Tally::atWorst) ?: return
+        var areas = 0f
+        for (place in places) {
+            val glyph = if (place == null) dearest else each[place.toString()] ?: return
+            take(glyph)
+            areas += glyph.areas
+        }
+        layerPicturesPastOneArea(areas)
+    }
+
+    private fun alone(set: GlyphSet, glyph: Glyph, size: Float, sizeArea: Float): Tally? {
+        val line = set.line(listOf(glyph), outlines, size) ?: return null
+        val count = CanvasCount(line.outlines, pictures).apply { add(line.canvas, sizeArea) }
+        return with(count) { Tally(ops, segments, layers, blurs, noise, chars, cells, dashes, ribbons, own / tile) }
+    }
+
+    private fun take(glyph: Tally) {
+        countOps(glyph.ops)
+        countSegments(glyph.segments)
+        pile(glyph.layers)
+        repeat(glyph.blurs) { countBlur() }
+        countNoise(glyph.noise, ownAreas = 0f)
+        countChars(glyph.chars)
+        countCells(glyph.cells)
+        countDashes(glyph.dashes)
+        ribbons += glyph.ribbons
+    }
+
+    private fun countOps(more: Int) {
+        ops += more
+        need(ops <= CANVAS_OPS_MAX) { "over $CANVAS_OPS_MAX commands" }
+    }
+
+    private fun countSegments(more: Int) {
+        segments += more
+        need(segments <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
+    }
+
+    private fun countNoise(areas: Float, ownAreas: Float) {
+        noise += areas
+        ownNoise += ownAreas
+        need(max(noise, ownNoise) <= CANVAS_NOISE_AREA_MAX) { "noise over $CANVAS_NOISE_AREA_MAX areas of the tile" }
+    }
+
+    private fun countChars(more: Int) {
+        chars += more
+        need(chars <= CANVAS_CHARS_MAX) { "over $CANVAS_CHARS_MAX characters" }
+    }
+
+    private fun countCells(more: Int) {
+        cells += more
+        need(cells <= CANVAS_BITMAP_CELLS_MAX) { "over $CANVAS_BITMAP_CELLS_MAX cells of bitmaps" }
+    }
+
+    private fun countDashes(more: Float) {
+        dashes += more
+        need(dashes <= CANVAS_DASHES_MAX) { "over $CANVAS_DASHES_MAX dashes" }
+    }
+
     private fun layerPicturesPastOneArea(areas: Float) {
         val before = max(0f, pictured - 1f)
         pictured += areas
@@ -224,8 +334,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
 
     private fun all(list: List<CanvasOp>, spot: Spot) {
         need(spot.depth <= CANVAS_DEPTH_MAX) { "nested deeper than $CANVAS_DEPTH_MAX" }
-        ops += list.size
-        need(ops <= CANVAS_OPS_MAX) { "over $CANVAS_OPS_MAX commands" }
+        countOps(list.size)
         for (op in list) one(op, spot)
     }
 
@@ -249,8 +358,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
     private fun outline(index: Int): Measured {
         val outline = outlines.getOrNull(index) ?: refuse("no outline $index")
         val known = measured[index] ?: outline.measured().also { measured[index] = it }
-        segments += known.segments
-        need(segments <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
+        countSegments(known.segments)
         return known
     }
 
@@ -335,8 +443,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
             notNegative("a dash", *stroke.dash.toFloatArray())
             val period = stroke.dash.sum()
             need(stroke.dash.size % 2 == 0 && period > 0f) { "a dash takes pairs of on and off" }
-            dashes += outline.length / period * (stroke.dash.size / 2)
-            need(dashes <= CANVAS_DASHES_MAX) { "over $CANVAS_DASHES_MAX dashes" }
+            countDashes(outline.length / period * (stroke.dash.size / 2))
         }
         inked(stroke.paint, stroke.effects, spot, outline.box.wider(stroke.width))
     }
@@ -350,8 +457,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
     }
 
     private fun text(text: CanvasText, spot: Spot) {
-        chars += text.text.length
-        need(chars <= CANVAS_CHARS_MAX) { "over $CANVAS_CHARS_MAX characters" }
+        countChars(text.text.length)
         need(canvasHasFont(text.font)) { "no font ${text.font}" }
         checked(text.x, text.y)
         positive("the size of a text", text.size)
@@ -367,8 +473,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
     private fun bitmap(bitmap: CanvasBitmap) {
         checked(bitmap.x, bitmap.y)
         positive("the cell of a bitmap", bitmap.cell)
-        cells += bitmap.cells.size
-        need(cells <= CANVAS_BITMAP_CELLS_MAX) { "over $CANVAS_BITMAP_CELLS_MAX cells of bitmaps" }
+        countCells(bitmap.cells.size)
         need(bitmap.cols > 0 && bitmap.cells.size % bitmap.cols == 0) { "the cells of a bitmap are not whole rows" }
         need(bitmap.palette.size <= PALETTE_MAX) { "over $PALETTE_MAX colours in the palette of a bitmap" }
         bitmap.palette.forEach(::tone)
@@ -415,9 +520,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
         tone(paint.color)
         checked(paint.gain)
         need(paint.octaves in 1..CANVAS_NOISE_OCTAVES_MAX) { "noise takes 1 to $CANVAS_NOISE_OCTAVES_MAX octaves" }
-        noise += covered.area / tile * paint.octaves
-        ownNoise += covered.area / own * paint.octaves
-        need(max(noise, ownNoise) <= CANVAS_NOISE_AREA_MAX) { "noise over $CANVAS_NOISE_AREA_MAX areas of the tile" }
+        countNoise(covered.area / tile * paint.octaves, ownAreas = covered.area / own * paint.octaves)
     }
 
     private fun pattern(pattern: CanvasPattern, spot: Spot, covered: Box) {

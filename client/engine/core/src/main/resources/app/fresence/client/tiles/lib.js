@@ -355,7 +355,7 @@ function __describe() {
   });
 }
 
-const __VIEW_KEYS = ["name", "knobs", "sample", "states", "state", "reset", "on", "render", "living", "look"];
+const __VIEW_KEYS = ["name", "knobs", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs"];
 
 const __MAX_NEEDS = 8;
 
@@ -472,7 +472,8 @@ function __render(input) {
   const nodes = list(Array.isArray(out) ? out : out.nodes);
   const back = out.back && { plate: out.back.plate || out.plate || "surfaceContainerHighest", nodes: list(out.back.nodes) };
   if (back && out.tap) throw new Error("a tile has a back or a tap of its own, not both");
-  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, outlines: __outlines.length ? __outlines : undefined },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
+  const glyphs = __glyphSets([...nodes, ...(back ? back.nodes : [])]);
+  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, glyphs, outlines: __outlines.length ? __outlines : undefined },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
 }
 
 function __toned(input) {

@@ -75,6 +75,48 @@ class TileCanvasTest {
         assertTrue(path.verbs.endsWith("Z"), path.verbs)
     }
 
+    private fun counting(nodes: String, chars: String = "0123456789:") = """
+        tile({
+          name: 'T',
+          glyphs: {
+            hand: {
+              height: 10,
+              draw: Object.fromEntries([...'$chars'].map(char => [char, { advance: 6, draw(c) { c.fill(rect(0, -10, 5, 10), 'primary'); } }])),
+            },
+          },
+          render() { return { nodes: $nodes }; },
+        });
+    """
+
+    @Test
+    fun aTextInGlyphsBringsItsSetAndItsOutlines() = runTest {
+        val art = art(counting("[group(0, 0, [text('1:05', 10, 40, 20, { glyphs: 'hand' })])]"))
+
+        val set = art.glyphs.single()
+        assertEquals("hand" to 10f, set.name to set.height)
+        assertEquals("0123456789:", set.glyphs.joinToString("") { it.char })
+        val glyph = set.glyphs.first()
+        assertEquals(6f, glyph.advance)
+        assertEquals("primary", glyph.ops.single().fill!!.paint!!.color)
+        assertEquals("MLLLZ", art.outlines[glyph.ops.single().fill!!.outline].verbs)
+        val node = art.sizes.single().scene!!.nodes.single().group!!.children.single()
+        assertEquals("hand", node.text!!.glyphs)
+        assertEquals("", art.published().nodes.single().group!!.children.single().text!!.glyphs)
+        assertTrue(art.hasCanvas())
+    }
+
+    @Test
+    fun aSetNoTextNamesIsNotSent() = runTest {
+        assertEquals(emptyList(), art(counting("[text('1', 10, 40, 20)]")).glyphs)
+    }
+
+    @Test
+    fun aMissingSetOrDigitIsAnErrorOfTheProgram() = runTest {
+        assertTrue(thrown(counting("[text('1', 1, 1, 9, { glyphs: 'brush' })]")).message.contains("no set \"brush\""))
+        assertTrue(thrown(counting("[text('1', 1, 1, 9, { glyphs: 'hand' })]", "012345678:")).message.contains("has no \"9\""))
+        assertTrue(thrown(counting("[text('1', 1, 1, 9, { glyphs: 'hand' })]", "0123456789:a")).message.contains("not \"a\""))
+    }
+
     @Test
     fun transformsNestAndEndWithTheirGroup() = runTest {
         val ops = ops(
