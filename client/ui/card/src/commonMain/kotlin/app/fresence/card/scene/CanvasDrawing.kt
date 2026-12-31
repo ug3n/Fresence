@@ -17,13 +17,13 @@ import fresence.content.v1.CanvasRibbon
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
 import kotlinx.coroutines.withContext
-import kotlin.math.IEEErem
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 private const val COORDINATES_OF_CUBIC = 6
@@ -91,7 +91,8 @@ class CanvasDrawing internal constructor(internal val canvas: SceneCanvas, priva
                 (at + side).let { if (i == 0) out.moveTo(it.x, it.y) else out.lineTo(it.x, it.y) }
                 back += at - side
                 val heading = atan2(way.y, way.x)
-                val turn = abs((heading - turnedFrom).toDouble().IEEErem(2 * PI)).toFloat()
+                val swept = (heading - turnedFrom).toDouble()
+                val turn = abs(swept - 2 * PI * round(swept / (2 * PI))).toFloat()
                 turnedFrom = heading
                 val end = i == 0 || i == steps
                 if (half > 0f && (if (end) round else turn * half > length / steps)) knots += Rect(at, half)
