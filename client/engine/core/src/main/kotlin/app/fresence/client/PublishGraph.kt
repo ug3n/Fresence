@@ -37,6 +37,7 @@ import app.fresence.client.stickers.ExchangeTimer
 import app.fresence.client.tiles.MAX_PRINTED_BYTES
 import app.fresence.client.tiles.OwnTileRooms
 import app.fresence.client.tiles.OwnTiles
+import app.fresence.client.tiles.TileApi
 import app.fresence.client.tiles.withPictures
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
@@ -89,6 +90,7 @@ internal class PublishGraph(
     )
 
     init {
+        TileApi.builtAs(base.platform.version)
         // The first registration which matches a key wins.
         data.liveObjects.register({ group.isAccountGroup(it.group.toByteArray()) }) { _, w -> writer.repeat(w) }
         val feedKeys = listOf("avatar", "note/", ANSWER_KEY, "hidden")

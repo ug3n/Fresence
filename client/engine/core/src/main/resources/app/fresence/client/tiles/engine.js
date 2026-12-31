@@ -4,10 +4,10 @@
   const guard = run => {
     try { put(run()); } catch (e) { fail(String(e?.name ?? ""), String(e?.message ?? e), String(e?.stack ?? "")); }
   };
-  let view = true;
+  let view = true, open = false;
   const program = () => {
-    const { code, seed, now, source } = JSON.parse(ask());
-    view = !source;
+    const { code, seed, now, source, newApi } = JSON.parse(ask());
+    view = !source, open = newApi;
     start(seed, now);
     return code;
   };
@@ -25,6 +25,7 @@
     eval(program());
     const answer = clockRead() ? "clock" : "";
     if (view && !__def) throw new Error("the program has no tile({ ... })");
+    if (view && __def.api !== undefined && !open) throw new Error("api: only a development build runs it yet");
     // Freed at once, it stays in the engine's heap, so that a run seldom has to grow the memory.
     new Buffer(1 << 20);
     return answer;

@@ -36,6 +36,16 @@ private suspend fun thrown(code: String): TileProblem.Thrown = assertIs<TileProb
 
 class TileCanvasTest {
     @Test
+    fun aProgramWithApiRunsInADevelopmentBuildOnly() = runTest {
+        val code = "tile({ api: 2, name: 'T', render() { return { nodes: [] }; } });"
+
+        val released = assertIs<TileResult.Failed>(TileRunner("a", code, newApi = false).draw(TileInput(2, 1, NOW))).problem
+        assertTrue(assertIs<TileProblem.Thrown>(released).message.contains("development build"), released.toString())
+        assertIs<TileResult.Failed>(TileRunner("a", code, newApi = false).describe(NOW))
+        assertIs<TileResult.Ok<TileArt>>(TileRunner("a", code, newApi = true).draw(TileInput(2, 1, NOW)))
+    }
+
+    @Test
     fun aDrawingGivesOneSizeWithItsCommandsAndOutlines() = runTest {
         val art = art(drawing("c.fill(rect(2, 3, 10, 5), 'primary');\nc.stroke('M2 3h10v5h-10z', 'outline', { width: 2, cap: 'butt' });"))
 

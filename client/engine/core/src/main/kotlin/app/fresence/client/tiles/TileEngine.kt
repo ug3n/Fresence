@@ -60,6 +60,7 @@ internal class TileEngine(
     private val atOwner: Boolean = false,
     private val clock: () -> Duration = SystemClock::monotonic,
     private val file: String = TILE_FILE,
+    private val newApi: Boolean = TileApi.open,
 ) : TileReplay,
     AutoCloseable {
     private val kept = MutableStateFlow<LoadedProgram?>(null)
@@ -234,7 +235,7 @@ internal class TileEngine(
     }
 
     private suspend fun load(at: Long, limit: Duration): TileResult<LoadedProgram> =
-        SharedEngine.borrowed { engine -> inTime(limit) { engine.load(code, file, tileId.hashCode(), at) } }
+        SharedEngine.borrowed { engine -> inTime(limit) { engine.load(code, file, tileId.hashCode(), at, newApi) } }
 
     // The limit starts on the engine's thread, so waiting for it takes nothing from the run. It is real time whatever the
     // dispatcher counts: a program that never ends holds the thread a virtual clock would move on.

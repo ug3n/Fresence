@@ -9,6 +9,8 @@ import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -27,6 +29,14 @@ private const val MAX_OUTPUT_CHARS = 128 * 1024
 private const val MAX_DATA_CHARS = 32 * 1024
 internal const val TILE_FILE = "tile.js"
 private const val SOURCE_FILE = "source.js"
+
+/** A program that declares `api` runs in a development build only. The build is a fact of the whole process, unset is closed. */
+internal object TileApi {
+    private val development = MutableStateFlow(false)
+    val open get() = development.value
+
+    fun builtAs(version: String) = development.update { it || version.endsWith("-dev") }
+}
 
 class TileInput(
     val cols: Int,
@@ -161,8 +171,9 @@ class TileRunner(
     private val source: String = "",
     private val thread: CoroutineDispatcher = engineThread,
     private val loadBudget: Duration = LOAD_BUDGET,
+    private val newApi: Boolean = TileApi.open,
 ) {
-    private val view = TileEngine(tileId, code, thread = thread)
+    private val view = TileEngine(tileId, code, thread = thread, newApi = newApi)
     private val reader = TileEngine(tileId, source, thread = thread, file = SOURCE_FILE)
 
     suspend fun describe(now: Long): TileResult<TileDeclaration> {
@@ -247,7 +258,7 @@ class TileRunner(
 
     suspend fun act(state: TileState, act: TileAct): TileResult<TileTurn> = actEngine().use { it.act(state, act) }
 
-    internal fun actEngine() = TileEngine(tileId, code)
+    internal fun actEngine() = TileEngine(tileId, code, newApi = newApi)
 
     /** The named sample states the program declares. */
     suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(load(now, "states"))

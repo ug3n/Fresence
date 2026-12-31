@@ -89,13 +89,14 @@ internal class SharedEngine private constructor() {
 
     private fun globals() = LongArray(instance.globalCount()) { instance.global(it).value }
 
-    fun load(code: String, file: String, seed: Int, now: Long): TileResult<LoadedProgram> {
+    fun load(code: String, file: String, seed: Int, now: Long, newApi: Boolean = false): TileResult<LoadedProgram> {
         restore(null)
         val request = buildJsonObject {
             put("code", "\n".repeat(PROGRAM_LINE) + "(() => {$code\n})()")
             put("seed", seed)
             put("now", now)
             put("source", file != TILE_FILE)
+            put("newApi", newApi)
         }
         return when (val loaded = exec(base.loader, request.toString())) {
             is TileResult.Failed -> TileResult.Failed(loaded.problem.inFile(file))
