@@ -45,6 +45,7 @@ private const val SEED = 20270101
 private const val LISTS = 1500
 private const val STALL_MS = 120_000L
 private const val SIDE = 40f
+private const val LONG = 100_000
 
 class CanvasFuzzTest {
     private val colors = lightColorScheme()
@@ -87,7 +88,13 @@ class CanvasFuzzTest {
         val thin = CanvasGroup(scale_x = 100_000f, scale_y = 1e-45f, ops = listOf(fill(noise)))
         val speck = CanvasPaint(pattern = CanvasPattern(w = 1e-45f, h = 1e-45f, ops = listOf(fill())))
         val nowhere = CanvasClip(outline = DOT)
+        val stops = List(LONG) { CanvasStop(it / LONG.toFloat(), if (it % 2 == 0) "#ff0000" else "#000000ff") }
+        val line = CanvasLinear(0f, 0f, SIDE, SIDE)
+        fun dashed(dash: List<Float>) = CanvasOp(stroke = CanvasStroke(paint = red, width = 1f, dash = dash, phase = -100_000f))
         return listOf(
+            "long dash" to listOf(dashed(List(LONG) { 1f }), dashed(List(LONG) { 100_000f }), dashed(List(LONG) { if (it == 0) 40f else 1e-45f })),
+            "long gradient" to listOf(fill(CanvasPaint(gradient = CanvasGradient(linear = line, stops = stops)))),
+            "long sweep" to listOf(fill(CanvasPaint(gradient = CanvasGradient(sweep = CanvasSweep(20f, 20f, -1e5f, 1e5f), stops = stops)))),
             "unknown font" to listOf(text(font = "comic")),
             "huge text" to listOf(text(size = 100_000f)),
             "tiny text" to listOf(text(size = 1e-45f)),

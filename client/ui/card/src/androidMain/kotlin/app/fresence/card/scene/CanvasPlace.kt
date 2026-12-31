@@ -20,8 +20,8 @@ private const val GROUND_SHARE = 0.5f
  */
 internal class CanvasPlace(val matrix: Matrix, val seen: RectF, private val ground: RectF) {
     val values = FloatArray(MATRIX_SIZE).also(matrix::getValues)
-    val inverse: Matrix? = Matrix().takeIf(matrix::invert)
     val stretch: Float = sqrt(abs(values[0] * values[4] - values[1] * values[3]))
+    val inverse: Matrix? = Matrix().takeIf { stretch > 0f && matrix.invert(it) }
     val density: Float = max(hypot(values[0], values[3]), hypot(values[1], values[4]))
 
     fun placed(group: CanvasGroup) = with {
