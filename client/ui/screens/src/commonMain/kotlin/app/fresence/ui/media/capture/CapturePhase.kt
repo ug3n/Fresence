@@ -3,6 +3,7 @@ package app.fresence.ui.media.capture
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import app.fresence.uikit.theme.Motion
 
 private const val FRAME_COMES_AT = 0.1f
@@ -47,6 +49,9 @@ internal fun shownWhen(visible: Boolean): State<Float> = animateFloatAsState(if 
 @Composable
 internal fun movedTo(target: Float, byFinger: Boolean = false): State<Float> =
     animateFloatAsState(target, if (byFinger) snap() else Motion.panel(Motion.RestFraction))
+
+@Composable
+internal fun movedTo(target: Offset): State<Offset> = animateOffsetAsState(target, Motion.panel(Offset(Motion.RestFraction, Motion.RestFraction)))
 
 // Starts from closed, so a camera composed already open still grows from the button.
 @Composable

@@ -58,6 +58,7 @@ import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
 import app.fresence.ui.media.MAX_POSTS
+import app.fresence.ui.model.RoomChoice
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
@@ -92,6 +93,8 @@ import kotlin.time.Instant
 private const val SETTLED_MS = 1500L
 private const val FRAME_MS = 16L
 private const val FRAMES = 60
+private const val MID_FLIGHT = 6
+private const val SHARPEST_TURN_DP = 10f
 private val CLIP_LENGTH = 3600.milliseconds
 
 private fun solid(color: Color) = ImageBitmap(8, 8).apply { Canvas(this).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color }) }
@@ -137,6 +140,7 @@ class CaptureMotionTest : MainClockTest() {
     private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
     private val armed = rest.copy(stage = CaptureStage.Holding(pull = DpOffset((-80).dp, 0.dp), discardArmed = true))
     private val tiles = listOf(CAPTURE_MODE_TAG, CAPTURE_LEFT_TAG, CAPTURE_RIGHT_TAG, CAPTURE_SHUTTER_TAG, CAPTURE_FRAME_TAG)
+    private val twoRooms = List(2) { RoomChoice(RoomId("room$it".encodeUtf8()), "Room $it", ready = true) }
     private var state by mutableStateOf(rest)
     private var shots by mutableStateOf(CaptureShotsUi())
     private var thrownCount by mutableIntStateOf(0)
@@ -187,12 +191,16 @@ class CaptureMotionTest : MainClockTest() {
 
     private fun FrameTrace.px(box: DpRect) = Rect(box.left.value * density, box.top.value * density, box.right.value * density, box.bottom.value * density)
 
-    private fun FrameTrace.assertLastAt(tag: String, box: DpRect) {
-        val last = bounds.getValue(tag).last { it != null }!!
+    private fun FrameTrace.assertAt(tag: String, box: DpRect, seen: Rect, moment: String) {
         val wanted = px(box)
-        val off = maxOf(abs(last.left - wanted.left), abs(last.top - wanted.top), abs(last.right - wanted.right), abs(last.bottom - wanted.bottom))
-        assertTrue(off <= 2f * density, "$tag ended at $last, not at $wanted")
+        val off = maxOf(abs(seen.left - wanted.left), abs(seen.top - wanted.top), abs(seen.right - wanted.right), abs(seen.bottom - wanted.bottom))
+        assertTrue(off <= 2f * density, "$tag $moment at $seen, not at $wanted")
     }
+
+    private fun FrameTrace.assertLastAt(tag: String, box: DpRect) = assertAt(tag, box, bounds.getValue(tag).last { it != null }!!, "ended")
+
+    private fun FrameTrace.assertStandsAt(tag: String, box: DpRect) =
+        bounds.getValue(tag).drop(1).forEachIndexed { frame, seen -> assertAt(tag, box, seen!!, "stood on frame $frame") }
 
     @Test
     fun noTileMovesFromRestToHoldToHandsFree() = runOnMainClock {
@@ -542,6 +550,45 @@ class CaptureMotionTest : MainClockTest() {
         val lastSeen = deleting.bounds.getValue(cellTags[2]).last { it != null }!!
         val place = deleting.px(opened.postCell(1)).topLeft
         assertTrue((lastSeen.topLeft - place).getDistance() <= 2f * deleting.density, "the deleted clip faded at $lastSeen, not at $place")
+    }
+
+    @Test
+    fun noGridCellGlidesFromAnOldSlotWhenTheRoomsChangeTheColumns() = runOnMainClock {
+        val eight = List<StripItem>(8) { shot(it + 1L) }
+        page = CapturePage(rooms = twoRooms, chosen = eight[0].id)
+        show(sent = sent(*eight.toTypedArray()))
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val tags = eight.map { "$CAPTURE_CELL_TAG${it.id}" }
+        for (offered in listOf(twoRooms.take(1), twoRooms)) {
+            val changing = trace(*tags.toTypedArray()) { page = page.copy(rooms = offered) }
+            val laid = PageGeometry(geometry, rooms = offered.size)
+            tags.forEachIndexed { rank, tag -> changing.assertStandsAt(tag, laid.postCell(rank)) }
+        }
+    }
+
+    @Test
+    fun aGridCellDoesNotJumpWhenASecondPostIsTrashedWhileItWraps() = runOnMainClock {
+        val eight = List<StripItem>(8) { shot(it + 1L) }
+        page = CapturePage(rooms = twoRooms, chosen = eight[0].id)
+        show(sent = sent(*eight.toTypedArray()))
+        state = rest.copy(stage = CaptureStage.Looking)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val kept = eight.drop(2)
+        val tags = kept.map { "$CAPTURE_CELL_TAG${it.id}" }
+        val wrapping = "$CAPTURE_CELL_TAG${eight[5].id}"
+        val moving = traceFrames(FRAMES, tags = tags) { frame ->
+            if (frame == 0) shots = sent(*eight.drop(1).toTypedArray())
+            if (frame == MID_FLIGHT) shots = sent(*kept.toTypedArray())
+        }
+        moving.assertContinuous(*tags.toTypedArray(), retreatDp = Float.POSITIVE_INFINITY)
+        // A re-aimed spring may hold a frame, and the first two frames of a move are its take-off.
+        val path = moving.bounds.getValue(wrapping).map { it!!.topLeft / moving.density }
+        val steps = path.zipWithNext { from, to -> to - from }.filter { it != Offset.Zero }.drop(2)
+        val turn = steps.zipWithNext { before, after -> (after - before).getDistance() }.max()
+        assertTrue(turn <= SHARPEST_TURN_DP, "the wrapping post changed its step by $turn dp in one frame: $steps")
+        val page = PageGeometry(geometry, rooms = twoRooms.size)
+        tags.forEachIndexed { rank, tag -> moving.assertLastAt(tag, page.postCell(rank)) }
     }
 
     @Test

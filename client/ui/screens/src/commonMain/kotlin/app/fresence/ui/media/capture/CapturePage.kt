@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -195,12 +194,6 @@ private fun Modifier.raised(by: () -> Float) = layout { measurable, constraints 
     layout(measured.width, measured.height) { measured.place(0, 0, zIndex = by()) }
 }
 
-private fun PageGeometry.asideFor(rank: Int, film: Int?): DpOffset {
-    val from = postCell(rank)
-    val to = postCell(rank + besideFilm(rank, film))
-    return DpOffset(to.left - from.left, to.top - from.top)
-}
-
 @Composable
 private fun ShotGrid(
     scene: CaptureScene,
@@ -218,21 +211,17 @@ private fun ShotGrid(
     var seeking by remember { mutableStateOf<Any?>(null) }
     held.forEach { shot ->
         key(shot) {
-            val rank by movedTo(shot.rank.toFloat())
-            // A leaving post keeps its place while the others take theirs.
             val dragged = shot.rank == picked && seeking == shot.item.id && !shot.leaving
-            val aside = lastKnown(scene.page.asideFor(shot.rank, film).takeUnless { shot.leaving }) ?: DpOffset.Zero
-            // Straight to the new slot: along the slots a post would run to the end of its row and back.
-            val asideX by movedTo(aside.x.value)
-            val asideY by movedTo(aside.y.value)
+            val filmed = if (dragged) shot.rank else film
+            val target = scene.page.slot(shot.rank + scene.page.besideFilm(shot.rank, filmed))
+            // A leaving post keeps its place while the others take theirs.
+            // A slot names a place within one column count only.
+            val slot by key(scene.page.columns) { movedTo(lastKnown(target.takeUnless { shot.leaving }) ?: scene.page.slot(shot.rank)) }
             val opened = movedTo(if ((shot.rank == film || dragged) && !shot.leaving) 1f else 0f)
             val place = {
-                val before = rank.toInt()
-                val along = lerp(scene.page.postCell(before), scene.page.postCell(before + 1), rank - before)
-                val strip = scene.page.filmCell(shot.rank)
-                // Without a fit the two edges move as one: a right edge that stays must not swing.
-                val wide = if (!fits) lerp(along, strip, opened.value) else along.copy(right = along.right + (strip.width - along.width) * opened.value)
-                DpRect(wide.left + asideX.dp, wide.top + asideY.dp, wide.right + asideX.dp, wide.bottom + asideY.dp)
+                val at = scene.page.cellAt(slot)
+                // Slot and width ride one spring, so the right edge of a film in the last column stays still.
+                at.copy(right = at.right + (scene.page.filmCell(shot.rank).width - at.width) * opened.value)
             }
             cell(shot, { opened.value }, place) { held -> seeking = shot.item.id.takeIf { held } }
         }

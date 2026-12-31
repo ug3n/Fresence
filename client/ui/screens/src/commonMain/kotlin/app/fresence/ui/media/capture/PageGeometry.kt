@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.coerceAtLeast
@@ -38,7 +39,7 @@ class PageGeometry(private val camera: CaptureGeometry, private val rooms: Int, 
     val roomRow = box(left, bottom - RoomHeight, width, RoomHeight)
     val posts = DpRect(left, camera.controls.top, left + width, if (rooms > 1) roomRow.top - Gap else bottom)
 
-    private val columns = if (rooms > 1) COLUMNS_OVER_ROOMS else COLUMNS_ALONE
+    val columns = if (rooms > 1) COLUMNS_OVER_ROOMS else COLUMNS_ALONE
 
     // The third row is spare room; a short window gives it up to keep every cell a finger wide.
     private val rows = if (posts.height >= LeastCell * ROWS + Gap * (ROWS - 1)) ROWS else (MAX_POSTS + columns - 1) / columns
@@ -46,7 +47,12 @@ class PageGeometry(private val camera: CaptureGeometry, private val rooms: Int, 
     private val cellsLeft = left + (width - cell * columns - Gap * (columns - 1)) / 2
     private val cellsTop = posts.top + (posts.height - cell * rows - Gap * (rows - 1)) / 2
 
-    fun postCell(rank: Int): DpRect = box(cellsLeft + (cell + Gap) * (rank % columns), cellsTop + (cell + Gap) * (rank / columns), cell, cell)
+    // Column and row, fractions of them while a post is on its way.
+    fun slot(rank: Int): Offset = Offset((rank % columns).toFloat(), (rank / columns).toFloat())
+
+    fun cellAt(slot: Offset): DpRect = box(cellsLeft + (cell + Gap) * slot.x, cellsTop + (cell + Gap) * slot.y, cell, cell)
+
+    fun postCell(rank: Int): DpRect = cellAt(slot(rank))
 
     fun filmFits(count: Int): Boolean = count + FILM_CELLS - 1 <= columns * rows
 
