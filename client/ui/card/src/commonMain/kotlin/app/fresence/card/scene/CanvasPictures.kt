@@ -14,6 +14,7 @@ import okio.ByteString.Companion.toByteString
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.sqrt
 
 private const val KEPT_BYTES = 32 * 1024 * 1024
 private const val BYTES_PER_PIXEL = 4
@@ -46,8 +47,11 @@ class CanvasKey(
 }
 
 /** Replays a canvas once: the picture is kept in memory up to [limit] bytes, the one asked for longest ago leaving first, and on [disk]. */
-class CanvasPictures(private val replayer: CanvasReplayer, private val disk: DiskCache?, limit: Int = KEPT_BYTES) {
+class CanvasPictures(private val replayer: CanvasReplayer, private val disk: DiskCache?, private val limit: Int = KEPT_BYTES) {
     private val kept = RecentCache<String, ImageBitmap>(limit) { it.width * it.height * BYTES_PER_PIXEL }
+
+    /** Past this scale the canvases drawn together, each beside the picture it fades from, do not fit and would push each other out. */
+    fun largestScale(canvases: Collection<SceneCanvas>): Float = sqrt(limit / (2f * BYTES_PER_PIXEL * canvases.sumOf { (it.w + 1.0) * (it.h + 1.0) }.toFloat()))
 
     /** The picture in memory, for a first frame that must not wait. */
     fun kept(key: CanvasKey): CanvasPicture.Drawn? = kept[key.id]?.let { CanvasPicture.Drawn(it) }

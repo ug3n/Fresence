@@ -79,7 +79,7 @@ fun SceneTile(
     val turns = turnable && scene.back != null
     val side = rememberSceneSide(shown, turns)
     val face = side.face(scene)
-    val canvases = rememberSceneCanvases(face, colors)
+    val canvases = rememberSceneCanvases(face, colors, back = face !== scene)
     val content = rememberPlayed(player, face, colors, wallMs, canvases, animate = shown && moving)
     val paused = LocalLivePaused.current
     val awake = plays(wants = withinAnimationLimit(shown && moving && player.loops)) { tile ->

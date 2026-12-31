@@ -17,6 +17,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,12 +25,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -111,6 +114,7 @@ import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.IRect
+import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.random.Random
@@ -129,6 +133,7 @@ import fresence.content.v1.SceneTile as WireSceneTile
 import fresence.content.v1.TileSize as ArtSize
 
 private const val APPEAR_MS = 2_000L
+private const val CANVAS_BYTES = 20 * 20 * 4
 private const val RUSSIAN = "Ноутбук Жени"
 private const val SIZE = 100f
 private const val WINDOW_MS = 5_000L
@@ -273,7 +278,10 @@ private fun Color.toArgbInt() = (0xFF shl 24) or ((red * 255).toInt() shl 16) or
 @OptIn(ExperimentalTestApi::class, DelicateCoilApi::class)
 class SceneFramesTest {
     @AfterTest
-    fun tearDown() = SingletonImageLoader.reset()
+    fun tearDown() {
+        canvasHosts.remove(Unit)
+        SingletonImageLoader.reset()
+    }
 
     private fun ComposeUiTest.seen(x: Float = 0.5f): Color {
         val pixels = onNodeWithTag("tile").captureToImage().toPixelMap()
@@ -783,5 +791,126 @@ class SceneFramesTest {
         runBlocking(CanvasDispatchers.replay) {}
         assertEquals(0, replays)
         canvasHosts.remove(Unit)
+    }
+
+    private val replayedPictures = CopyOnWriteArrayList<WeakReference<ImageBitmap>>()
+
+    private fun canvasesKept(limit: Int? = null): CanvasPictures {
+        val counting = CanvasReplayer { drawing, colors -> SkiaCanvasReplayer.replay(drawing, colors).also { replayedPictures += WeakReference(it) } }
+        val pictures = if (limit == null) CanvasPictures(counting, disk = null) else CanvasPictures(counting, disk = null, limit = limit)
+        canvasHosts[Unit] = CanvasHost(pictures, "test")
+        return pictures
+    }
+
+    private fun canvasScene(color: String): Scene {
+        val node = PlayedNode("c", NodeKind.PICTURE, emptyMap(), emptyMap(), emptyMap(), emptyList(), clip = null, canvas = canvas(color, commands = 1))
+        return Scene(20f, 20f, "surface", listOf(node), outlines = canvasOutlines)
+    }
+
+    @Composable
+    private fun CanvasBox(color: String, tag: String, side: Int = 20, redraw: () -> Int = { 0 }) {
+        val scene = remember(color) { canvasScene(color) }
+        val painter = rememberSceneCanvases(scene, canvasColors).getValue("c")
+        Box(
+            Modifier.size(side.dp).testTag(tag).graphicsLayer().background(Color.White).drawBehind {
+                redraw()
+                // As the player does, a new drawing is drawn anew: the painter's new list is not a state of its own.
+                scene.hashCode()
+                with(painter) { draw(size) }
+            },
+        )
+    }
+
+    private fun ComposeUiTest.showCanvases(content: @Composable () -> Unit) = setContent {
+        CompositionLocalProvider(LocalDensity provides Density(1f), content = content)
+    }
+
+    private fun ComposeUiTest.corner(tag: String = "c"): Color = onNodeWithTag(tag).captureToImage().toPixelMap()[5, 5]
+
+    private fun ComposeUiTest.replayedUntil(done: () -> Boolean) {
+        mainClock.advanceTimeUntil(timeoutMillis = REPLAY_CLOCK_MS) {
+            runBlocking(CanvasDispatchers.replay) {}
+            done()
+        }
+    }
+
+    private fun aliveBytes(): Int {
+        System.gc()
+        return replayedPictures.mapNotNull { it.get() }.sumOf { it.width * it.height * 4 }
+    }
+
+    @Test
+    fun theFirstCanvasPictureAppearsWithoutAFade() = runComposeUiTest {
+        canvasesKept()
+        mainClock.autoAdvance = false
+        showCanvases { CanvasBox("#ff0000", "c") }
+        replayedUntil { corner() != Color.White }
+        assertEquals(Color.Red, corner())
+    }
+
+    @Test
+    fun aNewCanvasListCrossFadesFromTheOldPicture() = runComposeUiTest {
+        canvasesKept()
+        var color by mutableStateOf("#ff0000")
+        showCanvases { CanvasBox(color, "c") }
+        replayedUntil { corner() == Color.Red }
+        mainClock.autoAdvance = false
+        color = "#00ff00"
+        replayedUntil { corner() != Color.Red }
+        mainClock.advanceTimeBy(150)
+        val middle = corner()
+        assertTrue(middle.red in 0.15f..0.9f, "$middle")
+        assertTrue(middle.green in 0.1f..0.85f, "$middle")
+        assertTrue(middle.blue < 0.05f, "the background shows through: $middle")
+        assertEquals(1f, middle.red + middle.green, absoluteTolerance = 0.03f)
+        mainClock.advanceTimeBy(600)
+        assertEquals(Color.Green, corner())
+    }
+
+    @Test
+    fun canvasPaintersAndTheirFadesKeepNoMoreThanTheBound() = runComposeUiTest {
+        val limit = 4 * CANVAS_BYTES
+        canvasesKept(limit)
+        var shade by mutableIntStateOf(0)
+        showCanvases {
+            Column { repeat(10) { index -> key(index) { CanvasBox("#${shade + 1}0${index}000", "c$index") } } }
+        }
+        replayedUntil { replayedPictures.size >= 10 }
+        waitForIdle()
+        assertTrue(aliveBytes() <= limit, "${aliveBytes()} bytes of pictures are alive")
+
+        shade = 1
+        replayedUntil { replayedPictures.size >= 20 }
+        mainClock.advanceTimeBy(150)
+        runBlocking(CanvasDispatchers.replay) {}
+        waitForIdle()
+        assertTrue(aliveBytes() <= limit, "${aliveBytes()} bytes of pictures are alive in the fade")
+    }
+
+    @Test
+    fun aCanvasPictureThatLeftIsBroughtBackWhenItIsDrawnAgain() = runComposeUiTest {
+        val pictures = canvasesKept(2 * CANVAS_BYTES)
+        var redraw by mutableIntStateOf(0)
+        showCanvases { CanvasBox("#ff0000", "c") { redraw } }
+        replayedUntil { corner() == Color.Red }
+        runBlocking {
+            listOf("#00ff00", "#0000ff").forEach { pictures.picture(CanvasKey(canvas(it, commands = 1), canvasOutlines, canvasColors, 1f, "test")) }
+        }
+        redraw++
+        replayedUntil { replayedPictures.size == 4 }
+        replayedUntil { corner() == Color.Red }
+    }
+
+    @Test
+    fun aCanvasDrawnPastTheBoundIsReplayedSmallerAndOnce() = runComposeUiTest {
+        canvasesKept(2 * CANVAS_BYTES)
+        showCanvases { CanvasBox("#ff0000", "c", side = 40) }
+        replayedUntil { replayedPictures.size >= 1 }
+        mainClock.advanceTimeBy(APPEAR_MS)
+        runBlocking(CanvasDispatchers.replay) {}
+        waitForIdle()
+        assertEquals(1, replayedPictures.size)
+        assertEquals(Color.Red, corner())
+        assertTrue(aliveBytes() <= 2 * CANVAS_BYTES)
     }
 }
