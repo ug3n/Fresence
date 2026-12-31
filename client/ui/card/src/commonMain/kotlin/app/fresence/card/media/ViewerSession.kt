@@ -42,6 +42,7 @@ import app.fresence.media.ClipVideoSeeks
 import app.fresence.media.FileFrameBox
 import app.fresence.media.Leases
 import app.fresence.media.LocalLogWarn
+import app.fresence.media.MediaPlayers
 import app.fresence.media.PreparedClip
 import app.fresence.media.ViewerPhase
 import app.fresence.uikit.snapshot.snapshotFlow
@@ -99,7 +100,7 @@ private fun ViewerSession(screen: MediaScreen, viewer: MediaViewerState) {
     val near by remember(viewer) {
         derivedStateOf { viewer.friends.filter { it === viewer.tile || viewer.chrome.has(it, FriendPart.POST) || abs(viewer.away(it) ?: 1f) < 1f } }
     }
-    val openings = near.map { key(it) { composesOpening(viewer, it) } }
+    val openings = near.map { key(it) { composesOpening(viewer, it, inFront = it === site) } }
     val (current, playback, opening) = openings.getOrNull(near.indexOf(site)) ?: return
     // Derived like the page read below: the composer drops a plain read's invalidation, written earlier in the same pass,
     // when a derived state of the same scope depends on the same value and has not changed.
@@ -119,12 +120,12 @@ private fun ViewerSession(screen: MediaScreen, viewer: MediaViewerState) {
 private data class SiteOpening(val current: SeriesItem, val playback: SeriesPlayback, val opening: TileOpening)
 
 @Composable
-private fun composesOpening(viewer: MediaViewerState, site: TileSite): SiteOpening? {
+private fun composesOpening(viewer: MediaViewerState, site: TileSite, inFront: Boolean): SiteOpening? {
     val viewed = site.viewed ?: return null
     val series by remember(viewed) { derivedStateOf { viewed.series } }
     val shown by remember(viewer, site) { derivedStateOf { viewer.shownIn(site) } }
     val current = shown ?: return null
-    val playback = viewer.playbackOf(current, cardAmbient())
+    val playback = viewer.shownPlayback(current, cardAmbient(), inFront)
     val opening = remember(viewer, viewed.size, series.items, playback, series.segments, series.onShare, series.ownActions) {
         viewer.openingOf(viewed, playback)
     }
@@ -180,7 +181,25 @@ private fun FollowsPages(viewer: MediaViewerState, current: SeriesItem, playback
 
 internal fun MediaViewerState.playbackOf(item: SeriesItem, ambient: CardAmbient): SeriesPlayback = playbacks.getOrPut(item.id) {
     seriesPlayback(item.id, ambient.media.store.open(item.id, item.file)) { this }
-}.also { it.seekable = ClipVideoSeeks && item is SeriesItem.Reel && item.file != null }
+}.also { it.holds(item, ambient.media.store.players) }
+
+internal fun SeriesPlayback.holds(item: SeriesItem, players: MediaPlayers) {
+    val file = (item as? SeriesItem.Reel)?.file
+    if (file != null) media.follows(players, file)
+    seekable = ClipVideoSeeks && file != null
+}
+
+// A clip that ran to its end away from its playback opens from its start, before the viewer's player takes the file.
+@Composable
+internal fun MediaViewerState.shownPlayback(item: SeriesItem, ambient: CardAmbient, inFront: Boolean = true): SeriesPlayback {
+    val playback = playbackOf(item, ambient)
+    remember(playback, inFront) {
+        val players = ambient.media.store.players
+        val file = (item as? SeriesItem.Reel)?.file
+        if (inFront && file != null && !playback.ended && players[file]?.ended == true) players.rewindEnded(file)
+    }
+    return playback
+}
 
 internal fun MediaViewerState.closePlaybacks() = playbacks.values.forEach { it.closing() }
 

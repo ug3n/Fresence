@@ -367,6 +367,48 @@ class ViewerFilmTest {
     fun theCookieOfAClipTheViewerPlayedStandsWhereTheCardPlayedOnTo() =
         assertCookieWhereCardPlayed(listOf(shot("z", 10, start), reel("a", 9, start)), playsOnTo = 9.seconds, reports = 2)
 
+    @Test
+    fun aClipThatRestedOnItsEndOpensFromItsStart() = runSkikoComposeUiTest(PhoneWindow) {
+        val card = CardAmbient(FilmDecoder(FakeClipDecoder(mutedShows = true, playing = { _, _, _ -> awaitCancellation() })))
+        val player = card.media.store.players.share("a.mp4", "tile")
+        player.shows(ImageBitmap(1, 1), LENGTH, LENGTH)
+        player.ended = true
+        openHosted(card) { listOf(reel("a", 9, start)) }
+        settle(2.seconds)
+        assertEquals(Duration.ZERO, player.at, "the viewer plays on from the end the tile rested on")
+    }
+
+    @Test
+    fun theCookieOfAClipDownloadedInTheOpenViewerStandsAtItsPlace() = runSkikoComposeUiTest(PhoneWindow) {
+        val card = CardAmbient(FilmDecoder(FakeClipDecoder(mutedShows = true, playing = { _, _, _ -> awaitCancellation() })))
+        var file by mutableStateOf<String?>(null)
+        openHosted(card) { listOf(reel("a", 9, start).copy(file = file)) }
+        settle(2.seconds)
+        file = "a.mp4"
+        settle(2.seconds)
+        checkNotNull(card.media.store.players["a.mp4"]).shows(ImageBitmap(1, 1), 7.seconds, LENGTH)
+        settle(2.seconds)
+        assertCookieStandsAt(7.seconds)
+    }
+
+    private fun ComposeUiTest.openHosted(card: CardAmbient, items: () -> List<SeriesItem>) {
+        mainClock.autoAdvance = false
+        setContent {
+            val posts = items()
+            val series = remember(posts) { TileSeries(posts, emptySet()) {} }
+            TileTime(start, *LocalCardAmbient providesWithMedia card, LocalDarkColorScheme provides Scheme) {
+                MaterialTheme { WithFullScreen(on = true) { HostedViewer(series, 0, Rect(0f, 0f, 100f, 100f), {}, {}) } }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.assertCookieStandsAt(played: Duration) {
+        val film = film()
+        val expected = film.left + FILM_EDGE + (film.width - 2 * FILM_EDGE) * (played / LENGTH).toFloat()
+        val stands = figure().fetchSemanticsNode().boundsInRoot.center.x
+        assertTrue(abs(stands - expected) < 2f, "the cookie stands at $stands, the card played up to $expected")
+    }
+
     // The card plays the clip first; of the players only the first [reports] report.
     private fun assertCookieWhereCardPlayed(items: List<SeriesItem>, playsOnTo: Duration? = null, reports: Int = 1) = runSkikoComposeUiTest(PhoneWindow) {
         val ambient = arrayOfNulls<CardAmbient>(1)
@@ -402,11 +444,7 @@ class ViewerFilmTest {
             onRoot().performTouchInput { swipeLeft() }
             settle(2.seconds)
         }
-        val film = film()
-        val played = ((playsOnTo ?: 7.seconds) / LENGTH).toFloat()
-        val expected = film.left + FILM_EDGE + (film.width - 2 * FILM_EDGE) * played
-        val stands = figure().fetchSemanticsNode().boundsInRoot.center.x
-        assertTrue(abs(stands - expected) < 2f, "the cookie stands at $stands, the card played up to $expected")
+        assertCookieStandsAt(playsOnTo ?: 7.seconds)
     }
 
     private fun swipesToTheNextPost(items: List<SeriesItem>, page: Int = 0, also: FrameTrace.() -> Unit = {}) =

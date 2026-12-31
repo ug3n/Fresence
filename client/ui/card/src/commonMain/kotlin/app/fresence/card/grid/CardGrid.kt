@@ -47,6 +47,7 @@ import app.fresence.card.media.LastClipLinger
 import app.fresence.card.media.MediaFetch
 import app.fresence.card.media.ViewedSeries
 import app.fresence.card.media.followPages
+import app.fresence.card.media.holds
 import app.fresence.card.media.rememberSeriesViewer
 import app.fresence.card.media.restartsOnReturn
 import app.fresence.card.media.unfold.CardMediaPlace
@@ -90,7 +91,6 @@ import app.fresence.card.tile.source
 import app.fresence.card.tile.visibility
 import app.fresence.card.tile.visibleTiles
 import app.fresence.card.tile.withItem
-import app.fresence.media.ClipVideoSeeks
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.uikit.BackHandler
@@ -218,7 +218,7 @@ fun CardGrid(
         val id = shownItem.id
         viewer.playbacks.getOrPut(id) {
             seriesPlayback(id, media.store.open(id, shownItem.file)) { latestViewer }
-        }.also { it.seekable = ClipVideoSeeks && shownItem is SeriesItem.Reel && shownItem.file != null }
+        }.also { it.holds(shownItem, media.store.players) }
     } else {
         null
     }
