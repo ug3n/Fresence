@@ -47,6 +47,7 @@ message Config {
   reserved 43, 44;
   reserved "clip_volume", "clip_muted";
   map<string, ApprovedLines> tile_lines = 45; // tile id to every line approved for it here; counts only beside an entry of tile_shells, which holds the last one
+  repeated string tile_link_hosts = 47; // hosts and numbers of friends' tile links the user chose to open; these open without asking
 }
 
 message ApprovedLines {

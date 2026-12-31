@@ -1,6 +1,7 @@
 package app.fresence.model.scene
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -68,5 +69,13 @@ class TileLinkTest {
     fun aTelNumberTakesAPlusAndDigitsOnly() {
         opens("tel:+15550100")
         refuses("tel:15550100", "tel:+", "tel:+1 555 0100", "tel:+1-555-0100", "tel:+15550100;ext=1", "tel:*100#", "tel:++1555", "tel:+1555,,123")
+    }
+
+    @Test
+    fun theHostNamedIsTheOneTheAddressLeadsTo() {
+        assertEquals("example.com", linkHost("https://Example.COM:8443/a?b=c#d"))
+        assertEquals("evil.example", linkHost("https://evil.example/https://bank.example"))
+        assertEquals("evil.example", linkHost("https://evil.example?@bank.example"))
+        assertEquals("+15550100", linkHost("tel:+15550100"))
     }
 }
