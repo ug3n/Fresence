@@ -17,6 +17,7 @@ class AskCardJourneyTest {
         val run = agent.runs(ann.asksTheAgentItStarts(request))
         val card = ann.wishes().keys.single()
         ann.seesInTheAskField("Reading the request")
+        ann.seesNoPlaceForATile()
         run.namesACard(card)
         ann.seesThePlaceOfTheCard()
         ann.leavesTheEditor()

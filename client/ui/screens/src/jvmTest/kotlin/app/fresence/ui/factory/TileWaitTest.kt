@@ -49,4 +49,11 @@ class TileWaitTest {
         )
         edges.forEach { (from, event, to) -> assertEquals(to, from.on(event), "$from on $event") }
     }
+
+    @Test
+    fun aRequestOfNoKindTurnsNoGalleryToATileUntilItIsNamedOne() {
+        val unnamed = TileWait.Quiet.on(drawing().copy(named = false))
+        assertEquals(null, unnamed.newTile)
+        assertEquals("a", unnamed.on(drawing()).newTile)
+    }
 }

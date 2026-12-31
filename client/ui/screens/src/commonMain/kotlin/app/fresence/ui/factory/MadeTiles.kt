@@ -112,7 +112,7 @@ fun rememberAskedTiles(tiles: CustomTiles, cards: CustomCards): List<AskedTile> 
     val wholes by cards.cards.collectAsStateWithLifecycle()
     val run by tiles.agentRun()
     val asked = wholes.filter { it.layout == null }.mapNotNull { card -> card.wish?.let { AskedTile(card.id, it, card = true) } }
-    return asked + view.tiles.mapNotNull { tile ->
+    return asked + view.tiles.filterNot { it.open }.mapNotNull { tile ->
         val drawn = tile.firstDrawnBy(run)
         val wish = tile.wish ?: TileWishView.Working(tile.name).takeIf { drawn }
         wish?.takeIf { drawn || tile.versions.isEmpty() && tile.setup == null }

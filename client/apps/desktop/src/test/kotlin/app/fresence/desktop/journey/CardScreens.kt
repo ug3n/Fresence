@@ -43,6 +43,7 @@ import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlin.test.assertEquals
 
 private val EditCard = hasText("Edit card") and hasClickAction()
 private val Use = hasText("Use") and hasClickAction()
@@ -59,6 +60,7 @@ private val AskInput = hasSetTextAction() and InAskField
 internal val TileInTheField = hasTestTag("ask-subject")
 private const val SOCKET_TIMEOUT_MS = 20_000
 private const val HTTP_OK = 200
+private const val FRAMES_OF_A_TURNED_PANEL = 30
 
 internal fun Device.opensTheEditor() = step("opens the card editor") {
     rightClicks(hasText(checkNotNull(model.me?.content?.main_card?.name)))
@@ -181,6 +183,12 @@ internal fun Device.seesInTheAskField(text: String) = step("sees \"$text\" in th
 
 internal fun Device.seesThePlaceOfTheCard() = step("sees the place of the card") {
     await("a place for the card") { count(hasTestTag("ask-made")) > 0 }
+}
+
+internal fun Device.seesNoPlaceForATile() = step("sees no place for a tile") {
+    var frames = 0
+    await("a screen that has settled") { frames++ >= FRAMES_OF_A_TURNED_PANEL }
+    assertEquals(0, count(hasTestTag("asked_tile")), "a request of no kind holds a place among the own tiles")
 }
 
 internal fun Device.isOfferedTheMadeCard() = step("is offered the made card") {
