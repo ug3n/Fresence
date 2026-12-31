@@ -348,6 +348,9 @@ internal class CustomTileFacade(
                 tone = look.setup.tone.wire(),
             ),
         )
+        if (rendered is TileResult.Failed) {
+            env.log.warn("tile_preview_failed", "tile" to look.tile, "size" to "${look.size.cols}x${look.size.rows}", "reason" to rendered.problem.logName)
+        }
         return TilePreview(
             scene = (rendered as? TileResult.Ok)?.value ?: last.scene,
             knobs = knobs(known.declared.knobs, look.setup.knobs),
