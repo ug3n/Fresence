@@ -26,6 +26,7 @@ enum Kind {
   KIND_UNSPECIFIED = 0;
   KIND_PHOTO = 1;
   KIND_CLIP = 2;
+  KIND_TILE_PICTURE = 3; // it has no end and a quota of its own; SetMediaTTL refuses it, its owner deletes it
 }
 
 message GetMediaRequest {

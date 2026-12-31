@@ -8,6 +8,7 @@ import "fresence/content/v1/account.proto";
 import "fresence/content/v1/card.proto";
 import "fresence/content/v1/scene.proto";
 import "fresence/content/v1/state.proto";
+import "fresence/content/v1/tile.proto";
 
 // The plaintext of an MLS application message: a feed op in a room group, a card or a section of its sender, account data in the account group. A viewer that knows no body draws the fallback.
 // Bodies join as one oneof; 20-29 are the feed and its notes, 30 is the card of an account.
@@ -33,6 +34,12 @@ message Content {
     Tombstone tombstone = 50; // the write of an object that removes it
     Answer answer = 51;
     DeviceReading reading = 52; // account group only
+    TileDrawing tile_drawing = 53;
+    TileRenewal tile_renewal = 54;
+    TileWithdrawal tile_withdrawal = 55;
+    TileOffer tile_offer = 56;
+    TileInput tile_input = 57; // account group only
+    TileRecords tile_records = 58; // account group only
   }
 }
 
@@ -71,6 +78,8 @@ message TileView {
   uint32 runtime = 5; // grows when `on` could behave differently; a viewer with another one draws the scene
   string tone = 6; // the owner's look, as in TileProgram; not part of rev
   optional bool living = 7;
+  string style = 8; // `<pack>@<version>` whose helpers the code calls
+  bytes packed = 9; // for a ProgramTile, the code in raw DEFLATE; `code` is empty then
 }
 
 // The owner's state of that tile in one room, tile-state/<tile>. Of two, the higher (round, upto) wins, then the later
@@ -85,6 +94,8 @@ message TileSnapshot {
   google.protobuf.Struct data = 7; // what render gets
   sint32 zone_minutes = 8; // the owner's
   google.protobuf.Timestamp acted_at = 9; // the clock of the state, a daily reset counts from it
+  // For a ProgramTile, what `share` returned on the owner's device; `state` and `data` are absent then.
+  google.protobuf.Struct shared = 10;
 }
 
 // The last touch of a device that the state covers.
@@ -110,6 +121,7 @@ message TileTouch {
     double number = 6;
     string text = 7;
   }
+  FieldValue asked = 8; // what the person entered in the one field the act asks for
 }
 
 // A deletion marker: `removed` is the body of the last write of the object, which names it.

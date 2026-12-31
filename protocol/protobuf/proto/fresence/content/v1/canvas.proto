@@ -1,0 +1,295 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+// The draw commands a program recorded. A viewer replays them once into a picture, clipped to the tile, and runs no code of
+// the owner. Units are those of Scene, angles are degrees clockwise, a blur is a CSS blur radius, a colour is written as in
+// Scene. Before the first command the viewer reckons the cost of the whole list with the function the owner's check uses;
+// it shows the placeholder for a list over the bounds, a number that is not finite and an index with nothing behind it.
+message SceneCanvas {
+  float w = 1;
+  float h = 2;
+  repeated CanvasOp ops = 3;
+}
+
+// There is no save or restore, so a list cannot leave the clip of its tile. A new op comes with a higher
+// TileDrawing.format: a viewer never draws a list with an op it does not know.
+message CanvasOp {
+  oneof op {
+    CanvasGroup group = 1;
+    CanvasLayer layer = 2;
+    CanvasMask mask = 3;
+    CanvasFill fill = 4;
+    CanvasStroke stroke = 5;
+    CanvasRibbon ribbon = 6;
+    CanvasShade shade = 7;
+    CanvasText text = 8;
+    CanvasBitmap bitmap = 9;
+    CanvasImage image = 10;
+  }
+}
+
+// An outline of the pool of a drawing, drawn by any number of ops. `verbs` holds one of "MLQCZ" per segment. `steps` holds
+// x, y pairs as whole steps from the point before, the control points included; an arc is written as curves.
+message Outline {
+  string verbs = 1;
+  repeated sint32 steps = 2;
+  uint32 per_unit = 3; // steps in a unit; 0 = 10. An outline drawn enlarged or in a pattern takes more
+}
+
+// Its children are moved, then turned, then scaled around the new origin, then cut.
+message CanvasGroup {
+  float dx = 1;
+  float dy = 2;
+  float turn = 3;
+  optional float scale_x = 4; // absent = 1
+  optional float scale_y = 5; // absent = 1
+  CanvasClip clip = 6;
+  repeated CanvasOp ops = 7;
+}
+
+message CanvasClip {
+  uint32 outline = 1;
+  bool even_odd = 2;
+  bool out = 3; // keep what is outside
+}
+
+// Its children are drawn apart and laid down as one.
+message CanvasLayer {
+  CanvasEffects effects = 1;
+  CanvasClip clip = 2; // cuts the backdrop too
+  CanvasBackdrop backdrop = 3;
+  repeated CanvasOp ops = 4;
+}
+
+// What is already drawn under the layer.
+message CanvasBackdrop {
+  float blur = 1;
+  optional float saturate = 2; // absent = 1
+  optional float brightness = 3; // absent = 1
+  CanvasLens lens = 4; // a finish: a viewer that cannot bend the picture leaves it out
+}
+
+message CanvasLens {
+  float x = 1;
+  float y = 2;
+  float w = 3;
+  float h = 4;
+  float radius = 5;
+  float depth = 6; // the width of the bent rim
+  float bend = 7; // the shift at the edge
+}
+
+// The content shows where the mask is opaque, with `luma` where it is bright.
+message CanvasMask {
+  repeated CanvasOp content = 1;
+  repeated CanvasOp mask = 2;
+  bool invert = 3;
+  bool luma = 4;
+}
+
+message CanvasFill {
+  uint32 outline = 1;
+  CanvasPaint paint = 2;
+  CanvasEffects effects = 3;
+  bool even_odd = 4;
+}
+
+message CanvasStroke {
+  uint32 outline = 1;
+  CanvasPaint paint = 2;
+  CanvasEffects effects = 3;
+  float width = 4;
+  CanvasCap cap = 5;
+  CanvasJoin join = 6;
+  repeated float dash = 7; // on, off
+  float phase = 8;
+}
+
+// A stroke whose width changes, `widths` spread evenly over the length of each contour.
+message CanvasRibbon {
+  uint32 outline = 1;
+  CanvasPaint paint = 2;
+  CanvasEffects effects = 3;
+  repeated float widths = 4;
+  CanvasCap cap = 5; // round or butt
+}
+
+// The shadow of an outline alone: outside it, or inside with `inner`.
+message CanvasShade {
+  uint32 outline = 1;
+  CanvasDrop drop = 2;
+  bool inner = 3;
+}
+
+message CanvasText {
+  string text = 1;
+  float x = 2;
+  float y = 3;
+  string font = 4; // a font of the app or of the drawing's style; empty = the app's
+  float size = 5;
+  uint32 weight = 6; // 0 = the font's own
+  CanvasPaint paint = 7;
+  CanvasEffects effects = 8;
+  CanvasAlign align = 9;
+  CanvasBase base = 10;
+  float max = 11; // shrinks to this width; 0 = as wide as it is
+  string rim = 12; // the colour of an outline behind the text; empty = none
+  float rim_width = 13;
+  CanvasTextPath path = 14; // x, y and base do not apply on a path
+}
+
+message CanvasTextPath {
+  uint32 outline = 1;
+  float offset = 2; // along the path
+  float dy = 3; // below the path
+}
+
+// Square cells of a palette, row by row: 0 is empty, n is palette[n - 1].
+message CanvasBitmap {
+  float x = 1;
+  float y = 2;
+  float cell = 3;
+  uint32 cols = 4;
+  bytes cells = 5;
+  repeated string palette = 6;
+}
+
+// A picture of the pool of a drawing.
+message CanvasImage {
+  uint32 picture = 1;
+  float x = 2;
+  float y = 3;
+  float w = 4;
+  float h = 5;
+  bool contain = 6; // the whole picture inside the box; else the box is covered
+  optional float focus_x = 7; // 0-1, what stays in view when the picture is cut; absent = the middle
+  optional float focus_y = 8;
+  CanvasEffects effects = 9;
+}
+
+message CanvasPaint {
+  oneof paint {
+    string color = 1;
+    CanvasGradient gradient = 2;
+    CanvasPattern pattern = 3;
+    CanvasNoise noise = 4;
+  }
+}
+
+message CanvasGradient {
+  oneof kind {
+    CanvasLinear linear = 1;
+    CanvasRadial radial = 2;
+    CanvasSweep sweep = 3;
+  }
+  repeated CanvasStop stops = 4; // at least two, by `at`; mixed in sRGB, not premultiplied
+}
+
+message CanvasLinear {
+  float x0 = 1;
+  float y0 = 2;
+  float x1 = 3;
+  float y1 = 4;
+}
+
+message CanvasRadial {
+  float cx = 1;
+  float cy = 2;
+  float r = 3;
+}
+
+// 0 degrees is at three o'clock.
+message CanvasSweep {
+  float cx = 1;
+  float cy = 2;
+  float from = 3;
+  float to = 4;
+}
+
+message CanvasStop {
+  float at = 1; // 0-1
+  string color = 2;
+}
+
+// A w x h picture repeated over the shape; what leaves it is cut.
+message CanvasPattern {
+  float w = 1;
+  float h = 2;
+  float x = 3;
+  float y = 4;
+  float turn = 5;
+  optional float scale = 6; // absent = 1
+  repeated CanvasOp ops = 7; // no pattern inside a pattern
+}
+
+// Grain of one colour. Two viewers show grain of the same size and strength, not the same grains.
+message CanvasNoise {
+  float size = 1;
+  uint32 octaves = 2;
+  uint32 seed = 3;
+  string color = 4;
+  float gain = 5; // the contrast
+}
+
+message CanvasEffects {
+  optional float alpha = 1; // absent = 1
+  CanvasBlend blend = 2;
+  float blur = 3;
+  CanvasDrop shadow = 4;
+}
+
+message CanvasDrop {
+  float dx = 1;
+  float dy = 2;
+  float blur = 3;
+  string color = 4;
+}
+
+enum CanvasBlend {
+  CANVAS_BLEND_UNSPECIFIED = 0; // over
+  CANVAS_BLEND_MULTIPLY = 1;
+  CANVAS_BLEND_SCREEN = 2;
+  CANVAS_BLEND_OVERLAY = 3;
+  CANVAS_BLEND_DARKEN = 4;
+  CANVAS_BLEND_LIGHTEN = 5;
+  CANVAS_BLEND_COLOR_DODGE = 6;
+  CANVAS_BLEND_COLOR_BURN = 7;
+  CANVAS_BLEND_HARD_LIGHT = 8;
+  CANVAS_BLEND_SOFT_LIGHT = 9;
+  CANVAS_BLEND_DIFFERENCE = 10;
+  CANVAS_BLEND_EXCLUSION = 11;
+  CANVAS_BLEND_HUE = 12;
+  CANVAS_BLEND_SATURATION = 13;
+  CANVAS_BLEND_COLOR = 14;
+  CANVAS_BLEND_LUMINOSITY = 15;
+  CANVAS_BLEND_PLUS = 16;
+  CANVAS_BLEND_SRC_IN = 17;
+  CANVAS_BLEND_SRC_ATOP = 18;
+  CANVAS_BLEND_DST_IN = 19;
+  CANVAS_BLEND_DST_OUT = 20;
+}
+
+enum CanvasCap {
+  CANVAS_CAP_UNSPECIFIED = 0; // round
+  CANVAS_CAP_BUTT = 1;
+  CANVAS_CAP_SQUARE = 2;
+}
+
+enum CanvasJoin {
+  CANVAS_JOIN_UNSPECIFIED = 0; // round
+  CANVAS_JOIN_MITER = 1;
+  CANVAS_JOIN_BEVEL = 2;
+}
+
+enum CanvasAlign {
+  CANVAS_ALIGN_UNSPECIFIED = 0; // start
+  CANVAS_ALIGN_CENTER = 1;
+  CANVAS_ALIGN_END = 2;
+}
+
+enum CanvasBase {
+  CANVAS_BASE_UNSPECIFIED = 0; // alphabetic
+  CANVAS_BASE_MIDDLE = 1;
+  CANVAS_BASE_TOP = 2;
+}

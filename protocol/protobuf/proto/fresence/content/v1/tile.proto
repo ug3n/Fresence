@@ -1,0 +1,243 @@
+syntax = "proto3";
+
+package fresence.content.v1;
+
+import "fresence/content/v1/canvas.proto";
+import "fresence/content/v1/card.proto";
+import "fresence/content/v1/scene.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// What a tile of the kind ProgramTile shows in a room now and later, the room object tile/<tile> of the device that drew it.
+// Of the drawings of all devices of the owner a viewer shows the one with the higher `seq`, then the higher `upto`, then
+// the later `valid_until`, then the lower device id, for all sizes at once, and none a TileWithdrawal covers.
+message TileDrawing {
+  string tile = 1;
+  // The place in the account group's log of the newest entry it was drawn from; a repeat counts at the place it repeats.
+  int64 seq = 2;
+  uint64 upto = 3; // the log seq of the room's touches it was drawn from; 0 = friends do not act on it
+  // Grows when an older viewer could not draw it right. A viewer shows the placeholder for one above its own.
+  uint32 format = 4;
+  fixed64 rev = 5; // random; a renewal names the drawing by it
+  repeated google.protobuf.Timestamp starts = 6; // server time each drawing begins, in order; the first is the present one
+  google.protobuf.Timestamp valid_until = 7; // server time; the last drawing stays after it, marked as old
+  // TileArt in raw DEFLATE. A viewer refuses it over TILE_ART_MAX_PACKED_BYTES or TILE_ART_MAX_UNPACKED_BYTES and stops at
+  // the second while it unpacks.
+  bytes art = 8;
+}
+
+message TileArt {
+  repeated TileSize sizes = 1;
+  repeated Outline outlines = 2;
+  repeated GlyphSet glyphs = 3;
+  repeated TilePicture pictures = 4; // at most 4
+}
+
+// The tile at one size: the present scene and what changes at each later start.
+message TileSize {
+  uint32 cols = 1;
+  uint32 rows = 2;
+  Scene scene = 3;
+  repeated SceneStep later = 4; // one per start after the first, each against `scene`; one with no change is empty
+}
+
+// Applied as ScenePatch: take the nodes of the scene, drop those in `removed` and those `nodes` carries, then put each of
+// `nodes`, in order, right after the node `after`, at the start when `after` is empty.
+message SceneStep {
+  optional string plate = 1; // present when changed
+  repeated string removed = 2;
+  repeated SceneChange nodes = 3;
+  Tap tap = 4; // present when changed; an empty one takes it away
+}
+
+// Digits of the program for a text that counts by itself (SceneText.glyphs). It has 0-9 and the colon.
+message GlyphSet {
+  string name = 1;
+  float height = 2; // of the drawn digits; SceneText.size scales it
+  repeated Glyph glyphs = 3;
+}
+
+message Glyph {
+  string char = 1;
+  float advance = 2;
+  repeated CanvasOp ops = 3;
+}
+
+// The drawing `rev` of the same device still stands: only the age of its data changed. The room object tile-renewal/<tile>;
+// a viewer without that drawing ignores it. Its version takes the place of the version of the drawing.
+message TileRenewal {
+  string tile = 1;
+  fixed64 rev = 2;
+  int64 seq = 3;
+  uint64 upto = 4;
+  repeated google.protobuf.Timestamp starts = 5; // as many as in the drawing
+  google.protobuf.Timestamp valid_until = 6;
+}
+
+// The owner took the tile away from the room: a hide rule, a removed tile. The room object tile-withdrawn/<tile>. A viewer
+// ignores every drawing of the tile, from any device of the owner, whose `seq` is not above this one.
+message TileWithdrawal {
+  string tile = 1;
+  int64 seq = 2;
+}
+
+// A still picture of its owner inside a tile, sealed like a Photo. It has no end: the owner's device deletes the file when
+// no tile names it.
+message TilePicture {
+  bytes media_id = 1;
+  bytes key = 2; // 32 bytes, AES-256-GCM
+  uint32 width = 3; // the long side is at most 1024
+  uint32 height = 4;
+  bytes thumbhash = 5;
+}
+
+// What an input of a tile gave on one device, an object of the account group, tile-input/<tile>/<input>/<device>. A reader
+// takes the later `at` of each half over the devices, and only from objects whose `asked` is that of the tile now. A sibling
+// may repeat the object for a device added later, so its sender is not always `device`.
+message TileInput {
+  string tile = 1;
+  string input = 2;
+  bytes device = 3; // the one that read it
+  // The first 8 bytes, big-endian, of the SHA-256 of what was asked: the source part, the approved line and the settings
+  // the input uses (cases/tile-inputs). A late value for another nick or another address has another one.
+  fixed64 asked = 4;
+  InputValue value = 5; // the last good one, kept beside a later failure
+  InputFailure failure = 6; // written by a device that reached the Fresence server only
+}
+
+message InputValue {
+  google.protobuf.Value data = 1; // what `read` returned
+  google.protobuf.Timestamp at = 2; // server time of the read
+}
+
+message InputFailure {
+  google.protobuf.Timestamp at = 1; // server time
+  uint32 status = 2; // of HTTP, or the exit code of a line; 0 = no answer
+  InputProblem problem = 3;
+}
+
+enum InputProblem {
+  INPUT_PROBLEM_UNSPECIFIED = 0;
+  INPUT_PROBLEM_STATUS = 1; // the address or the line answered with an error
+  INPUT_PROBLEM_UNREACHABLE = 2;
+  INPUT_PROBLEM_TIMEOUT = 3;
+  INPUT_PROBLEM_UNREADABLE = 4; // `read` failed or gave a value of another shape
+  INPUT_PROBLEM_TOO_LARGE = 5;
+}
+
+// Records of a tile, an object of the account group, tile-records/<tile>/<month>/<device>/<part>. A device writes only
+// objects with its own id; any device repeats any of them for a device added later, and those of a removed device stay
+// valid. A reader joins the records of all objects by id: the later `edited_at` wins, then the lower device id.
+message TileRecords {
+  string tile = 1;
+  string month = 2; // yyyy-mm of the day a record was made, kept when its `at` moves; yyyy = the closed months of a year
+  bytes device = 3; // the one that made or edited them
+  uint32 part = 4; // from 0; the next one starts when this one is full
+  repeated TileRecord records = 5;
+}
+
+message TileRecord {
+  // 16 random bytes. For the act of a friend the first 16 bytes of the SHA-256 of room, device, round and n of the touch,
+  // so that two devices that fold it make one record.
+  bytes id = 1;
+  google.protobuf.Timestamp at = 2; // when it happened, by its owner's word
+  string zone = 3; // IANA, the zone it was made in
+  bytes by = 4; // the account of the friend whose act it is; empty = the owner
+  map<string, FieldValue> fields = 5; // at most 4, by the names the program declares
+  google.protobuf.Timestamp edited_at = 6; // server time
+  bool deleted = 7; // `fields` are empty then
+}
+
+// A value of a setting, a knob or a record field.
+message FieldValue {
+  oneof kind {
+    double number = 1;
+    string text = 2;
+    string choice = 3;
+    bool on = 4;
+    Date date = 5;
+    uint32 time = 6; // minutes of the day
+    TilePlace place = 7;
+    TilePicture picture = 8;
+    string key = 9; // never in a drawing, a log, a package or a room
+  }
+}
+
+// A place picked from the geocoder, as WeatherPlace.
+message TilePlace {
+  string name = 1;
+  string area = 2;
+  sint32 lat_e4 = 3;
+  sint32 lon_e4 = 4;
+}
+
+// A tile given to others. Its fields are all of it: it carries no shell line, record, reading, key or typed value.
+message TilePackage {
+  bytes id = 1; // random, the same in every version
+  uint32 version = 2; // from 1
+  string name = 3;
+  bytes author = 4; // account id
+  bytes code = 5; // as in CustomTile, with the program's own default values
+  string source = 6; // source.js; it names shell inputs and what they give, never the line
+  bytes picture = 7; // WebP of the sample at its main size
+}
+
+// The room object tile-offer/<package id>. Every member can read it, whoever it is for.
+message TileOffer {
+  TilePackage package = 1;
+  bytes to = 2; // account id; empty = whoever takes it
+}
+
+// Where a taken tile came from. It stays when the receiver changes the tile.
+message TileOrigin {
+  bytes author = 1; // account id
+  bytes package = 2;
+  uint32 version = 3;
+  string author_name = 4; // as it was when taken, for an author who left
+}
+
+// A tile of its owner's program as the account's devices hold it, the map custom_tiles. It enters no card, section or pack.
+message CustomTile {
+  string name = 1;
+  string request = 2; // the words of the owner
+  bytes code = 3; // tile.js in raw DEFLATE, at most TILE_CODE_MAX_PACKED_BYTES, TILE_CODE_MAX_UNPACKED_BYTES unpacked
+  string source = 4; // source.js
+  map<string, string> lines = 5; // by input name; a line runs only on a device where its text was approved
+  map<string, FieldValue> settings = 6; // one left out has the program's default, or is asked for
+  map<string, FieldValue> knobs = 7;
+  map<string, InputChoice> choices = 8; // by input name; none = every device that has the reading
+  repeated AllowedHost hosts = 9;
+  optional bool living = 10; // the owner's Motion switch; absent = the program decides
+  string tone = 11; // as in TileProgram
+  optional double tap_adds = 12; // the first number field of a new record; absent = as declared
+  uint32 day_starts = 13; // minutes after midnight
+  bool friends_act = 14;
+  bool friends_page = 15;
+  repeated string friends_see = 16; // record fields and private settings the owner was told friends will see
+  TileOrigin origin = 17;
+}
+
+// A device the owner picked for an app reading.
+message InputChoice {
+  repeated ElementRef from = 1;
+}
+
+// An address the owner allowed, with the settings it may get. Another host or one more setting asks again.
+message AllowedHost {
+  string host = 1;
+  repeated string settings = 2;
+}
+
+// One version of a tile as the agent put it, kept until the owner places it.
+message TileVersion {
+  CustomTile tile = 1;
+  string note = 2;
+  google.protobuf.Timestamp put_at = 3;
+}
+
+// The zone every tile of the account counts its days in, that of the device the owner used last.
+message TileZone {
+  string zone = 1; // IANA
+  bytes device = 2;
+  google.protobuf.Timestamp used_at = 3;
+}

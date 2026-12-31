@@ -614,7 +614,9 @@ type SendMessageRequest struct {
 	Slot []byte `protobuf:"bytes,4,opt,name=slot,proto3" json:"slot,omitempty"`
 	// The seq up to which the sender has read the log. When set, the message is aborted with log_moved if the log holds
 	// an application message of another device above it. Commits, proposals and the sender's own messages do not count.
-	ReadSeq       *uint64 `protobuf:"varint,5,opt,name=read_seq,json=readSeq,proto3,oneof" json:"read_seq,omitempty"`
+	ReadSeq *uint64 `protobuf:"varint,5,opt,name=read_seq,json=readSeq,proto3,oneof" json:"read_seq,omitempty"`
+	// Wakes no device: the entry goes to open streams, the others find it in the log. Application messages only.
+	Quiet         bool `protobuf:"varint,6,opt,name=quiet,proto3" json:"quiet,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -682,6 +684,13 @@ func (x *SendMessageRequest) GetReadSeq() uint64 {
 		return *x.ReadSeq
 	}
 	return 0
+}
+
+func (x *SendMessageRequest) GetQuiet() bool {
+	if x != nil {
+		return x.Quiet
+	}
+	return false
 }
 
 type SendMessageResponse struct {
@@ -1910,13 +1919,14 @@ const file_fresence_rooms_v1_rooms_proto_rawDesc = "" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\".\n" +
 	"\x11LeaveGroupRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"\x14\n" +
-	"\x12LeaveGroupResponse\"\xa0\x01\n" +
+	"\x12LeaveGroupResponse\"\xb6\x01\n" +
 	"\x12SendMessageRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x04R\x05epoch\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\fR\amessage\x12\x12\n" +
 	"\x04slot\x18\x04 \x01(\fR\x04slot\x12\x1e\n" +
-	"\bread_seq\x18\x05 \x01(\x04H\x00R\areadSeq\x88\x01\x01B\v\n" +
+	"\bread_seq\x18\x05 \x01(\x04H\x00R\areadSeq\x88\x01\x01\x12\x14\n" +
+	"\x05quiet\x18\x06 \x01(\bR\x05quietB\v\n" +
 	"\t_read_seq\"'\n" +
 	"\x13SendMessageResponse\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x04R\x03seq\"G\n" +

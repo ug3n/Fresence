@@ -3,6 +3,7 @@ syntax = "proto3";
 package fresence.content.v1;
 
 import "fresence/content/v1/card.proto";
+import "fresence/content/v1/tile.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -56,6 +57,9 @@ message PrivateContent {
   TileAgentLink tile_agent = 13;
   map<string, SavedCard> saved_cards = 14; // key = card id; the user's own sets
   map<string, bool> sends_readings = 15; // key = device id in hex; its app sends readings to the account's other devices
+  map<string, CustomTile> custom_tiles = 16; // key = tile id
+  map<string, TileVersion> tile_versions = 17; // key = tile id/version number, counted from 1
+  TileZone tile_zone = 18;
 }
 
 // A whole card the user keeps, made by the agent or taken from the card on show. It holds the programs of its custom
@@ -70,6 +74,7 @@ message SavedCard {
   Layout used = 7; // what it was last put on show with; a card on show that looks like it or like layout is of this set
   string theme = 8; // the words of the first request, empty for a card the user laid out
   bool corrected = 9;
+  map<string, CustomTile> custom_tiles = 10; // key = tile id
 }
 
 enum CardMakeup {
@@ -90,6 +95,47 @@ message TileWish {
   OpenAsk open = 8; // set until the agent names what the request is for
   string asked_as = 9; // the key it was typed under, when naming it a change moved it to the key of its card
   Widget remakes = 10; // the built-in tile it was typed about, as it stood on the card then
+  repeated WishQuestion asked = 11; // at most 3, once a request
+  map<string, WishAnswer> answers = 12; // by question id
+  CardPlan plan = 13;
+  google.protobuf.Timestamp waits_since = 14; // for the person; no agent takes the wish while it is set
+}
+
+message WishQuestion {
+  string id = 1;
+  string text = 2;
+  repeated WishOption options = 3;
+}
+
+message WishOption {
+  string id = 1;
+  string label = 2;
+  string sample = 3; // `<pack>@<version>/<sample>`, a picture the app ships
+}
+
+message WishAnswer {
+  oneof kind {
+    string option = 1; // the id of an option
+    string words = 2;
+    bool decide = 3; // left to the agent
+  }
+}
+
+// What the agent means to make of a card, drawn on its grid for the person to change before the rest is made.
+message CardPlan {
+  repeated PlanCell cells = 1;
+  string main = 2; // id of the cell whose tile is already made
+  string words = 3; // what the person added
+  google.protobuf.Timestamp accepted_at = 4; // the tap on "Draw"
+}
+
+message PlanCell {
+  string id = 1; // that of the tile it becomes
+  Place place = 2;
+  string phrase = 3; // what the tile will say
+  string source = 4; // where its data comes from, in words
+  string kind = 5; // a built-in kind by its name in Widget; empty = a custom tile
+  bool struck = 6; // the person does not want it
 }
 
 // A request typed with no kind: what the agent needs to turn it into a tile, a card or a change of the card on show.

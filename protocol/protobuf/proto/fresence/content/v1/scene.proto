@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package fresence.content.v1;
 
+import "fresence/content/v1/canvas.proto";
 import "fresence/content/v1/card.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -35,6 +36,9 @@ message Tap {
     string text = 3;
   }
   bool friends = 4; // friends may run it too
+  // Instead of an act: an https address or a tel: number the app opens. It reaches a room only when the program opens it to
+  // friends; a viewer names the host and asks before the first opening of it.
+  string open = 5;
 }
 
 // The drawing of one tile at one size, a room object of its own, scene/<device>/<tile>/<cols>x<rows>, where the device is
@@ -154,6 +158,7 @@ message SceneNode {
     SceneLiquid liquid = 17;
     SceneText text = 18;
     SceneText icon = 19;
+    SceneCanvas canvas = 21; // only in a TileDrawing
   }
   Tap tap = 20;
 }
@@ -238,4 +243,5 @@ message SceneText {
   Num max_w = 4;
   string align = 5;
   string base = 6;
+  string glyphs = 7; // a GlyphSet of the drawing in place of the face, only in a TileDrawing
 }

@@ -95,6 +95,7 @@ message Incognito {
 message Layout {
   repeated Widget row = 1;
   repeated Widget detail = 2;
+  string style = 3; // `<pack>@<version>` its new tiles are made in; empty = the app's own
 }
 
 // A tile. A viewer draws the first known form, and the fallback when it knows no form or no kind.
@@ -127,6 +128,7 @@ message Widget {
     FlightTile flight = 23;
     SeasonTile season = 24;
     SceneTile scene = 26;
+    ProgramTile program = 28;
   }
   SceneTile drawn = 27; // the look of the owner's program over a built-in kind, which stays what the tile shows
 }
@@ -232,6 +234,11 @@ message Date {
 // A custom tile: the scene element `tile_<id>` that the owner's program published.
 message SceneTile {
   ElementRef ref = 1;
+}
+
+// A tile drawn by a program of the card's owner. Any of the owner's devices may draw it (TileDrawing), so it names none.
+message ProgramTile {
+  string tile = 1;
 }
 
 // A seasonal countdown, offered in the editor only during its season and kept after it as a keepsake.

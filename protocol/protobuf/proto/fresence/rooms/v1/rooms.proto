@@ -142,6 +142,8 @@ message SendMessageRequest {
   // The seq up to which the sender has read the log. When set, the message is aborted with log_moved if the log holds
   // an application message of another device above it. Commits, proposals and the sender's own messages do not count.
   optional uint64 read_seq = 5;
+  // Wakes no device: the entry goes to open streams, the others find it in the log. Application messages only.
+  bool quiet = 6;
 }
 
 message SendMessageResponse {

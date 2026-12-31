@@ -16,6 +16,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+const val ACCOUNT_RECORDS_MAX_BYTES: Int = 4194304
+
+const val ACCOUNT_RECORDS_MAX_OBJECTS: Int = 500
+
 const val AGENT_CARD_MAX_BYTES: Int = 65536
 
 const val AGENT_CARD_TILES_MAX: Int = 8
@@ -98,11 +102,27 @@ const val SCENE_VERSION: Int = 1
 
 const val SECTION_SCENES_MAX_BYTES: Int = 40960
 
+const val TILE_ART_MAX_PACKED_BYTES: Int = 65536
+
+const val TILE_ART_MAX_UNPACKED_BYTES: Int = 524288
+
+const val TILE_ART_PICTURES_MAX: Int = 4
+
+const val TILE_ASKED_MAX_BYTES: Int = 800
+
 const val TILE_CODE_MAX_BYTES: Int = 16384
+
+const val TILE_CODE_MAX_PACKED_BYTES: Int = 16384
+
+const val TILE_CODE_MAX_UNPACKED_BYTES: Int = 65536
 
 const val TILE_DRAFTS_MAX: Int = 12
 
 const val TILE_DRAWING_STATE_MAX_BYTES: Int = 16384
+
+const val TILE_FORMAT: Int = 1
+
+const val TILE_KNOBS_MAX: Int = 2
 
 const val TILE_NAME_MAX_CHARS: Int = 64
 
@@ -114,7 +134,17 @@ const val TILE_PROGRAM_MAX_BYTES: Int = 20480
 
 const val TILE_PROGRAMS_MAX: Int = 12
 
+const val TILE_RECORD_FIELDS_MAX: Int = 4
+
+const val TILE_RECORD_TEXT_MAX_CHARS: Int = 200
+
+const val TILE_RECORDS_MAX_BYTES: Int = 1048576
+
+const val TILE_RECORDS_OBJECT_MAX_BYTES: Int = 65536
+
 const val TILE_SHARED_DATA_MAX_BYTES: Int = 8192
+
+const val TILE_SHARED_MAX_BYTES: Int = 16384
 
 const val TILE_SNAPSHOT_MAX_BYTES: Int = 28672
 

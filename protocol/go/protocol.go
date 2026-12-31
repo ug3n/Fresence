@@ -82,3 +82,22 @@ const (
 	TileTouchAheadMaxSeconds = 5 * 60
 	TileOwnerTouchHoldMillis = 10_000
 )
+
+// A tile of the kind ProgramTile (tile.proto). A packed body is raw DEFLATE; whoever unpacks it stops at the second bound.
+const (
+	TileFormat                = 1
+	TileArtMaxPackedBytes     = 64 * 1024
+	TileArtMaxUnpackedBytes   = 512 * 1024
+	TileArtPicturesMax        = 4
+	TileCodeMaxPackedBytes    = 16 * 1024
+	TileCodeMaxUnpackedBytes  = 64 * 1024
+	TileKnobsMax              = 2
+	TileSharedMaxBytes        = 16 * 1024
+	TileAskedMaxBytes         = 800
+	TileRecordFieldsMax       = 4
+	TileRecordTextMaxChars    = 200
+	TileRecordsObjectMaxBytes = 64 * 1024
+	TileRecordsMaxBytes       = 1024 * 1024
+	AccountRecordsMaxBytes    = 4 * 1024 * 1024
+	AccountRecordsMaxObjects  = 500
+)

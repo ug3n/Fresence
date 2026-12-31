@@ -27,9 +27,10 @@ const (
 type Kind int32
 
 const (
-	Kind_KIND_UNSPECIFIED Kind = 0
-	Kind_KIND_PHOTO       Kind = 1
-	Kind_KIND_CLIP        Kind = 2
+	Kind_KIND_UNSPECIFIED  Kind = 0
+	Kind_KIND_PHOTO        Kind = 1
+	Kind_KIND_CLIP         Kind = 2
+	Kind_KIND_TILE_PICTURE Kind = 3 // it has no end and a quota of its own; SetMediaTTL refuses it, its owner deletes it
 )
 
 // Enum value maps for Kind.
@@ -38,11 +39,13 @@ var (
 		0: "KIND_UNSPECIFIED",
 		1: "KIND_PHOTO",
 		2: "KIND_CLIP",
+		3: "KIND_TILE_PICTURE",
 	}
 	Kind_value = map[string]int32{
-		"KIND_UNSPECIFIED": 0,
-		"KIND_PHOTO":       1,
-		"KIND_CLIP":        2,
+		"KIND_UNSPECIFIED":  0,
+		"KIND_PHOTO":        1,
+		"KIND_CLIP":         2,
+		"KIND_TILE_PICTURE": 3,
 	}
 )
 
@@ -364,12 +367,13 @@ const file_fresence_media_v1_media_proto_rawDesc = "" +
 	"expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"/\n" +
 	"\x12DeleteMediaRequest\x12\x19\n" +
 	"\bmedia_id\x18\x01 \x01(\fR\amediaId\"\x15\n" +
-	"\x13DeleteMediaResponse*;\n" +
+	"\x13DeleteMediaResponse*R\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"KIND_PHOTO\x10\x01\x12\r\n" +
-	"\tKIND_CLIP\x10\x022\xb1\x02\n" +
+	"\tKIND_CLIP\x10\x02\x12\x15\n" +
+	"\x11KIND_TILE_PICTURE\x10\x032\xb1\x02\n" +
 	"\fMediaService\x12Y\n" +
 	"\bGetMedia\x12\".fresence.media.v1.GetMediaRequest\x1a#.fresence.media.v1.GetMediaResponse\"\x04\x80\xb5\x18\x02\x12b\n" +
 	"\vSetMediaTTL\x12%.fresence.media.v1.SetMediaTTLRequest\x1a&.fresence.media.v1.SetMediaTTLResponse\"\x04\x80\xb5\x18\x02\x12b\n" +
