@@ -4,6 +4,23 @@ import kotlin.test.Test
 
 class StickerJourneyTest {
     @Test
+    fun aStickerStaysWithTheCardWhileItsSendIsStalled() = journey("a sticker on a stalled network", computer("ann"), phone("bob")) { (ann, bob) ->
+        listOf(ann, bob).forEach(Device::opensTheApp)
+        ann.isCalled("Ann")
+        bob.isCalled("Bob")
+        ann.hasFriend(bob)
+        bob.holdsTheFriendsCard()
+        bob.type("lunch")
+
+        bob.itsNetworkStallsAfter(0)
+        bob.sticksAndThePaperLeaves()
+        bob.sees("lunch")
+
+        bob.itsStalledNetworkFlowsAgain()
+        ann.hasStickers("lunch")
+    }
+
+    @Test
     fun aDrawnStickerReachesTheFriendOnce() = journey("a sticker drawn on a friend's card", computer("ann"), phone("bob")) { (ann, bob) ->
         listOf(ann, bob).forEach(Device::opensTheApp)
         ann.isCalled("Ann")

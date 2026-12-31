@@ -60,6 +60,11 @@ internal fun Device.sticks() = step("sticks") {
     await("closed editor") { !shows(Stick) }
 }
 
+internal fun Device.sticksAndThePaperLeaves() = step("sticks and the paper leaves the screen") {
+    press(Stick)
+    await("no paper over the screen") { !shows(Canvas) }
+}
+
 internal fun Device.sticksWithTwoFastTaps() = step("sticks with two fast taps") {
     touches(Stick) {
         click()

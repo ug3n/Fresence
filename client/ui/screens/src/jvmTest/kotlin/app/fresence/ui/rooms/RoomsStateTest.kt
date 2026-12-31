@@ -256,7 +256,7 @@ class RoomsStateTest : MainClockTest() {
         runCurrent()
         val note = checkNotNull(state.personCard(Sample.friends, Sample.theo)).stickers.first().sticker
 
-        assertFalse(state.stick(Sample.friends, Sample.theo, note))
+        assertFalse(state.stick(Sample.friends, Sample.theo, note.copy(id = ByteString.EMPTY)))
         runCurrent()
 
         assertEquals(ClientError.Limit("too_large", null), assertIs<RoomsEvent.Failed>(state.ui.events.single()).error)
@@ -277,6 +277,27 @@ class RoomsStateTest : MainClockTest() {
         assertFalse(state.stickDraft(waiting, waiting.sticker()))
 
         assertEquals(1, state.keptSticker(Sample.friends, Sample.theo)?.items?.size)
+    }
+
+    @Test
+    fun aLandedStickerIsOnTheCardWhileItsSendIsStillOut() = runTestOnMain {
+        val answer = CompletableDeferred<Unit>()
+        val source = SampleAgent(clock)
+        val slow = object : Agent by source {
+            override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Sticker = source.stick(room, owner, sticker).also { answer.await() }
+        }
+        val state = closing(RoomsState(slow, clock, awaitedJoin = AwaitedJoin()))
+        runCurrent()
+        val draft = StickerDraft(Sample.friends, Sample.theo, "Theo", inPlace = true)
+        draft.addStroke(listOf(GridPoint(100, 500), GridPoint(900, 500)))
+        state.openDraft(draft)
+
+        val sent = async { state.stickDraft(draft, draft.toStick()) }
+        runCurrent()
+
+        assertNull(state.draft, "the paper stayed over the screen until the server answered")
+        assertTrue(sent.await())
+        answer.complete(Unit)
     }
 
     private fun RoomsState.drawOver(note: Sticker, owner: AccountId): StickerDraft {
@@ -447,7 +468,7 @@ class RoomsStateTest : MainClockTest() {
         val theo = cards.first { it.account == Sample.theo }
         val own = cards.first { it.me }
         val note = theo.stickers.first().sticker
-        assertFalse(state.stick(Sample.friends, Sample.theo, note))
+        assertFalse(state.stick(Sample.friends, Sample.theo, note.copy(id = ByteString.EMPTY)))
         assertFalse(state.tear(Sample.friends, own, StickerId(own.stickers.last().sticker.id)))
         assertFalse(state.tear(Sample.friends, theo, StickerId(theo.stickers.last().sticker.id)))
         assertEquals(listOf("peel", "tear"), called)

@@ -16,7 +16,9 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
+import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
+import app.fresence.model.idOr
 import app.fresence.model.inviteLinkOrNull
 import app.fresence.model.mutes
 import app.fresence.model.withMute
@@ -46,6 +48,7 @@ import fresence.content.v1.Sticker
 import fresence.local.v1.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,8 +61,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -249,11 +255,11 @@ class RoomsState(
         val shot = stuck.ask.shot ?: return false
         if (isSample(stuck.room)) return false
         // The flying paper shows the own photo, so it hands over only to a note that can draw it.
-        val sent = placed(stuck.room, stuck.owner, shows = { it.exchange?.sender != null }) {
-            agent.askExchange(stuck.room, stuck.owner, question, LocalFile(shot.file))
+        val named = question.named()
+        return placed(stuck.room, stuck.owner, named.id, shows = { it.exchange?.sender != null }) {
+            agent.askExchange(stuck.room, stuck.owner, named, LocalFile(shot.file))
+            work.launch { stuck.ask.discard(shot) }
         }
-        if (sent) work.launch { stuck.ask.discard(shot) }
-        return sent
     }
 
     override fun stickerOrder(room: RoomId, owner: AccountId): List<ByteString> = stickerOrders[room to owner].orEmpty()
@@ -382,18 +388,29 @@ class RoomsState(
 
     override suspend fun stick(room: RoomId, owner: AccountId, sticker: Sticker): Boolean {
         if (isSample(room)) return sampleHome.stick(owner, sticker, by = ui.own?.card?.name?.value)
-        return placed(room, owner) { agent.stick(room, owner, sticker) }
+        val named = sticker.named()
+        return placed(room, owner, named.id) { agent.stick(room, owner, named) }
     }
 
-    private suspend fun placed(room: RoomId, owner: AccountId, shows: (StickerUi) -> Boolean = { true }, send: suspend () -> Sticker): Boolean {
-        val made = work.async { attempt { send() }.onFailure { fail(it) }.getOrNull() }.await() ?: return false
-        withTimeoutOrNull(STUCK_WAIT) {
-            roomState(room).uiState.first { ui ->
-                personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == made.id && shows(it) }
+    private fun Sticker.named(): Sticker = copy(id = idOr { Random.nextBytes(STICKER_ID_BYTES).toByteString() })
+
+    // The card lists a note once it is queued, while the send returns only with the server's answer.
+    private suspend fun placed(room: RoomId, owner: AccountId, id: ByteString, shows: (StickerUi) -> Boolean = { true }, send: suspend () -> Unit): Boolean =
+        coroutineScope {
+            val listed = async {
+                roomState(room).uiState.first { ui ->
+                    personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == id && shows(it) }
+                }
             }
+            val sending = work.async { attempt { send() }.onFailure { fail(it) }.isSuccess }
+            select {
+                listed.onAwait { true }
+                sending.onAwait { sent ->
+                    if (sent) withTimeoutOrNull(STUCK_WAIT) { listed.await() }
+                    sent
+                }
+            }.also { listed.cancel() }
         }
-        return true
-    }
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) {
         if (!isSample(room)) agent.exchangeInFront(room, owner, id, viewfinder)
