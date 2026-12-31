@@ -1,5 +1,7 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,8 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,14 +32,18 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.width
 import app.fresence.model.RoomId
 import app.fresence.ui.room.clip.ViewfinderFrame
 import app.fresence.ui.room.clip.tileShape
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.VideoPalette
 import fresence.local.v1.ViewfinderShape
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 internal const val CAPTURE_FRAME_TAG = "capture-frame"
@@ -43,6 +51,8 @@ internal const val CAPTURE_CARD_TAG = "capture-card"
 private const val BUILD_FIRST_FROM = 0f
 private const val BUILD_SECOND_FROM = 0.12f
 private const val BUILD_THIRD_FROM = 0.3f
+private const val SQUARE = 1f
+private const val UNDECODED = 0f
 
 @Immutable
 data class CaptureMeter(val zoom: Float = 1f, val elapsed: Duration = Duration.ZERO, val voice: Float = 0f, val silent: Boolean = false)
@@ -114,11 +124,15 @@ fun CaptureTiles(
     val frame = rememberGraphicsLayer()
     val outline = remember(viewfinder) { ShotOutline(viewfinder) }
     val cookie = rememberCookieShutter(state, geometry, snapped, thrown)
-    val listed = remember(geometry, page.rooms.size) { PageGeometry(geometry, page.rooms.size) }
-    val scene = CaptureScene(state, geometry, captureInk(), capturePhase(state, shots.editing != null), actions, shots.editing, cookie, listed)
+    val phase = capturePhase(state, shots.editing != null)
+    val looking = state.stage == CaptureStage.Looking
+    val chosen = (if (looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
+    val shapes = remember { mutableStateMapOf<Any, Float>() }
+    val rise = rememberRise(geometry, phase, looking, chosen?.let { shapes[it.id] ?: UNDECODED })
+    val listed = remember(geometry, page.rooms.size, rise) { PageGeometry(geometry, page.rooms.size, rise) }
+    val scene = CaptureScene(state, geometry, captureInk(), phase, actions, shots.editing, cookie, listed)
     val taken = remember { HeldShots() }
     val held = rememberHeldShots(taken, shots.items)
-    val chosen = (if (scene.looking) shots.items.firstOrNull { it.id == page.chosen } else null) ?: shots.items.firstOrNull()
     val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
     Box(modifier.fillMaxSize()) {
         if (!closed || state.open) {
@@ -141,11 +155,34 @@ fun CaptureTiles(
                 ThrownShot(scene, { flight.value }, frame)
                 DroppedCookie(scene)
                 IconsOnCookie(scene)
-                FlyingShots(scene, held, chosen, shots.online, outline, picture, page.player)
+                FlyingShots(scene, held, chosen, shots.online, outline, telling(picture, shapes), page.player)
                 SentCount(scene, held)
             }
         }
     }
+}
+
+// The page's rise for [shape], the chosen picture's height over its width; [UNDECODED] keeps the rise it has.
+@Composable
+private fun rememberRise(geometry: CaptureGeometry, phase: CapturePhase, looking: Boolean, shape: Float?): () -> Dp {
+    val hidden by remember(phase) { derivedStateOf { phase.list <= 0f } }
+    val known = when {
+        looking -> (shape ?: SQUARE).takeUnless { it == UNDECODED }
+        // A closing page keeps its rise: the newest post takes over as the chosen one and must not move it.
+        else -> SQUARE.takeIf { hidden }
+    }
+    val density = LocalDensity.current
+    val target = with(density) { geometry.riseFor(lastKnown(known) ?: SQUARE).toPx() }
+    // Nothing of the page is seen yet as it starts to open, so it flies out already risen.
+    val risen = animateFloatAsState(target, if (hidden) snap() else Motion.panel(Motion.RestFraction))
+    // Whole pixels: a fraction rounds the top and the height apart and the bottom edge trembles.
+    return remember(risen, density) { { with(density) { risen.value.roundToInt().toDp() } } }
+}
+
+private fun telling(picture: ShotPictures, shapes: MutableMap<Any, Float>): ShotPictures = { item, modifier ->
+    picture(item, modifier)
+    val shape = this?.shape
+    if (shape != null) SideEffect { shapes[item.id] = shape }
 }
 
 @Composable

@@ -252,7 +252,7 @@ class CaptureWholeTest : MainClockTest() {
                 assertPlayerOnPicture(1, picture)
             }
         }
-        val frame = pixels(opened.frame)
+        val frame = pixels(PageGeometry(geometry, rooms = 0) { geometry.riseFor(TallSize.height / TallSize.width) }.frame)
         val bounds = playerBounds(1)
         assertEquals(frame.height / 3f, bounds.width, 1.5f, "the player is cut at the sides of $bounds")
         assertEquals(frame.center.x, bounds.center.x, 1.5f)

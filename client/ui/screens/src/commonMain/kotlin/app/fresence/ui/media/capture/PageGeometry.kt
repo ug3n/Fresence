@@ -1,12 +1,16 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.width
 import app.fresence.ui.media.MAX_POSTS
 
+private val HighestCardTop = 6.dp
 private val RoomHeight = 48.dp
 private val LeastCell = 48.dp
 private const val COLUMNS_ALONE = 4
@@ -14,9 +18,14 @@ private const val COLUMNS_OVER_ROOMS = 5
 private const val ROWS = 3
 private const val FILM_CELLS = 3
 
-class PageGeometry(camera: CaptureGeometry, private val rooms: Int) {
-    val card = camera.card
-    val frame = camera.frame
+// How far the tops of the card and the frame rise for a picture of [shape], its height over its width.
+internal fun CaptureGeometry.riseFor(shape: Float): Dp = (frame.width * (shape - 1f)).coerceIn(0.dp, (card.top - HighestCardTop).coerceAtLeast(0.dp))
+
+private fun DpRect.risen(by: Dp) = copy(top = top - by)
+
+class PageGeometry(private val camera: CaptureGeometry, private val rooms: Int, private val rise: () -> Dp = { 0.dp }) {
+    val card get() = camera.card.risen(rise())
+    val frame get() = camera.frame.risen(rise())
     val delete = camera.left
     val shutter = camera.shutter
     val share = camera.right

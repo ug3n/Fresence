@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.ScaleFactor
 import androidx.compose.ui.layout.layout
@@ -38,6 +39,8 @@ class WholeShot internal constructor(private val open: () -> Float) {
     private var faced = false
     private val reveal = Animatable(0f)
     internal val share get() = (open() * if (late) reveal.value else 1f).coerceIn(0f, 1f)
+
+    internal val shape get() = pictured.takeIf { it.isSpecified }?.let { it.height / it.width }
 
     internal fun holds(size: Size) {
         pictured = size
@@ -67,6 +70,9 @@ class WholeShot internal constructor(private val open: () -> Float) {
         val scale = scale(source, box)
         return Size(min(box.width, source.width * scale.scaleX), min(box.height, source.height * scale.scaleY))
     }
+
+    // A box taller than wide has risen above its square: a picture that does not fill it stays on the square's centre.
+    internal fun sunk(box: Size, tall: Float): Float = (box.height - tall.coerceIn(min(box.width, box.height), box.height)) / 2
 }
 
 // The receiver is the flying shot whose picture is drawn, null where the picture stays cropped.
@@ -105,7 +111,10 @@ internal fun WholePicture(whole: WholeShot?, source: Size, modifier: Modifier = 
             picture(dimmed, ContentScale.Crop)
         }
         val scale = remember(whole) { WholeScale(whole) }
-        picture(Modifier.matchParentSize(), scale)
+        val placed = Modifier.matchParentSize().graphicsLayer {
+            if (source.isSpecified) translationY = whole.sunk(size, source.height * whole.scale(source, size).scaleY)
+        }
+        picture(placed, scale)
     }
 }
 
@@ -114,6 +123,7 @@ internal fun Modifier.wholeAt(whole: WholeShot) = layout { measurable, constrain
     val covered = whole.covered(box)
     val placed = measurable.measure(Constraints.fixed(covered.width.roundToInt(), covered.height.roundToInt()))
     layout(constraints.maxWidth, constraints.maxHeight) {
-        placed.place((constraints.maxWidth - placed.width) / 2, (constraints.maxHeight - placed.height) / 2)
+        val sunk = whole.sunk(box, covered.height).roundToInt()
+        placed.place((constraints.maxWidth - placed.width) / 2, (constraints.maxHeight - placed.height) / 2 + sunk)
     }
 }
