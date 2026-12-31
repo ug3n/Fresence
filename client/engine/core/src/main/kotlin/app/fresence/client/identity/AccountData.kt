@@ -11,6 +11,8 @@ import app.fresence.model.accountKey
 import app.fresence.model.assembleEntries
 import app.fresence.model.cardFor
 import app.fresence.model.entries
+import app.fresence.model.laterAdd
+import app.fresence.model.laterUsed
 import app.fresence.model.mergeCard
 import app.fresence.model.mergeSavedCard
 import app.fresence.model.named
@@ -54,16 +56,16 @@ internal class AccountWrite(
     val baseSaved: SavedCard? = null,
     val madeOver: Content? = null,
 ) {
-    val merges: Boolean get() = baseCard != null || baseSaved != null
+    val merges: Boolean get() = baseCard != null || baseSaved != null || content.account?.private_content?.tile_zone != null
 
     // The write as it leaves over the newest logged object, the same instance when the log changes nothing in it. Null when
-    // a removal the edit never saw is there. An own write logged past the base is an earlier edit this one was made on top of.
+    // a removal the edit never saw or a later used zone is there. An own write logged past the base is an earlier edit this one was made on top of.
     fun over(newest: LoggedObject?): AccountWrite? {
         val earlier = newest?.own?.takeIf { it.seq > base }?.content
         return when {
             baseSaved != null -> savedOver(baseSaved, newest, earlier)
             baseCard != null -> cardOver(baseCard, newest, earlier)
-            else -> this
+            else -> takeUnless { newest != null && foldRank(newest.content, content) > 0 }
         }
     }
 
@@ -101,7 +103,24 @@ internal interface AccountObjects {
 
 internal class QueueMoved : Exception()
 
-internal fun List<LoggedObject>.newestByKey(): Map<String, LoggedObject> = groupBy { it.key }.mapValues { (_, writes) -> writes.maxBy { it.seq } }
+// Positive when the first content of an object stands over the second whatever their log order, negative when it gives
+// way, 0 when the log decides.
+internal fun foldRank(one: Content, other: Content): Int =
+    foldRank(one.account?.private_content?.tile_zone, other.account?.private_content?.tile_zone, ::laterUsed).takeIf { it != 0 }
+        ?: foldRank(one.repeats_done, other.repeats_done, ::laterAdd)
+
+private fun <T : Any> foldRank(one: T?, other: T?, later: (T?, T?) -> T?): Int = when {
+    one == null || other == null || one == other -> 0
+    later(one, other) == one -> 1
+    else -> -1
+}
+
+internal fun List<LoggedObject>.newestByKey(): Map<String, LoggedObject> = groupBy { it.key }.mapValues { (_, writes) ->
+    writes.reduce { held, next ->
+        val rank = foldRank(next.content, held.content)
+        if (rank > 0 || rank == 0 && next.seq > held.seq) next else held
+    }
+}
 
 private const val MAIN_CARD = "main_card"
 private const val ROOM_CARDS = "room_cards"
@@ -164,9 +183,10 @@ private fun AccountContent.withDraftedCards(basedOn: AccountContent, drafted: Ac
 // The account's data as application messages of the account group: the last write per object in log order is the value,
 // from whichever own device it came. An object is one field, one map entry or one device of the account, and an edit
 // writes only the objects it changed, so edits of different objects never meet. Two devices editing one object keep the
-// later log entry, except a card and a saved card: a queued edit of one is merged over the newest before it leaves. An edit is in the
-// outbox on disk before it is sent and is shown on top of the log until its write is in the log, so an edit made offline
-// or cut short by a kill goes out when the connection returns.
+// later log entry, with these exceptions. The zone of the tiles is that of the later use, and a queued one is dropped for a
+// later used one. A RepeatsDone is that of the later Add. A queued edit of a card or a saved card is merged over the newest
+// before it leaves. An edit is in the outbox on disk before it is sent and is shown on top of the log until its write is in
+// the log, so an edit made offline or cut short by a kill goes out when the connection returns.
 internal class AccountData(
     env: CoreEnv,
     private val identity: Identity,

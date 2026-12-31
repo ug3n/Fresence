@@ -9,6 +9,7 @@ import app.fresence.client.identity.AccountWrite
 import app.fresence.client.identity.LoggedObject
 import app.fresence.client.identity.OwnWrite
 import app.fresence.client.identity.QueueMoved
+import app.fresence.client.identity.foldRank
 import app.fresence.client.identity.newestByKey
 import app.fresence.client.rooms.GatedRoomService
 import app.fresence.client.rooms.LogEvent
@@ -107,6 +108,7 @@ private const val MLS_STRIKES = 3
 private const val NOTE_KEY = "note/"
 internal const val ANSWER_KEY = "answer/"
 private const val FORWARDS_KEY = "forwards/"
+private const val REPEATS_DONE_KEY = "repeats-done/"
 private const val SLOT_BYTES = 16
 private val RETRY_FIRST = 1.seconds
 private val LOCAL_FAILURE_WAIT = 10.seconds
@@ -151,7 +153,7 @@ internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(T
 
 internal fun readingKey(key: String): Boolean = key.startsWith(READING_KEY)
 
-private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || readingKey(key)
+private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || key.startsWith(REPEATS_DONE_KEY) || readingKey(key)
 
 internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
 
@@ -196,12 +198,14 @@ internal fun objectKey(content: Content): String? = when {
     content.hidden != null -> "hidden"
     content.note != null -> content.note?.sticker?.id?.let { "$NOTE_KEY${it.hex()}" }
     content.answer != null -> content.answer?.let { "$ANSWER_KEY${it.author.hex()}/${it.sticker.hex()}" }
-    content.reading != null -> content.reading?.element?.let { "$READING_KEY${it.id}" }
-    else -> drawingKey(content) ?: interactiveKey(content)
+    else -> drawingKey(content) ?: interactiveKey(content) ?: deviceNamedKey(content)
 }
 
 private fun bodyFits(content: Content): Boolean = tileBodyFits(content) &&
     content.answer?.let { Answer.ADAPTER.encodedSize(it) <= ANSWER_MAX_BYTES } != false
+
+private fun deviceNamedKey(content: Content): String? = content.reading?.element?.let { "$READING_KEY${it.id}" }
+    ?: content.repeats_done?.let { "$REPEATS_DONE_KEY${it.device.hex()}" }
 
 private fun interactiveKey(content: Content): String? = content.tile_view?.let { tileViewKey(it.tile) }
     ?: content.tile_snapshot?.let { tileStateKey(it.tile) }
@@ -331,9 +335,9 @@ class ContentStore(internal val store: MlsStore, private val log: Logger) {
         return forwarded || rank > 0 || (rank == 0 && this.valueSeq <= valueSeq)
     }
 
-    // Only the state of a tile has a rank of its own, above the log order.
+    // The state of a tile, the zone of the tiles and a RepeatsDone have a rank of their own, above the log order.
     private fun rankOver(content: Content, held: Written): Int {
-        val next = content.tile_snapshot ?: return 0
+        val next = content.tile_snapshot ?: return foldRank(content, held.content)
         return held.content.tile_snapshot?.let { compareRank(next, it) } ?: 0
     }
 
