@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
-internal val HIDDEN_BEFORE_MEMORY_RESTART = 10.minutes
+internal val HIDDEN_BEFORE_MEMORY_RESTART = 3.minutes
 private val BLOCKED_RECHECK = 1.minutes
 
 internal data class UiShown(val window: Boolean, val flyout: Boolean)
