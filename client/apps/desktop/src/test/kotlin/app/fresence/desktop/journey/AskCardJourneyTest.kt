@@ -20,6 +20,7 @@ class AskCardJourneyTest {
         run.namesACard(card)
         ann.seesThePlaceOfTheCard()
         ann.leavesTheEditor()
+        ann.seesTheSign("Drawing a card")
         ann.opensTheEditor()
         ann.seesInTheAskField(request)
         ann.leavesTheEditor()

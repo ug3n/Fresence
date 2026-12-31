@@ -93,7 +93,7 @@ data class RemadeTile(val tile: Widget, val look: LookSample?)
 data class LookSample(val name: String, val data: JsonObject)
 
 /** One wish taken for one run of an agent; it stands for nothing once the wish is stopped, asked anew or given back. */
-class TileTaken internal constructor(val tile: String, val session: String, internal val madeAt: Instant?)
+class TileTaken internal constructor(val tile: String, val session: String, val madeAt: Instant?)
 
 /** What was asked for a tile or a card; `madeAt` tells it from another request for the same one. */
 data class TileRequest(val tile: String, val text: String, val madeAt: Instant?)
@@ -323,6 +323,12 @@ class TileBench(
     suspend fun putBackOnceLoaded(tile: String) {
         val held = content.first { it != null }
         putBack(listOf(checkNotNull(held).wishId(tile)))
+    }
+
+    /** When the request of `tile` was made, null when there is none. */
+    suspend fun madeAtOnceLoaded(tile: String): Instant? {
+        val held = checkNotNull(content.first { it != null })
+        return held.tile_wishes[held.wishId(tile)]?.made_at?.toKotlinInstant()
     }
 
     /** Forgets the agent of this computer; one linked to another computer stays. */

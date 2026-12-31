@@ -60,7 +60,14 @@ private fun TileWishHeld.prompt() = when {
 }
 
 /** What the secret of one run opens: the wish it took. Calls run in `work`, which ends with the run. */
-internal class RunPass(val taken: TileTaken, val secret: String, val work: CoroutineScope, val agent: FoundAgent? = null) {
+internal class RunPass(
+    val taken: TileTaken,
+    val secret: String,
+    val work: CoroutineScope,
+    val agent: FoundAgent? = null,
+    /** Started again by the app after a quit; such a run is not started a third time. */
+    val resumed: Boolean = false,
+) {
     @Volatile var made = false
 
     @Volatile var cardMade = false
@@ -141,12 +148,15 @@ internal class TileRuns(
 
     suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { it.picking(agent, model, effort) }
 
-    /** Ends what the last start of the app left when it was killed. */
-    suspend fun recover() = mutex.withLock {
-        if (mutableState.value is TileRun.Drawing) return@withLock
+    /** Ends what the last start of the app left, and tells the run it cut short, once, while its request is the same. */
+    suspend fun recover(): RunFiles.Cut? = mutex.withLock {
+        if (mutableState.value is TileRun.Drawing) return@withLock null
         val left = withContext(env.dispatchers.io) { files.left()?.also { it.kill() } }
         if (left != null) bench.putBackOnceLoaded(left.tile)
+        val cut = withContext(env.dispatchers.io) { files.cut() }
         clearFiles()
+        clearFiles(files::forgetCut)
+        cut?.takeIf { bench.madeAtOnceLoaded(it.tile) == it.madeAt }
     }
 
     private suspend fun clearFiles(clear: () -> Unit = files::clear) = withContext(env.dispatchers.io) {
@@ -157,7 +167,7 @@ internal class TileRuns(
         }
     }
 
-    suspend fun start(tile: String, agent: String, url: String): Boolean = mutex.withLock {
+    suspend fun start(tile: String, agent: String, url: String, resumed: Boolean = false): Boolean = mutex.withLock {
         if (closed || mutableState.value is TileRun.Drawing) return false
         val found = withContext(env.dispatchers.io) { search.find().firstOrNull { it.program.id == agent && search.starts(it) } } ?: return false
         if (!turn.take()) return false
@@ -166,7 +176,7 @@ internal class TileRuns(
             try {
                 val taken = bench.take(tile, newSecret(SESSION_BYTES)) ?: return@withContext false
                 // Undispatched, so a scope that is already cancelled still gets to the block that gives the wish back.
-                started = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(found, taken, url) }
+                started = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(found, taken, url, resumed) }
             } finally {
                 if (started == null) turn.give()
             }
@@ -178,6 +188,12 @@ internal class TileRuns(
 
     suspend fun stop() {
         job?.cancelAndJoin()
+    }
+
+    /** Stops the run for an app that quits: the next start of the app takes it up again. */
+    suspend fun quit() {
+        closed = true
+        stop()
     }
 
     override fun close() {
@@ -213,9 +229,9 @@ internal class TileRuns(
         if (run is TileRun.Drawing && pass != null && this.pass === pass) run.copy(looking = on) else run
     }
 
-    private suspend fun run(found: FoundAgent, taken: TileTaken, url: String) {
+    private suspend fun run(found: FoundAgent, taken: TileTaken, url: String, resumed: Boolean) {
         val work = CoroutineScope(env.scope.coroutineContext + SupervisorJob(env.scope.coroutineContext.job))
-        val given = RunPass(taken, newSecret(TOKEN_BYTES), work, found)
+        val given = RunPass(taken, newSecret(TOKEN_BYTES), work, found, resumed)
         var end: End? = null
         words = LastWords(given.secret, said = checkNotNull(found.program.launch).said)
         val startedAt = env.clock.now()
@@ -248,15 +264,21 @@ internal class TileRuns(
         process = started
         if (closed) started.kill()
         files.keep(given.taken.tile, started.handle)
+        if (!given.resumed) files.cutBy(given.tile, found.program.id, given.taken.madeAt)
     }
 
     /** The deadline is a time of day, so the hours a computer slept count too. */
     private suspend fun watch(given: RunPass, startedAt: Instant): End {
         var waited = Duration.ZERO
         var looked = startedAt
+        var noted = given.tile
         while (process?.isAlive() == true) {
             val wish = bench.asked(given.taken) ?: return End.NOT_ASKED
             given.forCard = wish.card != null
+            if (!given.resumed && given.tile != noted) {
+                noted = given.tile
+                given.agent?.let { withContext(env.dispatchers.io) { files.cutBy(noted, it.program.id, given.taken.madeAt) } }
+            }
             val runsFor = if (wish.card == null) TILE_RUNS_FOR else CARD_RUNS_FOR
             val now = env.clock.now()
             if (given.waitsForUser) waited += now - looked
@@ -275,6 +297,7 @@ internal class TileRuns(
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
         if (leaves(given)) clearFiles() else clearFiles(files::clearAgent)
+        if (!closed) clearFiles(files::forgetCut)
         turn.give()
         env.log.info("tile_run_ended", "agent" to found.program.id, "reason" to (end?.name ?: "STOPPED"), "saved" to given.made)
         val stored = given.cardMade || given.made && !given.forCard

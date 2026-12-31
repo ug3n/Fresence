@@ -530,6 +530,67 @@ class TileRunsTest {
         up()
     }
 
+    private fun relaunched() = TileAgentServer(
+        scope,
+        log,
+        bench,
+        { config.value },
+        { config.update(it) },
+        "1.0",
+        TileRuns(env, bench, { config.value }, { config.update(it) }, runDir, search),
+    )
+
+    private fun TileAgentServer.quits() {
+        runBlocking { quit() }
+        close()
+    }
+
+    private fun TileAgentServer.opens() = apply { runBlocking { start() } }
+
+    @Test
+    fun aRunCutByQuittingTheAppIsStartedAgainOnce() {
+        helperThatWaits()
+        wishAndStart()
+        server.quits()
+        assertGivenBack()
+
+        val second = relaunched().opens()
+        up()
+        assertIs<TileRun.Drawing>(second.run.value)
+        second.quits()
+
+        val third = relaunched().opens()
+        assertNull(third.run.value)
+        assertGivenBack()
+        third.close()
+    }
+
+    @Test
+    fun aStoppedRunIsNotStartedAgain() {
+        helperThatWaits()
+        wishAndStart()
+        runBlocking { server.stop() }
+        server.quits()
+
+        val next = relaunched().opens()
+        assertNull(next.run.value)
+        next.close()
+    }
+
+    @Test
+    fun aRunCutByQuittingIsNotStartedForARequestMadeSince() {
+        helperThatWaits()
+        wishAndStart()
+        server.quits()
+        scheduler.advanceTimeBy(1.seconds)
+        runBlocking { bench.wish("cups", "count my coffee instead") }
+
+        val next = relaunched().opens()
+        assertNull(next.run.value)
+        assertGivenBack()
+        next.close()
+    }
+
     @Test
     fun oneRunAtATimeAndOnlyOfAnAgentTheAppMayStart() {
         helperThatWaits()

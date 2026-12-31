@@ -7,6 +7,7 @@ import app.fresence.media.LogError
 import app.fresence.model.Agent
 import app.fresence.model.RoomId
 import app.fresence.model.scene.TileSize
+import app.fresence.model.shell.ShellHost
 import app.fresence.ui.connection.ConnectionState
 import app.fresence.ui.connection.NoticeState
 import app.fresence.ui.connection.ServerState
@@ -60,8 +61,8 @@ import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Clock
 
-internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, stillCamera: StillCamera?) =
-    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges, stillCamera)
+internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, stillCamera: StillCamera?, shellHost: ShellHost?) =
+    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges, stillCamera, shellHost)
 
 class AppGraph(
     val agent: Agent,
@@ -72,6 +73,7 @@ class AppGraph(
     val awaitedJoin: AwaitedJoin,
     private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     private val stillCamera: StillCamera? = null,
+    private val shellHost: ShellHost? = null,
 ) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock) }
@@ -125,7 +127,7 @@ class AppGraph(
     private fun viewfinderShapes() = agent.model.map { it.config.viewfinder_shape }.distinctUntilChanged()
 
     val editorSaves = factory { EditorSaves(agent) }
-    val ask = factory { AskState(agent, agent.customTiles, agent.customCards, clock) }
+    val ask = factory { AskState(agent, agent.customTiles, agent.customCards, clock, shellHost) }
 
     internal fun editor(route: HomeRoute.Editor, sources: List<String>, saves: EditorSaves, files: MediaFiles, accessories: Accessories?, logWarn: LogError) =
         factory { EditorState(agent, sources, route.from.takeIf { route.onRoom }, saves, logWarn, files, clock, route.from, route.tile, accessories) }

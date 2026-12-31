@@ -136,7 +136,7 @@ class ConnectionPanelHost(val state: ConnectionState) {
     internal var anchor: LayoutCoordinates? = null
 
     /** What the header this host anchors says of a tile being drawn. */
-    internal var tileSign by mutableStateOf<(@Composable () -> Unit)?>(null)
+    internal var agentSign by mutableStateOf<(@Composable () -> Unit)?>(null)
 
     private val icons = mutableMapOf<HostPanel, LayoutCoordinates>()
 

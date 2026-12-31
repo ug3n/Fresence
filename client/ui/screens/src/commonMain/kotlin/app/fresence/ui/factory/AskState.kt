@@ -16,6 +16,7 @@ import app.fresence.model.scene.REQUEST_PICTURE_MAX_BYTES
 import app.fresence.model.scene.RequestPicture
 import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.shell.ShellHost
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
@@ -228,11 +229,13 @@ private class AskWords(kept: Map<String, String>) {
 }
 
 /** The field where the user asks the agent for anything. A card is the room id as hex, empty for the main card. */
-class AskState(private val store: AccountEditing, val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock) : UiViewModel() {
+class AskState(private val store: AccountEditing, val tiles: CustomTiles, private val cards: CustomCards, private val clock: Clock, shell: ShellHost? = null) :
+    UiViewModel() {
     private val config get() = store.model.value.config
     private val words = AskWords(config.ask_drafts)
     private val host = tiles.tileAgentHost
     internal val waits = TileWaitState(tiles, cards, work)
+    internal val signs = AgentSignState(waits, tiles, cards, shell, work)
     val hostsAgent get() = host != null
     val agents = AskAgents(host, work)
 

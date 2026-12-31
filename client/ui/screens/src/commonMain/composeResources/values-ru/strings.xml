@@ -1604,6 +1604,10 @@
     <string name="tile_wait_sign">Рисуется тайл</string>
     <string name="tile_wait_ready">%1$s готов</string>
     <string name="tile_wait_open">Открыть</string>
+    <string name="agent_sign_card">Рисуется карточка</string>
+    <string name="agent_sign_shell">Подключается шелл</string>
+    <string name="agent_sign_card_ready">Карточка готова</string>
+    <string name="agent_sign_shell_ready">Виджеты подключены</string>
     <string name="factory_motion">Движение</string>
     <string name="factory_now">Сейчас</string>
     <string name="factory_tone_primary">Цвет темы</string>

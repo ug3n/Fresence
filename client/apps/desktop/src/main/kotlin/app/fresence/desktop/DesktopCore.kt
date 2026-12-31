@@ -176,7 +176,7 @@ internal class DesktopCore(
     private val keyFile = dir.resolve(STATE_KEY_FILE)
     private val slot = CoreSlot<DesktopClient>(
         close = {
-            withTimeoutOrNull(RUN_STOP_WAIT) { it.tileAgent.stop() }
+            withTimeoutOrNull(RUN_STOP_WAIT) { it.tileAgent.quit() }
             it.tileAgent.close()
             it.state.close()
             it.core.close()

@@ -12,12 +12,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.io.path.writeLines
 import kotlin.io.path.writeText
 import kotlin.math.absoluteValue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.toJavaDuration
 
 private const val MAX_SAID_CHARS = 4000
@@ -146,7 +148,11 @@ internal class RunFiles(private val directory: Path, private val log: Logger) {
         }
     }
 
+    /** A tile run that has not ended by itself or by the user. It lies beside the folder, which every end empties. */
+    class Cut(val tile: String, val agent: String, val madeAt: Instant?)
+
     private val note = directory.resolve("process")
+    private val cutNote = directory.resolveSibling("${directory.fileName}-cut")
     val work: Path = directory.resolve("work")
 
     /** A home that holds a sign-in stays behind, so a later run takes a path of its own. */
@@ -176,6 +182,20 @@ internal class RunFiles(private val directory: Path, private val log: Logger) {
         if (!note.exists()) return null
         val (tile, pid, started) = note.readLines().takeIf { it.size == 3 } ?: return null
         return Left(tile, pid.toLongOrNull() ?: return null, started.toLongOrNull() ?: return null)
+    }
+
+    fun cutBy(tile: String, agent: String, madeAt: Instant?) {
+        cutNote.writeLines(listOf(tile, agent, madeAt?.toString().orEmpty()))
+    }
+
+    fun cut(): Cut? {
+        if (!cutNote.exists()) return null
+        val (tile, agent, madeAt) = cutNote.readLines().takeIf { it.size == 3 } ?: return null
+        return Cut(tile, agent, Instant.parseOrNull(madeAt))
+    }
+
+    fun forgetCut() {
+        cutNote.deleteIfExists()
     }
 
     fun clear() = deleteRunFolder(directory, log)

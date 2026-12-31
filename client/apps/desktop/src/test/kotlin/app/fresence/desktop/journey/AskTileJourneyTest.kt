@@ -3,11 +3,10 @@ package app.fresence.desktop.journey
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import app.fresence.desktop.tileagent.DRAWS
 import kotlin.test.Test
 
-private val TileSign = hasTestTag("tile_sign")
+private val TileSign = hasTestTag("agent_sign")
 
 class AskTileJourneyTest {
     @Test
@@ -45,6 +44,23 @@ class AskTileJourneyTest {
     }
 
     @Test
+    fun anAppClosedWhileATileIsDrawnSetsTheAgentToItAgain() = journey("closed in the middle of a tile", computer("ann")) { (ann) ->
+        ann.installsAnAgentThatStaysAtWork()
+        ann.opensTheApp()
+        ann.servesAnAgent()
+        ann.opensTheEditor()
+        val first = ann.asksTheAgentItStarts("cups of coffee today")
+        val tile = ann.wishes().keys.single()
+        ann.leavesTheEditor()
+        ann.restartsTheApp()
+        val secret = ann.seesTheAgentStartAgain(first)
+        ann.seesTheSign("Drawing a tile")
+        ann.draws(secret, tile)
+        ann.seesTheAgentLeave()
+        ann.opensTheSignOfTheTile("is ready")
+    }
+
+    @Test
     fun aStoppedTileLeavesTheFieldFree() = journey("a wait stopped", computer("ann")) { (ann) ->
         ann.installsAnAgentThatStaysAtWork()
         ann.opensTheApp()
@@ -69,7 +85,7 @@ private fun Device.seesTheTileLand() = step("sees the tile land") {
 }
 
 private fun Device.opensTheSignOfTheTile(words: String) = step("opens the sign \"$words\"") {
-    await("the sign") { count(hasText(words, substring = true)) > 0 }
+    await("the sign") { shows(TileSign and hasContentDescription(words, substring = true)) }
     press(TileSign)
 }
 

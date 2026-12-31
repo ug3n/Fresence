@@ -60,10 +60,11 @@ import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.widePane
 import app.fresence.ui.energy.EnergyScreen
+import app.fresence.ui.factory.AgentSign
+import app.fresence.ui.factory.AgentSignChip
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.FactoryScreen
 import app.fresence.ui.factory.FactoryState
-import app.fresence.ui.factory.TileSign
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.layer.OverlayLayers
@@ -234,7 +235,7 @@ fun Shell(
         val frameMarks = remember(platform) { FrameMarks(platform::markFrameState) }
         var choosingApps by rememberSaveable { mutableStateOf(false) }
         val zone = LocalZone.current
-        val graph = retain(state, clock, zone, runner) { state.graph(clock, zone, runner.confirmed, platform.stillCamera) }
+        val graph = retain(state, clock, zone, runner) { state.graph(clock, zone, runner.confirmed, platform.stillCamera, platform.shellHost) }
         val today by remember(ticker, zone) { derivedStateOf { platform.seasonDate ?: ticker.value.toLocalDateTime(zone).date } }
         LaunchedEffect(platform.appIcons, today, state.seasonOff) {
             val icons = platform.appIcons ?: return@LaunchedEffect
@@ -594,7 +595,7 @@ private fun HomeScreen(
         latestWarmUp()
     }
     val editorSaves = viewModelOf<EditorSaves>(graph.editorSaves)
-    val ask = signedAsk(platform.hasHover, graph, connectionHost, layoutClass) { navigator.showEditor(rooms.ui.current) }
+    val ask = signedAsk(platform.hasHover, graph, connectionHost, layoutClass, navigator) { rooms.ui.current }
     EditorSavingNotice(editorSaves) { target ->
         editorSaves.reopen(target)
         if (navigator.editor == null) navigator.reopenEditor((target as? EditorScope.Room)?.room)
@@ -829,17 +830,35 @@ private fun MarkRoom(rooms: RoomsState) {
     }
 }
 
-/** The ask field of a pointer device; a wide window also says in its header what it draws. */
+/** The ask field of a pointer device, and the header's sign of the agent's work. */
 @Composable
-private fun signedAsk(hasHover: Boolean, graph: AppGraph, header: ConnectionPanelHost, layout: LayoutClass, onOpen: () -> Unit): AskState? {
+private fun signedAsk(
+    hasHover: Boolean,
+    graph: AppGraph,
+    header: ConnectionPanelHost,
+    layout: LayoutClass,
+    navigator: HomeNavigator,
+    room: () -> RoomId?,
+): AskState? {
     if (!hasHover) return null
     val ask = viewModelOf<AskState>(graph.ask)
-    val open by rememberUpdatedState(onOpen)
-    header.tileSign = remember(ask, layout) {
-        val sign: @Composable () -> Unit = { TileSign(ask.waits, ask.tiles) { open() } }
-        sign.takeIf { layout == LayoutClass.DESKTOP }
+    val current by rememberUpdatedState(room)
+    header.agentSign = remember(ask, layout, navigator) {
+        { AgentSignChip(ask.signs, ask.tiles, compact = layout != LayoutClass.DESKTOP) { navigator.showAgentWork(it, current()) } }
     }
+    val inEditor = navigator.editor != null
+    val onShellPage = navigator.pages.top == HomeRoute.ConnectShell
+    LaunchedEffect(ask, inEditor) { if (inEditor) ask.signs.seeingCards() }
+    LaunchedEffect(ask, onShellPage) { if (onShellPage) ask.signs.seeingShell() }
     return ask
+}
+
+private fun HomeNavigator.showAgentWork(sign: AgentSign, room: RoomId?) {
+    if (sign == AgentSign.ConnectingShell || sign == AgentSign.ShellReady) {
+        pages.reset(SettingsPath + HomeRoute.ConnectShell)
+    } else {
+        showEditor(room)
+    }
 }
 
 @Composable

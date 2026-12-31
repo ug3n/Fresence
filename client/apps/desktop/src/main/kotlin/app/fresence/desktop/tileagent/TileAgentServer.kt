@@ -149,7 +149,11 @@ internal class TileAgentServer(
             val held = config()
             if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token, held.tile_agent_client)
         }
-        runs.recover()
+        val cut = runs.recover() ?: return
+        mutex.withLock {
+            val serving = state.value as? TileAgentState.Serving ?: return
+            runs.start(cut.tile, cut.agent, serving.url, resumed = true)
+        }
     }
 
     override suspend fun connect() = mutex.withLock { link() }
@@ -183,6 +187,8 @@ internal class TileAgentServer(
     }
 
     override suspend fun stop() = runs.stop()
+
+    suspend fun quit() = runs.quit()
 
     override fun said(): String = runs.said()
 

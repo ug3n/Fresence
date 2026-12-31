@@ -1563,6 +1563,10 @@
     <string name="tile_wait_sign">Drawing a tile</string>
     <string name="tile_wait_ready">%1$s is ready</string>
     <string name="tile_wait_open">Open</string>
+    <string name="agent_sign_card">Drawing a card</string>
+    <string name="agent_sign_shell">Connecting the shell</string>
+    <string name="agent_sign_card_ready">The card is ready</string>
+    <string name="agent_sign_shell_ready">Widgets are connected</string>
     <string name="factory_motion">Motion</string>
     <string name="factory_now">Now</string>
     <string name="factory_tone_primary">Theme color</string>

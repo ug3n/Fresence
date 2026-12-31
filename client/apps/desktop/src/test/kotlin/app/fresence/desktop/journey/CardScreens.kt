@@ -95,6 +95,8 @@ internal fun Device.installsAnAgentThatStaysAtWork() = step("installs an agent p
     program.toFile().setExecutable(true)
 }
 
+internal const val AGENT_SIGN = "agent_sign"
+
 private val Device.agentSecret get() = agentFolder.resolve("secret")
 private val Device.agentLeaves get() = agentFolder.resolve("leaves")
 
@@ -107,6 +109,16 @@ internal fun Device.asksTheAgentItStarts(request: String): String {
     asksInTheEditor(request)
     await("the agent started") { agentSecret.exists() }
     return agentSecret.readText()
+}
+
+/** The secret of the run the app started by itself, after the one that had `before`. */
+internal fun Device.seesTheAgentStartAgain(before: String): String {
+    await("the agent started again") { agentSecret.exists() && agentSecret.readText() != before }
+    return agentSecret.readText()
+}
+
+internal fun Device.seesTheSign(words: String) = step("sees the sign \"$words\"") {
+    await("the sign") { shows(hasTestTag(AGENT_SIGN) and hasContentDescription(words)) }
 }
 
 internal fun Device.seesTheAgentLeave() = step("sees the agent program end") {
