@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
 import app.fresence.uikit.attempt
 import fresence.content.v1.CanvasCap
+import fresence.content.v1.CanvasDrop
 import fresence.content.v1.CanvasGradient
+import fresence.content.v1.CanvasGroup
 import fresence.content.v1.CanvasPattern
 import fresence.content.v1.CanvasRibbon
 import fresence.content.v1.Outline
@@ -149,6 +151,24 @@ private fun Outline.trace(target: (verb: Char) -> Path) {
         closed = verb == 'Z'
     }
 }
+
+internal const val SIGMAS = 3f
+internal const val LEAST_RADIUS = 0.001f
+internal const val HIGHEST_FREQUENCY = 1000f
+
+/** The outside of a shape as far as the blur of its inner shade reaches. */
+internal fun Path.around(drop: CanvasDrop): Path {
+    val shape = this
+    val reach = 2 * (SIGMAS * drop.blur / 2 + abs(drop.dx) + abs(drop.dy) + 1)
+    return Path().apply {
+        addPath(shape)
+        addRect(shape.getBounds().inflate(reach))
+        fillType = PathFillType.EvenOdd
+    }
+}
+
+/** Nothing of it has an area. */
+internal val CanvasGroup.flat: Boolean get() = scale_x == 0f || scale_y == 0f
 
 /** Places never go back, whatever was sent: Skia and Android differ in what they do with one that does. */
 internal fun CanvasGradient.tones(color: (String) -> Int): List<Pair<Float, Int>> {

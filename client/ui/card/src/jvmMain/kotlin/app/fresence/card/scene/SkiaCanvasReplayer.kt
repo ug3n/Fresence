@@ -2,7 +2,6 @@ package app.fresence.card.scene
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asSkiaPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -14,7 +13,6 @@ import fresence.content.v1.CanvasBitmap
 import fresence.content.v1.CanvasBlend
 import fresence.content.v1.CanvasCap
 import fresence.content.v1.CanvasClip
-import fresence.content.v1.CanvasDrop
 import fresence.content.v1.CanvasEffects
 import fresence.content.v1.CanvasGradient
 import fresence.content.v1.CanvasGroup
@@ -73,13 +71,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import androidx.compose.ui.geometry.Offset as ComposeOffset
-import androidx.compose.ui.geometry.Rect as ComposeRect
-import androidx.compose.ui.graphics.Path as ComposePath
 
-private const val SIGMAS = 3f
-private const val LEAST_RADIUS = 0.001f
-private const val HIGHEST_FREQUENCY = 1000f
 private const val OPAQUE = 0xFF
 private const val BLACK = 0xFF shl 24
 
@@ -162,6 +154,7 @@ private class SkiaReplay(private val drawing: CanvasDrawing, private val colors:
     }
 
     private fun Canvas.group(group: CanvasGroup) = kept {
+        if (group.flat) return@kept
         translate(group.dx, group.dy)
         rotate(group.turn)
         scale(group.scale_x ?: 1f, group.scale_y ?: 1f)
@@ -285,16 +278,6 @@ private class SkiaReplay(private val drawing: CanvasDrawing, private val colors:
             clipPath(shape.asSkiaPath(), if (shade.inner_) ClipMode.INTERSECT else ClipMode.DIFFERENCE, true)
             translate(drop.dx, drop.dy)
             drawPath(if (shade.inner_) shape.around(drop).asSkiaPath() else shape.asSkiaPath(), paint)
-        }
-    }
-
-    private fun ComposePath.around(drop: CanvasDrop): ComposePath {
-        val reach = 2 * (SIGMAS * drop.blur / 2 + kotlin.math.abs(drop.dx) + kotlin.math.abs(drop.dy) + 1)
-        val shape = this
-        return ComposePath().apply {
-            addPath(shape, ComposeOffset.Zero)
-            addRect(ComposeRect(shape.getBounds().topLeft, shape.getBounds().bottomRight).inflate(reach))
-            fillType = PathFillType.EvenOdd
         }
     }
 
