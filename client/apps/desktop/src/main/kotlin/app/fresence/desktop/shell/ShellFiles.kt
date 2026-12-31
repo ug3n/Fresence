@@ -87,11 +87,12 @@ private fun entryOf(file: Path): Entry? = when {
 }
 
 /** Links are not followed, so nothing outside of `root` is read. */
-private fun scan(root: Path): Scan {
+private fun scan(root: Path, check: () -> Unit = {}): Scan {
     val entries = sortedMapOf<String, Entry>()
     val gits = mutableListOf<Path>()
     var bytes = 0L
     fun add(file: Path) {
+        check()
         val entry = entryOf(file) ?: return
         entries[file.relativeTo(root).invariantSeparatorsPathString] = entry
         if (entry is Entry.Plain) bytes += file.fileSize()
@@ -135,11 +136,15 @@ internal class ShellCopy private constructor(private val directory: Path, val ro
     companion object {
         class Taken(val copy: ShellCopy, val gits: List<Path>)
 
-        /** The list of entries is written last: without it there was no run and nothing to give back. */
-        fun take(root: Path, directory: Path): Taken {
+        /** The list of entries is written last: without it there was no run and nothing to give back. `check` stops the copy by throwing. */
+        fun take(root: Path, directory: Path, check: () -> Unit = {}): Taken {
             clear(directory)
-            val scan = scan(root)
-            scan.entries.filterValues { it is Entry.Plain }.keys.forEach { root.resolve(it).copyInto(directory.resolve(BEFORE).resolve(it)) }
+            val scan = scan(root, check)
+            for ((path, entry) in scan.entries) {
+                if (entry !is Entry.Plain) continue
+                check()
+                root.resolve(path).copyInto(directory.resolve(BEFORE).resolve(path))
+            }
             directory.createDirectories()
             replace(directory.resolve(ENTRIES), format.encodeToString(Entries(root.toString(), scan.entries)).encodeToByteArray())
             return Taken(ShellCopy(directory, root, scan.entries), scan.gits)

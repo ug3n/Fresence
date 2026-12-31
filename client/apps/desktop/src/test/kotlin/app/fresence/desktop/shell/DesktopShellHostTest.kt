@@ -6,9 +6,14 @@ import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellPlace
 import app.fresence.model.shell.ShellRemoval
 import fresence.local.v1.Config
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assume.assumeTrue
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
@@ -240,6 +245,56 @@ internal class DesktopShellHostTest : ShellStand() {
         runBlocking { host.stop() }
         assertNull(assertIs<ShellLink.Ready>(host.link.value).failed)
         assertUntouched()
+        assertFalse(config.value.local_api)
+        assertTrue(turn.take())
+    }
+
+    @Test
+    fun connectShowsAtOnceWhileTheFolderIsStillCopied() {
+        helper(wires)
+        var copied: Boolean? = null
+        scope.launch(Dispatchers.Unconfined) {
+            host.link.first { it is ShellLink.Connecting }
+            copied = state.resolve("shell/run/entries.json").exists()
+        }
+        assertTrue(connect())
+        ended()
+        assertEquals(false, copied)
+    }
+
+    @Test
+    fun aStopWhileTheFolderIsCopiedStartsNoAgent() = runBlocking {
+        helper(wires)
+        host.start()
+        scope.launch(Dispatchers.Unconfined) {
+            host.link.first { it is ShellLink.Connecting }
+            io.hold()
+        }
+        val connected = scope.async { host.connect("helper", match = false) }
+        withTimeout(10.seconds) { io.reached.await() }
+        // Returns once connect has let go of the lock, so the stop below cancels before the copy is released.
+        withTimeout(10.seconds) { host.look() }
+        val stopped = scope.launch(start = CoroutineStart.UNDISPATCHED) { host.stop() }
+        io.release()
+        withTimeout(10.seconds) { stopped.join() }
+        assertTrue(connected.await())
+        assertFalse(dir.resolve("arguments").exists())
+        assertFalse(state.resolve("shell/run").exists())
+        assertFalse(log.all.any { it.startsWith("shell_run_started") })
+        assertUntouched()
+        assertFalse(config.value.local_api)
+        assertTrue(turn.take())
+    }
+
+    @Test
+    fun aFolderThatCannotBeCopiedStartsNoAgent() {
+        helper(wires)
+        put(folder.resolve("locked"), "")
+        folder.resolve("locked").toFile().setReadable(false)
+        assumeTrue(!folder.resolve("locked").toFile().canRead())
+        assertFalse(connect())
+        assertIs<ShellLink.Ready>(host.link.value)
+        assertFalse(dir.resolve("arguments").exists())
         assertFalse(config.value.local_api)
         assertTrue(turn.take())
     }

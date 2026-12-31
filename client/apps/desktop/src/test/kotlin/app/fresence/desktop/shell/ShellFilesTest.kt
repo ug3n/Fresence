@@ -2,6 +2,7 @@ package app.fresence.desktop.shell
 
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.tempDir
+import kotlinx.coroutines.CancellationException
 import org.junit.Assume.assumeTrue
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -25,6 +26,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -87,6 +89,13 @@ class ShellFilesTest {
         assertEquals(emptyList(), difference.stuck())
         assertEquals(emptyList(), difference.takeOut())
         assertEquals(untouched, tree())
+    }
+
+    @Test
+    fun aStoppedCopyLeavesNothingToGiveBack() {
+        put("list.qml", LIST)
+        assertFailsWith<CancellationException> { ShellCopy.take(root, before) { throw CancellationException() } }
+        assertNull(ShellCopy.left(before))
     }
 
     @Test

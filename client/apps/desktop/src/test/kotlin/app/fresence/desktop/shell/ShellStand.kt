@@ -13,6 +13,8 @@ import app.fresence.desktop.tileagent.Lines
 import app.fresence.desktop.tileagent.codexHome
 import fresence.local.v1.Config
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +29,8 @@ import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createParentDirectories
 import kotlin.io.path.exists
@@ -40,6 +44,32 @@ import kotlin.test.assertFalse
 internal const val HELPER_NAME = "Helper"
 internal const val STAND_LIST = "import a\nlist: [one]\n"
 
+/** Keeps the disk work it is given until released. */
+internal class HeldDispatcher : CoroutineDispatcher() {
+    private val waiting = mutableListOf<Runnable>()
+    private var holds = false
+    val reached = CompletableDeferred<Unit>()
+
+    @Synchronized
+    fun hold() {
+        holds = true
+    }
+
+    @Synchronized
+    fun release() {
+        holds = false
+        waiting.forEach { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) }
+        waiting.clear()
+    }
+
+    @Synchronized
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        if (!holds) return Dispatchers.Default.dispatch(context, block)
+        waiting.add(block)
+        reached.complete(Unit)
+    }
+}
+
 /** A computer with a shell the app knows and an agent that is a script, in a folder of its own. */
 internal open class ShellStand {
     val dir = tempDir("fresence-shell-host").toRealPath()
@@ -52,7 +82,8 @@ internal open class ShellStand {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val scheduler = TestCoroutineScheduler()
     val log = Lines()
-    private val env = CoreEnv(scope, CoreDispatchers.of(Dispatchers.Default), TestClock(scheduler), log)
+    val io = HeldDispatcher()
+    private val env = CoreEnv(scope, CoreDispatchers(Dispatchers.Default, io), TestClock(scheduler), log)
     val config = MutableStateFlow(Config())
     var coreClosed = false
     var diskFull = false

@@ -18,14 +18,19 @@ import app.fresence.model.shell.ShellHost
 import app.fresence.model.shell.ShellLink
 import app.fresence.model.shell.ShellRemoval
 import fresence.local.v1.Config
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -144,26 +149,28 @@ internal class DesktopShellHost(
 
     override suspend fun pick(agent: String, model: String?, effort: String?) = editConfig { it.picking(agent, model, effort) }
 
-    override suspend fun connect(agent: String, match: Boolean): Boolean = mutex.withLock {
-        if (job?.isActive == true) return false
-        show()
-        if (mutableLink.value !is ShellLink.Ready) return false
-        val folder = found.folder ?: return false
-        val program = withContext(env.dispatchers.io) { agentSearch.find() }
-            .firstOrNull { it.program.id == agent && agentSearch.startsInFolder(it) } ?: return false
-        if (!turn.take()) return false
-        withContext(NonCancellable) {
-            val taken = onDisk { take(program, folder) } ?: return@withContext false.also { turn.give() }
+    override suspend fun connect(agent: String, match: Boolean): Boolean {
+        val copied = CompletableDeferred<Boolean>()
+        mutex.withLock {
+            if (job?.isActive == true) return false
+            show()
+            if (mutableLink.value !is ShellLink.Ready) return false
+            val folder = found.folder ?: return false
+            val program = withContext(env.dispatchers.io) { agentSearch.find() }
+                .firstOrNull { it.program.id == agent && agentSearch.startsInFolder(it) } ?: return false
+            if (!turn.take()) return false
             // Undispatched, so a scope that is already cancelled still gets to the block that gives the files back.
-            job = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(program, taken, match) }
-            true
+            job = env.scope.launch(start = CoroutineStart.UNDISPATCHED) { run(program, folder, match, copied) }
+                // A stop during the copy is a connect that started; a copy that threw is not.
+                .apply { invokeOnCompletion { copied.complete(it == null || it is CancellationException) } }
         }
+        return copied.await()
     }
 
-    private fun take(program: FoundAgent, folder: Path): Taken {
+    private fun take(program: FoundAgent, folder: Path, check: () -> Unit): Taken {
         runFiles.prepare()
+        val before = ShellCopy.take(folder, kept.run, check)
         keep(kept.note, Note(turnedOnApi = !config().local_api))
-        val before = ShellCopy.take(folder, kept.run)
         return Taken(before.copy, found, FolderAccess(program.file, folder, modulePath, before.gits))
     }
 
@@ -173,16 +180,21 @@ internal class DesktopShellHost(
     }
 
     override suspend fun stop() {
-        job?.cancelAndJoin()
+        mutex.withLock { job }?.cancelAndJoin()
     }
 
-    private suspend fun run(program: FoundAgent, taken: Taken, match: Boolean) {
+    /** The link says it is connecting before the folder is copied: a large shell takes seconds. */
+    private suspend fun run(program: FoundAgent, folder: Path, match: Boolean, copied: CompletableDeferred<Boolean>) {
         var end: End? = null
         words = LastWords()
         val startedAt = env.clock.now()
-        mutableLink.value = ShellLink.Connecting(taken.found.ready?.shown, program.program.name, startedAt)
+        mutableLink.value = ShellLink.Connecting(found.ready?.shown, program.program.name, startedAt)
+        val taken = copy(program, folder)
+        copied.complete(taken != null)
+        if (taken == null) return
         env.log.info("shell_run_started", "agent" to program.program.id, "known" to (taken.found.ready != null))
         try {
+            currentCoroutineContext().ensureActive()
             editConfig { it.copy(tile_agent_program = program.program.id, local_api = true) }
             withContext(env.dispatchers.io + NonCancellable) { open(program, taken, match) }
             end = watch(until = startedAt + RUNS_FOR)
@@ -192,6 +204,29 @@ internal class DesktopShellHost(
             end = End.EXITED
         } finally {
             withContext(NonCancellable) { finish(program, taken, end) }
+        }
+    }
+
+    private suspend fun copy(program: FoundAgent, folder: Path): Taken? {
+        val running = currentCoroutineContext().job
+        var taken: Taken? = null
+        try {
+            taken = onDisk { take(program, folder, running::ensureActive) }
+        } finally {
+            if (taken == null) withContext(NonCancellable) { drop() }
+        }
+        return taken
+    }
+
+    private suspend fun drop() {
+        try {
+            onDisk {
+                clear(kept.run)
+                runFiles.clear()
+            }
+        } finally {
+            turn.give()
+            show()
         }
     }
 
