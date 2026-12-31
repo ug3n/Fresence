@@ -141,7 +141,9 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
     val undoable by shownWhen(shot != null)
     val retries = shot?.retryable == true
     val trouble by shownWhen(retries)
-    val act = shot?.let { scene.onCamera { if (retries) scene.actions.retry(it.key) else scene.actions.undo(it.key) } }
+    val waits = shot?.retryWaits == true
+    val dim by shownWhen(waits)
+    val act = shot?.takeUnless { waits }?.let { scene.onCamera { if (retries) scene.actions.retry(it.key) else scene.actions.undo(it.key) } }
     val edit = shot?.takeIf { it.editable && !failed }?.let { editable ->
         scene.actions.edit?.let { edit -> scene.onCamera { edit(editable.key) } }
     }
@@ -175,7 +177,9 @@ private fun UndoSlot(scene: CaptureScene, shot: CaptureShot?, roomName: String, 
         Shown({ coming(undoable) * leaving(trouble) * coming(split) }) {
             Symbol("undo", size = SplitIcon, tint = ink.ink, contentDescription = label)
         }
-        Shown({ coming(undoable) * coming(trouble) }) { SlotFace("refresh", stringResource(KitRes.string.kitRetry), scene, onError = true) }
+        Shown({ coming(undoable) * coming(trouble) * (1f - (1f - DIMMED) * dim) }) {
+            SlotFace("refresh", stringResource(KitRes.string.kitRetry), scene, onError = true)
+        }
     }
 }
 

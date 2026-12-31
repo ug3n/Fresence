@@ -306,11 +306,14 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
     val primary = MaterialTheme.colorScheme.primaryContainer
     val failed = (chosen as? StripItem.Shot)?.shot?.takeIf { it.retryable }
     val trouble by shownWhen(failed != null)
+    val waits = failed?.retryWaits == true
+    val dim by shownWhen(waits)
     val nothing by shownWhen(chosen == null)
     val editor = scene.editing?.editor
     val press = when {
         !state.open -> null
         editor != null -> ({ editor.edits = editor.edits.toggleSound() })
+        scene.looking && waits -> null
         scene.looking -> ({ if (failed != null) scene.actions.retry(failed.key) else chosen?.let(scene.actions.share) ?: Unit })
         else -> scene.actions.flip
     }
@@ -332,7 +335,7 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
         FlipFace(scene) { ink.ink }
         val present = { coming(phase.list) * (1f - (1f - DIMMED) * nothing) }
         Shown({ present() * leaving(trouble) }) { Face("share", stringResource(Res.string.action_share), ink.ink) }
-        Shown({ present() * coming(trouble) }) { Face("refresh", stringResource(KitRes.string.kitRetry), ink.ink) }
+        Shown({ present() * coming(trouble) * (1f - (1f - DIMMED) * dim) }) { Face("refresh", stringResource(KitRes.string.kitRetry), ink.ink) }
     }
 }
 

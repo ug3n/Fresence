@@ -17,6 +17,7 @@ import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runTestOnMain
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.media.CATCH_UP
 import app.fresence.ui.media.MAX_POSTS
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipMaker
@@ -541,7 +542,7 @@ class CaptureShotsTest : MainClockTest() {
     }
 
     @Test
-    fun aFailedShotOffersNoRetryWhileTheLimitIsReached() = runTestOnMain {
+    fun aFailedShotKeepsItsRetryButCannotTakeItWhileTheLimitIsReached() = runTestOnMain {
         val shots = shots()
         postFailure = ClientError.Offline
         val failed = shots.take(finished())
@@ -553,11 +554,52 @@ class CaptureShotsTest : MainClockTest() {
         shots.retry(failed)
         runCurrent()
         assertEquals(MAX_POSTS, shots.ui.count)
-        assertFalse(shots.ui.shots.first { it.key == failed }.retryable)
+        assertIs<ShotPhase.Failed>(shots.phase(failed))
+        assertTrue(shots.ui.shots.first { it.key == failed }.retryWaits)
 
         shots.undo(keys.last())
         runCurrent()
-        assertTrue(shots.ui.shots.first { it.key == failed }.retryable)
+        assertTrue(shots.ui.shots.first { it.key == failed }.let { it.retryable && !it.noPlace })
+    }
+
+    private fun TestScope.twoRefusedAtOneFreePlace(shots: CaptureShots): List<ShotKey> {
+        sample.uploadRefusal = ClientError.Limit("posts", retryAfter = null)
+        val refused = List(2) { shots.take(finished()) }
+        runCurrent()
+        repeat(MAX_POSTS - 1 - shots.ui.count) { shots.take(Clip()) }
+        runCurrent()
+        return refused
+    }
+
+    @Test
+    fun twoQuickRetriesAtTheLastPlaceDoNotPassTheLimit() = runTestOnMain {
+        val shots = shots()
+        val (first, second) = twoRefusedAtOneFreePlace(shots)
+        sample.uploadRefusal = null
+
+        shots.retry(first)
+        shots.retry(second)
+        runCurrent()
+
+        assertEquals(MAX_POSTS, shots.ui.count)
+        assertIs<ShotPhase.Failed>(shots.phase(second))
+    }
+
+    @Test
+    fun aRetryThatStaysFailedGivesItsPlaceBack() = runTestOnMain {
+        val shots = shots()
+        val (first, second) = twoRefusedAtOneFreePlace(shots)
+
+        shots.retry(first)
+        runCurrent()
+        assertTrue(shots.ui.shots.first { it.key == second }.noPlace)
+        assertTrue(shots.ui.shots.first { it.key == first }.retryWaits, "a tap on the shot being resent does nothing, so it looks so")
+
+        advanceTimeBy(CATCH_UP)
+        runCurrent()
+        assertEquals(MAX_POSTS - 1, shots.ui.count)
+        assertFalse(shots.ui.shots.first { it.key == second }.noPlace)
+        assertFalse(shots.ui.shots.first { it.key == first }.retryWaits)
     }
 
     @Test

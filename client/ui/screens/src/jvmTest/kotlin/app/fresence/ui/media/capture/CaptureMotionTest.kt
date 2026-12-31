@@ -31,7 +31,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -42,6 +44,8 @@ import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.LocalCardAmbient
 import app.fresence.card.tile.providesWithMedia
 import app.fresence.demo.DEMO_START
+import app.fresence.demo.DemoClock
+import app.fresence.demo.SampleAgent
 import app.fresence.media.ClipDecoder
 import app.fresence.media.strip.ClipStripDecoder
 import app.fresence.media.strip.ClipStripReader
@@ -49,12 +53,16 @@ import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
 import app.fresence.ui.app.MainClockTest
+import app.fresence.ui.app.closing
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.ui.app.runSkikoOnMainClock
 import app.fresence.ui.clip.ClipCut
+import app.fresence.ui.media.MAX_POSTS
+import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipCamera
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.ClipTake
+import app.fresence.ui.platform.StillShot
 import app.fresence.ui.platform.VideoFile
 import app.fresence.ui.room.clip.ClipEditor
 import app.fresence.ui.room.clip.ClipMaxLength
@@ -64,6 +72,7 @@ import app.fresence.uikit.captureToImage
 import app.fresence.uikit.traceFrames
 import fresence.local.v1.ViewfinderShape
 import fresence.media.v1.Kind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +86,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 private const val SETTLED_MS = 1500L
 private const val FRAME_MS = 16L
@@ -133,6 +144,7 @@ class CaptureMotionTest : MainClockTest() {
     private var page by mutableStateOf(CapturePage())
     private var viewfinder by mutableStateOf(ViewfinderShape.VIEWFINDER_SHAPE_UNSPECIFIED)
     private var meter by mutableStateOf(CaptureMeter())
+    private var actions = CaptureActions()
 
     private fun shot(key: Long, phase: ShotPhase = ShotPhase.Posted(MediaId("m$key".encodeUtf8()))) =
         StripItem.Shot(CaptureShot(ShotKey(key), Kind.KIND_PHOTO, null, setOf(rest.room), DEMO_START, phase, retryable = phase is ShotPhase.Failed))
@@ -155,7 +167,7 @@ class CaptureMotionTest : MainClockTest() {
                             meter,
                             listOf(1f, 2f),
                             "Friends",
-                            CaptureActions(),
+                            actions,
                             picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value % 2 == 1L) Color.Red else Color.Blue)) },
                             preview = { Box(it.background(Color.Green)) },
                             page = page,
@@ -286,6 +298,38 @@ class CaptureMotionTest : MainClockTest() {
         val trace = trace(pixels = true) { shots = sent(shot(1, ShotPhase.Failed(ClientError.Offline))) }
         trace.assertNoPop("undo slot", trace.px(geometry.undo))
         trace.assertNoPop("sent shot", trace.px(geometry.sent))
+    }
+
+    private fun ComposeUiTest.refusedShotAtThePostLimit(): CaptureShotsUi {
+        val clock = DemoClock()
+        val sample = SampleAgent(clock)
+        val shots = closing(CaptureShots(sample, clock))
+        fun take(still: CompletableDeferred<StillShot?>, takenAt: Instant) = shots.add(PhotoShot(still) {}, Sample.friends, cover = null, takenAt = takenAt)
+        sample.uploadRefusal = ClientError.Limit("posts", retryAfter = null)
+        take(CompletableDeferred(StillShot("photo.jpg")), clock.now())
+        mainClock.advanceTimeByFrame()
+        repeat(MAX_POSTS - shots.ui.count) { take(CompletableDeferred(), clock.now() - 1.minutes) }
+        mainClock.advanceTimeByFrame()
+        return shots.ui.copy(items = shots.ui.items.filterIsInstance<StripItem.Shot>())
+    }
+
+    @Test
+    fun aRefusedShotAtThePostLimitKeepsItsRetryAndATapDiscardsNothing() = runOnMainClock {
+        val calls = mutableListOf<String>()
+        actions = CaptureActions(undo = { calls += "undo" }, retry = { calls += "retry" }, share = { calls += "share" })
+        show()
+        shots = refusedShotAtThePostLimit()
+        mainClock.advanceTimeBy(SETTLED_MS)
+
+        onNodeWithText("Retry", useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(SETTLED_MS)
+        state = rest.copy(stage = CaptureStage.Looking)
+        page = CapturePage(chosen = shots.shots.first().key)
+        mainClock.advanceTimeBy(SETTLED_MS)
+        onNodeWithTag(CAPTURE_RIGHT_TAG).performClick()
+        mainClock.advanceTimeBy(SETTLED_MS)
+
+        assertEquals(emptyList(), calls)
     }
 
     private fun editing() = sent(shot(1, ShotPhase.Editing))

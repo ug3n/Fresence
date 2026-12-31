@@ -117,7 +117,11 @@ data class CaptureShot(
     val file: String? = null,
     val edited: Boolean = false,
     val retryable: Boolean = false,
+    val noPlace: Boolean = false,
+    val retrying: Boolean = false,
 ) {
+    val retryWaits: Boolean get() = retryable && (noPlace || retrying)
+
     // Only the trimmed copy of an edited clip was posted and it is not kept, so there is nothing to edit again.
     val editable: Boolean get() = kind == Kind.KIND_CLIP && !edited
 }
@@ -165,6 +169,8 @@ private data class Taken(
     val takenBack: Set<UploadId> = emptySet(),
     val forgotten: Map<UploadId, ForgottenShot> = emptyMap(),
     val removed: Set<String> = emptySet(),
+    // Failed uploads being resent: they hold a place before the model says so.
+    val retrying: Set<UploadId> = emptySet(),
     // Taken from the tap on Edit until the held post is released or replaced: one clip is edited at a time.
     val underEdit: ShotKey? = null,
     val editing: ClipEditing? = null,
@@ -215,10 +221,14 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     }
 
     fun retry(key: ShotKey) {
-        val shot = project(taken.value, agent.model.value).shots.firstOrNull { it.key == key && it.retryable } ?: return
-        if (shot.upload == null) return start(key)
+        val shot = project(taken.value, agent.model.value).shots.firstOrNull { it.key == key && it.retryable && !it.retryWaits } ?: return
+        val upload = shot.upload ?: return start(key)
+        taken.update { it.copy(retrying = it.retrying + upload) }
         work.launch {
-            attempt { agent.retryUpload(shot.upload) }.onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
+            attempt { agent.retryUpload(upload) }
+                .onSuccess { withTimeoutOrNull(CATCH_UP) { agent.model.first { phaseOf(it, upload) !is ShotPhase.Failed } } }
+                .onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
+            taken.update { it.copy(retrying = it.retrying - upload) }
         }
     }
 
@@ -514,7 +524,7 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
         val shot = forgotten[item.ref.id]
         StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, shot?.takenAt ?: item.postedAt ?: item.expiresAt, shot)
     }
-    val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed && model.media.postIds[it.id] !in live }
+    val underWay = model.media.uploads.count { (it.status !is UploadStatus.Failed || it.id in taken.retrying) && model.media.postIds[it.id] !in live }
     val notInModelYet = taken.shots.count { shot ->
         val upload = shot.upload
         val counted = upload != null && (model.media.uploads.any { it.id == upload } || model.media.postIds[upload] in live)
@@ -525,7 +535,7 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
     // A failed shot is not counted, so sending it again takes a place.
     val shots = taken.shots.asReversed()
         .filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }
-        .map { StripItem.Shot(it.copy(retryable = count < MAX_POSTS && it.canRetry(model))) }
+        .map { StripItem.Shot(it.copy(retryable = it.canRetry(model), noPlace = count >= MAX_POSTS, retrying = it.upload in taken.retrying)) }
     return CaptureShotsUi(
         items = (shots + posts).filterNot { it.media in removed }.sortedByDescending { it.at },
         count = count,
