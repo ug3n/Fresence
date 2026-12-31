@@ -78,7 +78,7 @@ func (b *installBench) must(err error) {
 }
 
 // The launcher of the fake app is a shell: the installer runs it without arguments and it exits.
-func (b *installBench) publish(version string) {
+func (b *installBench) publish(version string, moreLaunchers ...string) {
 	b.t.Helper()
 	shell, err := os.ReadFile("/bin/bash")
 	b.must(err)
@@ -90,7 +90,9 @@ func (b *installBench) publish(version string) {
 		_, err := files.Write(body)
 		b.must(err)
 	}
-	add("Fresence/bin/Fresence", 0o755, shell)
+	for _, launcher := range append([]string{"Fresence"}, moreLaunchers...) {
+		add("Fresence/bin/"+launcher, 0o755, shell)
+	}
 	add("Fresence/lib/app/Fresence.cfg", 0o644, []byte("java-options=-Dfresence.release="+version+"\n"))
 	add("Fresence/lib/app/libskiko-linux-x64.so", 0o644, nil)
 	add("Fresence/lib/app/resources/fresence", 0o755, shell)
@@ -249,9 +251,9 @@ func TestQuittingTheOldAppCannotSwapItsStagedUpdateOverTheUpgrade(t *testing.T) 
 	}
 }
 
-func (b *installBench) start() {
+func (b *installBench) start(launcher string) {
 	b.t.Helper()
-	running := exec.CommandContext(b.t.Context(), b.path(".local/share/fresence/desktop/bin/Fresence"), "-c", "read")
+	running := exec.CommandContext(b.t.Context(), b.path(".local/share/fresence/desktop/bin/"+launcher), "-c", "read")
 	stdin, err := running.StdinPipe()
 	b.must(err)
 	b.must(running.Start())
@@ -264,7 +266,7 @@ func (b *installBench) start() {
 func TestSecondRunUnderTheReplacedAppSaysToQuitIt(t *testing.T) {
 	b := newInstallBench(t)
 	b.mustInstall()
-	b.start()
+	b.start("Fresence")
 	if out := b.mustInstall(); strings.Contains(out, "quit the running") || strings.Contains(out, "Quit the running") {
 		t.Errorf("the running app is the installed one, yet:\n%s", out)
 	}
@@ -273,6 +275,64 @@ func TestSecondRunUnderTheReplacedAppSaysToQuitIt(t *testing.T) {
 	out := b.mustInstall()
 	if !strings.Contains(out, "already installed") || !strings.Contains(out, "Quit the running Fresence and open it again") {
 		t.Errorf("second run under the old app said:\n%s", out)
+	}
+}
+
+func TestARunningTrayLauncherCountsAsTheRunningApp(t *testing.T) {
+	b := newInstallBench(t)
+	b.publish("1.0.0", "FresenceTray")
+	b.mustInstall()
+	b.start("FresenceTray")
+	b.publish("2.0.0", "FresenceTray")
+	if out := b.mustInstall(); !strings.Contains(out, "quit the running Fresence and open it again") {
+		t.Errorf("an update under the app in the tray said:\n%s", out)
+	}
+	if out := b.mustInstall(); !strings.Contains(out, "Quit the running Fresence and open it again") {
+		t.Errorf("a second run under the replaced app in the tray said:\n%s", out)
+	}
+}
+
+func TestAutostartNamesALauncherTheInstalledAppHas(t *testing.T) {
+	const autostart = ".config/autostart/fresence.desktop"
+	const window, tray = ".local/share/fresence/desktop/bin/Fresence", ".local/share/fresence/desktop/bin/FresenceTray"
+	for name, c := range map[string]struct {
+		launchers []string
+		was, want string
+	}{
+		"an older app without the tray launcher": {nil, tray, window},
+		"a newer app with the tray launcher":     {[]string{"FresenceTray"}, tray, tray},
+		"an entry for the window launcher":       {[]string{"FresenceTray"}, window, window},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newInstallBench(t)
+			b.publish("2.0.0", "FresenceTray")
+			b.mustInstall()
+			entry := func(launcher string) string {
+				return "[Desktop Entry]\nExec=" + b.path(launcher) + " --tray\nHidden=true\n"
+			}
+			b.write(autostart, entry(c.was))
+			b.publish("1.0.0", c.launchers...)
+			b.mustInstall()
+			got, err := os.ReadFile(b.path(autostart))
+			b.must(err)
+			if string(got) != entry(c.want) {
+				t.Errorf("the entry is\n%s\nwant\n%s", got, entry(c.want))
+			}
+		})
+	}
+}
+
+func TestAutostartBehindALinkedDataDirGoesBackToTheWindowLauncher(t *testing.T) {
+	b := newInstallBench(t)
+	b.must(os.MkdirAll(b.path("disk/share"), 0o755))
+	b.must(os.MkdirAll(b.path(".local"), 0o755))
+	b.must(os.Symlink(b.path("disk/share"), b.path(".local/share")))
+	b.write(".config/autostart/fresence.desktop", "Exec="+b.path("disk/share/fresence/desktop/bin/FresenceTray")+" --tray\n")
+	b.mustInstall()
+	got, err := os.ReadFile(b.path(".config/autostart/fresence.desktop"))
+	b.must(err)
+	if want := "Exec=" + b.path("disk/share/fresence/desktop/bin/Fresence") + " --tray\n"; string(got) != want {
+		t.Errorf("the entry is %q, want %q", got, want)
 	}
 }
 
@@ -345,7 +405,7 @@ func TestDamagedDownloadPrintsOneError(t *testing.T) {
 func TestUpgradeUnderARunningAppDoesNotClaimItIsStarting(t *testing.T) {
 	b := newInstallBench(t)
 	b.mustInstall()
-	b.start()
+	b.start("Fresence")
 	for _, version := range []string{"2.0.0", "3.0.0"} {
 		b.publish(version)
 		out := b.mustInstall()

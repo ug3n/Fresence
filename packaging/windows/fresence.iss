@@ -14,6 +14,8 @@
 #define MyAppName "Fresence"
 #define HelperExeName "fresence-helper.exe"
 #define DesktopExeName "Fresence.exe"
+#define TrayExeName "FresenceTray.exe"
+#define AutostartKey "Software\Microsoft\Windows\CurrentVersion\Run"
 #define DesktopExitWaitMs 30000
 #define DesktopQuitWaitMs 10000
 
@@ -48,13 +50,13 @@ Root: HKCU; Subkey: "Software\Classes\fresence"; ValueType: string; ValueData: "
 Root: HKCU; Subkey: "Software\Classes\fresence"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\fresence\DefaultIcon"; ValueType: string; ValueData: "{app}\desktop\{#DesktopExeName},0"
 Root: HKCU; Subkey: "Software\Classes\fresence\shell\open\command"; ValueType: string; ValueData: """{app}\desktop\{#DesktopExeName}"" ""%1"""
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\desktop\{#DesktopExeName}"" --tray"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "{#AutostartKey}"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{code:TrayLauncher}"" --tray"; Flags: uninsdeletevalue; Check: not AutostartRemoved
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\desktop\{#DesktopExeName}"; AppUserModelID: "Fresence.Desktop"
 
 [Run]
-Filename: "{app}\desktop\{#DesktopExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Parameters: "{code:DesktopLaunchParams}"; Flags: nowait postinstall; Check: ShouldLaunchDesktop
+Filename: "{code:LauncherToStart}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Parameters: "{code:DesktopLaunchParams}"; Flags: nowait postinstall; Check: ShouldLaunchDesktop
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\desktop"
@@ -64,33 +66,81 @@ Type: dirifempty; Name: "{app}"
 [Code]
 var
   DesktopWasRunning: Boolean;
+  UpdateWithoutAutostart: Boolean;
+
+function AutostartRemoved(): Boolean;
+begin
+  Result := UpdateWithoutAutostart;
+end;
+
+function TrayLauncher(Param: String): String;
+begin
+  Result := ExpandConstant('{app}\desktop\{#TrayExeName}');
+  if not FileExists(Result) then
+    Result := ExpandConstant('{app}\desktop\{#DesktopExeName}');
+end;
+
+procedure FindOwnProcesses(ExeName: String; var FirstPath, PidArguments: String);
+var
+  Locator, Service, Processes, Process: Variant;
+  OwnDir, Path: String;
+  I: Integer;
+begin
+  OwnDir := AnsiLowercase(ExpandConstant('{app}\'));
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Processes := Service.ExecQuery('SELECT * FROM Win32_Process WHERE Name = ''' + ExeName + '''');
+    for I := 0 to Processes.Count - 1 do
+    begin
+      Process := Processes.ItemIndex(I);
+      if not VarIsNull(Process.ExecutablePath) then
+      begin
+        Path := Process.ExecutablePath;
+        if Pos(OwnDir, AnsiLowercase(Path)) = 1 then
+        begin
+          FirstPath := Path;
+          PidArguments := PidArguments + ' /PID ' + IntToStr(Process.ProcessId);
+        end;
+      end;
+    end;
+  except
+    Log('Could not list the processes of ' + ExeName + ': ' + GetExceptionMessage);
+  end;
+end;
+
+procedure FindDesktop(var FirstPath, PidArguments: String);
+begin
+  FindOwnProcesses('{#DesktopExeName}', FirstPath, PidArguments);
+  FindOwnProcesses('{#TrayExeName}', FirstPath, PidArguments);
+end;
+
+procedure ForceStop(PidArguments: String);
+var
+  ResultCode: Integer;
+begin
+  if PidArguments <> '' then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F' + PidArguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
 
 // The desktop app and its helper lock the app-image files; both must be gone
 // before [Files] can overwrite them. taskkill /F on the app leaves its helper
 // child running.
 procedure StopDesktop();
 var
-  ResultCode: Integer;
+  Path, Desktop, Helper: String;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#DesktopExeName} /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#HelperExeName} /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  FindDesktop(Path, Desktop);
+  ForceStop(Desktop);
+  FindOwnProcesses('{#HelperExeName}', Path, Helper);
+  ForceStop(Helper);
 end;
 
 function RunningDesktopPath(): String;
 var
-  Locator, Service, Processes: Variant;
+  PidArguments: String;
 begin
-  Result := '';
-  try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Processes := Service.ExecQuery(
-      'SELECT ExecutablePath FROM Win32_Process WHERE Name = ''{#DesktopExeName}'' AND ExecutablePath LIKE ''%\\desktop\\{#DesktopExeName}''');
-    if Processes.Count > 0 then
-      Result := Processes.ItemIndex(0).ExecutablePath;
-  except
-    Result := '';
-  end;
+  FindDesktop(Result, PidArguments);
 end;
 
 function DesktopRunning(): Boolean;
@@ -120,6 +170,14 @@ begin
     Result := '';
 end;
 
+function LauncherToStart(Param: String): String;
+begin
+  if DesktopLaunchParams('') = '--tray' then
+    Result := TrayLauncher('')
+  else
+    Result := ExpandConstant('{app}\desktop\{#DesktopExeName}');
+end;
+
 procedure WaitForDesktopExit(TimeoutMs: Integer);
 var
   Waited: Integer;
@@ -147,8 +205,14 @@ begin
   WaitForDesktopExit({#DesktopQuitWaitMs});
 end;
 
+function InstalledBefore(): Boolean;
+begin
+  Result := RegKeyExists(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  UpdateWithoutAutostart := InstalledBefore() and not RegValueExists(HKCU, '{#AutostartKey}', '{#MyAppName}');
   if LaunchRequest() <> '' then
     WaitForDesktopExit({#DesktopExitWaitMs});
   DesktopWasRunning := DesktopRunning();

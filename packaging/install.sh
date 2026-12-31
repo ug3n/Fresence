@@ -59,7 +59,7 @@ app_running() {
     local root line
     root="$(cd "$DATA_DIR/fresence" 2>/dev/null && pwd -P)" || return 1
     while read -r line; do
-        [[ $line == *" -> $root"/*/bin/Fresence$1 ]] && return 0
+        [[ $line == *" -> $root"/*/bin/Fresence?(Tray)$1 ]] && return 0
     done < <(ls -l /proc/[0-9]*/exe 2>/dev/null)
     return 1
 }
@@ -495,6 +495,16 @@ mv "$STAGE/Fresence" "$DESKTOP_DIR" 2>/dev/null || refuse "$DESKTOP_DIR"
 mv "$DESKTOP_DIR.staged" "$STAGE/staged" 2>/dev/null || true
 [ ! -f "$STAGE/$NOTICES_ASSET" ] || mv -f "$STAGE/$NOTICES_ASSET" "$DATA_DIR/fresence/$NOTICES_ASSET"
 ln -sfn "$DESKTOP_DIR/bin/Fresence" "$LAUNCHER"
+# Keep the launcher names in agreement with client/apps/desktop/.../Launchers.kt, which writes its resolved path into the entry.
+if [ ! -x "$DESKTOP_DIR/bin/FresenceTray" ] && [ -w "$AUTOSTART_ENTRY" ]; then
+    entry="$(<"$AUTOSTART_ENTRY")"
+    for bin in "$DESKTOP_DIR/bin" "$(cd "$DESKTOP_DIR/bin" && pwd -P)"; do
+        if [[ $entry == *"$bin/FresenceTray"* ]]; then
+            entry="${entry//"$bin/FresenceTray"/"$bin/Fresence"}"
+            printf '%s\n' "$entry" > "$AUTOSTART_ENTRY"
+        fi
+    done
+fi
 link_own() {
     if [ "$(readlink "$2" 2>/dev/null)" != "$1" ] && { [ -e "$2" ] || [ -L "$2" ]; }; then return 1; fi
     ln -sfn "$1" "$2"
