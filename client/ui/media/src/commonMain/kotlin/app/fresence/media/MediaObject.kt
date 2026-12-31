@@ -5,6 +5,7 @@ package app.fresence.media
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -20,16 +21,47 @@ import kotlin.time.Duration
 @Stable
 class MediaObject(val id: String) {
     var phase: ClipPhase by mutableStateOf(ClipPhase.Playing(Duration.ZERO))
-    var position by mutableStateOf(Duration.ZERO)
-    var length by mutableStateOf(Duration.ZERO)
+    private var ownPosition by mutableStateOf(Duration.ZERO)
+    private var ownLength by mutableStateOf(Duration.ZERO)
     private var seeks = 0
+    private var source by mutableStateOf<Pair<MediaPlayers, String>?>(null)
+
+    // Apart from the place, which moves on every frame.
+    private val fileLength by derivedStateOf { leftOff()?.length }
+
+    var position: Duration
+        get() = withFile()?.at ?: ownPosition
+        set(value) {
+            ownPosition = value
+        }
+    var length: Duration
+        get() = fileLength?.takeIf { phase is ClipPhase.Playing } ?: ownLength
+        set(value) {
+            ownLength = value
+        }
+
+    // While it plays, a clip stands where the player of its file does.
+    fun follows(players: MediaPlayers, file: String) {
+        source = players to file
+    }
+
+    private fun leftOff(): LeftOff? = source?.let { (players, file) -> players.leftOff(file) }?.takeIf { it.length > Duration.ZERO }
+
+    private fun withFile(): LeftOff? = if (phase is ClipPhase.Playing) leftOff() else null
 
     fun on(event: ClipEvent) {
+        withFile()?.let {
+            ownPosition = it.at
+            ownLength = it.length
+        }
+        if (event is ClipEvent.Restarted) source?.let { (players, file) -> players.replaysFrom(file, event.at) }
         phase = phase.on(event)
     }
 
     fun nextSeek(): Int = ++seeks
 }
+
+class LeftOff(val at: Duration, val length: Duration)
 
 // What decodes a file. After stop the player's frame is its own, never a buffer the engine takes back.
 fun interface FileEngine {
@@ -44,7 +76,8 @@ class FilePlayer(val file: String) {
     val taker: Any? get() = takers.firstOrNull()
     val shownBy: Any? get() = takers.firstOrNull { it in sharers } ?: sharers.lastOrNull()
     var frame by mutableStateOf<ImageBitmap?>(null)
-    var at: Duration = Duration.ZERO
+    var at by mutableStateOf(Duration.ZERO)
+    var length by mutableStateOf(Duration.ZERO)
     var rotation = 0
     var engine: FileEngine? = null
     var onIdle: (() -> Unit)? = null
@@ -55,9 +88,10 @@ class FilePlayer(val file: String) {
     val taken: Boolean get() = takers.isNotEmpty()
     val held: Boolean get() = taken || sharers.isNotEmpty()
 
-    fun shows(shown: ImageBitmap, position: Duration) {
+    fun shows(shown: ImageBitmap, position: Duration, total: Duration = length) {
         frame = shown
         at = position
+        length = total
     }
 
     fun take(host: Any) {
@@ -90,14 +124,30 @@ class MediaPlayers {
         players[file]?.let { player ->
             val ended = player.ended
             player.engine?.stop()
-            player.frame?.let { closedFrames[file] = ClosedFrame(it, player.at, player.rotation, ended) }
+            player.frame?.let { closedFrames[file] = ClosedFrame(it, player.at, player.length, player.rotation, ended) }
         }
         players -= file
     }
 
     fun of(file: String): FilePlayer = players.getOrPut(file) {
         if (closedFrames[file]?.ended == true) closedFrames.remove(file)
-        FilePlayer(file).also { it.at = closedFrames[file]?.at ?: Duration.ZERO }
+        FilePlayer(file).also { player ->
+            closedFrames[file]?.let {
+                player.at = it.at
+                player.length = it.length
+            }
+        }
+    }
+
+    // An ended player stands at its end until a new run draws; a replay is already at its own start.
+    fun replaysFrom(file: String, at: Duration) {
+        players[file]?.takeIf { it.ended }?.at = at
+    }
+
+    // Null for a clip that ran to its end.
+    fun leftOff(file: String): LeftOff? {
+        val player = players[file] ?: return closedFrames[file]?.takeUnless { it.ended }?.let { LeftOff(it.at, it.length) }
+        return LeftOff(player.at, player.length).takeUnless { player.ended }
     }
 
     fun share(file: String, host: Any): FilePlayer = of(file).also { if (host !in it.sharers) it.sharers += host }
@@ -124,6 +174,7 @@ class MediaPlayers {
         }
         val player = players[file]?.takeIf { it.ended } ?: return
         player.ended = false
+        player.at = Duration.ZERO
         player.onRewind?.invoke()
     }
 
@@ -161,7 +212,7 @@ class MediaStore {
         val kept = objects[id]?.phase
         val ended = kept is ClipPhase.Ended && file?.let { players[it]?.ended } == true
         if (kept is ClipPhase.Suspended || kept == ClipPhase.Failed || kept is ClipPhase.Ended && !ended) objects.remove(id)
-        return get(id)
+        return get(id).also { if (file != null) it.follows(players, file) }
     }
 }
 
@@ -213,7 +264,7 @@ class MediaHost(val decoder: ClipDecoder? = null, val still: StillDrawing? = nul
     var seekReportLimit: Duration? = null
 }
 
-private class ClosedFrame(val image: ImageBitmap, val at: Duration, val rotation: Int, val ended: Boolean)
+private class ClosedFrame(val image: ImageBitmap, val at: Duration, val length: Duration, val rotation: Int, val ended: Boolean)
 
 private const val KEPT_CLOSED_FRAMES = 4
 

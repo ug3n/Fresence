@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import app.fresence.card.media.dust.ViewerDust
 import app.fresence.card.media.unfold.CardMediaPlace
 import app.fresence.card.sky.at
-import app.fresence.card.tile.CardAmbient
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.SeriesPlayback
 import app.fresence.card.tile.TileOpening
@@ -50,7 +49,6 @@ import app.fresence.media.SlotShape
 import app.fresence.media.ViewerEvent
 import app.fresence.media.ViewerPhase
 import app.fresence.media.on
-import app.fresence.media.playingLoop
 import app.fresence.uikit.position
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Flight
@@ -63,7 +61,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.time.Duration
 
 // One PagerState drives one composed pager: the tile's while the viewer is closed, the overlay's from the open tap to the close landing.
 @Stable
@@ -447,12 +444,6 @@ class MediaViewerState internal constructor(
         zoom.reset()
         scope.launch { pager.scrollToPage(page) }
     }
-}
-
-internal fun CardAmbient.latestOf(item: SeriesItem): Duration? {
-    val file = (item as? SeriesItem.Reel)?.file ?: return null
-    val loop = playingLoop(media.store.players, file) ?: return null
-    return loop.at
 }
 
 @Composable

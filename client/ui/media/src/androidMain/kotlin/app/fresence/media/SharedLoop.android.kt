@@ -199,7 +199,8 @@ private class SharedLoop(private val owner: FilePlayer) : FileEngine {
     private fun published(next: Held) {
         if (!synchronized(held) { release.published(next.seq) }) return
         shown.shown(next.timestamp)
-        owner.shows(next.frame, shown.at ?: player?.currentPosition?.milliseconds ?: Duration.ZERO)
+        val total = player?.duration?.takeIf { it > 0 }?.milliseconds ?: owner.length
+        owner.shows(next.frame, shown.at ?: player?.currentPosition?.milliseconds ?: Duration.ZERO, total)
     }
 
     private fun drawn(frame: ImageBitmap) {
@@ -417,6 +418,3 @@ private fun Tracks.videoFormat(): Format? = groups.firstNotNullOfOrNull { group 
 private fun ExoPlayer.hearsAudioTrack(on: Boolean) {
     trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !on).build()
 }
-
-actual fun playingLoop(players: MediaPlayers, file: String): LoopFrame? =
-    players[file]?.takeIf { it.sharers.isNotEmpty() }?.loop?.player?.let { player -> LoopFrame(player.currentPosition.milliseconds, null) }

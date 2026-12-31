@@ -21,6 +21,19 @@ class MediaPlayersTest {
     private val file = "a.mp4"
 
     @Test
+    fun aReplayedClipStandsAtItsStartBeforeItsNewRunDraws() {
+        val store = MediaStore()
+        val player = store.players.share(file, "tile")
+        player.shows(ImageBitmap(1, 1), 9.seconds, 9.seconds)
+        player.ended = true
+        val clip = store.open("a", file)
+        clip.on(ClipEvent.PlayerEnded(onLast = true))
+        clip.on(ClipEvent.Restarted(Duration.ZERO))
+        player.ended = false
+        assertEquals(Duration.ZERO, clip.position)
+    }
+
+    @Test
     fun aClipOpenedFromAPillGetsItsPlayerWhileItsOwnPlaceSteersTheFile() = runTest {
         val players = MediaPlayers()
         val viewer = PlayerShare(players, file)

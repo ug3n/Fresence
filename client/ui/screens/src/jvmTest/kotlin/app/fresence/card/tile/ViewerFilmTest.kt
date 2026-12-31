@@ -1,8 +1,13 @@
 package app.fresence.card.tile
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
@@ -25,8 +30,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import app.fresence.card.grid.CARD_RESIZE_MS
 import app.fresence.card.media.HostedViewer
 import app.fresence.card.media.VIEWER_DOTS
@@ -35,6 +43,7 @@ import app.fresence.card.media.VIEWER_HEADER
 import app.fresence.card.media.VIEWER_METER
 import app.fresence.card.media.VIEWER_SEEK_TIME
 import app.fresence.media.ClipDecoder
+import app.fresence.media.ClipVideo
 import app.fresence.media.strip.ClipStripDecoder
 import app.fresence.media.strip.ClipStripReader
 import app.fresence.ui.app.TileTime
@@ -342,6 +351,62 @@ class ViewerFilmTest {
         val trace = traceASwipe(from = 0.2f, by = 0.6f)
         assertEquals("1 / 2", post(), "the swipe did not turn the post back")
         trace.assertThePlayheadHoldsItsWay()
+    }
+
+    @Test
+    fun theCookieOfAClipPlayingOnTheCardStandsAtItsPlaceAsItOpens() = assertCookieWhereCardPlayed(listOf(reel("a", 9, start)))
+
+    @Test
+    fun theCookieOfASwipedToClipStandsAtItsPlaceBeforeItsPlayerReports() = assertCookieWhereCardPlayed(listOf(shot("z", 10, start), reel("a", 9, start)))
+
+    @Test
+    fun theCookieOfAClipSwipedToAgainStandsWhereTheCardPlayedOnTo() =
+        assertCookieWhereCardPlayed(listOf(shot("z", 10, start), reel("a", 9, start)), playsOnTo = 9.seconds)
+
+    @Test
+    fun theCookieOfAClipTheViewerPlayedStandsWhereTheCardPlayedOnTo() =
+        assertCookieWhereCardPlayed(listOf(shot("z", 10, start), reel("a", 9, start)), playsOnTo = 9.seconds, reports = 2)
+
+    // The card plays the clip first; of the players only the first [reports] report.
+    private fun assertCookieWhereCardPlayed(items: List<SeriesItem>, playsOnTo: Duration? = null, reports: Int = 1) = runSkikoComposeUiTest(PhoneWindow) {
+        val ambient = arrayOfNulls<CardAmbient>(1)
+        var plays = 0
+        val decoder = FakeClipDecoder(
+            mutedShows = true,
+            playing = { _, _, show ->
+                if (plays++ < reports) show(ImageBitmap(1, 1), 7.seconds, LENGTH)
+                awaitCancellation()
+            },
+        )
+        var viewing by mutableStateOf(false)
+        mainClock.autoAdvance = false
+        setContent {
+            val series = remember { TileSeries(items, emptySet()) {} }
+            val card = remember { CardAmbient(FilmDecoder(decoder)).also { ambient[0] = it } }
+            TileTime(start, *LocalCardAmbient providesWithMedia card, LocalDarkColorScheme provides Scheme) {
+                MaterialTheme {
+                    ClipVideo("a.mp4", sound = false, limit = null, onEnded = {}, modifier = Modifier.size(50.dp))
+                    if (viewing) WithFullScreen(on = true) { HostedViewer(series, 0, Rect(0f, 0f, 100f, 100f), {}, {}) }
+                }
+            }
+        }
+        settle(1.seconds)
+        viewing = true
+        settle(CARD_RESIZE_MS.milliseconds * 4)
+        if (items.size > 1) onRoot().performTouchInput { swipeLeft() }
+        settle(2.seconds)
+        if (playsOnTo != null) {
+            onRoot().performTouchInput { swipeRight() }
+            settle(2.seconds)
+            checkNotNull(ambient[0]?.media?.store?.players?.get("a.mp4")).shows(ImageBitmap(1, 1), playsOnTo)
+            onRoot().performTouchInput { swipeLeft() }
+            settle(2.seconds)
+        }
+        val film = film()
+        val played = ((playsOnTo ?: 7.seconds) / LENGTH).toFloat()
+        val expected = film.left + FILM_EDGE + (film.width - 2 * FILM_EDGE) * played
+        val stands = figure().fetchSemanticsNode().boundsInRoot.center.x
+        assertTrue(abs(stands - expected) < 2f, "the cookie stands at $stands, the card played up to $expected")
     }
 
     private fun swipesToTheNextPost(items: List<SeriesItem>, page: Int = 0, also: FrameTrace.() -> Unit = {}) =

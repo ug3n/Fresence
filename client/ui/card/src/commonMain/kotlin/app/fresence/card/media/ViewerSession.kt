@@ -36,7 +36,6 @@ import app.fresence.card.tile.clipPreview
 import app.fresence.card.tile.rememberClipStill
 import app.fresence.card.tile.seriesPlayback
 import app.fresence.card.tile.stillSide
-import app.fresence.media.ClipPhase
 import app.fresence.media.ClipPlayback
 import app.fresence.media.ClipVideoCovers
 import app.fresence.media.ClipVideoSeeks
@@ -47,7 +46,6 @@ import app.fresence.media.PreparedClip
 import app.fresence.media.ViewerPhase
 import app.fresence.uikit.snapshot.snapshotFlow
 import kotlin.math.abs
-import kotlin.time.Duration
 
 @Stable
 internal class ViewedSeries(series: TileSeries, val opened: String, size: DpSize?) {
@@ -126,7 +124,7 @@ private fun composesOpening(viewer: MediaViewerState, site: TileSite): SiteOpeni
     val series by remember(viewed) { derivedStateOf { viewed.series } }
     val shown by remember(viewer, site) { derivedStateOf { viewer.shownIn(site) } }
     val current = shown ?: return null
-    val playback = viewer.playbackOf(current, viewed.opened, cardAmbient())
+    val playback = viewer.playbackOf(current, cardAmbient())
     val opening = remember(viewer, viewed.size, series.items, playback, series.segments, series.onShare, series.ownActions) {
         viewer.openingOf(viewed, playback)
     }
@@ -180,12 +178,8 @@ private fun FollowsPages(viewer: MediaViewerState, current: SeriesItem, playback
     }
 }
 
-internal fun MediaViewerState.playbackOf(item: SeriesItem, opened: String, ambient: CardAmbient): SeriesPlayback = playbacks.getOrPut(item.id) {
-    val media = ambient.media.store.open(item.id, item.file)
-    if (item.id != opened && media.length == Duration.ZERO && media.phase is ClipPhase.Playing) {
-        ambient.latestOf(item)?.let { media.position = it }
-    }
-    seriesPlayback(item.id, media) { this }
+internal fun MediaViewerState.playbackOf(item: SeriesItem, ambient: CardAmbient): SeriesPlayback = playbacks.getOrPut(item.id) {
+    seriesPlayback(item.id, ambient.media.store.open(item.id, item.file)) { this }
 }.also { it.seekable = ClipVideoSeeks && item is SeriesItem.Reel && item.file != null }
 
 internal fun MediaViewerState.closePlaybacks() = playbacks.values.forEach { it.closing() }

@@ -102,12 +102,10 @@ private class LoopRun : FileEngine {
 
 private val FilePlayer.loop: LoopRun get() = engine as LoopRun
 
-private fun FilePlayer.played(shown: ImageBitmap, position: Duration) {
+private fun FilePlayer.played(shown: ImageBitmap, position: Duration, total: Duration) {
     if (position < at) loop.passes++
-    shows(shown, position)
+    shows(shown, position, total)
 }
-
-actual fun playingLoop(players: MediaPlayers, file: String): LoopFrame? = players[file]?.let { player -> player.frame?.let { LoopFrame(player.at, it) } }
 
 private fun joinFile(players: MediaPlayers, file: String): PlayerShare = PlayerShare(players, file).also {
     val player = it.shared
@@ -195,7 +193,7 @@ private fun DecodeRun(share: PlayerShare, start: StartAt, steer: DecodeSteer, pl
             val seeking = MutableStateFlow((start.take() ?: shared.at).takeIf { it > Duration.ZERO })
             val show: (ImageBitmap, Duration, Duration) -> Unit = { frame, position, length ->
                 seeking.value = null
-                shared.played(frame, position)
+                shared.played(frame, position, length)
                 decodedOne(position)
                 framed()
                 progressed?.invoke(position, length)

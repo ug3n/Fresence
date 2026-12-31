@@ -210,8 +210,6 @@ actual val ClipVideoSeeks: Boolean = true
 
 actual val ClipVideoCovers: Boolean = false
 
-actual fun playingLoop(players: MediaPlayers, file: String): LoopFrame? = null
-
 @Composable
 @Suppress("ktlint:compose:parameter-naming")
 actual fun ClipVideo(

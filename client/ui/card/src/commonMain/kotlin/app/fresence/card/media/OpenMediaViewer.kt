@@ -122,7 +122,7 @@ fun rememberMediaViewing(
     }
     val pagedId by remember(viewer) { derivedStateOf(structuralEqualityPolicy()) { viewer.shownIn(site)?.id } }
     val current = series.itemAt(pagedId, viewed.opened)
-    val playback = viewer.playbackOf(current, viewed.opened, cardAmbient())
+    val playback = viewer.playbackOf(current, cardAmbient())
     val opening = remember(viewer) {
         Snapshot.withoutReadObservation { site.opening ?: viewer.openingOf(viewed, playback).also { site.opening = it } }
     }

@@ -78,7 +78,6 @@ import app.fresence.media.MediaPlayers
 import app.fresence.media.RecentCache
 import app.fresence.media.StillDrawing
 import app.fresence.media.drawCropped
-import app.fresence.media.playingLoop
 import app.fresence.media.rememberPictureWait
 import app.fresence.model.WidgetView
 import app.fresence.thumbhash.RgbaImage
@@ -356,9 +355,7 @@ private class ClipStart(val at: Duration, val onLoop: Boolean)
 @Composable
 private fun rememberClipStart(file: String, series: SeriesPlayback, players: MediaPlayers): ClipStart = remember(file, series.restarts) {
     Snapshot.withoutReadObservation {
-        if (series.length == Duration.ZERO && series.restarts == 0) {
-            series.position = playingLoop(players, file)?.at ?: Duration.ZERO
-        }
+        series.media.follows(players, file)
         ClipStart(series.position, onLoop = series.restarts == 0)
     }
 }

@@ -124,10 +124,6 @@ expect fun HeldClipVideo(player: ClipPlayer, playback: ClipPlayback, modifier: M
 @Composable
 expect fun PreparedClip(player: ClipPlayer)
 
-class LoopFrame(val at: Duration?, val frame: ImageBitmap?)
-
-expect fun playingLoop(players: MediaPlayers, file: String): LoopFrame?
-
 expect val ClipVideoSeeks: Boolean
 
 expect val ClipVideoCovers: Boolean
