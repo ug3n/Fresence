@@ -7,12 +7,15 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -23,7 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +59,7 @@ import app.fresence.ui.resources.photo_source_camera
 import app.fresence.ui.resources.photo_source_gallery
 import app.fresence.ui.resources.posts_photo
 import app.fresence.ui.room.CameraGlyph
+import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
@@ -70,6 +78,11 @@ private val LensHalf = 20.dp
 private val LensTarget = 48.dp
 private val RoomIcon = 24.dp
 private val ShutterIcon = 40.dp
+private val MicIcon = 30.dp
+private val MicLabelDrop = 34.dp
+private val StrikeWidth = 2.5.dp
+private val StrikeKnockout = 7.dp
+private const val STRIKE_INSET = 0.15f
 private const val LENS_HIDDEN_UNDER = 18f
 private const val LENS_FADES_OVER = 14f
 private const val SHUTTER_OFF = 0.5f
@@ -148,7 +161,7 @@ private fun zoomFigure(zoom: Float): String {
 @Composable
 internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
     val (ink, phase) = scene.ink to scene.phase
-    val muted by shownWhen(meter.silent)
+    val muted by animateFloatAsState(if (meter.silent) 1f else 0f, Motion.panel(Motion.RestFraction))
     val seconds = meter.elapsed.inWholeSeconds
     val voice = rememberVoiceEnvelope(meter.voice, listening = scene.state.recording && !meter.silent)
     Tile(scene.geometry.mode, { ink.tile }, Modifier.testTag(CAPTURE_MODE_TAG), shown = { phase.grid * phase.dimmed(phase.blocked) }) {
@@ -162,14 +175,36 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
             Modifier
         }
         val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp).testTag(CAPTURE_SOUND_TAG)
-        val ringed = place.voiceRing(voice, ink.solid) { (1f - muted) * phase.recording }
+        val ringed = place.voiceRing(voice, ink.solid) { leaving(muted) * phase.recording }
+        val error = MaterialTheme.colorScheme.error
         Box(ringed.then(sound), contentAlignment = Alignment.Center) {
-            Shown({ phase.recording * leaving(muted) }) { Face("mic", null, ink.ink, 30.dp) }
-            Shown({ phase.recording * coming(muted) }) {
-                Face("mic_off", stringResource(Res.string.clip_no_sound), MaterialTheme.colorScheme.error, 30.dp)
+            Shown({ phase.recording }) {
+                val tint = { lerp(ink.ink, error, muted) }
+                Symbol("mic", tint, Modifier.struckThrough(tint, ink.tile) { muted }, size = MicIcon)
+            }
+            Shown({ phase.recording * coming(muted) }, Modifier.offset(y = MicLabelDrop)) {
+                Text(
+                    stringResource(Res.string.clip_no_sound),
+                    Modifier.wrapContentWidth(unbounded = true),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = error,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
         Shown({ phase.resting }, Modifier.matchParentSize()) { ModeFaces(scene) }
+    }
+}
+
+private fun Modifier.struckThrough(color: () -> Color, behind: Color, progress: () -> Float) = drawWithContent {
+    drawContent()
+    val drawn = progress().coerceIn(0f, 1f)
+    if (drawn > 0f) {
+        val from = Offset(size.width * STRIKE_INSET, size.height * STRIKE_INSET)
+        val to = lerp(from, Offset(size.width - from.x, size.height - from.y), drawn)
+        drawLine(behind, from, to, StrikeKnockout.toPx(), StrokeCap.Round)
+        drawLine(color(), from, to, StrikeWidth.toPx(), StrokeCap.Round)
     }
 }
 

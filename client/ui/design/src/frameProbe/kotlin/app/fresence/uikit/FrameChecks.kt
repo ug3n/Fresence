@@ -30,6 +30,8 @@ private const val JUMP_RATIO = 3f
 private const val MIN_JUMP_DP = 4f
 private const val RETREAT_DP = 1f
 private const val STILL_DP = 0.5f
+private const val STAYS_PUT_DP = 1.5f
+private const val INK_STANDS_OUT = 0.2f
 private const val MOVING_DP = 0.05f
 internal const val CORNER_JUMP_DP = 1.85f
 private const val CORNER_DEFICIT = 0.2146018f
@@ -113,6 +115,22 @@ internal class FrameTrace(val density: Float, val size: Pair<Int, Int>) {
             for (x in left until right) for (y in top until bottom) sum += channelDistance(image.argbAt(x, y), first.argbAt(x, y))
             sum / area
         }
+    }
+
+    // Ink is what differs from the region's top left pixel. Its top and bottom edges stay where the first frame had them.
+    fun assertStaysPut(name: String, region: Rect, window: IntRange = images.indices, toleranceDp: Float = STAYS_PUT_DP) {
+        val rows = window.map { inkRows(images[it], region) }
+        staysPutProblem(name, rows.map { it?.let { (top, bottom) -> top / density to bottom / density } }, toleranceDp, window.first)?.let { fail(it) }
+    }
+
+    private fun inkRows(image: PixelMap, region: Rect): Pair<Int, Int>? {
+        val columns = region.left.toInt().coerceIn(0, image.width - 1)..<region.right.toInt().coerceIn(0, image.width)
+        val top = region.top.toInt().coerceIn(0, image.height - 1)
+        val behind = image.argbAt(columns.first, top)
+        val inked = (top..<region.bottom.toInt().coerceIn(0, image.height)).filter { y ->
+            columns.any { x -> channelDistance(image.argbAt(x, y), behind) > INK_STANDS_OUT }
+        }
+        return if (inked.isEmpty()) null else inked.first() to inked.last()
     }
 
     fun assertContinuous(
@@ -301,6 +319,14 @@ internal fun retreatProblem(name: String, path: List<Float?>, tolerance: Float =
         furthest = maxOf(furthest, along)
     }
     return null
+}
+
+internal fun staysPutProblem(name: String, edges: List<Pair<Float, Float>?>, tolerance: Float = STAYS_PUT_DP, from: Int = 0): String? {
+    val home = edges.firstOrNull() ?: return "$name was not drawn on the first frame"
+    val moved = edges.indexOfFirst { it != null && (abs(it.first - home.first) > tolerance || abs(it.second - home.second) > tolerance) }
+    if (moved >= 0) return "$name left its place at frame ${from + moved}: top and bottom ${edges[moved]}, on the first frame $home"
+    val gone = edges.indexOf(null)
+    return if (gone < 0) null else "$name was gone at frame ${from + gone}"
 }
 
 private val unit255 = FloatArray(256) { it / 255f }

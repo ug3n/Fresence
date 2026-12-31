@@ -591,6 +591,22 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
+    fun theMicrophoneDoesNotJumpWhenTheSoundIsToggled() = runOnMainClock {
+        show(rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.HandsFree))
+        for (silent in listOf(true, false)) {
+            val toggle = trace(CAPTURE_SOUND_TAG, pixels = true) { meter = meter.copy(silent = silent) }
+            val glyph = toggle.regionOf(CAPTURE_SOUND_TAG).center
+            val around = Rect(
+                glyph.x - 18f * toggle.density,
+                glyph.y - 32f * toggle.density,
+                glyph.x + 18f * toggle.density,
+                glyph.y + 17f * toggle.density,
+            )
+            toggle.assertStaysPut("the microphone, silent=$silent", around)
+        }
+    }
+
+    @Test
     fun aShotThatCameBackDoesNotFlyAgain() {
         val held = HeldShots()
         held.follow(emptyList())
