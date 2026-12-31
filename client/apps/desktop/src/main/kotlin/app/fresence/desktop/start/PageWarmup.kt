@@ -58,10 +58,9 @@ private val CardReadMethods = setOf("getCards", "cardDrawings")
 // takes the size of the screen, so lazy lists reach as far as in a maximized window. It waits for the window to be
 // hidden, since it holds the AWT thread for about a second.
 internal suspend fun warmPages(clients: StateFlow<DesktopClient?>, windowShown: StateFlow<Boolean>, platform: Platform, log: Logger) {
-    val client = clients.filterNotNull().first()
-    client.core.model.first { it.me != null }
-    delay(WarmupDelay)
-    windowShown.first { !it }
+    val client = hiddenAfterUse(windowShown) {
+        clients.filterNotNull().first().also { client -> client.core.model.first { it.me != null } }
+    }
     val started = TimeSource.Monotonic.markNow()
     val failed = { e: Throwable -> log.error("desktop_page_warmup_failed", cause = e) }
     warmThenCollect(failed) {
@@ -69,6 +68,15 @@ internal suspend fun warmPages(clients: StateFlow<DesktopClient?>, windowShown: 
         composePages(readOnly(client.core), platform, client.state.version, Dimension(screen.width, screen.height), displayScale, failed)
         log.info("desktop_pages_warmed", "duration_ms" to started.elapsedNow().inWholeMilliseconds)
     }
+}
+
+// The warm pages cost a tray that never showed its window about 40 MB, for a click that may not come.
+internal suspend fun <T> hiddenAfterUse(windowShown: StateFlow<Boolean>, ready: suspend () -> T): T {
+    windowShown.first { it }
+    val value = ready()
+    delay(WarmupDelay)
+    windowShown.first { !it }
+    return value
 }
 
 // The closed pages leave tens of megabytes of pixels and glyphs that go only with their wrappers, and an idle window
