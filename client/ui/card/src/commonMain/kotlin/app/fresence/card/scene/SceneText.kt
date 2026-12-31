@@ -1,11 +1,13 @@
 package app.fresence.card.scene
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -28,6 +30,9 @@ import app.fresence.uikit.theme.MonoFamily
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.flexFamily
 import app.fresence.uikit.theme.flexFamilyFor
+import coil3.compose.LocalPlatformContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.Font
 import kotlin.math.ceil
 
@@ -59,7 +64,12 @@ internal fun rememberSceneTexts(): SceneTexts {
     )
     val cyrillic = flexFamilyFor(CYRILLIC_SAMPLE, 100f, 500)
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    return remember(measurer, faces.values.toList(), cyrillic) { SceneTexts(measurer, faces, cyrillic) }
+    val context = LocalPlatformContext.current
+    val made = remember { Channel<GlyphPrint>(Channel.UNLIMITED) }
+    LaunchedEffect(made) { for (print in made) launch { print.run() } }
+    return remember(measurer, faces.values.toList(), cyrillic, context) {
+        SceneTexts(measurer, faces, cyrillic) { processHost(context)?.let(::GlyphPrint)?.also { made.trySend(it) } }
+    }
 }
 
 internal class LiveText {
@@ -93,7 +103,13 @@ internal fun interface PlacedText {
     fun put(layout: TextLayoutResult, at: Offset, scale: Float, alpha: Float)
 }
 
-internal class SceneTexts(private val measurer: TextMeasurer, private val faces: Map<String, FontFamily>, private val cyrillic: FontFamily? = null) {
+/** [prints] makes the pictures of a set of glyphs; with none, every text is drawn in its face. */
+internal class SceneTexts(
+    private val measurer: TextMeasurer,
+    private val faces: Map<String, FontFamily>,
+    private val cyrillic: FontFamily? = null,
+    val prints: () -> GlyphPrint? = { null },
+) {
     private val layouts = LinkedHashMap<LayoutKey, TextLayoutResult>()
 
     private data class LayoutKey(val text: String, val face: String, val size: Float, val block: Block?, val tabular: Boolean)
@@ -159,6 +175,78 @@ internal class SceneTexts(private val measurer: TextMeasurer, private val faces:
             old == null -> out.put(next.layout, place.corner(next), scale, alpha)
             block == null -> out.turn(old, next, place, scale, alpha, progress)
             else -> out.roll(old, next, place, scale, alpha, progress)
+        }
+    }
+
+    /** False where [digits] lack a character of the text: it is drawn in its face then. */
+    fun drawDigits(scope: DrawScope, digits: Digits, live: LiveText, node: ScenePlayer.LiveNode, unit: Float, alpha: Float, time: SceneTime): Boolean {
+        val grown = node.num("size", 16f, time) / digits.ask.size
+        val room = node.nums["maxW"]?.now(time)
+        val align = node.word("align") ?: "start"
+        val base = node.word("base") ?: "base"
+        fun run(raw: String) = printable(digits, raw, time)?.let { digitRun(digits, it, grown, room, unit, align, base) }
+        val next = run(live.text) ?: return false
+        val old = live.before?.let(::run)
+        if (old == null) {
+            next.text.indices.forEach { scope.put(digits, next, it, next.at[it], alpha) }
+        } else {
+            scope.turn(digits, old, next, alpha, live.progress.coerceIn(0f, 1f))
+        }
+        return true
+    }
+
+    private class DigitRun(val text: String, val at: List<Offset>, val k: Float, val height: Float)
+
+    private fun printable(digits: Digits, raw: String, time: SceneTime): String? {
+        val places = glyphPlaces(raw) ?: return null
+        return filled(raw, time).takeIf { text -> text.length in 1..places.size && text.all { it in digits.glyphs } }
+    }
+
+    // Fitted to the widest digits, so the size does not change from minute to minute.
+    private fun digitRun(digits: Digits, text: String, grown: Float, room: Float?, unit: Float, align: String, base: String): DigitRun {
+        val advances = text.map { digits.glyphs.getValue(it).line.width }
+        val widest = text.indices.sumOf { (if (text[it].isDigit()) digits.widest else advances[it]).toDouble() }.toFloat() * grown
+        val k = grown * unit * if (room != null && widest > room) room / widest else 1f
+        val height = digits.ask.size * k
+        val left = when (align) {
+            "center" -> -advances.sum() * k / 2
+            "end" -> -advances.sum() * k
+            else -> 0f
+        }
+        val baseline = when (base) {
+            "top" -> height
+            "mid" -> height / 2
+            else -> 0f
+        }
+        val starts = advances.runningFold(left) { x, advance -> x + advance * k }
+        return DigitRun(text, List(text.length) { Offset(starts[it], baseline) }, k, height)
+    }
+
+    private fun DrawScope.put(digits: Digits, run: DigitRun, index: Int, at: Offset, alpha: Float) {
+        val digit = digits.glyphs.getValue(run.text[index])
+        val line = digit.line
+        val corner = at - Offset(line.margin, line.ascent + line.margin) * run.k
+        translate(corner.x, corner.y) {
+            scale(run.k / digits.ask.scale, run.k / digits.ask.scale, Offset.Zero) { drawImage(digit.image, alpha = alpha.coerceIn(0f, 1f)) }
+        }
+    }
+
+    private fun DrawScope.turn(digits: Digits, old: DigitRun, next: DigitRun, alpha: Float, progress: Float) {
+        val shift = next.height * ROLL
+        val kept = old.text.length - next.text.length
+        for (i in next.text.indices) {
+            val j = i + kept
+            val end = next.at[i]
+            if (j in old.text.indices && old.text[j] == next.text[i]) {
+                put(digits, next, i, Offset(old.at[j].x + (end.x - old.at[j].x) * progress, end.y), alpha)
+            } else {
+                put(digits, next, i, end + Offset(0f, shift * (1 - progress)), alpha * arriving(progress))
+            }
+        }
+        for (j in old.text.indices) {
+            val i = j - kept
+            if (i in next.text.indices && old.text[j] == next.text[i]) continue
+            put(digits, old, j, old.at[j] + Offset(0f, -shift * progress), alpha * leaving(progress))
         }
     }
 

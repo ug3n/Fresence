@@ -52,7 +52,7 @@ internal expect fun canvasPlatform(context: PlatformContext): Pair<CanvasReplaye
 // Kept under no context: an Activity that comes anew finds the pictures of the one before.
 internal val canvasHosts = RecentCache<Unit, CanvasHost>(1)
 
-private fun processHost(context: PlatformContext): CanvasHost? = canvasHosts[Unit] ?: canvasPlatform(context)?.let { (replayer, build) ->
+internal fun processHost(context: PlatformContext): CanvasHost? = canvasHosts[Unit] ?: canvasPlatform(context)?.let { (replayer, build) ->
     CanvasHost(CanvasPictures(replayer, SingletonImageLoader.get(context).diskCache), build)
 }?.also { canvasHosts[Unit] = it }
 

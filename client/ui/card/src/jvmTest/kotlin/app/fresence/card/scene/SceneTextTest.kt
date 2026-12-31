@@ -4,7 +4,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextMeasurer
@@ -12,9 +14,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import fresence.content.v1.CanvasFill
+import fresence.content.v1.CanvasOp
+import fresence.content.v1.CanvasPaint
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
+import fresence.content.v1.Outline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private const val ZOOM = 4
 private const val WIDE = 152
@@ -61,6 +78,104 @@ private class Ink(private val points: List<Pair<Int, Int>>) {
         val edge = if (leftward) second.minOf { it.first } else second.maxOf { it.first }
         val rows = second.filter { kotlin.math.abs(it.first - edge) < EDGE * ZOOM }.map { it.second }
         return rows.max() - rows.min() < DOT * ZOOM
+    }
+}
+
+class SceneGlyphTextTest {
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private var replays = 0
+    private val pictures = CanvasPictures(
+        { drawing, colors ->
+            replays++
+            SkiaCanvasReplayer.replay(drawing, colors)
+        },
+        disk = null,
+    )
+    private val texts = SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), mapOf("strong" to FontFamily.Default)) {
+        GlyphPrint(CanvasHost(pictures, "1")).also { scope.launch { it.run() } }
+    }
+
+    private val square = Outline(verbs = "MLLLZ", steps = listOf(0, -400, 200, 0, 0, 400, -200, 0))
+    private val red = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(color = "#ff0000")))
+    private val digits = "0123456789:".mapIndexed { i, c -> Glyph(char = c.toString(), advance = 30f + i / 10f, ops = listOf(red)) }
+    private val set = GlyphSet(name = "hand", height = 40f, glyphs = digits)
+
+    @AfterTest
+    fun stop() = scope.cancel()
+
+    private fun count(text: String, size: Num = Num.Rest(20f)): Scene {
+        val node = SceneNode(
+            id = "count",
+            kind = NodeKind.TEXT,
+            nums = mapOf("x" to Num.Rest(4f), "y" to Num.Rest(TOP), "size" to size),
+            words = mapOf("text" to text, "fill" to "#ffffff", "base" to "top", "glyphs" to "hand"),
+            lists = emptyMap(),
+            children = emptyList(),
+            clip = null,
+        )
+        return Scene(WIDE.toFloat(), HIGH.toFloat(), "#000000", listOf(node), outlines = listOf(square), glyphs = listOf(set))
+    }
+
+    private fun player(scene: Scene) = ScenePlayer(texts).apply { show(scene, lightColorScheme(), 0L, animate = false) }
+
+    private fun ScenePlayer.pixels(): PixelMap {
+        val image = ImageBitmap(WIDE, HIGH)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(WIDE.toFloat(), HIGH.toFloat())) { draw(this) }
+        return image.toPixelMap()
+    }
+
+    private fun ScenePlayer.colors(): Set<Color> = pixels().let { map -> (0 until WIDE).flatMap { x -> (0 until HIGH).map { map[x, it] } }.toSet() }
+
+    private fun ScenePlayer.printed(): Set<Color> = runBlocking {
+        withTimeout(5.seconds) {
+            while (Color.Red !in colors()) yield()
+            colors()
+        }
+    }
+
+    @Test
+    fun aCountIsDrawnInItsFaceUntilItsGlyphsAreThereAndAMinuteReplaysNothing() {
+        val until = 12 * 60_000L + 5_000L
+        val player = player(count("{until:$until:ms}"))
+        assertTrue(Color.White in player.colors(), "the face while the glyphs are printed")
+
+        assertTrue(Color.White !in player.printed(), "the glyphs in place of the face")
+        assertEquals(11, replays)
+
+        player.tell(60_000L)
+        assertTrue(Color.Red in player.colors())
+        assertEquals(11, replays)
+    }
+
+    @Test
+    fun aTextWithACharacterTheSetLacksIsDrawnWholeInItsFace() {
+        player(count("12")).printed()
+        val other = player(count("1 h")).colors()
+
+        assertTrue(Color.White in other && Color.Red !in other)
+    }
+
+    @Test
+    fun aSizeInMotionPrintsItsGlyphsOnce() {
+        val player = player(count("12", Num.Loop(listOf(10f, 20f), seconds = 1f, phase = 0f, ease = LoopEase.LINEAR)))
+        player.printed()
+        repeat(5) {
+            player.time.seconds += 0.13f
+            assertTrue(Color.Red in player.colors())
+        }
+
+        assertEquals(11, replays)
+    }
+
+    @Test
+    fun aForgottenPlayerGivesUpItsRoom() {
+        val player = player(count("12"))
+        player.printed()
+        assertTrue(pictures.largestScale.isFinite())
+
+        player.onForgotten()
+
+        assertEquals(Float.POSITIVE_INFINITY, pictures.largestScale)
     }
 }
 

@@ -1,6 +1,7 @@
 package app.fresence.card.scene
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LoopTime
 import app.fresence.uikit.theme.Motion
+import fresence.content.v1.GlyphSet
+import fresence.content.v1.Outline
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -51,7 +54,11 @@ private const val MAX_SHRINK = 0.1f
 private const val CANVAS_FILE = "canvas:"
 private val PressInset = 3.dp
 
-internal class ScenePlayer(private val texts: SceneTexts, private val shared: LoopTime? = null) {
+internal class ScenePlayer(private val texts: SceneTexts, private val shared: LoopTime? = null) : RememberObserver {
+    private var sets: List<GlyphSet> = emptyList()
+    private var outlines: List<Outline> = emptyList()
+    private val prints = mutableSetOf<GlyphPrint>()
+    private var forgotten = false
     internal val time = SceneTime()
     internal var moves = true
     private var paused = false
@@ -95,10 +102,36 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         wide = scene.width
         high = scene.height
         plate.aim(scene.plate, colors, shown)
+        sets = scene.glyphs
+        outlines = scene.outlines
         roots = merge(roots, scene.nodes, colors, shown)
+        releasePrintsOfGoneNodes()
         settling = shown
         shown = true
     }
+
+    private fun releasePrintsOfGoneNodes() {
+        if (prints.isEmpty()) return
+        val drawn = mutableSetOf<GlyphPrint>()
+        fun walk(node: LiveNode) {
+            node.print?.let(drawn::add)
+            node.children.forEach(::walk)
+        }
+        roots.forEach(::walk)
+        prints.filterNot { it in drawn }.forEach { it.release() }
+        prints.retainAll(drawn)
+    }
+
+    override fun onRemembered() = Unit
+
+    // The pictures stay with their nodes, so a tile on its way out is drawn as it was.
+    override fun onForgotten() {
+        forgotten = true
+        prints.forEach { it.release() }
+        prints.clear()
+    }
+
+    override fun onAbandoned() = onForgotten()
 
     /** [canvases] are by the way of ids to their node. */
     fun hang(images: Map<String, Painter?>, animate: Boolean, canvases: Map<String, Painter> = emptyMap()) {
@@ -169,7 +202,10 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         var busy = !plate.resting || !spanX.resting || !spanY.resting
         for (node in roots) if (node.step(dt)) busy = true
         roots = roots.filterNot { it.gone }
-        if (settling && !busy) dropPicturesOfGoneNodes()
+        if (settling && !busy) {
+            dropPicturesOfGoneNodes()
+            releasePrintsOfGoneNodes()
+        }
         settling = busy
     }
 
@@ -294,10 +330,24 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
 
             NodeKind.LIQUID -> drawLiquid(node, unit, alpha)
 
-            NodeKind.TEXT, NodeKind.ICON -> node.text?.let { text ->
-                texts.draw(this, text, node, unit, alpha, node.color("fill") ?: Color.Unspecified, time)
-            }
+            NodeKind.TEXT, NodeKind.ICON -> drawWords(node, unit, alpha)
         }
+    }
+
+    private fun DrawScope.drawWords(node: LiveNode, unit: Float, alpha: Float) {
+        val text = node.text ?: return
+        if (!drawDigits(node, text, unit, alpha)) texts.draw(this, text, node, unit, alpha, node.color("fill") ?: Color.Unspecified, time)
+    }
+
+    private fun DrawScope.drawDigits(node: LiveNode, text: LiveText, unit: Float, alpha: Float): Boolean {
+        val ink = node.ink ?: return false
+        if (!(unit > 0f) || !(node.largest > 0f) || glyphPlaces(text.text) == null) return false
+        val print = node.print ?: texts.prints().takeUnless { forgotten }?.also {
+            node.print = it
+            prints += it
+        } ?: return false
+        val digits = print.digits(ink, node.largest, unit) ?: return false
+        return texts.drawDigits(this, digits, text, node, unit, alpha, time)
     }
 
     private fun DrawScope.drawShape(node: LiveNode, brush: Brush, unit: Float, alpha: Float, style: DrawStyle) {
@@ -439,6 +489,13 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
         var lineHeight: Float? = null
             private set
         var picture: LivePicture? = null
+        var ink: GlyphInk? = null
+            private set
+        var print: GlyphPrint? = null
+
+        /** The largest height the digits take, so that a size in motion prints them once. */
+        var largest = 0f
+            private set
         val drawing = LiveDrawing()
         val path = Path()
         val path2 = Path()
@@ -499,6 +556,7 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
             isCanvas = node.canvas != null
             lines = node.lines
             lineHeight = node.lineHeight
+            takeGlyphs(node, scheme)
             waits = if (!resized && (animate || presence < 1f)) (node.nums["delay"] as? Num.Rest)?.value?.div(MS) ?: 0f else 0f
             takeNums(node, animate, time)
             takeLists(node, animate, time)
@@ -510,6 +568,17 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
             if (kind == NodeKind.PATH) drawing.aim(node.words["d"].orEmpty(), animate)
             if (kind == NodeKind.TEXT || kind == NodeKind.ICON) {
                 text = (text ?: LiveText()).also { it.aim(node.words["text"].orEmpty(), node.words["face"] ?: "strong", animate) }
+            }
+        }
+
+        private fun takeGlyphs(node: SceneNode, scheme: ColorScheme) {
+            val set = node.words["glyphs"]?.let { name -> sets.firstOrNull { it.name == name } }
+            ink = set?.let { GlyphInk(it, outlines, scheme) }
+            largest = when (val size = node.nums["size"]) {
+                null -> 16f
+                is Num.Rest -> size.value
+                is Num.Loop -> size.keys.maxOrNull() ?: 0f
+                is Num.Span -> maxOf(size.from, size.to)
             }
         }
 
