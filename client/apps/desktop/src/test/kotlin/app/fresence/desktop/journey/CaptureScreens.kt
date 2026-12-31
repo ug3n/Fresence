@@ -36,6 +36,7 @@ private val VideoMode = hasText("Video") and hasClickAction()
 private val PhotoMode = hasText("Photo") and hasClickAction()
 private val FullCamera = RoomButton and hasStateDescription("Delete a post to add a new one")
 private val VideoCell = hasContentDescription("Video") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+private val PhotoCell = hasContentDescription("Photo") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
 private val HOLD = 1.seconds
 private val TAP = 50.milliseconds
 private val AFTER_THE_FINGER = 1.seconds
@@ -186,7 +187,15 @@ internal fun Device.opensItsPosts() = step("opens its posts") { press(YourPosts)
 
 internal fun Device.opensTheFirstClipOfItsPosts() = step("opens the first clip of its posts") { pressTheFirstOf(VideoCell) }
 
-internal fun Device.deletesTheOpenedShot() = step("deletes the opened shot") { press(DeleteTile) }
+internal fun Device.deletesTheOpenedShot() = step("deletes the opened shot with two taps") {
+    repeat(2) { touchesFor(DeleteTile, TAP, unmerged = true) }
+}
+
+internal fun Device.selectsTheOldestShot() = step("selects its oldest shot") { pressTheLastOf(PhotoCell) }
+
+internal fun Device.hasShotsOnThePage(count: Int) = step("has $count shots on the page") {
+    await("$count shots") { count(PhotoCell) == count }
+}
 
 internal fun Device.showsTheOpenedShotAlsoIn(room: String) = step("shows the opened shot in $room too") {
     press(hasText(room) and hasClickAction())
@@ -205,5 +214,7 @@ private fun Device.refsOf(friend: Device, kind: Kind) = model.media.items.values
 
 internal fun Device.photosCountOf(friend: Device): Int = refsOf(friend, Kind.KIND_PHOTO).size
 
-internal fun Device.clipsOf(friend: Device): List<ByteString> =
-    refsOf(friend, Kind.KIND_CLIP).map { ref -> engine { openMedia(ref).source.buffer().use { it.readByteString() } } }
+internal fun Device.clipsOf(friend: Device): List<ByteString> = bytesOf(friend, Kind.KIND_CLIP)
+
+internal fun Device.bytesOf(friend: Device, kind: Kind): List<ByteString> =
+    refsOf(friend, kind).map { ref -> engine { openMedia(ref).source.buffer().use { it.readByteString() } } }

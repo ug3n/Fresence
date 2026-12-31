@@ -38,6 +38,7 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -389,6 +390,12 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         val target = buttons and isEnabled()
         await(buttons.description) { count(target) > 0 }
         window.onAllNodes(target).onFirst().performClick()
+    }
+
+    fun pressTheLastOf(buttons: SemanticsMatcher) {
+        val target = buttons and isEnabled()
+        await(buttons.description) { count(target) > 0 }
+        window.onAllNodes(target).onLast().performClick()
     }
 
     fun touches(target: SemanticsMatcher, gesture: TouchInjectionScope.() -> Unit) {
