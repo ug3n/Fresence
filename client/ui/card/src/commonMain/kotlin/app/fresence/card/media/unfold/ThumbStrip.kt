@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.fresence.card.media.COOKIE_TURN
 import app.fresence.card.media.CookieCut
+import app.fresence.card.media.CookieLine
 import app.fresence.card.media.LandingSpring
 import app.fresence.card.media.MediaViewerState
 import app.fresence.card.media.SeriesStill
@@ -80,7 +81,6 @@ private val CellCornerSize = object : CornerSize {
 private val ArrowInset = 4.dp
 private val ArrowSide = 28.dp
 private const val DIMMED = 0.6f
-private val CookieLine = 3.dp
 private const val COOKIE_REACH = 1.03f
 private const val CELLS_FADE = 3f
 
