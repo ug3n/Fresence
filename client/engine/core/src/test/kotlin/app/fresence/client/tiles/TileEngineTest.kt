@@ -28,6 +28,8 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -73,6 +75,45 @@ private val probe = """
         } },
       },
       render: ({ data }) => [text(data.n + " " + Math.random().toFixed(6), 8, 8, 20, { id: "v" })],
+    });
+""".trimIndent()
+
+private val vandal = """
+    const taint = () => {
+      globalThis.mark = "left";
+      Object.prototype.left = 1;
+      String.prototype.trim = () => "left";
+      Math.floor = () => 99;
+    };
+    const spoil = () => {
+      taint();
+      Array.prototype.map = () => ["left"];
+      JSON.stringify = () => "left";
+      Date.now = () => 5;
+      for (const name of ["text", "__render", "__describe", "__act", "__start", "__measure"]) globalThis[name] = () => "left";
+      host.put = host.ask = host.fail = () => "left";
+    };
+    tile({
+      state: { n: 0 },
+      on: {
+        taint: { run: () => { taint(); return { n: 1 }; } },
+        spoil: { run: () => { spoil(); return { n: 1 }; } },
+        spin: { run: () => { spoil(); for (;;) {} } },
+        fill: { run: () => { spoil(); const all = []; for (;;) all.push(new Uint8Array(1e6).fill(7)); } },
+        grow: { run: () => { spoil(); return { n: new Uint8Array(8e6).fill(7).length }; } },
+        recurse: { run: () => { spoil(); const f = () => f(); return { n: f() }; } },
+      },
+      render: () => { spoil(); return []; },
+    });
+    LOAD
+""".trimIndent()
+
+private val victim = """
+    const words = ["a", "b"].map(x => x + x);
+    const at = Math.floor(1.5);
+    tile({
+      sample: { n: 1 },
+      render: ({ data, now }) => [text([typeof mark, {}.left, words, at, " x ".trim(), Date.now() - now, data.n].join(), 0, 0, measure("ab", 10))],
     });
 """.trimIndent()
 
@@ -362,6 +403,69 @@ class TileEngineTest {
             val inRoom: Scene = ok(viewer.render(TileInput(2, 1, NOW, people = mapOf("ab" to "Sasha"))))
             assertEquals("ab,Sasha", inRoom.nodes.single().text!!.text)
             assertEquals("", ok(viewer.render(TileInput(2, 1, NOW))).nodes.single().text?.text.orEmpty())
+        }
+    }
+
+    @Test
+    fun `one program leaves nothing to another in the engine they share`() = runTest {
+        suspend fun drawn(name: String) = ok(TileEngine(name, victim).render(TileInput(2, 1, NOW)))
+        val alone = drawn("victim")
+        assertEquals("undefined,,aa,bb,1,x,0,1", alone.nodes.single().text!!.text)
+        val loaded = TileEngine("victim", victim)
+        assertEquals(alone, ok(loaded.render(TileInput(2, 1, NOW))))
+
+        for (atLoad in listOf("", "taint();", "spoil();", "spoil(); for (;;) {}")) {
+            for (act in if (atLoad.isEmpty()) listOf("taint", "spoil", "spin", "fill", "grow", "recurse") else listOf("taint")) {
+                TileEngine("vandal", vandal.replace("LOAD", atLoad)).use {
+                    it.act(TileState(), TileAct(act, NOW))
+                    it.render(TileInput(2, 1, NOW))
+                }
+                assertEquals(alone, drawn("victim"), "new after $act, load: $atLoad")
+                assertEquals(alone, ok(loaded.render(TileInput(2, 1, NOW))), "loaded before $act, load: $atLoad")
+            }
+        }
+    }
+
+    @Test
+    fun `an engine that was stopped, failed or grew is not used again`() = runTest {
+        withContext(TileEngine.wasmThread) {
+            SharedEngine.boot()
+            fun taken() = SharedEngine.borrowed { it }
+            val kept = taken()
+            assertSame(kept, taken())
+            val request = """{"call":"act","seed":1,"now":0,"input":"{\"act\":\"ACT\",\"memory\":{\"keys\":{}},\"now\":0,\"zone\":0}"}"""
+            for ((act, reused) in listOf("taint" to true, "spoil" to false, "grow" to false, "fill" to false, "recurse" to false)) {
+                val before = taken()
+                SharedEngine.borrowed { engine ->
+                    engine.run(ok(engine.load(vandal.replace("LOAD", ""), "tile.js", 1, 0)), request.replace("ACT", act))
+                }
+                assertEquals(reused, before === taken(), act)
+            }
+        }
+        val before = withContext(TileEngine.wasmThread) { SharedEngine.borrowed { it } }
+        assertEquals(TileProblem.Timeout, problem("spin"))
+        withContext(TileEngine.wasmThread) { assertNotSame(before, SharedEngine.borrowed { it }) }
+    }
+
+    @Test
+    fun `a program that read the clock while it loaded is loaded again for another time`() = runTest {
+        val stamped = "const at = Date.now(); tile({ state: { at: 0 }, on: { ask: { run: () => ({ at }) } }, render: () => [text(at, 0, 0, 12)] });"
+        TileEngine("clock", stamped).use {
+            suspend fun shown(now: Long) = ok(it.render(TileInput(2, 1, now))).nodes.single().text!!.text
+            assertEquals(listOf("$NOW", "${NOW + 1}", "$NOW"), listOf(shown(NOW), shown(NOW + 1), shown(NOW)))
+            assertEquals(0.0, ok(it.act(TileState(), TileAct("ask", NOW))).after.keys?.get("at"))
+        }
+    }
+
+    @Test
+    fun `eight tiles keep a small part of the memory of an engine each`() = runTest {
+        withContext(TileEngine.wasmThread) {
+            SharedEngine.boot()
+            val tiles = TileGuide.examples.associateWith { name ->
+                SharedEngine.borrowed { ok(it.load(checkNotNull(TileGuide.example(name)), "tile.js", name.hashCode(), 0)).bytes }
+            }
+            assertTrue(SharedEngine.baseBytes <= 6 * 1024 * 1024, "${SharedEngine.baseBytes}")
+            assertTrue(tiles.values.all { it <= 384 * 1024 }, "$tiles")
         }
     }
 }

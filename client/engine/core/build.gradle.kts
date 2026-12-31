@@ -237,7 +237,6 @@ dependencies {
     implementation(libs.bouncycastle.prov)
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.jna)
-    implementation(libs.quickjs.kt)
     implementation(libs.quickjs4j.core)
     testFixturesImplementation(libs.kotlin.test)
     testFixturesImplementation(libs.kotlin.test.junit)

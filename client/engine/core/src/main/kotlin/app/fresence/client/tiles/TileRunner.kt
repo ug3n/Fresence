@@ -1,19 +1,13 @@
 package app.fresence.client.tiles
 
 import app.fresence.client.store.bundledText
-import app.fresence.client.store.deepStackThread
 import app.fresence.model.PER_DEVICE
 import app.fresence.model.SceneBound
 import app.fresence.model.brokenBound
 import app.fresence.model.toWire
-import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.QuickJsException
-import com.dokar.quickjs.QuickJsInterruptedException
-import com.dokar.quickjs.binding.function
 import fresence.content.v1.Scene
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -24,18 +18,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-private const val MEMORY_BYTES = 16L * 1024 * 1024
-private val RUN_BUDGET = 250.milliseconds
 internal val LOAD_BUDGET = 2.seconds
-private const val JS_STACK_BYTES = 256L * 1024
-private const val THREAD_STACK_BYTES = 4L * 1024 * 1024
 private const val MAX_OUTPUT_CHARS = 128 * 1024
 private const val MAX_DATA_CHARS = 32 * 1024
-private const val TILE_FILE = "tile.js"
+internal const val TILE_FILE = "tile.js"
 private const val SOURCE_FILE = "source.js"
 
 class TileInput(
@@ -159,9 +148,8 @@ sealed interface TileResult<out T> {
 }
 
 /**
- * Runs one owner's tile program: the view `code` and the `source` part, empty when there is none. Each runs in an engine
- * of its own, so neither sees a name of the other. Every call starts a fresh engine, so the same input gives the same
- * scene. The caller keeps the last good scene on a failure.
+ * Runs one owner's tile program: the view `code` and the `source` part, empty when there is none. Each is a program of its
+ * own in the shared engine, so neither sees a name of the other. The caller keeps the last good scene on a failure.
  */
 class TileRunner(
     internal val tileId: String,
@@ -170,8 +158,11 @@ class TileRunner(
     private val thread: CoroutineDispatcher = engineThread,
     private val loadBudget: Duration = LOAD_BUDGET,
 ) {
+    private val view = TileEngine(tileId, code, thread = thread)
+    private val reader = TileEngine(tileId, source, thread = thread, file = SOURCE_FILE)
+
     suspend fun describe(now: Long): TileResult<TileDeclaration> {
-        var declared = when (val view = decoded<JsonObject>(load(now, "__describe()"))) {
+        var declared = when (val view = decoded<JsonObject>(load(now, "describe"))) {
             is TileResult.Failed -> return view
             is TileResult.Ok -> view.value
         }
@@ -179,7 +170,7 @@ class TileRunner(
             if ("every" in declared) {
                 return TileResult.Failed(TileProblem.Thrown("every: with a source.js the pace goes there, inside source({ ... })", null))
             }
-            when (val part = decoded<JsonObject>(load(now, "__describeSource()", source, SOURCE_FILE))) {
+            when (val part = decoded<JsonObject>(load(now, "describeSource", engine = reader))) {
                 is TileResult.Failed -> return part
                 is TileResult.Ok -> declared = JsonObject(declared + part.value)
             }
@@ -195,8 +186,8 @@ class TileRunner(
 
     /** The data of a render from what the source printed; of the view only the names of the sample's keys reach the source part. */
     suspend fun read(printed: String, keys: List<String>, now: Long, need: String? = null): TileResult<JsonObject> {
-        val call = "__read(${JsonPrimitive(printed)}, ${JsonArray(keys.map(::JsonPrimitive))}, ${JsonPrimitive(need.orEmpty())})"
-        val output = run(now, call, source, SOURCE_FILE)
+        val input = JsonArray(listOf(JsonPrimitive(printed), JsonArray(keys.map(::JsonPrimitive)), JsonPrimitive(need.orEmpty())))
+        val output = run(now, "read", input.toString(), reader)
         if (output is TileResult.Ok && output.value.length > MAX_DATA_CHARS) return TileResult.Failed(TileProblem.DataTooLarge)
         return decoded(output)
     }
@@ -226,9 +217,9 @@ class TileRunner(
         return TileResult.Ok(JsonObject(data))
     }
 
-    suspend fun sample(now: Long): TileResult<JsonObject> = decoded(run(now, "JSON.stringify(__sample())"))
+    suspend fun sample(now: Long): TileResult<JsonObject> = decoded(run(now, "sample"))
 
-    suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "__render(${JsonPrimitive(renderInput(input))})")) {
+    suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "render", renderInput(input))) {
         is TileResult.Failed -> output
         is TileResult.Ok -> sceneOf(output.value)
     }
@@ -241,65 +232,27 @@ class TileRunner(
             put("knobs", JsonObject(emptyMap()))
             put("now", now)
         }
-        return decoded(load(now, "__toned(${JsonPrimitive(request.toString())})"))
+        return decoded(load(now, "toned", request.toString()))
     }
 
-    /** In the engine every device runs `on` in, so that the same touches give the same state. */
     suspend fun act(state: TileState, act: TileAct): TileResult<TileTurn> = actEngine().use { it.act(state, act) }
 
     internal fun actEngine() = TileEngine(tileId, code)
 
     /** The named sample states the program declares. */
-    suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(load(now, "__states()"))
+    suspend fun states(now: Long): TileResult<Map<String, JsonObject>> = decoded(load(now, "states"))
 
     /** What a program declares is asked once and kept, so it gets the time of a busy device and not that of a frame. */
-    private suspend fun load(now: Long, expression: String, text: String = code, file: String = TILE_FILE) = attempt(now, expression, text, file, loadBudget)
+    private suspend fun load(now: Long, call: String, input: String = "", engine: TileEngine = view) = engine.call(call, now, input, loadBudget)
 
-    private suspend fun run(now: Long, expression: String, text: String = code, file: String = TILE_FILE): TileResult<String> {
-        val first = attempt(now, expression, text, file, RUN_BUDGET)
-        return if (first == TileResult.Failed(TileProblem.Timeout)) attempt(now, expression, text, file, RUN_BUDGET) else first
-    }
-
-    private suspend fun attempt(now: Long, expression: String, text: String, file: String, budget: Duration): TileResult<String> = withContext(thread) {
-        val engine = QuickJs.create(thread)
-        try {
-            engine.memoryLimit = MEMORY_BYTES
-            engine.maxStackSize = JS_STACK_BYTES
-            engine.evaluationTimeoutMillis = budget.inWholeMilliseconds
-            engine.function("__measure") { args -> TileTextWidths.widthOf(args[0].toString(), args[1].toString()).toDouble() }
-            engine.evaluate<Any?>(sandbox, "sandbox.js")
-            engine.evaluate<Any?>("__start(${tileId.hashCode()}, $now)")
-            engine.evaluate<Any?>(library, "lib.js")
-            engine.evaluate<Any?>(inOwnScope(text), file)
-            TileResult.Ok(engine.evaluate<String>(expression))
-        } catch (e: QuickJsInterruptedException) {
-            TileResult.Failed(TileProblem.Timeout)
-        } catch (e: QuickJsException) {
-            TileResult.Failed(problemOf(e, file))
-        } finally {
-            engine.close()
-        }
-    }
-
-    /** The program may name its own helpers like those of lib.js; its lines keep their numbers. */
-    private fun inOwnScope(code: String) = "(() => {$code\n})()"
-
-    private fun problemOf(e: QuickJsException, file: String): TileProblem {
-        val message = e.message.orEmpty()
-        val line = Regex("""\b${Regex.escape(file)}:(\d+)""").find(e.stack.orEmpty())?.groupValues?.get(1)?.toInt()
-        return when {
-            "out of memory" in message -> TileProblem.Memory
-            "SyntaxError" in message -> TileProblem.Syntax(message, line, file)
-            else -> TileProblem.Thrown(message, line, file)
-        }
+    // A pause of the device can take one run over its time.
+    private suspend fun run(now: Long, call: String, input: String = "", engine: TileEngine = view): TileResult<String> {
+        val first = engine.call(call, now, input)
+        return if (first == TileResult.Failed(TileProblem.Timeout)) engine.call(call, now, input) else first
     }
 
     internal companion object {
-
-        // QuickJS measures its stack from the thread that created the engine and crashes the process when called from another.
-        val engineThread = deepStackThread("tile-js", THREAD_STACK_BYTES)
-        private val sandbox = resource("sandbox.js")
-        private val library = resource("lib.js")
+        val engineThread = TileEngine.wasmThread
     }
 }
 

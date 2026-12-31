@@ -49,7 +49,7 @@ internal class TileMemory(
     internal val holding: TileEngine? get() = kept.value?.second
 
     init {
-        TileEngine.reportUnreadableEngine(env.log)
+        SharedEngine.reportUnreadable(env.log)
     }
 
     val states: Flow<Map<String, TileState>> = combine(content, tapped) { account, own ->

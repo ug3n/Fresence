@@ -113,12 +113,14 @@ class TileRunnerTest {
 
     @Test
     fun aProgramThatEatsMemoryIsStopped() = runTest {
-        assertEquals(TileProblem.Memory, problem(tile("const all = []; for (;;) all.push(new Array(100000).fill(1.5));")))
+        // Which limit a slow filler meets first depends on the machine.
+        val stopped = problem(tile("const all = []; for (;;) all.push(new Array(100000).fill(1.5));"))
+        assertTrue(stopped in setOf(TileProblem.Memory, TileProblem.Timeout), stopped.toString())
     }
 
     @Test
-    fun endlessRecursionIsAThrownError() = runTest {
-        assertIs<TileProblem.Thrown>(problem(tile("const f = () => f(); f();")))
+    fun endlessRecursionStopsTheEngine() = runTest {
+        assertIs<TileProblem.Crashed>(problem(tile("const f = () => f(); f();")))
     }
 
     @Test
