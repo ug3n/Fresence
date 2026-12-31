@@ -241,8 +241,8 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val noRoom by shownWhen(full)
     val nothing by shownWhen(chosen == null)
     val editing = scene.editing != null
-    val arm = rememberDeleteArm(chosen?.id)
-    val armed = arm.value != null && scene.looking
+    val arm = rememberDeleteArm(chosen?.id.takeIf { scene.looking })
+    val armed = arm.value != null
     val press = when {
         !state.open -> null
         editing -> scene.actions.drop
