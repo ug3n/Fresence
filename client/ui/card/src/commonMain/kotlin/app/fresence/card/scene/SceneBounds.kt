@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 private const val MAX_COORDINATE = 2048f
 private const val MAX_TURN = 36_000f
 private const val MAX_TEXT_CHARS = 80
-private const val MAX_COLOR_CHARS = 320
+internal const val MAX_COLOR_CHARS = 320
 private const val MAX_PATH_COORDINATE = 4096f
 private const val MAX_EPOCH_MS = 100_000_000_000_000L
 

@@ -1,0 +1,11 @@
+{
+  "uniqueId": "com.github.kyant0:androidliquidglass",
+  "name": "AndroidLiquidGlass",
+  "description": "Refraction and dispersion formulas of the lens in drawn tiles, Copyright 2025 Kyant, changed.",
+  "website": "https://github.com/Kyant0/AndroidLiquidGlass",
+  "developers": [{ "name": "Kyant" }],
+  "licenses": ["Apache-2.0"],
+  "files": [
+    "client/ui/card/src/commonMain/kotlin/app/fresence/card/scene/CanvasLens.kt"
+  ]
+}

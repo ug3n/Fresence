@@ -40,8 +40,10 @@ import kotlin.math.min
 import kotlin.math.sin
 
 private const val LARGEST = 100_000f
+private const val LARGEST_SIDE = 640f
+private const val PALETTE_MAX = 255
 private const val HALF_TURN = 180f
-private const val STEPS_PER_UNIT = 10
+internal const val STEPS_PER_UNIT = 10
 private const val LUMA_LAYERS = 3
 private const val MASK_LAYERS = 2
 
@@ -90,6 +92,8 @@ private class Box(val left: Float, val top: Float, val right: Float, val bottom:
     fun cut(other: Box) = Box(max(left, other.left), max(top, other.top), min(right, other.right), min(bottom, other.bottom))
 
     fun wider(by: Float) = Box(left - by, top - by, right + by, bottom + by)
+
+    fun stretched(dx: Float, dy: Float) = Box(left + min(dx, 0f), top + min(dy, 0f), right + max(dx, 0f), bottom + max(dy, 0f))
 }
 
 /** Where a command draws: x and y of the tile are `a x + c y + e` and `b x + d y + f`, [seen] is the clip in units of the tile. */
@@ -189,6 +193,7 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
 
     fun whole() {
         positive("the size of a canvas", canvas.w, canvas.h)
+        need(max(canvas.w, canvas.h) <= LARGEST_SIDE) { "a canvas over $LARGEST_SIDE units" }
         val seen = Box(0f, 0f, canvas.w, canvas.h)
         tile = seen.area
         all(canvas.ops, Spot(1f, 0f, 0f, 1f, 0f, 0f, seen, depth = 0))
@@ -235,10 +240,15 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
         notNegative("a blur", radius)
         if (radius == 0f) return
         need(radius * spot.stretch <= CANVAS_BLUR_MAX_RADIUS) { "a blur over $CANVAS_BLUR_MAX_RADIUS units" }
-        need(++blurs <= CANVAS_BLURS_MAX) { "over $CANVAS_BLURS_MAX blurs" }
+        countBlur()
     }
 
+    private fun countBlur() = need(++blurs <= CANVAS_BLURS_MAX) { "over $CANVAS_BLURS_MAX blurs" }
+
+    private fun tone(color: String) = need(color.length <= MAX_COLOR_CHARS) { "a colour over $MAX_COLOR_CHARS characters" }
+
     private fun drop(drop: CanvasDrop, spot: Spot) {
+        tone(drop.color)
         checked(drop.dx, drop.dy)
         blur(drop.blur, spot)
     }
@@ -265,13 +275,16 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
     private fun layer(layer: CanvasLayer, spot: Spot) {
         val inside = spot.deeper(clipped(layer.clip, spot))
         effects(layer.effects, spot)
-        layered(1 + (if (layer.effects?.shadow != null) 1 else 0) + (if (layer.backdrop != null) 1 else 0), inside.seen)
+        layered(if (layer.backdrop != null) 2 else 1, inside.seen)
+        layer.effects?.shadow?.let { layered(1, inside.seen.stretched(spot.a * it.dx + spot.c * it.dy, spot.b * it.dx + spot.d * it.dy)) }
         layer.backdrop?.let { backdrop(it, spot) }
         all(layer.ops, inside)
     }
 
+    // Android replays what lies behind for every backdrop, so one without a blur counts as a blur too.
     private fun backdrop(backdrop: CanvasBackdrop, spot: Spot) {
         blur(backdrop.blur, spot)
+        if (backdrop.blur == 0f) countBlur()
         notNegative("a tone of a backdrop", backdrop.saturate ?: 1f, backdrop.brightness ?: 1f)
         val lens = backdrop.lens ?: return
         checked(lens.x, lens.y, lens.bend)
@@ -313,6 +326,7 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
         checked(text.x, text.y)
         positive("the size of a text", text.size)
         notNegative("the width of a text", text.max, text.rim_width)
+        tone(text.rim)
         text.path?.let { path ->
             outline(path.outline)
             checked(path.offset, path.dy)
@@ -326,6 +340,8 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
         cells += bitmap.cells.size
         need(cells <= CANVAS_BITMAP_CELLS_MAX) { "over $CANVAS_BITMAP_CELLS_MAX cells of bitmaps" }
         need(bitmap.cols > 0 && bitmap.cells.size % bitmap.cols == 0) { "the cells of a bitmap are not whole rows" }
+        need(bitmap.palette.size <= PALETTE_MAX) { "over $PALETTE_MAX colours in the palette of a bitmap" }
+        bitmap.palette.forEach(::tone)
         for (i in 0 until bitmap.cells.size) {
             val index = bitmap.cells[i].toInt() and 0xFF
             need(index <= bitmap.palette.size) { "no colour $index in the palette of a bitmap" }
@@ -348,12 +364,12 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
         paint.gradient?.let { return gradient(it) }
         paint.noise?.let { return noise(it, covered) }
         paint.pattern?.let { return pattern(it, spot, covered) }
-        need(paint.color != null) { "a command has no paint" }
+        tone(paint.color ?: refuse("a command has no paint"))
     }
 
     private fun gradient(gradient: CanvasGradient) {
         need(gradient.stops.size >= 2) { "a gradient takes two colours" }
-        for (stop in gradient.stops) checked(stop.at)
+        for (stop in gradient.stops) checked(stop.at).also { tone(stop.color) }
         gradient.linear?.let { return checked(it.x0, it.y0, it.x1, it.y1) }
         gradient.radial?.let {
             checked(it.cx, it.cy)
@@ -366,6 +382,7 @@ private class CanvasCount(private val canvas: SceneCanvas, private val outlines:
 
     private fun noise(paint: CanvasNoise, covered: Box) {
         positive("the size of noise", paint.size)
+        tone(paint.color)
         checked(paint.gain)
         need(paint.octaves in 1..CANVAS_NOISE_OCTAVES_MAX) { "noise takes 1 to $CANVAS_NOISE_OCTAVES_MAX octaves" }
         noise += covered.area / tile * paint.octaves
