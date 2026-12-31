@@ -32,6 +32,7 @@ import app.fresence.card.scene.SceneTile
 import app.fresence.card.scene.parseScene
 import app.fresence.card.scene.rememberSceneMeasure
 import app.fresence.card.scene.sceneSpan
+import app.fresence.client.tiles.JsScope
 import app.fresence.desktop.SceneClock
 import app.fresence.desktop.mainUnsynced
 import app.fresence.desktop.saveMockup
@@ -40,11 +41,7 @@ import app.fresence.desktop.settle
 import app.fresence.uikit.theme.cardSurface
 import app.fresence.uikit.theme.fallbackColorScheme
 import app.fresence.uikit.theme.fresenceTypography
-import com.dokar.quickjs.QuickJs
-import com.dokar.quickjs.binding.function
 import com.materialkolor.material3.dynamicColorScheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -54,25 +51,19 @@ import kotlin.time.Duration
 
 internal const val STUDIO_NOW = 1_766_400_000_000L
 
-private const val JS_MEMORY = 16L * 1024 * 1024
-private const val JS_TIMEOUT_MS = 250L
-
 internal class TileProgram(code: String, measure: (String, String) -> Float) {
-    private val engine = QuickJs.create(Dispatchers.Unconfined).apply {
-        memoryLimit = JS_MEMORY
-        evaluationTimeoutMillis = JS_TIMEOUT_MS
-        function("__measure") { args -> measure(args[0].toString(), args[1].toString()).toDouble() }
-    }
+    private val engine = JsScope(measure)
 
     init {
         for (face in listOf("hero", "text", "mono", "icon")) measure("0", face)
-        runBlocking {
-            engine.evaluate<Any?>(mainUnsynced("design/agent-tiles-studio/lib.js").readText())
-            engine.evaluate<Any?>(code)
-        }
+        val lib = mainUnsynced("design/agent-tiles-studio/lib.js").readText()
+        // A const of an eval ends with it: the program joins lib.js, and later calls evaluate inside that scope.
+        engine.text("$lib\n$code\nglobalThis.__within = source => eval(source);")
     }
 
-    fun json(expression: String): String = runBlocking { engine.evaluate<String>("JSON.stringify($expression)") }
+    fun json(expression: String): String = within("JSON.stringify($expression)")
+
+    private fun within(expression: String): String = engine.text("__within(${JsonPrimitive(expression)})")
 
     fun scene(
         cols: Int,
@@ -99,7 +90,7 @@ internal class TileProgram(code: String, measure: (String, String) -> Float) {
             put("now", JsonPrimitive(now))
             put("back", JsonPrimitive(back))
         }
-        return runBlocking { engine.evaluate<String>("__render(${JsonPrimitive(input.toString())})") }
+        return within("__render(${JsonPrimitive(input.toString())})")
     }
 
     fun states(): Map<String, JsonObject> = kotlinx.serialization.json.Json.decodeFromString(json("__def.states || {}"))

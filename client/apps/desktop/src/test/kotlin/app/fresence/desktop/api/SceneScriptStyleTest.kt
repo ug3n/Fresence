@@ -1,8 +1,6 @@
 package app.fresence.desktop.api
 
-import com.dokar.quickjs.QuickJs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import app.fresence.client.tiles.JsScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,11 +24,9 @@ function near(a, b) { return Math.abs(a - b) < 0.05; }
 """
 
 class SceneScriptStyleTest {
-    private fun asked(steps: String): String = runBlocking {
-        QuickJs.create(Dispatchers.Unconfined).use { js ->
-            js.loadScene()
-            js.evaluate<String>("$SHELL_STYLE\n$TEXT\n$steps")
-        }
+    private fun asked(steps: String): String = JsScope().use { js ->
+        js.loadScene()
+        js.evaluate("$SHELL_STYLE\n$TEXT\n$steps")
     }
 
     @Test

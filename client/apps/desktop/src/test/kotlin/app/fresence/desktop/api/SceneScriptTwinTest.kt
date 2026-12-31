@@ -31,6 +31,7 @@ import app.fresence.card.scene.outlinePoints
 import app.fresence.card.scene.sceneColor
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.tapTargets
+import app.fresence.client.tiles.JsScope
 import app.fresence.client.tiles.TileGuide
 import app.fresence.client.tiles.TileInput
 import app.fresence.client.tiles.TileResult
@@ -95,16 +96,18 @@ internal fun shellSource(path: String): String = File(path).readLines()
     .filterNot { it.startsWith("import ") || it.startsWith("export {") }
     .joinToString("\n") { it.removePrefix("export ") }
 
-internal suspend fun QuickJs.loadScene() {
-    evaluate<Any?>("var Hues = (function () { ${shellSource(HUES)}\nreturn { NAMED: NAMED, LIGHT: LIGHT, DARK: DARK }; })();")
-    evaluate<Any?>("var Shapes = (function () { ${shellSource(SHAPES)}\nreturn { POINTS: POINTS }; })();")
-    evaluate<Any?>(
-        "var Outlines = (function () { ${shellSource(OUTLINES)}\n" +
-            "return { outlinePoints: outlinePoints, pathSteps: pathSteps, dataOf: dataOf, loopData: loopData, linePoints: linePoints }; })();",
-    )
-    evaluate<Any?>("var Fonts = (function () { ${shellSource(FONTS)}\nreturn { FONTS: FONTS }; })();")
-    evaluate<Any?>(shellSource(SCRIPT))
-}
+private fun sceneScripts(): List<String> = listOf(
+    "var Hues = (function () { ${shellSource(HUES)}\nreturn { NAMED: NAMED, LIGHT: LIGHT, DARK: DARK }; })();",
+    "var Shapes = (function () { ${shellSource(SHAPES)}\nreturn { POINTS: POINTS }; })();",
+    "var Outlines = (function () { ${shellSource(OUTLINES)}\n" +
+        "return { outlinePoints: outlinePoints, pathSteps: pathSteps, dataOf: dataOf, loopData: loopData, linePoints: linePoints }; })();",
+    "var Fonts = (function () { ${shellSource(FONTS)}\nreturn { FONTS: FONTS }; })();",
+    shellSource(SCRIPT),
+)
+
+internal fun JsScope.loadScene() = sceneScripts().forEach { evaluate<Any?>(it) }
+
+private suspend fun QuickJs.loadScene() = sceneScripts().forEach { evaluate<Any?>(it) }
 private const val CASES = "../../../protocol/tests/cases/scene"
 private const val RECORD_PROPERTY = "fresence.recordShell"
 private const val UNIT = 1.5f

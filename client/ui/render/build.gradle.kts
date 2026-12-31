@@ -31,7 +31,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.material.kolor.material3)
-    implementation(libs.quickjs.kt)
+    implementation(testFixtures(project(":core")))
     implementation(libs.kotlin.test.junit)
     implementation(libs.kotlinx.coroutines.test)
     implementation(libs.kotlinx.serialization.json)

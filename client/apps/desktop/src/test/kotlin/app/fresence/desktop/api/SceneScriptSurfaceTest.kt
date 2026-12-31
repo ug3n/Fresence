@@ -1,8 +1,6 @@
 package app.fresence.desktop.api
 
-import com.dokar.quickjs.QuickJs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import app.fresence.client.tiles.JsScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -22,11 +20,9 @@ function at(scene, x, y) {
 """
 
 class SceneScriptSurfaceTest {
-    private fun asked(steps: String): String = runBlocking {
-        QuickJs.create(Dispatchers.Unconfined).use { js ->
-            js.loadScene()
-            js.evaluate<String>("$TILE\n$steps")
-        }
+    private fun asked(steps: String): String = JsScope().use { js ->
+        js.loadScene()
+        js.evaluate("$TILE\n$steps")
     }
 
     @Test

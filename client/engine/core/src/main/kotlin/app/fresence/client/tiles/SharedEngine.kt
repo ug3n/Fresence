@@ -175,7 +175,7 @@ internal class SharedEngine private constructor() {
         else -> this
     }
 
-    private object Texts : JsonCodec {
+    internal object Texts : JsonCodec {
         override fun toJson(value: Any?, type: Class<*>?): String = if (value is String) JsonPrimitive(value).toString() else value.toString()
 
         override fun fromJsonArray(json: String, types: List<Class<*>>): List<Any> = Json.parseToJsonElement(json).jsonArray.map { it.jsonPrimitive.content }

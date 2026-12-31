@@ -5,8 +5,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
- * What one drawing may cost, in drawings of `reference.js`. The dearest accepted program takes 0.7. On the slowest phone
- * measured a reference takes about 110 ms, so a program at the budget still ends within `RunTimeout` there.
+ * What one drawing may cost, in drawings of `reference.js`. The dearest accepted program takes 0.7. For the slowest phone,
+ * a Redmi, a reference is estimated, not measured, at 110 ms; by that estimate a program at the budget ends within
+ * `RunTimeout` there.
  */
 internal const val DRAWING_BUDGET = 2.0
 private const val CLEARLY_CHEAP = DRAWING_BUDGET / 2

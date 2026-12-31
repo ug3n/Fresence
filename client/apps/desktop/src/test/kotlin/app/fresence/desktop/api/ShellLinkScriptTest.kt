@@ -1,8 +1,6 @@
 package app.fresence.desktop.api
 
-import com.dokar.quickjs.QuickJs
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import app.fresence.client.tiles.JsScope
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,17 +9,15 @@ private const val SCRIPT = "shell/link.mjs"
 private const val CARD = """[{"id":"r","people":[{"id":"p","tiles":[{"id":"t","scene":{}}]}]}]"""
 
 class ShellLinkScriptTest {
-    private fun shown(steps: String): String = runBlocking {
-        QuickJs.create(Dispatchers.Unconfined).use { js ->
-            js.evaluate<Any?>(shellSource(SCRIPT))
-            js.evaluate<String>(
-                """
-                var state = received($CARD);
-                function seen() { var at = view(state, "r", "p", "t"); return at.kind + (at.dimmed ? " dimmed" : ""); }
-                $steps
-                """.trimIndent(),
-            )
-        }
+    private fun shown(steps: String): String = JsScope().use { js ->
+        js.evaluate<Any?>(shellSource(SCRIPT))
+        js.evaluate(
+            """
+            var state = received($CARD);
+            function seen() { var at = view(state, "r", "p", "t"); return at.kind + (at.dimmed ? " dimmed" : ""); }
+            $steps
+            """.trimIndent(),
+        )
     }
 
     @Test
