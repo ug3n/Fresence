@@ -37,6 +37,7 @@ import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.confirmed
 import app.fresence.client.runtime.derived
+import app.fresence.client.selfupdate.DetachedUpdater
 import app.fresence.client.server.MovePhase
 import app.fresence.client.server.ServerMove
 import app.fresence.client.stickers.StickerArrival
@@ -208,13 +209,15 @@ class Core(
     override val customTiles: CustomTiles get() = tiles.custom
     override val customCards: CustomCards get() = tiles.cards
 
+    private val appUpdater: Updater? = platform.updater?.let { DetachedUpdater(it, env) }
+
     private val catalog: Catalog = Catalog(
         env,
         base.packService,
         base.mediaHttp,
         base.origin,
         FeedbackIds { (data.shown.value as? IdentityState.Ready)?.content?.feedback_devices?.keys.orEmpty() },
-        platform.updater,
+        appUpdater,
         platform.automaticUpdates,
     )
 
@@ -246,7 +249,7 @@ class Core(
         network = network, pushed = pushed.values, accountLeaving = deletion.step, holdsFiles = holdsFiles, serverNow = serverClock::now,
     ).model
 
-    override val updater: Updater? = platform.updater
+    override val updater: Updater? get() = appUpdater
 
     fun setPresent(present: Boolean) = delivery.setPresent(present)
 

@@ -295,6 +295,8 @@ data class UpdateDownload(val received: Long, val total: Long?)
 interface Updater {
     val download: StateFlow<UpdateDownload?>
 
+    val running: Boolean get() = false
+
     // Downloads and installs the newest release and returns its version.
     suspend fun update(): String
 }

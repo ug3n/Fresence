@@ -1,17 +1,23 @@
 package app.fresence.client.selfupdate
 
 import app.fresence.client.rpc.await
+import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.Serial
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.mls.ed25519Verify
 import app.fresence.model.UpdateDownload
 import app.fresence.model.Updater
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -64,6 +70,24 @@ fun interface ReleaseInstaller {
 }
 
 class UpdateException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+internal class DetachedUpdater(private val updater: Updater, private val env: CoreEnv) : Updater by updater {
+    private val latestRun = MutableStateFlow<Deferred<String>?>(null)
+
+    override val running: Boolean get() = latestRun.value?.isCompleted == false
+
+    override suspend fun update(): String {
+        val mine = env.scope.async(env.dispatchers.default, CoroutineStart.LAZY) { logged() }
+        val run = checkNotNull(latestRun.updateAndGet { if (it != null && !it.isCompleted) it else mine })
+        if (run !== mine) mine.cancel()
+        return run.await()
+    }
+
+    private suspend fun logged(): String = catchNonCancel({ e ->
+        env.log.warn("update_failed", cause = e)
+        throw e
+    }) { updater.update() }
+}
 
 // Self-update from the release files under /ug3n/Fresence/releases/ of the first reachable base: our own
 // host mirrors them, GitHub is the fallback. The checksums are signed with the release key, so a base is

@@ -543,6 +543,20 @@ class SettingsStateTest : MainClockTest() {
     }
 
     @Test
+    fun comingBackToTheUpdatesScreenShowsTheRunningUpdateAndItsFailure() = runTestOnMain {
+        val updater = FakeUpdater().apply { running = true }
+        val state = closing(SettingsState(UpdatingAgent(agent, updater), "0.9.0")).also { runCurrent() }
+
+        assertTrue(state.ui.updating)
+
+        updater.result.completeExceptionally(ClientError.Offline)
+        runCurrent()
+
+        assertFalse(state.ui.updating)
+        assertEquals(setOf(SettingsRow.UPDATE), state.ui.failed.keys)
+    }
+
+    @Test
     fun aFailedUpdateLeavesNoUpdatingVersionAndOnlyTheUpdateRowFailed() = runTestOnMain {
         val updater = FakeUpdater()
         val state = closing(SettingsState(UpdatingAgent(agent, updater), "0.9.0")).also { runCurrent() }
@@ -636,6 +650,7 @@ class SettingsStateTest : MainClockTest() {
 private class FakeUpdater : Updater {
     override val download = MutableStateFlow<UpdateDownload?>(null)
     val result = CompletableDeferred<String>()
+    override var running = false
 
     override suspend fun update(): String = result.await()
 }

@@ -107,6 +107,7 @@ class SettingsState(private val agent: Agent, val version: String, private val c
         work.launch { avatar.uiState.collect { ui = ui.copy(avatar = it) } }
         agent.updater?.let { updater ->
             work.launch { updater.download.collect { ui = ui.copy(download = it) } }
+            if (updater.running) update()
         }
     }
 

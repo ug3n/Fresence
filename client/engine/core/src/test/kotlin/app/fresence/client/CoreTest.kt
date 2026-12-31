@@ -13,11 +13,16 @@ import app.fresence.model.CropRect
 import app.fresence.model.DeviceInfo
 import app.fresence.model.DeviceName
 import app.fresence.model.SessionState
+import app.fresence.model.UpdateDownload
+import app.fresence.model.Updater
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.local.v1.Config
 import fresence.local.v1.RememberedJoin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -42,11 +47,11 @@ import kotlin.test.assertTrue
 
 private val key = aesKey()
 
-private fun TestScope.build(dir: File, photos: PhotoEncoder? = null): Triple<CoreEnv, Stores, Core> {
+private fun TestScope.build(dir: File, photos: PhotoEncoder? = null, updater: Updater? = null): Triple<CoreEnv, Stores, Core> {
     val env = testEnv()
     val stores = Stores.open(env, dir) { key }
     val device = DeviceInfo(DeviceName("test"), DeviceKind.DEVICE_KIND_DESKTOP)
-    val platform = CorePlatform("desktop-linux", "0.0.0", updater = null, device = device, origin = "http://127.0.0.1:1", mediaDir = File(dir, "media"))
+    val platform = CorePlatform("desktop-linux", "0.0.0", updater = updater, device = device, origin = "http://127.0.0.1:1", mediaDir = File(dir, "media"))
     return Triple(env, stores, Core(env, stores, platform, photos = photos))
 }
 
@@ -73,6 +78,56 @@ class CoreTest {
         }
 
         assertFailsWith<CancellationException> { checkNotNull(opened).config.edit { it } }
+    }
+
+    @Test
+    fun leavingTheUpdatesScreenDoesNotStopTheDownload() = runTest {
+        val release = CompletableDeferred<String>()
+        var installed: String? = null
+        val updater = object : Updater {
+            override val download = MutableStateFlow<UpdateDownload?>(null)
+
+            override suspend fun update(): String = release.await().also { installed = it }
+        }
+        val (_, _, core) = build(tempDir(), updater = updater)
+        val screen = launch { checkNotNull(core.updater).update() }
+        runCurrent()
+
+        screen.cancel()
+        release.complete("1.0.0")
+        runCurrent()
+
+        assertEquals("1.0.0", installed)
+        core.close()
+    }
+
+    @Test
+    fun pressingUpdateAgainAfterComingBackInstallsOnce() = runTest {
+        val release = CompletableDeferred<String>()
+        var runs = 0
+        val updater = object : Updater {
+            override val download = MutableStateFlow<UpdateDownload?>(null)
+
+            override suspend fun update(): String {
+                runs++
+                return release.await()
+            }
+        }
+        val (_, _, core) = build(tempDir(), updater = updater)
+        val shown = checkNotNull(core.updater)
+        val first = launch { shown.update() }
+        runCurrent()
+        first.cancel()
+
+        val second = async { shown.update() }
+        runCurrent()
+        assertTrue(shown.running)
+        release.complete("1.0.0")
+
+        assertEquals("1.0.0", second.await())
+        assertEquals(1, runs)
+        assertFalse(shown.running)
+        core.close()
     }
 
     @Test
