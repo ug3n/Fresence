@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -53,6 +54,23 @@ private class Cups(private val scope: TestScope) {
 private fun TileState.cups() = keys?.get("cups") as Double
 
 class TileMemoryTest {
+    @Test
+    fun theEngineStartsAheadOnlyInAnOpenAppWithATileOfOnesOwn() = runTest {
+        val cups = Cups(this)
+        val withTile = cups.account.value
+        cups.account.value = AccountContent()
+        cups.atHand.value = false
+        val warming = launch { cups.memory.warm() }
+        runCurrent()
+        assertTrue(warming.isActive, "no tile")
+        cups.account.value = withTile
+        runCurrent()
+        assertTrue(warming.isActive, "the app is not open")
+        cups.atHand.value = true
+        runCurrent()
+        assertTrue(warming.isCompleted)
+    }
+
     @Test
     fun aTapJustBeforeTheCardIsChangedForAnotherIsSavedForTheSetThatHoldsTheTile() = runTest {
         val cups = Cups(this)

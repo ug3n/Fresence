@@ -52,6 +52,13 @@ internal class TileMemory(
         SharedEngine.reportUnreadable(env.log)
     }
 
+    /** Starts the engine ahead of the first drawing or tap of an own tile, once the app is open. */
+    suspend fun warm() {
+        content.first { !it?.tiles.isNullOrEmpty() }
+        atHand.first { it }
+        withContext(engine) { SharedEngine.boot() }
+    }
+
     val states: Flow<Map<String, TileState>> = combine(content, tapped) { account, own ->
         account?.tiles?.keys.orEmpty().mapNotNull { tile -> newer(account?.tile_states?.get(tile), own[tile])?.let { tile to it } }.toMap()
     }.distinctUntilChanged()

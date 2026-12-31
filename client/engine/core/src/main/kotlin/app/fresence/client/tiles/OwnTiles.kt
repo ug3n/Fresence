@@ -147,6 +147,7 @@ internal class OwnTiles(
     }
 
     fun start() {
+        env.launchOwned(jobs) { memory.warm() }
         env.launchOwned(jobs) { memory.run() }
         env.launchOwned(jobs) { shared.run() }
         env.launchOwned(jobs) { friends.run() }
