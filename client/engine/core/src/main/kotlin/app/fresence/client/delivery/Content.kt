@@ -1392,7 +1392,7 @@ internal class ContentWriter(
     // first write.
     private suspend fun slot(row: ContentWrite): ByteString {
         val key = rowKey(Content.ADAPTER.decode(row.content))
-        if (key == null || key.startsWith(NOTE_KEY) || isAccountGroup(row.group.toByteArray())) return ByteString.EMPTY
+        if (key == null || key.startsWith(NOTE_KEY)) return ByteString.EMPTY
         return Buffer().write(row.group).writeUtf8(key).hmacSha256(slotKey()).substring(0, SLOT_BYTES)
     }
 

@@ -268,6 +268,21 @@ class RefusedWriteScenarioTest {
     }
 
     @Test
+    fun rewritingAnObjectOfTheAccountDoesNotFillItsLog() = scenario {
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val accountLog = accountGroupId(phone.account()).toByteString().hex()
+        suspend fun loggedAfterWriting(name: String): Long {
+            phone.editAccount(null) { it.copy(feedback_devices = mapOf("one" to name)) }
+            phone.awaitModel(30.seconds) { it.pending.isEmpty() }
+            return harness.sql("SELECT count(*) FROM rooms.log WHERE group_id = decode('$accountLog', 'hex')").toLong()
+        }
+
+        val first = loggedAfterWriting("first")
+
+        assertEquals(List(3) { first }, listOf("second", "third", "fourth").map { loggedAfterWriting(it) })
+    }
+
+    @Test
     fun aLinkedComputerGetsTheCardByItselfThoughTheAccountLogWasFullRightAfterTheAdd() =
         aLinkedComputerGetsTheCardAfter("account_log_quota", GrpcStatus.RESOURCE_EXHAUSTED)
 

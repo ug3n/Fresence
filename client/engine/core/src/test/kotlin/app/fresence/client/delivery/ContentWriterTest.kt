@@ -367,7 +367,7 @@ private val dropped = listOf(
 @RunWith(SeededRunner::class)
 class ContentWriterTest {
     @Test
-    fun everyWriteOfAnObjectGoesIntoItsSlotAndANoteOrAnAccountGroupWriteIntoNone() = runTest {
+    fun everyWriteOfAnObjectGoesIntoItsSlotAndANoteIntoNone() = runTest {
         val rig = Rig(this).also { it.start() }
         val writer = rig.writer()
         val note = Content(note = Note(sticker = Sticker(id = "note".encodeUtf8())))
@@ -391,7 +391,8 @@ class ContentWriterTest {
         assertEquals(listOf(card, card), listOf(renamed, deleted), "one card, one slot")
         assertEquals(List(6) { 16 }, slotted.map { it.size })
         assertEquals(4, slotted.distinct().size, "card, section, avatar and hidden each have their own")
-        assertEquals(List(3) { ByteString.EMPTY }, rig.sentSlots.drop(6), "notes and the account group")
+        assertEquals(List(2) { ByteString.EMPTY }, rig.sentSlots.drop(6).take(2), "notes")
+        assertEquals(16, rig.sentSlots.last().size, "the account group")
     }
 
     @Test
