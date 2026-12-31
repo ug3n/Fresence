@@ -164,6 +164,14 @@ func CheckSlot(slot []byte, kind Kind) error {
 	return ErrMalformed
 }
 
+// CheckOptions refuses a slot or quiet where the message cannot have it.
+func CheckOptions(slot []byte, quiet bool, kind Kind) error {
+	if quiet && kind != KindApplication {
+		return ErrMalformed
+	}
+	return CheckSlot(slot, kind)
+}
+
 // AccountGroupID is the SHA-256 of the account id under a fixed prefix, the same derivation as the client's
 // accountGroupId.
 func AccountGroupID(account []byte) []byte {

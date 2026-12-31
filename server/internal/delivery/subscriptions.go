@@ -99,6 +99,9 @@ var subscriptions = fx.Options(
 	subscription(
 		"delivery_group_log_wake", roomsevents.SubjectEventAppended,
 		func(d deps, ctx context.Context, e *roomsevents.EventAppended) error {
+			if e.GetQuiet() {
+				return nil
+			}
 			if err := d.Wakes.Deliver(ctx, e.GetGroupId(), e.GetSenderDevice()); err != nil {
 				return fmt.Errorf("wake devices: %w", err)
 			}

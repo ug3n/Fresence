@@ -85,7 +85,7 @@ func (r *Rooms) appendCommit(ctx context.Context, caller domain.Device, group []
 	if err := r.route(ctx, group, caller, seq, meta); err != nil {
 		return err
 	}
-	if err := r.publishAppended(ctx, group, seq, caller.Device, welcomes...); err != nil {
+	if err := r.publishAppended(ctx, group, seq, caller.Device, false, welcomes...); err != nil {
 		return err
 	}
 	return r.publishChanges(ctx, group, touched, before)

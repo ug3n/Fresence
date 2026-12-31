@@ -11,6 +11,7 @@ message EventAppended {
   uint64 seq = 2;
   bytes sender_device = 3;
   repeated bytes welcomed_accounts = 4;
+  bool quiet = 5;
 }
 
 message MembershipChanged {

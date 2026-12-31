@@ -71,6 +71,7 @@ type EventAppended struct {
 	Seq              uint64                 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	SenderDevice     []byte                 `protobuf:"bytes,3,opt,name=sender_device,json=senderDevice,proto3" json:"sender_device,omitempty"`
 	WelcomedAccounts [][]byte               `protobuf:"bytes,4,rep,name=welcomed_accounts,json=welcomedAccounts,proto3" json:"welcomed_accounts,omitempty"`
+	Quiet            bool                   `protobuf:"varint,5,opt,name=quiet,proto3" json:"quiet,omitempty"` // the entry wakes no device
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -131,6 +132,13 @@ func (x *EventAppended) GetWelcomedAccounts() [][]byte {
 		return x.WelcomedAccounts
 	}
 	return nil
+}
+
+func (x *EventAppended) GetQuiet() bool {
+	if x != nil {
+		return x.Quiet
+	}
+	return false
 }
 
 type MembershipChanged struct {
@@ -415,12 +423,13 @@ const file_fresence_rooms_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"\x1efresence/rooms/v1/events.proto\x12\x11fresence.rooms.v1\"(\n" +
 	"\vRoomCreated\x12\x19\n" +
-	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"\x8e\x01\n" +
+	"\bgroup_id\x18\x01 \x01(\fR\agroupId\"\xa4\x01\n" +
 	"\rEventAppended\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12#\n" +
 	"\rsender_device\x18\x03 \x01(\fR\fsenderDevice\x12+\n" +
-	"\x11welcomed_accounts\x18\x04 \x03(\fR\x10welcomedAccounts\"{\n" +
+	"\x11welcomed_accounts\x18\x04 \x03(\fR\x10welcomedAccounts\x12\x14\n" +
+	"\x05quiet\x18\x05 \x01(\bR\x05quiet\"{\n" +
 	"\x11MembershipChanged\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\fR\agroupId\x12\x1d\n" +
 	"\n" +

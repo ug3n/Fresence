@@ -12,7 +12,7 @@ import (
 
 // SendMessage appends an application message or a by-reference proposal at the stored epoch. A message with a slot
 // takes the place of the entry the device sent with it before. A nil readSeq asks for no check of what others wrote.
-func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []byte, epoch uint64, message, slot []byte, readSeq *uint64) (uint64, error) {
+func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []byte, epoch uint64, message, slot []byte, readSeq *uint64, quiet bool) (uint64, error) {
 	entry, err := domain.CheckMessage(group, message, mls.SendMessage)
 	if err != nil {
 		return 0, fmt.Errorf("check message: %w", err)
@@ -20,8 +20,8 @@ func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []b
 	if entry.Epoch != epoch {
 		return 0, fmt.Errorf("%w: header epoch %d, call epoch %d", domain.ErrMalformed, entry.Epoch, epoch)
 	}
-	if err := domain.CheckSlot(slot, entry.Kind); err != nil {
-		return 0, fmt.Errorf("check slot: %w", err)
+	if err := domain.CheckOptions(slot, quiet, entry.Kind); err != nil {
+		return 0, fmt.Errorf("check slot and quiet: %w", err)
 	}
 	if wait := r.admitMessage(ctx, caller, entry.Kind); wait > 0 {
 		return 0, RateLimitedError{RetryAfter: wait}
@@ -59,7 +59,7 @@ func (r *Rooms) SendMessage(ctx context.Context, caller domain.Device, group []b
 		if err := r.store.AppendMessage(ctx, group, seq, epoch, entry.Kind, caller.Device, message, slot, r.clock.Now()); err != nil {
 			return fmt.Errorf("store message: %w", err)
 		}
-		return r.publishAppended(ctx, group, seq, caller.Device)
+		return r.publishAppended(ctx, group, seq, caller.Device, quiet)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("send message: %w", err)

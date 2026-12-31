@@ -171,14 +171,14 @@ func publishMembership(ctx context.Context, outbox platform.Outbox, group, accou
 	return nil
 }
 
-func (r *Rooms) publishAppended(ctx context.Context, group []byte, seq uint64, sender []byte, welcomes ...domain.Welcome) error {
+func (r *Rooms) publishAppended(ctx context.Context, group []byte, seq uint64, sender []byte, quiet bool, welcomes ...domain.Welcome) error {
 	var welcomed [][]byte
 	for _, w := range welcomes {
 		if !slices.ContainsFunc(welcomed, func(a []byte) bool { return bytes.Equal(a, w.To.Account) }) {
 			welcomed = append(welcomed, w.To.Account)
 		}
 	}
-	if err := r.outbox.Add(ctx, events.SubjectEventAppended, &events.EventAppended{GroupId: group, Seq: seq, SenderDevice: sender, WelcomedAccounts: welcomed}); err != nil {
+	if err := r.outbox.Add(ctx, events.SubjectEventAppended, &events.EventAppended{GroupId: group, Seq: seq, SenderDevice: sender, WelcomedAccounts: welcomed, Quiet: quiet}); err != nil {
 		return fmt.Errorf("publish appended: %w", err)
 	}
 	return nil
