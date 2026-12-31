@@ -330,6 +330,9 @@ func (d declaration) header() string {
 	if d.token != "" {
 		pairs["token"] = d.token
 	}
+	if d.kind == "picture" && d.ttl == 0 {
+		delete(pairs, "ttl")
+	}
 	maps.Copy(pairs, d.gate)
 	var out []string
 	for k, v := range pairs {

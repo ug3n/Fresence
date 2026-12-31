@@ -22,6 +22,14 @@ func toConnect(err error) error {
 		return platform.ErrorWithReason(connect.CodeInvalidArgument, "lifetime must end within 7 days of creation", errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_TOO_LONG, nil)
 	case errors.Is(err, domain.ErrTTL):
 		return platform.ErrorWithReason(connect.CodeInvalidArgument, "lifetime must be positive and at most 7 days", errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_INVALID, nil)
+	case errors.Is(err, domain.ErrNoLifetime):
+		return platform.ErrorWithReason(connect.CodeInvalidArgument, "a tile picture has no lifetime", errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_INVALID, nil)
+	case errors.Is(err, domain.ErrNotPicture):
+		return platform.ErrorWithReason(connect.CodeInvalidArgument, "only a tile picture has its rooms replaced", errorsv1.ErrorReason_ERROR_REASON_MEDIA_KIND_INVALID, nil)
+	case errors.Is(err, domain.ErrPictureRooms):
+		return platform.ErrorWithReason(connect.CodeInvalidArgument, "a tile picture names at most 50 distinct rooms", errorsv1.ErrorReason_ERROR_REASON_MEDIA_ROOMS_INVALID, nil)
+	case errors.Is(err, application.ErrNotMember):
+		return platform.ErrorWithReason(connect.CodeNotFound, "the account is not a member of every named room", errorsv1.ErrorReason_ERROR_REASON_MEDIA_NOT_MEMBER, nil)
 	default:
 		return connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
 	}

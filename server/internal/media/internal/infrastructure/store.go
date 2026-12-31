@@ -213,9 +213,9 @@ func (s *Store) CloseUploadsOf(ctx context.Context, account []byte) error {
 	return wrap("close uploads", s.q(ctx).CloseUploadsOf(ctx, account))
 }
 
-func (s *Store) UsedBytes(ctx context.Context, account []byte) (live, closed int64, err error) {
-	row, err := s.q(ctx).UsedBytesOf(ctx, db.UsedBytesOfParams{Account: account, MinCharge: domain.MinCharge})
-	return row.Live, row.Closed, wrap("used bytes", err)
+func (s *Store) UsedBytes(ctx context.Context, account []byte) (domain.Usage, error) {
+	row, err := s.q(ctx).UsedBytesOf(ctx, db.UsedBytesOfParams{Account: account, MinCharge: domain.MinCharge, PictureKind: int32(domain.KindPicture)})
+	return domain.Usage{Expiring: row.Expiring, Pictures: row.Pictures, Closed: row.Closed}, wrap("used bytes", err)
 }
 
 func (s *Store) LockAccount(ctx context.Context, account []byte) error {

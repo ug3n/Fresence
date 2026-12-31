@@ -61,7 +61,11 @@ var (
 	errTusTooSlow      = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_UPLOAD_TOO_SLOW, "the body arrives too slowly", http.StatusServiceUnavailable)
 	errTusUnauthorized = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_UNAUTHORIZED, "invalid credentials", http.StatusUnauthorized)
 	errTusDeferred     = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_LENGTH_REQUIRED, "Upload-Length must be set at creation", http.StatusBadRequest)
-	errTusKind         = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_KIND_INVALID, "metadata kind is photo or clip", http.StatusBadRequest)
+	errTusKind         = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_KIND_INVALID, "metadata kind is photo, clip or picture", http.StatusBadRequest)
+	errTusNoTTL        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_INVALID, "a picture takes no ttl", http.StatusBadRequest)
+	errTusPictureRooms = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_ROOMS_INVALID, "metadata rooms lists at most 50 base64url room ids", http.StatusBadRequest)
+	errTusPictureLarge = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TOO_LARGE, "a picture is at most "+strconv.Itoa(domain.MaxPictureBytes>>20)+" MiB", http.StatusRequestEntityTooLarge)
+	errTusPictureQuota = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_QUOTA, "the picture quota of 16 MiB is used", http.StatusTooManyRequests)
 	errTusRooms        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_ROOMS_INVALID, "metadata rooms lists one to 50 base64url room ids", http.StatusBadRequest)
 	errTusTTL          = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_TTL_INVALID, "metadata ttl is seconds, at most 7 days", http.StatusBadRequest)
 	errTusEmpty        = tusRefusal(errorsv1.ErrorReason_ERROR_REASON_MEDIA_EMPTY, "an upload has at least one byte", http.StatusBadRequest)
@@ -482,30 +486,56 @@ func knownMetadata(meta tus.MetaData) tus.MetaData {
 	return known
 }
 
-// parseMetadata reads the Upload-Metadata of a creation request: kind (photo or clip), rooms (room ids in
-// base64url, comma separated), ttl (seconds) and the gateKeys (ids in hex).
+// parseMetadata reads the Upload-Metadata of a creation request: kind (photo, clip or picture), rooms (room ids in
+// base64url, comma separated), ttl (seconds, not for a picture) and the gateKeys (ids in hex).
 func parseMetadata(meta tus.MetaData) (domain.Declaration, error) {
 	kind, err := domain.ParseKind(meta["kind"])
 	if err != nil {
 		return domain.Declaration{}, err //nolint:wrapcheck // the domain error is the answer
 	}
-	var rooms [][]byte
-	for name := range strings.SplitSeq(meta["rooms"], ",") {
-		room, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(name, "="))
-		if err != nil {
-			return domain.Declaration{}, domain.ErrRooms
-		}
-		rooms = append(rooms, room)
+	rooms, err := parseRooms(meta["rooms"])
+	if err != nil {
+		return domain.Declaration{}, err
 	}
-	seconds, err := strconv.ParseInt(meta["ttl"], 10, 64)
-	if err != nil || seconds <= 0 || seconds > int64(domain.MaxTTL/time.Second) {
-		return domain.Declaration{}, domain.ErrTTL
+	ttl, err := parseTTL(kind, meta)
+	if err != nil {
+		return domain.Declaration{}, err
 	}
 	gate, err := parseGate(meta)
 	if err != nil {
 		return domain.Declaration{}, err
 	}
-	return domain.Declaration{Kind: kind, Rooms: rooms, TTL: time.Duration(seconds) * time.Second, Gate: gate}, nil
+	return domain.Declaration{Kind: kind, Rooms: rooms, TTL: ttl, Gate: gate}, nil
+}
+
+func parseRooms(text string) ([][]byte, error) {
+	if text == "" {
+		return nil, nil
+	}
+	var rooms [][]byte
+	for name := range strings.SplitSeq(text, ",") {
+		room, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(name, "="))
+		if err != nil {
+			return nil, domain.ErrRooms
+		}
+		rooms = append(rooms, room)
+	}
+	return rooms, nil
+}
+
+func parseTTL(kind domain.Kind, meta tus.MetaData) (time.Duration, error) {
+	text, given := meta["ttl"]
+	if kind == domain.KindPicture {
+		if given {
+			return 0, domain.ErrNoLifetime
+		}
+		return 0, nil
+	}
+	seconds, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || seconds <= 0 || seconds > int64(domain.MaxTTL/time.Second) {
+		return 0, domain.ErrTTL
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 
 func parseGate(meta tus.MetaData) (domain.Gate, error) {
@@ -538,6 +568,10 @@ var createRefusals = []struct {
 	answer tus.Error
 }{
 	{domain.ErrKind, errTusKind},
+	{domain.ErrNoLifetime, errTusNoTTL},
+	{domain.ErrPictureRooms, errTusPictureRooms},
+	{domain.ErrPictureTooLarge, errTusPictureLarge},
+	{domain.ErrPictureQuota, errTusPictureQuota},
 	{domain.ErrRooms, errTusRooms},
 	{domain.ErrTTL, errTusTTL},
 	{domain.ErrEmpty, errTusEmpty},

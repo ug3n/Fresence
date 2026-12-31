@@ -48,9 +48,13 @@ SELECT (
 -- miss them in both.
 SELECT
     (
-        coalesce((SELECT sum(greatest(o.size, @min_charge::bigint)) FROM media.objects o WHERE o.owner_account = @account), 0)
-        + coalesce((SELECT sum(greatest(u.size, @min_charge::bigint)) FROM media.uploads u WHERE u.owner_account = @account AND u.finished_at IS NULL), 0)
-    )::bigint AS live,
+        coalesce((SELECT sum(greatest(o.size, @min_charge::bigint)) FROM media.objects o WHERE o.owner_account = @account AND o.kind <> @picture_kind), 0)
+        + coalesce((SELECT sum(greatest(u.size, @min_charge::bigint)) FROM media.uploads u WHERE u.owner_account = @account AND u.finished_at IS NULL AND u.kind <> @picture_kind), 0)
+    )::bigint AS expiring,
+    (
+        coalesce((SELECT sum(greatest(o.size, @min_charge::bigint)) FROM media.objects o WHERE o.owner_account = @account AND o.kind = @picture_kind), 0)
+        + coalesce((SELECT sum(greatest(u.size, @min_charge::bigint)) FROM media.uploads u WHERE u.owner_account = @account AND u.finished_at IS NULL AND u.kind = @picture_kind), 0)
+    )::bigint AS pictures,
     coalesce((SELECT sum(greatest(c.size, @min_charge::bigint)) FROM media.uploads c WHERE c.owner_account = @account AND c.finished_at = to_timestamp(0)), 0)::bigint AS closed;
 
 -- name: CountOpenUploads :one

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ug3n/Fresence/server/internal/media/internal/domain"
 	"github.com/ug3n/Fresence/server/internal/platform"
 )
 
@@ -242,6 +243,9 @@ func (l *Lifecycle) OwnerLeftRoom(ctx context.Context, owner, room []byte) error
 			return fmt.Errorf("list objects: %w", err)
 		}
 		for _, o := range objects {
+			if o.Kind == domain.KindPicture {
+				continue
+			}
 			left := o.WithoutRoom(room)
 			if err := l.store.SetRooms(ctx, o.ID, left.Rooms); err != nil {
 				return fmt.Errorf("set rooms: %w", err)
@@ -260,6 +264,12 @@ func (l *Lifecycle) OwnerLeftRoom(ctx context.Context, owner, room []byte) error
 		return fmt.Errorf("owner left room: %w", err)
 	}
 	return nil
+}
+
+func (l *Lifecycle) dropUploadedCopy(ctx context.Context, id []byte) {
+	if err := l.blobs.DropUploaded(ctx, id); err != nil {
+		l.log.WarnContext(ctx, "media_upload_copy_drop_failed", "media_id", hex.EncodeToString(id), "error", err.Error())
+	}
 }
 
 // AccountGone expires every object and closes every upload of a closed or erased account.

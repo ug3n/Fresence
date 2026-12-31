@@ -12,6 +12,7 @@ import (
 	"github.com/aws/smithy-go"
 
 	"github.com/ug3n/Fresence/server/internal/media/internal/application"
+	"github.com/ug3n/Fresence/server/internal/media/internal/domain"
 	"github.com/ug3n/Fresence/server/internal/platform"
 )
 
@@ -20,9 +21,11 @@ const (
 	ObjectPrefix = "media/"
 	// UploadPrefix holds the info and incomplete-part objects of tus uploads.
 	UploadPrefix = "uploads/"
+	// PicturePrefix holds tile pictures; no lifecycle rule of the bucket may cover it.
+	PicturePrefix = "pictures/"
 )
 
-// Blobs keeps object bytes in the bucket under media/<hex id>.
+// Blobs keeps object bytes in the bucket under media/<hex id>, those of a tile picture under pictures/<hex id>.
 type Blobs struct {
 	s3 *platform.S3
 }
@@ -32,6 +35,22 @@ func NewBlobs(s3 *platform.S3) *Blobs {
 }
 
 func keyOf(id []byte) string { return ObjectPrefix + hex.EncodeToString(id) }
+
+func pictureKey(id []byte) string { return PicturePrefix + hex.EncodeToString(id) }
+
+func (b *Blobs) Keep(ctx context.Context, id []byte) error {
+	_, err := b.s3.Client.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket: &b.s3.Bucket, Key: aws.String(pictureKey(id)), CopySource: aws.String(b.s3.Bucket + "/" + keyOf(id)),
+	})
+	if err != nil {
+		return fmt.Errorf("copy object: %w", err)
+	}
+	return nil
+}
+
+func (b *Blobs) DropUploaded(ctx context.Context, id []byte) error {
+	return b.deleteKeys(ctx, keyOf(id))
+}
 
 func tusKeys(id []byte) []string {
 	name := UploadPrefix + hex.EncodeToString(id)
@@ -58,13 +77,13 @@ func (b *Blobs) deleteKeys(ctx context.Context, keys ...string) error {
 var errDeleteRefused = errors.New("bucket refused the delete")
 
 func (b *Blobs) Delete(ctx context.Context, id []byte) error {
-	return b.deleteKeys(ctx, append([]string{keyOf(id)}, tusKeys(id)...)...)
+	return b.deleteKeys(ctx, append([]string{keyOf(id), pictureKey(id)}, tusKeys(id)...)...)
 }
 
 func (b *Blobs) Size(ctx context.Context, id []byte) (int64, error) {
 	key := keyOf(id)
 	var total int64
-	for _, k := range []string{key, UploadPrefix + hex.EncodeToString(id) + ".part"} {
+	for _, k := range []string{key, pictureKey(id), UploadPrefix + hex.EncodeToString(id) + ".part"} {
 		head, err := b.s3.Client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &b.s3.Bucket, Key: &k})
 		var missing *types.NotFound
 		switch {
@@ -127,8 +146,12 @@ func (b *Blobs) Discard(ctx context.Context, id []byte) error {
 	return b.deleteKeys(ctx, tusKeys(id)...)
 }
 
-func (b *Blobs) Open(ctx context.Context, id []byte, byteRange string) (application.Blob, error) {
-	in := &s3.GetObjectInput{Bucket: &b.s3.Bucket, Key: aws.String(keyOf(id))}
+func (b *Blobs) Open(ctx context.Context, id []byte, kind domain.Kind, byteRange string) (application.Blob, error) {
+	key := keyOf(id)
+	if kind == domain.KindPicture {
+		key = pictureKey(id)
+	}
+	in := &s3.GetObjectInput{Bucket: &b.s3.Bucket, Key: &key}
 	if byteRange != "" {
 		in.Range = &byteRange
 	}

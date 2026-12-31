@@ -14,6 +14,9 @@ const (
 	MaxTTL         = protocol.MaxPhotoTTL
 	MaxObjectBytes = protocol.MaxBlobBytes
 	MaxRooms       = 50
+
+	MaxPictureBytes = 1 << 20
+	PictureQuota    = 16 << 20
 	// MinCharge is what a smaller object counts in the quota of its account and in the cap of the server.
 	MinCharge = 64 << 10
 	// An account may create UploadBurst uploads at once, then one per UploadEvery.
@@ -37,19 +40,27 @@ func Charge(size int64) int64 {
 	return max(size, MinCharge)
 }
 
+// NoEnd is the expiry of an object that stays until its owner deletes it.
+var NoEnd = time.Date(9999, time.January, 1, 0, 0, 0, 0, time.UTC)
+
 var (
-	ErrKind        = errors.New("kind must be photo or clip")
-	ErrRooms       = errors.New("an object names one to 50 distinct rooms")
-	ErrTTL         = errors.New("lifetime must be positive and at most 7 days")
-	ErrTTLTooLong  = errors.New("lifetime must end within 7 days of creation")
-	ErrEmpty       = errors.New("an object has at least one byte")
-	ErrTooLarge    = errors.New("object is larger than " + strconv.Itoa(MaxObjectBytes>>20) + " MiB")
-	ErrQuota       = errors.New("account storage quota exceeded")
-	ErrServerQuota = errors.New("server media limit reached")
-	ErrUploadLimit = errors.New("an account has too many unfinished uploads")
-	ErrUploadRate  = errors.New("an account creates uploads too fast")
-	ErrNotOwner    = errors.New("only the owner changes an object")
-	ErrGate        = errors.New("a closed or answering upload names one room, a member to open for, and a live object that waits for the caller")
+	ErrKind            = errors.New("kind must be photo, clip or picture")
+	ErrNotPicture      = errors.New("only a tile picture has its rooms replaced")
+	ErrPictureRooms    = errors.New("a tile picture names at most 50 distinct rooms")
+	ErrNoLifetime      = errors.New("a tile picture has no lifetime")
+	ErrPictureTooLarge = errors.New("a tile picture is larger than " + strconv.Itoa(MaxPictureBytes>>20) + " MiB")
+	ErrPictureQuota    = errors.New("account picture quota exceeded")
+	ErrRooms           = errors.New("an object names one to 50 distinct rooms")
+	ErrTTL             = errors.New("lifetime must be positive and at most 7 days")
+	ErrTTLTooLong      = errors.New("lifetime must end within 7 days of creation")
+	ErrEmpty           = errors.New("an object has at least one byte")
+	ErrTooLarge        = errors.New("object is larger than " + strconv.Itoa(MaxObjectBytes>>20) + " MiB")
+	ErrQuota           = errors.New("account storage quota exceeded")
+	ErrServerQuota     = errors.New("server media limit reached")
+	ErrUploadLimit     = errors.New("an account has too many unfinished uploads")
+	ErrUploadRate      = errors.New("an account creates uploads too fast")
+	ErrNotOwner        = errors.New("only the owner changes an object")
+	ErrGate            = errors.New("a closed or answering upload names one room, a member to open for, and a live object that waits for the caller")
 )
 
 type Kind int32
@@ -57,6 +68,7 @@ type Kind int32
 const (
 	KindPhoto Kind = iota + 1
 	KindClip
+	KindPicture
 )
 
 func ParseKind(s string) (Kind, error) {
@@ -65,6 +77,8 @@ func ParseKind(s string) (Kind, error) {
 		return KindPhoto, nil
 	case "clip":
 		return KindClip, nil
+	case "picture":
+		return KindPicture, nil
 	}
 	return 0, ErrKind
 }
@@ -99,6 +113,9 @@ func (d Declaration) Checked() (Declaration, error) {
 	if err != nil {
 		return Declaration{}, err
 	}
+	if d.Kind == KindPicture && (d.Gate.OpensFor != nil || d.Gate.Answers != nil || d.Gate.AnswersOwner != nil) {
+		return Declaration{}, ErrGate
+	}
 	if err := d.Gate.check(checked.Rooms); err != nil {
 		return Declaration{}, err
 	}
@@ -107,11 +124,18 @@ func (d Declaration) Checked() (Declaration, error) {
 }
 
 func NewDeclaration(kind Kind, rooms [][]byte, ttl time.Duration, size int64) (Declaration, error) {
-	if kind != KindPhoto && kind != KindClip {
-		return Declaration{}, ErrKind
+	switch kind {
+	case KindPhoto, KindClip:
+		return newExpiring(kind, rooms, ttl, size)
+	case KindPicture:
+		return newPicture(rooms, ttl, size)
 	}
+	return Declaration{}, ErrKind
+}
+
+func newExpiring(kind Kind, rooms [][]byte, ttl time.Duration, size int64) (Declaration, error) {
 	rooms = distinct(rooms)
-	if len(rooms) == 0 || len(rooms) > MaxRooms || slices.ContainsFunc(rooms, func(r []byte) bool { return len(r) == 0 }) {
+	if len(rooms) == 0 || !validRooms(rooms) {
 		return Declaration{}, ErrRooms
 	}
 	if err := CheckTTL(ttl); err != nil {
@@ -124,6 +148,43 @@ func NewDeclaration(kind Kind, rooms [][]byte, ttl time.Duration, size int64) (D
 		return Declaration{}, ErrTooLarge
 	}
 	return Declaration{Kind: kind, Rooms: rooms, TTL: ttl, Size: size}, nil
+}
+
+func newPicture(rooms [][]byte, ttl time.Duration, size int64) (Declaration, error) {
+	rooms, err := PictureRooms(rooms)
+	if err != nil {
+		return Declaration{}, err
+	}
+	if ttl != 0 {
+		return Declaration{}, ErrNoLifetime
+	}
+	if size <= 0 {
+		return Declaration{}, ErrEmpty
+	}
+	if size > MaxPictureBytes {
+		return Declaration{}, ErrPictureTooLarge
+	}
+	return Declaration{Kind: KindPicture, Rooms: rooms, Size: size}, nil
+}
+
+// PictureRooms may be empty: then only the owner reads the picture.
+func PictureRooms(rooms [][]byte) ([][]byte, error) {
+	rooms = distinct(rooms)
+	if !validRooms(rooms) {
+		return nil, ErrPictureRooms
+	}
+	return rooms, nil
+}
+
+func validRooms(rooms [][]byte) bool {
+	return len(rooms) <= MaxRooms && !slices.ContainsFunc(rooms, func(r []byte) bool { return len(r) == 0 })
+}
+
+func (d Declaration) ExpiresAt(now time.Time) time.Time {
+	if d.Kind == KindPicture {
+		return NoEnd
+	}
+	return now.Add(d.TTL)
 }
 
 func CheckTTL(ttl time.Duration) error {
@@ -150,10 +211,27 @@ func CheckServerShare(held, size, share int64) error {
 	return nil
 }
 
-// CheckQuota refuses an upload that would take an account over its quota; held is the charge of stored objects
-// plus that of the declared size of unfinished uploads.
-func CheckQuota(held, size, quota int64) error {
-	if held+Charge(size) > quota {
+// Usage is the charge of an account's stored objects plus that of the declared size of its unfinished uploads,
+// Closed that of the reservations not yet released.
+type Usage struct {
+	Expiring int64
+	Pictures int64
+	Closed   int64
+}
+
+func (u Usage) Held() int64 {
+	return u.Expiring + u.Pictures + u.Closed
+}
+
+// CheckQuota refuses an upload that would take an account over the quota of its kind.
+func (u Usage) CheckQuota(d Declaration, quota int64) error {
+	if d.Kind == KindPicture {
+		if u.Pictures+Charge(d.Size) > PictureQuota {
+			return ErrPictureQuota
+		}
+		return nil
+	}
+	if u.Expiring+Charge(d.Size) > quota {
 		return ErrQuota
 	}
 	return nil
@@ -206,6 +284,9 @@ func (o Object) OwnedBy(account []byte) bool {
 // WithTTL counts the lifetime from now; it may not end later than MaxTTL after creation, when the bucket
 // lifecycle removes the bytes.
 func (o Object) WithTTL(now time.Time, ttl time.Duration) (Object, error) {
+	if o.Kind == KindPicture {
+		return o, ErrNoLifetime
+	}
 	if err := CheckTTL(ttl); err != nil {
 		return o, err
 	}

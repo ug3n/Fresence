@@ -20,6 +20,11 @@ service MediaService {
   rpc DeleteMedia(DeleteMediaRequest) returns (DeleteMediaResponse) {
     option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
   }
+  // Replaces the rooms whose members may read a tile picture of the caller, each a room the caller is in. With
+  // none only the caller's own devices read it.
+  rpc SetMediaRooms(SetMediaRoomsRequest) returns (SetMediaRoomsResponse) {
+    option (fresence.options.v1.access) = ACCESS_AUTHENTICATED;
+  }
 }
 
 enum Kind {
@@ -52,3 +57,10 @@ message DeleteMediaRequest {
 }
 
 message DeleteMediaResponse {}
+
+message SetMediaRoomsRequest {
+  bytes media_id = 1;
+  repeated bytes group_ids = 2;
+}
+
+message SetMediaRoomsResponse {}

@@ -56,7 +56,7 @@ func (u *Uploads) Begin(ctx context.Context, caller Caller, declared domain.Decl
 	if err != nil {
 		return nil, err
 	}
-	if err := u.checkMemberOfAll(ctx, caller.Account, declaration.Rooms); err != nil {
+	if err := checkMemberOfAll(ctx, u.members, caller.Account, declaration.Rooms); err != nil {
 		return nil, err
 	}
 	if err := u.checkGate(ctx, caller.Account, declaration); err != nil {
@@ -80,17 +80,17 @@ func (u *Uploads) Begin(ctx context.Context, caller Caller, declared domain.Decl
 		if err := domain.CheckOpenUploads(open, limits.MaxOpenUploads); err != nil {
 			return fmt.Errorf("start upload: %w", err)
 		}
-		live, closed, err := u.store.UsedBytes(ctx, caller.Account)
+		used, err := u.store.UsedBytes(ctx, caller.Account)
 		if err != nil {
 			return fmt.Errorf("used bytes: %w", err)
 		}
-		if err := domain.CheckQuota(live, declaration.Size, limits.MediaAccountQuota); err != nil {
+		if err := used.CheckQuota(declaration, limits.MediaAccountQuota); err != nil {
 			return fmt.Errorf("start upload: %w", err)
 		}
 		if err := u.creations.Admit(caller.Account); err != nil {
 			return fmt.Errorf("start upload: %w", err)
 		}
-		if err := u.checkTotal(ctx, caller.Account, live+closed, declaration.Size); err != nil {
+		if err := u.checkTotal(ctx, caller.Account, used.Held(), declaration.Size); err != nil {
 			return err
 		}
 		upload := Upload{ID: id, Owner: caller.Account, Device: caller.Device, Token: token, Declaration: declaration}
@@ -102,9 +102,9 @@ func (u *Uploads) Begin(ctx context.Context, caller Caller, declared domain.Decl
 	return id, nil
 }
 
-func (u *Uploads) checkMemberOfAll(ctx context.Context, account []byte, rooms [][]byte) error {
+func checkMemberOfAll(ctx context.Context, members Members, account []byte, rooms [][]byte) error {
 	for _, room := range rooms {
-		member, err := u.members.IsMember(ctx, room, account)
+		member, err := members.IsMember(ctx, room, account)
 		if err != nil {
 			return fmt.Errorf("check membership: %w", err)
 		}
@@ -278,7 +278,11 @@ func (u *Uploads) FinishStranded(ctx context.Context, caller Caller, id []byte) 
 
 // Finish turns a completed upload into an object and publishes it.
 func (u *Uploads) Finish(ctx context.Context, caller Caller, id []byte) error {
-	err := u.tx.InTx(ctx, func(ctx context.Context) error {
+	picture, err := u.keepPicture(ctx, id)
+	if err != nil {
+		return err
+	}
+	err = u.tx.InTx(ctx, func(ctx context.Context) error {
 		if err := platform.CheckSession(ctx, u.devices, caller.Account, caller.Device); err != nil {
 			return fmt.Errorf("uploader: %w", err)
 		}
@@ -293,7 +297,7 @@ func (u *Uploads) Finish(ctx context.Context, caller Caller, id []byte) error {
 		d := upload.Declaration
 		object := domain.Object{
 			ID: id, Owner: upload.Owner, Device: upload.Device, Kind: d.Kind, Size: d.Size, Rooms: d.Rooms,
-			CreatedAt: now, ExpiresAt: now.Add(d.TTL), OpensFor: d.Gate.OpensFor,
+			CreatedAt: now, ExpiresAt: d.ExpiresAt(now), OpensFor: d.Gate.OpensFor,
 		}
 		if err := u.store.InsertObject(ctx, object); err != nil {
 			return fmt.Errorf("insert object: %w", err)
@@ -313,5 +317,23 @@ func (u *Uploads) Finish(ctx context.Context, caller Caller, id []byte) error {
 		return fmt.Errorf("finish upload: %w", err)
 	}
 	u.janitor.forgetUploadState(context.WithoutCancel(ctx), id)
+	if picture {
+		u.janitor.dropUploadedCopy(context.WithoutCancel(ctx), id)
+	}
 	return nil
+}
+
+// keepPicture moves the bytes of a picture out of reach of the bucket lifecycle before its object exists.
+func (u *Uploads) keepPicture(ctx context.Context, id []byte) (bool, error) {
+	upload, err := u.store.Upload(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("finish upload: find upload: %w", err)
+	}
+	if upload.Finished() || upload.Declaration.Kind != domain.KindPicture {
+		return false, nil
+	}
+	if err := u.janitor.blobs.Keep(ctx, id); err != nil {
+		return false, fmt.Errorf("finish upload: keep picture: %w", err)
+	}
+	return true, nil
 }

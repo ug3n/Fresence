@@ -62,11 +62,28 @@ func TestDeclarationDropsRepeatedRooms(t *testing.T) {
 func TestQuotaIsInclusive(t *testing.T) {
 	t.Parallel()
 	const mib = 1 << 20
-	if err := domain.CheckQuota(92*mib, 8*mib, 100*mib); err != nil {
+	photo := domain.Declaration{Kind: domain.KindPhoto, Size: 8 * mib}
+	if err := (domain.Usage{Expiring: 92 * mib}).CheckQuota(photo, 100*mib); err != nil {
 		t.Errorf("exactly 100 MiB: %v", err)
 	}
-	if err := domain.CheckQuota(95*mib, 8*mib, 100*mib); !errors.Is(err, domain.ErrQuota) {
+	if err := (domain.Usage{Expiring: 95 * mib}).CheckQuota(photo, 100*mib); !errors.Is(err, domain.ErrQuota) {
 		t.Errorf("103 MiB: got %v", err)
+	}
+}
+
+func TestPicturesAndPhotosHaveSeparateQuotas(t *testing.T) {
+	t.Parallel()
+	const mib = 1 << 20
+	photo := domain.Declaration{Kind: domain.KindPhoto, Size: mib}
+	picture := domain.Declaration{Kind: domain.KindPicture, Size: mib}
+	if err := (domain.Usage{Pictures: 16 * mib}).CheckQuota(photo, 100*mib); err != nil {
+		t.Errorf("a photo beside a full picture quota: %v", err)
+	}
+	if err := (domain.Usage{Expiring: 100 * mib}).CheckQuota(picture, 100*mib); err != nil {
+		t.Errorf("a picture beside a full photo quota: %v", err)
+	}
+	if err := (domain.Usage{Pictures: 16 * mib}).CheckQuota(picture, 100*mib); !errors.Is(err, domain.ErrPictureQuota) {
+		t.Errorf("17 MiB of pictures: got %v", err)
 	}
 }
 

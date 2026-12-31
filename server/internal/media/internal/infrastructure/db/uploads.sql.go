@@ -260,28 +260,34 @@ func (q *Queries) TouchUpload(ctx context.Context, arg TouchUploadParams) error 
 const usedBytesOf = `-- name: UsedBytesOf :one
 SELECT
     (
-        coalesce((SELECT sum(greatest(o.size, $1::bigint)) FROM media.objects o WHERE o.owner_account = $2), 0)
-        + coalesce((SELECT sum(greatest(u.size, $1::bigint)) FROM media.uploads u WHERE u.owner_account = $2 AND u.finished_at IS NULL), 0)
-    )::bigint AS live,
+        coalesce((SELECT sum(greatest(o.size, $1::bigint)) FROM media.objects o WHERE o.owner_account = $2 AND o.kind <> $3), 0)
+        + coalesce((SELECT sum(greatest(u.size, $1::bigint)) FROM media.uploads u WHERE u.owner_account = $2 AND u.finished_at IS NULL AND u.kind <> $3), 0)
+    )::bigint AS expiring,
+    (
+        coalesce((SELECT sum(greatest(o.size, $1::bigint)) FROM media.objects o WHERE o.owner_account = $2 AND o.kind = $3), 0)
+        + coalesce((SELECT sum(greatest(u.size, $1::bigint)) FROM media.uploads u WHERE u.owner_account = $2 AND u.finished_at IS NULL AND u.kind = $3), 0)
+    )::bigint AS pictures,
     coalesce((SELECT sum(greatest(c.size, $1::bigint)) FROM media.uploads c WHERE c.owner_account = $2 AND c.finished_at = to_timestamp(0)), 0)::bigint AS closed
 `
 
 type UsedBytesOfParams struct {
-	MinCharge int64
-	Account   []byte
+	MinCharge   int64
+	Account     []byte
+	PictureKind int32
 }
 
 type UsedBytesOfRow struct {
-	Live   int64
-	Closed int64
+	Expiring int64
+	Pictures int64
+	Closed   int64
 }
 
 // One statement: Finish moves bytes from uploads to objects and Close from live to closed, and two reads can
 // miss them in both.
 func (q *Queries) UsedBytesOf(ctx context.Context, arg UsedBytesOfParams) (UsedBytesOfRow, error) {
-	row := q.db.QueryRow(ctx, usedBytesOf, arg.MinCharge, arg.Account)
+	row := q.db.QueryRow(ctx, usedBytesOf, arg.MinCharge, arg.Account, arg.PictureKind)
 	var i UsedBytesOfRow
-	err := row.Scan(&i.Live, &i.Closed)
+	err := row.Scan(&i.Expiring, &i.Pictures, &i.Closed)
 	return i, err
 }
 

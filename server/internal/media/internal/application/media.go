@@ -74,6 +74,9 @@ func (m *Media) mayRead(ctx context.Context, o domain.Object, caller []byte) (bo
 	if o.ClosedTo(caller) {
 		return false, nil
 	}
+	if o.Kind == domain.KindPicture && o.OwnedBy(caller) {
+		return true, nil
+	}
 	for _, room := range o.Rooms {
 		ownerIn, err := m.members.IsMember(ctx, room, o.Owner)
 		if err != nil {
@@ -95,10 +98,11 @@ func (m *Media) mayRead(ctx context.Context, o domain.Object, caller []byte) (bo
 
 // Open verifies a download URL and streams the object or a range of it.
 func (m *Media) Open(ctx context.Context, id []byte, exp int64, sig, byteRange string) (Blob, error) {
-	if _, err := m.Size(ctx, id, exp, sig); err != nil {
+	object, err := m.signed(ctx, id, exp, sig)
+	if err != nil {
 		return Blob{}, err
 	}
-	blob, err := m.blobs.Open(ctx, id, byteRange)
+	blob, err := m.blobs.Open(ctx, id, object.Kind, byteRange)
 	if err != nil {
 		return Blob{}, fmt.Errorf("open object: %w", err)
 	}
@@ -107,18 +111,54 @@ func (m *Media) Open(ctx context.Context, id []byte, exp int64, sig, byteRange s
 
 // Size is the length of the live object a signed URL names, answered without a bucket call.
 func (m *Media) Size(ctx context.Context, id []byte, exp int64, sig string) (int64, error) {
+	object, err := m.signed(ctx, id, exp, sig)
+	return object.Size, err
+}
+
+func (m *Media) signed(ctx context.Context, id []byte, exp int64, sig string) (domain.Object, error) {
 	now := m.clock.Now()
 	if err := m.signer.Verify(id, exp, sig, now); err != nil {
-		return 0, fmt.Errorf("verify url: %w", err)
+		return domain.Object{}, fmt.Errorf("verify url: %w", err)
 	}
 	object, err := m.store.Object(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("find object: %w", err)
+		return domain.Object{}, fmt.Errorf("find object: %w", err)
 	}
 	if !object.Live(now) {
-		return 0, ErrNotFound
+		return domain.Object{}, ErrNotFound
 	}
-	return object.Size, nil
+	return object, nil
+}
+
+// SetRooms replaces the rooms whose members may read a tile picture of the caller.
+func (m *Media) SetRooms(ctx context.Context, caller, id []byte, rooms [][]byte) error {
+	err := m.tx.InTx(ctx, func(ctx context.Context) error {
+		object, err := m.ownedObject(ctx, caller, id)
+		if err != nil {
+			return err
+		}
+		if !object.Live(m.clock.Now()) {
+			return ErrNotFound
+		}
+		if object.Kind != domain.KindPicture {
+			return domain.ErrNotPicture
+		}
+		named, err := domain.PictureRooms(rooms)
+		if err != nil {
+			return fmt.Errorf("name rooms: %w", err)
+		}
+		if err := checkMemberOfAll(ctx, m.members, caller, named); err != nil {
+			return err
+		}
+		if err := m.store.SetRooms(ctx, id, named); err != nil {
+			return fmt.Errorf("set rooms: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("set media rooms: %w", err)
+	}
+	return nil
 }
 
 // SetTTL gives an object of the caller a lifetime counted from now.
@@ -218,6 +258,8 @@ func protoKind(k domain.Kind) events.Kind {
 		return events.KindPhoto
 	case domain.KindClip:
 		return events.KindClip
+	case domain.KindPicture:
+		return events.KindPicture
 	}
 	return events.KindUnspecified
 }

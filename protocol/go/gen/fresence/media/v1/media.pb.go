@@ -348,6 +348,94 @@ func (*DeleteMediaResponse) Descriptor() ([]byte, []int) {
 	return file_fresence_media_v1_media_proto_rawDescGZIP(), []int{5}
 }
 
+type SetMediaRoomsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MediaId       []byte                 `protobuf:"bytes,1,opt,name=media_id,json=mediaId,proto3" json:"media_id,omitempty"`
+	GroupIds      [][]byte               `protobuf:"bytes,2,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMediaRoomsRequest) Reset() {
+	*x = SetMediaRoomsRequest{}
+	mi := &file_fresence_media_v1_media_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMediaRoomsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMediaRoomsRequest) ProtoMessage() {}
+
+func (x *SetMediaRoomsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_fresence_media_v1_media_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMediaRoomsRequest.ProtoReflect.Descriptor instead.
+func (*SetMediaRoomsRequest) Descriptor() ([]byte, []int) {
+	return file_fresence_media_v1_media_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetMediaRoomsRequest) GetMediaId() []byte {
+	if x != nil {
+		return x.MediaId
+	}
+	return nil
+}
+
+func (x *SetMediaRoomsRequest) GetGroupIds() [][]byte {
+	if x != nil {
+		return x.GroupIds
+	}
+	return nil
+}
+
+type SetMediaRoomsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMediaRoomsResponse) Reset() {
+	*x = SetMediaRoomsResponse{}
+	mi := &file_fresence_media_v1_media_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMediaRoomsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMediaRoomsResponse) ProtoMessage() {}
+
+func (x *SetMediaRoomsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_fresence_media_v1_media_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMediaRoomsResponse.ProtoReflect.Descriptor instead.
+func (*SetMediaRoomsResponse) Descriptor() ([]byte, []int) {
+	return file_fresence_media_v1_media_proto_rawDescGZIP(), []int{7}
+}
+
 var File_fresence_media_v1_media_proto protoreflect.FileDescriptor
 
 const file_fresence_media_v1_media_proto_rawDesc = "" +
@@ -367,17 +455,22 @@ const file_fresence_media_v1_media_proto_rawDesc = "" +
 	"expires_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"/\n" +
 	"\x12DeleteMediaRequest\x12\x19\n" +
 	"\bmedia_id\x18\x01 \x01(\fR\amediaId\"\x15\n" +
-	"\x13DeleteMediaResponse*R\n" +
+	"\x13DeleteMediaResponse\"N\n" +
+	"\x14SetMediaRoomsRequest\x12\x19\n" +
+	"\bmedia_id\x18\x01 \x01(\fR\amediaId\x12\x1b\n" +
+	"\tgroup_ids\x18\x02 \x03(\fR\bgroupIds\"\x17\n" +
+	"\x15SetMediaRoomsResponse*R\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"KIND_PHOTO\x10\x01\x12\r\n" +
 	"\tKIND_CLIP\x10\x02\x12\x15\n" +
-	"\x11KIND_TILE_PICTURE\x10\x032\xb1\x02\n" +
+	"\x11KIND_TILE_PICTURE\x10\x032\x9b\x03\n" +
 	"\fMediaService\x12Y\n" +
 	"\bGetMedia\x12\".fresence.media.v1.GetMediaRequest\x1a#.fresence.media.v1.GetMediaResponse\"\x04\x80\xb5\x18\x02\x12b\n" +
 	"\vSetMediaTTL\x12%.fresence.media.v1.SetMediaTTLRequest\x1a&.fresence.media.v1.SetMediaTTLResponse\"\x04\x80\xb5\x18\x02\x12b\n" +
-	"\vDeleteMedia\x12%.fresence.media.v1.DeleteMediaRequest\x1a&.fresence.media.v1.DeleteMediaResponse\"\x04\x80\xb5\x18\x02B\xcd\x01\n" +
+	"\vDeleteMedia\x12%.fresence.media.v1.DeleteMediaRequest\x1a&.fresence.media.v1.DeleteMediaResponse\"\x04\x80\xb5\x18\x02\x12h\n" +
+	"\rSetMediaRooms\x12'.fresence.media.v1.SetMediaRoomsRequest\x1a(.fresence.media.v1.SetMediaRoomsResponse\"\x04\x80\xb5\x18\x02B\xcd\x01\n" +
 	"\x15com.fresence.media.v1B\n" +
 	"MediaProtoP\x01ZBgithub.com/ug3n/Fresence/protocol/go/gen/fresence/media/v1;mediav1\xa2\x02\x03FMX\xaa\x02\x11Fresence.Media.V1\xca\x02\x11Fresence\\Media\\V1\xe2\x02\x1dFresence\\Media\\V1\\GPBMetadata\xea\x02\x13Fresence::Media::V1b\x06proto3"
 
@@ -394,7 +487,7 @@ func file_fresence_media_v1_media_proto_rawDescGZIP() []byte {
 }
 
 var file_fresence_media_v1_media_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_fresence_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_fresence_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_fresence_media_v1_media_proto_goTypes = []any{
 	(Kind)(0),                     // 0: fresence.media.v1.Kind
 	(*GetMediaRequest)(nil),       // 1: fresence.media.v1.GetMediaRequest
@@ -403,24 +496,28 @@ var file_fresence_media_v1_media_proto_goTypes = []any{
 	(*SetMediaTTLResponse)(nil),   // 4: fresence.media.v1.SetMediaTTLResponse
 	(*DeleteMediaRequest)(nil),    // 5: fresence.media.v1.DeleteMediaRequest
 	(*DeleteMediaResponse)(nil),   // 6: fresence.media.v1.DeleteMediaResponse
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 8: google.protobuf.Duration
+	(*SetMediaRoomsRequest)(nil),  // 7: fresence.media.v1.SetMediaRoomsRequest
+	(*SetMediaRoomsResponse)(nil), // 8: fresence.media.v1.SetMediaRoomsResponse
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 10: google.protobuf.Duration
 }
 var file_fresence_media_v1_media_proto_depIdxs = []int32{
-	7, // 0: fresence.media.v1.GetMediaResponse.expires_at:type_name -> google.protobuf.Timestamp
-	8, // 1: fresence.media.v1.SetMediaTTLRequest.ttl:type_name -> google.protobuf.Duration
-	7, // 2: fresence.media.v1.SetMediaTTLResponse.expires_at:type_name -> google.protobuf.Timestamp
-	1, // 3: fresence.media.v1.MediaService.GetMedia:input_type -> fresence.media.v1.GetMediaRequest
-	3, // 4: fresence.media.v1.MediaService.SetMediaTTL:input_type -> fresence.media.v1.SetMediaTTLRequest
-	5, // 5: fresence.media.v1.MediaService.DeleteMedia:input_type -> fresence.media.v1.DeleteMediaRequest
-	2, // 6: fresence.media.v1.MediaService.GetMedia:output_type -> fresence.media.v1.GetMediaResponse
-	4, // 7: fresence.media.v1.MediaService.SetMediaTTL:output_type -> fresence.media.v1.SetMediaTTLResponse
-	6, // 8: fresence.media.v1.MediaService.DeleteMedia:output_type -> fresence.media.v1.DeleteMediaResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	9,  // 0: fresence.media.v1.GetMediaResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 1: fresence.media.v1.SetMediaTTLRequest.ttl:type_name -> google.protobuf.Duration
+	9,  // 2: fresence.media.v1.SetMediaTTLResponse.expires_at:type_name -> google.protobuf.Timestamp
+	1,  // 3: fresence.media.v1.MediaService.GetMedia:input_type -> fresence.media.v1.GetMediaRequest
+	3,  // 4: fresence.media.v1.MediaService.SetMediaTTL:input_type -> fresence.media.v1.SetMediaTTLRequest
+	5,  // 5: fresence.media.v1.MediaService.DeleteMedia:input_type -> fresence.media.v1.DeleteMediaRequest
+	7,  // 6: fresence.media.v1.MediaService.SetMediaRooms:input_type -> fresence.media.v1.SetMediaRoomsRequest
+	2,  // 7: fresence.media.v1.MediaService.GetMedia:output_type -> fresence.media.v1.GetMediaResponse
+	4,  // 8: fresence.media.v1.MediaService.SetMediaTTL:output_type -> fresence.media.v1.SetMediaTTLResponse
+	6,  // 9: fresence.media.v1.MediaService.DeleteMedia:output_type -> fresence.media.v1.DeleteMediaResponse
+	8,  // 10: fresence.media.v1.MediaService.SetMediaRooms:output_type -> fresence.media.v1.SetMediaRoomsResponse
+	7,  // [7:11] is the sub-list for method output_type
+	3,  // [3:7] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_fresence_media_v1_media_proto_init() }
@@ -434,7 +531,7 @@ func file_fresence_media_v1_media_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fresence_media_v1_media_proto_rawDesc), len(file_fresence_media_v1_media_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

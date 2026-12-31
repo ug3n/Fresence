@@ -30,6 +30,8 @@ const (
 	MediaServiceSetMediaTTLProcedure = "/fresence.media.v1.MediaService/SetMediaTTL"
 	// MediaServiceDeleteMediaProcedure is the procedure name of the MediaService's DeleteMedia RPC.
 	MediaServiceDeleteMediaProcedure = "/fresence.media.v1.MediaService/DeleteMedia"
+	// MediaServiceSetMediaRoomsProcedure is the procedure name of the MediaService's SetMediaRooms RPC.
+	MediaServiceSetMediaRoomsProcedure = "/fresence.media.v1.MediaService/SetMediaRooms"
 )
 
 var (
@@ -54,6 +56,13 @@ var (
 			Procedure:  MediaServiceDeleteMediaProcedure,
 		}
 	})
+	mediaServiceSetMediaRoomsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_fresence_media_v1_media_proto.Services().ByName("MediaService").Methods().ByName("SetMediaRooms"),
+			Procedure:  MediaServiceSetMediaRoomsProcedure,
+		}
+	})
 )
 
 // MediaServiceClient is a client for the fresence.media.v1.MediaService service.
@@ -64,6 +73,9 @@ type MediaServiceClient interface {
 	// Sets the lifetime of an object of the caller, counted from the call and capped at 7 days.
 	SetMediaTTL(context.Context, *v1.SetMediaTTLRequest) (*v1.SetMediaTTLResponse, error)
 	DeleteMedia(context.Context, *v1.DeleteMediaRequest) (*v1.DeleteMediaResponse, error)
+	// Replaces the rooms whose members may read a tile picture of the caller, each a room the caller is in. With
+	// none only the caller's own devices read it.
+	SetMediaRooms(context.Context, *v1.SetMediaRoomsRequest) (*v1.SetMediaRoomsResponse, error)
 }
 
 // NewMediaServiceClient constructs a client for the fresence.media.v1.MediaService service.
@@ -80,6 +92,9 @@ type MediaServiceHandler interface {
 	// Sets the lifetime of an object of the caller, counted from the call and capped at 7 days.
 	SetMediaTTL(context.Context, *v1.SetMediaTTLRequest) (*v1.SetMediaTTLResponse, error)
 	DeleteMedia(context.Context, *v1.DeleteMediaRequest) (*v1.DeleteMediaResponse, error)
+	// Replaces the rooms whose members may read a tile picture of the caller, each a room the caller is in. With
+	// none only the caller's own devices read it.
+	SetMediaRooms(context.Context, *v1.SetMediaRoomsRequest) (*v1.SetMediaRoomsResponse, error)
 }
 
 // RegisterMediaServiceHandler registers svc as the fresence.media.v1.MediaService implementation on
@@ -90,6 +105,7 @@ func RegisterMediaServiceHandler(server *connect.Server, svc MediaServiceHandler
 		connect.Method{Spec: mediaServiceGetMediaSpec(), Handler: adapter.getMedia},
 		connect.Method{Spec: mediaServiceSetMediaTTLSpec(), Handler: adapter.setMediaTTL},
 		connect.Method{Spec: mediaServiceDeleteMediaSpec(), Handler: adapter.deleteMedia},
+		connect.Method{Spec: mediaServiceSetMediaRoomsSpec(), Handler: adapter.setMediaRooms},
 	)
 }
 
@@ -106,6 +122,10 @@ func (UnimplementedMediaServiceHandler) SetMediaTTL(context.Context, *v1.SetMedi
 
 func (UnimplementedMediaServiceHandler) DeleteMedia(context.Context, *v1.DeleteMediaRequest) (*v1.DeleteMediaResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "fresence.media.v1.MediaService.DeleteMedia is not implemented")
+}
+
+func (UnimplementedMediaServiceHandler) SetMediaRooms(context.Context, *v1.SetMediaRoomsRequest) (*v1.SetMediaRoomsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "fresence.media.v1.MediaService.SetMediaRooms is not implemented")
 }
 
 type mediaServiceClient struct {
@@ -131,6 +151,14 @@ func (c *mediaServiceClient) SetMediaTTL(ctx context.Context, req *v1.SetMediaTT
 func (c *mediaServiceClient) DeleteMedia(ctx context.Context, req *v1.DeleteMediaRequest) (*v1.DeleteMediaResponse, error) {
 	var res v1.DeleteMediaResponse
 	if err := c.client.CallUnary(ctx, mediaServiceDeleteMediaSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *mediaServiceClient) SetMediaRooms(ctx context.Context, req *v1.SetMediaRoomsRequest) (*v1.SetMediaRoomsResponse, error) {
+	var res v1.SetMediaRoomsResponse
+	if err := c.client.CallUnary(ctx, mediaServiceSetMediaRoomsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -168,6 +196,18 @@ func (h mediaServiceHandler) deleteMedia(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	res, err := h.svc.DeleteMedia(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h mediaServiceHandler) setMediaRooms(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetMediaRoomsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetMediaRooms(ctx, &req)
 	if err != nil {
 		return err
 	}

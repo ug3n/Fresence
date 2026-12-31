@@ -52,6 +52,17 @@ func (h MediaHandler) DeleteMedia(ctx context.Context, req *mediav1.DeleteMediaR
 	return &mediav1.DeleteMediaResponse{}, nil
 }
 
+func (h MediaHandler) SetMediaRooms(ctx context.Context, req *mediav1.SetMediaRoomsRequest) (*mediav1.SetMediaRoomsResponse, error) {
+	caller, err := callerOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.media.SetRooms(ctx, caller.Account, req.GetMediaId(), req.GetGroupIds()); err != nil {
+		return nil, toConnect(err)
+	}
+	return &mediav1.SetMediaRoomsResponse{}, nil
+}
+
 func MediaRegistration(media *application.Media) platform.RPCRegistration {
 	return func(s *connect.Server) {
 		mediav1connect.RegisterMediaServiceHandler(s, MediaHandler{media: media})

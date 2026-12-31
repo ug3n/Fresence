@@ -17,4 +17,5 @@ const (
 	KindUnspecified = mediav1.Kind_KIND_UNSPECIFIED
 	KindPhoto       = mediav1.Kind_KIND_PHOTO
 	KindClip        = mediav1.Kind_KIND_CLIP
+	KindPicture     = mediav1.Kind_KIND_TILE_PICTURE
 )

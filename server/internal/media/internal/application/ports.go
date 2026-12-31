@@ -87,10 +87,8 @@ type UploadStore interface {
 	// CloseUploadsOf marks every reservation of an account finished long ago: none can finish any more and the
 	// janitor discards its parts.
 	CloseUploadsOf(ctx context.Context, account []byte) error
-	// UsedBytes is the domain.Charge of what an account keeps in the storage: live is its stored objects and
-	// unfinished reservations, which count against its quota, closed the reservations not yet released.
-	UsedBytes(ctx context.Context, account []byte) (live, closed int64, err error)
-	// UsedBytesTotal is live and closed of all accounts together.
+	UsedBytes(ctx context.Context, account []byte) (domain.Usage, error)
+	// UsedBytesTotal is domain.Usage.Held of all accounts together.
 	UsedBytesTotal(ctx context.Context) (int64, error)
 	OpenUploads(ctx context.Context, account []byte) (int64, error)
 }
@@ -137,7 +135,11 @@ type Blobs interface {
 	ObjectSize(ctx context.Context, id []byte) (int64, error)
 	// Forget removes what tus keeps about an upload beside the object.
 	Forget(ctx context.Context, id []byte) error
+	// Keep copies a finished upload to where the bucket lifecycle does not reach.
+	Keep(ctx context.Context, id []byte) error
+	// DropUploaded removes what Keep copied from.
+	DropUploaded(ctx context.Context, id []byte) error
 	// Open streams the object, or the part of it named by an HTTP Range header value; a missing object is
 	// ErrBlobNotFound.
-	Open(ctx context.Context, id []byte, byteRange string) (Blob, error)
+	Open(ctx context.Context, id []byte, kind domain.Kind, byteRange string) (Blob, error)
 }
