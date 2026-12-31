@@ -139,7 +139,7 @@ sealed interface StripItem {
 }
 
 @Immutable
-data class ForgottenShot(val key: ShotKey, val cover: ImageBitmap?)
+data class ForgottenShot(val key: ShotKey, val cover: ImageBitmap?, val takenAt: Instant)
 
 val StripItem.cover: ImageBitmap?
     get() = when (this) {
@@ -215,7 +215,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
     }
 
     fun retry(key: ShotKey) {
-        val shot = shot(key)?.takeIf { it.canRetry(agent.model.value) } ?: return
+        val shot = project(taken.value, agent.model.value).shots.firstOrNull { it.key == key && it.retryable } ?: return
         if (shot.upload == null) return start(key)
         work.launch {
             attempt { agent.retryUpload(shot.upload) }.onFailure { error -> change(key) { copy(refusal = error.asClientError()) } }
@@ -459,7 +459,7 @@ class CaptureShots(private val agent: MediaPosting, private val clock: Clock) : 
         val live = model.media.items.values.flatMapTo(mutableSetOf()) { items -> items.map { it.ref.id } }
         taken.update { now ->
             // A post may land well after its shot is forgotten, so the newest entries stay with no post in sight.
-            val known = if (upload == null) now.forgotten else now.forgotten + (upload to ForgottenShot(key, shot.cover))
+            val known = if (upload == null) now.forgotten else now.forgotten + (upload to ForgottenShot(key, shot.cover, shot.takenAt))
             val recent = known.keys.toList().takeLast(MAX_POSTS)
             now.freed(key).copy(
                 shots = now.shots.filter { it.key != key },
@@ -511,11 +511,9 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
     val forgotten = taken.forgotten.entries.mapNotNull { (upload, shot) -> model.media.postIds[upload]?.let { it to shot } }.toMap()
     val posts = (live - shown.toSet() - leaving.toSet()).values.map { entries ->
         val item = entries.first().second
-        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, item.postedAt ?: item.expiresAt, forgotten[item.ref.id])
+        val shot = forgotten[item.ref.id]
+        StripItem.Post(item.ref, entries.mapTo(mutableSetOf()) { it.first }, shot?.takenAt ?: item.postedAt ?: item.expiresAt, shot)
     }
-    val shots = taken.shots.asReversed()
-        .filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }
-        .map { StripItem.Shot(it.copy(retryable = it.canRetry(model))) }
     val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed && model.media.postIds[it.id] !in live }
     val notInModelYet = taken.shots.count { shot ->
         val upload = shot.upload
@@ -523,9 +521,14 @@ private fun project(taken: Taken, model: AppModel): CaptureShotsUi {
         !counted && (shot.phase == ShotPhase.Finishing || shot.phase == ShotPhase.Waiting || shot.phase == ShotPhase.Editing)
     }
     val removed = live.keys.filterTo(mutableSetOf()) { it.bytes.hex() in taken.removed }
+    val count = live.size - removed.size + underWay + notInModelYet
+    // A failed shot is not counted, so sending it again takes a place.
+    val shots = taken.shots.asReversed()
+        .filter { shot -> (shot.phase as? ShotPhase.Posted)?.let { it.media in live } ?: true }
+        .map { StripItem.Shot(it.copy(retryable = count < MAX_POSTS && it.canRetry(model))) }
     return CaptureShotsUi(
         items = (shots + posts).filterNot { it.media in removed }.sortedByDescending { it.at },
-        count = live.size - removed.size + underWay + notInModelYet,
+        count = count,
         online = model.session is SessionState.Online,
         editing = taken.editing,
     )

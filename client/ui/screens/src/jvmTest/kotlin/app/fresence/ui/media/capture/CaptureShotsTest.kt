@@ -541,6 +541,26 @@ class CaptureShotsTest : MainClockTest() {
     }
 
     @Test
+    fun aFailedShotOffersNoRetryWhileTheLimitIsReached() = runTestOnMain {
+        val shots = shots()
+        postFailure = ClientError.Offline
+        val failed = shots.take(finished())
+        runCurrent()
+        postFailure = null
+        val keys = List(MAX_POSTS - shots.ui.count) { shots.take(Clip()) }
+        runCurrent()
+
+        shots.retry(failed)
+        runCurrent()
+        assertEquals(MAX_POSTS, shots.ui.count)
+        assertFalse(shots.ui.shots.first { it.key == failed }.retryable)
+
+        shots.undo(keys.last())
+        runCurrent()
+        assertTrue(shots.ui.shots.first { it.key == failed }.retryable)
+    }
+
+    @Test
     fun aPostIsNotCountedTwiceWhileItLands() = runTestOnMain {
         val shots = shots()
         val before = shots.ui.count
@@ -671,6 +691,24 @@ class CaptureShotsTest : MainClockTest() {
         runCurrent()
 
         assertEquals(key, shots.ui.items.first().id)
+    }
+
+    @Test
+    fun aShotSentLateDoesNotJumpAboveOneTakenAfterIt() = runTestOnMain {
+        val shots = shots()
+        postWaits = true
+        val first = shots.take(finished())
+        runCurrent()
+        clock.advance(1.seconds)
+        val second = shots.take(Clip())
+        runCurrent()
+        shots.endVisit()
+        clock.advance(1.seconds)
+
+        postGate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf<Any>(second, first), shots.ui.items.take(2).map { it.id })
     }
 
     @Test
