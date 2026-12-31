@@ -42,6 +42,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextMeasurer
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.card.tile.CanvasTile
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.framesRequested
 import app.fresence.uikit.runComposeUiTest
@@ -307,6 +309,12 @@ class SceneFramesTest {
         }
         mainClock.advanceTimeBy(APPEAR_MS)
         assertEquals(0, framesRequested(WINDOW_MS))
+    }
+
+    @Test
+    fun aRefusedCanvasShowsTheTilesNameInItsPlace() = runComposeUiTest {
+        setContent { MaterialTheme { CanvasTile(CanvasPicture.Refused("over the bounds"), "Moon phase", Modifier.size(152.dp, 72.dp)) } }
+        onNodeWithText("Moon phase").assertExists()
     }
 
     @Test

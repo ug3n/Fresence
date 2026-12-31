@@ -2,9 +2,11 @@ package app.fresence.card.tile
 
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import app.fresence.card.media.LocalMediaScreen
 import app.fresence.card.media.MediaTile
 import app.fresence.card.media.OpensFullScreen
+import app.fresence.card.media.Placeholder
 import app.fresence.card.media.SeriesLanding
 import app.fresence.card.media.SeriesPager
 import app.fresence.card.media.TileStage
@@ -62,6 +66,7 @@ import app.fresence.card.media.rememberMediaFace
 import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.lifetime_kind_clip
+import app.fresence.card.scene.CanvasPicture
 import app.fresence.card.scene.SceneWidget
 import app.fresence.card.scene.rememberScene
 import app.fresence.media.ViewerPhase
@@ -392,6 +397,16 @@ internal fun EmptyName(name: String, modifier: Modifier = Modifier, textAlign: T
     textAlign = textAlign,
     dropWhenNoneFits = true,
 )
+
+@Composable
+fun CanvasTile(picture: CanvasPicture, name: String, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier) {
+        when (picture) {
+            is CanvasPicture.Drawn -> Image(picture.image, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            is CanvasPicture.Refused -> Placeholder(WidgetKind.SCENE.symbol, name, Modifier.padding(inset()))
+        }
+    }
+}
 
 @Composable
 private fun BoxWithConstraintsScope.SceneAwaited(widget: FreshWidget) {
