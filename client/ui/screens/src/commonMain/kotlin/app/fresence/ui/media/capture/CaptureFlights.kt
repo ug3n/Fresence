@@ -117,7 +117,8 @@ internal fun rememberHeldShots(shots: HeldShots, items: List<StripItem>): List<H
             LaunchedEffect(shot, shot.leaving) { shot.presence.animateTo(if (shot.leaving) 0f else 1f, presence) }
         }
     }
-    return held
+    val standing by remember(held) { derivedStateOf { held.filterNot { it.gone } } }
+    return standing
 }
 
 private fun Modifier.popped(shot: HeldShot) = graphicsLayer {

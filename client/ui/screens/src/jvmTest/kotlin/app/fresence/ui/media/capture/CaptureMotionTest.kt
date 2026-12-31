@@ -30,6 +30,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
@@ -494,7 +495,18 @@ class CaptureMotionTest : MainClockTest() {
             deleting.assertLastAt(tag, opened.postCell(rank))
         }
         deleting.assertContinuous(cellTags[2])
-        deleting.assertLastAt(cellTags[2], opened.postCell(1))
+        val lastSeen = deleting.bounds.getValue(cellTags[2]).last { it != null }!!
+        val place = deleting.px(opened.postCell(1)).topLeft
+        assertTrue((lastSeen.topLeft - place).getDistance() <= 2f * deleting.density, "the deleted clip faded at $lastSeen, not at $place")
+    }
+
+    @Test
+    fun aDeletedShotLeavesNoCellOnThePage() = runOnMainClock {
+        showPosts(posts[0])
+        val deleted = listOf(posts[0], posts[4])
+        shots = sent(*(posts - deleted.toSet()).toTypedArray())
+        mainClock.advanceTimeBy(SETTLED_MS)
+        deleted.forEach { onNodeWithTag("$CAPTURE_CELL_TAG${it.id}", useUnmergedTree = true).assertDoesNotExist() }
     }
 
     @Test
