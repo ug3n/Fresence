@@ -40,4 +40,12 @@ class DeviceTogglesTest {
         storedReportConsent(file).set(true)
         assertFalse(storedReportConsent(file).allows(beforeTurningOn))
     }
+
+    @Test
+    fun theAotTrainingRunSendsNoReports() {
+        val file = dir.resolve("state/crash-reports")
+
+        assertFalse(reportConsent(training = true, file).allows(Date()))
+        assertTrue(reportConsent(training = false, file).allows(Date()))
+    }
 }

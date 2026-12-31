@@ -57,6 +57,7 @@ import app.fresence.desktop.ffmpeg.sweepPhotoScratch
 import app.fresence.desktop.os.HostOs
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.restart.AppRestarts
+import app.fresence.desktop.start.AOT_TRAINING
 import app.fresence.desktop.start.StartReveal
 import app.fresence.desktop.start.prepareFirstWindow
 import app.fresence.desktop.start.prepareInBackground
@@ -440,7 +441,7 @@ private fun logLifecycle() {
 }
 
 private fun reportCrashes(): ReportConsent {
-    val consent = storedReportConsent(stateDir(APP_DIR).resolve(CRASH_REPORTS_FILE))
+    val consent = reportConsent(AOT_TRAINING, stateDir(APP_DIR).resolve(CRASH_REPORTS_FILE))
     val release = System.getProperty("fresence.release") ?: return consent
     val dsn = BuildValues.load().sentryDsn ?: return consent
     val crashDir = System.getProperty("fresence.crashDir")

@@ -32,6 +32,12 @@ internal fun writableCrashDir(configured: File, env: (String) -> String?, home: 
     return File(state, "fresence/crashes")
 }
 
+internal fun reportConsent(training: Boolean, file: Path): ReportConsent = if (training) {
+    ReportConsent().apply { set(false) }
+} else {
+    storedReportConsent(file)
+}
+
 internal fun storedReportConsent(file: Path): ReportConsent = ReportConsent(
     since = file.takeIf(Files::exists)?.let { Files.readString(it).trim().toLongOrNull() } ?: 0,
     save = {
