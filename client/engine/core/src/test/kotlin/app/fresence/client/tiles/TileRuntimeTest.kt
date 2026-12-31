@@ -8,6 +8,7 @@ import app.fresence.client.testEnv
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.lookRef
@@ -185,6 +186,22 @@ private class LookBench(private val scope: TestScope, code: String = LEVELS, sha
 }
 
 class TileRuntimeTest {
+    @Test
+    fun aCanvasIsKeptHereWithItsOutlinesAndTheSceneLeavesWithoutIt() = runTest {
+        val code = "tile({ name: 'T', render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"
+
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet()))
+
+        val art = bench.runtime.canvases.value.getValue(CanvasSlot("gpu", small))
+        assertTrue(art.outlines.isNotEmpty())
+        assertEquals("art", art.sizes.single().scene!!.nodes.single { it.canvas != null }.id)
+        assertEquals(emptyList(), bench.drawings.single().getValue(small).nodes)
+
+        bench.tiles.value = emptyMap()
+        runCurrent()
+        assertTrue(bench.runtime.canvases.value.isEmpty())
+    }
+
     @Test
     fun aLookOfATileWithNoChosenDeviceIsDrawnFromTheNewestReadingAndFollowsANewPhone() = runTest {
         val now = TestClock(testScheduler)::now

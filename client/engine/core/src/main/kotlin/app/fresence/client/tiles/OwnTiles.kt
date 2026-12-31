@@ -143,6 +143,7 @@ internal class OwnTiles(
             { accountData.edit(it) },
             editConfig,
             cards = cards,
+            ownCanvases = runtime.canvases,
         )
     }
 

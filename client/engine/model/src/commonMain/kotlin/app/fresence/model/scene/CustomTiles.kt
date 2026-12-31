@@ -10,7 +10,9 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Instant
 
@@ -178,6 +180,9 @@ interface TileUndo {
 /** One tile of one member in one room. */
 data class FriendTile(val room: RoomId, val owner: AccountId, val tile: String)
 
+/** One size of a tile drawn on this device: an own one has no `owner`, and no `room` when it is drawn once for all rooms. */
+data class CanvasSlot(val tile: String, val size: TileSize, val room: RoomId? = null, val owner: AccountId? = null)
+
 /** What became of a touch on a member's tile. */
 sealed interface TileTouched {
     data class Taken(val undo: TileUndo) : TileTouched
@@ -308,6 +313,12 @@ interface CustomTiles {
 
     /** Null where this device cannot run tile programs. */
     val tour: TileTour? get() = null
+
+    /**
+     * The tiles drawn here that hold a canvas, each with its whole scene and the outlines its commands name. The scene of a
+     * slot is drawn in place of the one in the tile's element, which has no canvas.
+     */
+    val canvases: StateFlow<Map<CanvasSlot, TileArt>> get() = MutableStateFlow(emptyMap())
 
     /** Null where this device cannot draw the custom tiles of a card. */
     val cards: CustomCards? get() = null

@@ -14,6 +14,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileSize
@@ -67,6 +68,9 @@ private val TILE = FriendTile(HOME, MAYA, PET)
 
 private const val PROGRAM = "tile({ state: { fed: '' }, sample: {}, on: { feed: { friends: true, run: (s, e) => ({ fed: s.fed + e.value }) }, " +
     "wipe: { run: s => ({ fed: '' }) } }, render: ({ data }) => [text('fed ' + data.fed, 0, 0, 12)] });"
+
+private const val CUP = "tile({ state: { fed: '' }, sample: {}, on: { feed: { friends: true, run: (s, e) => ({ fed: s.fed + e.value }) } }, " +
+    "render: ({ data }) => [text('fed ', 0, 0, 12), canvas(0, 0, 152, 72, c => c.fill(rect(0, 0, data.fed.length + 1, 4), 'primary'), { id: 'art' })] });"
 
 private fun Scene.says(): String = nodes.single().text!!.text
 
@@ -245,6 +249,23 @@ private class Friends(scope: TestScope, thread: CoroutineDispatcher? = null) {
 }
 
 class FriendTilesTest {
+    @Test
+    fun aCanvasAFriendTouchedIsDrawnHereWithItsOutlinesUntilTheOwnerFolds() = runTest {
+        val room = Friends(this)
+        room.starts(CUP)
+
+        room.touched("oats")
+
+        val art = room.friend.tiles.canvases.value.getValue(CanvasSlot(PET, SMALL, HOME, MAYA))
+        assertTrue(art.outlines.isNotEmpty())
+        assertEquals("fed ", room.friend.picture)
+
+        room.ownerFolds()
+        runCurrent()
+
+        assertTrue(room.friend.tiles.canvases.value.isEmpty())
+    }
+
     @Test
     fun aTouchThatWaitsForTheOwnerIsDrawnHere() = runTest {
         val room = Friends(this)

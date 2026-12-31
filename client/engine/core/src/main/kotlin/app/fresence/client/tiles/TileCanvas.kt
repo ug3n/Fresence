@@ -39,6 +39,7 @@ import fresence.content.v1.CanvasSweep
 import fresence.content.v1.CanvasText
 import fresence.content.v1.CanvasTextPath
 import fresence.content.v1.Outline
+import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
 import fresence.content.v1.TileArt
@@ -88,6 +89,22 @@ private fun SceneNode.undrawn(): SceneNode = copy(
     clip = clip?.undrawn(),
     group = group?.let { group -> group.copy(children = group.children.map { it.undrawn() }) },
 )
+
+/** The one size of a drawn tile as it may leave the device: no drawing holds a canvas. */
+internal fun TileArt.published(): Scene = checkNotNull(sizes.single().scene).let { scene ->
+    scene.copy(
+        nodes = scene.nodes.mapNotNull { it.published() },
+        back = scene.back?.let { back -> back.copy(nodes = back.nodes.mapNotNull { it.published() }) },
+    )
+}
+
+internal fun TileArt.hasCanvas(): Boolean = published() != sizes.single().scene
+
+private fun SceneNode.published(): SceneNode? = if (canvas != null) {
+    null
+} else {
+    copy(clip = clip?.published(), group = group?.let { group -> group.copy(children = group.children.mapNotNull { it.published() }) })
+}
 
 private fun String.nesting(): Int {
     var depth = 0

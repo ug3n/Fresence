@@ -10,6 +10,7 @@ import app.fresence.protocol.TILE_STATE_MAX_BYTES
 import app.fresence.protocol.TILE_STROKE_MAX_BYTES
 import app.fresence.protocol.TILE_VALUE_MAX_BYTES
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileState
 import fresence.content.v1.TileTouch
 import kotlinx.coroutines.CancellationException
@@ -176,6 +177,12 @@ internal class TileEngine(
         when (val output = patiently(request("render", tileId.hashCode(), input.now, renderInput(input))).flat()) {
             is TileResult.Failed -> output
             is TileResult.Ok -> sceneOf(output.value)
+        }
+
+    suspend fun draw(input: TileInput): TileResult<TileArt> =
+        when (val output = patiently(request("render", tileId.hashCode(), input.now, renderInput(input))).flat()) {
+            is TileResult.Failed -> output
+            is TileResult.Ok -> tileArt(output.value, input.cols, input.rows)
         }
 
     /** Any call of the glue but an act, once and within `limit`. */

@@ -2,11 +2,13 @@ package app.fresence.client.tiles
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.backoffDelay
+import app.fresence.client.runtime.derived
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
@@ -41,6 +43,7 @@ import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.local.v1.Config
@@ -191,7 +194,12 @@ internal class CustomTileFacade(
     private val engine: kotlinx.coroutines.CoroutineDispatcher = TileRunner.engineThread,
     override val cards: CustomCards? = null,
     private val loadBudget: Duration = LOAD_BUDGET,
+    ownCanvases: StateFlow<Map<CanvasSlot, TileArt>> = MutableStateFlow(emptyMap()),
 ) : CustomTiles {
+    override val canvases: StateFlow<Map<CanvasSlot, TileArt>> = friends?.canvases?.let { theirs ->
+        env.derived(ownCanvases, theirs) { ownCanvases.value + theirs.value }
+    } ?: ownCanvases
+
     private val programs = MutableStateFlow<Map<Pair<String, String>, Program>>(emptyMap())
     private val drawn = MutableStateFlow<Map<Asked, TilePreview>>(emptyMap())
     private val asked = MutableStateFlow<Map<String, String>>(emptyMap())

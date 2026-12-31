@@ -9,6 +9,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.boundSection
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
@@ -18,6 +19,7 @@ import app.fresence.model.tiles.waitingTouches
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileState
 import fresence.content.v1.TileTouches
@@ -86,11 +88,14 @@ private data class ViewVersion(val owner: AccountId, val tile: String, val rev: 
 private data class Sent(val scenes: Map<TileSize, Scene>, val states: Map<TileSize, Long>) {
     fun drewFrom(state: Long): Boolean = scenes.keys.all { states[it] == state }
 
-    // A size the owner did not write again is one the new state did not change, so its scene is equal by itself.
-    fun shows(picture: Picture): Boolean = scenes.all { (size, scene) -> scene == picture.scenes[size] || states[size] == picture.state }
+    // A size the owner did not write again is one the new state did not change, so its scene is equal by itself. No sent
+    // scene holds a canvas, so while a touch or an undo is `unsettled` an equal one does not show what was drawn there.
+    fun shows(picture: Picture, unsettled: Boolean): Boolean = scenes.all { (size, scene) ->
+        states[size] == picture.state || scene == picture.scenes[size] && !(unsettled && size in picture.canvases)
+    }
 }
 
-private class Picture(val scenes: Map<TileSize, Scene>, val state: Long)
+private class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val canvases: Map<TileSize, TileArt>)
 
 /** What this device holds of a tile it can run. */
 private class Seen(val held: HeldTile, val view: TileView, val snapshot: TileSnapshot) {
@@ -141,6 +146,11 @@ internal class FriendTiles(
 
     /** The tiles drawn here, each in place of the owner's scenes. */
     val pictures: StateFlow<Map<FriendTile, Map<TileSize, Scene>>> = shown.asStateFlow()
+
+    private val drawings = MutableStateFlow<Map<CanvasSlot, TileArt>>(emptyMap())
+
+    /** The sizes among [pictures] that hold a canvas. */
+    val canvases: StateFlow<Map<CanvasSlot, TileArt>> = drawings.asStateFlow()
 
     // How many hold each tile open.
     private val opened = MutableStateFlow<Map<FriendTile, Int>>(emptyMap())
@@ -239,20 +249,22 @@ internal class FriendTiles(
         if (!open && seen.waiting.isEmpty() && tile !in locals) return null
         val local = locals.getOrPut(tile) { Local() }
         expireUndo(tile, sent)
-        if (local.picture?.let(sent::shows) == true) local.picture = null
+        if (local.picture?.let { sent.shows(it, unsettled(tile, seen)) } == true) local.picture = null
         val wait = when {
             !atHand.value || !seen.runs() -> null
             ahead(tile, local, seen) -> redraw(tile, local, seen, sent)
             open -> load(tile, local, seen)
             else -> null
         }
-        publish(tile, local.picture?.scenes)
+        publish(tile, local.picture)
         if (!open && !ahead(tile, local, seen)) forget(tile)
         return wait
     }
 
     // Only then can what this device shows differ from the owner's drawing.
-    private fun ahead(tile: FriendTile, local: Local, seen: Seen): Boolean = seen.waiting.isNotEmpty() || local.picture != null || tile in undone.value
+    private fun ahead(tile: FriendTile, local: Local, seen: Seen): Boolean = unsettled(tile, seen) || local.picture != null
+
+    private fun unsettled(tile: FriendTile, seen: Seen): Boolean = seen.waiting.isNotEmpty() || tile in undone.value
 
     private fun expireUndo(tile: FriendTile, sent: Sent) = undone.update { if (it[tile] == sent) it else it - tile }
 
@@ -298,7 +310,7 @@ internal class FriendTiles(
                 Painting.OutOfTime -> return time.wait(tile.owner)
                 Painting.Failed -> Unit
                 Painting.OwnerShowsIt -> ownerShows(tile, local)
-                is Painting.Done -> local.picture = drawn.picture.takeUnless(sent::shows)
+                is Painting.Done -> local.picture = drawn.picture.takeUnless { sent.shows(it, unsettled(tile, seen)) }
             }
         }
         local.tried = mark
@@ -347,10 +359,10 @@ internal class FriendTiles(
         val hash = state.stateHash()
         if (sent.drewFrom(hash)) return Painting.OwnerShowsIt
         val people = rooms.people(tile.room, tile.owner)
-        val scenes = sent.scenes.keys.associateWith { size ->
-            (engine.render(input(size, seen, state, people)) as? TileResult.Ok)?.value ?: return Painting.Failed
+        val arts = sent.scenes.keys.associateWith { size ->
+            (engine.draw(input(size, seen, state, people)) as? TileResult.Ok)?.value ?: return Painting.Failed
         }
-        return Painting.Done(Picture(scenes, hash))
+        return Painting.Done(Picture(arts.mapValues { it.value.published() }, hash, arts.filterValues { it.hasCanvas() }))
     }
 
     private fun input(size: TileSize, seen: Seen, state: TileState, people: Map<String, String>) = TileInput(
@@ -388,7 +400,11 @@ internal class FriendTiles(
         return declaration
     }
 
-    private fun publish(tile: FriendTile, picture: Map<TileSize, Scene>?) = shown.update { if (picture == null) it - tile else it + (tile to picture) }
+    private fun publish(tile: FriendTile, picture: Picture?) {
+        val slots = picture?.canvases.orEmpty().map { (size, art) -> CanvasSlot(tile.tile, size, tile.room, tile.owner) to art }
+        drawings.update { all -> all.filterKeys { it.tile != tile.tile || it.room != tile.room || it.owner != tile.owner } + slots }
+        shown.update { if (picture == null) it - tile else it + (tile to picture.scenes) }
+    }
 
     private fun forget(tile: FriendTile) {
         locals.remove(tile)?.close()

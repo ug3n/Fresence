@@ -8,6 +8,7 @@ import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.dressed
@@ -17,6 +18,7 @@ import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.local.v1.Config
@@ -162,6 +164,11 @@ internal class TileRuntime(
 
     val status: StateFlow<Map<String, TileStatus>> = statuses.asStateFlow()
 
+    private val drawings = MutableStateFlow<Map<CanvasSlot, TileArt>>(emptyMap())
+
+    /** The sizes of the running programs that hold a canvas. */
+    val canvases: StateFlow<Map<CanvasSlot, TileArt>> = drawings.asStateFlow()
+
     /** The data the running programs drew last. */
     val data: StateFlow<Map<String, JsonObject>> = held.asStateFlow()
 
@@ -188,6 +195,7 @@ internal class TileRuntime(
                 statuses.update { it - id }
                 named.update { it - id }
                 held.update { it - id }
+                drawings.update { all -> all.filterKeys { it.tile != id } }
                 sharing?.drop(id)
             }
             next.forEach { (id, tile) ->
@@ -199,8 +207,23 @@ internal class TileRuntime(
 
     private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>)
 
-    private data class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val look: LookRows? = null, val life: Life? = null) {
-        fun lifeAfter(made: Collection<TileResult<Scene>>, drawn: Life?) = if (made.any { it is TileResult.Ok }) drawn else life?.copy(renewed = false)
+    private data class Picture(
+        val scenes: Map<TileSize, Scene>,
+        val state: Long,
+        val look: LookRows? = null,
+        val life: Life? = null,
+        val canvases: Map<TileSize, TileArt> = emptyMap(),
+    ) {
+        fun lifeAfter(made: Collection<TileResult<*>>, drawn: Life?) = if (made.any { it is TileResult.Ok }) drawn else life?.copy(renewed = false)
+
+        fun scenesAfter(made: Map<TileSize, TileResult<TileArt>>): Map<TileSize, Scene> = made.mapNotNull { (size, result) ->
+            ((result as? TileResult.Ok)?.value?.published() ?: scenes[size])?.let { size to it }
+        }.toMap()
+
+        fun canvasesAfter(made: Map<TileSize, TileResult<TileArt>>): Map<TileSize, TileArt> = made.mapNotNull { (size, result) ->
+            val art = (result as? TileResult.Ok)?.value
+            (if (art == null) canvases[size] else art.takeIf { it.hasCanvas() })?.let { size to it }
+        }.toMap()
     }
 
     /** `rooms` holds one entry per room of a shared tile, under no room that of any other tile. */
@@ -448,7 +471,7 @@ internal class TileRuntime(
             val now = env.clock.now()
             val results = frame.rooms.values.distinct().associateWith { room ->
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
-                frame.look.sizes.associateWith { size -> runner.render(input(size, frame.look, data, now, remembered, room.people)) }
+                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, now, remembered, room.people)) }
             }
             show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
             return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }
@@ -473,7 +496,7 @@ internal class TileRuntime(
             people = people,
         )
 
-        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<Scene>>>, shared: Boolean, life: Life?) {
+        private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, shared: Boolean, life: Life?) {
             val whole = reportAll(results.values.flatMap { it.values })
             val look = frame.inside?.look
             // One hash speaks for every size, so a look goes out whole or not at all.
@@ -483,20 +506,20 @@ internal class TileRuntime(
             drawn = frame.rooms.mapValues { (room, tile) ->
                 val before = drawn[room] ?: Picture(emptyMap(), 0)
                 val made = results.getValue(tile)
-                val scenes = made.mapNotNull { (size, result) ->
-                    ((result as? TileResult.Ok)?.value ?: before.scenes[size])?.let { size to it }
-                }.toMap()
+                val scenes = before.scenesAfter(made)
                 // A size that failed keeps its old scene, which this state did not render.
                 val state = if (shared && made.values.all { it is TileResult.Ok }) (tile.state ?: TileState()).stateHash() else 0L
-                val next = Picture(scenes, state, look, before.lifeAfter(made.values, life))
+                val next = Picture(scenes, state, look, before.lifeAfter(made.values, life), before.canvasesAfter(made))
                 if (scenes.isEmpty() || next == before) return@mapValues before
                 val byHand = last != null && (last.look !== frame.look || room in last.rooms && last.rooms[room]?.state != tile.state)
                 next.submit(room, if (byHand) TAPS_SETTLE else Duration.ZERO)
                 next
             }
+            val slots = drawn.flatMap { (room, picture) -> picture.canvases.map { (size, art) -> CanvasSlot(id, size, room) to art } }
+            drawings.update { all -> all.filterKeys { it.tile != id } + slots }
         }
 
-        private fun reportAll(results: List<TileResult<Scene>>): Boolean {
+        private fun reportAll(results: List<TileResult<*>>): Boolean {
             val problem = results.firstNotNullOfOrNull { (it as? TileResult.Failed)?.problem }
             if (problem == null) report(sourceStatus()) else failed(problem)
             return problem == null
