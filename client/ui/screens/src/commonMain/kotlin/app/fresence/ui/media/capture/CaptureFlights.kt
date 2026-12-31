@@ -121,11 +121,18 @@ internal fun rememberHeldShots(shots: HeldShots, items: List<StripItem>): List<H
     return standing
 }
 
+private val HeldShot.popAlpha get() = (pop.value * POP_OPAQUE_BY).coerceIn(0f, 1f)
+
 private fun Modifier.popped(shot: HeldShot) = graphicsLayer {
-    val pop = shot.pop.value
-    scaleX = POP_FROM + (1f - POP_FROM) * pop
+    scaleX = POP_FROM + (1f - POP_FROM) * shot.pop.value
     scaleY = scaleX
-    alpha = (pop * POP_OPAQUE_BY).coerceIn(0f, 1f)
+    alpha = shot.popAlpha
+}
+
+// Outside the list a newer shot takes the ring over as it fades in, as it covers it once at rest.
+private fun List<HeldShot>.ringAlpha(shot: HeldShot): Float {
+    val covered = if (shot.stacked) 0f else maxOf { if (!it.leaving && it.rank < shot.rank) it.popAlpha * it.presence.value else 0f }
+    return shot.popAlpha * (1f - covered)
 }
 
 private fun List<HeldShot>.popsAllAbove(shot: HeldShot) = all { it.leaving || it.rank >= shot.rank || it.pop.value < 1f }
@@ -201,12 +208,17 @@ internal fun FlyingShots(
                 val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
                 Box(Modifier.matchParentSize().popped(shot).then(tagged).cutTo(outline) { scene.phase.list }) {
                     WholeShotFace(whole) {
-                        ShotFace(shot.item, picture, online, { outline.asTaken }, whole = whole) { leaving(scene.phase.list) }
+                        ShotFace(shot.item, picture, online, { outline.asTaken }, whole = whole, ringed = null)
                     }
                     Shown({ if (shot.stacked) scene.phase.page else 0f }, Modifier.matchParentSize()) {
                         player(shot.item, scene.looking && shot.item.id == chosen?.id, Modifier.wholeAt(whole))
                         ShotAge(shot.item.at)
                     }
+                }
+                // Outside the popped box: the ring stands on the tile's edge while the picture grows inside it.
+                val item = shot.item
+                if (item is StripItem.Shot) {
+                    uploadProgress(item.shot, online, { outline.asTaken }) { leaving(scene.phase.list) * held.ringAlpha(shot) }
                 }
             }
         }

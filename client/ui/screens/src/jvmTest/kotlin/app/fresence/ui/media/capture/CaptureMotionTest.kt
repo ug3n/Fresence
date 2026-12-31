@@ -391,6 +391,26 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
+    fun aShotTakenOverAnUploadingOneNeitherDoublesNorCutsItsUploadRing() = runOnMainClock {
+        val older = shot(1, ShotPhase.Sending(0.7f))
+        show(sent = sent(older))
+        mainClock.advanceTimeBy(SETTLED_MS)
+        val taking = trace(CAPTURE_SHOT_TAG, pixels = true) { shots = sent(shot(2, ShotPhase.Waiting), older) }
+        val tile = taking.px(geometry.sent)
+        val dash = (tile.center.x + 8 * taking.density).toInt()
+        // Only the ring has any green here: the pictures are red and blue.
+        val rows = taking.images.map { image -> (tile.top.toInt()..tile.center.y.toInt()).filter { image[dash, it].green > 0.2f } }
+        val resting = rows.last()
+        rows.forEachIndexed { frame, lit ->
+            assertTrue(lit.isNotEmpty() && lit.all { row -> resting.any { abs(it - row) <= 1 } }, "frame $frame: dashes at $lit, not $resting")
+        }
+        val (x, y) = tile.center.x.toInt() to (tile.bottom - 4.5f * taking.density).toInt()
+        val arrived = taking.images.zip(taking.bounds.getValue(CAPTURE_SHOT_TAG)).dropWhile { (_, box) -> box!!.width > tile.width * 0.8f }
+        val opaque = arrived.filter { (_, box) -> box!!.width > tile.width * 0.83f }
+        assertTrue(opaque.isNotEmpty() && opaque.all { (image, _) -> image[x, y].green < 0.1f }, "the covered ring still shows")
+    }
+
+    @Test
     fun aClipSentFromTheEditorGetsItsUploadRingWithoutAJump() = runOnMainClock {
         show(sent = editing())
         mainClock.advanceTimeBy(SETTLED_MS)

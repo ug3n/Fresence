@@ -91,7 +91,7 @@ internal fun BoxScope.ShotFace(
     edged: () -> Float = { 0f },
     edgeColor: Color = Color.Unspecified,
     whole: WholeShot? = null,
-    ringed: () -> Float = { 1f },
+    ringed: (() -> Float)? = { 1f },
 ) {
     picture(whole, item, Modifier.fillMaxSize())
     val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, ringed) else NoRing
@@ -104,22 +104,12 @@ internal fun BoxScope.ShotFace(
 private val NoRing = { 0f }
 
 @Composable
-private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, ringed: () -> Float): () -> Float {
+private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, ringed: (() -> Float)?): () -> Float {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
-    val posted = shot.phase is ShotPhase.Posted
-    val waits = !failed && !posted && shot.phase != ShotPhase.Editing
     val trouble by shownWhen(failed)
-    val offline by shownWhen(waits && !online)
-    val progress = when (val phase = shot.phase) {
-        is ShotPhase.Sending -> phase.progress
-        is ShotPhase.Posted -> 1f
-        ShotPhase.Finishing, ShotPhase.Waiting, ShotPhase.Editing, is ShotPhase.Failed -> 0f
-    }
-    val sent = animateFloatAsState(progress, if (posted) Motion.pageFade else Motion.uploadFollow)
-    val filling by remember(sent) { derivedStateOf { sent.value < 1f } }
-    val uploading by shownWhen(online && (waits || posted && filling))
-    Shown({ uploading * ringed() }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().uploadRing(outline) { sent.value }) }
+    val offline by shownWhen(shot.underWay && !online)
+    val ring = ringed?.let { uploadProgress(shot, online, outline, it) } ?: NoRing
     Shown({ offline }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize().background(shade))
         Symbol("cloud_off", size = 28.dp, tint = VideoPalette.OnCamera)
@@ -130,6 +120,23 @@ private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: ()
             Symbol("priority_high", size = 24.dp, tint = colors.onErrorContainer)
         }
     }
+    return ring
+}
+
+private val CaptureShot.underWay get() = phase !is ShotPhase.Failed && phase !is ShotPhase.Posted && phase != ShotPhase.Editing
+
+@Composable
+internal fun BoxScope.uploadProgress(shot: CaptureShot, online: Boolean, outline: () -> Shape, ringed: () -> Float): () -> Float {
+    val posted = shot.phase is ShotPhase.Posted
+    val progress = when (val phase = shot.phase) {
+        is ShotPhase.Sending -> phase.progress
+        is ShotPhase.Posted -> 1f
+        ShotPhase.Finishing, ShotPhase.Waiting, ShotPhase.Editing, is ShotPhase.Failed -> 0f
+    }
+    val sent = animateFloatAsState(progress, if (posted) Motion.pageFade else Motion.uploadFollow)
+    val filling by remember(sent) { derivedStateOf { sent.value < 1f } }
+    val uploading by shownWhen(online && (shot.underWay || posted && filling))
+    Shown({ uploading * ringed() }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().uploadRing(outline) { sent.value }) }
     return { uploading * ringed() }
 }
 
