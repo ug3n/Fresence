@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpRect
@@ -131,7 +132,7 @@ class CaptureMotionTest : MainClockTest() {
                             listOf(1f, 2f),
                             "Friends",
                             CaptureActions(),
-                            picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value == 1L) Color.Red else Color.Blue)) },
+                            picture = { item, modifier -> Box(modifier.background(if ((item.id as ShotKey).value % 2 == 1L) Color.Red else Color.Blue)) },
                             preview = { Box(it.background(Color.Green)) },
                             page = page,
                             viewfinder = viewfinder,
@@ -166,12 +167,13 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
-    fun aShotFliesFromTheFrameIntoItsTileAndGrowsBackOnThePage() = runOnMainClock {
+    fun aShotPopsInItsTileAndGrowsOnThePage() = runOnMainClock {
         show()
         val sending = trace(CAPTURE_SHOT_TAG) { shots = sent(shot(1)) }
         sending.assertContinuous(CAPTURE_SHOT_TAG)
         val start = sending.bounds.getValue(CAPTURE_SHOT_TAG).firstNotNullOf { it }
-        assertTrue(start.width > sending.px(geometry.frame).width * 0.8f, "the shot starts at $start, not in the frame")
+        val tile = sending.px(geometry.sent)
+        assertTrue(start.width < tile.width * 0.85f && tile.contains(start.center), "the shot starts at $start, not small in $tile")
         sending.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
         val opening = trace(CAPTURE_SHOT_TAG) { state = rest.copy(stage = CaptureStage.Looking) }
         opening.assertContinuous(CAPTURE_SHOT_TAG)
@@ -179,6 +181,43 @@ class CaptureMotionTest : MainClockTest() {
         val closing = trace(CAPTURE_SHOT_TAG) { state = rest }
         closing.assertContinuous(CAPTURE_SHOT_TAG)
         closing.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
+    }
+
+    @Test
+    fun tenFastShotsStayInTheThumbnailAndEachDarkensTheViewfinder() = runOnMainClock {
+        show()
+        val apart = 8
+        var taken = emptyList<StripItem>()
+        val trace = traceFrames(11 * apart, tags = listOf(CAPTURE_SHOT_TAG), pixels = true) { frame ->
+            if (frame > 0 && frame % apart == 0 && taken.size <= 10) {
+                val count = taken.size
+                if (count > 1) {
+                    val sent = with(density) {
+                        Rect(geometry.sent.left.toPx(), geometry.sent.top.toPx(), geometry.sent.right.toPx(), geometry.sent.bottom.toPx())
+                    }
+                    val counted = onAllNodesWithText("$count", useUnmergedTree = true).fetchSemanticsNodes()
+                    assertTrue(counted.any { sent.contains(it.boundsInRoot.center) }, "no count after shot $count")
+                }
+                val seen = onRoot().captureToImage().toPixelMap()
+                val at = (geometry.sent.left + geometry.sent.right) / 2 to (geometry.sent.top + geometry.sent.bottom) / 2
+                val (x, y) = with(density) { at.first.roundToPx() to at.second.roundToPx() }
+                assertEquals(if (count % 2 == 1) Color.Red else Color.Blue, seen[x, y], "no picture after shot $count")
+            }
+            if (frame % apart == 0 && frame / apart < 10) {
+                taken = listOf<StripItem>(shot(frame / apart + 1L)) + taken
+                shots = sent(*taken.toTypedArray())
+            }
+        }
+        val tile = trace.px(geometry.sent).inflate(1f)
+        trace.bounds.getValue(CAPTURE_SHOT_TAG).forEachIndexed { frame, box ->
+            if (box != null) {
+                assertTrue(box.left >= tile.left && box.top >= tile.top && box.right <= tile.right && box.bottom <= tile.bottom, "frame $frame: $box")
+            }
+        }
+        val centre = trace.px(geometry.frame).center
+        val lit = trace.images.map { it[centre.x.toInt(), centre.y.toInt()].green }
+        assertEquals(10, lit.zipWithNext().count { (before, after) -> before > 0.9f && after <= 0.9f }, "$lit")
+        assertEquals(1f, lit.last(), 0.02f, "the viewfinder stayed dark")
     }
 
     @Test
@@ -307,6 +346,7 @@ class CaptureMotionTest : MainClockTest() {
         sending.images.zip(sending.bounds.getValue(CAPTURE_SHOT_TAG)).forEachIndexed { frame, (image, box) ->
             if (box == null) return@forEachIndexed
             assertNotEquals(Color.Red, image[(box.left + box.width * 0.05f).toInt(), (box.top + box.height * 0.05f).toInt()], "a square corner in frame $frame")
+            if (box.width < sending.px(geometry.sent).width * 0.85f) return@forEachIndexed
             assertEquals(Color.Red, image[(box.left + box.width * 0.3f).toInt(), (box.top + box.height * 0.3f).toInt()], "no picture in frame $frame")
         }
         sending.assertLastAt(CAPTURE_SHOT_TAG, geometry.sent)
@@ -607,14 +647,14 @@ class CaptureMotionTest : MainClockTest() {
     }
 
     @Test
-    fun aShotThatCameBackDoesNotFlyAgain() {
+    fun aShotThatCameBackDoesNotPopAgain() {
         val held = HeldShots()
         held.follow(emptyList())
-        assertEquals(0f, held.follow(listOf(shot(1))).single().fly.value)
+        assertEquals(0f, held.follow(listOf(shot(1))).single().pop.value)
         val left = held.follow(emptyList()).single()
         assertTrue(left.leaving)
         val back = held.follow(listOf(shot(1))).single()
         assertTrue(back === left && !back.leaving)
-        assertEquals(1f, HeldShots().follow(listOf(shot(2))).single().fly.value, "a shot already there when the camera opens does not fly")
+        assertEquals(1f, HeldShots().follow(listOf(shot(2))).single().pop.value, "a shot already there when the camera opens does not pop")
     }
 }

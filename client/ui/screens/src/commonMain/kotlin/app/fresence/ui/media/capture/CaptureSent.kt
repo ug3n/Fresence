@@ -71,9 +71,8 @@ internal fun SentTiles(scene: CaptureScene, shots: CaptureShotsUi, roomName: Str
 internal fun BoxScope.SentCount(scene: CaptureScene, held: List<HeldShot>) {
     val sent = scene.geometry.sent
     val staying = held.count { !it.leaving }
-    val landed = held.all { it.landed }
-    val shown by shownWhen(landed && staying > 1)
-    val count = lastKnown(staying.takeIf { landed && it > 1 }) ?: return
+    val shown by shownWhen(staying > 1)
+    val count = lastKnown(staying.takeIf { it > 1 }) ?: return
     val left = sent.right - CountInset - CountSize
     val top = sent.top + CountInset
     Shown({ scene.phase.grid * shown }, Modifier.at(DpRect(left, top, left + CountSize, top + CountSize))) {
@@ -89,13 +88,12 @@ internal fun BoxScope.ShotFace(
     picture: @Composable (StripItem, Modifier) -> Unit,
     online: Boolean,
     outline: () -> Shape,
-    landed: Boolean = true,
     edged: () -> Float = { 0f },
     edgeColor: Color = Color.Unspecified,
     ringed: () -> Float = { 1f },
 ) {
     picture(item, Modifier.fillMaxSize())
-    val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, landed, ringed) else NoRing
+    val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, ringed) else NoRing
     // The ring takes the place of the selection edge: one outline at a time.
     Shown({ edged() * (1f - ring()) }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()))
@@ -105,11 +103,11 @@ internal fun BoxScope.ShotFace(
 private val NoRing = { 0f }
 
 @Composable
-private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, landed: Boolean, ringed: () -> Float): () -> Float {
+private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: () -> Shape, ringed: () -> Float): () -> Float {
     val colors = MaterialTheme.colorScheme
     val failed = shot.phase is ShotPhase.Failed
     val posted = shot.phase is ShotPhase.Posted
-    val waits = landed && !failed && !posted && shot.phase != ShotPhase.Editing
+    val waits = !failed && !posted && shot.phase != ShotPhase.Editing
     val trouble by shownWhen(failed)
     val offline by shownWhen(waits && !online)
     val progress = when (val phase = shot.phase) {
@@ -119,7 +117,7 @@ private fun BoxScope.shotTrouble(shot: CaptureShot, online: Boolean, outline: ()
     }
     val sent = animateFloatAsState(progress, if (posted) Motion.pageFade else Motion.uploadFollow)
     val filling by remember(sent) { derivedStateOf { sent.value < 1f } }
-    val uploading by shownWhen(online && (waits || landed && posted && filling))
+    val uploading by shownWhen(online && (waits || posted && filling))
     Shown({ uploading * ringed() }, Modifier.matchParentSize()) { Box(Modifier.matchParentSize().uploadRing(outline) { sent.value }) }
     Shown({ offline }, Modifier.matchParentSize()) {
         Box(Modifier.matchParentSize().background(shade))
