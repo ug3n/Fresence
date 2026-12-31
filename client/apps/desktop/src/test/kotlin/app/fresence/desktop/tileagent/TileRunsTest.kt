@@ -53,6 +53,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
+import kotlin.io.path.createParentDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.isSymbolicLink
 import kotlin.io.path.listDirectoryEntries
@@ -74,6 +75,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val WISH = "count my cups of tea"
+private const val AGY_SIGN_IN = ".gemini/antigravity-cli/antigravity-oauth-token"
 private val AGY_FLAGS = listOf("--no-server", "--model", "--agent", "--disable-slash-commands", "--settings") +
     listOf("--input-format", "--output-format", "--print-timeout")
 private const val PUT = """{"id":"cups","code":"tile({ name: 'Cups', sample: {}, render: () => ({ plate: '#000000', nodes: [] }) });"}"""
@@ -116,7 +118,7 @@ class TileRunsTest {
         ),
         AgentProgram("talker", "Talker"),
         codexOf(codexAccount),
-        antigravity,
+        antigravityProgram(dir.resolve("home")),
     )
     private val search = AgentSearch(programs, HostOs.current, dir.resolve("home"), mapOf("PATH" to bin.toString()))
     private var lookLimit = 20.seconds
@@ -991,6 +993,21 @@ class TileRunsTest {
     }
 
     @Test
+    fun anAgyRunIsNotAskedToSignInAgainAndLeavesTheSignInOfTheAccount() {
+        val signIn = dir.resolve("home/$AGY_SIGN_IN")
+        signIn.createParentDirectories().writeText("planted")
+        agy("""readlink "${'$'}HOME/$AGY_SIGN_IN" > '$dir/link'; read line < '$dir/go'""")
+        wishAndStartAgy()
+
+        go()
+        ended()
+
+        assertEquals("$signIn", read("link"))
+        assertFalse(runDir.exists())
+        assertEquals("planted", signIn.readText())
+    }
+
+    @Test
     fun anAgyNobodyIsSignedInToSaysSoAndLeavesNothing() {
         agy("echo \"Error: authentication required. Run 'agy' to log in, then retry.\"; exit 1")
         wishAndStartAgy()
@@ -1052,7 +1069,7 @@ class TileRunsTest {
     fun theFilesOfARunKilledBeforeItsNoteAreClearedAtTheNextStart() {
         RunFiles(runDir, log).apply {
             prepare()
-            write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
+            write(checkNotNull(antigravityProgram().launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
         }
 
         runBlocking { server.start() }
@@ -1065,7 +1082,7 @@ class TileRunsTest {
         val orphan = ProcessBuilder("sleep", "60").start()
         RunFiles(runDir, log).apply {
             prepare()
-            write(checkNotNull(antigravity.launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
+            write(checkNotNull(antigravityProgram().launch).files("http://127.0.0.1:1/mcp", "a secret", listOf("tile_put")))
             keep("cups", orphan.toHandle())
         }
         runBlocking {
@@ -1085,7 +1102,13 @@ class AgentSearchTest {
     private val path = home.resolve("path").createDirectories()
     private val codexAccount = home.resolve("codex-account").createDirectories()
     private val signIn = codexAccount.resolve("auth.json")
-    private val programs = agentPrograms.map { if (it.id == "codex") codexOf(codexAccount) else it }
+    private val programs = agentPrograms.map {
+        when (it.id) {
+            "codex" -> codexOf(codexAccount)
+            "opencode" -> openCodeProgram(emptyMap(), home)
+            else -> it
+        }
+    }
     private val log = Lines()
 
     @BeforeTest
@@ -1363,6 +1386,49 @@ class AgentSearchTest {
     }
 
     @Test
+    fun anOpenCodeRunKeepsTheModelsOfTheAccountAndNothingElseOfItsConfig() {
+        home.resolve(".config/opencode/opencode.jsonc").createParentDirectories().writeText(
+            """
+            {
+              // the model of the account
+              "model": "own/big",
+              "provider": {"own": {"options": {"baseURL": "http://127.0.0.1:1/v1"}}},
+              "mcp": {"other": {"type": "local", "command": ["other"]}},
+              "permission": {"*": "allow"},
+              "instructions": ["rules.md"],
+            }
+            """.trimIndent(),
+        )
+        val launch = checkNotNull(programs.single { it.id == "opencode" }.launch)
+
+        val given = launch.environment("http://127.0.0.1:1/mcp", place(home.resolve("settings")))
+        val config = Json.parseToJsonElement(given.getValue("OPENCODE_CONFIG_CONTENT")).jsonObject
+
+        assertEquals(setOf("model", "provider", "mcp", "permission"), config.keys)
+        assertEquals(JsonPrimitive("own/big"), config["model"])
+        assertEquals(setOf("fresence"), config.getValue("mcp").jsonObject.keys)
+        assertEquals(JsonPrimitive("deny"), config.getValue("permission").jsonObject["*"])
+    }
+
+    @Test
+    fun anOpenCodeRunKeepsAProviderSplitOverTwoFilesWithItsKeyFile() {
+        val config = home.resolve(".config/opencode").createDirectories()
+        config.resolve("opencode.json")
+            .writeText("""{"provider": {"own": {"options": {"baseURL": "http://127.0.0.1:1/v1", "apiKey": "{file:key}"}}}}""")
+        config.resolve("opencode.jsonc").writeText("""{"provider": {"own": {"name": "Own"}}, "providers": {"other": {}}}""")
+        val launch = checkNotNull(programs.single { it.id == "opencode" }.launch)
+
+        val given = launch.environment("http://127.0.0.1:1/mcp", place(home.resolve("settings")))
+        val copied = Json.parseToJsonElement(given.getValue("OPENCODE_CONFIG_CONTENT")).jsonObject
+        val own = copied.getValue("provider").jsonObject.getValue("own").jsonObject
+
+        assertEquals(setOf("other"), copied.getValue("providers").jsonObject.keys)
+        assertEquals(JsonPrimitive("Own"), own["name"])
+        assertEquals(JsonPrimitive("{file:$config/key}"), own.getValue("options").jsonObject["apiKey"])
+        assertEquals(JsonPrimitive("http://127.0.0.1:1/v1"), own.getValue("options").jsonObject["baseURL"])
+    }
+
+    @Test
     fun agyListsOneModelForTheIdsThatDifferByEffort() {
         assumeTrue(HostOs.current == HostOs.LINUX)
         val agy = install(path, "agy")
@@ -1380,8 +1446,22 @@ class AgentSearchTest {
                 model = "gemini-helium",
                 effort = "medium",
             ),
-            antigravity.models(agy),
+            antigravityProgram(home).models(agy),
         )
+    }
+
+    @Test
+    fun agyListsItsModelsWithTheSignInOfTheAccount() {
+        assumeTrue(HostOs.current == HostOs.LINUX)
+        home.resolve(AGY_SIGN_IN).createParentDirectories().writeText("planted")
+        val agy = install(path, "agy")
+        agy.writeText(
+            "#!/bin/sh\n[ -f \"${'$'}HOME/$AGY_SIGN_IN\" ] || { echo 'Error: Please sign in to view available models.'; exit 1; }\n" +
+                "printf 'gemini-helium-low\\tGemini Helium (Low)\\n'\n",
+        )
+
+        assertEquals(listOf("gemini-helium"), antigravityProgram(home).models(agy).models.map { it.id })
+        assertEquals("planted", home.resolve(AGY_SIGN_IN).readText())
     }
 
     @Test
@@ -1390,8 +1470,8 @@ class AgentSearchTest {
         val agy = install(path, "agy")
         agy.writeText("#!/bin/sh\necho 'Error: Please sign in to view available models.'\nexit 1\n")
 
-        assertEquals(TileAgentModels(), antigravity.models(agy))
-        assertTrue("--model" !in checkNotNull(antigravity.launch).arguments("", null, null))
+        assertEquals(TileAgentModels(), antigravityProgram(home).models(agy))
+        assertTrue("--model" !in checkNotNull(antigravityProgram(home).launch).arguments("", null, null))
     }
 }
 

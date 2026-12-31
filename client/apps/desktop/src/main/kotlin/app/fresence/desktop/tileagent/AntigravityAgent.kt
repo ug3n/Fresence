@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import app.fresence.client.runtime.Logger
 import app.fresence.desktop.killTree
 import app.fresence.desktop.os.HostOs
 import app.fresence.model.scene.TileAgentModel
@@ -17,8 +18,11 @@ import java.nio.file.attribute.FileTime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.createParentDirectories
+import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.deleteRecursively
+import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.time.Duration.Companion.minutes
 
@@ -29,6 +33,9 @@ private val EFFORTS = listOf("low", DEFAULT_EFFORT, "high", "xhigh")
 
 private const val AGENT_FILE = ".agents/agents/tile.md"
 private const val SERVERS_FILE = ".agents/mcp_config.json"
+
+/** Where `agy` keeps the sign-in when the computer has no keyring for it. */
+private const val SIGN_IN_FILE = ".gemini/antigravity-cli/antigravity-oauth-token"
 
 /** `agy` runs the hooks and servers of the `.agents` of every folder up to the repository root, so the run folder is one. */
 private const val ROOT_FILE = ".git/HEAD"
@@ -57,8 +64,18 @@ private fun antigravityArguments(model: String?, effort: String?): List<String> 
         listOf("--agent", "tile", "--disable-slash-commands", "--settings", SETTINGS) +
         listOf("--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", PRINT_TIMEOUT)
 
-/** `agy` takes its global settings, servers and hooks from its home. */
-private fun antigravityEnvironment(home: Path): Map<String, String> = mapOf("HOME" to home.toString(), "AGY_CLI_DISABLE_AUTO_UPDATE" to "1")
+/** `agy` takes its global settings, servers and hooks from its home, so it gets one with nothing but the sign-in of the account. */
+private fun antigravityEnvironment(home: Path, userHome: Path, log: Logger? = null): Map<String, String> {
+    val signIn = userHome.resolve(SIGN_IN_FILE).toAbsolutePath()
+    try {
+        if (signIn.isRegularFile()) home.resolve(SIGN_IN_FILE).createParentDirectories().createSymbolicLinkPointingTo(signIn)
+    } catch (_: IOException) {
+        log?.warn("agy_sign_in_not_linked")
+    } catch (_: UnsupportedOperationException) {
+        log?.warn("agy_sign_in_not_linked")
+    }
+    return mapOf("HOME" to home.toString(), "AGY_CLI_DISABLE_AUTO_UPDATE" to "1")
+}
 
 /** A tool that is not named eager cannot be used with these arguments, and `*` names none. */
 private fun servers(url: String, secret: String, tools: List<String>): String = buildJsonObject {
@@ -87,9 +104,9 @@ private fun antigravitySaid(line: String): String? {
     return listOf("error", "response").firstNotNullOfOrNull { result.string(it)?.takeIf(String::isNotBlank) }
 }
 
-/** What it prints when asked about itself; it loads what its home holds even then, so it gets an empty one. */
+/** What it prints when asked about itself; it loads what its home holds even then, so it gets one of its own. */
 @OptIn(ExperimentalPathApi::class)
-private fun ask(program: Path, vararg arguments: String): String? = try {
+private fun ask(program: Path, userHome: Path, vararg arguments: String): String? = try {
     val home = createTempDirectory("fresence-agent")
     try {
         val printed = home.resolve("printed")
@@ -97,7 +114,7 @@ private fun ask(program: Path, vararg arguments: String): String? = try {
             .directory(home.toFile())
             .redirectErrorStream(true)
             .redirectOutput(printed.toFile())
-        builder.environment().putAll(antigravityEnvironment(home))
+        builder.environment().putAll(antigravityEnvironment(home, userHome))
         val process = builder.start()
         process.outputStream.close()
         if (process.waitFor(ASK_SECONDS, TimeUnit.SECONDS)) {
@@ -116,9 +133,9 @@ private fun ask(program: Path, vararg arguments: String): String? = try {
 private val flagsKnown = ConcurrentHashMap<Pair<Path, FileTime>, Boolean>()
 
 /** Whether its help lists every flag of a run; an update changes the time of its file. */
-private fun knowsTheFlags(program: Path): Boolean = try {
+private fun knowsTheFlags(program: Path, userHome: Path): Boolean = try {
     val file = program to Files.getLastModifiedTime(program)
-    flagsKnown[file] ?: ask(program, "--help")?.let { help ->
+    flagsKnown[file] ?: ask(program, userHome, "--help")?.let { help ->
         val listed = help.lineSequence().map { it.trim().substringBefore(' ') }.toSet()
         val used = antigravityArguments(DEFAULT_MODEL, DEFAULT_EFFORT).filter { it.startsWith("--") }
         listed.containsAll(used).also { flagsKnown[file] = it }
@@ -128,8 +145,8 @@ private fun knowsTheFlags(program: Path): Boolean = try {
 }
 
 /** Its ids end in the effort, so the ids that differ only there are one model. */
-private fun antigravityModels(program: Path): TileAgentModels {
-    val listed = ask(program, "--no-server", "models") ?: return TileAgentModels()
+private fun antigravityModels(program: Path, userHome: Path): TileAgentModels {
+    val listed = ask(program, userHome, "--no-server", "models") ?: return TileAgentModels()
     val models = listed.lineSequence().mapNotNull { line ->
         val (id, name) = line.split('\t').takeIf { it.size == 2 } ?: return@mapNotNull null
         val effort = EFFORTS.firstOrNull { id.endsWith("-$it") } ?: return@mapNotNull null
@@ -140,20 +157,20 @@ private fun antigravityModels(program: Path): TileAgentModels {
     return TileAgentModels(models, DEFAULT_MODEL.takeIf { id -> models.any { it.id == id } }, DEFAULT_EFFORT)
 }
 
-internal val antigravity = AgentProgram(
+internal fun antigravityProgram(userHome: Path = Path.of(System.getProperty("user.home"))) = AgentProgram(
     "agy",
     "Antigravity CLI",
     AgentLaunch(
         provenOn = setOf(HostOs.LINUX),
         arguments = { _, model, effort -> antigravityArguments(model, effort) },
-        environment = { _, run -> antigravityEnvironment(run.settings) },
+        environment = { _, run -> antigravityEnvironment(run.settings, userHome, run.log) },
         files = { url, secret, tools ->
             mapOf(SERVERS_FILE to servers(url, secret, tools), AGENT_FILE to TILE_AGENT, ROOT_FILE to "ref: refs/heads/main\n")
         },
         input = ::userEvent,
-        usable = ::knowsTheFlags,
+        usable = { knowsTheFlags(it, userHome) },
         said = ::antigravitySaid,
     ),
     signedOut = "authentication required",
-    models = ::antigravityModels,
+    models = { antigravityModels(it, userHome) },
 )

@@ -21,14 +21,8 @@ import kotlin.io.path.listDirectoryEntries
 /** The variable of the child that holds the secret of its run; the settings of an agent name it and never carry the secret. */
 internal const val SECRET_ENV = "FRESENCE_TILE_TOKEN"
 
-private const val OPENCODE_SETTINGS = """{"mcp":{"fresence":{"type":"remote","url":"%s",""" +
-    """"headers":{"Authorization":"Bearer {env:$SECRET_ENV}"},"oauth":false}},"permission":{"*":"deny","fresence_*":"allow"}}"""
-
 /** A put waits for the user's answer about a shell line, longer than Codex lets a call last by default. */
 private const val CODEX_CALL_SECONDS = 600
-
-/** OpenCode cuts a call off after a short while; the connection page gives it the same wait. */
-private const val OPENCODE_WAIT_SECONDS = 25
 
 private const val CLAUDE_SERVERS = """{"mcpServers":{"fresence":{"type":"http","url":"%s",""" +
     """"headers":{"Authorization":"Bearer ${'$'}{$SECRET_ENV}"}}}}"""
@@ -225,23 +219,8 @@ internal val agentPrograms = listOf(
         models = { claudeModels },
     ),
     codexProgram(),
-    AgentProgram(
-        "opencode",
-        "OpenCode",
-        AgentLaunch(
-            provenOn = setOf(HostOs.LINUX),
-            arguments = { _, _, _ -> listOf("run", "--standalone", "--archived") },
-            environment = { url, run ->
-                mapOf(
-                    "OPENCODE_CONFIG_CONTENT" to OPENCODE_SETTINGS.format("$url?wait=$OPENCODE_WAIT_SECONDS"),
-                    "XDG_CONFIG_HOME" to run.settings.toString(),
-                    "OPENCODE_DISABLE_PROJECT_CONFIG" to "1",
-                    "OPENCODE_DISABLE_CLAUDE_CODE" to "1",
-                )
-            },
-        ),
-    ),
-    antigravity,
+    openCodeProgram(),
+    antigravityProgram(),
 )
 
 /** Finds the agents by their files, in `PATH` and where their installers put them. */
