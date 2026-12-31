@@ -60,6 +60,16 @@ import app.fresence.card.motion.LocalAnimationLimit
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CanvasTile
 import app.fresence.card.tile.DrawnScene
+import app.fresence.card.tile.WidgetTile
+import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
+import app.fresence.model.ResolvedElement
+import app.fresence.model.RoomId
+import app.fresence.model.WidgetState
+import app.fresence.model.WidgetView
+import app.fresence.model.scene.CanvasSlot
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.sceneElement
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.captureToImage
 import app.fresence.uikit.framesRequested
@@ -79,19 +89,24 @@ import coil3.request.SuccessResult
 import fresence.content.v1.CanvasFill
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.CanvasPaint
+import fresence.content.v1.ElementRef
 import fresence.content.v1.Num
 import fresence.content.v1.Outline
+import fresence.content.v1.Place
 import fresence.content.v1.SceneBack
 import fresence.content.v1.SceneCanvas
+import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneShape
 import fresence.content.v1.SceneText
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.encodeUtf8
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.IRect
 import java.util.concurrent.CopyOnWriteArrayList
@@ -108,6 +123,8 @@ import kotlin.time.Instant
 import app.fresence.card.scene.Num as PlayedNum
 import app.fresence.card.scene.SceneNode as PlayedNode
 import fresence.content.v1.Scene as WireScene
+import fresence.content.v1.SceneTile as WireSceneTile
+import fresence.content.v1.TileSize as ArtSize
 
 private const val APPEAR_MS = 2_000L
 private const val RUSSIAN = "Ноутбук Жени"
@@ -690,6 +707,53 @@ class SceneFramesTest {
         awaitReplay(pictures, "#00ff00", commands = 1000)
         assertEquals(Color.Green, pixel(38, 28))
         canvasHosts.remove(Unit)
+    }
+
+    private fun ComposeUiTest.showCardCanvas(room: RoomId, owner: AccountId?, slot: CanvasSlot) {
+        val node = SceneNode(x = at(40f), y = at(30f), canvas = canvas("#ff0000", 1))
+        val whole = WireScene(width = 152f, height = 72f, nodes = listOf(node))
+        val art = TileArt(sizes = listOf(ArtSize(cols = 2, rows = 1, scene = whole)), outlines = canvasOutlines)
+        val drawing = SceneDrawing(
+            tile = "cup",
+            scene = whole.copy(nodes = emptyList()),
+            observed_at = java.time.Instant.EPOCH,
+            cols = 2,
+            rows = 1,
+        )
+        val element = checkNotNull(sceneElement("cup", listOf(drawing)))
+        val at = Instant.fromEpochSeconds(0)
+        val shown = WidgetState.Shown(mapOf(element.id to ResolvedElement(DeviceId("d".encodeUtf8()), element, at, stale = false)), at, false)
+        val widget = Widget(label = "Cup", place = Place(cols = 2, rows = 1), scene = WireSceneTile(ref = ElementRef(element = element.id)))
+        setContent {
+            MaterialTheme(canvasColors) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(1f),
+                    LocalNow provides mutableStateOf(at),
+                    LocalLivingTiles provides remember { LivingTiles(room, owner) { mapOf(slot to art) } },
+                ) {
+                    WidgetTile(WidgetView(widget, shown, null), null, null, dimmed = false, Modifier.size(152.dp, 72.dp).testTag("tile"))
+                }
+            }
+        }
+    }
+
+    private fun cardShowsItsCanvas(room: RoomId, owner: AccountId?, slot: CanvasSlot) = runComposeUiTest {
+        val pictures = CanvasPictures(SkiaCanvasReplayer, disk = null)
+        canvasHosts[Unit] = CanvasHost(pictures, "test")
+        showCardCanvas(room, owner, slot)
+        awaitReplay(pictures, "#ff0000", commands = 1)
+        assertEquals(Color.Red, pixel(38, 28))
+        canvasHosts.remove(Unit)
+    }
+
+    @Test
+    fun anOwnCanvasTileShowsItsPictureOnTheCard() = cardShowsItsCanvas(RoomId("home".encodeUtf8()), owner = null, CanvasSlot("cup", TileSize(2, 1)))
+
+    @Test
+    fun aFriendAheadCanvasTileShowsItsPictureOnTheCard() {
+        val room = RoomId("home".encodeUtf8())
+        val maya = AccountId("maya".encodeUtf8())
+        cardShowsItsCanvas(room, maya, CanvasSlot("cup", TileSize(2, 1), room, maya))
     }
 
     @Test

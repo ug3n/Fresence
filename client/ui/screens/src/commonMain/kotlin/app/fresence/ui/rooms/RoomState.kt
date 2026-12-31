@@ -218,6 +218,7 @@ internal fun ownCardUi(
         stickers = stickers,
         canTear = stacks[me.account]?.canTear(me.account, me.account) == true,
         live = model.cards[room]?.get(me.account)?.liveValues(names) ?: LiveValues(),
+        room = room,
     )
 }
 
@@ -297,6 +298,7 @@ private fun otherCardUi(
         stickers = stickers,
         canTear = model.me?.let { stacks[account]?.canTear(it.account, account) } == true,
         live = entry.liveValues(names),
+        room = room,
     )
 }
 

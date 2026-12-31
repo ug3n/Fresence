@@ -12,13 +12,19 @@ import app.fresence.uikit.Haptic
 import app.fresence.uikit.minute
 import app.fresence.uikit.rememberHaptics
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import fresence.content.v1.Scene as WireScene
 
 private const val TILE_PREFIX = "tile_"
 
+internal val Widget.sceneTile: String? get() = scene?.ref?.element?.removePrefix(TILE_PREFIX)
+
+/** [art] holds the whole scene of the tile, so it is drawn in place of [wire], which has no canvas. */
 @Composable
-internal fun rememberScene(wire: WireScene?): Scene? = remember(wire) { wire?.let(::sceneOf) }
+internal fun rememberScene(wire: WireScene?, art: TileArt? = null): Scene? = remember(wire, art) {
+    wire?.let { art?.let { drawn -> drawn.sizes.single().scene?.let { sceneOf(it, drawn.outlines) } } ?: sceneOf(it) }
+}
 
 @Composable
 internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (CanvasPicture.Refused) -> Unit) {
@@ -28,7 +34,7 @@ internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (Can
     val words = remember(widget, now) {
         { face: Scene -> (listOf(widget.label) + face.spokenTexts(now)).filter(String::isNotBlank).joinToString(", ") }
     }
-    val tile = widget.scene?.ref?.element?.removePrefix(TILE_PREFIX)
+    val tile = widget.sceneTile
     val onTap = if (acts != null && tile != null && acts.allows(tile)) {
         { tap: Tap ->
             haptics.play(Haptic.TILE_TAPPED)

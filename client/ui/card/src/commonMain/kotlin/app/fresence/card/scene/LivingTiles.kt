@@ -9,6 +9,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import app.fresence.model.AccountId
+import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
+import app.fresence.model.scene.TileSize
+import fresence.content.v1.TileArt
 
 val LocalLivingTiles = staticCompositionLocalOf<LivingTiles?> { null }
 
@@ -19,8 +24,18 @@ internal class LivingTile {
     var distance by mutableFloatStateOf(Float.MAX_VALUE)
 }
 
+/** The custom tiles of one card; [owner] is null on the viewer's own. */
 @Stable
-class LivingTiles {
+class LivingTiles(
+    private val room: RoomId? = null,
+    private val owner: AccountId? = null,
+    private val canvases: () -> Map<CanvasSlot, TileArt> = { emptyMap() },
+) {
+    internal fun canvasArt(tile: String, size: TileSize): TileArt? {
+        val drawn = canvases()
+        return drawn[CanvasSlot(tile, size, room, owner)] ?: if (owner == null) drawn[CanvasSlot(tile, size)] else null
+    }
+
     private val tiles = mutableStateListOf<LivingTile>()
     private val chosen by derivedStateOf { tiles.minByOrNull { it.distance } }
 

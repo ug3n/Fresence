@@ -67,13 +67,16 @@ import app.fresence.card.motion.shownFloat
 import app.fresence.card.resources.Res
 import app.fresence.card.resources.lifetime_kind_clip
 import app.fresence.card.scene.CanvasPicture
+import app.fresence.card.scene.LocalLivingTiles
 import app.fresence.card.scene.SceneWidget
 import app.fresence.card.scene.rememberScene
+import app.fresence.card.scene.sceneTile
 import app.fresence.media.ViewerPhase
 import app.fresence.model.DeviceId
 import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.model.scene.TileSize
 import app.fresence.uikit.FrameCount
 import app.fresence.uikit.MarkFrames
 import app.fresence.uikit.Symbol
@@ -88,6 +91,7 @@ import fresence.content.v1.Form
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.Scene
 import fresence.content.v1.TextValue
+import fresence.content.v1.TileArt
 import fresence.content.v1.Value
 import okio.ByteString
 import org.jetbrains.compose.resources.stringResource
@@ -163,6 +167,15 @@ private fun WidgetView.asMeasure(): WidgetView {
 private fun WidgetView.offeredScene(): Scene? =
     look ?: (state as? WidgetState.Shown)?.takeIf { shownKind == WidgetKind.SCENE }?.let { widget.sceneDrawing(it.elements.values) }
 
+@Composable
+private fun rememberCanvasArt(widget: FreshWidget): TileArt? {
+    val tile = widget.sceneTile ?: return null
+    val living = LocalLivingTiles.current ?: return null
+    val size = TileSize(widget.gridPlace.cols, widget.gridPlace.rows)
+    val art by remember(living, tile, size) { derivedStateOf { living.canvasArt(tile, size) } }
+    return art
+}
+
 internal val ValueMaxSize = 40.sp
 internal const val APP_SOURCE = "app"
 
@@ -210,7 +223,7 @@ fun WidgetTile(
     if (state is WidgetState.Hidden) return
     val drawn = view.asMeasure()
     val widget = drawn.widget
-    val scene = rememberScene(view.offeredScene())
+    val scene = rememberScene(view.offeredScene(), rememberCanvasArt(view.widget))
     val kind = if (scene != null) WidgetKind.SCENE else drawn.shownKind
     val drawsFallback = state is WidgetState.Unknown || kind !in DrawnKinds
     if (drawsFallback && widget.fallback == null) return

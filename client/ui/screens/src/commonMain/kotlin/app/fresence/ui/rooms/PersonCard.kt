@@ -206,10 +206,17 @@ private fun firstMinute(counts: Boolean): State<Boolean> {
 @Composable
 private fun cardLocals(card: PersonUi): Array<ProvidedValue<*>> = arrayOf(
     LocalDrawnAlpha provides if (card.example) ExampleDrawnAlpha else LocalDrawnAlpha.current,
-    LocalLivingTiles provides remember { LivingTiles() },
+    LocalLivingTiles provides rememberLivingTiles(card),
     LocalWeatherAwaited provides firstMinute(counts = card.me && !card.example),
     LocalTileActs provides (LocalTileActs.current?.takeIf { card.me && !card.example } ?: NoActs),
 )
+
+@Composable
+private fun rememberLivingTiles(card: PersonUi): LivingTiles {
+    val drawn = LocalTileActs.current as? OwnTileActs
+    val owner = card.account.takeUnless { card.me }
+    return remember(drawn, card.room, owner) { LivingTiles(card.room, owner) { drawn?.canvases.orEmpty() } }
+}
 
 private fun PersonCardView.drawnSpot(post: String, expanded: Boolean): MediaSpot? = mediaSpot(post)?.takeIf { expanded || it.grid == GridKind.ROW }
 

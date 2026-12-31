@@ -14,6 +14,7 @@ import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,6 +43,9 @@ internal class OwnTileActs(
     private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : TileActs {
     private var view by mutableStateOf(tiles.view.value)
+    var canvases by mutableStateOf(tiles.canvases.value)
+        private set
+
     var last: UndoNotice? by mutableStateOf(null)
         private set
 
@@ -53,7 +57,10 @@ internal class OwnTileActs(
     private var seriesAt: ComparableTimeMark = time.markNow()
     private var lapse: Job? = null
 
-    suspend fun follow(): Nothing = tiles.view.collect { view = it }
+    suspend fun follow(): Nothing = coroutineScope {
+        launch { tiles.canvases.collect { canvases = it } }
+        tiles.view.collect { view = it }
+    }
 
     override fun allows(tile: String) = view.takesActs(tile)
 

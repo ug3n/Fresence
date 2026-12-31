@@ -7,6 +7,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceView
 import app.fresence.model.PendingWrite
 import app.fresence.model.PersonCardView
+import app.fresence.model.RoomId
 import fresence.content.v1.Sticker
 import kotlin.time.Instant
 
@@ -38,6 +39,7 @@ data class PersonUi(
     val canTear: Boolean = false,
     val live: LiveValues = LiveValues(),
     override val example: Boolean = false,
+    val room: RoomId? = null,
 ) : RoomCardUi {
     val friendOnline: Boolean get() = !me && presence == MemberPresence.Online
 }
