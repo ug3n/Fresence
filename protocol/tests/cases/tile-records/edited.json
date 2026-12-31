@@ -1,0 +1,25 @@
+[
+  {
+    "name": "an edit gets the time of the server",
+    "now": "2027-01-01T12:00:00Z",
+    "replaced": "2027-01-01T10:00:00Z",
+    "want": "2027-01-01T12:00:00Z"
+  },
+  {
+    "name": "an edit of a folded record gets it too",
+    "now": "2027-01-01T12:00:00Z",
+    "want": "2027-01-01T12:00:00Z"
+  },
+  {
+    "name": "an edit of a version from the future goes a millisecond above it",
+    "now": "2027-01-01T12:00:00Z",
+    "replaced": "2028-01-01T00:00:00Z",
+    "want": "2028-01-01T00:00:00.001Z"
+  },
+  {
+    "name": "an edit in the same millisecond goes above it",
+    "now": "2027-01-01T12:00:00Z",
+    "replaced": "2027-01-01T12:00:00Z",
+    "want": "2027-01-01T12:00:00.001Z"
+  }
+]

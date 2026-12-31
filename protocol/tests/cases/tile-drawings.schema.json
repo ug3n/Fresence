@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-drawings.json",
+  "title": "Which drawing of a tile a viewer shows",
+  "description": "held is what each device of the owner has in the room about one tile: a TileDrawing, a TileRenewal, a TileWithdrawal. now is server time. want is the drawing on show with its renewal applied and its device, null for none. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": [
+      "name",
+      "now",
+      "held",
+      "want"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "now": {
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+      },
+      "held": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "device"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "device": {
+              "type": "string",
+              "contentEncoding": "base64"
+            },
+            "drawing": {
+              "type": "object"
+            },
+            "renewal": {
+              "type": "object"
+            },
+            "withdrawal": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "want": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "object",
+            "required": [
+              "device",
+              "drawing"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "device": {
+                "type": "string",
+                "contentEncoding": "base64"
+              },
+              "drawing": {
+                "type": "object"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

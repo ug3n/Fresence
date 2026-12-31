@@ -1,0 +1,34 @@
+[
+  {
+    "name": "the id of a friend's act",
+    "room": "AQI=",
+    "device": "Aw==",
+    "round": 1,
+    "n": "7",
+    "want": "bxlH9Rk4O4d26alyZNheuQ=="
+  },
+  {
+    "name": "the border between room and device counts",
+    "room": "AQ==",
+    "device": "AgM=",
+    "round": 1,
+    "n": "7",
+    "want": "kY+4PzVRN1hkBbype75ESQ=="
+  },
+  {
+    "name": "another round is another act",
+    "room": "AQI=",
+    "device": "Aw==",
+    "round": 2,
+    "n": "7",
+    "want": "Lk02jckKoC8zRFvh1Ay53g=="
+  },
+  {
+    "name": "a number over the signed range",
+    "room": "AQI=",
+    "device": "Aw==",
+    "round": 1,
+    "n": "9223372036854775808",
+    "want": "J3GRb9wRRdGp8jrJjDuGYA=="
+  }
+]

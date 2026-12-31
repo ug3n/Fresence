@@ -79,7 +79,7 @@ fun laterAdd(one: RepeatsDone?, other: RepeatsDone?): RepeatsDone? = listOfNotNu
     compareBy<RepeatsDone> { it.added_seq }.thenBy { RepeatsDone.ADAPTER.encodeByteString(it) },
 )
 
-private val byTime: Comparator<Instant?> = compareBy({ it?.getEpochSecond() ?: Long.MIN_VALUE }, { it?.getNano() ?: 0 })
+internal val byTime: Comparator<Instant?> = compareBy({ it?.getEpochSecond() ?: Long.MIN_VALUE }, { it?.getNano() ?: 0 })
 
 private fun <V : Any> settledBy(adapter: ProtoAdapter<V>, time: (V) -> Instant? = { null }): (V?, V?) -> V? = { one, other ->
     if (one == null || other == null) null else maxOf(one, other, compareBy(byTime, time).thenBy { adapter.encodeByteString(it) })

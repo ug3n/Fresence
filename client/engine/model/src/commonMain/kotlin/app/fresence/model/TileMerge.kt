@@ -1,0 +1,109 @@
+package app.fresence.model
+
+import fresence.content.v1.FieldValue
+import fresence.content.v1.InputFailure
+import fresence.content.v1.InputValue
+import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileInput
+import fresence.content.v1.TileRecord
+import fresence.content.v1.TileRecords
+import fresence.content.v1.TileRenewal
+import fresence.content.v1.TileWithdrawal
+import okio.Buffer
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
+import com.squareup.wire.Instant as WireInstant
+
+// The rules of tile.proto that all devices have to reckon alike; protocol/tests/cases/tile-* holds them for Go too.
+
+class HeldDrawing(val device: ByteString, val drawing: TileDrawing? = null, val renewal: TileRenewal? = null, val withdrawal: TileWithdrawal? = null)
+
+data class ShownDrawing(val device: ByteString, val drawing: TileDrawing)
+
+/** The drawing every viewer picks out of what the owner's devices hold in the room, with its renewal applied. */
+fun shownDrawing(held: List<HeldDrawing>, now: Instant): ShownDrawing? {
+    val withdrawn = held.mapNotNull { it.withdrawal }
+        .filter { it.until?.let { end -> end.toInstant() > now } ?: true }
+        .maxOfOrNull { it.seq }
+    return held.mapNotNull { one -> one.drawing?.let { ShownDrawing(one.device, it.renewedBy(one.renewal)) } }
+        .filter { withdrawn == null || it.drawing.seq > withdrawn }
+        .maxWithOrNull(
+            compareBy<ShownDrawing> { it.drawing.seq }
+                .thenBy { it.drawing.upto.toULong() }
+                .thenBy(byTime) { it.drawing.valid_until }
+                .thenByDescending { it.device },
+        )
+}
+
+private fun TileDrawing.renewedBy(renewal: TileRenewal?): TileDrawing {
+    if (renewal == null || renewal.rev != rev || renewal.starts.size != starts.size) return this
+    if (compareValuesBy(renewal.seq to renewal.upto, seq to upto, { it.first }, { it.second.toULong() }) < 0) return this
+    return copy(seq = renewal.seq, upto = renewal.upto, starts = renewal.starts, valid_until = renewal.valid_until)
+}
+
+/** An input over all devices. A failure stays beside a later value; [failed] says that it is the later one. */
+data class InputReading(
+    val value: InputValue? = null,
+    val valueDevice: ByteString? = null,
+    val failure: InputFailure? = null,
+    val failureDevice: ByteString? = null,
+    val failed: Boolean = false,
+)
+
+fun mergeInputs(inputs: List<TileInput>, asked: Long): InputReading {
+    val present = inputs.filter { it.asked == asked }
+    val value = present.filter { it.value_ != null }.latest { it.value_?.at }
+    val failure = present.filter { it.failure != null }.latest { it.failure?.at }
+    fun afterValue(at: WireInstant?) = value == null || byTime.compare(at, value.value_?.at) > 0
+    val failed = failure != null && afterValue(failure.failure?.at)
+    val since = present.mapNotNull { it.failure }.filter { afterValue(it.at) }
+        .flatMap { listOfNotNull(it.at, it.since) }.filter(::afterValue).minWithOrNull(byTime)
+    return InputReading(
+        value = value?.value_,
+        valueDevice = value?.device,
+        failure = failure?.failure?.let { if (failed) it.copy(since = since) else it },
+        failureDevice = failure?.device,
+        failed = failed,
+    )
+}
+
+private fun List<TileInput>.latest(at: (TileInput) -> WireInstant?): TileInput? = maxWithOrNull(compareBy(byTime, at).thenByDescending { it.device })
+
+/** [TileInput.asked]. [settings] are the values the input's functions get, defaults of the program included. */
+fun askedOf(part: String, line: String, settings: Map<String, FieldValue>): Long {
+    val asked = Buffer().sized(part.encodeUtf8()).sized(line.encodeUtf8())
+    for ((name, value) in settings.mapKeys { it.key.encodeUtf8() }.entries.sortedBy { it.key }) {
+        val (kind, bytes) = value.kindAndBytes()
+        asked.sized(name).writeByte(kind).sized(bytes)
+    }
+    return Buffer().write(asked.readByteString().sha256()).readLong()
+}
+
+private fun FieldValue.kindAndBytes(): Pair<Int, ByteString> = listOfNotNull(
+    number?.let { 1 to Buffer().writeLong((it + 0.0).toRawBits()) },
+    text?.let { 2 to Buffer().writeUtf8(it) },
+    choice?.let { 3 to Buffer().writeUtf8(it) },
+    on?.let { 4 to Buffer().writeByte(if (it) 1 else 0) },
+    date?.let { 5 to Buffer().writeInt(it.year).writeInt(it.month).writeInt(it.day) },
+    time?.let { 6 to Buffer().writeInt(it) },
+    place?.let { 7 to Buffer().sized(it.name.encodeUtf8()).sized(it.area.encodeUtf8()).writeInt(it.lat_e4).writeInt(it.lon_e4) },
+    picture?.let { 8 to Buffer().write(it.media_id) },
+    key?.let { 9 to Buffer().writeUtf8(it) },
+).firstOrNull()?.let { (kind, bytes) -> kind to bytes.readByteString() } ?: (0 to ByteString.EMPTY)
+
+private fun Buffer.sized(part: ByteString): Buffer = writeInt(part.size).write(part)
+
+/** The records of one tile over all its objects, by `at`, then id. Deleted ones stay in the result. */
+fun mergeRecords(objects: List<TileRecords>): List<TileRecord> = objects.sortedBy { it.device }.flatMap { it.records }
+    .groupBy { it.id }.values
+    .map { versions -> versions.maxWith(compareBy(byTime) { it.edited_at }) }
+    .sortedWith(compareBy<TileRecord, WireInstant?>(byTime) { it.at }.thenBy { it.id })
+
+/** The `edited_at` of a new version; [replaced] is null for a record a fold made. */
+fun editedAt(now: Instant, replaced: Instant?): Instant = maxOf(now, replaced?.plus(1.milliseconds) ?: now)
+
+/** The id of the record a friend's touch becomes. */
+fun foldedRecordId(room: ByteString, device: ByteString, round: Int, n: Long): ByteString =
+    Buffer().sized(room).sized(device).writeInt(round).writeLong(n).readByteString().sha256().substring(0, 16)

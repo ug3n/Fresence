@@ -1,0 +1,272 @@
+[
+  {
+    "name": "a renewal gives its drawing the version, the starts and the end",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 1,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 180,
+          "upto": 2,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T11:00:00Z"
+          ],
+          "valid_until": "2027-01-01T22:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 180,
+        "upto": 2,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T11:00:00Z"
+        ],
+        "valid_until": "2027-01-01T22:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a renewed drawing wins over a newer one of another device",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 180,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 175,
+          "upto": 0,
+          "rev": 2,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 180,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a renewal without its drawing shows nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "renewal": {
+          "seq": 180,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "a renewal of another drawing of the device does nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 180,
+          "upto": 0,
+          "rev": 2,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a renewal of the same rev from another device does nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "renewal": {
+          "seq": 180,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a renewal with another count of starts does nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z",
+            "2027-01-01T09:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 180,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z",
+          "2027-01-01T09:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a renewal below its drawing does nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 5,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 170,
+          "upto": 4,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T23:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 5,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  }
+]

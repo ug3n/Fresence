@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-bounds.json",
+  "title": "Bounds of the bodies of a tile",
+  "description": "want = the body is taken. bytes is the packed art of a drawing and the encoded size of an input or of FieldValue in a touch; step is the seconds between starts, 1 when absent; later is the count of steps of each size; a record has fields texts, each text repeated times times, counted in code points. records.json: sizes after a write, want names the bound it passes. friend.json: whether one more act of by at the time makes a record. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "bytes",
+          "starts",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "drawing"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "starts": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          },
+          "step": {
+            "type": "integer"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "starts",
+          "later",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "art"
+          },
+          "starts": {
+            "type": "integer"
+          },
+          "later": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "want": {
+            "type": "boolean"
+          },
+          "glyphs": {
+            "type": "integer"
+          },
+          "pictures": {
+            "type": "integer"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "bytes",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "enum": [
+              "input",
+              "asked"
+            ]
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "fields",
+          "text",
+          "times",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "record"
+          },
+          "fields": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer"
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "object",
+          "tile",
+          "account",
+          "objects",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "records"
+          },
+          "object": {
+            "type": "integer"
+          },
+          "tile": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "integer"
+          },
+          "objects": {
+            "type": "integer"
+          },
+          "want": {
+            "enum": [
+              null,
+              "object",
+              "tile",
+              "account"
+            ]
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "of",
+          "at",
+          "by",
+          "made",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "of": {
+            "const": "friend"
+          },
+          "at": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+          },
+          "by": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "made": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "count",
+                "by",
+                "at",
+                "deleted"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "by": {
+                  "type": "string",
+                  "contentEncoding": "base64"
+                },
+                "at": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+                },
+                "deleted": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "want": {
+            "type": "boolean"
+          }
+        }
+      }
+    ]
+  }
+}

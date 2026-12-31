@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-inputs.json",
+  "title": "What an input of a tile holds and what it was asked",
+  "description": "merge.json: the TileInput objects of all devices and the asked of the tile now, joined into both halves with their devices; failed = the failure is the later half, and its since is then reckoned over all devices. asked.json: want is TileInput.asked in hex, the first 8 bytes of the SHA-256 of sized(part) sized(line), then for each setting by the UTF-8 bytes of its name sized(name) kind sized(value). sized(x) = length of x in bytes as uint32, then x; all numbers are big-endian; kind = the field number in FieldValue as one byte. value: number = IEEE 754 binary64 with -0 as 0; text, choice, key = UTF-8; on = one byte; date = year, month, day as uint32; time = uint32; place = sized(name) sized(area) lat_e4 lon_e4 as int32; picture = media_id. The settings are those the functions of the input get, defaults of the program included. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "asked",
+          "inputs",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "asked": {
+            "type": "integer"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "want": {
+            "type": "object",
+            "required": [
+              "failed"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "failed": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": "object"
+              },
+              "value_device": {
+                "type": "string",
+                "contentEncoding": "base64"
+              },
+              "failure": {
+                "type": "object"
+              },
+              "failure_device": {
+                "type": "string",
+                "contentEncoding": "base64"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "part",
+          "line",
+          "settings",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "part": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "want": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        }
+      }
+    ]
+  }
+}

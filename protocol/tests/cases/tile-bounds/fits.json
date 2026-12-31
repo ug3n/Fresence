@@ -1,0 +1,162 @@
+[
+  {
+    "name": "a drawing at its bounds",
+    "of": "drawing",
+    "bytes": 65536,
+    "starts": 96,
+    "want": true
+  },
+  {
+    "name": "art over its packed bytes",
+    "of": "drawing",
+    "bytes": 65537,
+    "starts": 1,
+    "want": false
+  },
+  {
+    "name": "one moment too many",
+    "of": "drawing",
+    "bytes": 1,
+    "starts": 97,
+    "want": false
+  },
+  {
+    "name": "no moment",
+    "of": "drawing",
+    "bytes": 1,
+    "starts": 0,
+    "want": false
+  },
+  {
+    "name": "two starts at one time",
+    "of": "drawing",
+    "bytes": 1,
+    "starts": 2,
+    "step": 0,
+    "want": false
+  },
+  {
+    "name": "starts out of order",
+    "of": "drawing",
+    "bytes": 1,
+    "starts": 2,
+    "step": -1,
+    "want": false
+  },
+  {
+    "name": "each size has a step for each later start",
+    "of": "art",
+    "starts": 3,
+    "later": [
+      2,
+      2
+    ],
+    "glyphs": 4,
+    "pictures": 4,
+    "want": true
+  },
+  {
+    "name": "one start needs no step",
+    "of": "art",
+    "starts": 1,
+    "later": [
+      0
+    ],
+    "want": true
+  },
+  {
+    "name": "a size with a step too few",
+    "of": "art",
+    "starts": 3,
+    "later": [
+      2,
+      1
+    ],
+    "want": false
+  },
+  {
+    "name": "a size with a step too many",
+    "of": "art",
+    "starts": 3,
+    "later": [
+      3
+    ],
+    "want": false
+  },
+  {
+    "name": "a glyph set too many",
+    "of": "art",
+    "starts": 1,
+    "later": [
+      0
+    ],
+    "glyphs": 5,
+    "want": false
+  },
+  {
+    "name": "a picture too many",
+    "of": "art",
+    "starts": 1,
+    "later": [
+      0
+    ],
+    "pictures": 5,
+    "want": false
+  },
+  {
+    "name": "an input at its bound",
+    "of": "input",
+    "bytes": 16384,
+    "want": true
+  },
+  {
+    "name": "an input over it",
+    "of": "input",
+    "bytes": 16385,
+    "want": false
+  },
+  {
+    "name": "an answer of a friend at its bound",
+    "of": "asked",
+    "bytes": 800,
+    "want": true
+  },
+  {
+    "name": "an answer over it",
+    "of": "asked",
+    "bytes": 801,
+    "want": false
+  },
+  {
+    "name": "four fields, a text of 200 characters",
+    "of": "record",
+    "fields": 4,
+    "text": "ю",
+    "times": 200,
+    "want": true
+  },
+  {
+    "name": "an emoji is one character",
+    "of": "record",
+    "fields": 1,
+    "text": "😀",
+    "times": 200,
+    "want": true
+  },
+  {
+    "name": "a text of 201 characters",
+    "of": "record",
+    "fields": 1,
+    "text": "a",
+    "times": 201,
+    "want": false
+  },
+  {
+    "name": "a fifth field",
+    "of": "record",
+    "fields": 5,
+    "text": "a",
+    "times": 1,
+    "want": false
+  }
+]

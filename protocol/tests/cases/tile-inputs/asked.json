@@ -1,0 +1,144 @@
+[
+  {
+    "name": "an address with a setting",
+    "part": "url: s => `https://api.chess.com/pub/player/${s.nick}/stats`",
+    "line": "",
+    "settings": {
+      "nick": {
+        "text": "anna64"
+      }
+    },
+    "want": "68147208c58df221"
+  },
+  {
+    "name": "an empty setting is not a missing one",
+    "part": "url: s => `https://api.chess.com/pub/player/${s.nick}/stats`",
+    "line": "",
+    "settings": {
+      "nick": {
+        "text": ""
+      }
+    },
+    "want": "9529d650ac84dd67"
+  },
+  {
+    "name": "an address with no setting",
+    "part": "url: s => `https://api.chess.com/pub/player/${s.nick}/stats`",
+    "line": "",
+    "settings": {},
+    "want": "89ad0b7dbe6a82e5"
+  },
+  {
+    "name": "the kind of a value counts",
+    "part": "url: s => `https://api.chess.com/pub/player/${s.nick}/stats`",
+    "line": "",
+    "settings": {
+      "nick": {
+        "choice": "anna64"
+      }
+    },
+    "want": "84029a2324dd5b3f"
+  },
+  {
+    "name": "a line",
+    "part": "gpu",
+    "line": "nvidia-smi -q",
+    "settings": {},
+    "want": "f2cf46bcea5ad9c0"
+  },
+  {
+    "name": "the border between part and line counts",
+    "part": "gpun",
+    "line": "vidia-smi -q",
+    "settings": {},
+    "want": "999ce2433a5f5386"
+  },
+  {
+    "name": "every kind of value",
+    "part": "u",
+    "line": "",
+    "settings": {
+      "ю": {
+        "number": 2.5
+      },
+      "n": {
+        "number": -3
+      },
+      "on": {
+        "on": true
+      },
+      "d": {
+        "date": {
+          "year": 2027,
+          "month": 1,
+          "day": 31
+        }
+      },
+      "t": {
+        "time": 240
+      },
+      "p": {
+        "place": {
+          "name": "Oslo",
+          "area": "Norway",
+          "lat_e4": 599139,
+          "lon_e4": 107522
+        }
+      },
+      "w": {
+        "place": {
+          "lat_e4": -337000,
+          "lon_e4": -705000
+        }
+      },
+      "pic": {
+        "picture": {
+          "media_id": "AQI="
+        }
+      },
+      "k": {
+        "key": "sk-1"
+      },
+      "c": {
+        "choice": "calm"
+      }
+    },
+    "want": "6005b17d612c2545"
+  },
+  {
+    "name": "zero",
+    "part": "u",
+    "line": "",
+    "settings": {
+      "n": {
+        "number": 0
+      }
+    },
+    "want": "70cf8e1e4304bfa6"
+  },
+  {
+    "name": "minus zero is zero",
+    "part": "u",
+    "line": "",
+    "settings": {
+      "n": {
+        "number": -0.0
+      }
+    },
+    "want": "70cf8e1e4304bfa6"
+  },
+  {
+    "name": "names go by their UTF-8 bytes, not by UTF-16",
+    "part": "u",
+    "line": "",
+    "settings": {
+      "😀": {
+        "on": true
+      },
+      "～": {
+        "on": false
+      }
+    },
+    "want": "96175a87bf38e06d"
+  }
+]

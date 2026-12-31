@@ -1,0 +1,110 @@
+[
+  {
+    "name": "the fiftieth record of a day",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 49,
+        "by": "CQ==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      }
+    ],
+    "want": true
+  },
+  {
+    "name": "the fifty-first",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 50,
+        "by": "CQ==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      }
+    ],
+    "want": false
+  },
+  {
+    "name": "deleted ones count",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 20,
+        "by": "CQ==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      },
+      {
+        "count": 30,
+        "by": "CQ==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": true
+      }
+    ],
+    "want": false
+  },
+  {
+    "name": "those of another friend and of the owner do not",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 49,
+        "by": "CQ==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      },
+      {
+        "count": 50,
+        "by": "CA==",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      },
+      {
+        "count": 50,
+        "by": "",
+        "at": "2027-01-02T09:00:00Z",
+        "deleted": false
+      }
+    ],
+    "want": true
+  },
+  {
+    "name": "the day before does not",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 50,
+        "by": "CQ==",
+        "at": "2027-01-01T23:59:00Z",
+        "deleted": false
+      }
+    ],
+    "want": true
+  },
+  {
+    "name": "the day is that of UTC",
+    "of": "friend",
+    "at": "2027-01-02T12:00:00Z",
+    "by": "CQ==",
+    "made": [
+      {
+        "count": 50,
+        "by": "CQ==",
+        "at": "2027-01-02T00:00:00Z",
+        "deleted": false
+      }
+    ],
+    "want": false
+  }
+]

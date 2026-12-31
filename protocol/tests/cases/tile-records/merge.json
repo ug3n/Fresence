@@ -1,0 +1,566 @@
+[
+  {
+    "name": "no objects give no records",
+    "objects": [],
+    "want": []
+  },
+  {
+    "name": "records of two devices are all there, by time and then id",
+    "objects": [
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "Ag==",
+            "at": "2027-01-01T10:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 250
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          },
+          {
+            "id": "BA==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 100
+              }
+            },
+            "edited_at": "2027-01-01T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T10:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 250
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "BA==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 100
+          }
+        },
+        "edited_at": "2027-01-01T09:00:00Z"
+      },
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T10:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 250
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00Z"
+      },
+      {
+        "id": "Ag==",
+        "at": "2027-01-01T10:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 250
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "three edits lose to one later edit",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 3
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00.003Z"
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 7
+              }
+            },
+            "edited_at": "2027-01-01T12:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 7
+          }
+        },
+        "edited_at": "2027-01-01T12:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "a millisecond decides",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00.001Z"
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 2
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00.002Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 2
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00.002Z"
+      }
+    ]
+  },
+  {
+    "name": "edited at one time the lower device wins",
+    "objects": [
+      {
+        "device": "gA==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 2
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "an edit moves the record in time",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T09:00:00Z"
+          },
+          {
+            "id": "Ag==",
+            "at": "2027-01-01T10:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 2
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T11:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T12:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "Ag==",
+        "at": "2027-01-01T10:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 2
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00Z"
+      },
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T11:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "edited_at": "2027-01-01T12:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "a later deletion wins and stays as a mark",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "edited_at": "2027-01-01T11:00:00Z",
+            "deleted": true
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "edited_at": "2027-01-01T11:00:00Z",
+        "deleted": true
+      }
+    ]
+  },
+  {
+    "name": "an edit after a deletion brings the record back",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "edited_at": "2027-01-01T10:00:00Z",
+            "deleted": true
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T11:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "edited_at": "2027-01-01T11:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "a second fold does not bring back a deleted act of a friend",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "by": "CQ=="
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "edited_at": "2027-01-01T10:00:00Z",
+            "deleted": true,
+            "by": "CQ=="
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "edited_at": "2027-01-01T10:00:00Z",
+        "deleted": true,
+        "by": "CQ=="
+      }
+    ]
+  },
+  {
+    "name": "two folds make one record",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "by": "CQ=="
+          }
+        ]
+      },
+      {
+        "device": "Ag==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "by": "CQ=="
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "by": "CQ=="
+      }
+    ]
+  },
+  {
+    "name": "a copy from a removed device makes one record",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "Aw==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T09:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "edited_at": "2027-01-01T09:00:00Z"
+      }
+    ]
+  },
+  {
+    "name": "two parts of one device are joined",
+    "objects": [
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "AQ==",
+            "at": "2027-01-01T09:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 1
+              }
+            },
+            "edited_at": "2027-01-01T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "device": "AQ==",
+        "records": [
+          {
+            "id": "Ag==",
+            "at": "2027-01-01T10:00:00Z",
+            "fields": {
+              "ml": {
+                "number": 2
+              }
+            },
+            "edited_at": "2027-01-01T10:00:00Z"
+          }
+        ]
+      }
+    ],
+    "want": [
+      {
+        "id": "AQ==",
+        "at": "2027-01-01T09:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 1
+          }
+        },
+        "edited_at": "2027-01-01T09:00:00Z"
+      },
+      {
+        "id": "Ag==",
+        "at": "2027-01-01T10:00:00Z",
+        "fields": {
+          "ml": {
+            "number": 2
+          }
+        },
+        "edited_at": "2027-01-01T10:00:00Z"
+      }
+    ]
+  }
+]

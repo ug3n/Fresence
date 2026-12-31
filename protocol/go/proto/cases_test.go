@@ -99,6 +99,71 @@ func TestTileCasesAreContentProtojson(t *testing.T) {
 	}
 }
 
+func TestTileWireCasesAreContentProtojson(t *testing.T) {
+	t.Parallel()
+	files := buildFiles(t, buildImage(t))
+	type held struct{ Drawing, Renewal, Withdrawal json.RawMessage }
+	check := func(where, name string, raw json.RawMessage) {
+		if raw != nil {
+			unmarshalContent(t, files, name, where, raw)
+		}
+	}
+	for _, file := range []string{"order", "renewal", "withdrawal"} {
+		var cases []struct {
+			Name string
+			Held []held
+			Want *held
+		}
+		readJSON(t, filepath.Join(casesDir, "tile-drawings", file+".json"), &cases)
+		for _, c := range cases {
+			if c.Want != nil {
+				c.Held = append(c.Held, *c.Want)
+			}
+			for _, h := range c.Held {
+				check(c.Name, "TileDrawing", h.Drawing)
+				check(c.Name, "TileRenewal", h.Renewal)
+				check(c.Name, "TileWithdrawal", h.Withdrawal)
+			}
+		}
+	}
+	var inputs []struct {
+		Name   string
+		Inputs []json.RawMessage
+		Want   struct{ Value, Failure json.RawMessage }
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-inputs", "merge.json"), &inputs)
+	for _, c := range inputs {
+		for _, in := range c.Inputs {
+			check(c.Name, "TileInput", in)
+		}
+		check(c.Name, "InputValue", c.Want.Value)
+		check(c.Name, "InputFailure", c.Want.Failure)
+	}
+	var asked []struct {
+		Name     string
+		Settings map[string]json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-inputs", "asked.json"), &asked)
+	for _, c := range asked {
+		for _, value := range c.Settings {
+			check(c.Name, "FieldValue", value)
+		}
+	}
+	var records []struct {
+		Name          string
+		Objects, Want []json.RawMessage
+	}
+	readJSON(t, filepath.Join(casesDir, "tile-records", "merge.json"), &records)
+	for _, c := range records {
+		for _, object := range c.Objects {
+			check(c.Name, "TileRecords", object)
+		}
+		for _, record := range c.Want {
+			check(c.Name, "TileRecord", record)
+		}
+	}
+}
+
 func TestEdgeCasesAreContentProtojson(t *testing.T) {
 	t.Parallel()
 	files := buildFiles(t, buildImage(t))

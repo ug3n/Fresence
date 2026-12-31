@@ -1,0 +1,383 @@
+[
+  {
+    "name": "nothing read gives nothing",
+    "asked": 7,
+    "inputs": [],
+    "want": {
+      "failed": false
+    }
+  },
+  {
+    "name": "the later read wins over the later write",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "value": {
+          "data": 1520,
+          "at": "2027-01-01T11:00:00Z"
+        }
+      },
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "value": {
+          "data": 1500,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 1520,
+        "at": "2027-01-01T11:00:00Z"
+      },
+      "value_device": "Ag=="
+    }
+  },
+  {
+    "name": "read at one time the lower device wins",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "gA==",
+        "asked": 7,
+        "value": {
+          "data": 2,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      },
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "value": {
+          "data": 1,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 1,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "AQ=="
+    }
+  },
+  {
+    "name": "a value read for another question does not count",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 8,
+        "value": {
+          "data": 900,
+          "at": "2027-01-01T11:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "value": {
+          "data": 1520,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 1520,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "Ag=="
+    }
+  },
+  {
+    "name": "a failure for another question does not count",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 8,
+        "failure": {
+          "at": "2027-01-01T11:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "value": {
+          "data": 1,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 1,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "Ag=="
+    }
+  },
+  {
+    "name": "a later failure stands beside the value",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "value": {
+          "data": 5,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T11:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T11:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": true,
+      "value": {
+        "data": 5,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "AQ==",
+      "failure": {
+        "at": "2027-01-01T11:00:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T11:00:00Z"
+      },
+      "failure_device": "Ag=="
+    }
+  },
+  {
+    "name": "the halves come from one device too",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "value": {
+          "data": 5,
+          "at": "2027-01-01T10:00:00Z"
+        },
+        "failure": {
+          "at": "2027-01-01T11:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T10:30:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": true,
+      "value": {
+        "data": 5,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "AQ==",
+      "failure": {
+        "at": "2027-01-01T11:00:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T10:30:00Z"
+      },
+      "failure_device": "AQ=="
+    }
+  },
+  {
+    "name": "a later value ends the failure of another device",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T10:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T09:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "value": {
+          "data": 5,
+          "at": "2027-01-01T11:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 5,
+        "at": "2027-01-01T11:00:00Z"
+      },
+      "value_device": "Ag==",
+      "failure": {
+        "at": "2027-01-01T10:00:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T09:00:00Z"
+      },
+      "failure_device": "AQ=="
+    }
+  },
+  {
+    "name": "a value and a failure of one time are no failure",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "value": {
+          "data": 5,
+          "at": "2027-01-01T10:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T10:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T10:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": false,
+      "value": {
+        "data": 5,
+        "at": "2027-01-01T10:00:00Z"
+      },
+      "value_device": "AQ==",
+      "failure": {
+        "at": "2027-01-01T10:00:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T10:00:00Z"
+      },
+      "failure_device": "Ag=="
+    }
+  },
+  {
+    "name": "with no value the failure stands alone",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T10:00:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS"
+        }
+      }
+    ],
+    "want": {
+      "failed": true,
+      "failure": {
+        "at": "2027-01-01T10:00:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T10:00:00Z"
+      },
+      "failure_device": "AQ=="
+    }
+  },
+  {
+    "name": "down since the first failure of any device",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T10:30:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T10:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T10:40:00Z",
+          "status": 404,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T10:20:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": true,
+      "failure": {
+        "at": "2027-01-01T10:40:00Z",
+        "status": 404,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T10:00:00Z"
+      },
+      "failure_device": "Ag=="
+    }
+  },
+  {
+    "name": "a good value in between moves the start",
+    "asked": 7,
+    "inputs": [
+      {
+        "device": "AQ==",
+        "asked": 7,
+        "failure": {
+          "at": "2027-01-01T11:20:00Z",
+          "status": 502,
+          "problem": "INPUT_PROBLEM_STATUS",
+          "since": "2027-01-01T10:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "asked": 7,
+        "value": {
+          "data": 5,
+          "at": "2027-01-01T11:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "failed": true,
+      "value": {
+        "data": 5,
+        "at": "2027-01-01T11:00:00Z"
+      },
+      "value_device": "Ag==",
+      "failure": {
+        "at": "2027-01-01T11:20:00Z",
+        "status": 502,
+        "problem": "INPUT_PROBLEM_STATUS",
+        "since": "2027-01-01T11:20:00Z"
+      },
+      "failure_device": "AQ=="
+    }
+  }
+]

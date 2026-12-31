@@ -1,0 +1,47 @@
+[
+  {
+    "name": "all bounds are reached and none is passed",
+    "of": "records",
+    "object": 65536,
+    "tile": 1048576,
+    "account": 4194304,
+    "objects": 500,
+    "want": null
+  },
+  {
+    "name": "a full object goes on in the next part",
+    "of": "records",
+    "object": 65537,
+    "tile": 1,
+    "account": 1,
+    "objects": 1,
+    "want": "object"
+  },
+  {
+    "name": "a full tile has no next part",
+    "of": "records",
+    "object": 65537,
+    "tile": 1048577,
+    "account": 1,
+    "objects": 1,
+    "want": "tile"
+  },
+  {
+    "name": "a full account counts before a full tile",
+    "of": "records",
+    "object": 65537,
+    "tile": 1048577,
+    "account": 4194305,
+    "objects": 1,
+    "want": "account"
+  },
+  {
+    "name": "one object too many",
+    "of": "records",
+    "object": 1,
+    "tile": 1,
+    "account": 1,
+    "objects": 501,
+    "want": "account"
+  }
+]

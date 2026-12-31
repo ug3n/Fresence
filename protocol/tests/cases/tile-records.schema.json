@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-records.json",
+  "title": "Records of a tile over its objects",
+  "description": "merge.json: TileRecords objects of one tile, joined by id into want, by at and then id, deleted ones included. edited.json: the edited_at of a version that replaces one with replaced, absent for a record a fold made. folded.json: the id of the record a friend's touch becomes, the first 16 bytes of the SHA-256 of sized(room) sized(device) round as uint32 n as uint64, big-endian, sized as in tile-inputs; n is a decimal string. Times are RFC 3339, bytes base64, messages proto JSON of content/v1/tile.proto.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "objects",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "want": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "now",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "now": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+          },
+          "want": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+          },
+          "replaced": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$"
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "name",
+          "room",
+          "device",
+          "round",
+          "n",
+          "want"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "room": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "device": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "round": {
+            "type": "integer"
+          },
+          "n": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "want": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -48,6 +48,13 @@ func TestSceneCasesMatchSchema(t *testing.T) {
 	assertFoldVectors(t, "scene")
 }
 
+func TestTileWireCasesMatchSchema(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"tile-drawings", "tile-inputs", "tile-records", "tile-bounds"} {
+		assertFoldVectors(t, kind)
+	}
+}
+
 func assertFoldVectors(t *testing.T, kind string) {
 	t.Helper()
 	compiler := schemaCompiler(t)

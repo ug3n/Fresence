@@ -1,0 +1,338 @@
+[
+  {
+    "name": "no drawing shows nothing",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ=="
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "the higher place in the account log wins over a later end and a lower device",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 9,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T23:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 171,
+          "upto": 1,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T13:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "Ag==",
+      "drawing": {
+        "seq": 171,
+        "upto": 1,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T13:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "at one place the higher place in the room log wins",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 1,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T23:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 2,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T13:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "Ag==",
+      "drawing": {
+        "seq": 170,
+        "upto": 2,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T13:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "at one version the later end wins",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T13:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T14:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "Ag==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T14:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a drawing with no end loses to one with an end",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ]
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "Ag==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "equal in all the lower device wins, whichever came first",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "gA==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 2,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a drawing past its end stays",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T09:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 170,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T09:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a newer drawing past its end wins over an older one that is still good",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 171,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T09:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 171,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T09:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a drawing of a newer format wins too, the viewer shows its placeholder",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 171,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z",
+          "format": 99
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z",
+          "format": 1
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 171,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z",
+        "format": 99
+      }
+    }
+  }
+]

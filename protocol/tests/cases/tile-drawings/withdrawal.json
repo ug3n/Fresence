@@ -1,0 +1,317 @@
+[
+  {
+    "name": "a withdrawal hides the drawings of every device up to its place",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 169,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Aw==",
+        "withdrawal": {
+          "seq": 170
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "a drawing above it shows",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 171,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 171,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "the place in the room log does not lift a drawing over it",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 99,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "a renewal lifts its drawing over it",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 170,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "renewal": {
+          "seq": 171,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 171,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "of several the highest counts, whichever came last",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "withdrawal": {
+          "seq": 170
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 100
+        }
+      },
+      {
+        "device": "Aw==",
+        "drawing": {
+          "seq": 150,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "a timed one hides until its end",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 150,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T12:01:00Z"
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "a timed one is over at its end",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 150,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T12:00:00Z"
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 150,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "a standing one below a timed one that is over still counts",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 90,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "drawing": {
+          "seq": 120,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        },
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T11:00:00Z"
+        }
+      },
+      {
+        "device": "Aw==",
+        "withdrawal": {
+          "seq": 100
+        }
+      }
+    ],
+    "want": {
+      "device": "Ag==",
+      "drawing": {
+        "seq": 120,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "and hides what is below it",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 90,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T11:00:00Z"
+        }
+      },
+      {
+        "device": "Aw==",
+        "withdrawal": {
+          "seq": 100
+        }
+      }
+    ],
+    "want": null
+  }
+]
