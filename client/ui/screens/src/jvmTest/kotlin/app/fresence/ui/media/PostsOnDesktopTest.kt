@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.motion.LocalTileMotion
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
@@ -48,7 +49,6 @@ import kotlin.time.Duration.Companion.minutes
 private const val WINDOW_WIDTH = 1100
 private const val WINDOW_HEIGHT = 700
 private const val FAB_LABEL = "Photos and clips"
-private const val DELETE_PHOTO = "Delete photo"
 private const val CENTRE_TOLERANCE_PX = 2f
 
 @OptIn(ExperimentalTestApi::class)
@@ -99,9 +99,8 @@ class PostsOnDesktopTest : MainClockTest() {
 
         gone(posted[1])
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(1)
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         waitForIdle()
-        runOnIdle { post.removals.finish() }
         waitForIdle()
         assertEquals(listOf(posted[0]), ownPosts(), "the viewer did not move to the next post")
 
@@ -120,9 +119,8 @@ class PostsOnDesktopTest : MainClockTest() {
         runOnIdle { post.view(posted[1]) }
         waitForIdle()
 
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         waitForIdle()
-        runOnIdle { post.removals.finish() }
         waitForIdle()
 
         assertEquals(setOf(posted[0], posted[2]), ownPosts().toSet())
@@ -138,9 +136,8 @@ class PostsOnDesktopTest : MainClockTest() {
         waitForIdle()
 
         gone(posted[0])
-        onNodeWithContentDescription(DELETE_PHOTO).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         waitForIdle()
-        runOnIdle { post.removals.finish() }
         waitForIdle()
 
         onAllNodesWithTag(VIEWER_CLOSE, useUnmergedTree = true).assertCountEquals(0)

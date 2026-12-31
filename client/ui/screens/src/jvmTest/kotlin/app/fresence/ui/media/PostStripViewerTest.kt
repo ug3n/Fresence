@@ -205,7 +205,7 @@ class PostStripViewerTest : MainClockTest() {
         val trace = fly(PAGED_JOURNEY_FRAMES, thumb) {
             when (it) {
                 0 -> tapThumb(0)
-                OPEN_FRAMES -> onNodeWithTag(VIEWER_DELETE).performClick()
+                OPEN_FRAMES -> repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
             }
         }
         trace.assertDrawnOnce("posts delete", thumb, FLIGHT, thumb)
@@ -219,7 +219,7 @@ class PostStripViewerTest : MainClockTest() {
         val deleted = post.ui.posts.first().media
         tapThumb(0)
         frames(FRAME_MS * OPEN_FRAMES)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         var flying = 0
         var postWhileFlying = true
         frames(FRAME_MS * VIEWER_CLOSE_FRAMES) {
@@ -242,7 +242,7 @@ class PostStripViewerTest : MainClockTest() {
         val deleted = post.ui.posts.first().media
         tapThumb(0)
         frames(FRAME_MS * OPEN_FRAMES)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         frames(FRAME_MS)
         assertTrue(agent.model.value.media.items.values.flatten().any { it.ref.id == deleted }, "the delete did not wait for the viewer")
 
@@ -259,7 +259,7 @@ class PostStripViewerTest : MainClockTest() {
         val opened = post.ui.posts.first().media
         tapThumb(0)
         frames(FRAME_MS * OPEN_FRAMES)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         frames(DUST_MS + SETTLED_MS)
 
         assertTrue(post.ui.posts.none { it.media == opened }, "the opened post was not deleted")
@@ -285,7 +285,7 @@ class PostStripViewerTest : MainClockTest() {
         onRoot().performTouchInput { up() }
         frames(SETTLED_MS)
         assertTrue(centre().zip(beforePaging).any { (a, b) -> oklabDistance(a, b) >= CHIP_HIDDEN_MIN }, "the swipe did not page the viewer")
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         frames(DUST_MS + SETTLED_MS)
 
         assertEquals(before - 1, post.ui.posts.size, "the paged-to post was not deleted")

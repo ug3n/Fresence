@@ -530,7 +530,7 @@ class FriendPagingTest {
             swipes(-1)
             swipes(-1)
             assertEquals("Cid_2", shownPost())
-            onNodeWithTag(VIEWER_DELETE).performClick()
+            repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
             frames(FRAMES)
             assertEquals("Cid_1", screen.shown?.shown?.id)
             assertNull(screen.betweenFriends)

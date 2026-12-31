@@ -877,10 +877,12 @@ class CardMediaPanelTest {
     }
 
     @Test
-    fun anOwnPostIsDeletedInOneTapFromThePhoto() = runComposeUiTest {
+    fun anOwnPostIsDeletedInTwoClicksFromThePhoto() = runComposeUiTest {
         val done = mutableListOf<String>()
         open(wide, own = OwnPostActions({ done += "delete ${it.id}" }))
 
+        clickByMouse(VIEWER_DELETE)
+        assertEquals(emptyList(), done)
         clickByMouse(VIEWER_DELETE)
 
         assertEquals(listOf("delete wide"), done)

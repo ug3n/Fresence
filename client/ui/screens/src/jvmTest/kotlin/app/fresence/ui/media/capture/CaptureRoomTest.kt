@@ -24,7 +24,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.LocalFile
@@ -64,7 +63,6 @@ private const val PREVIEW = "preview"
 private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
 private const val SAME_PICTURE = 0.05f
-private val UpperRowAtLeast = 200.dp
 private val Phone = Size(390f, 844f)
 
 @OptIn(ExperimentalTestApi::class)
@@ -286,22 +284,6 @@ class CaptureRoomTest : MainClockTest() {
         openTheShot()
 
         waitUntil { colorAtTheShotCentre().run { green > red } }
-    }
-
-    @Test
-    fun theUndoNoticeLeavesTheCameraButtonsUncovered() = runSkikoOnMainClock {
-        room()
-        tapRoomButton()
-        waitForIdle()
-        onNode(hasContentDescription("Your posts")).performClick()
-        waitForIdle()
-        mainClock.autoAdvance = false
-        onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
-        mainClock.advanceTimeBy(NOTICE_SETTLED_MS)
-
-        val notice = onNodeWithText("Undo").fetchSemanticsNode().boundsInRoot
-        val buttons = onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertTrue(notice.bottom <= buttons.top - with(density) { UpperRowAtLeast.toPx() })
     }
 
     private fun ComposeUiTest.slotColors(): List<Color> {

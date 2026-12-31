@@ -713,7 +713,7 @@ class PostMotionTest : MainClockTest() {
         playing(SETTLE_FRAMES)
         onRoot().performTouchInput { swipeLeft() }
         playing(SETTLE_FRAMES)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         playing(SETTLE_FRAMES)
         val panel = mutableListOf<Float>()
         val closing = closeViewerByItsButton { panelOverRoom()?.let(panel::add) }

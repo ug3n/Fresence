@@ -346,8 +346,6 @@
 
     <string name="media_until">видно до %1$s</string>
     <string name="media_sent_until">Видно до %1$s</string>
-    <string name="media_deleted_photo">Фото удалено</string>
-    <string name="media_deleted_clip">Видео удалено</string>
     <string name="series_own_title">Ваша серия</string>
     <string name="series_full_hint">Новое заменит самое старое</string>
     <string name="series_evicted">Самое старое из серии убрано</string>

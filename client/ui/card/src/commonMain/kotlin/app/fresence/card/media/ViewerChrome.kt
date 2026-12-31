@@ -5,6 +5,7 @@ package app.fresence.card.media
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
@@ -40,10 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -71,6 +74,7 @@ import app.fresence.card.resources.media_copy
 import app.fresence.card.resources.media_share
 import app.fresence.card.resources.media_share_copied
 import app.fresence.card.resources.media_share_saved
+import app.fresence.card.resources.viewer_delete_again
 import app.fresence.card.resources.viewer_delete_clip
 import app.fresence.card.resources.viewer_delete_photo
 import app.fresence.card.sky.at
@@ -94,6 +98,7 @@ import app.fresence.card.tile.muted
 import app.fresence.card.tile.pick
 import app.fresence.card.tile.postedAt
 import app.fresence.card.tile.symbol
+import app.fresence.uikit.Answer
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.IconButton
 import app.fresence.uikit.PAGE_DOTS_MAX
@@ -101,6 +106,7 @@ import app.fresence.uikit.PageScrubber
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.position
+import app.fresence.uikit.rememberAnswer
 import app.fresence.uikit.rememberHaptics
 import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.swapInPlace
@@ -108,6 +114,7 @@ import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 internal val ViewerBackdropColor = Color.Black
 const val VIEWER_DOTS = "viewer_dots"
@@ -431,19 +438,38 @@ private fun GroundButton(
     }
 }
 
+private val DeleteArmedFor = 3.seconds
+
+@Composable
+fun rememberDeleteArm(item: Any?): Answer<Unit> = key(item) { rememberAnswer { DeleteArmedFor } }
+
+fun Answer<Unit>.tapDelete(delete: () -> Unit) {
+    if (value == null) return show(Unit)
+    clear()
+    delete()
+}
+
 @Composable
 internal fun OwnDelete(opening: TileOpening, own: OwnPostActions, item: SeriesItem, ground: ButtonGround = ButtonGround.PAGE) {
-    val label = stringResource(if (item is SeriesItem.Reel) Res.string.viewer_delete_clip else Res.string.viewer_delete_photo)
+    val arm = rememberDeleteArm(item.id)
+    val armed = arm.value != null
+    val rest = when (item) {
+        is SeriesItem.Reel -> Res.string.viewer_delete_clip
+        is SeriesItem.Shot -> Res.string.viewer_delete_photo
+    }
+    val label = stringResource(if (armed) Res.string.viewer_delete_again else rest)
     val density = LocalDensity.current.density
     val viewer = opening.viewer
     val crumbles = LocalTileMotion.current && viewer?.place == null && opening.items.size > 1
-    ViewerButton("delete", label, VIEWER_DELETE, ground.ownButtonSize, ground = ground) {
-        if (viewer == null) {
-            own.delete(item)
-        } else if (crumbles) {
-            viewer.dust.scatter(viewer.zoomCoordinates, viewer.zoom.pose, density, item.id.hashCode()) { own.delete(item) }
-        } else {
-            viewer.dust.cut { own.delete(item) }
+    ViewerButton("delete", label, VIEWER_DELETE, ground.ownButtonSize, ground = ground, armed = armed) {
+        arm.tapDelete {
+            if (viewer == null) {
+                own.delete(item)
+            } else if (crumbles) {
+                viewer.dust.scatter(viewer.zoomCoordinates, viewer.zoom.pose, density, item.id.hashCode()) { own.delete(item) }
+            } else {
+                viewer.dust.cut { own.delete(item) }
+            }
         }
     }
 }
@@ -528,10 +554,15 @@ internal fun ViewerButton(
     size: Dp,
     enabled: Boolean = true,
     ground: ButtonGround = ButtonGround.PAGE,
+    armed: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val fill = if (ground == ButtonGround.PAGE) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
-    GroundButton(label, ground, onClick, Modifier.size(size).testTag(tag).background(fill, CircleShape), enabled && LocalStageReach.current) {
+    val colors = MaterialTheme.colorScheme
+    val rest = if (ground == ButtonGround.PAGE) colors.surfaceContainerHigh else colors.errorContainer.copy(alpha = 0f)
+    val fill = animateColorAsState(if (armed) colors.errorContainer else rest, Motion.swapRecolor)
+    val ink = if (armed) colors.onErrorContainer else ground.ink()
+    val enabledHere = enabled && LocalStageReach.current
+    GroundButton(label, ground, onClick, Modifier.size(size).testTag(tag).drawBehind { drawCircle(fill.value) }, enabledHere, ink) {
         Symbol(symbol, size = ground.glyphSize(symbol), contentDescription = label)
     }
 }

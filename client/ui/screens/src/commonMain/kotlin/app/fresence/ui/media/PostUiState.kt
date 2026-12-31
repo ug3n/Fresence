@@ -80,7 +80,6 @@ data class PostUiState(
     val changingRooms: Map<MediaId, Set<RoomId>> = emptyMap(),
     val failures: Map<MediaId, PostFailure> = emptyMap(),
     val flow: PostFlow = PostFlow(),
-    val removal: Removal? = null,
     val quickSend: QuickSend? = null,
     val removed: Set<String> = emptySet(),
     val reading: Boolean = false,

@@ -1,5 +1,6 @@
 package app.fresence.ui.media.capture
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -44,6 +45,9 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
+import app.fresence.card.media.rememberDeleteArm
+import app.fresence.card.media.tapDelete
+import app.fresence.card.resources.viewer_delete_again
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_share
 import app.fresence.ui.resources.capture_send
@@ -65,6 +69,7 @@ import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import app.fresence.card.resources.Res as CardRes
 import app.fresence.uikit.resources.Res as KitRes
 import app.fresence.uikit.resources.action_retry as kitRetry
 
@@ -236,17 +241,20 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val noRoom by shownWhen(full)
     val nothing by shownWhen(chosen == null)
     val editing = scene.editing != null
+    val arm = rememberDeleteArm(chosen?.id)
+    val armed = arm.value != null && scene.looking
     val press = when {
         !state.open -> null
         editing -> scene.actions.drop
-        scene.looking -> ({ chosen?.let(scene.actions.delete) ?: Unit })
+        scene.looking -> ({ chosen?.let { item -> arm.tapDelete { scene.actions.delete(item) } } ?: Unit })
         state.recording -> scene.actions.discard
         else -> scene.actions.gallery
     }
-    val name = stringResource(if (editing || state.recording || scene.looking) Res.string.clip_delete else Res.string.photo_source_gallery)
+    val name = leftName(armed, editing || state.recording || scene.looking)
+    val rest = animateColorAsState(if (armed) colors.errorContainer else ink.tile, Motion.swapRecolor)
     Tile(
         { lerp(scene.geometry.left, scene.page.delete, phase.list) },
-        { lerp(ink.tile, colors.errorContainer, cookie.takenLeft) },
+        { lerp(rest.value, colors.errorContainer, cookie.takenLeft) },
         Modifier.testTag(CAPTURE_LEFT_TAG),
         shown = { phase.controls },
         onClick = press,
@@ -257,8 +265,15 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
         }
         Shown({ coming(phase.edit) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
         HeldDeleteFaces(scene, ink.ink)
-        Shown({ coming(phase.list) * (1f - (1f - DIMMED) * nothing) }) { Face("delete", stringResource(Res.string.clip_delete), colors.error) }
+        Shown({ coming(phase.list) * (1f - (1f - DIMMED) * nothing) }) { Face("delete", name, if (armed) colors.onErrorContainer else colors.error) }
     }
+}
+
+@Composable
+private fun leftName(armed: Boolean, deletes: Boolean): String = when {
+    armed -> stringResource(CardRes.string.viewer_delete_again)
+    deletes -> stringResource(Res.string.clip_delete)
+    else -> stringResource(Res.string.photo_source_gallery)
 }
 
 // A held recording has the can that the cookie drops into, hands-free the delete symbol.

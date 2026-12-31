@@ -65,9 +65,12 @@ class ViewerOwnActionsTest {
     private val actions = OwnPostActions(delete = { deleted += it.id })
 
     @Test
-    fun theTrashDeletesInOneTap() = runSkikoComposeUiTest(PhoneWindow) {
+    fun theTrashDeletesOnTheSecondTap() = runSkikoComposeUiTest(PhoneWindow) {
         show(actions)
         onNodeWithContentDescription("Delete photo").performClick()
+        frames()
+        assertEquals(emptyList(), deleted)
+        onNodeWithContentDescription("Tap again to delete").performClick()
         frames()
         assertEquals(listOf(jpeg.id), deleted)
     }

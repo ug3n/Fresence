@@ -148,7 +148,7 @@ internal fun ViewerRooms(post: PostState, id: String, place: RoomsPlace = RoomsP
     val stay = remember(id) { RoomsStay(failure) }
     LaunchedEffect(stay, stay.toggled, failure) { stay.leave(failure) }
     val reached = LocalStageReach.current
-    val covered = ui.removal != null || reached && LocalRunner.current.notices.shown != null
+    val covered = reached && LocalRunner.current.notices.shown != null
     val face = if (covered || row == null) RoomsFace.AWAY else stay.face.among(ui.targets)
     ClosesAboveViewer(open = reached && face == RoomsFace.TOGGLES, stay::close)
     val frame = place.frame

@@ -229,7 +229,7 @@ class CaptureRoomHoldTest : MainClockTest() {
     }
 
     @Test
-    fun aPostBeingDeletedIsOffTheStripWhileUndoIsUp() = runSkikoOnMainClock {
+    fun theTrashOfTheCameraDeletesOnTheSecondTap() = runSkikoOnMainClock {
         val model = agent.model.value
         val mine = model.media.items.values.flatten().filter { it.owner == model.me?.account }.distinctBy { it.ref.id }.size
         val underWay = model.media.uploads.count { it.status !is UploadStatus.Failed }
@@ -244,9 +244,12 @@ class CaptureRoomHoldTest : MainClockTest() {
 
         onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
         mainClock.advanceTimeBy(HOLD_MS)
+        assertEquals(posts, agent.model.value.media.items.getValue(Sample.friends).size)
+        onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(HOLD_MS)
 
         onAllNodes(hasStateDescription("Delete a post to add a new one")).assertCountEquals(0)
-        assertEquals(posts, agent.model.value.media.items.getValue(Sample.friends).size)
+        assertEquals(posts - 1, agent.model.value.media.items.getValue(Sample.friends).size)
     }
 
     @Test

@@ -62,6 +62,7 @@ import app.fresence.card.geometry.Place
 import app.fresence.card.media.MediaScreenLayout
 import app.fresence.card.media.ScreenBackdrop
 import app.fresence.card.media.VIEWER_CLOSE
+import app.fresence.card.media.VIEWER_DELETE
 import app.fresence.card.media.capturedWithoutStrip
 import app.fresence.card.media.unfold.CARD_MEDIA_AHEAD
 import app.fresence.card.media.unfold.CARD_MEDIA_BACK
@@ -107,8 +108,6 @@ import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.MemorySeenMedia
 import app.fresence.ui.platform.layoutClass
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.action_undo
-import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.roompage_failed_other
 import app.fresence.ui.resources.settings_failed_deleted
 import app.fresence.ui.rooms.AwaitedJoin
@@ -127,7 +126,6 @@ import app.fresence.ui.rooms.roomUi
 import app.fresence.uikit.FrameTrace
 import app.fresence.uikit.LocalMinute
 import app.fresence.uikit.LocalRunner
-import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.NoticeHost
 import app.fresence.uikit.blinkProblem
 import app.fresence.uikit.captureToImage
@@ -367,7 +365,7 @@ class ViewerEntryParityTest : MainClockTest() {
     @Test
     fun deletingTheLastPostOfThePillClosesTheViewerFirstWhileATileHoldsAnother() =
         ownPill(posts = 2, layout = LayoutClass.DESKTOP, ownCard = { withAPostInATile() }) { agent, post ->
-            onNodeWithContentDescription("Delete photo").performClick()
+            repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
             mainClock.advanceTimeByFrame()
             assertEquals(2, agent.ownPosts().size, "the post left before the viewer closed")
             assertTrue(post().ui.deleteAfterViewer != null, "the delete does not wait for the viewer")
@@ -572,18 +570,6 @@ class ViewerEntryParityTest : MainClockTest() {
         }
 
     @Test
-    fun theUndoInTheCardIsCentredInItsRowClearOfThePhoto() = ownPill(posts = 3, layout = LayoutClass.DESKTOP, addButton = true) { _, _ ->
-        runBlocking { listOf(Res.string.action_undo, Res.string.media_deleted_photo).forEach { loadString(it) } }
-        onNodeWithContentDescription("Delete photo").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-        val row = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val notice = onNodeWithTag(NOTICE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val gap = notice.top - photoBounds().bottom
-        assertEquals(row.center.y, notice.center.y, 1f, "the notice $notice is off the centre of its row $row")
-        assertTrue(gap >= with(density) { 8.dp.toPx() } - 1f, "the notice $notice stands $gap px under the photo")
-    }
-
-    @Test
     fun aClickOnTheOwnOpenedPhotoClosesItWhereItLiesOverTheNextCard() = ownPill(posts = 3, layout = LayoutClass.DESKTOP) { _, _ ->
         onNodeWithTag(CARD_MEDIA_PHOTO, useUnmergedTree = true).performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
@@ -714,15 +700,13 @@ class ViewerEntryParityTest : MainClockTest() {
 
     private fun ComposeUiTest.deleteShown(post: PostState) {
         runBlocking { FailedDeleteStrings.forEach { loadString(it) } }
-        onNodeWithContentDescription("Delete photo").performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-        runOnIdle { post.removals.finish() }
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         mainClock.advanceTimeBy(SETTLE_MS)
     }
 
     @Test
     fun backRightAfterADeleteInThePillViewerDoesNotLeaveTheApp() = backWhileClosing {
-        onNodeWithContentDescription("Delete photo").performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
     }
 
     @Test

@@ -174,7 +174,6 @@ class PostState(
         changingRooms = roomChanges.mapValues { it.value.rooms },
         failures = failures.filterKeys { id -> projected.posts.any { it.media == id } },
         flow = flow,
-        removal = removals.undoable,
         quickSend = quickSends.undoable,
         removed = removals.hidden.mapTo(mutableSetOf()) { it.bytes.hex() },
         reading = reading,
@@ -489,7 +488,6 @@ class PostState(
 
     override fun onClose() {
         closeViewer()
-        removals.finish()
         quickSends.finish()
     }
 
@@ -511,11 +509,11 @@ class PostState(
             cardViewer?.close()
             return
         }
-        projected.posts.firstOrNull { it.media == media }?.let { removals.start(media, it.kind) }
+        if (projected.posts.any { it.media == media }) removals.start(media)
     }
 
     fun deleteAgain(media: MediaId) {
-        if (projected.posts.any { it.media == media }) removals.again(media)
+        if (projected.posts.any { it.media == media }) removals.start(media)
     }
 
     private fun sendDelete(media: MediaId) {

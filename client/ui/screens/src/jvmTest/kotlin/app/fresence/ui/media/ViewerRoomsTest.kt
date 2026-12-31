@@ -74,8 +74,6 @@ import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.action_undo
-import app.fresence.ui.resources.media_deleted_photo
 import app.fresence.ui.resources.posts_seen_in
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.OwnCard
@@ -114,52 +112,46 @@ class ViewerRoomsTest : MainClockTest() {
     private lateinit var post: PostState
 
     @Test
-    fun theViewerOpenedFromTheOwnTileDeletesInOneTapAndUndoBringsThePostBack() = tileViewer(posts = 2) {
-        val before = post.ui.posts.map { it.media }
-        val pill = onNodeWithTag(VIEWER_ROOMS, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    fun oneTapOnTheTrashKeepsThePostAndTheSecondDeletesItAtOnceWithNoNotice() = tileViewer(posts = 2) {
+        val before = onServer()
+
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        assertEquals(2, post.ui.posts.size)
+        assertEquals(before, onServer())
 
         onNodeWithTag(VIEWER_DELETE).performClick()
         settle()
         assertEquals(1, post.ui.posts.size)
-        assertEquals(before.toSet(), onServer())
-        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
-        val undo = onNode(hasText("Undo")).fetchSemanticsNode().boundsInRoot
-        assertTrue(undo.center.y in pill.top..pill.bottom, "Undo at $undo is outside the row of the rooms at $pill")
-        val notice = onNodeWithTag(NOTICE_TAG).fetchSemanticsNode().boundsInRoot
-        assertTrue(notice.right - undo.right < notice.height, "the notice $notice stretches past Undo at $undo")
-
-        onNode(hasText("Undo")).performClick()
-        settle()
-        assertEquals(before, post.ui.posts.map { it.media })
-        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds)
-        assertEquals(before.toSet(), onServer())
-    }
-
-    @Test
-    fun aDeleteFromTheTileViewerReachesTheServerWhenUndoLeaves() = tileViewer(posts = 2) {
-        onNodeWithTag(VIEWER_DELETE).performClick()
-        settle()
-        assertEquals(2, onServer().size)
-        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds)
-        settle()
         assertEquals(1, onServer().size)
+        onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
+        onAllNodesWithTag(NOTICE_TAG).assertCountEquals(0)
         timeLeft().assertExists()
     }
 
     @Test
-    fun theRowOfTheRoomsDoesNotBlinkWhileUndoGivesWayToThePill() = tileViewer(posts = 2) {
-        val row = onNodeWithTag(VIEWER_ROOMS_LINE, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    fun theTrashLeftArmedComesBackToRestAndOneMoreTapDeletesNothing() = tileViewer(posts = 2) {
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        mainClock.advanceTimeBy(ARMED_GONE_MS)
         onNodeWithTag(VIEWER_DELETE).performClick()
         settle()
-        mainClock.advanceTimeBy(UNDO_WINDOW.inWholeMilliseconds - 2 * SETTLE_MS)
-        onNode(hasText("Undo")).assertExists()
-        val drawn = List(HANDOFF_FRAMES) {
-            mainClock.advanceTimeByFrame()
-            contrastIn(row)
-        }
-        timeLeft().assertExists()
-        onAllNodes(hasText("Undo")).assertCountEquals(0)
-        assertTrue(drawn.min() > drawn.first() / 2, "the row of the rooms blinks while Undo gives way: $drawn")
+
+        assertEquals(2, onServer().size)
+    }
+
+    @Test
+    fun theTrashArmedOnOnePhotoDoesNotDeleteTheNextOnOneTap() = tileViewer(posts = 2, apart = 20.minutes) {
+        fun page() = onNodeWithTag(VIEWER_DOTS).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        val before = page()
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+        onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft(startX = 300f, endX = 20f) }
+        settle()
+        assertNotEquals(before, page(), "the swipe did not turn the page")
+        onNodeWithTag(VIEWER_DELETE).performClick()
+        settle()
+
+        assertEquals(2, onServer().size)
     }
 
     @Test
@@ -180,7 +172,7 @@ class ViewerRoomsTest : MainClockTest() {
         tileViewer(posts = 1) {
             onAllNodes(seenIn, useUnmergedTree = true).assertCountEquals(0)
             onAllNodes(hasText("Weekend", substring = true) and inTheRow, useUnmergedTree = true).assertCountEquals(0)
-            onNodeWithTag(VIEWER_DELETE).performClick()
+            repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
             settle()
             assertEquals(0, post.ui.posts.size)
         }
@@ -228,7 +220,7 @@ class ViewerRoomsTest : MainClockTest() {
     @Test
     fun theDeletedPhotoTurnsToDustInTheViewerAndTheDustLeaves() = tileViewer(posts = 2) {
         onAllNodesWithTag(VIEWER_DUST).assertCountEquals(0)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         mainClock.advanceTimeBy(DUST_FLIES_MS)
         onAllNodesWithTag(VIEWER_DUST).assertCountEquals(1)
         assertEquals(1, post.ui.posts.size)
@@ -238,27 +230,25 @@ class ViewerRoomsTest : MainClockTest() {
 
     @Test
     fun aDoubleTapOnTheTrashDeletesOnlyThePhotoThatWasOnScreen() = tileViewer(posts = 2) {
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         mainClock.advanceTimeBy(DOUBLE_TAP_MS)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         settle()
         assertEquals(1, post.ui.posts.size)
         onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(1)
-        onNodeWithTag(VIEWER_DELETE).performClick()
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         settle()
         assertEquals(0, post.ui.posts.size)
     }
 
     @Test
-    fun theOnlyPostOfTheTileClosesItsViewerAndKeepsUndoOnTheScreen() = tileViewer(posts = 1) {
-        onNodeWithTag(VIEWER_DELETE).performClick()
+    fun theOnlyPostOfTheTileClosesItsViewerAndWithNoNotice() = tileViewer(posts = 1) {
+        repeat(2) { onNodeWithTag(VIEWER_DELETE).performClick() }
         settle()
         settle()
         onAllNodesWithTag(VIEWER_CLOSE).assertCountEquals(0)
         assertEquals(0, post.ui.posts.size)
-        onNode(hasText("Undo")).performClick()
-        settle()
-        assertEquals(1, post.ui.posts.size)
+        onAllNodesWithTag(NOTICE_TAG).assertCountEquals(0)
     }
 
     @Test
@@ -411,7 +401,7 @@ class ViewerRoomsTest : MainClockTest() {
 
     private fun tileViewer(posts: Int, window: DpSize = PHONE, apart: Duration = 1.seconds, check: ComposeUiTest.() -> Unit) = runEagerOnMainClock {
         runBlocking {
-            listOf(Res.string.action_undo, Res.string.media_deleted_photo, Res.string.posts_seen_in).forEach { loadString(it) }
+            listOf(Res.string.posts_seen_in).forEach { loadString(it) }
             agent.deleteOwnPosts()
             repeat(posts) {
                 agent.post(LocalFile("shot-$it"), Kind.KIND_PHOTO, setOf(Sample.weekend), 1.hours, notify = false)
@@ -476,6 +466,6 @@ class ViewerRoomsTest : MainClockTest() {
         const val PAGE_FRAMES = 60
         const val DUST_FLIES_MS = 300L
         const val DOUBLE_TAP_MS = 150L
-        const val HANDOFF_FRAMES = 150
+        const val ARMED_GONE_MS = 3_500L
     }
 }
