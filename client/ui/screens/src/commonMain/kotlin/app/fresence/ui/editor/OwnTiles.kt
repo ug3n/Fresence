@@ -87,7 +87,7 @@ internal class DrawnSamples(
         if (made.any { it.draws(widget) }) return null
         val resolved = own().resolveAlone(widget, now) ?: return null
         if (missing.any { it.draws(widget) && widget.tileSize in it.drawings } && widget.tileSize !in resolved.sceneDrawings()) return null
-        return resolved.copy(widget = resolved.widget.copy(place = widget.place)).takeIf { widget.drawsAsOnCard(resolved.state) }
+        return resolved.copy(widget = resolved.widget.copy(place = widget.place)).takeIf { widget.drawsAsOnCard(resolved) }
     }
 }
 

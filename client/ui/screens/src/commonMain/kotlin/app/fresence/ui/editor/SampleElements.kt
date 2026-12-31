@@ -101,8 +101,8 @@ internal fun previewCard(layout: Layout, own: OwnReadings, samples: SampleElemen
     return PreviewedCard(filled, examples)
 }
 
-internal fun Widget.drawsAsOnCard(resolved: WidgetState): Boolean = kind.preview.owned || fallback != null || forms.size > 1 ||
-    kind.preview == Preview.OWN_VALUE_ELSE_SAMPLE && measure?.ref?.element in (resolved as? WidgetState.Shown)?.elements.orEmpty()
+internal fun Widget.drawsAsOnCard(resolved: WidgetView): Boolean = resolved.look != null || kind.preview.owned || fallback != null || forms.size > 1 ||
+    kind.preview == Preview.OWN_VALUE_ELSE_SAMPLE && measure?.ref?.element in (resolved.state as? WidgetState.Shown)?.elements.orEmpty()
 
 internal fun previewTile(widget: Widget, samples: SampleElements, now: Instant): WidgetView =
     previewCard(Layout(detail = listOf(widget)), OwnReadings(), samples, now).card.detail.single()

@@ -10,6 +10,10 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.dress
+import app.fresence.model.scene.dressed
+import app.fresence.model.scene.lookRows
+import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.sceneFor
 import app.fresence.model.toWire
 import app.fresence.ui.factory.MadeTile
@@ -18,7 +22,12 @@ import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
+import fresence.content.v1.Media
+import fresence.content.v1.MediaKind
+import fresence.content.v1.Place
 import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneTile
 import fresence.content.v1.TextValue
 import fresence.content.v1.Value
 import fresence.content.v1.Widget
@@ -42,6 +51,26 @@ class SampleElementsTest {
         val state = samples.onCard(tile, now).view.state
         val drawn = (state as? WidgetState.Shown)?.elements?.get(ref.element)?.element?.scene
         assertEquals(scene, drawn?.sceneFor(TileSize(2, 2)), "the tile under write is drawn as $state")
+    }
+
+    @Test
+    fun aMusicTileWithALookIsNotDrawnAsTheBuiltInOneInTheEditor() {
+        val now = Instant.parse("2026-09-30T09:00:00Z")
+        val device = "this".encodeUtf8()
+        val track = Element(id = "media", media = Media(kind = MediaKind.MEDIA_KIND_MUSIC, playing = true, title = "Right?"), observed_at = now.toWire())
+        val program = ElementRef(element = "${TILE_PREFIX}winter", device = device)
+        val tile = assertNotNull(newTile(WidgetKind.MEDIA, null)).copy(place = Place(cols = 4, rows = 1), drawn = SceneTile(ref = program))
+        val rows = assertNotNull(lookRows(listOf(ElementRef(element = "media", device = device)), now) { track }).dressed(tile.dress)
+        val scene = Scene(width = 100f, height = 100f)
+        val drawing = SceneDrawing(tile = "winter", scene = scene, cols = 4, rows = 1, observed_at = now.toWire(), look = rows)
+        val look = assertNotNull(sceneElement("winter", listOf(drawing)))
+        val own = OwnReadings(
+            listed = listOf(Device(device_id = device)),
+            active = setOf(DeviceId(device)),
+            elements = mapOf(DeviceId(device) to mapOf(ElementId("media") to track, ElementId(program.element) to look)),
+        )
+        val view = DrawnSamples(sampleElements(now), emptyList(), { own }).onCard(tile, now).view
+        assertEquals(scene, view.look, "the editor draws the built-in tile with ${view.state}")
     }
 
     @Test
