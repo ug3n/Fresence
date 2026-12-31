@@ -50,11 +50,21 @@ private const val BATCH_UNANSWERED = 0.95f
 internal val UploadStatus.Uploading.fraction: Float get() = (sent.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
 
 // A clip on its way from the editor: the first half of its line is the transcode, the second its upload.
-data class ClipSending(val key: Any, val made: Float = 0f, val upload: UploadId? = null, val uploaded: Float = 0f) {
+data class ClipSending(val key: Any, val made: Float = 0f, val upload: UploadId? = null, val uploaded: Float = 0f, val failed: Boolean = false) {
     val progress: Float get() = if (upload == null) made / 2 else (1 + uploaded) / 2
 }
 
-data class BatchItem(val clip: Any? = null, val upload: UploadId? = null, val progress: Float = 0f, val done: Boolean = false, val exchange: Boolean = false)
+enum class UploadOutcome { ARRIVED, FAILED }
+
+data class BatchItem(
+    val clip: Any? = null,
+    val upload: UploadId? = null,
+    val progress: Float = 0f,
+    val outcome: UploadOutcome? = null,
+    val exchange: Boolean = false,
+) {
+    val done: Boolean get() = outcome != null
+}
 
 data class UploadBatch(
     val items: List<BatchItem>,
@@ -120,17 +130,21 @@ private fun UploadBatch?.advancedTo(items: List<BatchItem>): UploadBatch {
 
 private val BatchItem.id: Any? get() = clip ?: upload
 
+private fun hasFailed(row: OutboxRow?, clip: ClipSending?) = row?.phase is OutboxPhase.Failed || clip?.failed == true
+
 private fun BatchItem.seen(rows: List<OutboxRow>, clips: List<ClipSending>, posted: Set<UploadId>): BatchItem? {
-    if (done) return this
+    if (outcome == UploadOutcome.ARRIVED) return this
     val row = rows.firstOrNull { it.id == upload }
     val cut = clips.firstOrNull { it.key === clip }
-    if (row?.phase is OutboxPhase.Failed) return null
+    if (hasFailed(row, cut)) return copy(outcome = UploadOutcome.FAILED)
+    // A failed item stays failed once its row is gone; a row that is back is a retry.
+    if (row == null && outcome == UploadOutcome.FAILED) return this
     // An exchange is listed in no posts: its row gone is all that says it arrived.
-    if (row == null && upload != null && (exchange || upload in posted)) return copy(progress = 1f, done = true)
+    if (row == null && upload != null && (exchange || upload in posted)) return copy(progress = 1f, outcome = UploadOutcome.ARRIVED)
     if (row == null && cut == null) return null
     val sent = (row?.phase as? OutboxPhase.Sending)?.progress ?: 0f
     val now = cut?.progress ?: if (clip != null) (1 + sent) / 2 else sent
-    return copy(progress = maxOf(progress, now), exchange = row?.exchange ?: exchange)
+    return copy(progress = maxOf(progress, now), outcome = null, exchange = row?.exchange ?: exchange)
 }
 
 sealed interface OutboxEvent {
@@ -204,13 +218,17 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
         work.launch {
             flow.map { state -> state.batch?.takeIf { it.drained }?.items }.distinctUntilChanged().collect { drained ->
                 if (drained == null || joined(drained, Motion.UPLOAD_DRAINED_MS)) return@collect
-                close { it.filled() }
-                if (joined(drained, Motion.UPLOAD_FILL_MS)) return@collect
-                close { it.checked() }
-                if (joined(drained, Motion.UPLOAD_CHECK_MS)) return@collect
+                if (drained.all { it.outcome == UploadOutcome.ARRIVED } && joinedBeforeCheck(drained)) return@collect
                 close { null }
             }
         }
+    }
+
+    private suspend fun joinedBeforeCheck(drained: List<BatchItem>): Boolean {
+        close { it.filled() }
+        if (joined(drained, Motion.UPLOAD_FILL_MS)) return true
+        close { it.checked() }
+        return joined(drained, Motion.UPLOAD_CHECK_MS)
     }
 
     private suspend fun joined(drained: List<BatchItem>, within: Long): Boolean =
@@ -228,7 +246,10 @@ class OutboxState(private val agent: MediaPosting) : UiViewModel() {
                         flow.update { it.copy(events = it.events + OutboxEvent.Posted(sent)) }
                         agent.model.awaitPosted(sent.upload) { move(key) { copy(uploaded = it) } }
                     }
-                    .onFailure { error -> flow.update { it.copy(events = it.events + OutboxEvent.Failed(job, error.asClientError())) } }
+                    .onFailure { error ->
+                        move(key) { copy(failed = true) }
+                        flow.update { it.copy(events = it.events + OutboxEvent.Failed(job, error.asClientError())) }
+                    }
             } finally {
                 change { state -> state.copy(clips = state.clips.filter { it.key !== key }) }
             }

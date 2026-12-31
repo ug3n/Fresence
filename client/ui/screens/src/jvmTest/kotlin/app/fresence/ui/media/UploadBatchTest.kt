@@ -2,6 +2,7 @@ package app.fresence.ui.media
 
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
+import app.fresence.model.ClientError
 import app.fresence.model.MediaId
 import app.fresence.model.MediaPosting
 import app.fresence.model.SessionState
@@ -52,6 +53,10 @@ class UploadBatchTest {
     }
 
     private fun cancel(id: String) = uploads { views -> views.filterNot { it.id.value == id } }
+
+    private fun fail(id: String) = uploads { views ->
+        views.map { if (it.id.value == id) it.copy(status = UploadStatus.Failed(ClientError.Failed("refused"))) else it }
+    }
 
     private fun arrive(id: String) {
         model.value = model.value.let { it.copy(media = it.media.copy(postIds = it.media.postIds + (UploadId(id) to MediaId(id.encodeUtf8())))) }
@@ -174,6 +179,53 @@ class UploadBatchTest {
     }
 
     @Test
+    fun aFailedUploadDoesNotEndTheRingInACheck() = runTestOnMain {
+        val outbox = outbox()
+        take("a")
+        take("b")
+        seen(outbox)
+        fail("a")
+        seen(outbox)
+        arrive("b")
+        seen(outbox)
+        var checked = false
+        var most = 0f
+        repeat(40) {
+            advanceTimeBy(100)
+            runCurrent()
+            checked = checked || outbox.ui.ringChecked
+            most = maxOf(most, outbox.ui.sendingProgress)
+        }
+
+        assertFalse(checked, "a check over a failed upload")
+        assertTrue(most < 1f, "the ring filled over a failed upload")
+        assertFalse(outbox.ui.ringUp)
+    }
+
+    @Test
+    fun theRingDoesNotCheckWhileARetriedUploadIsStillSent() = runTestOnMain {
+        val outbox = outbox()
+        take("a")
+        take("b")
+        seen(outbox)
+        fail("a")
+        seen(outbox)
+        send("a", 10)
+        seen(outbox)
+        arrive("b")
+        seen(outbox)
+        advanceTimeBy(1_800)
+        runCurrent()
+        assertFalse(outbox.ui.ringChecked, "checked with the retry still going")
+        arrive("a")
+        seen(outbox)
+        advanceTimeBy(1_800)
+        runCurrent()
+
+        assertTrue(outbox.ui.ringChecked)
+    }
+
+    @Test
     fun theRingIsNotShownOffline() = runTestOnMain {
         val outbox = outbox()
         take("a")
@@ -183,6 +235,15 @@ class UploadBatchTest {
 
         assertFalse(outbox.ui.ringUp)
         assertTrue(outbox.ui.held)
+    }
+
+    @Test
+    fun aClipThatFailsToBeMadeIsNotCountedAsSent() {
+        val clip = Any()
+        val making = null.next(emptyList(), listOf(ClipSending(clip)), emptySet())
+        val over = making.next(emptyList(), listOf(ClipSending(clip, failed = true)), emptySet()).next(emptyList(), emptyList(), emptySet())
+
+        assertEquals(listOf(UploadOutcome.FAILED), over?.items?.map { it.outcome })
     }
 
     @Test
