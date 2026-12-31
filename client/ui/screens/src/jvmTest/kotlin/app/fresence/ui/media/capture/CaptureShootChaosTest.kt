@@ -113,7 +113,7 @@ class CaptureShootChaosTest : MainClockTest() {
     private lateinit var session: FakeClipSession
     private lateinit var shots: CaptureShots
     private lateinit var chaos: Chaos
-    private var ready by mutableStateOf(false)
+    private var hosted by mutableStateOf<CaptureControl?>(null)
     private var gating = true
 
     private val keys = mutableSetOf<ShotKey>()
@@ -182,12 +182,12 @@ class CaptureShootChaosTest : MainClockTest() {
             val scope = rememberCoroutineScope()
             LaunchedEffect(Unit) {
                 control = CaptureControl(CaptureState(Sample.friends, CaptureStage.Rest), shots, haptics, scope, deleteFile = {})
-                ready = true
+                hosted = control
             }
             MaterialTheme {
                 CompositionLocalProvider(LocalNow provides remember { mutableStateOf(DEMO_START) }) {
                     Box(Modifier.size(Screen)) {
-                        if (ready) {
+                        hosted?.let { control ->
                             LaunchedEffect(control) { control.watch() }
                             val ui by shots.uiState.collectAsState()
                             CaptureCamera(
