@@ -16,9 +16,7 @@ import app.fresence.model.PendingWrite
 import app.fresence.model.ResolvedElement
 import app.fresence.model.RoomId
 import app.fresence.model.RoomView
-import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
-import app.fresence.model.idOr
 import app.fresence.model.inviteLinkOrNull
 import app.fresence.model.mutes
 import app.fresence.model.withMute
@@ -48,7 +46,6 @@ import fresence.content.v1.Sticker
 import fresence.local.v1.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,18 +58,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
-import okio.ByteString.Companion.toByteString
-import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 private val WATCH_WAIT = 10.seconds
-private val STUCK_WAIT = 2.seconds
 
 // post: the media id in hex, the part of the element id after the prefix.
 data class MediaReveal(
@@ -392,24 +385,11 @@ class RoomsState(
         return placed(room, owner, named.id) { agent.stick(room, owner, named) }
     }
 
-    private fun Sticker.named(): Sticker = copy(id = idOr { Random.nextBytes(STICKER_ID_BYTES).toByteString() })
-
-    // The card lists a note once it is queued, while the send returns only with the server's answer.
     private suspend fun placed(room: RoomId, owner: AccountId, id: ByteString, shows: (StickerUi) -> Boolean = { true }, send: suspend () -> Unit): Boolean =
-        coroutineScope {
-            val listed = async {
-                roomState(room).uiState.first { ui ->
-                    personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == id && shows(it) }
-                }
+        sentOrListed(work.async { attempt { send() }.onFailure { fail(it) }.isSuccess }) {
+            roomState(room).uiState.first { ui ->
+                personCardOf(room, owner, ui, sampleHome.cards)?.stickers.orEmpty().any { it.sticker.id == id && shows(it) }
             }
-            val sending = work.async { attempt { send() }.onFailure { fail(it) }.isSuccess }
-            select {
-                listed.onAwait { true }
-                sending.onAwait { sent ->
-                    if (sent) withTimeoutOrNull(STUCK_WAIT) { listed.await() }
-                    sent
-                }
-            }.also { listed.cancel() }
         }
 
     override fun exchangeInFront(room: RoomId, owner: AccountId, id: StickerId, viewfinder: Boolean) {

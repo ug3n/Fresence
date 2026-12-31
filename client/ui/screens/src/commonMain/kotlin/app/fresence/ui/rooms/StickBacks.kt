@@ -6,7 +6,9 @@ import app.fresence.model.AccountId
 import app.fresence.model.PendingWrite
 import app.fresence.model.RoomId
 import app.fresence.model.STICKERS_PER_ROOM
+import app.fresence.model.STICKER_ID_BYTES
 import app.fresence.model.StickerId
+import app.fresence.model.idOr
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomCardUi
 import app.fresence.ui.model.StickerUi
@@ -20,7 +22,17 @@ import app.fresence.ui.room.sticker.hasDrawingRoom
 import app.fresence.ui.room.sticker.paperKinds
 import fresence.content.v1.Sticker
 import fresence.content.v1.StickerShape
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.seconds
+
+private val STUCK_WAIT = 2.seconds
 
 internal fun stickBackOn(
     open: StickersOpen,
@@ -85,6 +97,20 @@ internal fun StickerActions.openFreshSticker(
         kept = keptSticker(room, friend.account),
     ).dealPaper(paperKinds(shapes)),
 )
+
+internal fun Sticker.named(): Sticker = copy(id = idOr { Random.nextBytes(STICKER_ID_BYTES).toByteString() })
+
+// The card lists a note once it is queued, while the send returns only with the server's answer.
+internal suspend fun sentOrListed(sending: Deferred<Boolean>, listed: suspend () -> Unit): Boolean = coroutineScope {
+    val shown = async { listed() }
+    select {
+        shown.onAwait { true }
+        sending.onAwait { sent ->
+            if (sent) withTimeoutOrNull(STUCK_WAIT) { shown.await() }
+            sent
+        }
+    }.also { shown.cancel() }
+}
 
 interface StickerActions {
     fun openStickers(room: RoomId, owner: AccountId, index: Int, cardBounds: Rect, rowBounds: Rect)
