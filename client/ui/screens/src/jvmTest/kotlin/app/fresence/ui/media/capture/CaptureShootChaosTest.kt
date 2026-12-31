@@ -174,8 +174,9 @@ private class ShootRun(private val seed: Int) {
     private val sample = SampleAgent(clock)
     private var frameCount = 0
     private val parked = LinkedHashMap<UploadId, Int>()
-    private val retries = mutableListOf<UploadId>()
+    private val retries = mutableListOf<CompletableDeferred<Unit>>()
     private val retried = mutableSetOf<UploadId>()
+    private val resending = mutableSetOf<UploadId>()
     private var postFails = false
     private val gates = mutableListOf<CompletableDeferred<Boolean>>()
     private val felt = mutableListOf<HapticFeedbackType>()
@@ -205,8 +206,12 @@ private class ShootRun(private val seed: Int) {
         }
 
         override suspend fun retryUpload(id: UploadId) {
-            retries += id
             retried += id
+            // The real agent answers once the upload is queued again in its model.
+            resending += id
+            CompletableDeferred<Unit>().also { retries += it }.await()
+            sample.retryUpload(id)
+            resending -= id
         }
     }
 
@@ -467,10 +472,12 @@ private class ShootRun(private val seed: Int) {
         assertEquals(ui.items.size, ui.items.map { it.id }.toSet().size, "$what: two slots of one shot")
         val media = ui.items.mapNotNull { it.media }
         assertEquals(media.size, media.toSet().size, "$what: one post in two slots")
-        val standing = ui.items.count { it !is StripItem.Shot || it.shot.phase !is ShotPhase.Failed }
+        val standing = ui.items.count { it !is StripItem.Shot || it.shot.phase !is ShotPhase.Failed || it.shot.upload in resending }
         val live = model.media.items.values.flatMapTo(mutableSetOf()) { items -> items.map { it.ref.id } }
         val slotted = ui.shots.mapNotNullTo(mutableSetOf()) { it.upload }
-        val unslotted = model.media.uploads.count { it.status !is UploadStatus.Failed && model.media.postIds[it.id] !in live && it.id !in slotted }
+        val unslotted = model.media.uploads.count {
+            (it.status !is UploadStatus.Failed || it.id in resending) && model.media.postIds[it.id] !in live && it.id !in slotted
+        }
         assertEquals(standing + unslotted, ui.count, "$what: the count disagrees with the slots")
         assertTrue(ui.count <= MAX_POSTS, "$what: ${ui.count} posts of $MAX_POSTS")
     }
@@ -519,7 +526,7 @@ private class ShootRun(private val seed: Int) {
             else -> {
                 if (gates.isNotEmpty()) gates.removeAt(random.nextInt(gates.size)).complete(random.nextInt(FAIL_ONE_IN) != 0)
                 parked.keys.toList().randomOrNull(random)?.let(::release)
-                retries.removeFirstOrNull()?.let { runBlocking { sample.retryUpload(it) } }
+                retries.removeFirstOrNull()?.complete(Unit)
                 postFails = random.nextInt(FAIL_ONE_IN) == 0
                 true
             }
@@ -632,7 +639,7 @@ private class ShootRun(private val seed: Int) {
         repeat(REST_FRAMES) {
             gates.toList().also { gates.clear() }.forEach { it.complete(true) }
             parked.keys.toList().forEach(::release)
-            while (retries.isNotEmpty()) runBlocking { sample.retryUpload(retries.removeFirst()) }
+            while (retries.isNotEmpty()) retries.removeFirst().complete(Unit)
             frame()
         }
     }
