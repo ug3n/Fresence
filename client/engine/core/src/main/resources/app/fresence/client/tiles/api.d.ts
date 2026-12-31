@@ -144,7 +144,8 @@ interface Page extends Drawing {
   height: number;
 }
 
-type Tap = string | [act: string, value: number | string] | { open: string; friends?: true }; // https: or tel:
+type Tap = string | [act: string, value: number | string] | { open: string; friends?: true };
+// open: https: or tel:, all ASCII (encodeURIComponent what a setting or data gives). Friends see it only with friends.
 
 type Colour = string; // a role, role@alpha, #rrggbb, mix(a,b,share), apart(colour,back,gap)
 

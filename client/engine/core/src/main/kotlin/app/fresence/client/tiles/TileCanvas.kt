@@ -45,6 +45,7 @@ import fresence.content.v1.Outline
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
+import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -88,6 +89,7 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
         return refused(e.message.orEmpty())
     }
     val scene = checkNotNull(art.sizes.single().scene)
+    scene.refusedLink()?.let { return refused(refusedLinkMessage(it)) }
     // The commands are bounded by the art, the rest of the scene by the bounds of a scene.
     val rest = scene.copy(nodes = scene.nodes.map { it.undrawn() }, back = scene.back?.let { back -> back.copy(nodes = back.nodes.map { it.undrawn() }) })
     val broken = rest.brokenBound() ?: SceneBound.BYTES.takeIf { TileArt.ADAPTER.encodedSize(art) > TILE_ART_MAX_UNPACKED_BYTES }
@@ -96,21 +98,44 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
 
 private fun refused(message: String) = TileResult.Failed(TileProblem.Thrown(message, null))
 
+internal fun refusedLinkMessage(address: String) = "a tap cannot open \"$address\": https: or tel:, all ASCII"
+
 private fun SceneNode.undrawn(): SceneNode = copy(
     canvas = canvas?.copy(ops = emptyList()),
     clip = clip?.undrawn(),
     group = group?.let { group -> group.copy(children = group.children.map { it.undrawn() }) },
 )
 
-/** The one size of a drawn tile as it may leave the device: no drawing holds a canvas. */
-internal fun TileArt.published(): Scene = checkNotNull(sizes.single().scene).let { scene ->
+/** A link reaches friends only when the program opens it to them. */
+internal fun TileArt.forFriends(): TileArt {
+    val size = sizes.single()
+    val scene = checkNotNull(size.scene)
+    val kept = scene.copy(
+        tap = scene.tap?.forFriends(),
+        nodes = scene.nodes.map { it.forFriends() },
+        back = scene.back?.let { back -> back.copy(nodes = back.nodes.map { it.forFriends() }) },
+    )
+    return copy(sizes = listOf(size.copy(scene = kept)))
+}
+
+private fun Tap.forFriends(): Tap? = takeUnless { it.open_.isNotEmpty() && !it.friends }
+
+private fun SceneNode.forFriends(): SceneNode = copy(
+    tap = tap?.forFriends(),
+    clip = clip?.forFriends(),
+    group = group?.let { group -> group.copy(children = group.children.map { it.forFriends() }) },
+)
+
+/** The one size of a drawn tile as it may leave the device: no drawing holds a canvas or a link closed to friends. */
+internal fun TileArt.published(): Scene = checkNotNull(forFriends().sizes.single().scene).let { scene ->
     scene.copy(
         nodes = scene.nodes.mapNotNull { it.published() },
         back = scene.back?.let { back -> back.copy(nodes = back.nodes.mapNotNull { it.published() }) },
     )
 }
 
-internal fun TileArt.hasCanvas(): Boolean = published() != sizes.single().scene
+/** The device that drew it shows the art itself, since the published scene lacks some of it. */
+internal fun TileArt.keepsBack(): Boolean = published() != sizes.single().scene
 
 private fun SceneNode.published(): SceneNode? = if (canvas != null) {
     null

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.fresence.uikit.Haptic
@@ -35,10 +36,19 @@ internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (Can
         { face: Scene -> (listOf(widget.label) + face.spokenTexts(now)).filter(String::isNotBlank).joinToString(", ") }
     }
     val tile = widget.sceneTile
-    val onTap = if (acts != null && tile != null && acts.allows(tile)) {
+    val links = LocalUriHandler.current
+    val onTap: ((Tap) -> Unit)? = if (acts != null && tile != null && acts.allows(tile)) {
         { tap: Tap ->
             haptics.play(Haptic.TILE_TAPPED)
-            acts.act(tile, tap)
+            if (tap.open_.isEmpty()) {
+                acts.act(tile, tap)
+            } else {
+                try {
+                    links.openUri(tap.open_)
+                } catch (e: Exception) {
+                    haptics.play(Haptic.TILE_REFUSED)
+                }
+            }
         }
     } else {
         null

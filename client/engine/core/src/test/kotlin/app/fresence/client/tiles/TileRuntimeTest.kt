@@ -203,6 +203,17 @@ class TileRuntimeTest {
     }
 
     @Test
+    fun aLinkClosedToFriendsLeavesTheSceneAndStaysWithTheDeviceThatDrewIt() = runTest {
+        val code = "tile({ name: 'T', render() { return { tap: { open: 'tel:+1' }, nodes: [] }; } });"
+
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet()))
+
+        assertNull(bench.drawings.single().getValue(small).tap)
+        val kept = bench.runtime.canvases.value.getValue(CanvasSlot("gpu", small))
+        assertEquals("tel:+1", kept.sizes.single().scene!!.tap!!.open_)
+    }
+
+    @Test
     fun aLookOfATileWithNoChosenDeviceIsDrawnFromTheNewestReadingAndFollowsANewPhone() = runTest {
         val now = TestClock(testScheduler)::now
         fun steps(count: Int, ago: Duration) =

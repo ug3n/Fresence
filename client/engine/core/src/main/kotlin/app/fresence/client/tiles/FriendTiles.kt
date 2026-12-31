@@ -362,7 +362,8 @@ internal class FriendTiles(
         val arts = sent.scenes.keys.associateWith { size ->
             (engine.draw(input(size, seen, state, people)) as? TileResult.Ok)?.value ?: return Painting.Failed
         }
-        return Painting.Done(Picture(arts.mapValues { it.value.published() }, hash, arts.filterValues { it.hasCanvas() }))
+        val shown = arts.mapValues { it.value.forFriends() }
+        return Painting.Done(Picture(shown.mapValues { it.value.published() }, hash, shown.filterValues { it.keepsBack() }))
     }
 
     private fun input(size: TileSize, seen: Seen, state: TileState, people: Map<String, String>) = TileInput(

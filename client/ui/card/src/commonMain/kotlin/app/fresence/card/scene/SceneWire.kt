@@ -3,6 +3,7 @@ package app.fresence.card.scene
 import app.fresence.model.allNodes
 import app.fresence.model.brokenBound
 import app.fresence.model.scene.TILE_TEXT_MARGIN
+import app.fresence.model.scene.opensLink
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
 import app.fresence.protocol.CARD_GRID_COLS
 import fresence.content.v1.Ease
@@ -10,6 +11,7 @@ import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneGoo
 import fresence.content.v1.SceneLine
+import fresence.content.v1.Tap
 import kotlin.math.min
 import fresence.content.v1.Num as WireNum
 import fresence.content.v1.Scene as WireScene
@@ -32,8 +34,10 @@ fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList(), glyphs: List
         val backNodes = nodes(it.nodes, "").map { node -> node.fittedIn(width) }
         Scene(width, height, backPlate, backNodes, outlines = outlines, canvasesCost = cost, glyphs = sets)
     }
-    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap, back, outlines, cost, sets)
+    return Scene(width, height, plate, nodes(wire.nodes, "").map { it.fittedIn(width) }, wire.tap?.offered(), back, outlines, cost, sets)
 }
+
+private fun Tap.offered(): Tap? = takeIf { open_.isEmpty() || act.isEmpty() && opensLink(open_) }
 
 internal fun WireScene.drawnSize(): Pair<Float, Float>? {
     val drawnWidth = side(width, sceneSpan(2), sceneSpan(CARD_GRID_COLS)) ?: return null
@@ -118,7 +122,7 @@ private fun node(sent: WireNode, path: String): SceneNode? {
         sent.clip?.let {
             node(it, "$id/clip")
         },
-        sent.tap,
+        sent.tap?.offered(),
         canvas = sent.canvas.takeIf { kind == NodeKind.PICTURE },
     )
 }

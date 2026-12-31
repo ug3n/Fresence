@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -269,7 +271,7 @@ private const val CHEVRON_HALF_TURN = 180f
 private const val CHEVRON_SLACK = 0.05f
 private const val PRESS_SHRINK_PX = 2f
 
-internal fun cupCard(me: Boolean, back: SceneBack?): PersonUi {
+internal fun cupCard(me: Boolean, back: SceneBack?, tap: Tap = Tap(act = "cup")): PersonUi {
     fun num(value: Float) = Num(value_ = value)
     fun widget(tile: String, label: String) =
         Widget(scene = SceneTile(ref = ElementRef(element = "tile_$tile")), place = WirePlace(cols = 2, rows = 1), label = label)
@@ -279,7 +281,7 @@ internal fun cupCard(me: Boolean, back: SceneBack?): PersonUi {
             listOf(SceneDrawing(tile = tile, cols = 2, rows = 1, scene = Scene(nodes = listOf(node), back = back), observed_at = Start.toJavaInstant())),
         ),
     )
-    val cup = SceneNode(x = num(36f), y = num(36f), fill = "primary", shape = SceneShape(w = num(30f)), tap = Tap(act = "cup"))
+    val cup = SceneNode(x = num(36f), y = num(36f), fill = "primary", shape = SceneShape(w = num(30f)), tap = tap)
     val device = DeviceId("desk".encodeUtf8())
     val listed = listOf(Device(device_id = device.bytes, kind = DeviceKind.DEVICE_KIND_DESKTOP))
     val sent = Card(name = NAME, devices = listed, layout = Layout(row = listOf(widget("cup", "Cup")), detail = listOf(widget("more", "More"))))
@@ -565,8 +567,42 @@ class PersonCardToggleTest {
         assertEquals(1, reached)
     }
 
-    private fun ComposeUiTest.cardWithActs(menu: HoldMenu, ran: MutableList<String>, back: SceneBack? = null, me: Boolean = true) {
-        val person = cupCard(me, back)
+    @Test
+    fun aTapOnALinkHandsItToThePlatformAndRunsNoAct() = runBare {
+        val acts = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        cardWithActs(HoldMenu(), acts, tap = Tap(open_ = "https://a.example/"), opened = opened)
+        onNode(hasContentDescription("Cup") and hasClickAction(), useUnmergedTree = true).performTouchInput { click() }
+        waitForIdle()
+        assertEquals(listOf("https://a.example/"), opened)
+        assertEquals(emptyList(), acts)
+        assertEquals(listOf(Haptic.TILE_TAPPED), felt.played)
+    }
+
+    @Test
+    fun aFriendsLinkOpensNothing() = runBare {
+        val opened = mutableListOf<String>()
+        cardWithActs(HoldMenu(), mutableListOf(), me = false, tap = Tap(open_ = "https://a.example/", friends = true), opened = opened)
+        onNodeWithContentDescription("Cup", useUnmergedTree = true).performTouchInput { click(Offset(width * 36f / 152f, height / 2f)) }
+        waitForIdle()
+        assertEquals(emptyList(), opened)
+        onNodeWithContentDescription("More", useUnmergedTree = true).assertExists()
+    }
+
+    private fun ComposeUiTest.cardWithActs(
+        menu: HoldMenu,
+        ran: MutableList<String>,
+        back: SceneBack? = null,
+        me: Boolean = true,
+        tap: Tap = Tap(act = "cup"),
+        opened: MutableList<String> = mutableListOf(),
+    ) {
+        val person = cupCard(me, back, tap)
+        val links = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened.add(uri)
+            }
+        }
         val acts = object : TileActs {
             override fun allows(tile: String) = tile == "cup"
 
@@ -574,7 +610,7 @@ class PersonCardToggleTest {
                 ran.add(tap.act)
             }
         }
-        tiled { CompositionLocalProvider(LocalTileActs provides acts) { PersonCard(person, hold = menu, openAtStart = false) } }
+        tiled { CompositionLocalProvider(LocalTileActs provides acts, LocalUriHandler provides links) { PersonCard(person, hold = menu, openAtStart = false) } }
     }
 
     @Test

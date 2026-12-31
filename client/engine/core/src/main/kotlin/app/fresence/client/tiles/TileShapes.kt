@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.scene.opensLink
 import fresence.content.v1.Num
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneGoo
@@ -155,6 +156,8 @@ internal fun Scene.taps(): List<Tap> {
     fun walk(nodes: List<SceneNode>): List<Tap> = nodes.flatMap { listOfNotNull(it.tap) + walk(it.group?.children.orEmpty()) }
     return listOfNotNull(tap) + walk(nodes) + walk(back?.nodes.orEmpty())
 }
+
+internal fun Scene.refusedLink(): String? = taps().map { it.open_ }.firstOrNull { it.isNotEmpty() && !opensLink(it) }
 
 fun tapBoxes(scene: Scene): Map<String, List<Float>> = scene.targets().associate { (id, box) -> id to listOf(box.left, box.top, box.right, box.bottom) }
 

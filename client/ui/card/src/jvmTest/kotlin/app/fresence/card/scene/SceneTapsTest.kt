@@ -10,6 +10,7 @@ import fresence.content.v1.SceneText
 import fresence.content.v1.Tap
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import fresence.content.v1.Scene as WireScene
 
 private fun num(value: Float) = Num(value_ = value)
@@ -36,6 +37,15 @@ class SceneTapsTest {
             SceneNode(x = num(x), y = num(60f), tap = Tap(act = "a"), text = SceneText(text = "1234567890123", size = num(40f), align = align))
         val all = boxes(long(16f, ""), long(100f, "center"), long(140f, "end"))
         assertEquals(listOf(16f to 148f, 52f to 148f, 4f to 140f), all.map { it.left to it.right })
+    }
+
+    @Test
+    fun aLinkTheViewerDoesNotOpenTakesNoTap() {
+        fun targets(tap: Tap) = boxes(dot(76f, 36f, 10f, tap)).size
+        assertEquals(1, targets(Tap(open_ = "https://a.example/")))
+        assertEquals(0, targets(Tap(open_ = "http://a.example/")))
+        assertEquals(0, targets(Tap(act = "a", open_ = "https://a.example/")))
+        assertNull(checkNotNull(sceneOf(WireScene(tap = Tap(open_ = "javascript:x")))).tap)
     }
 
     @Test

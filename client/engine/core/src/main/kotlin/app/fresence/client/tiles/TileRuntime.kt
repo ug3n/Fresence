@@ -222,7 +222,7 @@ internal class TileRuntime(
 
         fun canvasesAfter(made: Map<TileSize, TileResult<TileArt>>): Map<TileSize, TileArt> = made.mapNotNull { (size, result) ->
             val art = (result as? TileResult.Ok)?.value
-            (if (art == null) canvases[size] else art.takeIf { it.hasCanvas() })?.let { size to it }
+            (if (art == null) canvases[size] else art.takeIf { it.keepsBack() })?.let { size to it }
         }.toMap()
     }
 

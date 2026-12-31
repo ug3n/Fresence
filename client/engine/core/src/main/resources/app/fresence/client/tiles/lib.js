@@ -449,6 +449,11 @@ function __act(input) {
 }
 
 function __tap(tap) {
+  if (tap && typeof tap === "object" && !Array.isArray(tap)) {
+    const { open, friends, ...other } = tap;
+    if (typeof open !== "string" || !open || Object.keys(other).length) throw new Error("a tap that opens is { open: address, friends }");
+    return { open, friends: !!friends };
+  }
   const [act, value] = Array.isArray(tap) ? tap : [tap];
   if (!__own(__def.on || {}, act)) throw new Error(`no act "${act}"`);
   if (value !== undefined && typeof value !== "string" && !Number.isFinite(value)) throw new Error(`the value of act "${act}" is not a number or a text`);

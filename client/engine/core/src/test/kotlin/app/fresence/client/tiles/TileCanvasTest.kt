@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val NOW = 1_766_400_000_000L
@@ -102,7 +103,43 @@ class TileCanvasTest {
         val node = art.sizes.single().scene!!.nodes.single().group!!.children.single()
         assertEquals("hand", node.text!!.glyphs)
         assertEquals("", art.published().nodes.single().group!!.children.single().text!!.glyphs)
-        assertTrue(art.hasCanvas())
+        assertTrue(art.keepsBack())
+    }
+
+    private fun tapping(tap: String) = program("return { nodes: [text('a', 10, 40, 20, { tap: $tap })] };")
+
+    @Test
+    fun aTapThatOpensAnythingButAWebPageOrAPhoneNumberFailsTheRender() = runTest {
+        val art = art(tapping("{ open: 'https://a.example/?q=' + encodeURIComponent('é') }"))
+        assertEquals("https://a.example/?q=%C3%A9", art.sizes.single().scene!!.nodes.single().tap!!.open_)
+
+        val refused = tapping("{ open: 'http://a.example/' }")
+        assertTrue(thrown(refused).message.contains("cannot open"))
+        assertIs<TileResult.Failed>(TileRunner("a", refused).render(TileInput(2, 1, NOW)))
+        thrown(program("return { tap: { open: 'file:///etc/hosts' }, nodes: [] };"))
+        listOf("{ open: '' }", "{ open: 1 }", "{ open: 'tel:+1', act: 'a' }").forEach { thrown(tapping(it)) }
+    }
+
+    @Test
+    fun aLinkNotOpenedToFriendsIsNotPublished() = runTest {
+        val art = art(
+            program(
+                """
+                return {
+                  nodes: [group(0, 0, [
+                    text('a', 10, 40, 20, { tap: { open: 'tel:+1' } }),
+                    text('b', 60, 40, 20, { tap: { open: 'tel:+2', friends: true } }),
+                  ])],
+                  back: { nodes: [text('c', 10, 40, 20, { tap: { open: 'tel:+3' } })] },
+                };
+                """,
+            ),
+        )
+
+        assertEquals(listOf("tel:+2"), art.published().taps().map { it.open_ })
+        assertEquals(listOf("tel:+1", "tel:+2", "tel:+3"), art.sizes.single().scene!!.taps().map { it.open_ })
+        assertTrue(art.keepsBack())
+        assertNull(art(program("return { tap: { open: 'tel:+4' }, nodes: [] };")).published().tap)
     }
 
     @Test

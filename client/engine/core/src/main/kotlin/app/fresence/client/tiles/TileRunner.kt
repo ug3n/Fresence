@@ -324,6 +324,7 @@ private fun memory(state: TileState) = buildJsonObject {
 internal fun sceneOf(output: String): TileResult<Scene> {
     if (output.length > MAX_OUTPUT_CHARS) return TileResult.Failed(TileProblem.OverBound(null))
     val scene = wireScene(output) ?: return TileResult.Failed(TileProblem.Thrown("render returned no scene", null))
+    scene.refusedLink()?.let { return TileResult.Failed(TileProblem.Thrown(refusedLinkMessage(it), null)) }
     val broken = scene.brokenBound() ?: return TileResult.Ok(scene)
     return TileResult.Failed(TileProblem.OverBound(broken))
 }

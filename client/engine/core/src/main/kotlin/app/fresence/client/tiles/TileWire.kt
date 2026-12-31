@@ -107,6 +107,7 @@ private fun tap(sent: JsonElement?): Tap? {
         number = value?.takeUnless { it.isString }?.doubleOrNull,
         text = value?.takeIf { it.isString }?.content,
         friends = sent.word("friends") == "true",
+        open_ = sent.word("open"),
     )
 }
 
