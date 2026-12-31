@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
@@ -35,6 +38,8 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.fresence.model.RoomId
 import app.fresence.ui.room.clip.ViewfinderFrame
@@ -53,6 +58,9 @@ private const val BUILD_SECOND_FROM = 0.12f
 private const val BUILD_THIRD_FROM = 0.3f
 private const val SQUARE = 1f
 private const val UNDECODED = 0f
+private const val SHADE_AT_EDGE = 0.7f
+private const val SHADE_UNDER_ICONS = 0.55f
+private val ShadeFade = 32.dp
 
 @Immutable
 data class CaptureMeter(val zoom: Float = 1f, val elapsed: Duration = Duration.ZERO, val voice: Float = 0f, val silent: Boolean = false)
@@ -158,8 +166,31 @@ fun CaptureTiles(
                 FlyingShots(scene, held, chosen, shots.online, outline, telling(picture, shapes), page.player)
                 SentCount(scene, held)
             }
+            StatusBarShade(scene)
         }
     }
+}
+
+// The system icons keep the theme's tone over a risen card, so the theme's surface is what contrasts with them.
+@Composable
+private fun StatusBarShade(scene: CaptureScene) {
+    val bar = scene.geometry.safeTop
+    if (bar <= 0.dp) return
+    val tone = MaterialTheme.colorScheme.surface
+    val shade = remember(tone, bar) {
+        Brush.verticalGradient(
+            0f to tone.copy(alpha = SHADE_AT_EDGE),
+            bar / (bar + ShadeFade) to tone.copy(alpha = SHADE_UNDER_ICONS),
+            1f to tone.copy(alpha = 0f),
+        )
+    }
+    Box(Modifier.fillMaxWidth().height(bar + ShadeFade).fade { scene.underStatusBar() }.background(shade))
+}
+
+// 0 with the card at rest, 1 at the highest it rises.
+private fun CaptureScene.underStatusBar(): Float {
+    val risen = geometry.card.top - growingCard().top
+    return risen / geometry.highestRise.coerceAtLeast(1.dp)
 }
 
 // The page's rise for [shape], the chosen picture's height over its width; [UNDECODED] keeps the rise it has.

@@ -18,8 +18,10 @@ private const val COLUMNS_OVER_ROOMS = 5
 private const val ROWS = 3
 private const val FILM_CELLS = 3
 
+internal val CaptureGeometry.highestRise get() = (card.top - HighestCardTop).coerceAtLeast(0.dp)
+
 // How far the tops of the card and the frame rise for a picture of [shape], its height over its width.
-internal fun CaptureGeometry.riseFor(shape: Float): Dp = (frame.width * (shape - 1f)).coerceIn(0.dp, (card.top - HighestCardTop).coerceAtLeast(0.dp))
+internal fun CaptureGeometry.riseFor(shape: Float): Dp = (frame.width * (shape - 1f)).coerceIn(0.dp, highestRise)
 
 private fun DpRect.risen(by: Dp) = copy(top = top - by)
 

@@ -40,7 +40,7 @@ private val ZoomEndsBelowFrame = 85.dp
 
 class CaptureGeometry(
     screen: DpSize,
-    safeTop: Dp = 0.dp,
+    val safeTop: Dp = 0.dp,
     safeBottom: Dp = 0.dp,
     private val zoom: ClosedFloatingPointRange<Float> = 1f..1f,
     private val lenses: Int = 1,

@@ -18,12 +18,16 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.fresence.demo.DEMO_START
@@ -32,6 +36,8 @@ import app.fresence.model.RoomId
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.runOnMainClock
 import app.fresence.uikit.LocalNow
+import app.fresence.uikit.captureToImage
+import app.fresence.uikit.theme.fallbackColorScheme
 import fresence.media.v1.Kind
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.abs
@@ -47,18 +53,28 @@ private const val TALL = 1L
 private const val SQUARE = 2L
 private const val WIDE = 3L
 private const val OTHER_TALL = 4L
+private const val MOST_SHADE_A_FRAME = 0.3f
+private const val UNSEEN_SHADE = 0.02f
+private const val LEAST_SHADE = 0.45f
+private val Behind = Color.Red
+private val InTheBar = 12.dp
+private val BelowTheShade = 90.dp
+private val Margin = 2.dp
 
 private data class Frame(val card: Rect, val frame: Rect, val players: Map<Long, Rect>, val below: Set<Rect>)
 
 @OptIn(ExperimentalTestApi::class)
 class CaptureRiseTest : MainClockTest() {
-    private val geometry = CaptureGeometry(DpSize(300.dp, 760.dp), 24.dp, zoom = 1f..2f, lenses = 2)
+    private var screen = DpSize(300.dp, 760.dp)
+    private var geometry = CaptureGeometry(screen, 24.dp, zoom = 1f..2f, lenses = 2)
     private val rest = CaptureState(RoomId("friends".encodeUtf8()), CaptureStage.Rest)
     private val looking = rest.copy(stage = CaptureStage.Looking)
     private var state by mutableStateOf(rest)
     private var chosen by mutableStateOf<Long?>(null)
     private var posts by mutableStateOf(listOf(TALL, SQUARE, WIDE, OTHER_TALL))
     private val decoded = mutableStateMapOf<Any, ImageBitmap>()
+    private var dark by mutableStateOf(false)
+    private var paint by mutableStateOf(Color.Gray)
     private val pictures = mapOf(
         TALL to ImageBitmap(90, 160),
         SQUARE to ImageBitmap(100, 100),
@@ -72,7 +88,7 @@ class CaptureRiseTest : MainClockTest() {
 
     @Composable
     private fun TestPicture(whole: WholeShot?, id: Any, modifier: Modifier = Modifier) {
-        Box(modifier.background(Color.Gray)) {
+        Box(modifier.background(paint)) {
             val picture = decoded[id] ?: return@Box
             val size = Size(picture.width.toFloat(), picture.height.toFloat())
             WholePicture(whole, size, Modifier.fillMaxSize()) { placed, scale -> Image(picture, null, placed, contentScale = scale) }
@@ -83,9 +99,9 @@ class CaptureRiseTest : MainClockTest() {
         mainClock.autoAdvance = false
         cached.forEach { decoded[ShotKey(it)] = pictures.getValue(it) }
         setContent {
-            MaterialTheme {
+            MaterialTheme(fallbackColorScheme(dark)) {
                 CompositionLocalProvider(LocalNow provides remember { mutableStateOf(DEMO_START) }) {
-                    Box(Modifier.size(300.dp, 760.dp)) {
+                    Box(Modifier.size(screen).background(Behind)) {
                         CaptureTiles(
                             state,
                             CaptureShotsUi(posts.map(::shot), posts.size),
@@ -246,5 +262,63 @@ class CaptureRiseTest : MainClockTest() {
         assertRisen(trace.last(), liftFor(16f / 9f))
         assertOnlyTopsMove(listOf(start) + trace, liftFor(16f / 9f))
         (listOf(start) + trace).tops().assertOneWay()
+    }
+
+    private fun ComposeUiTest.pixel(x: Dp, y: Dp) = at(onRoot().captureToImage().toPixelMap(), x, y)
+
+    private fun ComposeUiTest.at(image: PixelMap, x: Dp, y: Dp) = with(density) { image[x.roundToPx(), y.roundToPx()] }
+
+    // The margin beside the card is bare backdrop, so what differs there between the bar and below it is the shade.
+    private fun ComposeUiTest.shade(): Float {
+        val tone = fallbackColorScheme(dark).surface
+        val image = onRoot().captureToImage().toPixelMap()
+        val under = at(image, Margin, InTheBar)
+        val bare = at(image, Margin, BelowTheShade)
+        val whole = floatArrayOf(tone.red - bare.red, tone.green - bare.green, tone.blue - bare.blue)
+        val seen = floatArrayOf(under.red - bare.red, under.green - bare.green, under.blue - bare.blue)
+        return whole.indices.sumOf { (whole[it] * seen[it]).toDouble() }.toFloat() / whole.fold(0f) { sum, it -> sum + it * it }
+    }
+
+    private fun ComposeUiTest.shades(count: Int = FRAMES, each: (Int) -> Unit): List<Float> = List(count) { index ->
+        each(index)
+        mainClock.advanceTimeByFrame()
+        shade()
+    }
+
+    @Test
+    fun theStatusBarIsShadedOverARisenPictureInBothThemes() = runOnMainClock {
+        show()
+        for ((theme, picture) in listOf(true to Color.White, false to Color.Black)) {
+            dark = theme
+            paint = picture
+            open(SQUARE)
+            assertTrue(abs(shade()) < UNSEEN_SHADE, "shaded with the card at rest, dark=$theme: ${shade()}")
+            open(TALL)
+            assertTrue(shade() > LEAST_SHADE, "no shade over the risen card, dark=$theme: ${shade()}")
+            val icons = pixel(150.dp, 20.dp).luminance()
+            // 3:1 against the system's icons, white ones in the dark theme and black ones in the light.
+            assertTrue(if (theme) icons < 0.3f else icons > 0.1f, "the icons sink into the picture, dark=$theme: $icons")
+        }
+    }
+
+    @Test
+    fun theShadeComesAndGoesWithTheRiseWithoutAPop() = runOnMainClock {
+        // A phone the card fills: it rests right under the status bar.
+        screen = DpSize(390.dp, 760.dp)
+        geometry = CaptureGeometry(screen, 48.dp, zoom = 1f..2f, lenses = 2)
+        dark = true
+        show()
+        open(SQUARE)
+        val up = shades { if (it == 0) chosen = TALL }
+        val down = shades { if (it == 0) chosen = SQUARE }
+        val again = shades { if (it == 0) chosen = TALL }
+        val closed = shades { if (it == 0) state = rest }
+        val opened = shades { if (it == 0) state = looking }
+        assertTrue(up.last() > LEAST_SHADE && opened.last() > LEAST_SHADE, "no shade: $up $opened")
+        assertTrue(abs(down.last()) < UNSEEN_SHADE && abs(closed.last()) < UNSEEN_SHADE, "the shade stays: $down $closed")
+        assertTrue(up == up.sorted() && down == down.sortedDescending(), "the shade flickers: $up $down")
+        (up + down + again + closed + opened).zipWithNext { from, to ->
+            assertTrue(abs(to - from) <= MOST_SHADE_A_FRAME, "the shade pops from $from to $to: ${up + down + again + closed + opened}")
+        }
     }
 }
