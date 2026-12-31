@@ -2,8 +2,10 @@ package app.fresence.uikit
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +39,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -355,6 +358,26 @@ suspend inline fun AwaitPointerEventScope.dragUntilUp(down: PointerInputChange, 
 private val ClickKeys = setOf(Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.DirectionCenter)
 
 // A clicked control keeps the focus it took, so the text typed next would land nowhere.
+
+/** Follows a finger from its horizontal slop until it leaves; a tap stays the child's. [onEnd] runs on a cancel too. */
+fun Modifier.followsSideDrag(key: Any, onStart: () -> Unit, onMove: Density.(x: Float) -> Unit, onEnd: () -> Unit): Modifier = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+        // Not onDragCancel: a removed node cancels the coroutine itself.
+        try {
+            onStart()
+            onMove(drag.position.x)
+            horizontalDrag(drag.id) {
+                onMove(it.position.x)
+                it.consume()
+            }
+        } finally {
+            onEnd()
+        }
+    }
+}
+
 @Composable
 fun Modifier.returnsFocus(to: FocusRequester, active: () -> Boolean): Modifier {
     var keyClicks by remember { mutableIntStateOf(0) }

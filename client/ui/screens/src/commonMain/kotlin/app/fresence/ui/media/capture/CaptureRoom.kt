@@ -365,10 +365,15 @@ private fun WatchedClip(item: StripItem, watched: Boolean, post: PostState, clip
     val playing = remember(item.id) { Ref<String>() }
     val file = playing.value ?: (item as? StripItem.Shot)?.shot?.file ?: item.media?.let { post.files.file(it.bytes.hex()) } ?: return
     playing.value = file
+    WatchedFile(item.id, file, watched, clips, modifier)
+}
+
+@Composable
+internal fun WatchedFile(key: Any, file: String, watched: Boolean, clips: SnapshotStateMap<Any, ClipEditor>, modifier: Modifier = Modifier) {
     val editor = remember(file) { ClipEditor(ClipTake(file, ClipMaxLength)) }
-    DisposableEffect(clips, item.id, editor) {
-        clips[item.id] = editor
-        onDispose { if (clips[item.id] === editor) clips.remove(item.id) }
+    DisposableEffect(clips, key, editor) {
+        clips[key] = editor
+        onDispose { if (clips[key] === editor) clips.remove(key) }
     }
     LaunchedEffect(editor, watched) { if (watched == (editor.paused != null)) editor.togglePause() }
     ClipTrimPlayer(editor, modifier, enabled = watched)

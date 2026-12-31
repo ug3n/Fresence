@@ -14,10 +14,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +54,7 @@ import app.fresence.ui.resources.posts_photo
 import app.fresence.ui.room.clip.ClipEditor
 import app.fresence.uikit.Pressable
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.followsSideDrag
 import app.fresence.uikit.scroll.horizontalScrollWithWheel
 import app.fresence.uikit.theme.VideoPalette
 import fresence.media.v1.Kind
@@ -87,8 +92,10 @@ internal fun BoxScope.ShotPage(
     online: Boolean,
     picture: @Composable (StripItem, Modifier) -> Unit,
 ) {
-    val cell: @Composable (HeldShot, () -> Float, () -> DpRect) -> Unit = { shot, opened, place ->
+    val cell: @Composable (HeldShot, () -> Float, () -> DpRect, (Boolean) -> Unit) -> Unit = { shot, opened, place, seeking ->
+        val sought = page.clips[shot.item.id].takeIf { scene.looking && !shot.leaving && shot.item.id == chosen?.id }
         val placed = Modifier.raised(opened).at(place).testTag("$CAPTURE_CELL_TAG${shot.item.id}")
+            .seekByDrag(sought, rememberUpdatedState(FilmTrack({ scene.page.filmCell(shot.rank) }, place, seeking)))
         ShotCell(scene, shot, shot.item.id == chosen?.id, online, picture, page.clips[shot.item.id], opened, placed)
     }
     Shown({ scene.phase.page }, Modifier.matchParentSize()) {
@@ -153,12 +160,39 @@ private fun BoxScope.CellFilm(item: StripItem, clip: ClipEditor?, opened: () -> 
 
 private fun Modifier.playhead(clip: ClipEditor) = drawBehind {
     val length = clip.length
-    val played = if (length == null || !length.isPositive()) 0f else (clip.position / length).toFloat().coerceIn(0f, 1f)
+    val played = if (length == null || !length.isPositive()) 0f else ((clip.scrub ?: clip.position) / length).toFloat().coerceIn(0f, 1f)
     val at = lerpFloat(PlayheadSides.toPx(), size.width - PlayheadSides.toPx(), played)
-    drawRect(Color.Black.copy(alpha = UNPLAYED_SHADE), Offset(at, 0f), Size(size.width - at, size.height))
+    drawRect(VideoPalette.CameraBackdrop.copy(alpha = UNPLAYED_SHADE), Offset(at, 0f), Size(size.width - at, size.height))
     val width = PlayheadWidth.toPx()
     val ends = PlayheadEnds.toPx()
-    drawRoundRect(Color.White, Offset(at - width / 2, ends), Size(width, size.height - 2 * ends), CornerRadius(width / 2))
+    drawRoundRect(VideoPalette.OnCamera, Offset(at - width / 2, ends), Size(width, size.height - 2 * ends), CornerRadius(width / 2))
+}
+
+private class FilmTrack(val open: () -> DpRect, val cell: () -> DpRect, val seeking: (Boolean) -> Unit)
+
+// The finger is read against where the film stands once open: the cell's own edge moves while it widens.
+private fun Modifier.seekByDrag(clip: ClipEditor?, track: State<FilmTrack>): Modifier {
+    if (clip == null) return this
+    return followsSideDrag(
+        clip,
+        onStart = {
+            track.value.seeking(true)
+            clip.paused = null
+        },
+        onMove = move@{ x ->
+            val length = clip.length ?: return@move
+            val open = track.value.open()
+            val from = (open.left + PlayheadSides).toPx()
+            val to = (open.right - PlayheadSides).toPx()
+            val part = ((track.value.cell().left.toPx() + x - from) / (to - from)).coerceIn(0f, 1f)
+            clip.scrub = length * part.toDouble()
+        },
+        onEnd = {
+            clip.scrub?.let { clip.position = it }
+            clip.scrub = null
+            track.value.seeking(false)
+        },
+    )
 }
 
 private fun StripItem.playsAsFilm(clips: Map<Any, ClipEditor>) = kind != Kind.KIND_PHOTO && (id in clips || (this as? StripItem.Shot)?.shot?.file != null)
@@ -180,27 +214,34 @@ private fun ShotGrid(
     held: List<HeldShot>,
     chosen: StripItem?,
     clips: Map<Any, ClipEditor>,
-    cell: @Composable (HeldShot, () -> Float, () -> DpRect) -> Unit,
+    cell: @Composable (HeldShot, () -> Float, () -> DpRect, (Boolean) -> Unit) -> Unit,
 ) {
     // A closing page falls back to the newest post, and the grid must not rearrange while it fades.
     val looked = lastKnown(chosen?.id.takeIf { scene.looking }) ?: chosen?.id
     val staying = held.filterNot { it.leaving }
-    val film = staying.firstOrNull { it.item.id == looked && it.item.playsAsFilm(clips) }?.rank?.takeIf { scene.page.filmFits(staying.size) }
+    val picked = staying.firstOrNull { it.item.id == looked && it.item.playsAsFilm(clips) }?.rank
+    val fits = scene.page.filmFits(staying.size)
+    val film = picked.takeIf { fits }
+    var seeking by remember { mutableStateOf<Any?>(null) }
     held.forEach { shot ->
         key(shot) {
             val rank by movedTo(shot.rank.toFloat())
             // A leaving post keeps its place while the others take theirs.
+            val dragged = shot.rank == picked && seeking == shot.item.id && !shot.leaving
             val aside = lastKnown(scene.page.asideFor(shot.rank, film).takeUnless { shot.leaving }) ?: DpOffset.Zero
             // Straight to the new slot: along the slots a post would run to the end of its row and back.
             val asideX by movedTo(aside.x.value)
             val asideY by movedTo(aside.y.value)
-            val opened = movedTo(if (shot.rank == film && !shot.leaving) 1f else 0f)
-            cell(shot, { opened.value }) {
+            val opened = movedTo(if ((shot.rank == film || dragged) && !shot.leaving) 1f else 0f)
+            val place = {
                 val before = rank.toInt()
                 val along = lerp(scene.page.postCell(before), scene.page.postCell(before + 1), rank - before)
-                val wider = (scene.page.filmCell(shot.rank).width - along.width) * opened.value
-                DpRect(along.left + asideX.dp, along.top + asideY.dp, along.right + asideX.dp + wider, along.bottom + asideY.dp)
+                val strip = scene.page.filmCell(shot.rank)
+                // Without a fit the two edges move as one: a right edge that stays must not swing.
+                val wide = if (!fits) lerp(along, strip, opened.value) else along.copy(right = along.right + (strip.width - along.width) * opened.value)
+                DpRect(wide.left + asideX.dp, wide.top + asideY.dp, wide.right + asideX.dp, wide.bottom + asideY.dp)
             }
+            cell(shot, { opened.value }, place) { held -> seeking = shot.item.id.takeIf { held } }
         }
     }
 }
