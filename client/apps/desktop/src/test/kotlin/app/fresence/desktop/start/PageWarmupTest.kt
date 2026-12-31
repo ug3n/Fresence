@@ -88,6 +88,16 @@ class PageWarmupTest {
     }
 
     @Test
+    fun theLeftoversOfTheWarmedPagesAreCollectedEvenWhenAPageFails() = runTest {
+        val steps = mutableListOf<String>()
+
+        warmThenCollect({ steps += "failed" }, collect = { steps += "collected" }) { steps += "warmed" }
+        warmThenCollect({ steps += "failed" }, collect = { steps += "collected" }) { error("page") }
+
+        assertEquals(listOf("warmed", "collected", "failed", "collected"), steps)
+    }
+
+    @Test
     fun aWarmUpThatTakesTooLongIsGivenUpWithoutAFailure() = runTest {
         val failures = mutableListOf<Throwable>()
 

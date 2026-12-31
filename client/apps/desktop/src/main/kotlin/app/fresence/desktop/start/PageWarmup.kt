@@ -64,11 +64,18 @@ internal suspend fun warmPages(clients: StateFlow<DesktopClient?>, windowShown: 
     windowShown.first { !it }
     val started = TimeSource.Monotonic.markNow()
     val failed = { e: Throwable -> log.error("desktop_page_warmup_failed", cause = e) }
-    guarded(failed) {
+    warmThenCollect(failed) {
         val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode
         composePages(readOnly(client.core), platform, client.state.version, Dimension(screen.width, screen.height), displayScale, failed)
         log.info("desktop_pages_warmed", "duration_ms" to started.elapsedNow().inWholeMilliseconds)
     }
+}
+
+// The closed pages leave tens of megabytes of pixels and glyphs that go only with their wrappers, and an idle window
+// allocates too little to bring a full collection.
+internal suspend fun warmThenCollect(failed: (Throwable) -> Unit, collect: () -> Unit = System::gc, warm: suspend () -> Unit) {
+    guarded(failed, warm)
+    collect()
 }
 
 // Only the caller's own cancellation leaves: the read-only agent refuses writes with one, and it must not pass for it.
