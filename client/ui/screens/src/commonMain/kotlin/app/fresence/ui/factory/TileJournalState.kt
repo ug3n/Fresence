@@ -1,0 +1,196 @@
+package app.fresence.ui.factory
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.fresence.model.JournalRefusal
+import app.fresence.model.JournalSpec
+import app.fresence.model.TileJournal
+import app.fresence.model.toInstant
+import fresence.content.v1.FieldValue
+import fresence.content.v1.TileRecord
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import okio.ByteString
+import kotlin.math.roundToLong
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+internal val JOURNAL_UNDO_SHOWN = 6.seconds
+
+private const val PRECISION = 1000.0
+
+internal data class JournalEntry(val id: ByteString, val value: Double?, val at: Instant, val zone: TimeZone) {
+    val local: LocalDateTime get() = at.toLocalDateTime(zone)
+}
+
+internal data class JournalDay(val date: LocalDate, val entries: List<JournalEntry>)
+
+internal data class JournalForm(val entry: JournalEntry?, val value: Double, val date: LocalDate, val time: LocalTime)
+
+/**
+ * A deleted entry leaves the list at once and is written only when [JOURNAL_UNDO_SHOWN] passes, another is deleted
+ * or the page [close]s. [scope] has to outlive the page.
+ */
+@Stable
+internal class TileJournalState(
+    private val journal: TileJournal,
+    private val tile: String,
+    private val scope: CoroutineScope,
+    private val clock: Clock,
+    private val zone: () -> TimeZone,
+) {
+    var spec by mutableStateOf<JournalSpec?>(null)
+        private set
+
+    private var records by mutableStateOf<List<TileRecord>?>(null)
+    private var deleted by mutableStateOf(emptySet<ByteString>())
+
+    val days: List<JournalDay>? by derivedStateOf {
+        records?.filterNot { it.id in deleted }
+            ?.map(::entryOf)
+            ?.sortedByDescending { it.at }
+            ?.groupBy { it.local.date }
+            ?.map { (date, entries) -> JournalDay(date, entries) }
+            ?.sortedByDescending { it.date }
+    }
+
+    var form by mutableStateOf<JournalForm?>(null)
+        private set
+
+    private var opened: JournalForm? = null
+
+    var refusal by mutableStateOf<JournalRefusal?>(null)
+        private set
+
+    var undoable by mutableStateOf<ByteString?>(null)
+        private set
+
+    private var lapse: Job? = null
+    private var saving = false
+
+    suspend fun follow(): Unit = coroutineScope {
+        // Kept after the last entry is gone, so one can still be added.
+        launch { journal.spec(tile).collect { if (it != null) spec = it } }
+        journal.records(tile).collect { records = it }
+    }
+
+    fun add() {
+        val spec = spec ?: return
+        val now = clock.now().toLocalDateTime(zone())
+        open(JournalForm(null, spec.default, now.date, LocalTime(now.hour, now.minute)))
+    }
+
+    fun edit(entry: JournalEntry) {
+        val spec = spec ?: return
+        val local = entry.local
+        open(JournalForm(entry, entry.value ?: spec.default, local.date, LocalTime(local.hour, local.minute)))
+    }
+
+    private fun open(next: JournalForm) {
+        opened = next
+        form = next
+        refusal = null
+    }
+
+    fun less() = step(-1)
+
+    fun more() = step(1)
+
+    private fun step(by: Int) {
+        val shown = form ?: return
+        val next = ((shown.value + by * (spec ?: return).step) * PRECISION).roundToLong() / PRECISION
+        form = shown.copy(value = if (shown.value >= 0) next.coerceAtLeast(0.0) else next)
+    }
+
+    fun moment(date: LocalDate, time: LocalTime) {
+        form = form?.copy(date = date, time = time)
+    }
+
+    fun dismiss() {
+        form = null
+        refusal = null
+    }
+
+    fun done() {
+        val asked = form ?: return
+        val from = opened ?: return
+        val field = (spec ?: return).field
+        if (saving) return
+        val entry = asked.entry
+        if (entry != null && asked == from) return dismiss()
+        val moved = asked.date != from.date || asked.time != from.time
+        val value = FieldValue(number = asked.value)
+        saving = true
+        scope.launch {
+            try {
+                refusal = if (entry == null) {
+                    val here = zone()
+                    journal.add(tile, asked.date.atTime(asked.time).toInstant(here), here, mapOf(field to value))
+                } else {
+                    val at = if (moved) asked.date.atTime(asked.time).toInstant(entry.zone) else entry.at
+                    val fields = if (asked.value != from.value) mapOf(field to value) else emptyMap()
+                    journal.edit(tile, entry.id, at, entry.zone, fields)
+                }
+                if (refusal == null && form === asked) form = null
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    fun delete() {
+        val entry = form?.entry ?: return
+        dismiss()
+        close()
+        deleted += entry.id
+        undoable = entry.id
+        lapse = scope.launch {
+            delay(JOURNAL_UNDO_SHOWN)
+            close()
+        }
+    }
+
+    fun undo() {
+        val id = undoable ?: return
+        lapse?.cancel()
+        undoable = null
+        deleted -= id
+    }
+
+    fun close() {
+        val id = undoable ?: return
+        undoable = null
+        lapse?.cancel()
+        scope.launch {
+            withContext(NonCancellable) {
+                journal.delete(tile, id, zone())?.let {
+                    deleted -= id
+                    refusal = it
+                }
+            }
+        }
+    }
+
+    private fun entryOf(record: TileRecord): JournalEntry = JournalEntry(
+        record.id,
+        spec?.let { record.fields[it.field]?.number },
+        record.at?.toInstant() ?: Instant.DISTANT_PAST,
+        runCatching { TimeZone.of(record.zone) }.getOrElse { zone() },
+    )
+}

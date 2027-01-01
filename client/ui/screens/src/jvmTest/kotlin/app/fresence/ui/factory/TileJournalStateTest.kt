@@ -1,0 +1,201 @@
+package app.fresence.ui.factory
+
+import app.fresence.model.JournalRefusal
+import app.fresence.model.TileJournal
+import app.fresence.model.toInstant
+import app.fresence.model.toWire
+import fresence.content.v1.FieldValue
+import fresence.content.v1.TileRecord
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+private val NOW = Instant.parse("2027-01-01T09:40:00Z")
+
+private fun glass(id: String, at: String, ml: Double) = TileRecord(
+    id = id.encodeUtf8(),
+    at = Instant.parse(at).toWire(),
+    zone = "UTC",
+    fields = mapOf("ml" to FieldValue(number = ml)),
+)
+
+private class Records(vararg held: TileRecord) : TileJournal {
+    val held = MutableStateFlow(held.toList())
+    val edits = mutableListOf<Map<String, FieldValue?>>()
+    val deleted = mutableListOf<ByteString>()
+    var refusal: JournalRefusal? = null
+
+    override fun records(tile: String): Flow<List<TileRecord>> = held
+
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? {
+        refusal?.let { return it }
+        held.update { it + TileRecord(id = "new${it.size}".encodeUtf8(), at = at.toWire(), zone = zone.id, fields = fields) }
+        return null
+    }
+
+    override suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal? {
+        refusal?.let { return it }
+        edits += fields
+        held.update { all ->
+            all.map { record ->
+                if (record.id != id) return@map record
+                record.copy(at = at.toWire(), fields = record.fields + fields.mapNotNull { (name, value) -> value?.let { name to it } })
+            }
+        }
+        return null
+    }
+
+    override suspend fun delete(tile: String, id: ByteString, zone: TimeZone): JournalRefusal? {
+        refusal?.let { return it }
+        deleted += id
+        held.update { all -> all.filterNot { it.id == id } }
+        return null
+    }
+}
+
+private object Stopped : Clock {
+    override fun now() = NOW
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TileJournalStateTest {
+    private val records = Records(glass("morning", "2027-01-01T08:00:00Z", 250.0), glass("yesterday", "2026-12-31T19:15:00Z", 500.0))
+
+    private fun TestScope.journal(): TileJournalState {
+        val state = TileJournalState(records, "water", backgroundScope, Stopped) { TimeZone.UTC }
+        backgroundScope.launch { state.follow() }
+        runCurrent()
+        return state
+    }
+
+    private fun TileJournalState.values() = days.orEmpty().map { day -> day.date to day.entries.map { it.value } }
+
+    private val today = LocalDate(2027, 1, 1)
+    private val yesterday = LocalDate(2026, 12, 31)
+
+    private fun TileJournalState.entryOfYesterday() = days!!.single { it.date == yesterday }.entries.single()
+
+    @Test
+    fun entriesAreListedByDayNewestFirst() = runTest {
+        assertEquals(listOf(today to listOf<Double?>(250.0), yesterday to listOf<Double?>(500.0)), journal().values())
+    }
+
+    @Test
+    fun aWrongGlassOfYesterdayIsCorrectedAndKeepsItsMoment() = runTest {
+        val journal = journal()
+        val wrong = journal.entryOfYesterday()
+        journal.edit(wrong)
+        repeat(5) { journal.less() }
+        journal.done()
+        runCurrent()
+
+        assertNull(journal.form)
+        assertEquals(250.0, journal.entryOfYesterday().value)
+        assertEquals(wrong.at, records.held.value.single { it.id == wrong.id }.at?.toInstant())
+    }
+
+    @Test
+    fun doneWithNothingChangedWritesNothing() = runTest {
+        val journal = journal()
+        journal.edit(journal.entryOfYesterday())
+        journal.done()
+        runCurrent()
+
+        assertNull(journal.form)
+        assertEquals(emptyList(), records.edits)
+    }
+
+    @Test
+    fun donePressedTwiceAddsOneEntry() = runTest {
+        val journal = journal()
+        journal.add()
+        journal.done()
+        journal.done()
+        runCurrent()
+
+        assertEquals(listOf<Double?>(250.0, 250.0), journal.values().first().second)
+    }
+
+    @Test
+    fun aRefusedEntryStaysInTheForm() = runTest {
+        val journal = journal()
+        records.refusal = JournalRefusal.TILE_FULL
+        journal.add()
+        journal.more()
+        journal.done()
+        runCurrent()
+
+        assertEquals(JournalRefusal.TILE_FULL, journal.refusal)
+        assertEquals(300.0, journal.form?.value)
+    }
+
+    @Test
+    fun aDeletedEntryIsWrittenOnlyWhenTheUndoIsGone() = runTest {
+        val journal = journal()
+        journal.edit(journal.entryOfYesterday())
+        journal.delete()
+        advanceTimeBy(JOURNAL_UNDO_SHOWN - 1.seconds)
+        runCurrent()
+
+        assertEquals(listOf(today), journal.days?.map { it.date })
+        assertEquals(emptyList(), records.deleted)
+
+        advanceTimeBy(2.seconds)
+        runCurrent()
+
+        assertEquals(listOf("yesterday".encodeUtf8()), records.deleted)
+        assertNull(journal.undoable)
+    }
+
+    @Test
+    fun anUndoneDeletionWritesNothing() = runTest {
+        val journal = journal()
+        journal.edit(journal.entryOfYesterday())
+        journal.delete()
+        journal.undo()
+        journal.close()
+        advanceTimeBy(JOURNAL_UNDO_SHOWN * 2)
+        runCurrent()
+
+        assertEquals(500.0, journal.entryOfYesterday().value)
+        assertEquals(emptyList(), records.deleted)
+    }
+
+    @Test
+    fun closingThePageWritesTheDeletion() = runTest {
+        val journal = journal()
+        journal.edit(journal.entryOfYesterday())
+        journal.delete()
+        journal.close()
+        runCurrent()
+
+        assertEquals(listOf("yesterday".encodeUtf8()), records.deleted)
+    }
+
+    @Test
+    fun anEntryCanBeAddedAfterTheLastOneIsDeleted() = runTest {
+        val journal = journal()
+        records.held.value = emptyList()
+        runCurrent()
+        journal.add()
+
+        assertEquals("ml", journal.spec?.field)
+        assertEquals(250.0, journal.form?.value)
+    }
+}

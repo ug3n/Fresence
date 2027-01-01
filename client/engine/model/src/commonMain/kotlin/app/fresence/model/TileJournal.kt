@@ -4,16 +4,39 @@ import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
 import okio.ByteString
+import kotlin.math.abs
 import kotlin.time.Instant
 
 enum class JournalRefusal { TOO_LARGE, GONE, FRIEND_FULL, TILE_FULL, ACCOUNT_FULL }
+
+data class JournalSpec(val field: String, val default: Double, val step: Double, val label: String = "", val unit: String = "")
+
+fun journalSpecOf(records: List<TileRecord>): JournalSpec? = records
+    .sortedByDescending { it.at?.toInstant() }
+    .firstNotNullOfOrNull { record ->
+        record.fields.entries.firstNotNullOfOrNull { (name, value) -> value.number?.let { JournalSpec(name, it, stepFor(it)) } }
+    }
+
+private fun stepFor(value: Double): Double {
+    val size = abs(value)
+    return when {
+        size >= 1000 -> 100.0
+        size >= 100 -> 50.0
+        size >= 20 -> 5.0
+        size >= 1 || size == 0.0 -> 1.0
+        else -> 0.1
+    }
+}
 
 /** The records of the owner's tiles, as the journal of the app reads and writes them. */
 interface TileJournal {
     /** Without the deleted ones. */
     fun records(tile: String): Flow<List<TileRecord>>
+
+    fun spec(tile: String): Flow<JournalSpec?> = records(tile).map(::journalSpecOf)
 
     suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal?
 
