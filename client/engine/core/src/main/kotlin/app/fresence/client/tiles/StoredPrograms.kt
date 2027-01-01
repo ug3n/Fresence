@@ -19,6 +19,8 @@ import fresence.content.v1.TileChoice
 import fresence.content.v1.TileOrigin
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileSetup
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 
@@ -28,11 +30,11 @@ private const val KEPT_CODES = 32
 internal const val NEW_API = 2
 
 private object UnpackedCodes {
-    private val kept = object : LinkedHashMap<ByteString, String>(KEPT_CODES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<ByteString, String>) = size > KEPT_CODES
-    }
+    private val kept = MutableStateFlow<Map<ByteString, String>>(emptyMap())
 
-    fun of(packed: ByteString): String = synchronized(kept) { kept[packed] } ?: unpacked(packed).also { synchronized(kept) { kept[packed] = it } }
+    fun of(packed: ByteString): String = kept.value[packed] ?: unpacked(packed).also { code ->
+        kept.update { held -> (if (held.size < KEPT_CODES) held else held - held.keys.first()) + (packed to code) }
+    }
 
     private fun unpacked(packed: ByteString): String {
         if (packed.size > TILE_CODE_MAX_PACKED_BYTES) return ""

@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import app.fresence.client.crypto.SEAL_OVERHEAD
 import app.fresence.model.LimitOwner.Account
 import app.fresence.model.LimitOwner.Recipient
 import app.fresence.model.LimitOwner.Room
@@ -7,6 +8,7 @@ import app.fresence.model.LimitOwner.Server
 import app.fresence.model.LimitPasses.AfterWait
 import app.fresence.model.LimitPasses.Never
 import app.fresence.model.LimitPasses.WhenFreed
+import app.fresence.protocol.MAX_BLOB_BYTES
 import fresence.errors.v1.ErrorReason
 
 enum class LimitPasses { AfterWait, WhenFreed, Never }
@@ -18,6 +20,9 @@ enum class LimitOwner { Account, Recipient, Room, Server }
 data class LimitKind(val passes: LimitPasses, val owner: LimitOwner?, val resentAsIs: Boolean = false)
 
 const val MAX_POSTS = 10
+
+const val MEDIA_MAX_BYTES = MAX_BLOB_BYTES
+const val MAX_CLIP_BYTES = MEDIA_MAX_BYTES - SEAL_OVERHEAD
 
 val SERVER_LIMITS: Map<String, LimitKind> = mapOf(
     ErrorReason.ERROR_REASON_RATE_LIMITED to LimitKind(AfterWait, Account, resentAsIs = true),
