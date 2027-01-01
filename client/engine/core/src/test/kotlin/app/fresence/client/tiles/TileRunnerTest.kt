@@ -49,6 +49,30 @@ class TileRunnerTest {
     }
 
     @Test
+    fun theProgramsOfTheNewApiInTheGuideDrawAtEverySizeAndState() = runTest {
+        val blocks = Regex("```js\n// tile.js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.text()).map { it.groupValues[1] }
+        val programs = blocks.filter { "api: 2" in it }.toList()
+        assertEquals(2, programs.size)
+        for ((index, program) in programs.withIndex()) {
+            val (code, source) = program.split("// source.js\n").let { it.first() to it.getOrElse(1) { "" } }
+            val runner = TileRunner("guide$index", code, source, newApi = true)
+            assertIs<TileResult.Ok<TileDeclaration>>(runner.describe(NOW), code)
+            val states = assertIs<TileResult.Ok<Map<String, JsonObject>>>(runner.states(NOW), code).value
+            for (data in listOf(null) + states.values) {
+                for ((cols, rows) in listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2)) {
+                    assertIs<TileResult.Ok<*>>(runner.render(TileInput(cols, rows, NOW, data = data)), "$index $cols x $rows")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theShareOfAnOutlineTakesTheProgressOfAPlayingTrack() = runTest {
+        val node = scene(tile("return { nodes: [outline('circle', 36, 36, 56, 6, 'primary', ${track(playing = true, position = 50_000)})] };")).nodes.single()
+        assertEquals(NOW + 150_000, node.shape!!.trim.last().span?.end_ms)
+    }
+
+    @Test
     fun everyStudioTileDrawsAtEverySizeAndState() = runTest {
         val files = listOf("ci", "coffee", "commits", "focus", "gpu", "price", "review", "server", "trip", "water")
         for (name in files) {

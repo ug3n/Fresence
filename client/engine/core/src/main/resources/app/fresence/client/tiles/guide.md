@@ -187,6 +187,48 @@ source({ needs: {
 - A tile with an act of `friends: true` gets `{ stale: false }` for every input on all devices, the user's too, so name every input in `sample`.
 - The check draws the tile without each address and line (`without rating`) and with an old value and a failure (`rating is old`).
 
+### Records of a program with `api: 2`
+
+What the user does again and again (a glass, a weight, an expense) is a record: the app keeps every one with its time and lets the user correct it. Do not count it in `state`.
+
+```js
+// tile.js
+tile({
+  api: 2,
+  record: { ml: { type: "number", label: "Volume", unit: "ml", value: 250 } },
+  settings: { goal: { type: "number", label: "Goal", min: 500, max: 5000, step: 250, value: 2000, unit: "ml" } },
+  on: { drink: { label: "+ glass", add: () => ({}) } },
+  sample: { records: [{ ml: 250 }, { ml: 500 }] },
+  states: { "Empty": { records: [] }, "Goal": { records: [{ ml: 2000 }] } },
+  render({ today, settings, w, h }) {
+    const c = tones("blue"), ml = sum(today, "ml");
+    return { plate: c.plate, tap: "drink", nodes: [
+      liquid(h - h * clamp(ml / settings.goal), { id: "water", fill: c.mid }),
+      text(ml, 16, 44, fit(String(ml), w - 32, 28, "hero"), { id: "ml", face: "hero", fill: c.ink }),
+    ] };
+  },
+});
+```
+
+- `record` has at most 4 fields of `number`, `text`, `date`, `time`, `choice` or `place`. `render` gets `records`, each with its fields, `id` and `at`, and `today`, those of the current day.
+- `add(t, value)` stands in an act in place of `run` and returns the fields of one new record; a field left out takes its `value` of `record`. `t` has `settings` without those of type `key`, `knobs`, `records`, `today` and `now`; `value` is that of the tap, 500 for `tap: ["drink", 500]`.
+- `ask: "ml"` beside `add` names one field: the app asks the user for it after the tap. Draw no input of your own.
+
+### Time in a program with `api: 2`
+
+Time that runs evenly needs no new drawing:
+
+- `progress(data.media)` is the share of the track played, 0 to 1. While it plays this is a `between` and not a number, so give it whole to a field that takes one and never calculate with it, write it as a text or pass it to `widget` as `share`. Such fields are the `share` of `outline`, `x`, `y`, `alpha`, `rotate`, `scale` and the sizes of a node, but no points of a `line`: `outline("circle", 36, 36, 56, 6, c.strong, progress(data.media), { id: "played" })`. For a bar in units write `between(from, to, startMs, endMs)` yourself.
+- `elapsed(data.game)` is the running time of a game session for `text`, `""` with no game on.
+
+What changes at a known time goes in `moments: t => [...]`, a list of times in ms, such as a sunset or the next lesson. The app draws the tile at `now` and at each of them ahead, and it changes on time with all devices of the user off.
+
+- `t` is that of `render`. `t.nextDay` is the start of the next day of the user: name it when the tile has inputs and shows a day. Without inputs the app adds midnight itself.
+- `render` takes the time from `now` and never from `Date`, or every later drawing is the same.
+- At most 96 times are taken, up to 48 hours ahead. An input that grows old is a moment already.
+- Friends get the later drawings early. So draw nothing private ahead: a surprise for tomorrow is on their devices today.
+- A later drawing sends each changed node whole. What stays and what moves are separate nodes: the sky is one, the sun another.
+
 ### A look of a built-in tile
 
 The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far these tiles have looks: battery, computer, one value, music and video, game, chess, air, weather, text:
