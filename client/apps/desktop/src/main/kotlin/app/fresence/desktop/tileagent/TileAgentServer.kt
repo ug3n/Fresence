@@ -5,6 +5,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentModels
 import app.fresence.model.scene.TileAgentProgram
@@ -12,6 +13,7 @@ import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import fresence.content.v1.TileArt
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -110,6 +112,7 @@ internal class TileAgentServer(
     painter: TilePainter = offscreenPainter,
     model: () -> AppModel? = { null },
     override val pictures: RequestPictureStore? = null,
+    canvases: () -> Map<CanvasSlot, TileArt> = { emptyMap() },
 ) : TileAgentHost,
     AutoCloseable {
     /** Requests are served in `requests`; `work` holds the part of one that may be ended while its answer is still written. */
@@ -131,7 +134,7 @@ internal class TileAgentServer(
     }
 
     private val mutex = Mutex()
-    private val tools = TileAgentTools(bench, log, painter, model, pictures)
+    private val tools = TileAgentTools(bench, log, painter, model, pictures, canvases)
     private val mutableState = MutableStateFlow<TileAgentState>(TileAgentState.Off)
 
     @Volatile private var running: Running? = null

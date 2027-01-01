@@ -20,7 +20,9 @@ import app.fresence.client.tiles.TileSummary
 import app.fresence.client.tiles.TileWishHeld
 import app.fresence.client.tiles.describe
 import app.fresence.model.AppModel
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileLineLeft
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -193,9 +195,10 @@ internal class TileAgentTools(
     private val painter: TilePainter,
     model: () -> AppModel?,
     private val pictures: RequestPictureStore? = null,
+    canvases: () -> Map<CanvasSlot, TileArt> = { emptyMap() },
 ) {
     private val cards = CardTools(bench, log, ::pictured)
-    private val cardLook = CardLook(bench, log, model)
+    private val cardLook = CardLook(bench, log, model, canvases)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
     suspend fun call(

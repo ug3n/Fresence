@@ -1,8 +1,10 @@
 package app.fresence.desktop.tileagent
 
+import androidx.compose.ui.graphics.toArgb
 import app.fresence.card.tile.MEDIA_ELEMENT
 import app.fresence.card.tile.TIME_ZONE_ELEMENT
 import app.fresence.card.tile.WEATHER_ELEMENT
+import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_PREFIX
 import fresence.content.v1.ClockTile
 import fresence.content.v1.ElementRef
@@ -18,6 +20,7 @@ import fresence.content.v1.SceneTile
 import fresence.content.v1.WeatherTile
 import fresence.content.v1.Widget
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,7 +58,31 @@ private val dot = SceneDrawing(
     ),
 )
 
-class CardPictureTest {
+private const val FILLED_CANVAS = """tile({ name: "Art", sample: {}, render: () => ({ plate: "surfaceContainerHighest",
+    nodes: [canvas(16, 16, 280, 120, c => c.fill(rect(0, 0, 280, 120), "primary"), { id: "art" })] }) });"""
+
+internal class CardPictureTest : ServedAgent() {
+    @Test
+    fun whatAnOwnTileDrawsOnItsCanvasIsInThePictureOfThePutCard() {
+        connect()
+        runBlocking { bench.cards.ask("c1", "tea", CardMakeup.MIX) }
+        val session = listOf("Mcp-Session-Id: first")
+        val code = JsonPrimitive(FILLED_CANVAS)
+        call("tile_put", """{"id":"main","card":"c1","size":"4x2","code":$code}""", session).answer()
+
+        val put = call(
+            "card_put",
+            """{"id":"c1","name":"Tea","plan":"art","row":[{"kind":"clock","col":0,"row":0,"cols":1,"rows":1}],
+                "detail":[{"kind":"own","id":"main","col":0,"row":0,"cols":4,"rows":2}]}""",
+            session,
+        ).answer()
+
+        val image = ImageIO.read(checkNotNull(put.png) { put.text }.inputStream())
+        val primary = tileSchemes.getValue("light").primary.toArgb()
+        val light = (0 until image.width / 2).sumOf { x -> (0 until image.height).count { y -> image.getRGB(x, y) == primary } }
+        assertTrue(light > image.width / 2 * image.height / 10, "$light pixels of the canvas in the light card")
+    }
+
     @Test
     fun theCardIsDrawnLightBesideDarkWithItsCustomTile() = runBlocking {
         val png = cardPicture("Sam", layout, listOf(dot), NOON)

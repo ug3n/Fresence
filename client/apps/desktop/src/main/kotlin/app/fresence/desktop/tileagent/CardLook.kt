@@ -4,9 +4,11 @@ import app.fresence.client.runtime.Logger
 import app.fresence.client.tiles.TileBench
 import app.fresence.model.AppModel
 import app.fresence.model.incognitoInEffect
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.programTile
 import app.fresence.ui.model.cardOnShow
+import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
@@ -29,7 +31,12 @@ internal fun JsonArrayBuilder.cardLookTool() = tool(
 private const val OWN_ELSEWHERE =
     "An own tile here belongs to this card: $CARD_PUT_TOOL does not take it into a card with another id, put its program there again."
 
-internal class CardLook(private val bench: TileBench, private val log: Logger, private val model: () -> AppModel?) {
+internal class CardLook(
+    private val bench: TileBench,
+    private val log: Logger,
+    private val model: () -> AppModel?,
+    private val canvases: () -> Map<CanvasSlot, TileArt>,
+) {
     suspend fun look(): ToolResult {
         val held = model()
         val content = held?.me?.content ?: return ToolResult("There is no card yet: the user has no account on this computer.", failed = true)
@@ -42,7 +49,7 @@ internal class CardLook(private val bench: TileBench, private val log: Logger, p
         val incognito = incognitoInEffect(content, now) != null
         val text = text(strips, perRoom, incognito)
         val picture = try {
-            cardPicture(checkNotNull(cardOnShow(held, now, perRoom.mapTo(HashSet()) { TILE_PREFIX + it })), now)
+            cardPicture(checkNotNull(cardOnShow(held, now, perRoom.mapTo(HashSet()) { TILE_PREFIX + it })), now, canvases())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

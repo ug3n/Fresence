@@ -8,12 +8,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import app.fresence.card.scene.LocalTileActs
 import app.fresence.model.AccountId
 import app.fresence.model.AccountName
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
 import app.fresence.ui.model.MemberPresence
 import app.fresence.ui.model.PersonUi
+import app.fresence.ui.rooms.CanvasesOnly
 import app.fresence.ui.rooms.PersonCard
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.LocalRunner
@@ -21,6 +24,7 @@ import app.fresence.uikit.rememberRunner
 import app.fresence.uikit.theme.fresenceTypography
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.CoroutineScope
 import okio.ByteString
 import kotlin.time.Instant
@@ -34,19 +38,30 @@ fun FilledCard(
     scheme: ColorScheme,
     actions: CoroutineScope,
     modifier: Modifier = Modifier,
+    canvases: Map<CanvasSlot, TileArt> = emptyMap(),
 ) {
     val person = remember(name, layout, drawings, now) { filledPerson(name, layout, drawings, now) }
-    ShownCard(person, now, scheme, actions, modifier)
+    ShownCard(person, now, scheme, actions, modifier, canvases)
 }
 
 /** [person] as a room draws it, outside of the app's own window. */
 @Composable
-fun ShownCard(person: PersonUi, now: Instant, scheme: ColorScheme, actions: CoroutineScope, modifier: Modifier = Modifier) {
+fun ShownCard(
+    person: PersonUi,
+    now: Instant,
+    scheme: ColorScheme,
+    actions: CoroutineScope,
+    modifier: Modifier = Modifier,
+    canvases: Map<CanvasSlot, TileArt> = emptyMap(),
+) {
+    val drawn = rememberUpdatedState(canvases)
+    val acts = remember(drawn) { CanvasesOnly(drawn) }
     MaterialTheme(colorScheme = scheme, typography = fresenceTypography()) {
         CompositionLocalProvider(
             LocalNow provides rememberUpdatedState(now),
             LocalRunner provides rememberRunner(actions),
             LocalContentColor provides scheme.onSurface,
+            LocalTileActs provides acts,
         ) {
             PersonCard(person, modifier, showStickers = false, openAtStart = true)
         }

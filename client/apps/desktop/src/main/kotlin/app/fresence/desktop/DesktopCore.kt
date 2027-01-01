@@ -335,8 +335,18 @@ internal class DesktopCore(
         val config = { core.model.value.config }
         val runs = TileRuns(env, core.tileBench, config, core::editConfig, cacheDir.resolve(TILE_RUN_DIR), agentSearch, turn = agentTurn)
         val pictures = RequestPictureStore(requestPicturesDir, dispatchers.io, log, core.tileBench::requestIdsNow)
-        val tileAgent =
-            TileAgentServer(env.scope, log, core.tileBench, config, core::editConfig, version, runs, model = { core.model.value }, pictures = pictures)
+        val tileAgent = TileAgentServer(
+            env.scope,
+            log,
+            core.tileBench,
+            config,
+            core::editConfig,
+            version,
+            runs,
+            model = { core.model.value },
+            pictures = pictures,
+            canvases = { core.customTiles.canvases.value },
+        )
         core.setTileAgentHost(tileAgent)
         env.scope.launch { tileAgent.start() }
         return DesktopClient(id, core, state, tileAgent)

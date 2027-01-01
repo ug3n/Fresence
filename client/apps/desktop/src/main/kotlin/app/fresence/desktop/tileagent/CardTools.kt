@@ -265,7 +265,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
                 run?.made = true
                 run?.cardMade = true
                 val notes = layout.notes + looks(found.filterKeys(layout.custom::containsKey), layout.custom)
-                val png = picture(stored.saved, drawings.values.toList(), now)
+                val png = picture(stored.saved, found, drawings.values.toList(), now)
                 ToolResult(stored(id, stored, notes, last = run != null, bothers(asked, png, look)), image = png)
             }
 
@@ -281,10 +281,10 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         return failed("Not stored:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $CARD_PUT_TOOL again.")
     }
 
-    private suspend fun picture(saved: SavedCard, drawings: List<SceneDrawing>, now: Instant): ByteArray? {
+    private suspend fun picture(saved: SavedCard, programs: Map<String, TileProgram>, drawings: List<SceneDrawing>, now: Instant): ByteArray? {
         val layout = saved.layout ?: return null
         return try {
-            cardPicture(saved.name, layout, drawings, now)
+            cardPicture(saved.name, layout, drawings, now, bench.cards.canvases(layout, programs, now))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

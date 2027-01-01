@@ -7,6 +7,7 @@ import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.customTiles
 import app.fresence.model.keepingHandMade
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.programRef
@@ -18,6 +19,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileWish
 import fresence.content.v1.Widget
@@ -112,7 +114,21 @@ class CardBench internal constructor(
 
     /** By id, the custom tiles of `layout` drawn in their places with sample readings; one that does not draw is left out. */
     suspend fun drawings(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<String, SceneDrawing> =
-        (layout.row + layout.detail).mapNotNull { widget ->
+        placed(layout, programs, now).mapNotNull { (tile, size, runner, input) ->
+            val scene = (runner.render(input) as? TileResult.Ok)?.value
+            scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
+        }.toMap()
+
+    /** [drawings] with what the programs drew on their canvases, which a [SceneDrawing] has no place for. */
+    suspend fun canvases(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<CanvasSlot, TileArt> =
+        placed(layout, programs, now).mapNotNull { (tile, size, runner, input) ->
+            (runner.draw(input) as? TileResult.Ok)?.value?.let { CanvasSlot(tile, size) to it }
+        }.toMap()
+
+    private data class Placed(val tile: String, val size: TileSize, val runner: TileRunner, val input: TileInput)
+
+    private fun placed(layout: Layout, programs: Map<String, TileProgram>, now: Instant): List<Placed> = (layout.row + layout.detail)
+        .mapNotNull { widget ->
             val tile = widget.programTile ?: return@mapNotNull null
             val program = programs[tile] ?: return@mapNotNull null
             val size = TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
@@ -124,9 +140,8 @@ class CardBench internal constructor(
                 living = program.living,
                 tone = program.tone,
             )
-            val scene = (TileRunner(tile, program.code, program.source, engine).render(input) as? TileResult.Ok)?.value
-            scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
-        }.toMap()
+            Placed(tile, size, TileRunner(tile, program.code, program.source, engine), input)
+        }
 
     /** Whether a tile moves by itself, and where in its size a text is under `text`:1 to one of `schemes`. */
     suspend fun look(tile: String, program: TileProgram, size: TileSize, schemes: Map<String, TilePalette>, text: Float): CardTileLook {
