@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
 import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileWishView
 import app.fresence.ui.factory.AskBody
 import app.fresence.ui.factory.AskChip
 import app.fresence.ui.factory.AskFilledButton
@@ -76,6 +78,7 @@ import app.fresence.ui.factory.gaveUpReason
 import app.fresence.ui.factory.starter
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.ask_answer
 import app.fresence.ui.resources.ask_drawing_card
 import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
@@ -84,6 +87,7 @@ import app.fresence.ui.resources.ask_photo_not_a_picture
 import app.fresence.ui.resources.ask_photo_too_large
 import app.fresence.ui.resources.ask_photo_too_many
 import app.fresence.ui.resources.ask_plan_hint
+import app.fresence.ui.resources.ask_questions_wait
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
@@ -342,6 +346,8 @@ private fun AskRequest.line(): String {
     val drawing = drawing
     val gaveUp = gaveUp
     return when {
+        wish is TileWishView.Asked -> stringResource(Res.string.ask_questions_wait)
+
         drawing?.looking == true -> stringResource(Res.string.factory_looked_over)
 
         drawing != null && kind == AskKind.CARD -> {
@@ -370,8 +376,15 @@ internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modi
         } else {
             Modifier.onPlaced { placed -> placed.boundsInRoot().takeUnless { it.isEmpty }?.let { ask.state.waits.slots.figure = it } }
         }
-    AskRunRow(drawing?.startedAt, request.wish.text, request.line(), modifier, born, rest) {
-        if (drawing == null && !request.starting && agent != null) {
+    val asked = request.wish as? TileWishView.Asked
+    AskRunRow(drawing?.startedAt.takeIf { asked == null }, request.wish.text, request.line(), modifier, born, rest) {
+        if (asked != null) {
+            val replies = ask.state.replies[request.id].orEmpty()
+            val answered = asked.questions.all { replies[it.id]?.answer != null }
+            Button({ ask.state.answerQuestions(request.id, agent) }, enabled = answered && !request.starting) {
+                Text(stringResource(Res.string.ask_answer))
+            }
+        } else if (drawing == null && !request.starting && agent != null) {
             AskFilledButton("refresh", stringResource(Res.string.factory_try_again)) { ask.state.goOn(request.id, agent) }
         }
         AskTonalButton(if (drawing == null) "close" else "stop", stringResource(Res.string.factory_stop)) { ask.state.stop(ask.card, request) }

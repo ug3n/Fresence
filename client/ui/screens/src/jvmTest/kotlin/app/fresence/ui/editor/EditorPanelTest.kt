@@ -36,7 +36,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -96,6 +99,7 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.tiles.TileJournal
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.AppState
@@ -109,6 +113,7 @@ import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
 import app.fresence.ui.editor.shell.ASK_SUBJECT_TAG
+import app.fresence.ui.editor.shell.questionOptionTag
 import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
@@ -137,6 +142,9 @@ import fresence.content.v1.MeasureTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TextTile
+import fresence.content.v1.WishAnswer
+import fresence.content.v1.WishOption
+import fresence.content.v1.WishQuestion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1578,6 +1586,48 @@ class EditorPanelTest : MainClockTest() {
             field.performClick()
             mainClock.advanceTimeBy(SETTLE_MS)
             check(ask, picker, field)
+        }
+    }
+
+    private class AskedOnAnotherDevice(of: CustomTiles, questions: List<WishQuestion>) : CustomTiles by of {
+        val given = mutableListOf<Pair<String, Map<String, WishAnswer>>>()
+        override val view = MutableStateFlow(
+            CustomTilesView(unnamed = listOf(UnnamedRequest("t1", TileWishView.Asked(WISH, DEMO_START + 1.hours, questions)))),
+        )
+
+        override suspend fun answerQuestions(request: String, answers: Map<String, WishAnswer>): Boolean {
+            given += request to answers
+            view.value = CustomTilesView(unnamed = listOf(UnnamedRequest("t1", TileWishView.Waiting(WISH, DEMO_START + 1.hours))))
+            return true
+        }
+    }
+
+    @Test
+    fun aPhoneWithoutAnAgentAnswersTheQuestionsAndKeepsTheAnswerButtonInSight() {
+        val agent = SampleAgent(DemoClock(), servesAgent = false)
+        val questions = List(4) { at ->
+            WishQuestion(id = "q$at", text = "Question $at?", options = listOf(WishOption(id = "a", label = "Tea"), WishOption(id = "b", label = "Coffee")))
+        }
+        val tiles = AskedOnAnotherDevice(agent.customTiles, questions)
+        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+            val ask = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+            showCardEditor(agent, ask = ask)
+            settle()
+            val answer = onNode(hasText("Answer") and hasClickAction() and inAskLine)
+            fun picks(asked: List<WishQuestion>) = asked.forEach { question ->
+                answer.assertIsDisplayed().assertIsNotEnabled()
+                onNodeWithTag(questionOptionTag(question.id, "b")).performClick().assertIsSelected()
+            }
+            picks(questions.take(2))
+            onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = 0f) }
+            settle()
+            picks(questions.drop(2))
+            answer.assertIsDisplayed().assertIsEnabled().performClick()
+            settle()
+            assertEquals(listOf("t1" to questions.associate { it.id to WishAnswer(option = "b") }), tiles.given.toList())
+            onNodeWithText("Question 0?").assertDoesNotExist()
+            onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}").assertExists()
+            onNodeWithTag(ASK_FIELD_TAG).assertDoesNotExist()
         }
     }
 

@@ -1568,6 +1568,10 @@
     <string name="ask_keep_mine">Keep mine</string>
     <string name="ask_draw">Draw</string>
     <string name="ask_plan_hint">Add something, then draw</string>
+    <string name="ask_answer">Answer</string>
+    <string name="ask_decide">Decide yourself</string>
+    <string name="ask_own_answer">Your own answer</string>
+    <string name="ask_questions_wait">Waits for your answers</string>
     <string name="ask_drawing_card">%1$s is drawing a card, %2$d min</string>
     <string name="tile_remade">Replaced the tile</string>
     <string name="tile_review_line">Review the command</string>

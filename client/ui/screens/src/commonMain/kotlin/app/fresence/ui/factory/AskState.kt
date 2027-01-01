@@ -79,67 +79,15 @@ sealed interface AskResult {
     data class Builtin(override val id: String, val lead: String) : AskResult
 }
 
-/** What the middle of the card editor shows. */
-sealed interface AskMiddle {
-    data object Own : AskMiddle
-
-    data class InWork(val request: AskRequest) : AskMiddle
-
-    data class Planned(val request: AskRequest, val plan: CardPlan) : AskMiddle
-
-    /** A drawn card waits for an answer; a drawn tile waits in the gallery and needs none. */
-    data class Finished(val result: AskResult.Card) : AskMiddle
-
-    /** A set the user opened to look at or to change. */
-    data class Opened(val result: AskResult.Card) : AskMiddle
-}
-
 /** What the next request changes: the made card on show, else the tile chosen on the card. */
 fun askSubject(middle: AskMiddle, chosen: CustomTile?, builtin: AskResult.Builtin? = null): AskResult? {
     val shown = when (middle) {
         is AskMiddle.Finished -> middle.result
         is AskMiddle.Opened -> middle.result
         is AskMiddle.Planned -> return null
-        AskMiddle.Own, is AskMiddle.InWork -> null
+        AskMiddle.Own, is AskMiddle.InWork, is AskMiddle.Asked -> null
     }
     return shown ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: builtin
-}
-
-val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
-
-/** A request the agent runs comes first, then the newest of results not answered and plans, then the newest request that waits. */
-fun askMiddle(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant, opened: String? = null): AskMiddle {
-    val drawing = run as? TileRun.Drawing
-    val requests = requests(view, cards, run)
-    requests.firstOrNull { it.drawing != null }?.let { return it.middle() }
-    cards.firstOrNull { it.id == opened && it.layout != null }?.let {
-        return AskMiddle.Opened(AskResult.Card(it, it.madeAt ?: Instant.DISTANT_PAST))
-    }
-    val finished = drawn(cards)
-        .filter { it.card.wish.isOver(it.id, drawing) && it.madeAt >= since && it.key !in answered }
-        .maxByOrNull { it.madeAt }
-    val planned = requests.mapNotNull { request -> (request.wish as? TileWishView.Planned)?.let { request to it.since } }.maxByOrNull { it.second }
-    if (finished != null && (planned == null || finished.madeAt >= planned.second)) return AskMiddle.Finished(finished)
-    return (planned?.first ?: requests.firstOrNull())?.middle() ?: AskMiddle.Own
-}
-
-private fun AskRequest.middle(): AskMiddle = (wish as? TileWishView.Planned)?.let { AskMiddle.Planned(this, it.plan) } ?: AskMiddle.InWork(this)
-
-private fun drawn(cards: List<CustomCard>): List<AskResult.Card> =
-    cards.mapNotNull { card -> card.madeAt?.takeIf { card.layout != null && card.makeup != null }?.let { AskResult.Card(card, it) } }
-
-private fun TileWishView?.isOver(id: String, drawing: TileRun.Drawing?) = this == null || this is TileWishView.Improving && drawing?.tile != id
-
-/** Newest first as far as the account tells the time. */
-private fun requests(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?): List<AskRequest> {
-    val drawing = run as? TileRun.Drawing
-    fun request(id: String, kind: AskKind, wish: TileWishView?) = wish?.takeUnless { it.isOver(id, drawing) }?.let {
-        AskRequest(id, kind, it, drawing?.takeIf { run -> run.tile == id }, (run as? TileRun.Failed)?.takeIf { run -> run.tile == id })
-    }
-    val asked = cards.mapNotNull { card -> request(card.id, AskKind.CARD, card.wish)?.let { it to card.madeAt } } +
-        (view.tiles.map { Triple(it.id, AskKind.TILE, it.wish) } + view.unnamed.map { Triple(it.id, AskKind.OPEN, it.wish) })
-            .mapNotNull { (id, kind, wish) -> request(id, kind, wish)?.let { it to (wish as? TileWishView.Waiting)?.since } }
-    return asked.sortedByDescending { it.second ?: Instant.DISTANT_PAST }.map { it.first }
 }
 
 /** The field is wanted. */
@@ -292,6 +240,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         return when (this) {
             is AskMiddle.InWork -> AskMiddle.InWork(request.started())
             is AskMiddle.Planned -> copy(request = request.started())
+            is AskMiddle.Asked -> copy(request = request.started())
             AskMiddle.Own, is AskMiddle.Finished, is AskMiddle.Opened -> this
         }
     }
@@ -529,6 +478,25 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     }
 
     var versionsOf by mutableStateOf<String?>(null)
+
+    /** By request and question. */
+    var replies by mutableStateOf(emptyMap<String, Map<String, QuestionReply>>())
+        private set
+
+    fun reply(request: String, question: String, reply: QuestionReply) {
+        replies = replies + (request to replies[request].orEmpty() + (question to reply))
+    }
+
+    fun answerQuestions(id: String, agent: String?) {
+        if (id in starting.value) return
+        val given = replies[id].orEmpty().mapNotNull { (question, reply) -> reply.answer?.let { question to it } }.toMap()
+        starting.update { it + (id to false) }
+        work.launch {
+            val stored = attempt { tiles.answerQuestions(id, given) }.getOrDefault(false)
+            if (stored && agent != null) attempt { host?.start(id, agent) }
+            starting.update { it - id }
+        }
+    }
 
     fun goOn(request: String, agent: String) {
         starting.update { it + (request to false) }

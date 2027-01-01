@@ -1611,6 +1611,10 @@
     <string name="ask_keep_mine">Вернуть мою</string>
     <string name="ask_draw">Нарисовать</string>
     <string name="ask_plan_hint">Что добавить в план?</string>
+    <string name="ask_answer">Ответить</string>
+    <string name="ask_decide">Реши сам</string>
+    <string name="ask_own_answer">Свой ответ</string>
+    <string name="ask_questions_wait">Ждет ваших ответов</string>
     <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
     <string name="tile_remade">Плитка заменена</string>
     <string name="tile_review_line">Посмотреть команду</string>

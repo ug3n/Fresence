@@ -84,14 +84,15 @@ private val PictureWidth = 382.dp
 private const val EMPTY_PLACE = 2f
 private const val NEXT_PLACE = 4f
 
-/** The card that stands in the middle in place of the user's own: planned, in work, or finished with a `result` to answer. */
-private class MadeCard(val id: String, val result: AskResult.Card?, val planned: AskMiddle.Planned? = null)
+/** What stands in the middle in place of the user's own card: questions, or a card planned, in work or finished. */
+private class MadeCard(val id: String, val result: AskResult.Card?, val planned: AskMiddle.Planned? = null, val asked: AskMiddle.Asked? = null)
 
 private fun AskMiddle.made(): MadeCard? = when (this) {
     AskMiddle.Own -> null
     is AskMiddle.InWork -> request.takeIf { it.kind == AskKind.CARD && (it.drawing != null || it.starting && it.fromPlan) }
         ?.let { MadeCard(it.id, null) }
     is AskMiddle.Planned -> MadeCard(request.id, null, this)
+    is AskMiddle.Asked -> MadeCard(request.id, null, asked = this)
     is AskMiddle.Finished -> MadeCard(result.id, result)
     is AskMiddle.Opened -> MadeCard(result.id, result)
 }
@@ -117,7 +118,7 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using SizeTransform(clip = false) },
         contentAlignment = Alignment.TopCenter,
-        contentKey = { it?.id to (it?.planned != null) },
+        contentKey = { Triple(it?.id, it?.planned != null, it?.asked != null) },
         label = "asked-middle",
     ) { made ->
         val resized = if (made == null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
@@ -143,8 +144,13 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
     val state = ask.state
     val result = made.result
     val planned = made.planned
+    val asked = made.asked
     Plate(Modifier.widthIn(max = AskFieldMaxWidth - 32.dp).fillMaxWidth().testTag(ASK_MADE_TAG)) {
-        if (planned != null) PlanGrid(state, planned) else MadePicture(state, made)
+        when {
+            asked != null -> AskQuestions(state, asked)
+            planned != null -> PlanGrid(state, planned)
+            else -> MadePicture(state, made)
+        }
     }
     if (result != null) {
         Answers {

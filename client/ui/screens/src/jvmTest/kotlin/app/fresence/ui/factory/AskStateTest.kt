@@ -68,6 +68,7 @@ private fun AskMiddle.told() = when (this) {
     AskMiddle.Own -> "own"
     is AskMiddle.InWork -> "work ${request.id}" + if (request.drawing != null) " drawing" else ""
     is AskMiddle.Planned -> "plan ${request.id}"
+    is AskMiddle.Asked -> "asked ${request.id}"
     is AskMiddle.Finished -> "done ${result.id}"
     is AskMiddle.Opened -> "opened ${result.id}"
 }

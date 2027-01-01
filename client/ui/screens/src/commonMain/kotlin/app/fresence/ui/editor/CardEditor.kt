@@ -63,6 +63,7 @@ import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.shell.EditorAsk
 import app.fresence.ui.editor.shell.PanelPlaces
 import app.fresence.ui.factory.ApprovalSheet
+import app.fresence.ui.factory.AskMiddle
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.EditorTiles
@@ -202,6 +203,14 @@ private class EditorLinks(
 
 internal fun AskState?.askedIn(pane: Dp?): AskState? = this?.takeIf { pane != null || it.hostsAgent }
 
+/** A screen with no ask field of its own still shows the questions of an agent. */
+@Composable
+private fun AskState?.askingQuestions(): AskState? {
+    if (this == null) return null
+    val shown by middle.collectAsStateWithLifecycle()
+    return takeIf { shown is AskMiddle.Asked }
+}
+
 @Composable
 private fun EditorPage(
     state: EditorState,
@@ -301,7 +310,7 @@ private fun EditorPage(
                             undo = state.undoOffer,
                             top = topBar,
                             header = { EditorNotice(editorLine(ui, explained), state, openSets, if (pane != null) PaneHeaderGap else HeaderGap) },
-                            ask = links.ask.askedIn(pane)?.let { ask ->
+                            ask = (links.ask.askedIn(pane) ?: links.ask.askingQuestions())?.let { ask ->
                                 EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
