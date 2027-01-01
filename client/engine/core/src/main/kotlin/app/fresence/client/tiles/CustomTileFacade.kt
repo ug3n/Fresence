@@ -387,7 +387,7 @@ internal class CustomTileFacade(
         val data = named ?: placed?.data ?: read
         val inputs = placed?.let { known.declared.inputStates(it.inputs) } ?: known.declared.inputsReadAt(now.toEpochMilliseconds(), data)
         val remembered = live?.takeIf { known.declared.stateful }?.let { it.state ?: TileState() }
-        val rendered = loaded.runner.render(
+        val rendered = loaded.runner.draw(
             TileInput(
                 cols = look.size.cols,
                 rows = look.size.rows,
@@ -405,8 +405,10 @@ internal class CustomTileFacade(
             env.log.warn("tile_preview_failed", "tile" to look.tile, "size" to "${look.size.cols}x${look.size.rows}", "reason" to rendered.problem.logName)
         }
         val problem = (rendered as? TileResult.Failed)?.problem
+        val art = (rendered as? TileResult.Ok)?.value
         val preview = TilePreview(
-            scene = (rendered as? TileResult.Ok)?.value ?: last.scene,
+            scene = art?.published() ?: last.scene,
+            art = if (art == null) last.art else art.takeIf { it.keepsBack() },
             knobs = knobs(known.declared.knobs, look.setup.knobs),
             states = known.states.keys.toList(),
             toned = known.toned,

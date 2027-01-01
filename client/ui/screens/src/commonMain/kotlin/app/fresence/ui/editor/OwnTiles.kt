@@ -62,10 +62,10 @@ internal data class OwnTileView(val view: WidgetView, val file: String?, val una
 @Stable
 internal class DrawnSamples(
     val elements: SampleElements,
-    private val made: List<MadeTile>,
+    val made: List<MadeTile>,
     private val own: () -> OwnReadings,
     private val media: MediaFiles? = null,
-    private val missing: List<MadeTile> = emptyList(),
+    val missing: List<MadeTile> = emptyList(),
 ) {
     fun onCard(widget: Widget, now: Instant): OwnTileView {
         val view = ownView(widget, now) ?: editorTileView(widget, elements, now)
@@ -223,7 +223,7 @@ private fun PlaceWidgets(ready: List<Remade.Widget>, field: AskState, card: Card
             LaunchedEffect(one) {
                 runner.runOnce("tile-place-${one.tile}", {
                     card.place(
-                        MadeTile(tile.name, tile.look.copy(size = widget.tileSize), tile.drawings),
+                        MadeTile(tile.name, tile.look.copy(size = widget.tileSize), tile.drawings, art = tile.art),
                         approvedLines = emptyList(),
                         from = widget.id,
                         undoable = true,

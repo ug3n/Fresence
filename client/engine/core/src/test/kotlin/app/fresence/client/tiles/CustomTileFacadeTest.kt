@@ -296,6 +296,17 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun aPreviewOfATileWithACanvasKeepsWhatTheCanvasDrew() = runTest {
+        val held = Factory(this)
+        held.pasted("art", "tile({ name: 'T', render: () => [canvas(0, 0, 152, 72, c => c.fill(rect(0, 0, 4, 4), 'primary'), { id: 'art' })] });")
+
+        val preview = watch(held.preview(look("art"))).last()
+
+        assertEquals(0, preview.scene!!.nodes.size)
+        assertEquals(1, preview.art!!.sizes.single().scene!!.nodes.count { it.canvas != null })
+    }
+
+    @Test
     fun aPreviewOfTheNewApiShowsTheAgesTheCardShowsAndFreshOnesOnTheSample() = runTest {
         TileApi.builtAs("0-dev")
         val held = Factory(this)

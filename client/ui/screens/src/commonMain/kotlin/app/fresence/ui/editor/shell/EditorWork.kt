@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ internal class EditorWork(
     val arrival: CardArrival,
     val moment: EditorMoment,
     val samples: EditorSamples,
+    val canvases: EditorDrawn,
 ) {
     val shown: Layout get() = editing.shown
     val kind: GridKind = editing.kind
@@ -148,7 +150,12 @@ internal fun rememberEditorWork(
         env.own().newBatteryDevice
     }
     val moment = EditorMoment(clock, openedAt, LocalZone.current)
-    return EditorWork(card, env, frame, browsing, editing, drag, stage, place, arrival, moment, EditorSamples(sampled, drawn))
+    val canvases = remember { EditorDrawn() }
+    SideEffect {
+        canvases.newer = drawn.made
+        canvases.missing = drawn.missing
+    }
+    return EditorWork(card, env, frame, browsing, editing, drag, stage, place, arrival, moment, EditorSamples(sampled, drawn), canvases)
 }
 
 @Composable

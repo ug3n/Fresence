@@ -212,7 +212,7 @@ internal fun rememberTileStandIns(own: CardTiles, placed: List<Widget>, drawnHer
                 val preview = sketches.held[size] ?: TilePreview()
                 (preview.scene ?: ahead?.drawn?.get(size).takeIf { preview.problem == null })?.let { size to it }
             }
-            MadeTile("", look, drawings.toMap())
+            MadeTile("", look, drawings.toMap(), art = sketches.art())
         }
     }
     return TileStandIns(drawn.take(ahead.size), drawn.drop(ahead.size))

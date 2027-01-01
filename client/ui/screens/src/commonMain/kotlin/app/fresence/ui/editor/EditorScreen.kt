@@ -17,6 +17,7 @@ import app.fresence.ui.editor.shell.CarryAlongEdges
 import app.fresence.ui.editor.shell.EditorAsk
 import app.fresence.ui.editor.shell.PanelPlaces
 import app.fresence.ui.editor.shell.SheetEditor
+import app.fresence.ui.editor.shell.WithEditorCanvases
 import app.fresence.ui.editor.shell.ZonesEditor
 import app.fresence.ui.editor.shell.rememberEditorWork
 import app.fresence.ui.factory.EditorTiles
@@ -101,7 +102,9 @@ internal fun Editor(
         OwnTilesOnCard(own.card, work.editing, opens = gallery == null)
         own.field?.let { PlaceRemade(it, own.card, work.editing) }
     }
-    if (gallery != null) ZonesEditor(work, layoutClass, gallery) else SheetEditor(work, editorWidth(layoutClass))
+    WithEditorCanvases(env.tiles?.card?.tiles, (scope as? EditorScope.Room)?.room, work.canvases) {
+        if (gallery != null) ZonesEditor(work, layoutClass, gallery) else SheetEditor(work, editorWidth(layoutClass))
+    }
 }
 
 internal suspend fun scrollAtEdges(scroll: ScrollState, edge: Float, speed: Float, area: () -> Float, pointerY: () -> Float?) {

@@ -2,6 +2,7 @@ package app.fresence.ui.editor.shell
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -78,6 +79,7 @@ internal fun rememberPanelItems(
     } else {
         null
     }
+    SideEffect { gallery?.yours?.let { work.canvases.offered = it.made } }
     val title = index?.takeUnless { content.gallery }?.let { tileTitle(work, editing, content, it) }
     return EditorPanelItems(work, editing, content, index, title, gallery, cardCell)
 }

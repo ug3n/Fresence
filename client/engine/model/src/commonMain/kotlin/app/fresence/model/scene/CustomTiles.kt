@@ -159,6 +159,8 @@ data class TilePreview(
     val problem: String? = null,
     /** As in [CustomTiles.lookOf]. */
     val lookOf: String? = null,
+    /** The whole drawing of the size, where [scene] lacks its canvases or closed links; drawn in place of [scene]. */
+    val art: TileArt? = null,
 )
 
 sealed interface TilePasted {
