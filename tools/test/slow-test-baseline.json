@@ -271,6 +271,7 @@
   "core:RoomsScenarioTest": 9.0,
   "core:RoomsWelcomeScenarioTest": 75.0,
   "core:SharedFeedScenarioTest": 7.2,
+  "core:SiblingDrawsScenarioTest": 21.6,
   "core:SoloPostScenarioTest": 3.0,
   "core:SpreadProbeTest": 302.8,
   "core:StickersScenarioTest": 9.9,
