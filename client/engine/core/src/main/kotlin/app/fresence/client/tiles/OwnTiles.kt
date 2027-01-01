@@ -12,12 +12,15 @@ import app.fresence.client.rpc.BoundedTextFailure
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.runtime.derived
 import app.fresence.client.runtime.launchOwned
 import app.fresence.client.tiles.drawings.DrawingRooms
 import app.fresence.client.tiles.drawings.TileDrawings
 import app.fresence.model.RoomId
+import app.fresence.model.toWire
 import fresence.content.v1.ElementRef
+import fresence.content.v1.TileZone
 import fresence.local.v1.Config
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -35,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import okio.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private val FLUSH_WAIT = 2.seconds
 
@@ -90,6 +95,32 @@ internal class OwnTiles(
         serverClock::now,
         { tile, state -> accountData.edit { it.copy(tile_states = it.tile_states + (tile to state)) } },
     )
+
+    init {
+        env.launchOwned(jobs) { followOwnerZone(shown, serverClock::now, accountData) }
+    }
+
+    // Written only as the owner comes to this device: on a change of the object, two devices left on would overwrite each
+    // other without end.
+    private suspend fun followOwnerZone(shown: StateFlow<IdentityState>, now: () -> Instant, account: AccountData) =
+        combine(attention, content) { at, held -> at == TileAttention.PRESENT && !held?.tiles.isNullOrEmpty() }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect {
+                val device = (shown.value as? IdentityState.Ready)?.device?.bytes ?: return@collect
+                env.launchOwned(jobs) {
+                    catchNonCancel({ e -> env.log.warn("tile_zone_not_saved", cause = e) }) {
+                        val zone = env.zone().id
+                        account.edit { held ->
+                            if (held.tile_zone?.device == device && held.tile_zone?.zone == zone) {
+                                held
+                            } else {
+                                held.copy(tile_zone = TileZone(zone = zone, device = device, used_at = now().toWire()))
+                            }
+                        }
+                    }
+                }
+            }
 
     private suspend fun fetched(url: String): String = try {
         withContext(env.dispatchers.io) { addresses.fetch(url) }

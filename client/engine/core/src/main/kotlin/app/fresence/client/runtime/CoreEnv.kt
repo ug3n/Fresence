@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -36,6 +37,7 @@ class CoreEnv(
     val publishGap: Duration = DEFAULT_PUBLISH_GAP,
     val joinAnswerWait: Duration = DEFAULT_JOIN_ANSWER_WAIT,
     val recordCopyWait: Duration = DEFAULT_RECORD_COPY_WAIT,
+    val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 )
 
 val DEFAULT_RECORD_COPY_WAIT = 60.seconds

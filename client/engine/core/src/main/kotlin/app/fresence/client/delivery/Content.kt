@@ -1145,7 +1145,7 @@ internal class ContentWriter(
         forwardsOf(row)?.let { return trimmed(row, it) }
         val write = queuedEdit(row)
         if (!write.merges) return row
-        val over = content.overLog(row, write)
+        val over = content.overLog(row, write.leavingAt(serverClock.now()))
         if (over == null) {
             env.log.debug("content_write_stale", "group" to row.group.hex())
             remove(row)

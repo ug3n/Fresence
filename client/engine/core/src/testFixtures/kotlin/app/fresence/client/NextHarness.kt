@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.TimeZone
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okio.ByteString.Companion.toByteString
@@ -164,6 +165,7 @@ class NextHarness(
         exchangeLifeOnceSeen: ClosedRange<Duration> = EXCHANGE_LIFE_ONCE_SEEN,
         wrapExchangePhotos: (Flow<List<MediaRef>?>) -> Flow<List<MediaRef>?> = { it },
         recordCopyWait: Duration = if (quick) QUICK_RECORD_COPY_WAIT else DEFAULT_RECORD_COPY_WAIT,
+        zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
     ): TestDevice {
         val log = RecordingLogger()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -171,7 +173,7 @@ class NextHarness(
         val traced = TracedLogger(log)
         val coreEnv = CoreEnv(
             scope, dispatchers, clock, traced, pace = pace, linkPoll = linkPoll, sendsPerLeaf = sendsPerLeaf, publishGap = publishGap,
-            joinAnswerWait = joinAnswerWait, recordCopyWait = recordCopyWait,
+            joinAnswerWait = joinAnswerWait, recordCopyWait = recordCopyWait, zone = zone,
         )
         val stores = Stores.open(coreEnv, home.dir, mediaDir = home.mediaDir, afterMlsWrite = afterMlsWrite) { home.key }
         val info = DeviceInfo(DeviceName(name), DeviceKind.DEVICE_KIND_DESKTOP)

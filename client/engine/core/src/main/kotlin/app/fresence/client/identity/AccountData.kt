@@ -17,6 +17,7 @@ import app.fresence.model.mergeCard
 import app.fresence.model.mergeSavedCard
 import app.fresence.model.named
 import app.fresence.model.tileRefusal
+import app.fresence.model.toWire
 import app.fresence.model.withFallback
 import app.fresence.model.withoutLeftovers
 import fresence.content.v1.AccountEntry
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import kotlin.time.Instant
 
 private const val NAME_SECRET_BYTES = 32
 
@@ -67,6 +69,16 @@ internal class AccountWrite(
     val madeOver: Content? = null,
 ) {
     val merges: Boolean get() = baseCard != null || baseSaved != null || content.repeats_seq == 0L && content.yieldsToTheLog
+
+    // No time in the object is later than the server's when it leaves, so a fast clock blocks no later use.
+    fun leavingAt(now: Instant): AccountWrite {
+        val entry = content.account ?: return this
+        val private = entry.private_content ?: return this
+        val zone = private.tile_zone ?: return this
+        if (zone.used_at?.let { it > now.toWire() } != true) return this
+        val lowered = private.copy(tile_zone = zone.copy(used_at = now.toWire()))
+        return AccountWrite(content.copy(account = entry.copy(private_content = lowered)), base, baseCard, baseSaved, madeOver)
+    }
 
     // The write as it leaves over the newest logged object, the same instance when the log changes nothing in it. Null when
     // a removal the edit never saw, a later used zone or a later RepeatsDone is there. An own write logged past the base is

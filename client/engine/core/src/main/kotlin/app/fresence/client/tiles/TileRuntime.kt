@@ -273,11 +273,11 @@ internal class TileRuntime(
     }
 
     private fun zoneOf(declared: TileDeclaration, own: OwnTile): TimeZone {
-        if (!declared.readsAcrossDevices || own.zone.isEmpty()) return TimeZone.currentSystemDefault()
+        if (!declared.readsAcrossDevices || own.zone.isEmpty()) return env.zone()
         return try {
             TimeZone.of(own.zone)
         } catch (_: IllegalArgumentException) {
-            TimeZone.currentSystemDefault()
+            env.zone()
         }
     }
 
