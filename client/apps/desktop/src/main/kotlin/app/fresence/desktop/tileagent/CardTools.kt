@@ -174,8 +174,11 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val request = cards.request(id) ?: return noCard(id)
         cards.renew(id, session)
         val guide = TileGuide.card(request.makeup).replace("{kinds}", builtinKinds())
-        val style = TileGuide.cardStyle(request.saved?.layout?.style)
-        return ToolResult("$guide\nThis card is `$id`: pass it as `card` to tile_put and as `id` to $CARD_PUT_TOOL.\n$style")
+        val style = request.saved?.layout?.style
+        return ToolResult(
+            "$guide\nThis card is `$id`: pass it as `card` to tile_put and as `id` to $CARD_PUT_TOOL.\n${TileGuide.cardStyle(style)}",
+            pictures = styleSamples(style),
+        )
     }
 
     /** Null when there is no such card. */

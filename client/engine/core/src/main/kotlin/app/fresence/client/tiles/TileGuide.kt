@@ -32,6 +32,20 @@ internal object TileStyles {
     fun art(style: String): PackArt? = arts[style]?.value
 
     private fun readArt(style: String): PackArt? = bundledBytes("tiles/styles/$style/art.pb")?.let { PackArt(style, TileArt.ADAPTER.decode(it)) }
+
+    fun samples(style: String): List<StyleSample> = StyleSheet.entries.mapNotNull { sheet ->
+        bundledBytes("tiles/styles/$style/samples/${sheet.file}.webp")?.let { StyleSample(style, sheet, it) }
+    }
+}
+
+enum class StyleSheet(internal val file: String, internal val shows: String) {
+    LOOKS("looks", "accepted tiles"),
+    SUBJECTS("subjects", "other subjects drawn by the same hand"),
+}
+
+class StyleSample(style: String, val sheet: StyleSheet, val webp: ByteArray) {
+    val label = "Style sample of $style: ${sheet.shows}. Take the line, the lettering and the density. " +
+        "Do not take the scene, the subject or the words: those come from the user's request."
 }
 
 /** Drawings a pack ships ready, one per canvas of `art` and named by its id: a run places them without drawing them. */
@@ -52,9 +66,13 @@ object TileGuide {
 
     /** What the agent is told before a new tile of a card whose `Layout.style` is `style`. */
     fun cardStyle(style: String?): String {
-        val id = style?.takeIf { it in TileStyles.ids } ?: EMPTY_CARD_STYLE
+        val id = known(style)
         return "Card style: $id. A new tile writes `style: \"$id\"` in tile({ ... }), unless the user asks for another look."
     }
+
+    fun samples(cardStyle: String?): List<StyleSample> = TileStyles.samples(known(cardStyle))
+
+    private fun known(style: String?): String = style?.takeIf { it in TileStyles.ids } ?: EMPTY_CARD_STYLE
 
     private fun taught(name: String, newApi: Boolean): String = resource(if (newApi) "api2/$name" else name)
 

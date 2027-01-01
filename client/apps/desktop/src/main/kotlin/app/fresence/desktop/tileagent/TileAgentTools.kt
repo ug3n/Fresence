@@ -58,6 +58,8 @@ internal class LabelledPicture(val label: String, val webp: ByteArray)
 
 internal class ToolResult(val text: String, val failed: Boolean = false, val image: ByteArray? = null, val pictures: List<LabelledPicture> = emptyList())
 
+internal fun styleSamples(cardStyle: String?): List<LabelledPicture> = TileGuide.samples(cardStyle).map { LabelledPicture(it.label, it.webp) }
+
 internal val toolList: JsonArray = buildJsonArray {
     tool(
         "tile_guide",
@@ -219,7 +221,7 @@ internal class TileAgentTools(
         val card = arguments.string("card")
         val version = (arguments["version"] as? JsonPrimitive)?.intOrNull
         return when {
-            name in READING_TOOLS -> read(name, arguments)
+            name in READING_TOOLS -> read(name, arguments, run)
 
             name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in REQUEST_TOOLS -> null
 
@@ -254,8 +256,8 @@ internal class TileAgentTools(
     private suspend fun tilePut(arguments: JsonObject, card: String?, session: String?, run: RunPass?, patience: Duration, look: Looker) =
         if (card == null) put(arguments, session, run, patience, look) else cards.putTile(arguments, card, session, run, patience)
 
-    private suspend fun read(name: String, arguments: JsonObject): ToolResult =
-        if (name == CARD_LOOK_TOOL) cardLook.look() else guide(arguments.string("example"))
+    private suspend fun read(name: String, arguments: JsonObject, run: RunPass?): ToolResult =
+        if (name == CARD_LOOK_TOOL) cardLook.look() else guide(arguments.string("example"), run)
 
     private fun forCard(run: RunPass) = bench.asked(run.taken)?.card != null
 
@@ -372,10 +374,11 @@ internal class TileAgentTools(
             "No wish came yet.\nNext: call $WISHES_TOOL with wait true again. After ${(PATIENCE / waited).toInt()} empty answers in a row stop, $CALL_AGAIN"
     }
 
-    private fun guide(example: String?): ToolResult {
+    private fun guide(example: String?, run: RunPass?): ToolResult {
         if (example == null) {
             val names = TileGuide.examples.joinToString(", ")
-            return ToolResult("${TileGuide.text()}\n\nExamples, each by tile_guide with `example`: $names")
+            val samples = if (run != null && forCard(run)) emptyList() else styleSamples(bench.mainCardStyle)
+            return ToolResult("${TileGuide.text()}\n\nExamples, each by tile_guide with `example`: $names", pictures = samples)
         }
         return TileGuide.example(example)?.let { ToolResult(texts(it, TileGuide.exampleSource(example))) }
             ?: ToolResult("No example `$example`. There are: ${TileGuide.examples.joinToString(", ")}", failed = true)
