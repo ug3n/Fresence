@@ -19,14 +19,11 @@ import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.ComparableTimeMark
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal object NoActs : TileActs {
@@ -63,7 +60,7 @@ internal class FriendTileActs(private val links: TileLinkAsk, private val name: 
 /** A series of taps on one tile; [first] returns the state from before all of them. */
 internal data class UndoNotice(val tile: String, val first: TileUndo, val count: Int)
 
-private val SeriesGap = 6.seconds
+private val SeriesGap = UndoShown
 
 /** The owner's taps on their own custom tiles, run one at a time in the order they were made. */
 @Stable
@@ -86,7 +83,7 @@ internal class OwnTileActs(
     private val order = Mutex()
     private var series: UndoNotice? = null
     private var seriesAt: ComparableTimeMark = time.markNow()
-    private var lapse: Job? = null
+    private val window = UndoWindow(scope)
 
     suspend fun follow(): Nothing = coroutineScope {
         launch { tiles.canvases.collect { canvases = it } }
@@ -132,13 +129,8 @@ internal class OwnTileActs(
     }
 
     private fun show(notice: UndoNotice?) {
-        lapse?.cancel()
         last = notice
-        if (notice == null) return
-        lapse = scope.launch {
-            delay(SeriesGap)
-            last = null
-        }
+        if (notice == null) window.stop() else window.restart { last = null }
     }
 
     private fun failed(event: String, tile: String, cause: Throwable? = null) {

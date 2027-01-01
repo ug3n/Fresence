@@ -2,8 +2,8 @@ package app.fresence.client
 
 import app.fresence.client.tiles.records.RecordRefusal
 import app.fresence.client.tiles.records.TileRecordBook
-import app.fresence.model.JournalRefusal
-import app.fresence.model.TileJournal
+import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.TileJournal
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.Flow

@@ -1,9 +1,10 @@
 package app.fresence.ui.factory
 
-import app.fresence.model.JournalRefusal
-import app.fresence.model.TileJournal
+import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
+import app.fresence.ui.rooms.UndoShown
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -150,7 +151,7 @@ class TileJournalStateTest {
         val journal = journal()
         journal.edit(journal.entryOfYesterday())
         journal.delete()
-        advanceTimeBy(JOURNAL_UNDO_SHOWN - 1.seconds)
+        advanceTimeBy(UndoShown - 1.seconds)
         runCurrent()
 
         assertEquals(listOf(today), journal.days?.map { it.date })
@@ -170,7 +171,7 @@ class TileJournalStateTest {
         journal.delete()
         journal.undo()
         journal.close()
-        advanceTimeBy(JOURNAL_UNDO_SHOWN * 2)
+        advanceTimeBy(UndoShown * 2)
         runCurrent()
 
         assertEquals(500.0, journal.entryOfYesterday().value)

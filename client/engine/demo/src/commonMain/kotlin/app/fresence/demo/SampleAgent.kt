@@ -68,6 +68,8 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileAgentView
 import app.fresence.model.stickerStacks
+import app.fresence.model.tiles.NoTileJournal
+import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toLink
 import app.fresence.model.toWire
 import app.fresence.model.with
@@ -812,6 +814,8 @@ class SampleAgent(
             )
         }
     }
+
+    override val tileJournal: TileJournal = NoTileJournal
 
     override val customCards: CustomCards = CustomCards.None
 

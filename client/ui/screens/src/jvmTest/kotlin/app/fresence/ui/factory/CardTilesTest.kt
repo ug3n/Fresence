@@ -3,13 +3,13 @@ package app.fresence.ui.factory
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.ClientError
-import app.fresence.model.NoTileJournal
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.tiles.NoTileJournal
 import app.fresence.uikit.attempt
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene

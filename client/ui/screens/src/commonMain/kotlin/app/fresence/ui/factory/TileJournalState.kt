@@ -5,19 +5,19 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.fresence.model.JournalRefusal
-import app.fresence.model.JournalSpec
-import app.fresence.model.TileJournal
+import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalSpec
+import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toInstant
+import app.fresence.ui.rooms.UndoWindow
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.IllegalTimeZoneException
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -28,10 +28,7 @@ import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
 import kotlin.math.roundToLong
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-
-internal val JOURNAL_UNDO_SHOWN = 6.seconds
 
 private const val PRECISION = 1000.0
 
@@ -44,7 +41,7 @@ internal data class JournalDay(val date: LocalDate, val entries: List<JournalEnt
 internal data class JournalForm(val entry: JournalEntry?, val value: Double, val date: LocalDate, val time: LocalTime)
 
 /**
- * A deleted entry leaves the list at once and is written only when [JOURNAL_UNDO_SHOWN] passes, another is deleted
+ * A deleted entry leaves the list at once and is written only when its [UndoWindow] lapses, another is deleted
  * or the page [close]s. [scope] has to outlive the page.
  */
 @Stable
@@ -81,7 +78,7 @@ internal class TileJournalState(
     var undoable by mutableStateOf<ByteString?>(null)
         private set
 
-    private var lapse: Job? = null
+    private val window = UndoWindow(scope)
     private var saving = false
 
     suspend fun follow(): Unit = coroutineScope {
@@ -160,15 +157,12 @@ internal class TileJournalState(
         close()
         deleted += entry.id
         undoable = entry.id
-        lapse = scope.launch {
-            delay(JOURNAL_UNDO_SHOWN)
-            close()
-        }
+        window.restart(::close)
     }
 
     fun undo() {
         val id = undoable ?: return
-        lapse?.cancel()
+        window.stop()
         undoable = null
         deleted -= id
     }
@@ -176,7 +170,7 @@ internal class TileJournalState(
     fun close() {
         val id = undoable ?: return
         undoable = null
-        lapse?.cancel()
+        window.stop()
         scope.launch {
             withContext(NonCancellable) {
                 journal.delete(tile, id, zone())?.let {
@@ -191,6 +185,12 @@ internal class TileJournalState(
         record.id,
         spec?.let { record.fields[it.field]?.number },
         record.at?.toInstant() ?: Instant.DISTANT_PAST,
-        runCatching { TimeZone.of(record.zone) }.getOrElse { zone() },
+        zoneNamed(record.zone),
     )
+
+    private fun zoneNamed(id: String): TimeZone = try {
+        TimeZone.of(id)
+    } catch (_: IllegalTimeZoneException) {
+        zone()
+    }
 }

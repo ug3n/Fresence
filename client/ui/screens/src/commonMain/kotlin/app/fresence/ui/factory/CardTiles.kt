@@ -5,13 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.card.geometry.GridKind
 import app.fresence.media.LogError
-import app.fresence.model.TileJournal
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSize
+import app.fresence.model.tiles.TileJournal
 import app.fresence.uikit.attempt
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Scene

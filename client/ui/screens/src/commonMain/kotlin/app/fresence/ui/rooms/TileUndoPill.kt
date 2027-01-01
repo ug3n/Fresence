@@ -41,11 +41,34 @@ import app.fresence.ui.resources.tile_undo_description
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.seconds
 
 private val PillHeight = 40.dp
 private val PillTarget = 48.dp
 private val PillMinWidth = 116.dp
+
+internal val UndoShown = 6.seconds
+
+internal class UndoWindow(private val scope: CoroutineScope) {
+    private var lapse: Job? = null
+
+    fun restart(onLapse: () -> Unit) {
+        stop()
+        lapse = scope.launch {
+            delay(UndoShown)
+            onLapse()
+        }
+    }
+
+    fun stop() {
+        lapse?.cancel()
+    }
+}
 
 @Composable
 internal fun TileUndoPill(modifier: Modifier = Modifier) {

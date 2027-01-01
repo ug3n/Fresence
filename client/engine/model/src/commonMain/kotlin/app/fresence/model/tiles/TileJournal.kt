@@ -1,5 +1,6 @@
-package app.fresence.model
+package app.fresence.model.tiles
 
+import app.fresence.model.toInstant
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.Flow

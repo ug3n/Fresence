@@ -2,6 +2,7 @@ package app.fresence.model
 
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.tiles.TileJournal
 
 interface Agent :
     ModelSource,
@@ -18,6 +19,6 @@ interface Agent :
     AppUpdates,
     PlaceSearch {
     val customTiles: CustomTiles
-    val tileJournal: TileJournal get() = NoTileJournal
+    val tileJournal: TileJournal
     val customCards: CustomCards
 }

@@ -37,8 +37,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import app.fresence.model.JournalRefusal
-import app.fresence.model.JournalSpec
+import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalSpec
 import app.fresence.ui.StepButton
 import app.fresence.ui.editor.DateAndTime
 import app.fresence.ui.editor.PickedMoment

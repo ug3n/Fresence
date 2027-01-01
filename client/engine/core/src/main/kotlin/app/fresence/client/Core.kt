@@ -72,7 +72,6 @@ import app.fresence.model.REASON_PROVISION_WRONG_SIDE
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.StickerId
-import app.fresence.model.TileJournal
 import app.fresence.model.Updater
 import app.fresence.model.UploadId
 import app.fresence.model.avatarOf
@@ -81,6 +80,7 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.stickerStacks
+import app.fresence.model.tiles.TileJournal
 import app.fresence.model.withAvatar
 import fresence.content.v1.Answer
 import fresence.content.v1.Card
