@@ -17,9 +17,9 @@ private const val YEAR_LENGTH = 4
 internal class Inheritance(val copies: List<TileRecords>, val removals: List<ContentWrite>)
 
 /**
- * What the objects of removed devices ask of [device]. An old object goes only once the logged own objects hold all of it,
- * so a copy that never leaves the queue loses nothing. No bound of the tile or the account stops a copy: the object it is
- * taken from goes afterwards.
+ * What the objects of removed devices and the own months of a past year ask of [device]. Such an object goes only once the
+ * logged own objects that stay hold all of it, so a copy that never leaves the queue loses nothing. No bound of the tile or
+ * the account stops a copy: the object it is taken from goes afterwards.
  */
 internal fun inheritRecords(
     logged: List<Written>,
@@ -31,14 +31,17 @@ internal fun inheritRecords(
     newPart: () -> Int,
 ): Inheritance {
     val objects = logged.mapNotNull { written -> written.content.tile_records?.let { written to it } }
-    val left = objects.filter { (_, held) -> removed(held.device) }
-    if (left.isEmpty()) return Inheritance(emptyList(), emptyList())
-    val loggedOwn = objects.map { it.second }.filter { it.device == device }
-    val own = (loggedOwn + unsent.filter { it.device == device }).associateBy(::tileRecordsKey).values
-    val copies = left.map { it.second }.groupBy { it.tile }.flatMap { (tile, sources) ->
-        Heir(tile, own.filter { it.tile == tile }, device, newPart).take(sources, year)
+    val own = (objects.map { it.second } + unsent).filter { it.device == device }.associateBy(::tileRecordsKey)
+    val closed = own.filterValues { it.month.closedBy(year) != it.month }
+    val sources = objects.map { it.second }.filter { removed(it.device) } + closed.values
+    if (sources.isEmpty()) return Inheritance(emptyList(), emptyList())
+    val open = (own - closed.keys).values
+    val copies = sources.groupBy { it.tile }.flatMap { (tile, ofTile) ->
+        Heir(tile, open.filter { it.tile == tile }, device, newPart).take(ofTile, year)
     }
-    val removals = left.filter { (_, source) -> covers(loggedOwn.filter { it.tile == source.tile }, source) }
+    val going = objects.filter { (_, held) -> removed(held.device) || tileRecordsKey(held) in closed }
+    val staying = objects.map { it.second }.filter { it.device == device && tileRecordsKey(it) !in closed }
+    val removals = going.filter { (_, source) -> covers(staying.filter { it.tile == source.tile }, source) }
         .map { (written, source) -> removalOf(written, source) }
     return Inheritance(copies, removals)
 }

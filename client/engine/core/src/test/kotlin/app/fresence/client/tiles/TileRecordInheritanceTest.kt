@@ -82,6 +82,25 @@ class TileRecordInheritanceTest {
     }
 
     @Test
+    fun theOwnMonthsOfAPastYearStayUntilTheirObjectOfThatYearIsLogged() {
+        val written = listOf(version("a", 1), version("b", 2), version("c", 3))
+        written.zip(listOf("2025-03", "2025-07", "2027-01")).forEach { (record, month) -> phone.write(TILE, month, record) }
+        phone.send()
+        fun monthsSeenByTheTablet() = tablet.apply { read() }.objectsOf(ids(phone)).map { it.month }.sorted()
+
+        repeat(2) { phone.inherit(ids(phone, tablet), YEAR) }
+        assertEquals(listOf("2025-03", "2025-07", "2027-01"), monthsSeenByTheTablet())
+
+        phone.send()
+        assertEquals(listOf("2025", "2025-03", "2025-07", "2027-01"), monthsSeenByTheTablet())
+
+        phone.inherit(ids(phone, tablet), YEAR)
+        phone.send()
+        assertEquals(listOf("2025", "2027-01"), monthsSeenByTheTablet())
+        assertEquals(written, tablet.records(TILE).sortedBy { it.edited_at })
+    }
+
+    @Test
     fun copiesThatFillAnObjectGoOnInTheNextPart() {
         val long = "x".repeat(200)
         val written = (1..400).map { version("r$it", it, text = long) }

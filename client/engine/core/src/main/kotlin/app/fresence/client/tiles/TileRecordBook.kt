@@ -66,7 +66,7 @@ internal class TileRecordBook(
 ) {
     private val serial = Serial()
 
-    /** Takes over the records of removed devices, until cancelled. */
+    /** Takes over the records of removed devices and closes the own months of a past year, until cancelled. */
     suspend fun inherit() {
         merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, writer.queued, identity).conflate().collect {
             catchNonCancel({ e -> log.warn("tile_records_not_inherited", cause = e) }) {
