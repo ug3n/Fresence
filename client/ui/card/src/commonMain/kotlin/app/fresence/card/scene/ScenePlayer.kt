@@ -54,7 +54,8 @@ private const val MAX_SHRINK = 0.1f
 private const val CANVAS_FILE = "canvas:"
 private val PressInset = 3.dp
 
-internal class ScenePlayer(private val texts: SceneTexts, private val shared: LoopTime? = null) : RememberObserver {
+internal class ScenePlayer(private val texts: SceneTexts, private val shared: LoopTime? = null, private val newPrint: () -> GlyphPrint? = texts.prints) :
+    RememberObserver {
     private var sets: List<GlyphSet> = emptyList()
     private var outlines: List<Outline> = emptyList()
     private val prints = mutableSetOf<GlyphPrint>()
@@ -342,7 +343,7 @@ internal class ScenePlayer(private val texts: SceneTexts, private val shared: Lo
     private fun DrawScope.drawDigits(node: LiveNode, text: LiveText, unit: Float, alpha: Float): Boolean {
         val ink = node.ink ?: return false
         if (!(unit > 0f) || !(node.largest > 0f) || glyphPlaces(text.text) == null) return false
-        val print = node.print ?: texts.prints().takeUnless { forgotten }?.also {
+        val print = node.print ?: newPrint().takeUnless { forgotten }?.also {
             node.print = it
             prints += it
         } ?: return false

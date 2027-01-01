@@ -118,6 +118,13 @@ internal class GlyphPrint(private val host: CanvasHost, private val firstPicture
         return front
     }
 
+    val printed: Boolean get() = front != null
+
+    suspend fun loadOnce() {
+        val ask = wanted.value ?: return
+        print(ask.copy(scale = min(ask.scale, host.pictures.largestScale)))?.let(::show)
+    }
+
     fun release() {
         firstPicture?.arrived()
         released.value = true

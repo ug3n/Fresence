@@ -5,12 +5,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import fresence.content.v1.CanvasFill
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.CanvasPaint
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Num
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
@@ -33,11 +36,12 @@ class SceneCellTest {
 
     private fun scene(boxes: List<String>) = parseScene("""{"w":150,"h":150,"plate":"#0000FF","nodes":[${boxes.joinToString(",")}]}""")
 
-    private fun drawn(scene: Scene, height: Int = HEIGHT, corner: Float = 0f) =
-        ScenePlayer(SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), emptyMap())).run {
-            show(scene, lightColorScheme(), 0L, animate = false)
-            drawCell(WIDTH, height, corner)
-        }
+    private fun texts() = SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), mapOf("strong" to FontFamily.Default))
+
+    private fun drawn(scene: Scene, height: Int = HEIGHT, corner: Float = 0f) = ScenePlayer(texts()).run {
+        show(scene, lightColorScheme(), 0L, animate = false)
+        drawCell(WIDTH, height, corner)
+    }
 
     private fun cell(vararg boxes: String, height: Int = HEIGHT, corner: Float = 0f) = drawn(scene(boxes.toList()), height, corner).image.toPixelMap()
 
@@ -50,19 +54,45 @@ class SceneCellTest {
         val scene = checkNotNull(sceneOf(wire, square))
         val host = CanvasHost(CanvasPictures(SkiaCanvasReplayer, disk = null), "test")
         val colors = lightColorScheme()
-        fun <T> opened(use: (ScenePlayer, CellCanvases) -> T): T {
-            val player = ScenePlayer(SceneTexts(TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr), emptyMap()))
-            player.show(scene, colors, 0L, animate = false)
-            return CellCanvases(player, scene, colors) { host }.use { use(player, it) }
-        }
+        fun <T> opened(use: (CellCanvases) -> T): T = CellCanvases(texts(), scene, colors, 0L) { host }.use(use)
 
-        val replayed = opened { player, canvases -> runBlocking { canvases.replayed { player.drawCell(304, 144, 0f) } } }
-        val next = opened { player, canvases -> player.drawCell(304, 144, 0f) to canvases.whole }
+        val replayed = opened { runBlocking { it.replayed { it.player.drawCell(304, 144, 0f) } } }
+        val next = opened { it.player.drawCell(304, 144, 0f) to it.whole }
 
         val map = replayed.image.toPixelMap()
         assertEquals(Color.Red, map[70, 50])
         assertEquals(plate, map[20, 20])
         assertEquals(Color.Red, next.first.image.toPixelMap()[70, 50])
+        assertTrue(next.second)
+    }
+
+    @Test
+    fun aBitmapOfATextWithGlyphsOfAProgramHasTheGlyphsAndNotTheFace() {
+        val fill = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(color = "#ff0000")))
+        val square = Outline(verbs = "MLLLZ", steps = listOf(0, -200, 200, 0, 0, 200, -200, 0))
+        val set = GlyphSet(name = "hand", height = 20f, glyphs = listOf(Glyph(char = "1", advance = 20f, ops = listOf(fill))))
+        val origin = app.fresence.card.scene.Num.Rest(0f)
+        val node = SceneNode(
+            id = "count",
+            kind = NodeKind.TEXT,
+            nums = mapOf("x" to origin, "y" to origin, "size" to app.fresence.card.scene.Num.Rest(20f)),
+            words = mapOf("text" to "1", "fill" to "#000000", "base" to "top", "glyphs" to "hand"),
+            lists = emptyMap(),
+            children = emptyList(),
+            clip = null,
+        )
+        val scene = Scene(20f, 20f, "#ffffff", listOf(node), outlines = listOf(square), glyphs = listOf(set))
+        val host = CanvasHost(CanvasPictures(SkiaCanvasReplayer, disk = null), "test")
+        val colors = lightColorScheme()
+        fun <T> opened(use: (CellCanvases) -> T): T = CellCanvases(texts(), scene, colors, 0L) { host }.use(use)
+
+        val cold = opened { it.player.drawCell(200, 200, 0f) to it.whole }
+        val replayed = opened { runBlocking { it.replayed { it.player.drawCell(200, 200, 0f) } } }
+        val next = opened { it.player.drawCell(200, 200, 0f) to it.whole }
+
+        assertFalse(cold.second)
+        assertEquals(Color.Red, replayed.image.toPixelMap()[100, 100])
+        assertEquals(Color.Red, next.first.image.toPixelMap()[100, 100])
         assertTrue(next.second)
     }
 

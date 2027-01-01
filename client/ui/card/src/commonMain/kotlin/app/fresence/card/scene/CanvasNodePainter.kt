@@ -265,29 +265,37 @@ internal fun rememberSceneCanvases(scene: Scene, colors: ColorScheme, back: Bool
     return painters
 }
 
-/** The canvases of [scene] in [player], for a picture that is not drawn again when a replay ends. */
-internal class CellCanvases(player: ScenePlayer, scene: Scene, colors: ColorScheme, host: () -> CanvasHost?) : AutoCloseable {
-    private val painters: Map<String, CanvasPainter> = scene.canvases().let { canvases ->
-        if (canvases.isEmpty()) return@let emptyMap()
-        val found = host()
-        canvases.mapValues { (_, canvas) -> CanvasPainter(found).apply { show(scene, canvas, colors, back = false) } }
+/** [player] of [scene] with its canvases and printed digits, for a picture that is not drawn again when a replay ends. */
+internal class CellCanvases(texts: SceneTexts, scene: Scene, colors: ColorScheme, wallMs: Long, host: () -> CanvasHost?) : AutoCloseable {
+    private val found by lazy(host)
+    private val prints = mutableListOf<GlyphPrint>()
+    val player = ScenePlayer(texts, newPrint = { found?.let { GlyphPrint(it) }?.also(prints::add) }).apply {
+        show(scene, colors, wallMs, animate = false)
+        step(0f, awake = true, wallMs = wallMs)
+    }
+    private val painters: Map<String, CanvasPainter> = scene.canvases().mapValues { (_, canvas) ->
+        CanvasPainter(found).apply { show(scene, canvas, colors, back = false) }
     }
 
     init {
         if (painters.isNotEmpty()) player.hang(emptyMap(), animate = false, canvases = painters)
     }
 
-    /** False after a drawing that left a canvas empty. */
-    val whole: Boolean get() = painters.values.all { it.pictured }
+    /** False after a drawing that left a canvas empty or digits in their face. */
+    val whole: Boolean get() = painters.values.all { it.pictured } && prints.all { it.printed }
 
-    /** The first [cell] tells each canvas its size, the second one has the pictures of all. */
+    /** The first [cell] tells each picture its size, the second one has them all. */
     suspend fun <T> replayed(cell: () -> T): T {
         cell()
         painters.values.forEach { it.loadOnce() }
+        prints.forEach { it.loadOnce() }
         return cell()
     }
 
-    override fun close() = painters.values.forEach { it.onForgotten() }
+    override fun close() {
+        painters.values.forEach { it.onForgotten() }
+        player.onForgotten()
+    }
 }
 
 private fun Scene.canvases(): Map<String, SceneCanvas> {

@@ -30,7 +30,7 @@ class SceneBitmaps(private val context: Context) {
     @Synchronized
     fun widthOf(text: String, face: String): Float = texts.widthOf(text, face)
 
-    /** What there is at once: a canvas with no picture in memory is left empty and the cell is not [SceneCell.whole]. */
+    /** What there is at once: a canvas or digits with no picture in memory leave the cell not [SceneCell.whole]. */
     @Synchronized
     fun draw(request: CellRequest): SceneCell = Opened(request).use { it.cell() }
 
@@ -41,14 +41,10 @@ class SceneBitmaps(private val context: Context) {
     }
 
     private inner class Opened(private val request: CellRequest) : AutoCloseable {
-        private val player = ScenePlayer(texts).apply {
-            show(request.scene, request.colors, request.wallMs, animate = false)
-            step(0f, awake = true, wallMs = request.wallMs)
-        }
-        val canvases = CellCanvases(player, request.scene, request.colors) { processHost(context) }
+        val canvases = CellCanvases(texts, request.scene, request.colors, request.wallMs) { processHost(context) }
 
         fun cell(): SceneCell = with(request) {
-            val drawn = player.drawCell(width, height, corner)
+            val drawn = canvases.player.drawCell(width, height, corner)
             val taps = drawn.taps(scene, texts::widthOf, wallMs, leastTap)
             SceneCell(drawn.image.asAndroidBitmap(), taps, scene.spoken(wallMs), canvases.whole)
         }
