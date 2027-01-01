@@ -133,7 +133,7 @@ internal fun Map<String, TileNeed>.awaitedIn(own: Map<String, Element>, now: Lon
         ?.let { (name, need) -> TileStatus.AwaitsReading(need.app.orEmpty(), inputs.namesFor(name), inputs.namesToUpdateFor(name)) }
 
 /** Whether readings of the account's other devices may fill its inputs: the data of a tile open to taps goes to the room. */
-internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !isShared()
+internal fun TileDeclaration.mixesDevices(): Boolean = needs.isNotEmpty() && !sendsData()
 
 /** The inputs whose devices the user may choose. */
 internal fun TileDeclaration.deviceInputs(): List<DeviceInput> {
@@ -170,9 +170,9 @@ internal fun List<Device>.readAtDrawer(declared: TileDeclaration, preferred: Byt
  * open to taps takes readings of its drawer itself only.
  */
 private fun TileDeclaration.choicesOn(devices: List<Device>, drawer: ByteString, before: Map<String, TileChoice>): Map<String, TileChoice> {
-    val from = if (isShared()) devices.filter { it.device_id == drawer } else devices
+    val from = if (sendsData()) devices.filter { it.device_id == drawer } else devices
     return needs.filterValues { it.app in PER_DEVICE }.mapValues { (name, declared) ->
-        val need = if (isShared()) declared.copy(accessories = false) else declared
+        val need = if (sendsData()) declared.copy(accessories = false) else declared
         before[name]?.keptFor(need, from) ?: need.defaultChoice(from, drawer)
     }
 }

@@ -117,7 +117,7 @@ internal fun TileDeclaration.recordEntries(records: List<TileRecord>) = JsonArra
 internal fun TileDeclaration.firstNumber() = record.entries.firstOrNull { it.value.type == "number" }
 
 internal fun TileDeclaration.journalSetup(tapAdds: Double?, dayStarts: Int): JournalSetup? {
-    val (_, field) = firstNumber()?.takeUnless { isShared() } ?: return null
+    val (_, field) = firstNumber()?.takeUnless { sendsData() } ?: return null
     return JournalSetup(tapAdds, field.value?.doubleOrNull, dayStarts, field.min, field.max)
 }
 

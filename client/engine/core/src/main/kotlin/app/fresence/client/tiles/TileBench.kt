@@ -712,7 +712,7 @@ class TileBench(
     private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
         val here = device() ?: return null
         if (declared.app.isEmpty() || devices.drawerOf(declared, here) != null) return null
-        if (declared.isShared() && devices.mixingDevice(here, declared.lines.isNotEmpty(), declared.app) != null) {
+        if (declared.sendsData() && devices.mixingDevice(here, declared.lines.isNotEmpty(), declared.app) != null) {
             return "a tile friends can tap takes readings of the device that draws it only, its data goes to the room, " +
                 "and no device of the user has all of ${declared.app.joinToString { "`$it`" }}" +
                 (if (declared.lines.isNotEmpty()) " and runs the shell line" else "") + ": leave out `friends` or the reading"
@@ -744,7 +744,7 @@ class TileBench(
                     drawings.draw(place, data = gap)?.let { drawings.weighCanvas(place, it) }
                 }
             }
-            if (!declared.readsAcrossDevices || declared.isShared()) continue
+            if (!declared.readsAcrossDevices || declared.sendsData()) continue
             val at = Instant.fromEpochMilliseconds(now)
             val aged = if (need.app == null) oldInput(at) else oldReading(at)
             val old = JsonObject(declared.inputsReadAt(now, sample) + (name to aged))

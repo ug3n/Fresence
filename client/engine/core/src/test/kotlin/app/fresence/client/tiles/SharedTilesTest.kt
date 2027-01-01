@@ -15,6 +15,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.tiles.LogHead
 import app.fresence.model.tiles.TileReplay
 import app.fresence.model.tiles.roundAfter
+import app.fresence.model.tiles.waitingTouches
 import fresence.content.v1.Content
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileState
@@ -151,10 +152,13 @@ private class Owner(private val scope: TestScope, val rooms: Rooms) {
         replayed += code
         acted
     }
+    var keep: (HeldTile) -> Unit = {}
     var shared = device()
 
     fun device(): SharedTiles {
-        val made = SharedTiles(env, rooms, { home.log.now }, online, { remembered }) { tile, code -> replayOf(tile, code) }
+        val made = SharedTiles(env, rooms, { home.log.now }, online, { remembered }, { _, held -> true.also { keep(held) } }) { tile, code ->
+            replayOf(tile, code)
+        }
         scope.backgroundScope.launch { made.run() }
         return made
     }
@@ -193,6 +197,30 @@ private fun Content.kind(): String = when {
 private fun Owner.kinds(): List<String> = rooms.wrote.map { it.second.kind() }
 
 class SharedTilesTest {
+    @Test
+    fun aFriendsActIsMarkedFoldedOnlyWithTheSharedThatHoldsIt() = runTest {
+        val owner = owner()
+        val records = mutableSetOf<Long>()
+        owner.keep = { held -> records += waitingTouches(checkNotNull(held.snapshot), held.touches).run.map { it.touch.n } }
+        val shares = program().copy(data = null, share = { JsonObject(mapOf("cheers" to JsonPrimitive(records.size))) })
+        owner.offer(shares)
+
+        owner.home.friendFeeds("a")
+        owner.rooms.arrived()
+        runCurrent()
+
+        val states = owner.rooms.wrote.mapNotNull { it.second.tile_snapshot }
+        assertEquals(listOf(false to 0.0, true to 1.0), states.map { it.folded.isNotEmpty() to it.shared?.get("cheers") }.distinct())
+
+        owner.shared.drop(PET)
+        advanceTimeBy(2.minutes)
+        owner.home.friendFeeds("b")
+        owner.rooms.arrived()
+        runCurrent()
+
+        assertEquals(1, waitingTouches(checkNotNull(owner.state), owner.home.mine.held().touches).run.size)
+    }
+
     @Test
     fun aWaitingDeviceSharesTheTileOnlyAfterItsWait() = runTest {
         val owner = owner()

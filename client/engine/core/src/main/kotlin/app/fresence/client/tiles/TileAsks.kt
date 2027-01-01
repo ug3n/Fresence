@@ -76,7 +76,7 @@ internal class TileAsks(
 
     private suspend fun addsAtOnce(tile: String, act: String): Boolean {
         val declared = declaration(tile) ?: return false
-        return !declared.isShared() && declared.acts[act]?.let { it.add && it.ask == null } == true
+        return !declared.sendsData() && declared.acts[act]?.let { it.add && it.ask == null } == true
     }
 
     /** What the program of [tile] says about itself, read once for each code. */

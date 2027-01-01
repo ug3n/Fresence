@@ -13,6 +13,7 @@ import app.fresence.model.tiles.TileReplay
 import app.fresence.model.tiles.roundAfter
 import app.fresence.model.tiles.waitingTouches
 import app.fresence.protocol.TILE_SHARED_DATA_MAX_BYTES
+import app.fresence.protocol.TILE_SHARED_MAX_BYTES
 import com.squareup.wire.ProtoAdapter
 import fresence.content.v1.Content
 import fresence.content.v1.TileSnapshot
@@ -50,12 +51,21 @@ private val FOLD_AGAIN = 1.minutes
 
 /**
  * A tile with an act friends may tap leaves the device as a view and a state per room. A look never does: its data is of
- * one card, and only its drawings are kept from rooms with other rows, another label or color. A program with share() leaves
- * as drawings only while the room carries no result of share(): its data must not go there.
+ * one card, and only its drawings are kept from rooms with other rows, another label or color.
  */
-internal fun TileDeclaration.isShared(): Boolean = lookOf == null && !holdsRequest && !shares && acts.values.any { it.friends }
+internal fun TileDeclaration.isShared(): Boolean = lookOf == null && !holdsRequest && acts.values.any { it.friends }
+
+/** The rooms get the data of the tile and its taps are touches; with share() they get what that returns and no more. */
+internal fun TileDeclaration.sendsData(): Boolean = isShared() && !shares
 
 internal fun dataFits(data: JsonObject): Boolean = ProtoAdapter.STRUCT_MAP.encodedSize(data.toStruct()) <= TILE_SHARED_DATA_MAX_BYTES
+
+internal fun sharedFits(shared: JsonObject): Boolean = ProtoAdapter.STRUCT_MAP.encodedSize(shared.toStruct()) <= TILE_SHARED_MAX_BYTES
+
+/** What share() gives for a room from the records held at the time of the call; null when it gives nothing to send. */
+internal fun interface RoomShare {
+    suspend fun of(room: RoomId): JsonObject?
+}
 
 /** What this device draws a shared tile from; nothing of its source part. */
 internal data class SharedProgram(
@@ -65,6 +75,7 @@ internal data class SharedProgram(
     val living: Boolean? = null,
     val tone: String = "",
     val zoneMinutes: Int,
+    val share: RoomShare? = null,
 )
 
 /** The touch a tap made, for an undo. */
@@ -125,7 +136,7 @@ internal fun namesByWho(members: List<AccountId>, owner: AccountId?, nameOf: (Ac
     members.mapNotNull { member -> nameOf(member)?.let { (if (member == owner) "" else member.bytes.hex()) to it } }.toMap()
 
 /** What one room knows of a tile that a drawing of it shows. */
-internal data class RoomTile(val state: TileState? = null, val people: Map<String, String> = emptyMap())
+internal data class RoomTile(val state: TileState? = null, val people: Map<String, String> = emptyMap(), val shared: JsonObject? = null)
 
 /** What the runtime tells of the tiles it draws and learns of their rooms. */
 internal interface TileSharing {
@@ -150,7 +161,7 @@ internal class SharedTiles(
 ) : TileSharing {
     private data class Key(val room: RoomId, val tile: String)
 
-    private data class Said(val view: TileView, val data: Map<String, *>?, val zoneMinutes: Int)
+    private data class Said(val view: TileView, val data: Map<String, *>?, val shared: Map<String, *>?, val zoneMinutes: Int)
 
     // A tile this device draws; null when it is closed to friends.
     private val offered = MutableStateFlow<Map<String, SharedProgram?>>(emptyMap())
@@ -177,6 +188,7 @@ internal class SharedTiles(
         replay = ::replay,
         write = rooms::restate,
         keep = keep,
+        seal = ::sealed,
     )
 
     private val changed: Flow<Unit> = merge(rooms.changes, offered.map { }, queue.changes).onStart { emit(Unit) }
@@ -202,7 +214,7 @@ internal class SharedTiles(
         .distinctUntilChanged()
 
     /** Whether a tap on the tile is a touch; otherwise the account keeps its state. */
-    fun holds(tile: String): Boolean = rooms.shown().let { shown ->
+    fun holds(tile: String): Boolean = offered.value[tile]?.share == null && rooms.shown().let { shown ->
         shown.keys.any { tile in rooms.published(it) } || offered.value[tile] != null && shown.values.any { tile in it }
     }
 
@@ -302,9 +314,11 @@ internal class SharedTiles(
         )
         val data = program.data?.toStruct()
         val key = Key(room, tile)
-        val mine = Said(view, data, program.zoneMinutes)
-        val news = said[key] != mine
         var held = readToWrite(room, tile) ?: return
+        if (program.share != null) held = friendsFolded(room, held) ?: return
+        val shared = program.share?.let { it.of(room)?.toStruct() ?: return }
+        val mine = Said(view, data, shared, program.zoneMinutes)
+        val news = said[key] != mine
         val old = held.view
         if (old == null || news && old != view) {
             if (old != null && (old.rev != view.rev || old.runtime != view.runtime)) fold(room, held)
@@ -325,7 +339,7 @@ internal class SharedTiles(
 
     /** The state the room should hold beside `view`; null when the one there will do. */
     private suspend fun stateDue(held: HeldTile, mine: Said, news: Boolean): TileSnapshot? {
-        val (view, data, zone) = mine
+        val (view, data, shared, zone) = mine
         val snapshot = held.snapshot
         return when {
             snapshot == null -> {
@@ -336,24 +350,41 @@ internal class SharedTiles(
                     round = roundAfter(null, now()),
                     state = own?.keys,
                     data_ = data,
+                    shared = shared,
                     zone_minutes = zone,
                     acted_at = own?.acted_at,
                 )
             }
             held.view?.rev != view.rev -> null
-            snapshot.rev != view.rev || news && (snapshot.data_ != data || snapshot.zone_minutes != zone) ->
-                snapshot.copy(rev = view.rev, data_ = data, zone_minutes = zone)
+            snapshot.rev != view.rev || news && (snapshot.data_ != data || snapshot.shared != shared || snapshot.zone_minutes != zone) ->
+                snapshot.copy(rev = view.rev, data_ = data, shared = shared, zone_minutes = zone)
             else -> null
         }
     }
 
     // The touches made on the old view are run by it.
-    private suspend fun fold(room: RoomId, held: HeldTile) {
-        val head = rooms.head(room) ?: return
-        val read = rooms.held(room, held.tile) ?: return
-        if (!keep(room, read)) return
-        val folded = read.folded(head, replay(read)) ?: return
-        rooms.restate(room, Content(tile_snapshot = folded))
+    private suspend fun fold(room: RoomId, held: HeldTile): Boolean {
+        val head = rooms.head(room) ?: return false
+        val read = rooms.held(room, held.tile) ?: return false
+        if (!keep(room, read)) return false
+        val folded = read.folded(head, replay(read)) ?: return false
+        val next = sealed(room, read, folded) ?: return false
+        rooms.restate(room, Content(tile_snapshot = next))
+        return true
+    }
+
+    // At a friend an act is in `shared` or waits as a touch, so one write carries the new `shared` and marks the touch.
+    private suspend fun sealed(room: RoomId, held: HeldTile, folded: TileSnapshot): TileSnapshot? {
+        val share = offered.value[held.tile]?.share ?: return folded.takeIf { it.shared == null }
+        if (waitingTouches(folded, held.touches).run.any { it.author != held.owner.bytes }) return null
+        return folded.copy(shared = share.of(room)?.toStruct() ?: return null)
+    }
+
+    /** [held] with no touch of a friend waiting; null while one cannot be folded. */
+    private suspend fun friendsFolded(room: RoomId, held: HeldTile): HeldTile? {
+        val state = held.snapshot ?: return held
+        if (waitingTouches(state, held.touches).run.none { it.author != held.owner.bytes }) return held
+        return if (fold(room, held)) rooms.held(room, held.tile) else null
     }
 
     private suspend fun withdraw(room: RoomId, tile: String) {
@@ -366,7 +397,9 @@ internal class SharedTiles(
     private suspend fun withholdData(room: RoomId, tile: String) {
         said -= Key(room, tile)
         val snapshot = rooms.held(room, tile)?.snapshot ?: return
-        if (snapshot.data_ != null) rooms.write(room, Content(tile_snapshot = snapshot.copy(data_ = null)))
+        if (snapshot.data_ != null || snapshot.shared != null) {
+            rooms.write(room, Content(tile_snapshot = snapshot.copy(data_ = null, shared = null)))
+        }
     }
 
     private suspend fun attempt(room: RoomId, tile: String, block: suspend () -> Unit) {

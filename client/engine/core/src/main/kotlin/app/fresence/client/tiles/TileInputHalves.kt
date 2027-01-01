@@ -124,10 +124,10 @@ private val NEVER_READ = InputReading().age(Duration.ZERO, Instant.DISTANT_PAST)
 
 /**
  * `t.inputs` of a drawing: a state for every input, `known` where there is one. Empty for an old program, and for one
- * friends act on: they get no ages, and the owner sees the picture they see.
+ * that sends its data to rooms: friends get no ages, and the owner sees the picture they see.
  */
 internal fun TileDeclaration.inputStates(known: JsonObject = JsonObject(emptyMap())): JsonObject =
-    if (api == null || isShared()) JsonObject(emptyMap()) else JsonObject(needs.keys.associateWith { known[it] ?: NEVER_READ })
+    if (api == null || sendsData()) JsonObject(emptyMap()) else JsonObject(needs.keys.associateWith { known[it] ?: NEVER_READ })
 
 /** `t.inputs` of a drawing no device read for, as if the addresses and lines in its data were read at `now`. */
 internal fun TileDeclaration.inputsReadAt(now: Long, data: JsonObject?): JsonObject {

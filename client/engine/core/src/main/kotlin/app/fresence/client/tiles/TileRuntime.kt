@@ -15,6 +15,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.askedOf
+import app.fresence.model.roomRecords
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
@@ -102,6 +103,9 @@ private val MIDNIGHT_CHECK = 10.minutes
 
 // A delay does not count the time the machine slept.
 private val MOMENT_CHECK = 1.minutes
+
+// share() is one for a tile, so it is not told of any of the card's sizes; a tap is run at this one too.
+private val SHARE_SIZE = TileSize(2, 2)
 private val LEAST_LIFE = 30.minutes
 private const val MISPLACED_LOOK = "source: a look of a built-in tile takes source({ look: ... }) and no other, and a tile of its own takes no look"
 
@@ -475,7 +479,7 @@ internal class TileRuntime(
             linesAwaitedFromAnother = emptySet()
             awaited.value = emptyMap()
             if (!declared.isShared()) sharing?.offer(id, null)
-            val takesLines = declared.readsAcrossDevices && !declared.isShared() && declared.shell == null
+            val takesLines = declared.readsAcrossDevices && !declared.sendsData() && declared.shell == null
             if (!ownsLines && declared.lines.isNotEmpty() && !takesLines) return report(TileStatus.Elsewhere)
             statuses.update { it - id }
             play(runner, declared)
@@ -565,9 +569,9 @@ internal class TileRuntime(
                 }
         }
 
-        // Friends run a shared program, so it gets no records here either.
+        // Friends run a program that sends its data, so it gets no records here either.
         private fun entries(declared: TileDeclaration): Flow<JsonArray?> {
-            if (declared.record.isEmpty() || declared.isShared()) return flowOf(null)
+            if (declared.record.isEmpty() || declared.sendsData()) return flowOf(null)
             return records(id).map(declared::recordEntries).distinctUntilChanged()
         }
 
@@ -651,7 +655,7 @@ internal class TileRuntime(
         // The data of a shared tile goes to its rooms.
         private fun inputs(declared: TileDeclaration): Flow<TileInputs> {
             val chosen = tile.map { it.inputsFor(declared) }.distinctUntilChanged()
-            return if (declared.isShared()) chosen.map { it.ownOnly() } else combine(chosen, elsewhere) { inputs, held -> inputs.copy(elsewhere = held) }
+            return if (declared.sendsData()) chosen.map { it.ownOnly() } else combine(chosen, elsewhere) { inputs, held -> inputs.copy(elsewhere = held) }
         }
 
         private suspend fun follow(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
@@ -897,22 +901,25 @@ internal class TileRuntime(
             if (!frame.isComplete(declared, sources)) return false
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
-            if (data != null && share != null) data = fitting(data) ?: return false
+            if (data != null && declared.sendsData()) data = fitting(data) ?: return false
             val now = if (declared.readsAcrossDevices) serverNow() else env.clock.now()
             val ends = frame.ends()
             val inputs = declared.inputStates(frame.ages().staleAt(ends, now))
             if (data != null) held.update { it + (id to DrawnFrom(data, inputs)) }
             val zone = zoneMinutes(now, frame.look.zone)
-            share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone, zone))
+            val roomShare = if (share != null && declared.shares) roomShare(id, runner, declared, frame, data, inputs) else null
+            val sent = data.takeUnless { declared.shares }
+            share?.offer(id, SharedProgram(runner.code, frame.look.knobs, sent, frame.look.living, frame.look.tone, zone, roomShare))
+            val framed = if (roomShare == null) frame else frame.sharedBy(roomShare)
             val spentFrom = runner.used
             fun inputOf(size: TileSize, room: RoomTile, at: Instant, states: JsonObject) = input(declared, size, frame.look, data, states, at, room)
-            val results = frame.rooms.values.distinct().associateWith { room ->
+            val results = framed.rooms.values.distinct().associateWith { room ->
                 frame.look.sizes.associateWith { size -> runner.draw(inputOf(size, room, now, inputs)) }
             }
             val life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) }
-            show(frame, results, shared = share != null, life = life)
+            show(framed, results, shared = share != null, life = life)
             if (mayOffer(declared, frame)) {
-                offerAhead(runner, frame, results, ends, now, spentFrom) { size, room, moment ->
+                offerAhead(runner, framed, results, ends, now, spentFrom) { size, room, moment ->
                     inputOf(size, room, moment.at, inputs.staleAt(ends.filterKeys { it in moment.stale }, moment.at))
                 }
             }
@@ -985,25 +992,6 @@ internal class TileRuntime(
             },
         )
 
-        private fun input(declared: TileDeclaration, size: TileSize, look: Look, data: JsonObject?, inputs: JsonObject, now: Instant, room: RoomTile) =
-            TileInput(
-                cols = size.cols,
-                rows = size.rows,
-                now = now.toEpochMilliseconds(),
-                nextDay = if (declared.readsAcrossDevices) nextDayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
-                dayStart = if (declared.readsAcrossDevices) dayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
-                records = look.records,
-                data = data,
-                knobs = look.knobs,
-                settings = look.settings,
-                zoneMinutes = zoneMinutes(now, look.zone),
-                inputs = inputs,
-                living = look.living,
-                tone = look.tone,
-                remembered = if (declared.stateful) room.state ?: TileState() else null,
-                people = room.people,
-            )
-
         private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, shared: Boolean, life: Life?) {
             val whole = reportAll(results.values.flatMap { it.values })
             val look = frame.inside?.look
@@ -1042,6 +1030,51 @@ internal class TileRuntime(
             if (status != TileStatus.Drawn) env.log.info("tile_not_drawn", "tile" to id, "status" to status.logName)
         }
     }
+
+    private fun input(
+        declared: TileDeclaration,
+        size: TileSize,
+        look: Look,
+        data: JsonObject?,
+        inputs: JsonObject,
+        now: Instant,
+        room: RoomTile,
+        records: JsonArray? = look.records,
+    ) = TileInput(
+        cols = size.cols,
+        rows = size.rows,
+        now = now.toEpochMilliseconds(),
+        nextDay = if (declared.readsAcrossDevices) nextDayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
+        dayStart = if (declared.readsAcrossDevices) dayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
+        records = records,
+        shared = room.shared,
+        data = data,
+        knobs = look.knobs,
+        settings = look.settings,
+        zoneMinutes = zoneMinutes(now, look.zone),
+        inputs = inputs,
+        living = look.living,
+        tone = look.tone,
+        remembered = if (declared.stateful) room.state ?: TileState() else null,
+        people = room.people,
+    )
+
+    private fun roomShare(id: String, runner: TileRunner, declared: TileDeclaration, frame: Frame, data: JsonObject?, inputs: JsonObject): RoomShare {
+        val made = MutableStateFlow(emptyMap<RoomId, Pair<JsonArray, JsonObject>>())
+        return RoomShare { room ->
+            val entries = declared.recordEntries(roomRecords(records(id).first(), room.bytes))
+            made.value[room]?.takeIf { it.first == entries }?.second ?: run {
+                val tile = frame.rooms[room] ?: RoomTile()
+                val told = runner.share(input(declared, SHARE_SIZE, frame.look, data, inputs, serverNow(), tile, entries))
+                val shared = (told as? TileResult.Ok)?.value?.takeIf(::sharedFits)
+                if (shared == null) env.log.warn("tile_not_shared", "tile" to id) else made.update { it + (room to (entries to shared)) }
+                shared
+            }
+        }
+    }
+
+    private suspend fun Frame.sharedBy(share: RoomShare) =
+        Frame(look, rooms.mapValues { (room, tile) -> if (room == null) tile else tile.copy(shared = share.of(room)) }, inside, outside)
 
     /** `need` is the input it fills, null for the one source of a program without named inputs; `every` is in seconds. */
     private class Source(
