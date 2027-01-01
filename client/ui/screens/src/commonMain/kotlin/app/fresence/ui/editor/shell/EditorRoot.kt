@@ -84,8 +84,10 @@ private fun Modifier.tileKeys(work: EditorWork): Modifier {
     if (!work.env.platform.hasHover) return this
     val keyboard = remember { FocusRequester() }
     val selected = work.selection.selected
-    LaunchedEffect(selected) { if (selected != null) keyboard.requestFocus() }
+    val journalOpen = work.frame.places?.journalOf != null
+    LaunchedEffect(selected, journalOpen) { if (selected != null && !journalOpen) keyboard.requestFocus() }
     return focusRequester(keyboard).onKeyEvent { event ->
+        if (journalOpen) return@onKeyEvent false
         val delete = event.type == KeyEventType.KeyDown && (event.key == Key.Delete || event.key == Key.Backspace)
         val index = work.index
         val carried = work.drag.lifting || work.drag.dragging

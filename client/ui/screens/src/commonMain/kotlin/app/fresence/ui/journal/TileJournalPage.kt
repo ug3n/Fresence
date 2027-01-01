@@ -1,6 +1,6 @@
 package app.fresence.ui.journal
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
@@ -31,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,7 @@ import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalColumnWidth
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.twoDigits
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -82,6 +87,9 @@ private val OuterCorner = 20.dp
 private val InnerCorner = 4.dp
 private val RowHeight = 56.dp
 private val AddHeight = 64.dp
+private val FormGap = 12.dp
+internal val EntryGap = 2.dp
+internal val JournalPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = AddHeight * 2 + 32.dp)
 private val StepSize = 64.dp
 private val StepCorner = 22.dp
 private val ValueSize = 52.sp
@@ -98,59 +106,68 @@ internal fun TileJournalPage(state: TileJournalState, title: String, clock: Cloc
     DisposableEffect(state) { onDispose { state.close() } }
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(title) } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), Alignment.TopCenter) {
-            JournalDays(state, clock)
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                Arrangement.spacedBy(8.dp),
-                Alignment.CenterHorizontally,
-            ) {
-                if (state.form == null) Refusal(state.refusal)
-                if (state.undoable != null) Pill(stringResource(Res.string.journal_deleted), state::undo)
-                if (state.spec != null) AddEntry(state::add)
-            }
+            val today = state.today(clock)
+            LazyColumn(
+                Modifier.widthIn(max = LocalColumnWidth.current).fillMaxSize(),
+                contentPadding = JournalPadding,
+                verticalArrangement = Arrangement.spacedBy(EntryGap),
+            ) { journalRows(state, today) }
+            JournalActions(state, Modifier.align(Alignment.BottomCenter)) { if (state.spec != null) AddEntry(state::add) }
         }
     }
     JournalSheet(state)
 }
 
 @Composable
-private fun JournalDays(state: TileJournalState, clock: Clock, modifier: Modifier = Modifier) {
+internal fun JournalActions(state: TileJournalState, modifier: Modifier = Modifier, adds: @Composable () -> Unit) = Column(
+    modifier.padding(16.dp),
+    Arrangement.spacedBy(8.dp),
+    Alignment.CenterHorizontally,
+) {
+    if (state.form == null) Refusal(state.refusal)
+    if (state.undoable != null) Pill(stringResource(Res.string.journal_deleted), state::undo)
+    adds()
+}
+
+internal fun TileJournalState.today(clock: Clock): LocalDate = dayOf(clock.now().toLocalDateTime(TimeZone.currentSystemDefault()))
+
+internal fun LazyListScope.journalRows(state: TileJournalState, today: LocalDate) {
     val spec = state.spec ?: return
     val days = state.days ?: return
-    val today = state.dayOf(clock.now().toLocalDateTime(TimeZone.currentSystemDefault()))
-    LazyColumn(
-        modifier.widthIn(max = LocalColumnWidth.current).fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = AddHeight * 2 + 32.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        days.forEach { day ->
-            item(key = day.date.toString()) {
-                Text(
-                    dayName(day.date, today),
-                    Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            day.entries.forEachIndexed { at, entry ->
-                item(key = entry.id.hex()) { EntryRow(entry, spec, at == 0, at == day.entries.lastIndex) { state.edit(entry) } }
+    days.forEach { day ->
+        item(key = day.date.toString()) {
+            Text(
+                dayName(day.date, today),
+                Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+        day.entries.forEachIndexed { at, entry ->
+            item(key = entry.key) {
+                val chosen = state.form?.entry?.id == entry.id
+                EntryRow(entry, spec, at == 0, at == day.entries.lastIndex, chosen) { if (chosen) state.dismiss() else state.edit(entry) }
             }
         }
     }
 }
 
+internal val JournalEntry.key: String get() = id.hex()
+
 @Composable
-private fun EntryRow(entry: JournalEntry, spec: JournalSpec, first: Boolean, last: Boolean, onClick: () -> Unit) {
+private fun EntryRow(entry: JournalEntry, spec: JournalSpec, first: Boolean, last: Boolean, chosen: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val top = if (first) OuterCorner else InnerCorner
     val bottom = if (last) OuterCorner else InnerCorner
+    val plate by animateColorAsState(if (chosen) colors.secondaryContainer else colors.surfaceContainerHigh, Motion.swapRecolor)
     Row(
         Modifier
             .testTag(JOURNAL_ENTRY_TAG)
+            .semantics { selected = chosen }
             .fillMaxWidth()
             .heightIn(min = RowHeight)
             .clip(RoundedCornerShape(top, top, bottom, bottom))
-            .background(colors.surfaceContainerHigh)
+            .drawBehind { drawRect(plate) }
             .pressable(onClick = onClick)
             .padding(horizontal = 18.dp),
         Arrangement.SpaceBetween,
@@ -174,7 +191,7 @@ private fun EntryRow(entry: JournalEntry, spec: JournalSpec, first: Boolean, las
 }
 
 @Composable
-private fun AddEntry(onClick: () -> Unit) {
+internal fun AddEntry(onClick: () -> Unit) {
     Button(
         onClick,
         Modifier.height(AddHeight),
@@ -204,9 +221,14 @@ private fun JournalSheet(state: TileJournalState) {
             shown = null
         },
         padding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        spacing = 12.dp,
+        spacing = FormGap,
         closing = form == null,
-    ) {
+    ) { EntryForm(drawn, spec, state) }
+}
+
+@Composable
+internal fun EntryForm(drawn: JournalForm, spec: JournalSpec, state: TileJournalState, modifier: Modifier = Modifier) {
+    Column(modifier, Arrangement.spacedBy(FormGap)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             ValueStep("remove", stringResource(Res.string.journal_less), state::less)
             Text(

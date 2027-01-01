@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.fresence.ui.editor.GallerySection
+import app.fresence.ui.editor.JournalFace
 import app.fresence.ui.editor.PaneGroupInset
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.editor_tab_tiles
@@ -53,12 +54,22 @@ internal fun panelView(selected: String?, tab: PanelTab): PanelView = selected?.
 
 /** The tab and group the panel returns to and where each was left; the settings of a tile open at their top. */
 @Stable
-internal class PanelPlaces {
+internal class PanelPlaces(val journalFace: JournalFace? = null) {
     var tab by mutableStateOf(PanelTab.TILES)
     var section by mutableStateOf<GallerySection?>(null)
     var setsAsked by mutableStateOf(false)
         private set
+    var journalOf by mutableStateOf<String?>(null)
+        private set
     private val lists = mutableMapOf<Pair<PanelTab, GallerySection?>, LazyListState>()
+
+    fun openJournal(tile: String) {
+        journalOf = tile
+    }
+
+    fun closeJournal() {
+        journalOf = null
+    }
 
     fun askSets() {
         setsAsked = true

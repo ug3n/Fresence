@@ -96,6 +96,7 @@ import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.tiles.TileJournal
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.app.AppState
 import app.fresence.ui.app.BarePlatform
@@ -112,7 +113,10 @@ import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.KeptPictures
 import app.fresence.ui.factory.Pictured
+import app.fresence.ui.factory.Records
+import app.fresence.ui.factory.glass
 import app.fresence.ui.factory.tileVersionTag
+import app.fresence.ui.journal.JOURNAL_ENTRY_TAG
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.platform.ClipMaker
 import app.fresence.ui.platform.LayoutClass
@@ -304,6 +308,8 @@ private fun sampleWithCup(agent: SampleAgent): SampleAgent {
     }
     return agent
 }
+
+private class WithJournal(sample: SampleAgent, override val tileJournal: TileJournal) : Agent by sample
 
 private fun tile(id: String) = SemanticsMatcher.expectValue(RememberedTileId, id)
 
@@ -1210,6 +1216,60 @@ class EditorPanelTest : MainClockTest() {
             onNode(hasContentDescription("Close")).performClick()
             settle()
             assertEquals(panel, scrolled())
+        }
+    }
+
+    @Test
+    fun theJournalOpensLeftOfTheCardAndTakesThePanelOnlyInANarrowWindow() {
+        assertJournal(width = 1600, cardMoves = 190f, inPanel = false)
+        assertJournal(width = 1366, cardMoves = 190f, inPanel = false)
+        assertJournal(width = 1100, cardMoves = 0f, inPanel = true)
+    }
+
+    private fun assertJournal(width: Int, cardMoves: Float, inPanel: Boolean) {
+        val sample = sampleWithCup(SampleAgent(DemoClock()))
+        val agent = WithJournal(sample, Records(glass("morning", "2027-01-01T08:00:00Z", 250.0), glass("night", "2026-12-31T19:15:00Z", 500.0)))
+        runDesktopOnMainClock(width, PANE_HEIGHT) {
+            showEditorOfTheShell(agent, width)
+            settle()
+            tapTile("cup")
+            val grid = onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}")
+            val row = onNode(hasText("All entries") and hasClickAction())
+            val entry = onNode(hasTestTag(JOURNAL_ENTRY_TAG) and hasText("250", substring = true))
+            fun SemanticsNodeInteraction.bounds() = fetchSemanticsNode().boundsInRoot
+            val card = grid.bounds()
+            row.performScrollTo()
+            settle()
+            val panel = row.bounds()
+            row.performClick()
+            settle()
+
+            assertEquals(cardMoves, grid.bounds().left - card.left, 1f, "the card in $width")
+            if (inPanel) {
+                row.assertDoesNotExist()
+                assertEquals(panel.left, entry.bounds().left, 1f, "the journal in $width")
+            } else {
+                assertEquals(cardMoves, row.bounds().left - panel.left, 1f, "the panel in $width")
+                assertTrue(row.bounds().right <= width, "the panel leaves $width")
+                assertTrue(entry.bounds().left >= 0f && entry.bounds().right < grid.bounds().left, "the journal in $width")
+            }
+
+            entry.performClick()
+            settle()
+            onNodeWithText("Done").assertExists()
+            onNodeWithText("Add entry").assertDoesNotExist()
+            entry.performKeyInput { pressKey(Key.Delete) }
+            onRoot().performKeyInput { pressKey(Key.Backspace) }
+            settle()
+            onNode(tile("cup"), useUnmergedTree = true).assertExists()
+            entry.performClick()
+            settle()
+            onNodeWithText("Done").assertDoesNotExist()
+            onAllNodesWithContentDescription("Close").onFirst().performClick()
+            settle()
+            entry.assertDoesNotExist()
+            assertEquals(panel, row.bounds(), "the panel came back scrolled in $width")
+            assertEquals(card, grid.bounds())
         }
     }
 

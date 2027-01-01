@@ -34,14 +34,14 @@ import kotlin.time.Instant
 
 private val NOW = Instant.parse("2027-01-01T09:40:00Z")
 
-private fun glass(id: String, at: String, ml: Double) = TileRecord(
+internal fun glass(id: String, at: String, ml: Double) = TileRecord(
     id = id.encodeUtf8(),
     at = Instant.parse(at).toWire(),
     zone = "UTC",
     fields = mapOf("ml" to FieldValue(number = ml)),
 )
 
-private class Records(vararg held: TileRecord) : TileJournal {
+internal class Records(vararg held: TileRecord) : TileJournal {
     val held = MutableStateFlow(held.toList())
     val edits = mutableListOf<Map<String, FieldValue?>>()
     val deleted = mutableListOf<ByteString>()

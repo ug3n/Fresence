@@ -50,6 +50,7 @@ import app.fresence.ui.editor.EditorSaves
 import app.fresence.ui.editor.EditorSavingNotice
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.EditorState
+import app.fresence.ui.editor.JournalLinks
 import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
 import app.fresence.ui.editor.askedIn
@@ -64,6 +65,7 @@ import app.fresence.ui.factory.AskState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
 import app.fresence.ui.journal.TileJournalPage
+import app.fresence.ui.journal.journalFace
 import app.fresence.ui.layer.OverlayLayers
 import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
@@ -879,7 +881,9 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onBack = pages::pop,
         onIntegrations = { pages.open(HomeRoute.Integrations) },
         onPacks = { pages.open(HomeRoute.Packs) },
-        onJournal = { pages.open(HomeRoute.TileJournal(it)) },
+        journal = remember(pages) {
+            JournalLinks({ pages.open(HomeRoute.TileJournal(it)) }) { state, clock, onClose -> journalFace(state, clock, onClose) }
+        },
         onSettings = { pages.reset(SettingsPath) },
         layoutClass = layoutClass,
         ask = ask,

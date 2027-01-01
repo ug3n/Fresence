@@ -10,10 +10,12 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.card.resources.action_close
+import app.fresence.ui.factory.TileJournalState
 import app.fresence.ui.layer.inertUnless
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.WideMinWidth
@@ -57,6 +60,7 @@ import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.dockedSheetSurface
 import app.fresence.uikit.theme.lightEdge
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
 import app.fresence.card.resources.Res as CardRes
 
 private val EditorMaxWidth = 640.dp
@@ -71,27 +75,40 @@ internal val PaneBarTop = PaneTop + (PaneHeader + PaneHeadTop - EditorBarHeight)
 @Composable
 internal fun inertDim(live: Boolean): State<Float> = animateFloatAsState(if (live) 1f else INERT_ALPHA, Motion.disclose(), label = "editor_pane_live")
 
+internal class PaneRows(val gap: Dp = SheetItemGap, val padding: PaddingValues = PaddingValues(bottom = 16.dp), val content: LazyListScope.() -> Unit)
+
+/** What a pane shows: another [key] swaps the rows in place, [over] floats on them, [foot] stands under them. */
+internal class PaneFace(
+    val title: String?,
+    val key: Any,
+    val list: LazyListState,
+    val close: (() -> Unit)?,
+    val rows: PaneRows,
+    val head: @Composable () -> Unit = {},
+    val over: @Composable BoxScope.() -> Unit = {},
+    val foot: @Composable () -> Unit = {},
+)
+
+internal typealias JournalFace = @Composable (state: TileJournalState, clock: Clock, onClose: () -> Unit) -> PaneFace
+
+/** How the journal of a tile opens: as a page of its own on a phone, as the [face] of a pane beside the card in a wide window. */
+class JournalLinks internal constructor(internal val openPage: (tile: String) -> Unit, internal val face: JournalFace)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 @Suppress("ktlint:compose:modifier-without-default-check")
 internal fun EditorPane(
-    title: String?,
-    contentKey: Any,
-    list: LazyListState,
-    onDismiss: (() -> Unit)?,
+    face: PaneFace,
     modifier: Modifier,
-    pushedOut: PushedOut?,
-    onUndoPush: () -> Unit,
-    head: @Composable () -> Unit = {},
+    pushedOut: PushedOut? = null,
+    onUndoPush: () -> Unit = {},
     tabs: @Composable () -> Unit = {},
-    foot: @Composable () -> Unit = {},
     live: Boolean = true,
-    content: LazyListScope.() -> Unit,
 ) {
     val usable = rememberUpdatedState(live)
     val dim by inertDim(live)
     val swapped = remember { BooleanArray(1) }
-    val shown = remember(contentKey) { Animatable(if (swapped[0]) 0f else 1f).also { swapped[0] = true } }
+    val shown = remember(face.key) { Animatable(if (swapped[0]) 0f else 1f).also { swapped[0] = true } }
     LaunchedEffect(shown) { shown.animateTo(1f, Motion.swapIn) }
     Surface(
         modifier.fillMaxHeight().padding(top = PaneTop, end = PaneMargin, bottom = PaneMargin),
@@ -104,31 +121,34 @@ internal fun EditorPane(
                 Modifier.fillMaxWidth().heightIn(min = PaneHeader).padding(start = 16.dp, end = 4.dp, top = PaneHeadTop),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AnimatedContent(title, Modifier.weight(1f), transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) {
+                AnimatedContent(face.title, Modifier.weight(1f), transitionSpec = { swapInPlace() }, contentAlignment = Alignment.CenterStart) {
                     if (it == null) tabs() else Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 PushedOutUndo(pushedOut, onUndoPush)
                 AnimatedVisibility(
-                    onDismiss != null,
+                    face.close != null,
                     enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     label = "editor_pane_close",
                 ) {
-                    PaneClose { onDismiss?.invoke() }
+                    PaneClose { face.close?.invoke() }
                 }
             }
-            head()
+            face.head()
             val still = rememberStillUnderPress()
             CompositionLocalProvider(LocalBringIntoViewSpec provides still) {
-                key(contentKey) {
-                    LazyColumn(
-                        Modifier.weight(1f).inertUnless(usable).graphicsLayer { alpha = shown.value * dim }.then(still.modifier),
-                        list,
-                        contentPadding = PaddingValues(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(SheetItemGap),
-                        content = content,
-                    )
-                    Box(Modifier.inertUnless(usable).graphicsLayer { alpha = shown.value * dim }) { foot() }
+                key(face.key) {
+                    Box(Modifier.weight(1f).inertUnless(usable).graphicsLayer { alpha = shown.value * dim }) {
+                        LazyColumn(
+                            Modifier.fillMaxSize().then(still.modifier),
+                            face.list,
+                            contentPadding = face.rows.padding,
+                            verticalArrangement = Arrangement.spacedBy(face.rows.gap),
+                            content = face.rows.content,
+                        )
+                        face.over(this)
+                    }
+                    Box(Modifier.inertUnless(usable).graphicsLayer { alpha = shown.value * dim }) { face.foot() }
                 }
             }
         }

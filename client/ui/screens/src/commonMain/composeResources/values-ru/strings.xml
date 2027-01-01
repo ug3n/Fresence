@@ -1492,7 +1492,7 @@
     <string name="factory_try_again">Попробовать еще раз</string>
     <string name="factory_version">Версия %1$d из %2$d</string>
     <string name="tile_versions">Версии</string>
-    <string name="tile_journal">Журнал</string>
+    <string name="tile_journal">Все записи</string>
     <string name="tile_tap_adds">Нажатие добавляет</string>
     <string name="tile_day_starts">День начинается в</string>
     <string name="journal_add">Запись</string>

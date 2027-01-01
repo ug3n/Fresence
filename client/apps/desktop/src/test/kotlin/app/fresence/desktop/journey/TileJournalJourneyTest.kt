@@ -57,7 +57,8 @@ private const val WATER_TILE = """tile({
 private val DayStartsRow = hasText("The day starts at") and hasClickAction()
 private val FourHours = hasContentDescription("4 hours") and hasClickAction()
 
-private val JournalRow = hasText("Journal") and hasClickAction()
+private val JournalRow = hasText("All entries") and hasClickAction()
+private val Cross = hasContentDescription("Close") and hasClickAction()
 private val AddEntry = hasText("Add entry") and hasClickAction()
 private val Entries = hasTestTag("journal-entry")
 private val SheetValue = hasTestTag("journal-value")
@@ -98,7 +99,7 @@ class TileJournalJourneyTest {
         ann.seesTheRecords(tile, 3.0)
         ann.opensTheJournal()
         ann.deletes("3")
-        ann.goesBack()
+        ann.closesTheJournal()
         ann.seesTheRecords(tile)
 
         ann.setsWhatATapAdds(tile, SET_AMOUNT)
@@ -225,6 +226,11 @@ private fun Device.seesTheRecordCount(tile: String, count: Int) = step("has $cou
 private fun Device.opensTheJournal() = step("opens the journal") {
     scrollsToAndPresses(JournalRow)
     await("the journal") { shows(AddEntry) }
+}
+
+private fun Device.closesTheJournal() = step("closes the journal with its cross") {
+    pressTheFirstOf(Cross)
+    await("the panel without the journal") { !shows(AddEntry) && shows(JournalRow) }
 }
 
 private fun Device.addsOneMore() = step("adds an entry one above the offered") {

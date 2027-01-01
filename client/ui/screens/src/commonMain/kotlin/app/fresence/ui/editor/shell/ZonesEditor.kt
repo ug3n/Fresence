@@ -42,6 +42,8 @@ import app.fresence.ui.editor.EditorSelection
 import app.fresence.ui.editor.GallerySection
 import app.fresence.ui.editor.PaneBarTop
 import app.fresence.ui.editor.PaneClose
+import app.fresence.ui.editor.PaneFace
+import app.fresence.ui.editor.PaneRows
 import app.fresence.ui.editor.SheetAnchors
 import app.fresence.ui.editor.SheetContent
 import app.fresence.ui.editor.SheetLayout
@@ -109,13 +111,9 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
     EditorRoot(work, items.samples) {
         val width = editorWidth(layoutClass)
         val sides = zoneSides(panel, maxOf(width, AskFieldMaxWidth))
-        Column(Modifier.fillMaxSize().padding(start = sides.edge, end = sides.edge + sides.gap + panel), horizontalAlignment = Alignment.CenterHorizontally) {
-            work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
-            val choosing = remember { AskChoosing() }
-            val back by choosing.cardBack()
-            CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
-            work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
-        }
+        val journal = openJournal(work, places, sides.edge)
+        CardMiddle(work, width, Modifier.besideJournal(journal).padding(start = sides.edge, end = sides.edge + sides.gap + panel))
+        journal?.let { JournalBeside(it) }
         val list = remember(places, view, section) { places.list(view, section) }
         ZonesPanel(
             work,
@@ -124,11 +122,22 @@ internal fun ZonesEditor(work: EditorWork, layoutClass: LayoutClass, panel: Dp) 
             list,
             places,
             PanelSections(sections, section) { places.section = it },
-            Modifier.align(Alignment.TopEnd).padding(end = sides.edge).width(panel),
+            journal,
+            Modifier.align(Alignment.TopEnd).besideJournal(journal).padding(end = sides.edge).width(panel),
         )
         if (waits != null) TileLanding(waits, Modifier.fillMaxSize())
     }
 }
+
+@Composable
+private fun CardMiddle(work: EditorWork, width: Dp, modifier: Modifier = Modifier) =
+    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        work.frame.top?.let { Box(Modifier.padding(top = PaneBarTop)) { TopSlot(work.arrival.bar) { it(true) } } }
+        val choosing = remember { AskChoosing() }
+        val back by choosing.cardBack()
+        CardColumn(work, width, Modifier.weight(1f).graphicsLayer { alpha = back }) { CardZone(work) }
+        work.frame.ask?.let { AskField(it, work, choosing, Modifier.widthIn(max = AskFieldMaxWidth)) }
+    }
 
 /** A new tile is born in the ask field and lands in the own tiles, so the panel turns to them, once a tile. */
 @Composable
@@ -179,6 +188,7 @@ private fun ZonesPanel(
     list: LazyListState,
     places: PanelPlaces,
     sections: PanelSections,
+    journal: OpenJournal?,
     modifier: Modifier = Modifier,
 ) {
     val sets = work.frame.sets
@@ -194,27 +204,27 @@ private fun ZonesPanel(
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val gallery = placed.takeIf { tiles }
     SideEffect { work.stage.galleryPane = gallery }
-    EditorPane(
+    val face = journal?.faceInPanel() ?: PaneFace(
         head.title,
         view to (versions != null),
         shownList,
         head.close,
+        PaneRows { if (onSets) setRows(cells) else tileRows(view, items, versions, sections.chosen) },
+        head = { if (tiles) SectionSwitch(sections.all, sections.chosen, sections.choose) },
+        foot = { if (view is PanelView.Tile && versions == null) TileRemoval(work) },
+    )
+    EditorPane(
+        face,
         modifier.onPlaced { placed = it },
         work.frame.undo.pill,
         work.frame.undo.take,
-        head = { if (tiles) SectionSwitch(sections.all, sections.chosen, sections.choose) },
         tabs = { PanelTabs(places.tab, sets != null) { places.tab = it } },
-        foot = { if (view is PanelView.Tile && versions == null) TileRemoval(work) },
         live = !standing || freeing,
-    ) {
-        when (view) {
-            is PanelView.Tab -> when (view.tab) {
-                PanelTab.SETS -> setRows(cells)
-                PanelTab.TILES -> with(items) { gallery(sections.chosen) }
-            }
-            is PanelView.Tile -> versionsOr(versions) { with(items) { tile() } }
-        }
-    }
+    )
+}
+
+private fun LazyListScope.tileRows(view: PanelView, items: EditorPanelItems, versions: ShownVersions?, section: GallerySection?) {
+    if (view is PanelView.Tile) versionsOr(versions) { with(items) { tile() } } else with(items) { gallery(section) }
 }
 
 internal fun LazyListScope.versionsOr(versions: ShownVersions?, onFirstRow: (Int) -> Unit = {}, shown: LazyListScope.() -> Unit) {

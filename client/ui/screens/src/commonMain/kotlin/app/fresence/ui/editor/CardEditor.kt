@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -126,13 +127,14 @@ fun CardEditor(
     ask: AskState? = null,
     sets: PanelSets? = null,
     onSettings: (() -> Unit)? = null,
-    onJournal: ((tile: String) -> Unit)? = null,
+    journal: JournalLinks? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
     PageLoading(mounted.value == 0)
     val photo = state.avatar.uiState.collectAsStateWithLifecycle().value.open
     val shown = rememberUpdatedState(!photo)
+    val places = remember { PanelPlaces(journal?.face) }
     val focus = LocalFocusManager.current
     LaunchedEffect(photo, focus) { if (photo) focus.clearFocus() }
     AskForOwnPosts(state)
@@ -140,9 +142,10 @@ fun CardEditor(
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
             Box(covered) {
-                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onJournal, ask, sets), layoutClass)
+                val links = EditorLinks(onIntegrations, onPacks, journal, places, ask, sets)
+                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, links, layoutClass)
                 if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
-                    CornerJump("settings", stringResource(Res.string.settings)) {
+                    SettingsJump(clearOfCrosses = places.journalOf == null) {
                         state.leave()
                         onSettings()
                     }
@@ -166,6 +169,12 @@ fun CardEditor(
     }
 }
 
+@Composable
+private fun BoxScope.SettingsJump(clearOfCrosses: Boolean, onClick: () -> Unit) =
+    AnimatedVisibility(clearOfCrosses, Modifier.matchParentSize(), enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
+        Box(Modifier.fillMaxSize()) { CornerJump("settings", stringResource(Res.string.settings), onClick) }
+    }
+
 /** An agent's waiting question on a page that is not the editor, which asks it itself. */
 @Composable
 internal fun AgentLineSheet(state: EditorState) {
@@ -180,11 +189,13 @@ private fun AgentApproval(state: EditorState, asked: LineApproval) =
 private class EditorLinks(
     val onIntegrations: (() -> Unit)?,
     val onPacks: () -> Unit,
-    val onJournal: ((String) -> Unit)?,
+    val journal: JournalLinks?,
+    val places: PanelPlaces,
     val ask: AskState?,
     val sets: PanelSets?,
 ) {
-    fun tiles(card: CardTiles, pane: Dp?) = EditorTiles(card, ask.askedIn(pane), onJournal)
+    fun tiles(card: CardTiles, pane: Dp?) =
+        EditorTiles(card, ask.askedIn(pane), if (pane != null) places::openJournal.takeIf { journal != null } else journal?.openPage)
 
     fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(ask.askedIn(pane))
 }
@@ -226,7 +237,7 @@ private fun EditorPage(
             val inRoom = ui.scope is EditorScope.Room
             val avatarShown by animateFloatAsState(if (inRoom) 1f else 0f, Motion.panel(Motion.RestFraction))
             val pane = widePane(layoutClass)
-            val places = remember { PanelPlaces() }
+            val places = links.places
             val openSets = if (pane != null && links.sets != null) places::askSets else links.onPacks
             val topBar: @Composable (Boolean) -> Unit = { acrossZone ->
                 FresenceTopBar(
