@@ -143,6 +143,18 @@ class CanvasReplayTest {
     }
 
     @Test
+    fun `tracked text is drawn as wide as measured and still fits its max`() {
+        fun right(text: CanvasText): Int {
+            val pixels = drawn(CanvasOp(text = text))
+            return (0 until 40).last { x -> (0 until 40).any { y -> pixels[x, y].alpha > 0.2f } }
+        }
+        val plain = CanvasText(text = "lll", x = 2f, y = 30f, size = 12f, paint = red)
+
+        assertEquals(10f, (right(plain.copy(letter_spacing = 5f)) - right(plain)).toFloat(), 1f)
+        assertTrue(right(plain.copy(letter_spacing = 40f, max = 30f)) in 28..32)
+    }
+
+    @Test
     fun `a list past the bounds or without its font is refused`() {
         assertContains(assertIs<CanvasPicture.Refused>(replayed(*Array(1501) { fill(red) })).reason, "commands")
         assertContains(assertIs<CanvasPicture.Refused>(replayed(fill(red, effects = CanvasEffects(alpha = Float.NaN)))).reason, "finite")

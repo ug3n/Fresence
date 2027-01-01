@@ -305,15 +305,33 @@ private class SkiaReplay(private val drawing: CanvasDrawing, private val colors:
     }
 
     private fun Canvas.words(text: CanvasText) {
-        var line = TextLine.make(text.text, font(text, text.size))
-        if (text.max > 0f && line.width > text.max) line = TextLine.make(text.text, font(text, text.size * text.max / line.width))
-        val left = text.x - text.shift(line.width)
+        val signs = signsOf(text.text)
+        var font = font(text, text.size)
+        var line = TextLine.make(text.text, font)
+        var spacing = text.letter_spacing
+        var wide = trackedWidth(line.width, spacing, signs.size)
+        if (text.max > 0f && wide > text.max) {
+            val shrink = text.max / wide
+            spacing *= shrink
+            font = font(text, text.size * shrink)
+            line = TextLine.make(text.text, font)
+            wide = trackedWidth(line.width, spacing, signs.size)
+        }
+        val left = text.x - text.shift(wide)
         val base = text.y - when (text.base) {
             CanvasBase.CANVAS_BASE_MIDDLE -> (line.ascent + line.descent) / 2
             CanvasBase.CANVAS_BASE_TOP -> line.ascent
             else -> 0f
         }
-        lettered(text) { drawTextLine(line, left, base, it) }
+        lettered(text) { paint ->
+            if (spacing == 0f) {
+                drawTextLine(line, left, base, paint)
+            } else {
+                signs.forEachIndexed { i, sign ->
+                    drawTextLine(TextLine.make(sign.text, font), left + line.getCoordAtOffset(sign.at) + i * spacing, base, paint)
+                }
+            }
+        }
     }
 
     private fun Canvas.along(text: CanvasText) {
@@ -322,13 +340,13 @@ private class SkiaReplay(private val drawing: CanvasDrawing, private val colors:
         val glyphs = font.getStringGlyphs(text.text)
         val widths = font.getWidths(glyphs)
         val measure = PathMeasure(path(way.outline), false)
-        var at = way.offset + text.shift(measure.length - widths.sum())
+        var at = way.offset + text.shift(measure.length - trackedWidth(widths.sum(), text.letter_spacing, glyphs.size))
         val kept = mutableListOf<Short>()
         val turns = mutableListOf<RSXform>()
         glyphs.forEachIndexed { i, glyph ->
             val half = widths[i] / 2
             val middle = at + half
-            at += widths[i]
+            at += widths[i] + text.letter_spacing
             val p = measure.takeIf { middle in 0f..it.length }?.getPosition(middle) ?: return@forEachIndexed
             val t = measure.getTangent(middle) ?: return@forEachIndexed
             kept += glyph

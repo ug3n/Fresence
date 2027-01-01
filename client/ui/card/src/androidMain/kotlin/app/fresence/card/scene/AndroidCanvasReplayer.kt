@@ -423,11 +423,19 @@ private class AndroidReplay(private val drawing: CanvasDrawing, private val colo
     }
 
     private fun Canvas.words(text: CanvasText, place: CanvasPlace) {
+        val signs = signsOf(text.text)
         var letters = letters(text, text.size)
-        val wide = letters.widthOf(text.text)
-        if (text.max > 0f && wide > text.max) letters = letters(text, text.size * text.max / wide)
+        var spacing = text.letter_spacing
+        val wide = trackedWidth(letters.widthOf(text.text), spacing, signs.size)
+        if (text.max > 0f && wide > text.max) {
+            spacing *= text.max / wide
+            letters = letters(text, text.size * text.max / wide)
+        }
         val size = letters.textSize
-        val left = text.x - text.shift(letters.widthOf(text.text))
+        val left = text.x - text.shift(trackedWidth(letters.widthOf(text.text), spacing, signs.size))
+        val starts = signs.mapIndexed { i, sign ->
+            left + letters.getRunAdvance(text.text, 0, text.text.length, 0, text.text.length, false, sign.at) + i * spacing
+        }
         val metrics = letters.fontMetrics
         val base = text.y - when (text.base) {
             CanvasBase.CANVAS_BASE_MIDDLE -> (metrics.ascent + metrics.descent) / 2
@@ -436,7 +444,11 @@ private class AndroidReplay(private val drawing: CanvasDrawing, private val colo
         }
         val shape = Shape(null, letters) { canvas, paint, scale ->
             paint.textSize = size * scale
-            canvas.drawText(text.text, left * scale, base * scale, paint)
+            if (spacing == 0f) {
+                canvas.drawText(text.text, left * scale, base * scale, paint)
+            } else {
+                signs.forEachIndexed { i, sign -> canvas.drawText(sign.text, starts[i] * scale, base * scale, paint) }
+            }
         }
         lettered(text, place) { shape }
     }
@@ -444,17 +456,17 @@ private class AndroidReplay(private val drawing: CanvasDrawing, private val colo
     private fun Canvas.along(text: CanvasText, place: CanvasPlace) {
         val way = checkNotNull(text.path)
         val letters = letters(text, text.size)
-        val signs = text.text.codePoints().toArray().map { String(Character.toChars(it)) }
+        val signs = signsOf(text.text).map { it.text }
         val widths = signs.map { letters.widthOf(it) }
         val measure = PathMeasure(path(way.outline), false)
         val out = Path()
         val p = FloatArray(2)
         val t = FloatArray(2)
-        var at = way.offset + text.shift(measure.length - widths.sum())
+        var at = way.offset + text.shift(measure.length - trackedWidth(widths.sum(), text.letter_spacing, signs.size))
         signs.forEachIndexed { i, sign ->
             val half = widths[i] / 2
             val middle = at + half
-            at += widths[i]
+            at += widths[i] + text.letter_spacing
             if (middle !in 0f..measure.length || !measure.getPosTan(middle, p, t)) return@forEachIndexed
             val glyph = Path().also { letters.getTextPath(sign, 0, sign.length, 0f, 0f, it) }
             val turn = Matrix().apply {

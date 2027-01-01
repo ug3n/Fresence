@@ -203,6 +203,20 @@ internal val CanvasFiles = mapOf(
     "icon" to "material_symbols_rounded",
 )
 
+internal class Sign(val at: Int, val text: String)
+
+internal fun signsOf(text: String): List<Sign> = buildList {
+    var at = 0
+    while (at < text.length) {
+        val end = at + if (text[at].isHighSurrogate() && text.getOrNull(at + 1)?.isLowSurrogate() == true) 2 else 1
+        add(Sign(at, text.substring(at, end)))
+        at = end
+    }
+}
+
+// The canvas recorder's measure() adds the same tracking, one gap less than the code points.
+internal fun trackedWidth(natural: Float, spacing: Float, signs: Int): Float = natural + spacing * max(0, signs - 1)
+
 /** Weights go in steps, so that a list cannot ask for a thousand faces. The flexible font has no Cyrillic. */
 internal fun canvasFace(name: String, weight: Int, text: String): CanvasFace {
     val flex = FlexFaces[name]

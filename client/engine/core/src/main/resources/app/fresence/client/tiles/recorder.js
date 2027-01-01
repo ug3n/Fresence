@@ -364,12 +364,13 @@ class Recorder {
   innerShadow(d, drop) { this.emit({ op: "shade", outline: __pooled(d, this.stretch), drop: __drop(drop), inner: true }); }
 
   letters(value, x, y, more, path) {
-    const { font, size = 14, weight, paint, align, base, max, outline } = more;
+    const { font, size = 14, weight, paint, align, base, max, outline, letterSpacing } = more;
     this.emit({
       op: "text", text: String(value), x: __finite(x, "x"), y: __finite(y, "y"), font, size: __finite(size, "a size"),
       weight: __maybe(weight, "a weight"), paint: __paint(paint), fx: __effects(more), align, base,
       max: __maybe(max, "a width"), rim: outline && __colour(outline.color),
       rimWidth: outline && __finite(outline.width, "a width"), path,
+      letterSpacing: __maybe(letterSpacing, "a letter spacing"),
     });
   }
   text(value, x, y, more = {}) { this.letters(value, x, y, more); }
@@ -377,7 +378,10 @@ class Recorder {
     const { offset, dy } = more;
     this.letters(value, 0, 0, more, { outline: __pooled(d, this.stretch), offset: __maybe(offset, "an offset"), dy: __maybe(dy, "dy") });
   }
-  measure(value, { font = "strong", size = 14 } = {}) { return __measure(String(value), font) * size; }
+  measure(value, { font = "strong", size = 14, letterSpacing = 0 } = {}) {
+    const words = String(value);
+    return __measure(words, font) * size + letterSpacing * Math.max(0, [...words].length - 1);
+  }
 
   bitmap(x, y, cell, rows, palette) {
     const cols = rows.length ? rows[0].length : 0;

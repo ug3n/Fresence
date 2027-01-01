@@ -76,7 +76,7 @@ Only for these: what the user counts where each time leaves a mark (repeat one f
 
 For what the nodes cannot do there is `canvas(x, y, w, h, c => { ... }, { id })`, a node with a free drawing in its own units from its top left corner:
 
-- `c.fill(d, paint, more)`, `c.stroke(d, paint, { width, cap, join, dash })`, `c.ribbon(d, widths, paint)` for a line of changing width, `c.shadow(d, { dx, dy, blur, color })`, `c.text(words, x, y, { size, paint, align, base, max })`, `c.bitmap(x, y, cell, rows, palette)` for pixel art. `d` is SVG path data or `path().M(0, 0).L(10, 0).Z()`.
+- `c.fill(d, paint, more)`, `c.stroke(d, paint, { width, cap, join, dash })`, `c.ribbon(d, widths, paint)` for a line of changing width, `c.shadow(d, { dx, dy, blur, color })`, `c.text(words, x, y, { size, paint, align, base, max, letterSpacing })` (units between letters, also in `c.textOnPath` and `c.measure`, not in `text()` nodes), `c.bitmap(x, y, cell, rows, palette)` for pixel art. `d` is SVG path data or `path().M(0, 0).L(10, 0).Z()`.
 - A paint is a colour or `c.linear(x0, y0, x1, y1, stops)`, `c.radial(cx, cy, r, stops)`, `c.sweep(cx, cy, stops)`, `c.pattern(w, h, c => { ... })`, `c.noise({ size, octaves, seed, color })`. `more` has `alpha`, `blend` and `blur`.
 - `c.group(c => { ... })` holds what `c.translate`, `c.rotate`, `c.scale` and `c.clip` inside it change. `c.layer({ alpha, blur, clip }, c => { ... })` and `c.mask(content, mask)` draw apart first.
 - A canvas changes as a whole with a cross-fade. What moves by itself, such as a sun over a sky, is a node or a canvas of its own beside it. A running time is a `text` node over the canvas, never `c.text`.

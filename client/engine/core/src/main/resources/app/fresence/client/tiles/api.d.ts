@@ -261,7 +261,7 @@ type Blend =
   | "multiply" | "screen" | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light"
   | "difference" | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus"
   | "src-in" | "src-atop" | "dst-in" | "dst-out";
-type Type = { font?: string; size?: number; weight?: number };
+type Type = { font?: string; size?: number; weight?: number; letterSpacing?: number }; // letterSpacing: units between two characters
 
 interface Canvas {
   background(paint: Paint): void;

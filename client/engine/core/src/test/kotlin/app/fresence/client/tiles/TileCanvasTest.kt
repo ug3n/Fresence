@@ -49,6 +49,15 @@ class TileCanvasTest {
     }
 
     @Test
+    fun trackedTextCarriesItsSpacingAndMeasureCountsOneGapLessThanTheLetters() = runTest {
+        val wider = "Math.round(c.measure('abc', { letterSpacing: 4 }) - c.measure('abc'))"
+        val art = art(drawing("c.text(String($wider), 0, 10, { letterSpacing: 4 });"))
+
+        val text = art.sizes.single().scene!!.nodes.single().canvas!!.ops.single().text!!
+        assertEquals("8" to 4f, text.text to text.letter_spacing)
+    }
+
+    @Test
     fun aDrawingGivesOneSizeWithItsCommandsAndOutlines() = runTest {
         val art = art(drawing("c.fill(rect(2, 3, 10, 5), 'primary');\nc.stroke('M2 3h10v5h-10z', 'outline', { width: 2, cap: 'butt' });"))
 

@@ -473,6 +473,7 @@ internal class CanvasReader(sent: JsonElement?, private val art: PackArt? = null
             max = sent.maybe("max") ?: 0f,
             rim = sent.word("rim"),
             rim_width = sent.maybe("rimWidth") ?: 0f,
+            letter_spacing = sent.maybe("letterSpacing") ?: 0f,
             path = sent.child("path")?.let { CanvasTextPath(outline = used(it), offset = it.maybe("offset") ?: 0f, dy = it.maybe("dy") ?: 0f) },
         )
     }

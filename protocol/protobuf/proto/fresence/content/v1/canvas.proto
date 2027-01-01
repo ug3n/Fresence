@@ -142,6 +142,7 @@ message CanvasText {
   string rim = 12; // the colour of an outline behind the text; empty = none
   float rim_width = 13;
   CanvasTextPath path = 14; // x, y and base do not apply on a path
+  float letter_spacing = 15; // between two characters; `max` shrinks it with the text
 }
 
 message CanvasTextPath {

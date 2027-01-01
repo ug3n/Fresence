@@ -468,7 +468,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
     private fun text(text: CanvasText, spot: Spot) {
         countChars(text.text.length)
         need(text.font in CANVAS_FONTS || text.font in PACK_FONTS) { "no font ${text.font}" }
-        checked(text.x, text.y)
+        checked(text.x, text.y, text.letter_spacing)
         positive("the size of a text", text.size)
         notNegative("the width of a text", text.max, text.rim_width)
         tone(text.rim)
