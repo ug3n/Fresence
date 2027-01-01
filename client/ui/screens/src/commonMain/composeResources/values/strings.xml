@@ -1534,6 +1534,9 @@
     <string name="tile_link_from">A link from %1$s's tile</string>
     <string name="tile_link_cancel">Cancel</string>
     <string name="tile_link_open">Open</string>
+    <string name="tile_ask_too_long">No more than %1$d characters</string>
+    <string name="tile_ask_bounds">A number from %1$s to %2$s</string>
+    <string name="tile_ask_failed">Not added, try again</string>
     <string name="card_editor_open_sets">Open sets</string>
     <string name="card_kept_name">My card</string>
     <string name="ask_hint">Ask for a tile or a whole card</string>

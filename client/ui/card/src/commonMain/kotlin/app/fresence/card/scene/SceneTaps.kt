@@ -100,6 +100,8 @@ interface TileActs {
 
     fun act(tile: String, tap: Tap)
 
+    fun act(tile: String, tap: Tap, spot: TileSpot) = act(tile, tap)
+
     /** The next touches of a series belong to the tile, also where its scene no longer takes any. */
     fun inSeries(tile: String): Boolean = false
 

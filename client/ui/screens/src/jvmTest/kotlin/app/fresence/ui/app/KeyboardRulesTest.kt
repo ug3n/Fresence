@@ -51,6 +51,7 @@ private val FilesThatFollowTheKeyboard = mapOf(
     "Common.kt" to "the sheet itself, follows the keyboard only with withKeyboard",
     "Keyboard.kt" to "the helpers that leave the keyboard out, steady it and fit a sheet above it",
     "Notice.kt" to "notices ride above the keyboard",
+    "TileAskLayer.kt" to "the grown tile with its field stands above the keyboard",
     "Hide.kt" to "settings screen with its own field",
     "LinkScanScreens.kt" to "the page for a pasted code keeps its field above the keyboard",
     "EditorRoot.kt" to "the editor area fits above the keyboard on purpose",

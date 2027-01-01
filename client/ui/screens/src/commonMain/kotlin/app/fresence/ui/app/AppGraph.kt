@@ -27,6 +27,7 @@ import app.fresence.ui.onboarding.NewShowState
 import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.Platform
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.report.SentReports
 import app.fresence.ui.rooms.AwaitedJoin
@@ -35,6 +36,7 @@ import app.fresence.ui.rooms.JoinState
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.ui.rooms.RoomPageState
 import app.fresence.ui.rooms.RoomsState
+import app.fresence.ui.rooms.ask.AskPickers
 import app.fresence.ui.security.SecurityState
 import app.fresence.ui.settings.AgentsState
 import app.fresence.ui.settings.AvatarEditState
@@ -58,8 +60,9 @@ import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Clock
 
-internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, stillCamera: StillCamera?, shellHost: ShellHost?) =
-    AppGraph(agent, clock, zone, version, confirmed, awaitedJoin, exchanges, stillCamera, shellHost)
+internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, platform: Platform) = AppGraph(
+    agent, clock, zone, version, confirmed, awaitedJoin, exchanges, platform.stillCamera, platform.shellHost, EditorAskPickers(platform),
+)
 
 class AppGraph(
     val agent: Agent,
@@ -71,6 +74,7 @@ class AppGraph(
     private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     private val stillCamera: StillCamera? = null,
     private val shellHost: ShellHost? = null,
+    private val askPickers: AskPickers? = null,
 ) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock, agent.customTiles.canvases) }
@@ -110,6 +114,7 @@ class AppGraph(
             exchanges = exchanges,
             stillCamera = stillCamera,
             logWarn = logWarn,
+            askPickers = askPickers,
         )
     }
 

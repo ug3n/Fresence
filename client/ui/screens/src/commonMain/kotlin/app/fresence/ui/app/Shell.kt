@@ -232,7 +232,7 @@ fun Shell(
         val frameMarks = remember(platform) { FrameMarks(platform::markFrameState) }
         var choosingApps by rememberSaveable { mutableStateOf(false) }
         val zone = LocalZone.current
-        val graph = retain(state, clock, zone, runner) { state.graph(clock, zone, runner.confirmed, platform.stillCamera, platform.shellHost) }
+        val graph = retain(state, clock, zone, runner) { state.graph(clock, zone, runner.confirmed, platform) }
         val today by remember(ticker, zone) { derivedStateOf { platform.seasonDate ?: ticker.value.toLocalDateTime(zone).date } }
         LaunchedEffect(platform.appIcons, today, state.seasonOff) {
             val icons = platform.appIcons ?: return@LaunchedEffect

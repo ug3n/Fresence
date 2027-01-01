@@ -10,10 +10,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import app.fresence.card.scene.TileActs
 import app.fresence.card.scene.TileSpot
 import app.fresence.media.LogError
+import app.fresence.model.PlaceSearch
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
+import app.fresence.ui.rooms.ask.AskPickers
+import app.fresence.ui.rooms.ask.AskedTile
+import app.fresence.ui.rooms.ask.TileAsking
 import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
@@ -69,6 +73,8 @@ internal class OwnTileActs(
     private val scope: CoroutineScope,
     private val logWarn: LogError,
     private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    places: PlaceSearch? = null,
+    pickers: AskPickers? = null,
 ) : DrawnCanvases {
     private var view by mutableStateOf(tiles.view.value)
     override var canvases by mutableStateOf(tiles.canvases.value)
@@ -79,6 +85,8 @@ internal class OwnTileActs(
 
     var refusals by mutableIntStateOf(0)
         private set
+
+    val asking = TileAsking(tiles, places, pickers, scope) { tile, cause -> failed("tile_ask_refused", tile, cause) }
 
     private val order = Mutex()
     private var series: UndoNotice? = null
@@ -94,13 +102,23 @@ internal class OwnTileActs(
 
     override fun inSeries(tile: String) = last?.tile == tile
 
-    override fun act(tile: String, tap: Tap) {
+    override fun act(tile: String, tap: Tap) = run(tile, tap, spot = null)
+
+    override fun act(tile: String, tap: Tap, spot: TileSpot) = run(tile, tap, spot)
+
+    private fun run(tile: String, tap: Tap, spot: TileSpot?) {
         val at = time.markNow()
         scope.launch {
             order.withLock {
-                attempt { tiles.actOnTile(tile, tap.act, tap.knob) }
-                    .onSuccess { undo -> if (undo == null) failed("tile_act_refused", tile) else tapped(tile, undo, at) }
-                    .onFailure { failed("tile_act_failed", tile, it) }
+                attempt {
+                    val ask = spot?.let { tiles.tileAsk(tile, tap.act) }
+                    if (ask == null) {
+                        val undo = tiles.actOnTile(tile, tap.act, tap.knob)
+                        if (undo == null) failed("tile_act_refused", tile) else tapped(tile, undo, at)
+                    } else {
+                        asking.ask(AskedTile(tile, tap.act, tap.knob, ask, spot))
+                    }
+                }.onFailure { failed("tile_act_failed", tile, it) }
             }
         }
     }

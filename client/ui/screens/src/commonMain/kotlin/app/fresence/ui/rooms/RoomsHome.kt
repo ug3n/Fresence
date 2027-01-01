@@ -159,7 +159,7 @@ import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerViewer
 import app.fresence.ui.room.sticker.deviceShots
-import app.fresence.ui.rooms.link.TileLinkLayer
+import app.fresence.ui.rooms.ask.TileLayers
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.SeasonParticles
 import app.fresence.ui.season.SeasonSnow
@@ -498,7 +498,7 @@ fun RoomsContent(
         )
         StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover, camera = platform.stillCamera)
         draft?.let { open -> StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) }) }
-        TileLinkLayer()
+        TileLayers()
     }
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->
         RoomFailure(event, (event as StatusEvent.Failed).error, null, connection?.state) { status.consumed(event) }

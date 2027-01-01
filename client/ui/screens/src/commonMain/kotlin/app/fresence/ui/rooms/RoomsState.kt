@@ -33,6 +33,7 @@ import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.Mechanic
 import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.rooms.ask.AskPickers
 import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.ui.viewmodel.REASON_NO_CAMERA
 import app.fresence.ui.viewmodel.UiViewModel
@@ -168,6 +169,7 @@ class RoomsState(
     private val exchanges: StateFlow<Map<ByteString, ExchangeFace>> = MutableStateFlow(emptyMap()),
     private val stillCamera: StillCamera? = null,
     logWarn: LogError = { _, _, _ -> },
+    askPickers: AskPickers? = null,
 ) : UiViewModel(),
     HomeActions {
     private val selected = MutableStateFlow<RoomId?>(null)
@@ -183,7 +185,7 @@ class RoomsState(
     override val cat = CatDirector(agent, clock)
 
     private val tryOnChoice = TryOnChoice(agent)
-    internal val tileActs = OwnTileActs(agent.customTiles, work, logWarn)
+    internal val tileActs = OwnTileActs(agent.customTiles, work, logWarn, places = agent, pickers = askPickers)
     internal val linkAsk = TileLinkAsk({ agent.model.value.config }, agent::editConfig, work)
 
     private val firstHandoff = agent.model.value.takeIf { !it.config.samples_gone && it.hasFriendCard() }?.firstFriend(null)

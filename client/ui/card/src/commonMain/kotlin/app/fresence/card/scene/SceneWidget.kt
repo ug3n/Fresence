@@ -54,12 +54,8 @@ internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (Can
     val onTap: ((Tap) -> Unit)? = if (acts != null && tile != null && acts.allows(tile)) {
         { tap: Tap ->
             haptics.play(Haptic.TILE_TAPPED)
-            if (tap.open_.isEmpty()) {
-                acts.act(tile, tap)
-            } else {
-                val bounds = placed[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
-                acts.opens(TileSpot(bounds, sceneColor(scene.plate, colors)), tap.open_, open)
-            }
+            val spot = TileSpot(placed[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero, sceneColor(scene.plate, colors))
+            if (tap.open_.isEmpty()) acts.act(tile, tap, spot) else acts.opens(spot, tap.open_, open)
         }
     } else {
         null

@@ -1,6 +1,6 @@
 {
  "compose": {
-  "client/apps/desktop": 7,
+  "client/apps/desktop": 8,
   "client/ui/card": 21,
   "client/ui/design": 6,
   "client/ui/screens": 108
@@ -159,6 +159,7 @@
   "StickerViewerBackTest": 1.8,
   "SubcompositionTest": 1.0,
   "TextContrastScenesTest": 3.8,
+  "TileAskJourneyTest": 10.2,
   "TileFillTest": 8.3,
   "TileInOpenCardChaosTest": 2.3,
   "TileInspectorTest": 2.7,

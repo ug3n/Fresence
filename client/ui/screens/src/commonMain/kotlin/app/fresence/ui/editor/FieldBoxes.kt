@@ -262,7 +262,7 @@ internal fun LocalDate.short() = "$day ${month.name.take(3).lowercase().replaceF
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimePick(time: LocalTime?, removable: Boolean, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
+internal fun TimePick(time: LocalTime?, removable: Boolean, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
     val state = rememberTimePickerState(time?.hour ?: DEFAULT_HOUR, time?.minute ?: 0, is24Hour = true)
     val pick: (LocalTime?) -> Unit = {
         onPick(it)
