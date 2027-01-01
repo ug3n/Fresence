@@ -29,11 +29,14 @@ import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
+import fresence.content.v1.SceneChange
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneStep
 import fresence.content.v1.SceneText
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileRenewal
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileState
 import fresence.content.v1.TileTouches
@@ -702,6 +705,95 @@ class FriendTilesTest {
         room.touched("b")
 
         room.friend.pictureSays("fed axb")
+    }
+}
+
+private fun momentsDrawing(from: Instant, vararg moments: Pair<Duration, String>, until: Duration): HeldDrawing {
+    fun words(text: String) = SceneNode(id = "a", text = SceneText(text = text))
+    val later = moments.drop(1).map { (_, text) -> SceneStep(nodes = listOf(SceneChange(node = words(text)))) }
+    val first = Scene(nodes = listOf(words(moments.first().second)))
+    val art = TileArt(sizes = listOf(ArtSize(cols = SMALL.cols, rows = SMALL.rows, scene = first, later = later)))
+    val drawing = TileDrawing(
+        tile = PET,
+        seq = 1,
+        format = TILE_FORMAT,
+        starts = moments.map { wireOf(from + it.first) },
+        valid_until = wireOf(from + until),
+        art = checkNotNull(packedArt(art, starts = moments.size)),
+    )
+    return HeldDrawing(LAPTOP.bytes, drawing)
+}
+
+class FriendTilesMomentsTest {
+    private fun TestScope.asleep(): Friend {
+        val friend = Friend(this, SimRoom())
+        friend.rooms.drawn = listOf(
+            momentsDrawing(friend.log.now, Duration.ZERO to "monday", 2.hours to "tuesday", until = 26.hours),
+        )
+        friend.arrived()
+        return friend
+    }
+
+    private fun TestScope.pass(friend: Friend, by: Duration) {
+        friend.log.pass(by)
+        advanceTimeBy(by)
+        runCurrent()
+    }
+
+    @Test
+    fun midnightComesWithAllDevicesAsleep() = runTest {
+        val friend = asleep()
+        assertEquals("monday", friend.picture)
+
+        pass(friend, 2.hours - 1.seconds)
+        assertEquals("monday", friend.picture)
+        pass(friend, 1.seconds)
+
+        assertEquals("tuesday", friend.picture)
+    }
+
+    @Test
+    fun theMomentIsPickedByServerTimeNotTheViewersClock() = runTest {
+        val friend = asleep()
+
+        advanceTimeBy(5.hours)
+        friend.arrived()
+        assertEquals("monday", friend.picture)
+        friend.log.pass(2.hours)
+        friend.arrived()
+
+        assertEquals("tuesday", friend.picture)
+    }
+
+    @Test
+    fun pastTheLastMomentTheDrawingStaysAndIsOld() = runTest {
+        val friend = asleep()
+        val start = friend.log.now
+
+        pass(friend, 2.hours)
+        pass(friend, 72.hours)
+
+        assertEquals("tuesday", friend.picture)
+        val drawn = checkNotNull(friend.tiles.pictures.value.getValue(TILE).drawn)
+        assertEquals(start to start + 26.hours, drawn.since to drawn.until)
+    }
+
+    @Test
+    fun aRenewalMovesTheNextMomentAndTheEnd() = runTest {
+        val friend = asleep()
+        val start = friend.log.now
+        val held = friend.rooms.drawn.single()
+        val starts = listOf(start, start + 5.hours).map(::wireOf)
+        val renewal = TileRenewal(tile = PET, rev = 0, seq = 2, starts = starts, valid_until = wireOf(start + 50.hours))
+
+        friend.rooms.drawn = listOf(HeldDrawing(held.device, held.drawing, renewal))
+        friend.arrived()
+        pass(friend, 2.hours)
+        assertEquals("monday", friend.picture)
+        pass(friend, 3.hours)
+
+        assertEquals("tuesday", friend.picture)
+        assertEquals(start + 50.hours, friend.tiles.pictures.value.getValue(TILE).drawn?.until)
     }
 }
 

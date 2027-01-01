@@ -108,7 +108,7 @@ class CardViewTest {
     ) = resolveCard(card, active, elements, now)
 
     @Test
-    fun aDrawingNobodyRenewsIsDimmedAfterItsValidityAndGoneADayLater() {
+    fun aDrawingNobodyRenewsIsDimmedAfterItsValidityAndStays() {
         val tile = Widget(scene = SceneTile(ref = ElementRef(element = "tile_gpu", device = pc.bytes)))
         fun stateAt(now: Instant, until: Instant?): WidgetState {
             val drawing = SceneDrawing(tile = "gpu", scene = Scene(), observed_at = wire(NOW), cols = 1, rows = 1, valid_until = until?.let(::wire))
@@ -121,7 +121,7 @@ class CardViewTest {
         val dimmed = stateAt(until + 24.hours - 1.seconds, until) as WidgetState.Shown
         assertEquals(true, dimmed.offline)
         assertEquals(NOW, dimmed.lastSeen)
-        assertEquals(WidgetState.Absent, stateAt(until + 24.hours, until))
+        assertEquals(true, (stateAt(until + 30.days, until) as WidgetState.Shown).offline)
         assertEquals(false, (stateAt(NOW + 300.days, null) as WidgetState.Shown).offline)
     }
 

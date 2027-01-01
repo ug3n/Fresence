@@ -11,6 +11,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.ShownDrawing
 import app.fresence.model.brokenBound
 import app.fresence.model.fits
+import app.fresence.model.momentAt
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TileSize
 import app.fresence.model.shownDrawing
@@ -34,32 +35,34 @@ internal class FriendDrawing(
     val until: Instant,
 )
 
-/** [changesAt] is when a timed withdrawal ends and a drawing under it comes back. */
+/** [changesAt] is when time alone changes the reading: a moment starts, a drawing ends or a withdrawal under which one lies does. */
 internal class FriendReading(val drawings: Map<FriendTile, FriendDrawing>, val changesAt: Instant?)
 
-/** The drawings other members published, each unpacked once for as long as it is shown. */
+/** The drawings other members published, each unpacked once a moment for as long as it is shown. */
 internal class FriendDrawings {
-    private data class Source(val drawing: TileDrawing, val devices: Set<ByteString>)
+    private data class Source(val drawing: TileDrawing, val devices: Set<ByteString>, val moment: Int)
 
     private var read = mapOf<FriendTile, Pair<Source, FriendDrawing?>>()
 
-    /** [tiles] are those the members' cards name, each with the devices a card names for it. */
+    /** [tiles] are those the members' cards name, each with the devices a card names for it; [now] is server time. */
     fun of(tiles: Map<FriendTile, Set<ByteString>>, held: (RoomId, AccountId) -> Map<String, List<HeldDrawing>>, now: Instant): FriendReading {
         val ofOwners = HashMap<Pair<RoomId, AccountId>, Map<String, List<HeldDrawing>>>()
-        var changesAt: Instant? = null
+        val changes = mutableListOf<Instant>()
         read = tiles.mapNotNull { (tile, named) ->
             val ofTile = ofOwners.getOrPut(tile.room to tile.owner) { held(tile.room, tile.owner) }[tile.tile] ?: return@mapNotNull null
-            for (end in ofTile.mapNotNull { it.withdrawal?.until?.toInstant() }) {
-                if (end > now && changesAt.let { it == null || end < it }) changesAt = end
-            }
+            changes += ofTile.mapNotNull { it.withdrawal?.until?.toInstant() }
             val shown = shownDrawing(ofTile, now) ?: return@mapNotNull null
-            val source = Source(shown.drawing, named.ifEmpty { setOf(shown.device) })
-            tile to (read[tile]?.takeIf { it.first == source } ?: (source to opened(shown, source.devices)))
+            val moment = shown.drawing.momentAt(now).moment
+            shown.drawing.starts.getOrNull(moment + 1)?.let { changes += it.toInstant() }
+            shown.drawing.valid_until?.let { changes += it.toInstant() }
+            val source = Source(shown.drawing, named.ifEmpty { setOf(shown.device) }, moment)
+            tile to (read[tile]?.takeIf { it.first == source } ?: (source to opened(shown, source.devices, moment)))
         }.toMap()
-        return FriendReading(read.mapNotNull { (tile, drawing) -> drawing.second?.let { tile to it } }.toMap(), changesAt)
+        val drawings = read.mapNotNull { (tile, drawing) -> drawing.second?.let { tile to it } }.toMap()
+        return FriendReading(drawings, changes.filter { it > now }.minOrNull())
     }
 
-    private fun opened(shown: ShownDrawing, devices: Set<ByteString>): FriendDrawing? {
+    private fun opened(shown: ShownDrawing, devices: Set<ByteString>, moment: Int): FriendDrawing? {
         val drawing = shown.drawing
         val since = drawing.starts.firstOrNull()?.toInstant() ?: return null
         val until = drawing.valid_until?.toInstant() ?: since
@@ -69,8 +72,10 @@ internal class FriendDrawings {
         val scenes = mutableMapOf<TileSize, Scene>()
         val canvases = mutableMapOf<TileSize, TileArt>()
         for (size in art.sizes) {
-            if (size.scene?.refusedLink() != null || size.scene == null) continue
-            val one = art.copy(sizes = listOf(size)).forFriends()
+            if (size.scene == null) continue
+            val scene = size.sceneAt(moment)
+            if (scene.refusedLink() != null) continue
+            val one = art.copy(sizes = listOf(size.copy(scene = scene, later = emptyList()))).forFriends()
             val wire = one.published().takeIf { it.brokenBound() == null } ?: continue
             val at = TileSize(size.cols, size.rows)
             scenes[at] = wire

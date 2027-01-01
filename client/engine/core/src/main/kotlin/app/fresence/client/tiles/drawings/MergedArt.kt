@@ -10,6 +10,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.SceneNode
 import fresence.content.v1.ScenePatch
 import fresence.content.v1.TileArt
+import fresence.content.v1.TileSize as ArtSize
 
 /** The sizes of one tile as one art. An op names its outline by the place in the pool, so the pools are joined and the ops renumbered. */
 internal fun merged(arts: List<TileArt>): TileArt {
@@ -38,6 +39,13 @@ private fun MutableList<GlyphSet>.named(set: GlyphSet): String {
     return name
 }
 
+/** The scene from `start` on; it names the outlines of the whole art. */
+internal fun ArtSize.sceneAt(start: Int): Scene {
+    val first = checkNotNull(scene)
+    val step = later.getOrNull(start - 1) ?: return first
+    return scenePatched(first, ScenePatch(plate = step.plate, removed = step.removed, nodes = step.nodes, tap = step.tap, back = step.back))
+}
+
 /** What is shown from `start` on as an art of its own, with only the outlines it names, in the order it names them. */
 internal fun TileArt.shownAt(start: Int): TileArt {
     val used = mutableListOf<Int>()
@@ -49,16 +57,7 @@ internal fun TileArt.shownAt(start: Int): TileArt {
             return used.indexOf(index)
         }
     }
-    val alone = sizes.map { size ->
-        val first = checkNotNull(size.scene)
-        val step = size.later.getOrNull(start - 1)
-        val shown = if (step == null) {
-            first
-        } else {
-            scenePatched(first, ScenePatch(plate = step.plate, removed = step.removed, nodes = step.nodes, tap = step.tap, back = step.back))
-        }
-        size.copy(scene = shown.moved(places, emptyMap()), later = emptyList())
-    }
+    val alone = sizes.map { size -> size.copy(scene = size.sceneAt(start).moved(places, emptyMap()), later = emptyList()) }
     return copy(
         sizes = alone,
         outlines = used.map(outlines::get),

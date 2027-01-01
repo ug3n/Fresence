@@ -221,7 +221,7 @@ private class Resolver(
         var unknownBody = false
         val found = LinkedHashMap<String, ResolvedElement>()
         for (ref in refs) {
-            when (val pick = pick(ref)) {
+            when (val pick = pick(ref, keepOld = widget.scene != null)) {
                 is Pick.Hidden -> hidden = hidden ?: pick.why
                 is Pick.Found -> when {
                     !pick.element.element.hasBody() -> unknownBody = true
@@ -246,17 +246,17 @@ private class Resolver(
         }
     }
 
-    private fun pick(ref: ElementRef): Pick {
+    private fun pick(ref: ElementRef, keepOld: Boolean = false): Pick {
         val id = ElementId(ref.element)
         if (ref.device.size != 0) {
             val device = DeviceId(ref.device)
             return when {
                 device !in active -> Pick.Hidden(HiddenWhy.Revoked)
                 device !in listed -> Pick.Hidden(HiddenWhy.Unlisted)
-                else -> resolved(device, elements[device]?.get(id))?.let { Pick.Found(it) } ?: Pick.Missing
+                else -> resolved(device, elements[device]?.get(id), keepOld)?.let { Pick.Found(it) } ?: Pick.Missing
             }
         }
-        val chosen = chosen(eligible.keys.mapNotNull { device -> resolved(device, elements[device]?.get(id)) })
+        val chosen = chosen(eligible.keys.mapNotNull { device -> resolved(device, elements[device]?.get(id), keepOld) })
         return chosen?.let { Pick.Found(it) } ?: Pick.Missing
     }
 
