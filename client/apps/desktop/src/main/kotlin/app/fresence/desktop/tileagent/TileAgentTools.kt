@@ -306,7 +306,8 @@ internal class TileAgentTools(
     }
 
     private fun named(wish: TileWishHeld): String = if (wish.card == null) {
-        "The user asks for ${wish.line(null)}\nNext: tile_guide if you have not read it, then tile_put with id ${wish.tile}."
+        "The user asks for ${wish.line(null)}\nNext: tile_guide if you have not read it, then tile_put with id ${wish.tile}." +
+            "\n${TileGuide.cardStyle(bench.mainCardStyle)}"
     } else {
         "The user asks for ${cards.line(wish)}\nNext: ${cards.next(wish.tile)}"
     }
@@ -327,7 +328,7 @@ internal class TileAgentTools(
         }
         val known = bench.list().firstOrNull { it.tile == wish.tile }
         val words = "The user asks for ${wish.line(known)}\nNext: tile_guide if you have not read it, then tile_put."
-        if (known == null) return ToolResult(words + layouts(bench.list()))
+        if (known == null) return ToolResult("$words\n${TileGuide.cardStyle(bench.mainCardStyle)}" + layouts(bench.list()))
         val held = list(wish.tile, session, version)
         return ToolResult("$words\n\n${held.text}", held.failed, held.image)
     }

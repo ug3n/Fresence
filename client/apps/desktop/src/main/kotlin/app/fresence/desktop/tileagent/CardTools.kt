@@ -160,7 +160,8 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val request = cards.request(id) ?: return noCard(id)
         cards.renew(id, session)
         val guide = TileGuide.card(request.makeup).replace("{kinds}", builtinKinds())
-        return ToolResult("$guide\nThis card is `$id`: pass it as `card` to tile_put and as `id` to $CARD_PUT_TOOL.")
+        val style = TileGuide.cardStyle(request.saved?.layout?.style)
+        return ToolResult("$guide\nThis card is `$id`: pass it as `card` to tile_put and as `id` to $CARD_PUT_TOOL.\n$style")
     }
 
     /** Null when there is no such card. */
@@ -171,6 +172,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
             "Card $card: ${saved?.name ?: "new, not stored yet"}",
             "Theme: ${request.theme}",
             "Makeup: ${request.makeup.name.lowercase()}",
+            TileGuide.cardStyle(saved?.layout?.style),
             request.wish?.let { "The user asks: ${it.text}" },
             request.wish?.problem?.takeIf { it.isNotEmpty() }?.let { "Your last card was not stored: $it" },
             request.plan?.takeIf { it.accepted_at != null }?.let(::drawnPlan),

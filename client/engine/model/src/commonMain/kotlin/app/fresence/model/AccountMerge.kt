@@ -146,7 +146,11 @@ private fun mergeLayout(base: Layout?, mine: Layout?, newest: Layout?): Layout? 
     val merged = arranged(pickList(before, edited, latest, Tile::id, ::mergedTile), latest.associateBy { it.id })
     val (detail, row) = merged.partition { it.detail }
     return (newest ?: Layout())
-        .copy(row = row.map { it.widget }, detail = detail.map { it.widget })
+        .copy(
+            row = row.map { it.widget },
+            detail = detail.map { it.widget },
+            style = pick(base?.style.orEmpty(), mine?.style.orEmpty(), newest?.style.orEmpty()),
+        )
         .takeIf { newest != null || merged.isNotEmpty() }
 }
 

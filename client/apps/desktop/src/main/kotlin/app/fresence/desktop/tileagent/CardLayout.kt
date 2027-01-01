@@ -149,7 +149,7 @@ internal fun Layout.keepingLooks(saved: SavedCard?): Layout {
         left -= from
         return copy(drawn = from.drawn)
     }
-    return copy(row = row.map(Widget::withLook), detail = detail.map(Widget::withLook))
+    return copy(row = row.map(Widget::withLook), detail = detail.map(Widget::withLook), style = before.style)
 }
 
 private fun Builtin.forms(): List<Form?> = formsOffered(Widget().widget().kind, source, builtinShape(source)).ifEmpty { listOf(null) }

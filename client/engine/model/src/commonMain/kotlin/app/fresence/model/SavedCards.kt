@@ -52,9 +52,9 @@ private fun Widget.withRefs(change: (ElementRef) -> ElementRef): Widget = copy(
     drawn = drawn?.let { it.copy(ref = it.ref?.let(change)) },
 )
 
-private fun Layout.withTiles(change: (Widget) -> Widget) = Layout(row = row.map(change), detail = detail.map(change))
+private fun Layout.withTiles(change: (Widget) -> Widget) = copy(row = row.map(change), detail = detail.map(change))
 
-private fun Layout.unnamed() = withTiles { tile ->
+private fun Layout.unnamed() = Layout(row = row, detail = detail).withTiles { tile ->
     tile.copy(id = "").withRefs { ElementRef(element = if (it.element.startsWith(TILE_PREFIX)) it.element.tileOrigin else it.element) }
 }
 

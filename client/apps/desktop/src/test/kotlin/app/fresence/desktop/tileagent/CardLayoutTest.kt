@@ -82,6 +82,7 @@ class CardLayoutTest {
         assertEquals(saved.layout, put.keepingLooks(saved))
         assertEquals(put, put.keepingLooks(saved.copy(tiles = emptyMap())))
         assertEquals(put, put.keepingLooks(null))
+        assertEquals("material@1", put.keepingLooks(saved.copy(layout = put.copy(style = "material@1"))).style)
     }
 
     @Test

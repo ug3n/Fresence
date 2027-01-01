@@ -23,6 +23,13 @@ internal object TileStyles {
 object TileGuide {
     val examples = listOf("coffee", "review", "gpu", "water", "trip")
     private val sourced = setOf("review", "gpu")
+    private const val EMPTY_CARD_STYLE = "material@1"
+
+    /** What the agent is told before a new tile of a card whose `Layout.style` is `style`. */
+    fun cardStyle(style: String?): String {
+        val id = style?.takeIf { it in TileStyles.ids } ?: EMPTY_CARD_STYLE
+        return "Card style: $id. A new tile writes `style: \"$id\"` in tile({ ... }), unless the user asks for another look."
+    }
 
     /** For an agent, which has the tools of Fresence and sees its drawing. */
     fun text(): String = "${resource("guide.md")}\n${resource("agent.md")}\n${TileStyles.chapters()}"

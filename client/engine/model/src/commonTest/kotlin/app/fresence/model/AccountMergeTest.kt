@@ -113,6 +113,16 @@ class AccountMergeTest {
 
     private fun Card.row() = layout?.row.orEmpty()
 
+    @Test
+    fun `a style put on the card survives a tile added elsewhere`() {
+        val start = card(tile("clock", 0))
+        val mine = start.copy(layout = start.layout!!.copy(style = "material@1"))
+        val newest = card(tile("clock", 0), tile("new", 1))
+
+        assertEquals("material@1", mergeCard(start, mine, newest)?.layout?.style)
+        assertEquals("material@1", mergeCard(start, newest, mine)?.layout?.style)
+    }
+
     private fun Card.detail() = layout?.detail.orEmpty()
 
     private fun Card.cols() = row().associate { it.id to it.place?.col }

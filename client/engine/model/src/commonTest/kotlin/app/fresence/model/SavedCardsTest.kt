@@ -61,6 +61,17 @@ class SavedCardsTest {
     }
 
     @Test
+    fun theStyleOfACardStaysWithItWhenItIsPutAwayAndBroughtBack() {
+        val shown = shows("cups").copy(style = "material@1")
+        val styled = tokyo.copy(layout = tokyo.layout!!.copy(style = "material@1"))
+
+        val brought = account(shows("cups"), mapOf("cups" to cups), "tokyo" to styled).bringing("tokyo", null, shown, kept, now)
+
+        assertEquals("material@1", brought.layout.style)
+        assertEquals("material@1", brought.content.saved_cards.getValue("mine").layout?.style)
+    }
+
+    @Test
     fun aCardThatIsASetAlreadyIsNotKeptTwice() {
         val shown = noodles.layout!!.let { it.copy(detail = it.detail.map { tile -> tile.copy(id = "another") }) }
         val after = account(shown, mapOf("ramen" to ramen), "tokyo" to tokyo, "noodles" to noodles).use("tokyo", shown)

@@ -194,6 +194,8 @@ class TileBench(
 ) {
     internal val hasShell get() = shell != null
 
+    val mainCardStyle: String? get() = content.value?.main_card?.layout?.style
+
     val lines = TileLines()
 
     /** The end of a call; an `idle` one was a wait that brought nothing, so the agent asks again or stops. */
