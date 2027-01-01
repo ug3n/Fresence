@@ -305,9 +305,10 @@ message TileGrants {
   repeated string friends_see = 4; // record fields and private settings the owner was told friends will see
 }
 
-// A device the owner picked for an app reading.
+// The devices the owner picked for an app reading, or the computer of a shell line.
 message InputChoice {
   repeated ElementRef from = 1;
+  bytes computer = 2; // as in TileChoice
 }
 
 // An address the owner allowed, with the settings it may get. Another host or one more setting asks again.
