@@ -12,6 +12,7 @@ import app.fresence.model.StoredTile
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.heldVersions
+import app.fresence.model.isOldTile
 import app.fresence.model.openCards
 import app.fresence.model.ownerWords
 import app.fresence.model.scene.CanvasSlot
@@ -236,6 +237,7 @@ internal class CustomTileFacade(
     ownCanvases: StateFlow<Map<CanvasSlot, TileArt>> = MutableStateFlow(emptyMap()),
     private val asks: TileAsks? = null,
     awaitedHosts: StateFlow<Map<String, List<AllowedHost>>> = MutableStateFlow(emptyMap()),
+    private val newApi: () -> Boolean = TileApi::open,
 ) : CustomTiles {
     override val canvases: StateFlow<Map<CanvasSlot, TileArt>> = friends?.canvases?.let { theirs ->
         env.derived(ownCanvases, theirs) { ownCanvases.value + theirs.value }
@@ -286,6 +288,7 @@ internal class CustomTileFacade(
                 trouble = placed?.let { troubles[id] },
                 onCard = placed?.let { on -> versions.lastOrNull { it.stored.untuned() == on.untuned() }?.number },
                 request = content.ownerWords(id),
+                old = newApi() && content.isOldTile(id),
             )
         }
         val agent = content.tile_agent?.let {

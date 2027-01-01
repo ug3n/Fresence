@@ -125,6 +125,7 @@ internal class Factory(
     drawsOn: CoroutineDispatcher? = null,
     friends: FriendTiles = scope.idleFriendTiles(),
     loadBudget: Duration = LOAD_BUDGET,
+    newApi: Boolean = true,
 ) {
     val log = RecordingLogger()
     val env = scope.testEnv(log)
@@ -172,6 +173,7 @@ internal class Factory(
         drawsOn ?: engine,
         loadBudget = loadBudget,
         awaitedHosts = awaitedHosts,
+        newApi = { newApi },
     )
 
     fun preview(look: TileLook) = tiles.tilePreview(flowOf(look))
@@ -383,6 +385,34 @@ class CustomTileFacadeTest {
         runCurrent()
 
         assertEquals("count my coffee\nmake it white", held.tiles.view.value.tiles.single().request)
+    }
+
+    @Test
+    fun aPlacedTileOfTheOldFormatIsOldUntilAVersionOfTheNewOneComes() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        fun old() = held.tiles.view.value.tiles.single().old
+        held.pasted("cups", PLAIN)
+        runCurrent()
+        assertEquals(false, old())
+
+        held.tiles.placeTile(look("cups"), emptyList())
+        runCurrent()
+        assertEquals(true, old())
+
+        held.pasted("cups", "tile({ api: 2, name: 'Cups', sample: {}, render: () => ({ nodes: [] }) });")
+        runCurrent()
+        assertEquals(false, old())
+    }
+
+    @Test
+    fun noTileIsOldWhereTheNewFormatDoesNotRun() = runTest {
+        val held = Factory(this, newApi = false)
+        held.pasted("cups", PLAIN)
+        held.tiles.placeTile(look("cups"), emptyList())
+        runCurrent()
+
+        assertEquals(false, held.tiles.view.value.tiles.single().old)
     }
 
     @Test

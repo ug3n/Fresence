@@ -13,6 +13,7 @@ import fresence.content.v1.TextTile
 import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileSetup
+import fresence.content.v1.TileVersion
 import fresence.content.v1.Widget
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
@@ -171,6 +172,20 @@ class StoredTileTest {
 
         assertEquals(both, mergeSavedCard(base, coloured, corrected).storedTiles)
         assertEquals(both, mergeSavedCard(base, corrected, coloured).storedTiles)
+    }
+
+    @Test
+    fun `an old tile is a placed program of the old format that is no look and has no newer format`() {
+        fun held(source: String) = AccountContent(tiles = mapOf("cups" to TileProgram(code = "tile({})", source = source)))
+        val plain = held("source({ shell: 'look: now' });")
+
+        assertEquals(listOf(true, true), listOf(plain, held("")).map { it.isOldTile("cups") })
+        val looks = listOf("source({ look: 'battery' });", "source({\n  \"look\": \"media\",\n});", "source( {look:'air'} )")
+        assertEquals(listOf(false, false, false), looks.map { held(it).isOldTile("cups") })
+        assertEquals(false, plain.isOldTile("water"))
+        assertEquals(false, plain.copy(custom_tiles = mapOf("cups" to water)).isOldTile("cups"))
+        val remade = mapOf("cups/2" to TileVersion(number = 2, tile = water))
+        assertEquals(false, plain.copy(tile_versions = remade).isOldTile("cups"))
     }
 
     private fun draft(program: TileProgram) = TileDraft(program = program, put_at = now.toWire())

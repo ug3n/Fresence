@@ -75,6 +75,16 @@ val AccountContent.storedTiles: Map<String, StoredTile> get() = stored(tiles, cu
 fun AccountContent.storedTile(tile: String): StoredTile? =
     custom_tiles[tile]?.let { StoredTile.New(it, tile_setups[tile] ?: TileSetup()) } ?: tiles[tile]?.let(StoredTile::Old)
 
+private val lookDeclaration = Regex("""\bsource\s*\(\s*\{\s*["']?look["']?\s*:""")
+
+private val TileProgram.isLookOfBuiltin get() = lookDeclaration.containsMatchIn(source)
+
+fun AccountContent.isOldTile(tile: String): Boolean {
+    val placed = storedTile(tile) as? StoredTile.Old ?: return false
+    val madeAgain = heldVersions(tile).any { it.stored is StoredTile.New }
+    return !placed.program.isLookOfBuiltin && !madeAgain
+}
+
 /** The account with `held` as all its programs; the setup of one that leaves stays for the saved card that has it. */
 internal fun AccountContent.withStoredTiles(held: Map<String, StoredTile>): AccountContent {
     val written = held.setups().filter { (id, setup) -> id in tile_setups || setup != TileSetup() }
