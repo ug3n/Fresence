@@ -13,17 +13,21 @@ import app.fresence.model.PendingKind
 import app.fresence.model.RoomId
 import app.fresence.model.roomRecords
 import app.fresence.protocol.TILE_FRIEND_RECORDS_PER_DAY
+import fresence.content.v1.Card
 import fresence.content.v1.FieldValue
+import fresence.content.v1.Incognito
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.datetime.TimeZone
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.ClassRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -58,6 +62,20 @@ private suspend fun TestDevice.awaitRecordObjectsOf(devices: Set<DeviceId>) {
             held == devices.map { it.bytes }.toSet()
         }
 }
+
+private suspend fun TestDevice.me() = checkNotNull(awaitModel { it.me != null }.me)
+
+private suspend fun TestDevice.group(): ByteString = accountGroupId(me().account).toByteString()
+
+private suspend fun TestDevice.awaitRecordObjects(count: Int) {
+    val group = group()
+    val store = core.contentStore
+    store.changed.onSubscription { emit(group) }
+        .map { store.all(group).count { written -> written.content.tile_records != null } }
+        .awaitWhere(60.seconds, "$name holds $count record objects", { it.toString() }) { it == count }
+}
+
+private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
 
 private fun NextHarness.back(vararg devices: TestDevice) {
     setOffline(false)
@@ -192,6 +210,56 @@ class TileRecordScenarioTest {
         next.joinAccountOf(tablet)
 
         next.awaitAmounts(100)
+    }
+
+    @Test
+    fun aTabletOffFor100DaysBringsWhatItChangedAndGetsWhatItMissed() = scenario {
+        val (phone, tablet) = pair()
+        phone.drink(100)
+        phone.drink(200)
+        val (kept, wrong) = tablet.awaitAmounts(100, 200).sortedBy { it.fields["ml"]?.number }
+        harness.setOffline(true)
+        assertNull(tablet.book.edit(WATER, wrong.id, tablet.core.serverClock.now(), zone, ml(250)))
+        tablet.drink(300)
+        tablet.stop()
+
+        harness.back(phone)
+        assertNull(phone.book.delete(WATER, kept.id, zone))
+        phone.drink(400)
+        phone.rename("Anna")
+        phone.awaitSent()
+        harness.expireLog(phone.group().toByteArray(), keepLast = 1)
+        val back = harness.device("tablet again", home = tablet.home)
+        back.identity.connect()
+        back.core.rooms.refresh()
+        assertNotNull(back.identity.crypto.broken(back.group().toByteArray()), "what the tablet missed expired before it read it")
+        phone.reconnectDevice(back.me().device)
+
+        assertEquals(phone.awaitAmounts(250, 300, 400), back.awaitAmounts(250, 300, 400))
+    }
+
+    @Test
+    fun aDeviceAddedInTheSecondYearLeavesRoomForACardEditAndIncognito() = scenario {
+        val (phone, tablet) = pair()
+        val laptop = harness.device("laptop")
+        laptop.joinAccountOf(phone)
+        val devices = listOf(phone, tablet, laptop)
+        val objectsADevice = 12 * (1 + 12)
+        val at = phone.core.serverClock.now()
+        for (device in devices) {
+            repeat(objectsADevice) { assertNull(device.book.add("${device.name} $it", at, zone, ml(1))) }
+        }
+        devices.forEach { it.awaitRecordObjects(devices.size * objectsADevice) }
+
+        val next = harness.device("next")
+        next.joinAccountOf(tablet)
+        next.awaitRecordObjects(devices.size * objectsADevice)
+        next.rename("Anna")
+        next.editAccount(null) { it.copy(incognito = Incognito()) }
+
+        phone.awaitModel("the card and incognito of the added device", 60.seconds) {
+            it.me?.content?.main_card?.name == "Anna" && it.me?.content?.incognito != null
+        }
     }
 
     @Test
