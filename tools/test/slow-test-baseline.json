@@ -277,6 +277,7 @@
   "core:TileBudgetTest": 21.5,
   "core:TileEngineTest": 15.3,
   "core:TileProgramScenarioTest": 27.1,
+  "core:TileRecordScenarioTest": 57.2,
   "core:TileRunnerTest": 12.6,
   "core:TileRuntimeTest": 9.7,
   "core:TileSceneScenarioTest": 63.3,
