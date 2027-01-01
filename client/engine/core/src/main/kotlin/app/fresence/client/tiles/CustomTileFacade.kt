@@ -40,6 +40,7 @@ import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -500,6 +501,9 @@ internal class CustomTileFacade(
         val settings = if (value == null) setup.settings - name else setup.settings + (name to value)
         held.copy(tile_setups = held.tile_setups + (tile to setup.copy(settings = settings)))
     }
+
+    /** `hosts` are those the owner was shown, of `OwnTiles.awaitedHosts`, and not what the program asks by now. */
+    suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = editAccount { it.allowing(tile, hosts) }
 
     override suspend fun approveTileLine(tile: String, line: String) {
         editConfig { it.approving(tile, line) }

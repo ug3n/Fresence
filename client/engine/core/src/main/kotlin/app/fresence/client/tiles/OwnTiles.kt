@@ -175,6 +175,8 @@ internal class OwnTiles(
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status
 
+    val awaitedHosts get() = runtime.awaitedHosts
+
     private val awaitedDrawings = merge(rooms.changes, delivered.map { }).map {
         val me = shown.value as? IdentityState.Ready
         if (me == null || rooms.silent()) return@map emptyMap()

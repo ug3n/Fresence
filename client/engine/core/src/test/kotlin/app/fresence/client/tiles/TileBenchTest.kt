@@ -6,10 +6,13 @@ import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tileVersions
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.FieldValue
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileProgram
+import fresence.content.v1.TileSetup
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -90,6 +93,40 @@ class TileBenchTest {
         val put = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, source = "source({ app: ['cpu', 'steps'] });"))
 
         assertTrue("`cpu`, `steps` at once" in put.reason, put.reason)
+    }
+
+    private val keyedTile = "tile({ name: 'T', settings: { token: { type: 'key', label: 'Key' } }, sample: {}, render: () => ({ nodes: [] }) });"
+
+    private fun sendsKeyTo(host: String) =
+        "source({ needs: { a: { uses: ['token'], every: '1h', url: 'https://$host/a', headers: s => ({ 'X-Key': s.token }) } } });"
+
+    @Test
+    fun theFirstPutAllowsItsHostsAndALaterVersionAsksForAnother() = runTest {
+        val held = Workbench(this)
+        fun allowed() = held.account.value!!.allowedHosts("rate")
+        val first = listOf(AllowedHost(host = "one.example", settings = listOf("token")))
+
+        assertIs<TilePut.Added>(held.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
+        assertEquals(first, allowed())
+
+        assertIs<TilePut.Added>(held.bench.put("rate", keyedTile, source = sendsKeyTo("two.example")))
+        assertEquals(first, allowed())
+
+        held.account.value = held.account.value!!.allowing("rate", listOf(AllowedHost(host = "two.example", settings = listOf("token"))))
+        assertEquals(listOf("one.example", "two.example"), allowed().map { it.host })
+    }
+
+    @Test
+    fun aVersionPutAfterAKeyWasTypedAllowsNothingByItself() = runTest {
+        val typed = Workbench(this)
+        typed.account.value = AccountContent(tile_setups = mapOf("rate" to TileSetup(settings = mapOf("token" to FieldValue(key = "secret")))))
+        assertIs<TilePut.Added>(typed.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
+        assertEquals(emptyList(), typed.account.value!!.allowedHosts("rate"))
+
+        val withoutAddress = Workbench(this)
+        assertIs<TilePut.Added>(withoutAddress.bench.put("rate", keyedTile))
+        assertIs<TilePut.Added>(withoutAddress.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
+        assertEquals(emptyList(), withoutAddress.account.value!!.allowedHosts("rate"))
     }
 
     private val walkAndLine = "source({ needs: { walk: { app: 'steps' }, gpu: { shell: 'gpu-load' } } });"

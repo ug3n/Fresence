@@ -2,11 +2,14 @@ package app.fresence.client.tiles
 
 import app.fresence.client.rpc.HttpsAddress
 import app.fresence.client.rpc.formEncoded
+import app.fresence.model.AccountContent
 import app.fresence.model.scene.TileSettingField
+import app.fresence.model.tileOrigin
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Date
 import fresence.content.v1.FieldValue
 import fresence.content.v1.InputProblem
+import fresence.content.v1.TileGrants
 import fresence.content.v1.TilePlace
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -218,7 +221,32 @@ internal suspend fun TileRunner.fixedHosts(declared: TileDeclaration, now: Long)
     return TileResult.Ok(hosts.toMap())
 }
 
-internal fun List<AllowedHost>.allows(host: String, uses: List<String>) = any { it.host == host && it.settings.containsAll(uses) }
+/** What the addresses of a program send and where, one entry a host; `hosts` are its `fixedHosts`. */
+internal fun TileDeclaration.sentTo(hosts: Map<String, String>): List<AllowedHost> =
+    emptyList<AllowedHost>().joined(hosts.map { (input, host) -> AllowedHost(host = host, settings = needs.getValue(input).uses) })
+
+internal fun List<AllowedHost>.allows(sent: AllowedHost) = any { it.host == sent.host && it.settings.containsAll(sent.settings) }
+
+internal fun List<AllowedHost>.joined(more: Collection<AllowedHost>): List<AllowedHost> =
+    (this + more).groupBy { it.host }.values.map { same -> same.first().copy(settings = same.flatMap { it.settings }.distinct()) }
+
+/** A copy a saved card made has the permissions of the tile it was made from until it gets its own. */
+internal fun AccountContent.allowedHosts(tile: String): List<AllowedHost> = (tile_grants[tile] ?: tile_grants[tile.tileOrigin])?.hosts.orEmpty()
+
+internal fun AccountContent.allowing(tile: String, hosts: List<AllowedHost>): AccountContent {
+    val grants = (tile_grants[tile] ?: TileGrants()).copy(hosts = allowedHosts(tile).joined(hosts))
+    return copy(tile_grants = tile_grants + (tile to grants))
+}
+
+/**
+ * Allows the hosts of a tile put for the first time, null for one whose hosts are not known. With a grant there, an empty
+ * one too, or a setting typed, the owner is asked instead: a new program must not choose where a typed key goes.
+ */
+internal fun AccountContent.allowingFirst(tile: String, declared: TileDeclaration, hosts: List<AllowedHost>?): AccountContent {
+    val decided = listOf(tile, tile.tileOrigin).any { it in tile_grants || tile_setups[it]?.settings.orEmpty().isNotEmpty() }
+    val sendsNothing = hosts.isNullOrEmpty() && declared.settings.isEmpty()
+    return if (hosts == null || decided || sendsNothing) this else allowing(tile, hosts)
+}
 
 /**
  * The answer of the address of an input, every key in it masked. Nothing leaves for a host that [allowed] does not let
@@ -245,7 +273,7 @@ internal suspend fun TileRunner.answerOf(
         MadeAddress(need.url.orEmpty())
     }
     val url = HttpsAddress.of(made.url) ?: throw TileSourceFailure("only https:// is allowed")
-    if (!allowed.allows(url.hostPort, need.uses)) throw TileSourceFailure("${url.hostPort} is not allowed for this input")
+    if (!allowed.allows(AllowedHost(host = url.hostPort, settings = need.uses))) throw TileSourceFailure("${url.hostPort} is not allowed for this input")
     return try {
         ask(TileAddress(url, made.headers)).without(keys)
     } catch (e: TileSourceFailure) {

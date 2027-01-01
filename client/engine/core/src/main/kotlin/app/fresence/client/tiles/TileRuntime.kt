@@ -124,6 +124,7 @@ internal data class OwnTile(
     val settings: Map<String, FieldValue> = emptyMap(),
     /** Minutes after midnight. */
     val dayStarts: Int = 0,
+    val allowedHosts: List<AllowedHost> = emptyList(),
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 
@@ -152,13 +153,16 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val dayStarts = content.tile_setups[tile]?.day_starts ?: 0
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
-            settings = settings, dayStarts = dayStarts,
+            settings = settings, dayStarts = dayStarts, allowedHosts = content.allowedHosts(tile),
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
         val drawnSizes = if (rows == null) sizes + allSizes else sizes
         val approved = config.approvedLines(tile)
-        OwnTile(program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes, settings = settings, dayStarts = dayStarts)
+        OwnTile(
+            program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes,
+            settings = settings, dayStarts = dayStarts, allowedHosts = content.allowedHosts(tile),
+        )
     }
 }
 
@@ -227,6 +231,11 @@ internal class TileRuntime(
 
     val status: StateFlow<Map<String, TileStatus>> = statuses.asStateFlow()
 
+    private val hostsAsked = MutableStateFlow<Map<String, List<AllowedHost>>>(emptyMap())
+
+    /** The hosts the owner has not allowed the running programs, by tile, with every setting each would get. */
+    val awaitedHosts: StateFlow<Map<String, List<AllowedHost>>> = hostsAsked.asStateFlow()
+
     private val drawings = MutableStateFlow<Map<CanvasSlot, TileArt>>(emptyMap())
 
     /** The sizes of the running programs that hold a canvas. */
@@ -257,6 +266,7 @@ internal class TileRuntime(
             running.filter { (id, live) -> next[id].let { it == null || it.namedDevice != live.first.tile.value.namedDevice } }.keys.forEach { id ->
                 running.remove(id)?.second?.let { if (id in next) it.cancelAndJoin() else it.cancel() }
                 statuses.update { it - id }
+                hostsAsked.update { it - id }
                 named.update { it - id }
                 held.update { it - id }
                 drawings.update { all -> all.filterKeys { it.tile != id } }
@@ -353,6 +363,7 @@ internal class TileRuntime(
         private var shown: Frame? = null
         private var sourceFailures = emptyMap<String?, String>()
         private var unapproved = emptyMap<String?, String>()
+        private var ungranted = emptyMap<String, AllowedHost>()
         private val awaited = MutableStateFlow<Map<Set<String>, TileStatus.AwaitsReading>>(emptyMap())
         private var fitting: JsonObject? = null
         private var nextStart: Instant? = null
@@ -367,6 +378,7 @@ internal class TileRuntime(
             held.update { it - id }
             forRooms?.drop(id)
             allowance = null
+            markUngranted(emptyMap())
             stopRenewing()
             val ofAnother = tile.value.namedDevice != null
             quiet = ofAnother
@@ -436,7 +448,17 @@ internal class TileRuntime(
 
         private fun sourceStatus(): TileStatus = when {
             unapproved.isNotEmpty() -> TileStatus.AwaitsApproval(unapproved.values.distinct())
-            else -> awaited.value.values.firstOrNull() ?: sourceFailures.values.firstOrNull()?.let(TileStatus::NoData) ?: TileStatus.Drawn
+            else -> awaited.value.values.firstOrNull() ?: refusal()?.let(TileStatus::NoData) ?: TileStatus.Drawn
+        }
+
+        private fun refusal(): String? = ungranted.entries.firstOrNull()?.let { (input, sent) ->
+            val settings = sent.settings.joinToString().ifEmpty { "no settings" }
+            "$input: ${sent.host} waits for the owner's permission, it gets $settings"
+        } ?: sourceFailures.values.firstOrNull()
+
+        private fun markUngranted(sent: Map<String, AllowedHost>) {
+            ungranted = sent
+            hostsAsked.update { if (sent.isEmpty()) it - id else it + (id to emptyList<AllowedHost>().joined(sent.values)) }
         }
 
         private fun await(needs: Map<String, TileNeed>, missing: TileStatus.AwaitsReading?) {
@@ -600,6 +622,7 @@ internal class TileRuntime(
             val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
             while (true) {
                 awaitApproval(source, outside)
+                awaitGrant(runner, declared, source, outside)
                 attention.first { source.runsAt(it) }
                 if (!mayRun(source)) continue
                 val since = env.clock.now()
@@ -647,8 +670,10 @@ internal class TileRuntime(
             try {
                 coroutineScope {
                     launch {
-                        tile.map { it.approvedLines to it.settings }.distinctUntilChanged().collect { (approved, _) ->
-                            markUnapproved(sources, approved, outside)
+                        tile.map { Triple(it.approvedLines, it.settings, it.allowedHosts) }.distinctUntilChanged().collect { (approved, _, allowed) ->
+                            val refused = hosts.mapValues { (name, host) -> AllowedHost(host = host, settings = declared.needs.getValue(name).uses) }
+                                .filterValues { !allowed.allows(it) }
+                            markUnapproved(sources, approved, refused, outside)
                             readers = sources.associate { checkNotNull(it.need) to readerOf(runner, declared, it, hosts) }
                             asked.update { all -> all + (id to sources.map { askedInput(declared, it, approved) }) }
                         }
@@ -662,19 +687,16 @@ internal class TileRuntime(
 
         private fun readerOf(runner: TileRunner, declared: TileDeclaration, source: Source, hosts: Map<String, String>): suspend () -> InputRead {
             val name = checkNotNull(source.need)
-            val need = declared.needs.getValue(name)
-            val host = hosts[name] ?: return { readOnce(runner, declared, name) { source.read() } }
+            if (name !in hosts) return { readOnce(runner, declared, name) { source.read() } }
             val values = declared.settingValues(tile.value.settings)
-            // No grant is stored yet, so an input is allowed the host its program is proved to keep.
-            val allowed = listOf(AllowedHost(host = host, settings = need.uses))
-            return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, allowed, at, ask) } }
+            return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, tile.value.allowedHosts, at, ask) } }
         }
 
         private fun askedInput(declared: TileDeclaration, source: Source, approved: Set<String>): AskedInput {
             val name = checkNotNull(source.need)
             val used = declared.usedSettings(declared.needs.getValue(name), tile.value.settings)
             val hash = askedOf(tile.value.program.source, source.line.orEmpty(), used)
-            val mayRead = source.line == null || source.line in approved
+            val mayRead = if (source.line == null) name !in ungranted else source.line in approved
             // The reader keeps a running input over a change of the view, so it must not hold the reader of the first one.
             val read: (suspend () -> InputRead)? = if (mayRead) ({ readers.getValue(name).invoke() }) else null
             return AskedInput(InputKey(id, name), hash, paceOf(source.every, source.least), address = source.line == null, read = read)
@@ -696,16 +718,23 @@ internal class TileRuntime(
                 }
             }
 
-        private fun markUnapproved(sources: List<Source>, approved: Set<String>, outside: MutableStateFlow<Map<String?, Reading>>) {
-            val before = unapproved.keys.toSet()
+        private fun markUnapproved(
+            sources: List<Source>,
+            approved: Set<String>,
+            refused: Map<String, AllowedHost>,
+            outside: MutableStateFlow<Map<String?, Reading>>,
+        ) {
+            val before = unapproved.keys + ungranted.keys
+            markUngranted(refused)
             sources.forEach { source ->
                 val line = source.line ?: return@forEach
                 if (line in approved) unapproved -= source.need else unapproved += source.need to line
             }
             val neverRead = InputReading().age(Duration.ZERO, serverNow())
             val nothing = Reading(JsonObject(emptyMap()), failed = true, age = neverRead, absent = true, end = Instant.DISTANT_PAST)
-            outside.update { held -> held - (before - unapproved.keys) + unapproved.keys.associateWith { nothing } }
-            if (unapproved.isNotEmpty()) {
+            val waiting = unapproved.keys + ungranted.keys
+            outside.update { held -> held - (before - waiting) + waiting.associateWith { nothing } }
+            if (waiting.isNotEmpty()) {
                 report(sourceStatus())
             } else if (before.isNotEmpty()) {
                 statuses.update { it - id }
@@ -716,7 +745,7 @@ internal class TileRuntime(
             val now = serverNow()
             paces.forEach { (key, every) ->
                 val name = key.input
-                if (name in unapproved) return@forEach
+                if (name in unapproved || name in ungranted) return@forEach
                 val reading = held[key]?.takeIf { it.value != null || it.failed }
                 if (reading == null) {
                     sourceFailures -= name
@@ -745,17 +774,25 @@ internal class TileRuntime(
             }
         }
 
-        // No grant is stored yet, so an input is allowed the host its program is proved to keep.
         private suspend fun printed(runner: TileRunner, declared: TileDeclaration, source: Source, now: Long): String {
-            val name = source.need
-            val need = declared.needs[name]
-            if (name == null || need?.url == null || !need.asks && need.uses.isEmpty()) return source.read()
-            val host = when (val hosts = runner.fixedHosts(declared, now)) {
-                is TileResult.Failed -> throw TileSourceFailure(hosts.problem.describe())
-                is TileResult.Ok -> hosts.value.getValue(name)
-            }
-            val allowed = listOf(AllowedHost(host = host, settings = need.uses))
-            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), allowed, now, ask)
+            val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return source.read()
+            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), tile.value.allowedHosts, now, ask)
+        }
+
+        private fun TileDeclaration.sendsSettings(name: String) = needs[name]?.let { it.url != null && (it.asks || it.uses.isNotEmpty()) } == true
+
+        private suspend fun awaitGrant(runner: TileRunner, declared: TileDeclaration, source: Source, outside: MutableStateFlow<Map<String?, Reading>>) {
+            val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return
+            val hosts = (runner.fixedHosts(declared, env.clock.now().toEpochMilliseconds()) as? TileResult.Ok)?.value ?: return
+            val sent = AllowedHost(host = hosts.getValue(name), settings = declared.needs.getValue(name).uses)
+            if (tile.value.allowedHosts.allows(sent)) return
+            markUngranted(ungranted + (name to sent))
+            report(sourceStatus())
+            outside.update { it.failing(name) }
+            tile.first { it.allowedHosts.allows(sent) }
+            markUngranted(ungranted - name)
+            val now = sourceStatus()
+            if (now == TileStatus.Drawn) statuses.update { it - id } else report(now)
         }
 
         // A program without named inputs is not told of the failure, and is not drawn before its first data.

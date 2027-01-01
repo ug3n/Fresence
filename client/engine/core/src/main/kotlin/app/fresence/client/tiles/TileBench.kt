@@ -548,8 +548,9 @@ class TileBench(
         val program = TileProgram(name = offer.name ?: declared.name, request = held.requestOf(offer), code = offer.code, source = declared.kept(source))
         val draft = TileDraft(program = program, note = offer.note, put_at = now())
         val before = offer.replaces?.let { held.program(tile, it) }?.takeIf { sameSource(tile, it, declared, now) }
+        val hosts = (runner.fixedHosts(declared, now) as? TileResult.Ok)?.value?.let(declared::sentTo)
         val version = try {
-            addVersion(tile, draft, offer.replaces, before, stands, answer)
+            addVersion(tile, draft, offer.replaces, before, stands) { allowingFirst(tile, declared, hosts).answer(it) }
         } catch (e: ClientError.Limit) {
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
         } ?: return takenBack(tile)

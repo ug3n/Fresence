@@ -17,6 +17,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.lookRef
 import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Accessory
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Battery
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
@@ -158,8 +159,13 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     }
 }
 
-private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null) =
-    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex())), sharing)
+private val granted = listOf(
+    AllowedHost(host = "example.com", settings = listOf("token", "nick")),
+    AllowedHost(host = "example.org", settings = listOf("nick")),
+)
+
+private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null, allowed: List<AllowedHost> = granted) =
+    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex()), allowedHosts = allowed), sharing)
 
 private const val FEEDER =
     "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
@@ -278,6 +284,55 @@ class TileRuntimeTest {
         assertTrue(bench.written.none { secret in it.toString() }, bench.written.toString())
         val log = bench.env.log as RecordingLogger
         assertTrue(log.events.none { secret in log.fields(it).toString() + log.causes(it) })
+    }
+
+    private suspend fun TestScope.keyWaitsForTheOwner(program: TileProgram) {
+        val secret = "sk-secret-4711"
+        val bench = bench(program, line = null)
+        bench.answer = { """{"v": "ok"}""" }
+        bench.edit { it.copy(settings = mapOf("token" to FieldValue(key = secret))) }
+        advanceTimeBy(70.minutes)
+        runCurrent()
+        val asked = bench.ran.size
+        assertTrue(mapOf("X-Key" to secret) in bench.sentHeaders, bench.sentHeaders.toString())
+
+        bench.edit { it.copy(program = program.copy(source = program.source.replace("https://example.com/a", "https://evil.example/a"))) }
+        advanceTimeBy(3.hours)
+        runCurrent()
+        assertTrue(bench.ran.none { "evil" in it }, bench.ran.toString())
+        assertTrue(bench.ran.drop(asked).none { it.endsWith("/a") })
+        val waits = mapOf("gpu" to listOf(AllowedHost(host = "evil.example", settings = listOf("token"))))
+        assertEquals(waits, bench.runtime.awaitedHosts.value)
+        assertTrue("evil.example" in assertIs<TileStatus.NoData>(bench.status).message)
+
+        bench.edit { it.copy(allowedHosts = it.allowedHosts.joined(waits.getValue("gpu"))) }
+        runCurrent()
+        assertTrue("https://evil.example/a" in bench.ran)
+        assertEquals(emptyMap(), bench.runtime.awaitedHosts.value)
+        assertEquals(TileStatus.Drawn, bench.status ?: TileStatus.Drawn)
+    }
+
+    @Test
+    fun aNewVersionSendsAStoredKeyToAnotherHostOnlyOnceTheOwnerAllowsIt() = runTest {
+        TileApi.builtAs("0-dev")
+        keyWaitsForTheOwner(keyed)
+    }
+
+    @Test
+    fun anOldProgramSendsAStoredKeyToAnotherHostOnlyOnceTheOwnerAllowsIt() = runTest {
+        TileApi.builtAs("0-dev")
+        keyWaitsForTheOwner(keyed.copy(code = keyed.code.replace("api: 2, ", "")))
+    }
+
+    @Test
+    fun aSettingThatGoesToAnAllowedHostForTheFirstTimeWaitsForTheOwner() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = bench(rating, line = null, allowed = listOf(AllowedHost(host = "example.com")))
+        runCurrent()
+
+        assertEquals(emptyList(), bench.ran)
+        val waits = listOf(AllowedHost(host = "example.com", settings = listOf("nick")))
+        assertEquals(mapOf("gpu" to waits), bench.runtime.awaitedHosts.value)
     }
 
     @Test
