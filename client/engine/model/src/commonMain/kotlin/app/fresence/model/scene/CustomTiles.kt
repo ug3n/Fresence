@@ -473,7 +473,9 @@ interface CustomTiles {
     /** Null when the tap goes to [actOnTile]. */
     suspend fun tileAsk(tile: String, act: String): TileAsk? = null
 
-    suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue? = null): TileAnswered = TileAnswered.Unavailable
+    /** [added] gets the way to take the entry back, once the answer has made one. */
+    suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue? = null, added: (TileUndo) -> Unit = {}): TileAnswered =
+        TileAnswered.Unavailable
 
     /** A touch on a member's tile; null when nothing was done. */
     suspend fun touchTile(of: FriendTile, act: String, value: KnobValue? = null): TileTouched?

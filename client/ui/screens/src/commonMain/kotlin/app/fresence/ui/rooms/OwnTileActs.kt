@@ -15,16 +15,19 @@ import app.fresence.media.LogError
 import app.fresence.model.PlaceSearch
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
 import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.TileAnswered
 import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.rooms.ask.AskPickers
 import app.fresence.ui.rooms.ask.AskedTile
 import app.fresence.ui.rooms.ask.TileAsking
 import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.uikit.attempt
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import kotlinx.coroutines.CoroutineScope
@@ -102,7 +105,7 @@ internal class OwnTileActs(
 
     val coversQuickButton get() = last != null || refused != null
 
-    val asking = TileAsking(tiles, places, pickers, scope) { tile, cause -> failed("tile_ask_refused", tile, cause) }
+    val asking = TileAsking(undoable(tiles), places, pickers, scope) { tile, cause -> failed("tile_ask_refused", tile, cause) }
 
     private val order = Mutex()
     private var series: UndoNotice? = null
@@ -179,6 +182,16 @@ internal class OwnTileActs(
     }
 
     fun nameOf(tile: String) = view.tiles.firstOrNull { it.id == tile }?.name.orEmpty()
+
+    private fun undoable(tiles: CustomTiles): CustomTiles = object : CustomTiles by tiles {
+        override suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue?, added: (TileUndo) -> Unit): TileAnswered {
+            val at = time.markNow()
+            return tiles.answerTileAsk(tile, act, typed, value) {
+                tapped(tile, it, at)
+                added(it)
+            }
+        }
+    }
 
     private fun tapped(tile: String, undo: TileUndo, at: ComparableTimeMark) {
         val held = refused != null && last?.tile == tile

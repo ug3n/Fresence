@@ -1,5 +1,8 @@
 package app.fresence.ui.rooms
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import app.fresence.card.scene.TileSpot
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import app.fresence.model.RoomId
@@ -12,8 +15,13 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.TileAnswered
+import app.fresence.model.tiles.TileAsk
+import app.fresence.model.tiles.TileAskType
+import app.fresence.ui.rooms.ask.AskedTile
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Tap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -51,6 +59,11 @@ internal class FakeTiles(vararg tiles: CustomTile) : CustomTiles by SampleAgent(
         if (refuses) return null
         ran += act to value
         return TileActed.Taken(FakeUndo(tile, ran.size - 1))
+    }
+
+    override suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue?, added: (TileUndo) -> Unit): TileAnswered {
+        added(FakeUndo(tile, ran.size))
+        return TileAnswered.Added
     }
 
     override fun undoTile(undo: TileUndo) {
@@ -97,6 +110,22 @@ class OwnTileActsTest {
         assertEquals(1, tiles.ran.size)
         advanceUntilIdle()
         assertEquals(listOf("set" to KnobValue.Amount(2.0), "pick" to KnobValue.Word("tea"), "add" to null), tiles.ran)
+    }
+
+    @Test
+    fun anAddMadeWithAFieldCanBeUndone() = runTest {
+        val acts = acts()
+        val spot = TileSpot(Rect.Zero, Color.Transparent)
+        val asked = AskedTile("cup", "pour", knob = null, TileAsk(TileAskType.NUMBER, "Volume"), spot)
+        acts.asking.ask(asked)
+        acts.asking.answer(asked, FieldValue(number = 300.0))
+        runCurrent()
+        assertEquals("cup", acts.last?.tile)
+
+        acts.undo()
+        runCurrent()
+
+        assertEquals(0, firstUndone())
     }
 
     @Test

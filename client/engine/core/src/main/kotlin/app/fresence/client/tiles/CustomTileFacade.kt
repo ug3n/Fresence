@@ -663,8 +663,8 @@ internal class CustomTileFacade(
 
     override suspend fun tileAsk(tile: String, act: String): TileAsk? = asks?.ask(tile, act)
 
-    override suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue?): TileAnswered =
-        asks?.answer(tile, act, typed, value?.json()) ?: TileAnswered.Unavailable
+    override suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue?, added: (TileUndo) -> Unit): TileAnswered =
+        asks?.answer(tile, act, typed, value?.json()) { added(OwnTaps(tile, records = listOf(it))) } ?: TileAnswered.Unavailable
 
     override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched? = when (val touched = friends?.touch(of, act, value?.json())) {
         is FriendTouch.Taken -> TileTouched.Taken(FriendTurn(of, touched.n))

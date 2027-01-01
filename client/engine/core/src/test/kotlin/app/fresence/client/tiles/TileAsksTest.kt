@@ -10,6 +10,7 @@ import fresence.content.v1.FieldValue
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -70,6 +71,16 @@ class TileAsksTest {
         set.answer("t", "pick", FieldValue(choice = "tea"), null)
 
         assertEquals(listOf(330.0, 100.0), journal.records.map { it["ml"]?.number })
+    }
+
+    @Test
+    fun anAnsweredAddTellsWhichRecordItMade() = runTest {
+        val made = mutableListOf<ByteString>()
+
+        asks.answer("t", "phrase", FieldValue(text = "hi"), null) { made += it }
+        asks.answer("t", "phrase", FieldValue(), null) { made += it }
+
+        assertEquals(listOf("1".encodeUtf8()), made)
     }
 
     @Test

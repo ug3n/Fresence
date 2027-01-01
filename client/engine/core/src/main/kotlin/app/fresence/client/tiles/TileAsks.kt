@@ -86,19 +86,20 @@ internal class TileAsks(
             ?: program(tile) { _, read -> read }?.also { read -> declarations.update { it + (code to read) } }
     }
 
-    suspend fun answer(tile: String, act: String, typed: FieldValue, value: JsonPrimitive?): TileAnswered = program(tile) { engine, declared ->
-        val field = declared.acts[act]?.ask ?: return@program null
-        val asked = declared.asked(act) ?: return@program null
-        val entered = when (val checked = asked.checked(typed)) {
-            is Checked.Refused -> return@program checked.why
-            is Checked.Value -> checked.value
-        }
-        when (val added = recorded(tile, engine, declared, act, value, asked = field, entered = mapOf(field to entered))) {
-            is JournalAdded.Added -> TileAnswered.Added
-            is JournalAdded.Refused -> TileAnswered.Refused(added.why)
-            null -> null
-        }
-    } ?: TileAnswered.Unavailable
+    suspend fun answer(tile: String, act: String, typed: FieldValue, value: JsonPrimitive?, made: (record: ByteString) -> Unit = {}): TileAnswered =
+        program(tile) { engine, declared ->
+            val field = declared.acts[act]?.ask ?: return@program null
+            val asked = declared.asked(act) ?: return@program null
+            val entered = when (val checked = asked.checked(typed)) {
+                is Checked.Refused -> return@program checked.why
+                is Checked.Value -> checked.value
+            }
+            when (val added = recorded(tile, engine, declared, act, value, asked = field, entered = mapOf(field to entered))) {
+                is JournalAdded.Added -> TileAnswered.Added.also { made(added.id) }
+                is JournalAdded.Refused -> TileAnswered.Refused(added.why)
+                null -> null
+            }
+        } ?: TileAnswered.Unavailable
 
     private suspend fun recorded(
         tile: String,
