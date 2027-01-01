@@ -13,6 +13,7 @@ import app.fresence.model.scene.dress
 import app.fresence.model.scene.hasLook
 import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.programRef
+import app.fresence.model.scene.programTile
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -70,11 +71,22 @@ object Elements {
         placements(card, device).filterKeys { it.startsWith(TILE_PREFIX) }.mapKeys { it.key.removePrefix(TILE_PREFIX) }.filterKeys { it in content.tiles }
 
     /** On every card, by tile. A look is drawn for the first placement: the main card goes before those of the rooms. */
-    fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> =
-        (listOfNotNull(content.main_card) + content.room_cards.entries.sortedBy { it.key }.map { it.value })
-            .flatMap { tilePlacements(content, it, device).entries }
-            .groupBy({ it.key }, { it.value })
-            .mapValues { it.value.flatten() }
+    fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> = cards(content)
+        .flatMap { tilePlacements(content, it, device).entries }
+        .groupBy({ it.key }, { it.value })
+        .mapValues { it.value.flatten() }
+
+    /** The device each card names for a tile and the size there, whichever device that is. A look is left out: only its device draws it. */
+    fun tilesOfAllDevices(content: AccountContent): Map<String, List<Pair<DeviceId, TileSize>>> = cards(content)
+        .flatMap { it.layout?.row.orEmpty() + it.layout?.detail.orEmpty() }
+        .mapNotNull { widget ->
+            val tile = widget.programTile?.takeIf { it in content.tiles && !widget.hasLook } ?: return@mapNotNull null
+            tile to (DeviceId(checkNotNull(widget.programRef).device) to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1))
+        }
+        .groupBy({ it.first }, { it.second })
+
+    private fun cards(content: AccountContent): List<Card> = listOfNotNull(content.main_card) +
+        content.room_cards.entries.sortedBy { it.key }.map { it.value }
 
     fun referenced(content: AccountContent, id: String): Boolean =
         (listOfNotNull(content.main_card) + content.room_cards.values).any { card -> elementRefs(card).any { it.element == id } }

@@ -10,6 +10,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.drawings.DrawingOffers
 import app.fresence.client.tiles.drawings.DrawnTile
 import app.fresence.client.tiles.drawings.merged
+import app.fresence.model.DeviceId
 import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.askedOf
@@ -26,6 +27,7 @@ import fresence.content.v1.InputProblem
 import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
+import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.local.v1.Config
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -103,8 +106,21 @@ internal data class OwnTile(
     val senders: Set<String> = emptySet(),
     val dress: TileDress = TileDress(),
     val zone: String = "",
+    /** The sizes on all cards, also those that name another device: what a program of the new api is drawn in. */
+    val allSizes: Set<TileSize> = sizes,
+    /** The device the cards name when it is not this one: only a program of the new api is drawn here then. */
+    val namedDevice: DeviceId? = null,
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
+
+    fun sizesFor(declared: TileDeclaration) = if (declared.readsAcrossDevices) allSizes else sizes
+
+    /** An input nobody chose a device for is the reading of the named device, here as there. */
+    fun inputsFor(declared: TileDeclaration): TileInputs {
+        val named = namedDevice ?: return inputs
+        val read = declared.app.associateWith { it } + declared.needs.mapNotNull { (name, need) -> need.app?.let { name to it } }
+        return inputs.copy(choices = read.mapValues { TileChoice(from = listOf(ElementRef(element = it.value, device = named.bytes))) } + program.choices)
+    }
 }
 
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
@@ -113,10 +129,18 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val placed = Elements.tilePlacements(content, ready.device)
     val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
     val senders = content.sends_readings.filterValues { it }.keys
-    return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
-        val (_, rows, dress) = placed.getValue(tile).first()
-        val sizes = placed.getValue(tile).filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, content.tile_zone?.zone.orEmpty())
+    val onCards = Elements.tilesOfAllDevices(content)
+    val zone = content.tile_zone?.zone.orEmpty()
+    return content.tiles.filterKeys { it in placed || it in onCards }.mapValues { (tile, program) ->
+        val everywhere = onCards[tile].orEmpty()
+        val allSizes = everywhere.mapTo(LinkedHashSet()) { it.second }
+        val ofThis = placed[tile] ?: return@mapValues OwnTile(
+            program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
+        )
+        val (_, rows, dress) = ofThis.first()
+        val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
+        val drawnSizes = if (rows == null) sizes + allSizes else sizes
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, zone, drawnSizes)
     }
 }
 
@@ -126,7 +150,7 @@ sealed interface TileStatus {
     /** The program names shell lines the user has not approved on this device; its other inputs are drawn. */
     data class AwaitsApproval(val lines: List<String>) : TileStatus
 
-    /** The program names a shell line and this device runs none: another device of the account draws the tile. */
+    /** Another device of the account draws the tile: this one runs no shell line of it, or friends act on it there. */
     data object Elsewhere : TileStatus
 
     /** A required reading has not come yet from the devices named in `from`; those in `toUpdate` cannot send it before an update. */
@@ -151,7 +175,8 @@ private val TileStatus.logName get() = when (this) {
 /** `data` and `inputs` as a program got them. */
 internal data class DrawnFrom(val data: JsonObject, val inputs: JsonObject)
 
-// Draws the owner's tiles that are on a card of this device: runs a source at the program's pace, and draws again when
+// Draws the owner's tiles that are on a card of this device, and for the rooms also those of the new api whose card names
+// another one: runs a source at the program's pace, and draws again when
 // the data, the program, a knob, the size, what the tile remembers or the day changes. With the user away a source runs
 // at most once in five minutes and an address is not asked at all. In incognito no source runs and no reading comes in,
 // so nothing seen then is in the drawing that goes out after it. A failure keeps the last drawing.
@@ -210,8 +235,8 @@ internal class TileRuntime(
         val running = mutableMapOf<String, Pair<Live, Job>>()
         launch { readAskedInputs() }
         tiles.distinctUntilChanged().collect { next ->
-            (running.keys - next.keys).forEach { id ->
-                running.remove(id)?.second?.cancel()
+            running.filter { (id, live) -> next[id].let { it == null || it.namedDevice != live.first.tile.value.namedDevice } }.keys.forEach { id ->
+                running.remove(id)?.second?.let { if (id in next) it.cancelAndJoin() else it.cancel() }
                 statuses.update { it - id }
                 named.update { it - id }
                 held.update { it - id }
@@ -298,6 +323,9 @@ internal class TileRuntime(
         private var fitting: JsonObject? = null
         private var validUntil: Instant? = null
 
+        // Another device answers for the tile until the program here turns out to be of the new api.
+        private var quiet = first.namedDevice != null
+
         private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
 
         suspend fun run() = texts.collectLatest { (code, part) ->
@@ -305,11 +333,37 @@ internal class TileRuntime(
             forRooms?.drop(id)
             validUntil = null
             stopRenewing()
+            val ofAnother = tile.value.namedDevice != null
+            quiet = ofAnother
+            if (ofAnother) {
+                statuses.update { it - id }
+                named.update { it - id }
+            }
             val runner = TileRunner(id, code, part, engine)
             when (val described = describe(runner)) {
                 is TileResult.Failed -> failed(described.problem)
-                is TileResult.Ok -> start(runner, described.value)
+
+                is TileResult.Ok -> {
+                    if (ofAnother && !described.value.readsAcrossDevices) return@collectLatest
+                    quiet = false
+                    if (ofAnother && !drawsForAnother(described.value)) return@collectLatest
+                    start(runner, described.value)
+                }
             }
+        }
+
+        // Friends draw a tile they act on from its view and state, which the named device keeps. A line runs here once approved here.
+        private suspend fun drawsForAnother(declared: TileDeclaration): Boolean {
+            fun approved(own: OwnTile) = own.approvedLines.containsAll(declared.lines)
+            if (declared.isShared()) {
+                report(TileStatus.Elsewhere)
+                return false
+            }
+            if (!approved(tile.value)) {
+                report(TileStatus.Elsewhere)
+                tile.first(::approved)
+            }
+            return true
         }
 
         private suspend fun describe(runner: TileRunner): TileResult<TileDeclaration> {
@@ -329,7 +383,10 @@ internal class TileRuntime(
             }
         }
 
-        private fun Picture.submit(room: RoomId?, settle: Duration) = draw(id, scenes, settle, room, state, look, life)
+        // The scenes of the old format are the named device's alone.
+        private fun Picture.submit(room: RoomId?, settle: Duration) {
+            if (tile.value.namedDevice == null) draw(id, scenes, settle, room, state, look, life)
+        }
 
         private suspend fun start(runner: TileRunner, declared: TileDeclaration) {
             named.update { it + (id to declared.readings) }
@@ -375,8 +432,8 @@ internal class TileRuntime(
             alone.forEach { source -> launch { follow(runner, declared, source, outside) } }
             if (shared.isNotEmpty()) launch { followAcrossDevices(runner, declared, shared, outside) }
             val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone) to it }
-                .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizes == new.second.sizes }
-                .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes, zoneOf(declared, own)) }
+                .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizesFor(declared) == new.second.sizesFor(declared) }
+                .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizesFor(declared), zoneOf(declared, own)) }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
                 when {
                     rows?.lookOf != declared.lookOf -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
@@ -468,7 +525,7 @@ internal class TileRuntime(
 
         // The data of a shared tile goes to its rooms.
         private fun inputs(declared: TileDeclaration): Flow<TileInputs> {
-            val chosen = tile.map { it.inputs }.distinctUntilChanged()
+            val chosen = tile.map { it.inputsFor(declared) }.distinctUntilChanged()
             return if (declared.isShared()) chosen.map { it.ownOnly() } else combine(chosen, elsewhere) { inputs, held -> inputs.copy(elsewhere = held) }
         }
 
@@ -667,6 +724,8 @@ internal class TileRuntime(
 
         private fun offerToRooms(declared: TileDeclaration, frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, life: Life?) {
             val offers = forRooms?.takeIf { declared.readsAcrossDevices && declared.lookOf == null } ?: return
+            // A device that has not read an input yet must not replace the drawing of the one that has.
+            if (tile.value.namedDevice != null && frame.outside.values.any { it.absent }) return
             val arts = frame.rooms.mapValues { (_, tile) ->
                 merged(results.getValue(tile).values.map { ((it as? TileResult.Ok) ?: return).value.forFriends() })
             }
@@ -725,6 +784,7 @@ internal class TileRuntime(
                 next.submit(room, if (byHand) TAPS_SETTLE else Duration.ZERO)
                 next
             }
+            if (tile.value.namedDevice != null) return
             val slots = drawn.flatMap { (room, picture) -> picture.canvases.map { (size, art) -> CanvasSlot(id, size, room) to art } }
             drawings.update { all -> all.filterKeys { it.tile != id } + slots }
         }
@@ -738,7 +798,7 @@ internal class TileRuntime(
         private fun failed(problem: TileProblem) = report(TileStatus.Failed(problem))
 
         private fun report(status: TileStatus) {
-            if (statuses.value[id] == status) return
+            if (quiet || statuses.value[id] == status) return
             statuses.update { it + (id to status) }
             if (status != TileStatus.Drawn) env.log.info("tile_not_drawn", "tile" to id, "status" to status.logName)
         }

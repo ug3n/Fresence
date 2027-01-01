@@ -312,6 +312,66 @@ class TileRuntimeTest {
         assertTrue(art.sizes.all { size -> size.scene!!.nodes.single().canvas != null })
     }
 
+    private fun TestScope.siblingBench(program: TileProgram) =
+        Bench(this, OwnTile(program, setOf(small), emptySet(), namedDevice = DeviceId("laptop".encodeUtf8())))
+
+    @Test
+    fun anOldTileOfAnotherDeviceIsNeitherDrawnNorReportedAlsoWhenItFails() = runTest {
+        TileApi.builtAs("0-dev")
+        for (program in listOf(gpu, TileProgram(code = "tile({ render: () => [text('hi', 0, 0, 12)] });"), TileProgram(code = "tile({"))) {
+            val bench = siblingBench(program)
+
+            assertNull(bench.status)
+            assertEquals(emptyList(), bench.drawings)
+            assertEquals(emptyList(), bench.offered)
+            assertEquals(emptyList(), bench.ran)
+        }
+    }
+
+    @Test
+    fun aSiblingOffersATileOnlyOnceItsLineIsApprovedAndRead() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = siblingBench(load)
+        bench.answer = { """{"load": 7}""" }
+        advanceTimeBy(1.minutes)
+        runCurrent()
+        assertEquals(TileStatus.Elsewhere, bench.status)
+        assertEquals(emptyList(), bench.offered)
+
+        bench.edit { it.copy(approvedLines = setOf("gpu")) }
+        advanceTimeBy(10.minutes)
+        runCurrent()
+        assertTrue(bench.offered.isNotEmpty())
+        assertTrue(bench.offered.all { it.arts.getValue(null).sizes.single().scene!!.nodes.single().text!!.text.startsWith("7") })
+        assertEquals(emptyList(), bench.drawings)
+    }
+
+    @Test
+    fun aSiblingDrawsTheBatteryOfTheNamedDeviceAndNotItsOwn() = runTest {
+        TileApi.builtAs("0-dev")
+        val power = TileProgram(
+            code = "tile({ api: 2, name: 'T', sample: { power: { level: 9 } }, render: ({ data }) => [text(String(data.power.level), 0, 0, 12)] });",
+            source = "source({ needs: { power: { app: 'battery' } } });",
+        )
+        val laptop = Device(device_id = "laptop".encodeUtf8(), name = "Laptop")
+        val phone = Device(device_id = "phone".encodeUtf8(), name = "Phone")
+        val own = OwnTile(power, setOf(small), emptySet(), here = phone, devices = listOf(laptop, phone), namedDevice = DeviceId(laptop.device_id))
+        val bench = Bench(this, own)
+        fun charge(level: Float) = Element(
+            id = "battery",
+            observed_at = bench.env.clock.now().toJavaInstant(),
+            valid_for = durationOfSeconds(600, 0),
+            battery = Battery(level = level),
+        )
+        bench.readings.value = mapOf("battery" to charge(0.2f))
+        runCurrent()
+        assertEquals(emptyList(), bench.offered)
+
+        bench.elsewhere.value = mapOf(laptop.device_id to mapOf("battery" to charge(0.5f)))
+        runCurrent()
+        assertEquals("50", bench.offered.last().arts.getValue(null).sizes.single().scene!!.nodes.single().text!!.text)
+    }
+
     @Test
     fun aCanvasIsKeptHereWithItsOutlinesAndTheSceneLeavesWithoutIt() = runTest {
         val code = "tile({ name: 'T', render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"
