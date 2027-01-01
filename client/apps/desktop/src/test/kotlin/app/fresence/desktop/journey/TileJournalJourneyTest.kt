@@ -146,8 +146,7 @@ private fun Device.seesTheDeletionWritten(tile: String, vararg left: Double) {
 
 private fun Device.seesTheTimeBesideAHugeValue() = step("sees the time beside a huge value") {
     val time = hasTestTag("journal-time") and hasAnySibling(hasText(HUGE_SHOWN))
-    val width = widthOf(time, unmerged = true)
-    check(width >= MIN_SEEN) { "the time is squeezed to $width" }
+    check(showsWhole(time)) { "the time is squeezed" }
 }
 
 private fun Device.seesBothStepsBesideAHugeValue() = step("sees both steps beside a huge value") {

@@ -9,5 +9,3 @@ ScreenSizesTest
 HyprlandPresenceTest
 # failed with no input moved at b47121ee721c and passed again: master set red at b47121ee7, the rerun at b47121ee7 passed with no input moved
 PhoneViewerJourneyTest
-# failed with no input moved at 32b57436d1b7 and passed again: master set red at 32b57436d, the rerun at 32b57436d passed with no input moved
-TileJournalJourneyTest

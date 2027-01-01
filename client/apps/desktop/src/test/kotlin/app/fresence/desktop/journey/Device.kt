@@ -98,7 +98,9 @@ import app.fresence.ui.report.SentReports
 import app.fresence.uikit.NOTICE_TAG
 import app.fresence.uikit.captureWindow
 import app.fresence.uikit.clipEntryOf
+import app.fresence.uikit.isClipped
 import app.fresence.uikit.plainText
+import app.fresence.uikit.textLayout
 import app.fresence.uikit.theme.fallbackColorScheme
 import fresence.content.v1.Battery
 import fresence.content.v1.DeviceKind
@@ -414,6 +416,12 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     fun centerOf(button: SemanticsMatcher) = boundsOf(button).center
 
     fun widthOf(button: SemanticsMatcher, unmerged: Boolean = false) = boundsOf(button, unmerged).width
+
+    fun showsWhole(text: SemanticsMatcher): Boolean {
+        awaitSettled(text.description, text, true)
+        val layout = window.onNode(text, useUnmergedTree = true).fetchSemanticsNode().textLayout() ?: return false
+        return layout.lineCount == 1 && !layout.isClipped()
+    }
 
     private fun boundsOf(button: SemanticsMatcher, unmerged: Boolean = false): Rect {
         awaitSettled(button.description, button, unmerged)
