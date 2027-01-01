@@ -12,7 +12,13 @@ import androidx.compose.ui.test.swipeUp
 import app.fresence.model.tiles.JournalAdded
 import fresence.content.v1.FieldValue
 import kotlinx.coroutines.flow.first
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -33,6 +39,23 @@ private const val COUNTING_TILE = """tile({
   on: { drink: { label: "+ cup", add: () => ({}) } },
   render: () => ({ plate: "secondaryContainer", tap: "drink", nodes: [text("Drink", 16, 64, 20)] }),
 });"""
+private const val WATER = "ml"
+private const val STEPS_DOWN = 5
+private const val FOUR_HOURS = 240
+private const val MIN_HEADING = 20f
+private val NOON = LocalTime(12, 0)
+private val NIGHT = LocalTime(1, 30)
+private const val WATER_TILE = """tile({
+  api: 2,
+  name: "Water",
+  record: { ml: { type: "number", label: "Volume", unit: "ml", value: 250 } },
+  on: { drink: { label: "+ glass", add: () => ({}) } },
+  sample: { records: [{ ml: 250 }, { ml: 500 }] },
+  render: ({ records }) => ({ plate: "secondaryContainer", tap: "drink", nodes: [text("Water " + sum(records, "ml") + " ml", 16, 64, 20)] }),
+});"""
+
+private val DayStartsRow = hasText("The day starts at") and hasClickAction()
+private val FourHours = hasContentDescription("4 hours") and hasClickAction()
 
 private val JournalRow = hasText("Journal") and hasClickAction()
 private val AddEntry = hasText("Add entry") and hasClickAction()
@@ -85,6 +108,32 @@ class TileJournalJourneyTest {
     }
 
     @Test
+    fun aWrongGlassOfYesterdayIsCorrected() = journey("a glass of water corrected in the journal", computer("ann")) { (ann) ->
+        val tile = ann.usesACardMadeFor(UsersAgent(ann), WATER_TILE)
+        ann.hasDrunk(tile, 400.0, daysAgo = 2, at = NOON)
+        ann.hasDrunk(tile, 300.0, daysAgo = 1, at = NIGHT)
+        ann.hasDrunk(tile, 500.0, daysAgo = 1, at = NOON)
+        ann.hasDrunk(tile, 200.0, daysAgo = 0, at = null)
+        ann.seesTheTotal(1400)
+        ann.choosesTheOwnTileOnTheCard()
+        ann.opensTheJournal()
+        ann.sees("Yesterday")
+
+        ann.lowers("500 ml", to = "250 ml")
+        ann.seesTheRecords(tile, 400.0, 300.0, 250.0, 200.0, field = WATER)
+        ann.seesTheEntryUnder("250 ml", "Yesterday", above = "300 ml")
+        val sameDay = ann.gapBetween("250 ml", "300 ml")
+
+        ann.goesBack()
+        ann.startsTheDayAtFour(tile)
+        ann.opensTheJournal()
+        ann.seesADayBetween("250 ml", "300 ml", sameDay)
+        ann.goesBack()
+        ann.leavesTheEditor()
+        ann.seesTheTotal(1150)
+    }
+
+    @Test
     fun aMisusedJournalKeepsItsEntries() = journey("the journal of a tile misused", computer("ann")) { (ann) ->
         val tile = ann.usesACardMadeFor(UsersAgent(ann))
         repeat(MANY) { ann.hasWritten(tile, it + 1.0, ago = (it * 7 + 1).hours) }
@@ -111,6 +160,45 @@ class TileJournalJourneyTest {
     }
 }
 
+private fun Device.hasDrunk(tile: String, ml: Double, daysAgo: Int, at: LocalTime?) {
+    val zone = TimeZone.currentSystemDefault()
+    val now = clock.now()
+    val time = at?.let { now.toLocalDateTime(zone).date.minus(daysAgo, DateTimeUnit.DAY).atTime(it).toInstant(zone) } ?: now
+    engine { check(tileJournal.add(tile, time, zone, mapOf(WATER to FieldValue(number = ml))) is JournalAdded.Added) }
+}
+
+private fun Device.seesTheTotal(ml: Int) = step("sees $ml ml on the tile") {
+    await("$ml ml on the tile") { shows(hasContentDescription("Water $ml ml", substring = true)) }
+}
+
+private fun Device.lowers(value: String, to: String) = step("lowers the entry $value to $to") {
+    press(entry(value))
+    await("the sheet") { shows(Less) }
+    repeat(STEPS_DOWN) { press(Less) }
+    await("$to in the sheet") { shows(SheetValue and hasText(to)) }
+    press(Done)
+    await("no sheet") { !shows(SheetValue) && shows(entry(to)) }
+}
+
+private fun Device.seesTheEntryUnder(value: String, day: String, above: String) = step("sees $value under $day") {
+    val at = centerOf(entry(value)).y
+    check(centerOf(hasText(day)).y < at && at < centerOf(entry(above)).y) { "$value is not under $day" }
+}
+
+private fun Device.gapBetween(upper: String, lower: String) = centerOf(entry(lower)).y - centerOf(entry(upper)).y
+
+private fun Device.seesADayBetween(upper: String, lower: String, withoutOne: Float) = step("sees a day between $upper and $lower") {
+    await("a day between $upper and $lower") { shows(entry(upper)) && shows(entry(lower)) && gapBetween(upper, lower) > withoutOne + MIN_HEADING }
+}
+
+private fun Device.startsTheDayAtFour(tile: String) = step("starts the day at 04:00") {
+    scrollsToAndPresses(DayStartsRow)
+    press(FourHours)
+    press(Done)
+    await("the start kept") { engine { tileJournal.spec(tile).first()?.setup?.dayStarts } == FOUR_HOURS }
+    await("04:00 in the panel") { shows(DayStartsRow and hasText("04:00")) }
+}
+
 private fun Device.setsWhatATapAdds(tile: String, amount: Double) = step("sets a tap to add $amount") {
     submitsText(TapAdds, amount.toInt().toString())
     await("the amount kept") { model.me?.content?.tile_setups?.get(tile)?.tap_adds == amount }
@@ -123,10 +211,11 @@ private fun Device.hasWritten(tile: String, value: Double, ago: Duration) {
     engine { check(tileJournal.add(tile, at, TimeZone.currentSystemDefault(), mapOf(FIELD to FieldValue(number = value))) is JournalAdded.Added) }
 }
 
-private fun Device.records(tile: String) = engine { tileJournal.records(tile).first().sortedBy { it.at }.map { it.fields[FIELD]?.number } }
+private fun Device.records(tile: String, field: String = FIELD) =
+    engine { tileJournal.records(tile).first().sortedBy { it.at }.map { it.fields[field]?.number } }
 
-private fun Device.seesTheRecords(tile: String, vararg values: Double) = step("has the records ${values.toList()}") {
-    await("records ${values.toList()}, not ${records(tile)}") { records(tile) == values.toList() }
+private fun Device.seesTheRecords(tile: String, vararg values: Double, field: String = FIELD) = step("has the records ${values.toList()}") {
+    await("records ${values.toList()}, not ${records(tile, field)}") { records(tile, field) == values.toList() }
 }
 
 private fun Device.seesTheRecordCount(tile: String, count: Int) = step("has $count records") {
