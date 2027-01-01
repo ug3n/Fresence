@@ -166,6 +166,7 @@ class NextHarness(
         wrapExchangePhotos: (Flow<List<MediaRef>?>) -> Flow<List<MediaRef>?> = { it },
         recordCopyWait: Duration = if (quick) QUICK_RECORD_COPY_WAIT else DEFAULT_RECORD_COPY_WAIT,
         zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+        tileDrawingGap: () -> Duration = CoreGraph().tileDrawingGap,
     ): TestDevice {
         val log = RecordingLogger()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -194,6 +195,7 @@ class NextHarness(
                 wrapMediaHttp = wrapMediaHttp, wrapMediaService = wrapMediaService, readTimeout = readTimeout, argon2 = argon2,
                 exchangeLifeOnceSeen = exchangeLifeOnceSeen,
                 wrapExchangePhotos = wrapExchangePhotos,
+                tileDrawingGap = tileDrawingGap,
             ),
         )
         if (start) core.start()
