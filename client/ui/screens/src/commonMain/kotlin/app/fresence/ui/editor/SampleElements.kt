@@ -18,6 +18,7 @@ import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.resolveCard
 import app.fresence.model.rowCount
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import app.fresence.ui.onboarding.sample.chess
@@ -120,7 +121,7 @@ private fun List<WidgetView>.filledFrom(sampled: List<WidgetView>, samples: Samp
 
 // A pushed value previews only the tile bound to its own device, which the gallery's empty readings do not list.
 private fun SampleElements.fills(own: WidgetView): Boolean {
-    if (own.widget.scene != null) return own.state !is WidgetState.Shown
+    if (own.widget.ownTileRef != null) return own.state !is WidgetState.Shown
     val bound = own.widget.measure?.ref?.takeIf { it.element.startsWith(PUSHED_PREFIX) && it.device.size != 0 }
         ?: return own.state == WidgetState.Absent
     return bound.device == pushedFrom && own.state !is WidgetState.Shown

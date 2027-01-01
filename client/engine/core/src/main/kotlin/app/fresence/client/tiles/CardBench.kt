@@ -9,7 +9,10 @@ import app.fresence.model.customTiles
 import app.fresence.model.keepingHandMade
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CardMakeup
+import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.asOwnTile
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.scene.withProgramRef
@@ -37,8 +40,8 @@ import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import fresence.content.v1.CardMakeup as WireMakeup
 
-/** A custom tile as it was last put for a card that is not stored yet. */
-data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null, val drawer: ByteString? = null)
+/** A custom tile as it was last put for a card that is not stored yet; `programName` is as in [CustomTiles.programName]. */
+data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null, val drawer: ByteString? = null, val programName: String? = null)
 
 /** What is known of a card: the set that is saved and the request that stands for it, either of them may be missing. */
 data class CardRequest(val card: String, val makeup: CardMakeup, val theme: String, val wish: TileWishHeld?, val saved: SavedCard?)
@@ -186,7 +189,8 @@ class CardBench internal constructor(
         val unbound = TileProgram(name = title ?: declared.name, request = wish?.text ?: request.theme, code = code, source = declared.kept(source))
         val (program, drawer) = boundHere(account, declared, unbound, card, tile)
         val key = Put(requestNow(card), session)
-        put.update { held -> held + (key to held[key].orEmpty() + (tile to CardTile(program, size, check.drawings.first().scene, drawer))) }
+        val made = CardTile(program, size, check.drawings.first().scene, drawer, declared.programName(program))
+        put.update { held -> held + (key to held[key].orEmpty() + (tile to made)) }
         if (wish != null) renew(card, wish, session)
         val unapproved = declared.lines - approvedLines(tile)
         val read = readOf(runner, declared, printed, now)
@@ -308,13 +312,17 @@ class CardBench internal constructor(
     private fun cardTakenBack() = CardStored.Refused("the request was taken back", takenBack = true)
 }
 
-/** The layout with each tile on the device that draws it: as it was put, else as the saved card has it. */
+/** The layout with each tile as the kind of widget it is and on the device that draws it: as it was put, else as the saved card has it. */
 private fun Layout.drawnBy(put: Map<String, CardTile>, saved: Layout?): Layout {
-    val before = saved?.let { it.row + it.detail }.orEmpty().associate { it.programTile to it.programRef?.device }
+    val before = saved?.let { it.row + it.detail }.orEmpty().associateBy { it.programTile }
     fun Widget.bound(): Widget {
-        val tile = programTile
-        val drawer = if (tile in put) put[tile]?.drawer else before[tile]
-        return if (drawer == null) this else withProgramRef { it.copy(device = drawer) }
+        val tile = programTile ?: return this
+        val made = put[tile]
+        val drawer = if (made != null) made.drawer else before[tile]?.programRef?.device
+        val bound = if (drawer == null) this else withProgramRef { it.copy(device = drawer) }
+        val own = bound.ownTileRef ?: return bound
+        val kept = before[tile]?.takeIf { it.program != null }?.label
+        return bound.asOwnTile(own, if (made != null) made.programName else kept)
     }
     return copy(row = row.map { it.bound() }, detail = detail.map { it.bound() })
 }

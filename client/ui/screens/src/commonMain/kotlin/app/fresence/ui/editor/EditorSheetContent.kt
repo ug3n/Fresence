@@ -13,6 +13,7 @@ import app.fresence.model.ClientError
 import app.fresence.model.WidgetView
 import app.fresence.model.computerElements
 import app.fresence.model.holdsDate
+import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.editor.battery.BatteryChoices
 import app.fresence.ui.editor.battery.batteryChoices
 import app.fresence.ui.editor.city.CityChoice
@@ -106,7 +107,7 @@ internal fun LazyListScope.editorSheetContent(
                 preview = preview,
                 room = room,
                 cardCell = cardCell,
-                own = env.tiles?.takeIf { widget.scene != null }?.let { OwnTileContent(it, env.own(), now(), platform.accessories) },
+                own = env.tiles?.takeIf { widget.ownTileRef != null }?.let { OwnTileContent(it, env.own(), now(), platform.accessories) },
             ),
             actions = PanelActions(
                 onChange = { w -> editing.onEdit(EditorEdit.TileChange(shownKind, widget.id, w)) },

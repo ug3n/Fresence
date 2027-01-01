@@ -6,10 +6,12 @@ import com.squareup.wire.durationOfSeconds
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.ProgramTile
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneSizes
+import fresence.content.v1.SceneTile
 import fresence.content.v1.Widget
 import kotlin.math.abs
 import kotlin.time.Duration
@@ -36,6 +38,21 @@ fun Widget.withProgramRef(change: (ElementRef) -> ElementRef): Widget = when {
     drawn?.ref != null -> copy(drawn = drawn.copy(ref = change(drawn.ref)))
     else -> this
 }
+
+/** The element of the own tile the widget is; null for a built-in tile, also for one under a look. */
+val Widget.ownTileRef: ElementRef? get() = scene?.ref ?: program?.ref
+
+/** The widget as own tile `ref`: a program one labelled with `programName`, or a scene one when that is null. */
+fun Widget.asOwnTile(ref: ElementRef, programName: String?): Widget = if (programName == null) {
+    copy(scene = SceneTile(ref = ref), program = null, drawn = null, label = if (program == null) label else "")
+} else {
+    copy(scene = null, program = ProgramTile(tile = ref.element.removePrefix(TILE_PREFIX)), drawn = null, label = programName)
+}
+
+/** False while a card has the tile as another kind of widget, or as a program one under another name. */
+fun Layout.holdsAs(tile: String, programName: String?): Boolean = (row + detail)
+    .filter { it.ownTileRef?.element == TILE_PREFIX + tile }
+    .all { if (programName == null) it.program == null else it.program != null && it.label == programName }
 
 // A scene with no validity stands until it is withdrawn, so its element does not expire in practice.
 private val SCENE_STANDS = 3650.days

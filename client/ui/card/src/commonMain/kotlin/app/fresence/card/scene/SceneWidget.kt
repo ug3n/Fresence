@@ -14,6 +14,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.ownTileRef
 import app.fresence.uikit.Haptic
 import app.fresence.uikit.minute
 import app.fresence.uikit.rememberHaptics
@@ -22,9 +24,7 @@ import fresence.content.v1.TileArt
 import fresence.content.v1.Widget
 import fresence.content.v1.Scene as WireScene
 
-private const val TILE_PREFIX = "tile_"
-
-internal val Widget.sceneTile: String? get() = scene?.ref?.element?.removePrefix(TILE_PREFIX)
+internal val Widget.sceneTile: String? get() = ownTileRef?.element?.removePrefix(TILE_PREFIX)
 
 /** [art] holds the whole scene of the tile, so it is drawn in place of [wire], which has no canvas. */
 @Composable

@@ -114,7 +114,7 @@ internal fun rememberDrawnSamples(sampled: SampleElements, env: EditorEnv, layou
         rememberTileStandIns(
             tiles.card,
             layout.row + layout.detail,
-            drawnHere = { it.scene?.ref?.device == env.own().currentDevice?.bytes },
+            drawnHere = { it.program != null || it.scene?.ref?.device == env.own().currentDevice?.bytes },
             held = { env.own().resolveAlone(it, openedAt)?.sceneDrawings().orEmpty() },
         )
     } ?: TileStandIns()

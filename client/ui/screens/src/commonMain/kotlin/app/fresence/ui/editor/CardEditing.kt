@@ -18,6 +18,8 @@ import app.fresence.card.tile.source
 import app.fresence.card.tile.withGridPlace
 import app.fresence.model.PUSHED_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.asOwnTile
+import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.TileArrival
 import app.fresence.ui.factory.TileDrop
@@ -48,6 +50,8 @@ internal class Addition(
     val device: okio.ByteString? = null,
     /** The program that draws the built-in tile. */
     val look: ElementRef? = null,
+    /** As in [app.fresence.model.scene.CustomTiles.programName]. */
+    val programName: String? = null,
 )
 
 internal class Restyle(val index: Int, val widgets: List<Widget>) {
@@ -57,7 +61,7 @@ internal class Restyle(val index: Int, val widgets: List<Widget>) {
 private val Widget.variant get() = TileVariant(forms.firstOrNull(), gridPlace.size, source)
 
 private fun Widget.holds(type: WidgetKind, source: String?) =
-    kind == type && (type != WidgetKind.MEASURE || this.source == source) && (type != WidgetKind.SCENE || scene?.ref?.element == source)
+    kind == type && (type != WidgetKind.MEASURE || this.source == source) && (type != WidgetKind.SCENE || ownTileRef?.element == source)
 
 private fun Place.overlapWith(o: Place): Int =
     maxOf(0, minOf(col + cols, o.col + o.cols) - maxOf(col, o.col)) * maxOf(0, minOf(row + rows, o.row + o.rows) - maxOf(row, o.row))
@@ -209,7 +213,7 @@ internal class CardEditing(
     /** A tile of the user's own goes on the card at once; the card is what waits for the account to take it. */
     fun placeOwn(made: MadeTile, at: TileDrop) {
         val ref = made.ref ?: return
-        val (addition, variant) = own(ref, made.look.size, made.lookOf, at.grid, open = false)
+        val (addition, variant) = own(ref, made.look.size, made.lookOf, made.programName, at.grid, open = false)
         dropAt(addition, variant, at) { placed, _, offer -> onEdit(EditorEdit.Place(addition, placed, at, made, offer)) }
     }
 
@@ -228,15 +232,16 @@ internal class CardEditing(
 
     fun planAt(offered: Widget, shape: ValueShape, k: GridKind, col: Int, row: Int): DropPlan? {
         restyleAt(offered, k, col, row)?.let { return restyledPlan(shown, commands, k, it) }
-        val own = offered.scene?.ref
+        val own = offered.ownTileRef
         val source = own?.element ?: offered.source
-        val addition = Addition(offered.kind, source, offered.label, open = false, shape = shape, device = own?.device)
+        val programName = offered.label.takeIf { offered.program != null }
+        val addition = Addition(offered.kind, source, offered.label, open = false, shape = shape, device = own?.device, programName = programName)
         val variant = variantIn(PendingAddition(kind, addition, TileVariant(offered.forms.firstOrNull(), offered.gridPlace.size, source)), k)
         return buildPut(PutContext(shown, commands, device()), addition, variant, null, k, col to row, makeRoom = true, offered.id)
     }
 
     fun restyleAt(offered: Widget, k: GridKind, col: Int, row: Int): Restyle? {
-        val source = offered.scene?.ref?.element ?: offered.source
+        val source = offered.ownTileRef?.element ?: offered.source
         val variant = variantIn(PendingAddition(kind, Addition(offered.kind, source, null, open = false), offered.variant), k)
         return restyleOf(shown, offered.kind, source, variant, k, col, row)
     }
@@ -246,15 +251,16 @@ internal class CardEditing(
         val offer = PushOutOffer(PushedOut(0, PlacedChange.REMADE)).takeIf { arrival.undoable }
         if (arrival.from != null && update(arrival.from, arrival, offer)) return true
         val grid = if (arrival.lookOf == null && arrival.size.rows > 1) GridKind.DETAIL else kind
-        val (addition, variant) = own(arrival.ref, arrival.size, arrival.lookOf, grid, opens)
+        val (addition, variant) = own(arrival.ref, arrival.size, arrival.lookOf, arrival.programName, grid, opens)
         offer(addition, variant, grid)
         return arrival.from == null
     }
 
     /** A program that is a look has nothing to draw alone, so it comes with a built-in tile of its kind. */
-    private fun own(ref: ElementRef, size: TileSize, lookOf: String?, grid: GridKind, open: Boolean): Pair<Addition, TileVariant> {
+    private fun own(ref: ElementRef, size: TileSize, lookOf: String?, programName: String?, grid: GridKind, open: Boolean): Pair<Addition, TileVariant> {
         val under = lookKind(lookOf)
-            ?: return Addition(WidgetKind.SCENE, ref.element, null, open, device = ref.device) to TileVariant(null, GridSize(size.cols, size.rows), ref.element)
+            ?: return Addition(WidgetKind.SCENE, ref.element, null, open, device = ref.device, programName = programName) to
+                TileVariant(null, GridSize(size.cols, size.rows), ref.element)
         return Addition(under, null, null, open, look = ref) to offeredVariants(under, emptyList(), grid).first()
     }
 
@@ -262,16 +268,15 @@ internal class CardEditing(
     fun deselect() = selection.select(null)
 
     private fun update(from: String, arrival: TileArrival, offer: PushOutOffer?): Boolean {
-        val drawing = SceneTile(ref = arrival.ref)
         for (grid in GridKind.entries) {
             val list = shown.widgets(grid)
-            val index = list.indexOfFirst { it.id == from && (it.takesLook(arrival.lookOf) || it.scene?.ref?.element == arrival.ref.element) }
+            val index = list.indexOfFirst { it.id == from && (it.takesLook(arrival.lookOf) || it.ownTileRef?.element == arrival.ref.element) }
             if (index < 0) continue
-            val next = if (list[index].scene == null) {
-                list.map { if (it.id == from) it.copy(drawn = drawing) else it }
+            val next = if (list[index].ownTileRef == null) {
+                list.map { if (it.id == from) it.copy(drawn = SceneTile(ref = arrival.ref)) else it }
             } else {
                 val sized = list.resized(index, GridSize(arrival.size.cols, arrival.size.rows), grid) ?: list
-                sized.map { if (it.id == from) it.copy(scene = drawing) else it }
+                sized.map { if (it.id == from) it.asOwnTile(arrival.ref, arrival.programName) else it }
             }
             val after = shown.withWidgets(grid, next)
             edit(after, offer)
@@ -364,6 +369,7 @@ private fun Addition.finishing(commands: List<Command>): (Widget) -> Widget? = {
         measure != null -> tile.copy(measure = measure)
         note != null -> tile.asNote(note)
         look != null -> tile.copy(drawn = SceneTile(ref = look))
+        programName != null -> tile.ownTileRef?.let { tile.asOwnTile(it, programName) }
         else -> tile.pointedAtCommandIn(commands)
     }
 }

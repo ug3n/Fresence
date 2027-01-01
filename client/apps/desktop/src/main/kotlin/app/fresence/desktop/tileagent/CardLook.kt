@@ -6,6 +6,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.incognitoInEffect
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programTile
 import app.fresence.ui.model.cardOnShow
 import fresence.content.v1.TileArt
@@ -79,7 +80,7 @@ internal class CardLook(
         }
         val hidden = if (incognito) "\nIncognito is on: the card hides everything, the picture has no values." else ""
         val held = if (placeholders.isEmpty()) "" else "\n\nPlaceholders, not shown to you:${placeholders.joinToString("") { "\n- $it" }}"
-        val own = if (strips.any { strip -> strip.second.any { it.scene != null } }) "\n\n$OWN_ELSEWHERE" else ""
+        val own = if (strips.any { strip -> strip.second.any { it.ownTileRef != null } }) "\n\n$OWN_ELSEWHERE" else ""
         return "The user's card as it is on show now.$hidden\n\nLayout, as $CARD_PUT_TOOL takes it:\n$grids$held$own"
     }
 

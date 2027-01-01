@@ -1,7 +1,8 @@
 package app.fresence.model
 
 import app.fresence.model.scene.TILE_PREFIX
-import app.fresence.model.scene.hasLook
+import app.fresence.model.scene.asOwnTile
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.withProgramRef
 import fresence.content.v1.Device
@@ -55,7 +56,10 @@ fun tileReads(shell: String?, app: List<String>): TileReads = when {
     else -> TileReads.ANY
 }
 
-/** A version of `tile` that reads another kind of thing than the one before it, written by `writer`. */
+/**
+ * A version of `tile`, written by `writer`, that reads another kind of thing than the one before it or goes on a card as
+ * another kind of widget: a program one under `programName`, or a scene one when that is null.
+ */
 class TileRebinding(
     private val tile: String,
     private val program: TileProgram,
@@ -63,6 +67,7 @@ class TileRebinding(
     private val writer: ByteString,
     private val placement: ByteString?,
     private val app: List<String> = emptyList(),
+    private val programName: String? = null,
 ) {
     /** `layout` with the tile's widgets on devices that can draw it; as it is while `account` runs another program. */
     fun on(account: AccountContent, layout: Layout): Layout = if (account.tiles[tile].isNewVersion()) moved(layout, tile, account) else layout
@@ -85,7 +90,8 @@ class TileRebinding(
     private fun moved(layout: Layout, id: String, account: AccountContent): Layout {
         fun Widget.moved(): Widget {
             if (programRef?.element != TILE_PREFIX + id) return this
-            return withProgramRef { if (hasLook && reads == TileReads.ANY) it else it.copy(device = device(it.device, account)) }
+            val own = ownTileRef ?: return withProgramRef { if (reads == TileReads.ANY) it else it.copy(device = device(it.device, account)) }
+            return asOwnTile(own.copy(device = device(own.device, account)), programName)
         }
         return layout.copy(row = layout.row.map { it.moved() }, detail = layout.detail.map { it.moved() })
     }

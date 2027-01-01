@@ -35,6 +35,7 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.UnnamedRequest
+import app.fresence.model.scene.holdsAs
 import app.fresence.model.tileVersions
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
@@ -176,7 +177,14 @@ private class Sketches(val tile: String?, val sizes: Set<TileSize>) {
 
 private class Program(val declared: TileDeclaration, val states: Map<String, JsonObject>, val toned: Boolean, val late: Boolean)
 
+/** The name a card has `program` under as a program widget; null when it goes on the card as a scene or a look. */
+internal fun TileDeclaration.programName(program: TileProgram): String? = program.name.ifBlank { name }.takeIf { api != null && lookOf == null }
+
+private fun AccountContent?.shownLayouts(): List<Layout> = (listOfNotNull(this?.main_card) + this?.room_cards?.values.orEmpty()).mapNotNull { it.layout }
+
 private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
+    val programName = declared?.programName(program)
+
     fun programOver(held: AccountContent, tile: String): TileProgram {
         val before = held.tiles[tile]?.choices.orEmpty()
         return program.copy(choices = if (binding == null) before else binding.choicesIn(held, before))
@@ -454,6 +462,8 @@ internal class CustomTileFacade(
 
     override suspend fun lookOf(look: TileLook): String? = placement(look).declared?.lookOf
 
+    override suspend fun programName(look: TileLook): String? = placement(look).programName
+
     override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         val placement = placement(look)
         val before = content.value?.tiles?.get(look.tile)
@@ -479,14 +489,15 @@ internal class CustomTileFacade(
 
     private suspend fun rebinding(tile: String, before: TileProgram, placement: Placement): TileRebinding? {
         val after = placement.program
-        if (before.code == after.code && before.source == after.source) return null
+        val sameKind = content.value.shownLayouts().all { it.holdsAs(tile, placement.programName) }
+        if (sameKind && before.code == after.code && before.source == after.source) return null
         val old = declared(tile, before) ?: return null
         val new = declared(tile, after) ?: return null
         val reads = new.reads()
-        if (reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
+        if (sameKind && reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
         val here = checkNotNull(device()) { "no account" }
         val app = content.value?.devices.orEmpty().readAtDrawer(new, here)
-        return TileRebinding(tile, after, reads, here, placement.binding?.drawer, app)
+        return TileRebinding(tile, after, reads, here, placement.binding?.drawer, app, placement.programName)
     }
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]

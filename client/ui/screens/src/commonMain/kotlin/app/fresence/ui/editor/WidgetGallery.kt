@@ -77,6 +77,7 @@ import app.fresence.card.tile.sourceName
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.factory.CaptionGap
 import app.fresence.ui.factory.MadeTile
 import app.fresence.ui.factory.MadeTileSize
@@ -433,7 +434,7 @@ private fun OfferGrid(
                     }
                 }
                 offers.zip(places.takeLast(offers.size)).forEach { (offer, place) ->
-                    key(offer.widget.kind, offer.widget.scene?.ref?.element, offer.widget.forms, offer.widget.gridPlace.size, offer.name) {
+                    key(offer.widget.kind, offer.widget.ownTileRef?.element, offer.widget.forms, offer.widget.gridPlace.size, offer.name) {
                         OfferCell(
                             offer,
                             samples,

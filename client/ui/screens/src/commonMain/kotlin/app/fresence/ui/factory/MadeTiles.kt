@@ -43,6 +43,7 @@ import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileWishView
+import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.factory_remove_note
@@ -73,8 +74,9 @@ data class MadeTile(
     val ref: ElementRef? = null,
     val lookOf: String? = null,
     val art: Map<TileSize, TileArt> = emptyMap(),
+    val programName: String? = null,
 ) {
-    internal fun draws(widget: Widget) = drawings.isNotEmpty() && widget.scene?.ref?.element == TILE_PREFIX + look.tile
+    internal fun draws(widget: Widget) = drawings.isNotEmpty() && widget.ownTileRef?.element == TILE_PREFIX + look.tile
 }
 
 /** `current` holds the sizes drawn of the newest look so far, `held` the last drawing of every size. */
@@ -103,9 +105,12 @@ fun rememberMadeTiles(tiles: CustomTiles): List<MadeTile> {
 internal fun rememberMadeTile(tiles: CustomTiles, tile: CustomTile): MadeTile {
     val look = tile.madeLook()
     val sketches by remember(tiles, look) { tiles.tileSketches(flowOf(look)) }.collectAsStateWithLifecycle(TileSketches())
-    val ref by produceState<ElementRef?>(null, tiles, look, tile.versions) { value = attempt { tiles.tileRef(look) }.getOrNull() }
+    val placed by produceState<Pair<ElementRef, String?>?>(null, tiles, look, tile.versions) {
+        value = attempt { tiles.tileRef(look) to tiles.programName(look) }.getOrNull()
+    }
     val drawings = sketches.held.mapNotNull { (size, preview) -> preview.scene?.let { size to it } }.toMap()
-    return MadeTile(tile.name, look, drawings, ref, sketches.held.values.firstNotNullOfOrNull { it.lookOf }, sketches.art())
+    val lookOf = sketches.held.values.firstNotNullOfOrNull { it.lookOf }
+    return MadeTile(tile.name, look, drawings, placed?.first, lookOf, sketches.art(), placed?.second)
 }
 
 internal fun TileSketches.art(): Map<TileSize, TileArt> = held.mapNotNull { (size, preview) -> preview.art?.let { size to it } }.toMap()

@@ -13,6 +13,7 @@ import app.fresence.card.tile.source
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programTile
 import app.fresence.ui.editor.builtinShape
 import app.fresence.ui.editor.formsOffered
@@ -106,7 +107,7 @@ private fun Builtin.widget(): Widget = Widget().widget()
 /** The inverse of the grids [cardLayout] reads: the tiles of `card` as card_put takes them. */
 internal fun cardGrid(card: String, widgets: List<Widget>): JsonArray = buildJsonArray {
     widgets.forEach { tile ->
-        val own = tile.scene?.ref?.element?.removePrefix("$TILE_PREFIX$card-")
+        val own = tile.ownTileRef?.element?.removePrefix("$TILE_PREFIX$card-")
         val kind = if (own != null) OWN_KIND else builtins.values.firstOrNull { it.draws(tile) }?.name ?: return@forEach
         val place = tile.place ?: Place()
         addJsonObject {
@@ -141,7 +142,7 @@ internal fun builtinSettings(tile: Widget): JsonObject = buildJsonObject {
 /** An agent's layout does not name the look of a built-in tile, so the tile takes it from the same one in the saved card. */
 internal fun Layout.keepingLooks(saved: SavedCard?): Layout {
     val before = saved?.layout ?: return this
-    val left = (before.row + before.detail).filterTo(mutableListOf()) { it.scene == null && it.programTile in saved.tiles }
+    val left = (before.row + before.detail).filterTo(mutableListOf()) { it.ownTileRef == null && it.programTile in saved.tiles }
     fun Widget.withLook(): Widget {
         val same = left.filter { it.kind == kind && it.source == source }
         val from = same.firstOrNull { it.place == place } ?: same.firstOrNull() ?: return this

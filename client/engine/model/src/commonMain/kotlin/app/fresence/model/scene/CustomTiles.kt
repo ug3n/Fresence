@@ -381,6 +381,9 @@ interface CustomTiles {
     /** The built-in tile the program of `look` is drawn over, by its name in the program; null for a tile of its own. */
     suspend fun lookOf(look: TileLook): String? = null
 
+    /** The name a card has the tile under as a program widget; null for a tile that goes on a card as a scene or a look. */
+    suspend fun programName(look: TileLook): String? = null
+
     /** `approvedLines` approves here only the lines among them that are the program's. */
     suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef
 

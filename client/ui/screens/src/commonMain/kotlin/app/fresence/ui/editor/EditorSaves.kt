@@ -22,6 +22,7 @@ import app.fresence.model.TileRebinding
 import app.fresence.model.customTiles
 import app.fresence.model.freeCardName
 import app.fresence.model.scene.TILE_PREFIX
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
 import app.fresence.model.tileRefusal
 import app.fresence.protocol.SAVED_CARDS_MAX
@@ -225,7 +226,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     internal fun dropTile(tile: String, open: EditorScope): Boolean {
         see()
         val element = TILE_PREFIX + tile
-        val held = layout(open).let { it.row + it.detail }.any { it.scene?.ref?.element == element }
+        val held = layout(open).let { it.row + it.detail }.any { it.ownTileRef?.element == element }
         removedElements += element
         if (content?.tiles?.containsKey(tile) == true) unconfirmedRemovals += element
         for (scope in listOf(EditorScope.Main) + seen.rooms.map { EditorScope.Room(it.id) }) {
@@ -790,7 +791,7 @@ internal fun Layout.elements(): List<String> = (row + detail).mapNotNull { it.pr
 private fun Card.withoutElement(element: String): Card = copy(layout = layout?.withoutElement(element))
 
 private fun Layout.withoutElement(element: String): Layout {
-    fun List<Widget>.left() = filterNot { it.scene?.ref?.element == element }
+    fun List<Widget>.left() = filterNot { it.ownTileRef?.element == element }
         .map { if (it.drawn?.ref?.element == element) it.copy(drawn = null) else it }
     return copy(row = row.left(), detail = detail.left())
 }

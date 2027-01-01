@@ -1,5 +1,6 @@
 package app.fresence.model
 
+import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.withProgramRef
 import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
@@ -157,7 +158,7 @@ private fun mergedTile(base: Tile?, mine: Tile?, theirs: Tile?): Tile? {
 
 private fun mergedLook(base: Widget?, mine: Widget, theirs: Widget): Widget {
     val kind = mergedKind(base?.copy(drawn = null), mine.copy(drawn = null), theirs.copy(drawn = null))
-    return if (kind.scene != null) kind else kind.copy(drawn = pick(base?.drawn, mine.drawn, theirs.drawn))
+    return if (kind.ownTileRef != null) kind else kind.copy(drawn = pick(base?.drawn, mine.drawn, theirs.drawn))
 }
 
 private fun mergedKind(base: Widget?, mine: Widget, theirs: Widget): Widget {

@@ -42,6 +42,7 @@ import app.fresence.model.scene.TileSettingField
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTrouble
+import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.factory_trouble_approval
@@ -73,7 +74,7 @@ private val SAME_SCENE_WITHIN = 1.seconds
 
 @Composable
 private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
-    val id = widget.scene?.ref?.element?.removePrefix(TILE_PREFIX) ?: return null
+    val id = widget.ownTileRef?.element?.removePrefix(TILE_PREFIX) ?: return null
     val view by card.tiles.view.collectAsStateWithLifecycle()
     return view.tiles.firstOrNull { it.id == id }
 }
@@ -237,7 +238,7 @@ internal fun rememberTileStandIns(own: CardTiles, placed: List<Widget>, drawnHer
     return TileStandIns(drawn.take(ahead.size), drawn.drop(ahead.size))
 }
 
-internal val Widget.ownTile: String? get() = scene?.ref?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
+internal val Widget.ownTile: String? get() = ownTileRef?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
 
 internal val Widget.tileSize: TileSize get() = TileSize(cols, rows)
 

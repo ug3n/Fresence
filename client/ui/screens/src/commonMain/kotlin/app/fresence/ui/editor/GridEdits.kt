@@ -16,6 +16,7 @@ import app.fresence.card.tile.kind
 import app.fresence.card.tile.rows
 import app.fresence.card.tile.source
 import app.fresence.card.tile.withGridPlace
+import app.fresence.model.scene.ownTileRef
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.Widget
 import kotlin.math.abs
@@ -345,4 +346,4 @@ fun fresence.content.v1.Layout.withTileIds(known: fresence.content.v1.Layout? = 
 }
 
 private fun Widget.isSameTileAs(other: Widget): Boolean =
-    place == other.place && kind == other.kind && source == other.source && scene?.ref?.element == other.scene?.ref?.element
+    place == other.place && kind == other.kind && source == other.source && ownTileRef?.element == other.ownTileRef?.element

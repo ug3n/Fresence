@@ -13,6 +13,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TileProgram
@@ -112,6 +113,23 @@ private class CardWork(val scope: TestScope, shell: TileShell? = null) {
 }
 
 class CardBenchTest {
+    @Test
+    fun aTileOfTheNewApiIsStoredAsAProgramWidgetAndStaysOneWhenItIsNotPutAgain() = runTest {
+        TileApi.builtAs("0-dev")
+        val work = CardWork(this)
+        work.ask("c1")
+        work.held.bench.wishes(ZERO, RUN)
+        work.put("c1", "cups", "tile({ api: 2, name: 'Cups', render: () => ({ nodes: [] }) });")
+        work.put("c1", "old")
+        val program = Widget(id = "wc1-cups", place = Place(cols = 1, rows = 1), label = "Cups", program = ProgramTile(tile = "c1-cups"))
+
+        val stored = assertIs<CardStored.Stored>(work.store("c1", "c1-cups", "c1-old")).saved.layout!!.detail
+        assertEquals(program, stored.first())
+        assertEquals("tile_c1-old", stored.last().scene?.ref?.element)
+
+        assertEquals(program, assertIs<CardStored.Stored>(work.store("c1", "c1-cups")).saved.layout!!.detail.single())
+    }
+
     @Test
     fun aCardAskedForIsStoredWholeAndLeavesTheTilesOfTheAccountAlone() = runTest {
         val work = CardWork(this)

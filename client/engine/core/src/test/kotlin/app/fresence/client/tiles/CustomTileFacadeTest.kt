@@ -17,6 +17,7 @@ import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.tileVersions
 import app.fresence.model.toWire
+import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.CardMakeup
 import fresence.content.v1.Device
@@ -26,6 +27,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TileAgentLink
@@ -350,6 +352,30 @@ class CustomTileFacadeTest {
 
         held.live.value = LiveTiles(data = mapOf("gpu" to JsonObject(emptyMap())))
         assertEquals("- false", watch(held.preview(look("gpu", version = null))).last().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
+    fun aTileOfTheNewApiPlacedAsASceneBecomesAProgramWidgetAndAnOldVersionASceneAgain() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        held.pasted("cups", "tile({ api: 2, name: 'Cups', render: () => ({ nodes: [] }) });")
+        held.pasted("cups", "tile({ name: 'Cups', render: () => ({ nodes: [] }) });")
+        val scene = Widget(id = "w", scene = SceneTile(ref = ElementRef(element = "tile_cups")))
+        val battery = Widget(id = "b", battery = BatteryTile(), drawn = SceneTile(ref = ElementRef(element = "tile_cups")))
+        suspend fun place(version: Int): List<Widget> {
+            held.tiles.placeTile(look("cups", version), emptyList())
+            return held.account.value!!.main_card!!.layout!!.detail
+        }
+
+        assertEquals("Cups", held.tiles.programName(look("cups", 1)))
+        assertNull(held.tiles.programName(look("cups", 2)))
+        held.tiles.placeTile(look("cups", 1), emptyList())
+        held.account.update { it!!.copy(main_card = Card(layout = Layout(detail = listOf(scene, battery)))) }
+
+        val program = Widget(id = "w", label = "Cups", program = ProgramTile(tile = "cups"))
+        assertEquals(listOf(program, battery), place(version = 1))
+        assertEquals(listOf(scene, battery), place(version = 2))
+        assertEquals(listOf(program, battery), place(version = 1))
     }
 
     @Test

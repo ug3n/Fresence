@@ -14,6 +14,7 @@ import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
 import fresence.content.v1.Place
+import fresence.content.v1.ProgramTile
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneTile
@@ -41,7 +42,7 @@ class MadeTileArrivalTest {
         edit.offer?.let { undo = UndoEntry.Tiles(EditorScope.Main, before, card, it) }
     }
 
-    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false, lookOf: String? = null) {
+    private fun arrive(ref: ElementRef, size: TileSize, from: String? = null, undoable: Boolean = false, lookOf: String? = null, programName: String? = null) {
         val editing = CardEditing(
             card,
             emptyList(),
@@ -50,7 +51,7 @@ class MadeTileArrivalTest {
             selection,
             { if (it is EditorEdit.Tiles) apply(it) },
         ) { "mine".encodeUtf8() }
-        editing.receive(TileArrival("", ref, size, from = from, undoable = undoable, lookOf = lookOf))
+        editing.receive(TileArrival("", ref, size, from = from, undoable = undoable, lookOf = lookOf, programName = programName))
     }
 
     private fun ref(tile: String, device: String = "") = ElementRef(element = TILE_PREFIX + tile, device = device.encodeUtf8())
@@ -81,6 +82,22 @@ class MadeTileArrivalTest {
         arrive(ref("water"), SMALL)
 
         assertEquals(listOf(ref("coffee"), ref("water")), card.detail.map { it.scene?.ref })
+    }
+
+    @Test
+    fun aTileOfTheNewApiLandsAsAProgramWidgetAndIsUpdatedInPlace() {
+        arrive(ref("coffee", "desk"), SMALL, programName = "Coffee")
+
+        val placed = card.detail.single()
+        assertEquals(ProgramTile(tile = "coffee"), placed.program)
+        assertEquals(null, placed.scene)
+        assertEquals("Coffee", placed.label)
+
+        arrive(ref("coffee"), WIDE, from = placed.id, programName = "Espresso")
+        assertEquals(placed.copy(label = "Espresso", place = card.detail.single().place), card.detail.single())
+
+        arrive(ref("coffee", "desk"), WIDE, from = placed.id)
+        assertEquals(SceneTile(ref = ref("coffee", "desk")) to null, card.detail.single().let { it.scene to it.program })
     }
 
     @Test
