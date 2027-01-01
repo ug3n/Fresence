@@ -11,20 +11,25 @@ import app.fresence.client.joinAndWait
 import app.fresence.client.scenario
 import app.fresence.client.store.unpackedArt
 import app.fresence.client.tiles.TileApi
+import app.fresence.client.tiles.TileStatus
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.shownDrawing
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.SceneTile
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
+import kotlinx.datetime.TimeZone
 import org.junit.ClassRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 private val beforeAnyDrawingEnds = Instant.fromEpochSeconds(0)
@@ -71,7 +76,7 @@ class SiblingDrawsScenarioTest {
                 it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf("new" to program("one"), "old" to oldProgram("one")))
             }
             friend.seesDrawing(room, "new", "one")
-            friend.awaitPasses(pass = {}, probe = { friend.sceneWriters(room) }, done = { named in it })
+            assertEquals(setOf(named), friend.awaitPasses(pass = {}, probe = { friend.sceneWriters(room) }, done = { named in it }))
 
             laptop.stop()
             desk.editAccount(null) { it.copy(tiles = mapOf("new" to program("two"), "old" to oldProgram("two"))) }
@@ -79,6 +84,41 @@ class SiblingDrawsScenarioTest {
             assertEquals(sibling, friend.seesDrawing(room, "new", "two"))
             assertEquals(setOf(named), friend.sceneWriters(room))
             assertFalse("old" in desk.core.tiles.status.value)
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aTabletAddedBeforeItsRecordsArriveDrawsTheTileAndWithdrawsNothing() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val (laptop, friend) = harness.people("Cleo", "Dan")
+            val room = laptop.createRoom("Family")
+            friend.joinAndWait(laptop.invite(room, maxUses = 1, ttl = 1.days))
+            val desk = harness.device("tower", recordCopyWait = 1.hours)
+            desk.joinAccountOf(laptop)
+            desk.awaitModel { it.cards[room] != null }
+            val layout = Layout(detail = listOf(tileOf("new", laptop.deviceId(), row = 0)))
+            laptop.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf("new" to program("one"))) }
+            friend.seesDrawing(room, "new", "one")
+            val glass = mapOf("ml" to FieldValue(number = 250.0))
+            assertNull(laptop.core.tileRecords.add("new", laptop.core.serverClock.now(), TimeZone.UTC, glass))
+            assertEquals(1, desk.awaitPasses(pass = {}, probe = { desk.core.tileRecords.now("new").size }, done = { it == 1 }))
+            laptop.stop()
+
+            val tablet = harness.device("tablet")
+            tablet.joinAccountOf(desk)
+            tablet.awaitModel { it.cards[room] != null }
+            val status = tablet.awaitPasses(pass = {}, probe = { tablet.core.tiles.status.value["new"] }, done = { it == TileStatus.Drawn })
+            assertEquals(TileStatus.Drawn, status)
+            assertEquals("one", friend.shown(room, "new")?.second)
+            desk.stop()
+            tablet.editAccount(null) { it.copy(tiles = mapOf("new" to program("two"))) }
+
+            assertEquals(tablet.deviceId(), friend.seesDrawing(room, "new", "two"))
+            assertEquals(emptyList(), friend.contents(room).mapNotNull { it.content.tile_withdrawal })
+            assertEquals(emptyList(), tablet.core.tileRecords.now("new"))
         } finally {
             harness.stopDevices()
         }
