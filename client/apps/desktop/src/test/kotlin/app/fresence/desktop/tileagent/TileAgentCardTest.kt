@@ -143,6 +143,11 @@ internal class TileAgentCardTest : ServedAgent() {
         putMain()
         answer("card_put", """{"id":"c1","name":"Tea","style":"drawn@1","row":[${otherClock()}],"detail":[$MAIN]}""")
         assertEquals(drawn, answer("card_guide", """{"id":"c1"}""").references)
+
+        val manga = TileGuide.samples("manga@1").map { it.label to it.webp.toList() }
+        assertEquals(2, manga.size)
+        answer("card_put", """{"id":"c1","name":"Tea","style":"manga@1","row":[${otherClock()}],"detail":[$MAIN]}""")
+        assertEquals(manga, answer("card_guide", """{"id":"c1"}""").references)
     }
 
     @Test

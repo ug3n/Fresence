@@ -48,6 +48,7 @@ private const val SHEET_WIDE = 640
 private const val SHEET_TALL = 488
 private const val SCALE = 1.5f
 private const val QUALITY = 70
+private val qualityUnderPackCap = mapOf("manga@1" to 45)
 private const val ROWS = 3
 private const val ROW_TOP = 8
 private const val ROW_STEP = 160
@@ -75,7 +76,7 @@ private suspend fun tiles(style: String, samples: String, sheet: String): List<P
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-private suspend fun webp(tiles: List<Pair<Place, TileArt>>): ByteArray {
+private suspend fun webp(tiles: List<Pair<Place, TileArt>>, quality: Int): ByteArray {
     val still = StillDrawing()
     val scene = ImageComposeScene((SHEET_WIDE * SCALE).toInt(), (SHEET_TALL * SCALE).toInt(), Density(SCALE)) {
         val ambient = remember { CardAmbient(still = still) }
@@ -97,7 +98,7 @@ private suspend fun webp(tiles: List<Pair<Place, TileArt>>): ByteArray {
     } finally {
         scene.close()
     }
-    return Image.makeFromEncoded(png).use { checkNotNull(it.encodeToData(EncodedImageFormat.WEBP, QUALITY)).bytes }
+    return Image.makeFromEncoded(png).use { checkNotNull(it.encodeToData(EncodedImageFormat.WEBP, quality)).bytes }
 }
 
 private fun pixels(encoded: ByteArray): PixelMap = Image.makeFromEncoded(encoded).use { it.toComposeImageBitmap().toPixelMap() }
@@ -132,7 +133,7 @@ class StyleSamplesTest {
             val samples = resourceText("styles/$style/samples.js") ?: return@flatMap emptyList()
             val stored = TileGuide.samples(style).associateBy { it.sheet.name.lowercase() }
             listOf("looks", "subjects").mapNotNull { sheet ->
-                val drawn = webp(tiles(style, samples, sheet))
+                val drawn = webp(tiles(style, samples, sheet), qualityUnderPackCap[style] ?: QUALITY)
                 val kept = stored[sheet]?.webp
                 if (kept != null && looksTheSame(pixels(kept), pixels(drawn))) return@mapNotNull null
                 // A build on another host brings back only the reports of its tests.
