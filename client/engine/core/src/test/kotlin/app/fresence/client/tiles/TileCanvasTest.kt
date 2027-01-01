@@ -66,6 +66,16 @@ class TileCanvasTest {
     }
 
     @Test
+    fun equalOutlinesAreKeptOnceAndAStepAfterZGoesFromTheStartOfItsContour() = runTest {
+        val paths = listOf("'M1 1h4v4z m1 0 h1'", "path('M1 1h4v4z').M(2, 1).L(3, 1)", "'M2 2h4'", "'M1 2h4'")
+        val art = art(drawing(paths.joinToString("\n") { "c.fill($it, 'primary');" }))
+
+        assertEquals(listOf("MLLZML", "ML", "ML"), art.outlines.map { it.verbs })
+        assertEquals(listOf(10, 10, 40, 0, 0, 40, -30, -40, 10, 0), art.outlines.first().steps)
+        assertEquals(listOf(0, 0, 1, 2), art.canvas().ops.map { it.fill!!.outline })
+    }
+
+    @Test
     fun anArcIsWrittenAsCurvesAndEveryPathCommandIsRead() = runTest {
         val art = art(drawing("c.fill(circle(10, 10, 10), 'primary');\nc.fill('m1,1l2 0 0 2q1 1 2 0t2 0c1 1 2 1 3 0s2-1 3 0a2 2 0 013 3z', 'primary');"))
 

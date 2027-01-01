@@ -19,23 +19,57 @@ const __colour = c => {
   return c;
 };
 
+const __near = v => typeof v === "number" && v <= __FARTHEST && v >= -__FARTHEST;
+
+// A call of M, L, Q or C with good points makes no array and no iterator: a drawing has thousands of them.
 class PathBuilder {
-  constructor() { this.verbs = []; this.points = []; this.at = [0, 0]; this.from = [0, 0]; }
+  constructor() { this.verbs = []; this.points = []; this.from = 0; }
+  get at() {
+    const { verbs, points } = this;
+    if (!points.length) return [0, 0];
+    const last = verbs[verbs.length - 1] === "Z" ? this.from : points.length - 2;
+    return [points[last], points[last + 1]];
+  }
   put(verb, xy) {
     if (!this.verbs.length && verb !== "M") throw new Error("canvas: a path begins with M");
-    for (const v of xy) {
-      if (Math.abs(__finite(v, "a point of a path")) > __FARTHEST) throw new Error("canvas: a point of a path is too far");
+    for (let i = 0; i < xy.length; i++) {
+      if (!__near(xy[i])) {
+        __finite(xy[i], "a point of a path");
+        throw new Error("canvas: a point of a path is too far");
+      }
     }
+    if (verb === "M") this.from = this.points.length;
     this.verbs.push(verb);
-    for (const v of xy) this.points.push(v);
-    this.at = xy.length ? [xy[xy.length - 2], xy[xy.length - 1]] : this.from;
-    if (verb === "M") this.from = this.at;
+    for (let i = 0; i < xy.length; i++) this.points.push(xy[i]);
     return this;
   }
-  M(x, y) { return this.put("M", [x, y]); }
-  L(x, y) { return this.put("L", [x, y]); }
-  Q(cx, cy, x, y) { return this.put("Q", [cx, cy, x, y]); }
-  C(ax, ay, bx, by, x, y) { return this.put("C", [ax, ay, bx, by, x, y]); }
+  M(x, y) {
+    if (!__near(x) || !__near(y)) return this.put("M", [x, y]);
+    this.from = this.points.length;
+    this.verbs.push("M");
+    this.points.push(x, y);
+    return this;
+  }
+  L(x, y) {
+    if (!this.verbs.length || !__near(x) || !__near(y)) return this.put("L", [x, y]);
+    this.verbs.push("L");
+    this.points.push(x, y);
+    return this;
+  }
+  Q(cx, cy, x, y) {
+    if (!this.verbs.length || !__near(cx) || !__near(cy) || !__near(x) || !__near(y)) return this.put("Q", [cx, cy, x, y]);
+    this.verbs.push("Q");
+    this.points.push(cx, cy, x, y);
+    return this;
+  }
+  C(ax, ay, bx, by, x, y) {
+    if (!this.verbs.length || !__near(ax) || !__near(ay) || !__near(bx) || !__near(by) || !__near(x) || !__near(y)) {
+      return this.put("C", [ax, ay, bx, by, x, y]);
+    }
+    this.verbs.push("C");
+    this.points.push(ax, ay, bx, by, x, y);
+    return this;
+  }
   A(rx, ry, rotation, large, sweep, x, y) { return __arc(this, rx, ry, rotation, large, sweep, x, y); }
   Z() { return this.put("Z", []); }
   add(other) {
@@ -155,23 +189,35 @@ function __pooled(d, stretch) {
   const path = __pathOf(d);
   const per = Math.min(__PER_UNIT_MAX, Math.max(__PER_UNIT, Math.ceil(__PER_UNIT * stretch)));
   const verbs = path.verbs.join("") || "M";
-  const steps = [];
-  let px = 0, py = 0;
-  for (let i = 0; i < path.points.length; i += 2) {
-    const x = Math.round(path.points[i] * per), y = Math.round(path.points[i + 1] * per);
+  const { points } = path, steps = [];
+  let px = 0, py = 0, hash = per;
+  for (let i = 0; i < points.length; i += 2) {
+    const x = Math.round(points[i] * per), y = Math.round(points[i + 1] * per);
     steps.push(x - px, y - py);
+    hash = (hash * 31 + x * 7 + y) | 0;
     px = x;
     py = y;
   }
   if (!steps.length) steps.push(0, 0);
-  const key = `${per} ${verbs} ${steps}`;
-  let at = __known.get(key);
-  if (at === undefined) {
-    at = __outlines.length;
-    __known.set(key, at);
-    __outlines.push({ verbs, steps, unit: per === __PER_UNIT ? undefined : per });
+  return __kept(hash, verbs, steps, per === __PER_UNIT ? undefined : per);
+}
+
+function __kept(hash, verbs, steps, unit) {
+  let alike = __known.get(hash);
+  if (!alike) __known.set(hash, alike = []);
+  for (const at of alike) {
+    if (__sameOutline(__outlines[at], verbs, steps, unit)) return at;
   }
-  return at;
+  alike.push(__outlines.length);
+  return __outlines.push({ verbs, steps, unit }) - 1;
+}
+
+function __sameOutline(outline, verbs, steps, unit) {
+  if (outline.unit !== unit || outline.verbs !== verbs) return false;
+  for (let i = 0; i < steps.length; i++) {
+    if (outline.steps[i] !== steps[i]) return false;
+  }
+  return true;
 }
 
 const __rect = (x, y, w, h, r = 0) => {
