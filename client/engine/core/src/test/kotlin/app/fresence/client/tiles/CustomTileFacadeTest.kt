@@ -406,6 +406,23 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun theAccountTellsATileMadeAgainButNotPlacedAndNeverOffersItsOldFormatBack() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        fun tile() = held.tiles.view.value.tiles.single()
+        fun told() = tile().remadeNotPlaced to tile().versions.map { it.number }
+        held.pasted("cups", PLAIN)
+        held.tiles.placeTile(look("cups"), emptyList())
+        held.pasted("cups", "tile({ api: 2, name: 'Cups', sample: {}, render: () => ({ nodes: [] }) });")
+        runCurrent()
+        assertEquals(true to listOf(2), told())
+
+        held.tiles.placeTile(look("cups", version = 2), emptyList())
+        runCurrent()
+        assertEquals(false to listOf(2), told())
+    }
+
+    @Test
     fun noTileIsOldWhereTheNewFormatDoesNotRun() = runTest {
         val held = Factory(this, newApi = false)
         held.pasted("cups", PLAIN)

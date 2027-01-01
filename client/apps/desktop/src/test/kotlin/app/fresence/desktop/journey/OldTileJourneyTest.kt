@@ -35,8 +35,11 @@ class OldTileJourneyTest {
         ann.seesTheAgentLeave()
         check(ann.agentSecret.readText() == first) { "the double press started a second run" }
         val second = ann.asksForTheTileAgain(tile)
+        ann.leavesTheEditor()
         agent.runs(second).draws(null, tile, NEW_FORMAT)
         ann.seesTheAgentLeave()
+        ann.restartsTheApp()
+        ann.opensTheEditor()
         ann.seesTheNewTileInThePlaceOfTheOld(tile, place)
     }
 }
@@ -76,6 +79,8 @@ private fun Device.asksForTheTileAgain(tile: String): String {
 
 private fun Device.seesTheNewTileInThePlaceOfTheOld(tile: String, place: Widget) = step("sees the new tile where the old one was") {
     await("no old tile left") { !shows(oldRow(tile)) }
-    await("the new program on the card") { engine { customTiles.view.value.tiles.single { it.id == tile }.onCard } != null }
+    await("the new program on the card") {
+        engine { customTiles.view.value.tiles.single { it.id == tile }.let { it.onCard == it.versions.last().number } }
+    }
     check(placeOf(tile).place == place.place) { "the place of the tile moved: $place, now ${placeOf(tile)}" }
 }

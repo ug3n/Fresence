@@ -294,20 +294,16 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (toChoose == tile) toChoose = null
     }
 
-    suspend fun makeAgain(card: String, tile: CustomTile, agent: String?) {
+    suspend fun makeAgain(tile: CustomTile, agent: String?) {
         if (tile.isAsked(host?.run?.value)) return
         if (tile.request.isBlank()) {
             toChoose = tile.id
             call = FieldCall()
             return
         }
-        val link = AskResult.Tile(tile).correction(card)
         if (agent != null) starting.update { it + (tile.id to false) }
         val sent = attempt { tiles.askForTile(tile.id, tile.request, nextMadeAt()) }.isSuccess
-        if (sent) {
-            if (link != null) asked.update { it + (tile.id to link) }
-            if (agent != null) attempt { host?.start(tile.id, agent) }
-        }
+        if (sent && agent != null) attempt { host?.start(tile.id, agent) }
         starting.update { it - tile.id }
     }
 
@@ -497,7 +493,8 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     private suspend fun keep(request: String, at: Instant, pictures: List<RequestPicture>) =
         pictures.isEmpty() || attempt { host?.pictures?.keep(request, at, pictures) == true }.getOrDefault(false)
 
-    private fun AskResult.Tile.correction(card: String) = Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null }
+    private fun AskResult.Tile.correction(card: String) =
+        Remade.Version(card, id, tile.versions.lastOrNull()?.number ?: 0).takeIf { tile.setup != null && !tile.old && !tile.remadeNotPlaced }
 
     private suspend fun post(subject: AskResult?, id: String, text: String, over: Layout?, keepAs: String, makeup: CardMakeup, at: Instant) = when (subject) {
         null -> tiles.ask(id, text, over, keepAs, makeup, at)

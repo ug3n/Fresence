@@ -450,6 +450,21 @@ class AskStateTest : MainClockTest() {
     }
 
     @Test
+    fun aChangeOfARemadeTileNotYetPlacedLeavesNoUndoToTheOldFormat() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val asked = tile("t", 70).copy(setup = TileSetup(), remadeNotPlaced = true)
+        val tiles = Drawn(agent.customTiles, asked)
+        val state = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+        state.type("", "greener")
+        state.send("", null, "Mine", CardMakeup.MIX, subject = AskResult.Tile(asked))
+        runCurrent()
+
+        tiles.becomes(asked.copy(versions = asked.versions + TileVersion(2, "", at(90))))
+
+        assertEquals(emptyList(), state.remade.first())
+    }
+
+    @Test
     fun aStoppedChangeStaysOffTheCard() = runTestOnMain {
         val agent = SampleAgent(DemoClock())
         val asked = tile("t", 70).copy(setup = TileSetup(), versions = emptyList())

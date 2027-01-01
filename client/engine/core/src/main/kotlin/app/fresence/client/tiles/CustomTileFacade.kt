@@ -13,6 +13,7 @@ import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.heldVersions
 import app.fresence.model.isOldTile
+import app.fresence.model.isRemadeNotPlaced
 import app.fresence.model.openCards
 import app.fresence.model.ownerWords
 import app.fresence.model.scene.CanvasSlot
@@ -51,6 +52,7 @@ import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import app.fresence.model.toInstant
 import app.fresence.model.untuned
+import app.fresence.model.versionsToChoose
 import app.fresence.model.withStoredTile
 import app.fresence.model.writtenToSets
 import fresence.content.v1.AllowedHost
@@ -280,16 +282,18 @@ internal class CustomTileFacade(
         val tiles = (content.tileIds + content.versionedTiles + named.map { it.key }).distinct().sorted().map { id ->
             val versions = content.heldVersions(id)
             val placed = content.storedTile(id)
+            val offered = if (newApi()) content.versionsToChoose(id) else versions
             CustomTile(
                 id = id,
                 name = placed?.name ?: versions.lastOrNull()?.stored?.name.orEmpty(),
                 setup = placed?.program()?.setup(),
-                versions = versions.map { TileVersion(it.number, it.note, it.putAt?.toKotlinInstant() ?: Instant.DISTANT_PAST) },
+                versions = offered.map { TileVersion(it.number, it.note, it.putAt?.toKotlinInstant() ?: Instant.DISTANT_PAST) },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
                 trouble = placed?.let { troubles[id] },
                 onCard = placed?.let { on -> versions.lastOrNull { it.stored.untuned() == on.untuned() }?.number },
                 request = content.ownerWords(id),
                 old = newApi() && content.isOldTile(id),
+                remadeNotPlaced = newApi() && content.isRemadeNotPlaced(id),
             )
         }
         val agent = content.tile_agent?.let {

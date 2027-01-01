@@ -79,10 +79,22 @@ private val lookDeclaration = Regex("""\bsource\s*\(\s*\{\s*["']?look["']?\s*:""
 
 private val TileProgram.isLookOfBuiltin get() = lookDeclaration.containsMatchIn(source)
 
-fun AccountContent.isOldTile(tile: String): Boolean {
+private fun AccountContent.placedInOldFormat(tile: String): Boolean {
     val placed = storedTile(tile) as? StoredTile.Old ?: return false
-    val madeAgain = heldVersions(tile).any { it.stored is StoredTile.New }
-    return !placed.program.isLookOfBuiltin && !madeAgain
+    return !placed.program.isLookOfBuiltin
+}
+
+private fun AccountContent.isMadeAgain(tile: String) = heldVersions(tile).any { it.stored is StoredTile.New }
+
+fun AccountContent.isOldTile(tile: String) = placedInOldFormat(tile) && !isMadeAgain(tile)
+
+fun AccountContent.isRemadeNotPlaced(tile: String) = placedInOldFormat(tile) && isMadeAgain(tile)
+
+/** [heldVersions] without the old format once the tile is made again: one of them on the card would pass for not placed yet. */
+fun AccountContent.versionsToChoose(tile: String): List<HeldVersion> {
+    val held = heldVersions(tile)
+    if (!isMadeAgain(tile)) return held
+    return held.filterNot { version -> (version.stored as? StoredTile.Old)?.program?.isLookOfBuiltin == false }
 }
 
 /** The account with `held` as all its programs; the setup of one that leaves stays for the saved card that has it. */

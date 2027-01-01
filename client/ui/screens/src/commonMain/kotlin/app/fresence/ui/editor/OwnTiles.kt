@@ -50,6 +50,7 @@ import app.fresence.ui.factory.TileStandIns
 import app.fresence.ui.factory.agentRun
 import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.isOver
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.remakable
 import app.fresence.ui.factory.rememberAskedTiles
@@ -222,7 +223,7 @@ internal fun rememberShownGallery(
             onAgain = { tile ->
                 it.field?.let { ask ->
                     val agent = ask.agents.drawers.value.starter()?.id
-                    runner.runOnce("tile-again-${tile.id}", { ask.makeAgain(it.card.open(), tile, agent) })
+                    runner.runOnce("tile-again-${tile.id}", { ask.makeAgain(tile, agent) })
                 }
             },
             onAdd = { one -> runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLines = emptyList()) }) },
@@ -240,7 +241,23 @@ internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing)
     val here = ready.askedOn(card.open())
     PlaceVersions(here.filterIsInstance<Remade.Version>(), field, card, editing)
     PlaceWidgets(here.filterIsInstance<Remade.Widget>(), field, card, editing)
+    PlaceMadeAgain(card)
     ChooseForField(field, editing)
+}
+
+/** No [EditorEdit.Version]: Undo would put the old format back. */
+@Composable
+private fun PlaceMadeAgain(card: CardTiles) {
+    val view by card.tiles.view.collectAsStateWithLifecycle()
+    val run by card.tiles.agentRun()
+    val runner = LocalRunner.current
+    view.tiles.filter { it.remadeNotPlaced && it.wish.isOver(it.id, run as? TileRun.Drawing) }.forEach { one ->
+        key(one.id) {
+            LaunchedEffect(one.id) {
+                runner.runOnce("tile-place-${one.id}", { card.putNewest(one.id) })
+            }
+        }
+    }
 }
 
 @Composable
