@@ -20,6 +20,7 @@ import app.fresence.desktop.tileagent.SECRET_ENV
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.editor.GRID_TAG
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -255,6 +256,23 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
 
     /** For a call that waits for the user: the journey goes on acting while it is out. */
     fun startsDrawing(tile: String, code: String, source: String): CompletableFuture<String> = CompletableFuture.supplyAsync { draws(null, tile, code, source) }
+
+    fun startsPlanning(card: String, row: JsonArray, detail: JsonArray): CompletableFuture<String> = CompletableFuture.supplyAsync {
+        request("tools/call") {
+            put("name", "plan_put")
+            put(
+                "arguments",
+                buildJsonObject {
+                    put("id", card)
+                    put("main", "main")
+                    put("row", row)
+                    put("detail", detail)
+                },
+            )
+        }.body
+    }
+
+    fun listsTiles(card: String) = call("tile_list") { put("id", card) }
 
     fun puts(card: String, name: String?, tile: String = "main", row: Boolean = true) = call("card_put") {
         put("id", card)

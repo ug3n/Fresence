@@ -293,6 +293,7 @@
   "desktopApp:AskCardJourneyTest": 30.3,
   "desktopApp:AskTileJourneyTest": 42.6,
   "desktopApp:AvifDecoderTest": 1.9,
+  "desktopApp:CardPlanJourneyTest": 12.4,
   "desktopApp:CaptureBackJourneyTest": 20.3,
   "desktopApp:CaptureClosedCameraJourneyTest": 28.2,
   "desktopApp:CaptureEditJourneyTest": 45.4,
