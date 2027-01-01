@@ -394,10 +394,16 @@ const __SETTING_TYPES = ["number", "date", "time", "text", "place", "choice", "s
 
 function __settings(settings) {
   if (settings === undefined) return undefined;
-  return Object.fromEntries(Object.entries(settings).map(([name, { type, value, choices }]) => {
+  return Object.fromEntries(Object.entries(settings).map(([name, { type, value, choices, label, hint, unit, min, max }]) => {
     if (!__SETTING_TYPES.includes(type)) throw new Error(`settings.${name}.type: there is ${__SETTING_TYPES.join(", ")}`);
     if (type === "key" && value !== undefined) throw new Error(`settings.${name}: a key has no value in the program, it is the person's`);
-    return [name, { type, value, choices: choices && (Array.isArray(choices) ? choices : Object.keys(choices)) }];
+    const words = (given) => (given === undefined ? undefined : String(given));
+    const bound = (given) => (Number.isFinite(given) ? given : undefined);
+    return [name, {
+      type, value, label: words(label), hint: words(hint), unit: words(unit), min: bound(min), max: bound(max),
+      choices: choices && (Array.isArray(choices) ? choices : Object.keys(choices)),
+      titles: choices && Object.values(choices).map(String),
+    }];
   }));
 }
 

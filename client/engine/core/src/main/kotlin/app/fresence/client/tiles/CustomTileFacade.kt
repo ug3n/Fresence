@@ -414,6 +414,7 @@ internal class CustomTileFacade(
             scene = art?.published() ?: last.scene,
             art = if (art == null) last.art else art.takeIf { it.keepsBack() },
             knobs = knobs(known.declared.knobs, look.setup.knobs),
+            settings = known.declared.settingsShown(asked.settings),
             states = known.states.keys.toList(),
             toned = known.toned,
             moves = known.declared.moves,

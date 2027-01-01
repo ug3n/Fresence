@@ -147,9 +147,29 @@ data class CustomTilesView(
 /** A null `version` is the program on the card; a null `state` is what the card shows now, else what this device reads, else the sample. */
 data class TileLook(val tile: String, val version: Int?, val size: TileSize, val state: String?, val setup: TileSetup)
 
+/**
+ * A setting of a program with the `value` it is drawn with, null while there is none. `unit`, `min` and `max` are of a
+ * number; `choices` are titles by the stored key.
+ */
+data class TileSettingField(
+    val name: String,
+    val type: String,
+    val label: String,
+    val value: FieldValue?,
+    val hint: String = "",
+    val unit: String = "",
+    val min: Double? = null,
+    val max: Double? = null,
+    val choices: Map<String, String> = emptyMap(),
+) {
+    // The value may be a key, which is in no log.
+    override fun toString() = "TileSettingField($name, $type)"
+}
+
 data class TilePreview(
     val scene: Scene? = null,
     val knobs: List<TileKnob> = emptyList(),
+    val settings: List<TileSettingField> = emptyList(),
     val inputs: List<DeviceInput> = emptyList(),
     val states: List<String> = emptyList(),
     val toned: Boolean = false,

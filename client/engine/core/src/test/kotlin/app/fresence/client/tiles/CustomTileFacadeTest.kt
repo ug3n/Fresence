@@ -23,6 +23,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
 import fresence.content.v1.SavedCard
@@ -174,6 +175,31 @@ private fun TestScope.watch(previews: Flow<TilePreview>): List<TilePreview> {
 }
 
 class CustomTileFacadeTest {
+    @Test
+    fun aPreviewNamesTheSettingsWithWhatTheOwnerSet() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        held.pasted(
+            "cups",
+            "tile({ api: 2, name: 'T', sample: {}, settings: { " +
+                "nick: { type: 'text', label: 'Nick', hint: 'yours' }, " +
+                "goal: { type: 'number', label: 'Goal', unit: 'ml', min: 100, max: 900, value: 300 }, " +
+                "mode: { type: 'choice', label: 'Mode', choices: { a: 'First', b: 'Second' }, value: 'a' } }, " +
+                "render(t) { return { nodes: [text([t.settings.nick ?? '-', t.settings.goal, t.settings.mode].join(' '), 0, 0, 12)] }; } });",
+        )
+        val seen = watch(held.tiles.tilePreview(flowOf(look("cups"))))
+        val (nick, goal, mode) = seen.last().settings
+        assertEquals(listOf("Nick", "yours", null), listOf(nick.label, nick.hint, nick.value))
+        assertEquals(listOf("ml", 100.0, 900.0, 300.0), listOf(goal.unit, goal.min, goal.max, goal.value?.number))
+        assertEquals(mapOf("a" to "First", "b" to "Second"), mode.choices)
+
+        held.tiles.setTileSetting("cups", "nick", FieldValue(text = "bob"))
+        runCurrent()
+
+        assertEquals("bob", seen.last().settings.first().value?.text)
+        assertEquals("bob 300 a", seen.last().scene?.nodes?.single()?.text?.text)
+    }
+
     @Test
     fun aTapCarriesTheRoomItWasMadeIn() = runTest {
         val held = Factory(this)

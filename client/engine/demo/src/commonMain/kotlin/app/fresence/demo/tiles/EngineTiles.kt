@@ -16,6 +16,7 @@ import app.fresence.model.scene.sceneElement
 import app.fresence.ui.onboarding.sample.wire
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -84,6 +85,8 @@ internal class EngineTiles(
     }
 
     override fun rebinding(tile: String): TileRebinding? = of(tile).rebinding(tile)
+
+    override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = of(tile).setTileSetting(tile, name, value)
 
     override suspend fun tuneTile(look: TileLook) {
         of(look.tile).tuneTile(look)

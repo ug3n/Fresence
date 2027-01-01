@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.rpc.HttpsAddress
 import app.fresence.client.rpc.formEncoded
+import app.fresence.model.scene.TileSettingField
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Date
 import fresence.content.v1.FieldValue
@@ -38,7 +39,17 @@ internal fun failedInput(last: JsonObject = JsonObject(emptyMap())) = JsonObject
 class TileSourceFailure(message: String, val status: Int = 0) : Exception(message)
 
 @Serializable
-class TileSetting(val type: String, val value: JsonPrimitive? = null, val choices: List<String> = emptyList())
+class TileSetting(
+    val type: String,
+    val value: JsonPrimitive? = null,
+    val choices: List<String> = emptyList(),
+    val titles: List<String> = emptyList(),
+    val label: String? = null,
+    val hint: String = "",
+    val unit: String = "",
+    val min: Double? = null,
+    val max: Double? = null,
+)
 
 @Serializable
 internal class MadeAddress(val url: String, val headers: Map<String, String> = emptyMap())
@@ -72,6 +83,24 @@ internal fun TileDeclaration.settingFields(stored: Map<String, FieldValue>): Map
 
 internal fun TileDeclaration.settingValues(stored: Map<String, FieldValue>): Map<String, JsonElement> =
     settingFields(stored).mapNotNull { (name, value) -> value.toSettingJson()?.let { name to it } }.toMap()
+
+/** The fields the owner fills on this device; a picture has none yet. */
+internal fun TileDeclaration.settingsShown(stored: Map<String, FieldValue>): List<TileSettingField> {
+    val held = settingFields(stored)
+    return settings.filterValues { it.type != "picture" }.map { (name, setting) ->
+        TileSettingField(
+            name = name,
+            type = setting.type,
+            label = setting.label ?: name,
+            value = held[name],
+            hint = setting.hint,
+            unit = setting.unit,
+            min = setting.min,
+            max = setting.max,
+            choices = setting.choices.zip(setting.titles).toMap(),
+        )
+    }
+}
 
 /** What the program may draw from: a key goes into an address only. */
 internal fun TileDeclaration.drawnSettings(stored: Map<String, FieldValue>) = JsonObject(settingValues(stored).filterKeys { settings[it]?.type != KEY_TYPE })
