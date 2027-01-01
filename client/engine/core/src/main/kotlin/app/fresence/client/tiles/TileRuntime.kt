@@ -226,6 +226,7 @@ internal class TileRuntime(
 ) {
     private val asked = MutableStateFlow(emptyMap<String, List<AskedInput>>())
     private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
+    val inputsOfAllDevices: StateFlow<Map<InputKey, InputReading>> = inputReadings
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     private val held = MutableStateFlow<Map<String, DrawnFrom>>(emptyMap())

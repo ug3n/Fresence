@@ -3,6 +3,7 @@ package app.fresence.client.tiles
 import app.fresence.client.RecordingLogger
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
+import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.scene.DeviceInput
 import app.fresence.model.scene.KnobValue
@@ -13,6 +14,7 @@ import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileSourceState
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.tileVersions
@@ -26,6 +28,9 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
+import fresence.content.v1.InputFailure
+import fresence.content.v1.InputProblem
+import fresence.content.v1.InputValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Load
 import fresence.content.v1.ProgramTile
@@ -69,6 +74,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 private const val PLAIN = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val TONED = "tile({ name: \"Tone\", sample: {}, render: () => ({ plate: tones(\"primary\").plate, nodes: [] }) });"
@@ -356,6 +362,39 @@ class CustomTileFacadeTest {
 
         assertEquals(0, preview.scene!!.nodes.size)
         assertEquals(1, preview.art!!.sizes.single().scene!!.nodes.count { it.canvas != null })
+    }
+
+    @Test
+    fun thePanelOfAPlacedTileTellsEachInputWithItsDeviceItsAgeAndTheFailureAfterTheValue() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        val code = "tile({ api: 2, name: 'T', sample: {}, render: () => ({ nodes: [] }) });"
+        val source = "source({ needs: { score: { shell: 'score', label: 'Score' }, walk: { app: 'steps' } } });"
+        held.pasted("day", "```js\n$code\n```\n```js\n$source\n```")
+        held.tiles.placeTile(look("day"), emptyList())
+        val laptop = Device(device_id = held.here, name = "Laptop")
+        held.account.update { it!!.copy(devices = listOf(laptop)) }
+        val timedOut = InputFailure(at = java.time.Instant.ofEpochSecond(200), problem = InputProblem.INPUT_PROBLEM_TIMEOUT)
+        held.live.value = LiveTiles(
+            inputs = mapOf("day" to JsonObject(mapOf("walk" to JsonObject(mapOf("at" to JsonPrimitive(300_000)))))),
+            readings = mapOf(
+                InputKey("day", "score") to InputReading(
+                    value = InputValue(at = java.time.Instant.ofEpochSecond(100)),
+                    valueDevice = held.here,
+                    failure = timedOut,
+                    failureDevice = held.here,
+                    failed = true,
+                ),
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                TileSourceState("Score", line = true, devices = listOf(laptop), at = Instant.fromEpochSeconds(100), failure = timedOut),
+                TileSourceState("", "steps", devices = listOf(laptop), at = Instant.fromEpochSeconds(300)),
+            ),
+            held.preview(look("day", version = null)).first().sources,
+        )
     }
 
     @Test

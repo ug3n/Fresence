@@ -1,10 +1,12 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.collect.Elements
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.backoffDelay
 import app.fresence.client.runtime.derived
 import app.fresence.model.AccountContent
 import app.fresence.model.DeviceId
+import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
@@ -29,6 +31,7 @@ import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileSourceState
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.TileTour
@@ -40,6 +43,7 @@ import app.fresence.model.scene.holdsAs
 import app.fresence.model.tileVersions
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
+import app.fresence.model.toInstant
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
 import fresence.content.v1.AllowedHost
@@ -77,6 +81,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import okio.ByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -119,9 +124,10 @@ internal class LiveTiles(
     val data: Map<String, JsonObject> = emptyMap(),
     val states: Map<String, TileState> = emptyMap(),
     val inputs: Map<String, JsonObject> = emptyMap(),
+    val readings: Map<InputKey, InputReading> = emptyMap(),
 )
 
-private data class Live(val data: JsonObject?, val inputs: JsonObject, val state: TileState?, val placed: TileProgram)
+private data class Live(val data: JsonObject?, val inputs: JsonObject, val state: TileState?, val placed: TileProgram, val readings: Map<String, InputReading>)
 
 private data class Held(val content: AccountContent?, val status: TileAgentStatus, val troubles: Map<String, TileTrouble>, val asks: TileLineAsk?)
 
@@ -131,7 +137,7 @@ private data class Asked(val look: TileLook, val program: TileProgram?, val appr
     fun drawsAs(other: Asked?) = other != null && other.at(look.size) == this
 }
 
-private class Loaded(val runner: TileRunner, val program: TileResult<Program>, val shared: Live?)
+private class Loaded(val runner: TileRunner, val program: TileResult<Program>, val shared: Live?, val sources: List<TileSourceState>)
 
 private class Sketch(val preview: TilePreview, val late: Boolean = false)
 
@@ -359,8 +365,11 @@ internal class CustomTileFacade(
         emit(Unit)
     }.onStart { emit(Unit) }
 
-    private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? =
-        if (placed == null || look.state != null) null else Live(data[look.tile], inputs[look.tile].orEmpty().let(::JsonObject), states[look.tile], placed)
+    private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? {
+        if (placed == null || look.state != null) return null
+        val read = readings.filterKeys { it.tile == look.tile }.mapKeys { it.key.input }
+        return Live(data[look.tile], inputs[look.tile].orEmpty().let(::JsonObject), states[look.tile], placed, read)
+    }
 
     /** Null for a broken program; throws when this device was too slow to tell what the program declares. */
     private suspend fun declared(tile: String, program: TileProgram): TileDeclaration? = when (val result = load(runner(tile, program), program)) {
@@ -389,7 +398,33 @@ internal class CustomTileFacade(
         val result = load(runner, program)
         val declared = (result as? TileResult.Ok)?.value?.declared
         val shared = live?.takeIf { declared != null && it.placed.readsLike(declared, asked.look.tile) }
-        return Loaded(runner, result, shared)
+        val told = shared != null && declared != null && declared.readsAcrossDevices && !declared.isShared()
+        val sources = if (told) declared.sourceStates(asked.look.tile, runner, shared) else emptyList()
+        return Loaded(runner, result, shared, sources)
+    }
+
+    private suspend fun TileDeclaration.sourceStates(tile: String, runner: TileRunner, live: Live): List<TileSourceState> {
+        val hosts = (runner.fixedHosts(this, env.clock.now().toEpochMilliseconds()) as? TileResult.Ok)?.value.orEmpty()
+        val account = content.value
+        val drawer = account?.let { Elements.tilesOfAllDevices(it)[tile]?.firstOrNull()?.first?.bytes } ?: device()
+        fun named(ids: List<ByteString>) = ids.distinct().mapNotNull { id -> account?.devices?.firstOrNull { it.device_id == id } }
+        return needs.map { (name, need) ->
+            if (need.app != null) {
+                val from = live.placed.choices[name]?.from?.map { it.device } ?: listOfNotNull(drawer)
+                val at = (live.inputs[name] as? JsonObject)?.get("at")?.let { (it as? JsonPrimitive)?.longOrNull }
+                TileSourceState(need.label.orEmpty(), need.app, devices = named(from), at = at?.let(Instant::fromEpochMilliseconds))
+            } else {
+                val read = live.readings[name]
+                val reader = if (read?.failed == true) read.failureDevice else read?.valueDevice
+                TileSourceState(
+                    need.label ?: hosts[name] ?: name,
+                    line = need.shell != null,
+                    devices = named(listOfNotNull(reader ?: drawer)),
+                    at = read?.value?.at?.toInstant(),
+                    failure = read?.takeIf { it.failed }?.failure,
+                )
+            }
+        }
     }
 
     private suspend fun TileProgram.readsLike(declared: TileDeclaration, tile: String) =
@@ -440,6 +475,7 @@ internal class CustomTileFacade(
             problem = problem?.describe(),
             lookOf = known.declared.lookOf,
             inputs = known.declared.deviceInputs(),
+            sources = loaded.sources,
         )
         return Sketch(preview, known.late || problem == TileProblem.Timeout)
     }

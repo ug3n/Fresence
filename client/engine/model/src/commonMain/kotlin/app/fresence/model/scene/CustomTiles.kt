@@ -12,6 +12,7 @@ import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
+import fresence.content.v1.InputFailure
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
@@ -189,6 +190,17 @@ data class TilePreview(
     val lookOf: String? = null,
     /** The whole drawing of the size, where [scene] lacks its canvases or closed links; drawn in place of [scene]. */
     val art: TileArt? = null,
+    val sources: List<TileSourceState> = emptyList(),
+)
+
+/** `reading` is set for a reading of the app; `at` is of the value the tile has, `failure` of a try that came after it. */
+data class TileSourceState(
+    val name: String,
+    val reading: String? = null,
+    val line: Boolean = false,
+    val devices: List<Device> = emptyList(),
+    val at: Instant? = null,
+    val failure: InputFailure? = null,
 )
 
 sealed interface TilePasted {
