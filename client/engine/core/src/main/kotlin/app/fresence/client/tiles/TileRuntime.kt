@@ -32,6 +32,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileChoice
 import fresence.content.v1.TileProgram
+import fresence.content.v1.TileRecord
 import fresence.content.v1.TileState
 import fresence.local.v1.Config
 import kotlinx.coroutines.CoroutineDispatcher
@@ -72,6 +73,7 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.offsetAt
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -120,6 +122,8 @@ internal data class OwnTile(
     /** The device the cards name when it is not this one: only a program of the new api is drawn here then. */
     val namedDevice: DeviceId? = null,
     val settings: Map<String, FieldValue> = emptyMap(),
+    /** Minutes after midnight. */
+    val dayStarts: Int = 0,
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 
@@ -145,14 +149,16 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val everywhere = onCards[tile].orEmpty()
         val allSizes = everywhere.mapTo(LinkedHashSet()) { it.second }
         val settings = content.tile_setups[tile]?.settings.orEmpty()
+        val dayStarts = content.tile_setups[tile]?.day_starts ?: 0
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
-            settings = settings,
+            settings = settings, dayStarts = dayStarts,
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
         val drawnSizes = if (rows == null) sizes + allSizes else sizes
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, zone, drawnSizes, settings = settings)
+        val approved = config.approvedLines(tile)
+        OwnTile(program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes, settings = settings, dayStarts = dayStarts)
     }
 }
 
@@ -210,6 +216,7 @@ internal class TileRuntime(
     private val inputStore: TileInputStore = TileInputStore(),
     private val serverNow: () -> Instant = env.clock::now,
     private val forRooms: DrawingOffers? = null,
+    private val records: (tile: String) -> Flow<List<TileRecord>> = { flowOf(emptyList()) },
 ) {
     private val asked = MutableStateFlow(emptyMap<String, List<AskedInput>>())
     private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
@@ -289,7 +296,16 @@ internal class TileRuntime(
         }
     }
 
-    private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>, val zone: TimeZone, val settings: JsonObject)
+    private class Look(
+        val knobs: JsonObject,
+        val living: Boolean?,
+        val tone: String,
+        val sizes: Set<TileSize>,
+        val zone: TimeZone,
+        val settings: JsonObject,
+        val records: JsonArray?,
+        val dayStarts: Int,
+    )
 
     private data class Picture(
         val scenes: Map<TileSize, Scene>,
@@ -450,12 +466,13 @@ internal class TileRuntime(
             val (shared, alone) = sourcesOf(declared).partition { declared.readsAcrossDevices && it.need != null }
             alone.forEach { source -> launch { follow(runner, declared, source, outside) } }
             if (shared.isNotEmpty()) launch { followAcrossDevices(runner, declared, shared, outside) }
-            val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone, it.settings) to it }
+            val dressed = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone, it.settings, it.dayStarts) to it }
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizesFor(declared) == new.second.sizesFor(declared) }
-                .map { (_, own) ->
-                    val settings = declared.drawnSettings(own.settings)
-                    Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizesFor(declared), zoneOf(declared, own), settings)
-                }
+            val looks = combine(dressed, entries(declared)) { (_, own), entries ->
+                val settings = declared.drawnSettings(own.settings)
+                val sizes = own.sizesFor(declared)
+                Look(own.program.knobs.toJson(), own.program.living, own.program.tone, sizes, zoneOf(declared, own), settings, entries, own.dayStarts)
+            }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
                 when {
                     rows?.lookOf != declared.lookOf -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
@@ -490,6 +507,12 @@ internal class TileRuntime(
                 }
         }
 
+        // Friends run a shared program, so it gets no records here either.
+        private fun entries(declared: TileDeclaration): Flow<JsonArray?> {
+            if (declared.record.isEmpty() || declared.isShared()) return flowOf(null)
+            return records(id).map(declared::recordEntries).distinctUntilChanged()
+        }
+
         private fun memories(declared: TileDeclaration): Flow<Map<RoomId?, RoomTile>> {
             val own = states.map { RoomTile(it[id]) }.distinctUntilChanged()
             val rooms = sharing?.takeIf { declared.isShared() }?.states(id) ?: return own.map { mapOf(null to it) }
@@ -499,7 +522,8 @@ internal class TileRuntime(
 
         private fun CoroutineScope.keepTime(declared: TileDeclaration, beat: MutableStateFlow<Int>) {
             launch { attention.drop(1).collect { if (it == TileAttention.PRESENT) beat.update(Int::inc) } }
-            launch { tile.map { zoneOf(declared, it) }.distinctUntilChanged().flatMapLatest(::midnights).drop(1).collect { beat.update(Int::inc) } }
+            val days = tile.map { zoneOf(declared, it) to it.dayStarts }.distinctUntilChanged()
+            launch { days.flatMapLatest { (zone, starts) -> dayChanges(zone, starts) }.drop(1).collect { beat.update(Int::inc) } }
             if (declared.every == null || sourcesOf(declared).isNotEmpty()) return
             launch {
                 while (true) {
@@ -796,7 +820,7 @@ internal class TileRuntime(
                     frame.look.sizes.flatMap { (runner.moments(inputOf(it, room, moment)) as? TileResult.Ok)?.value.orEmpty() }
                         .map(Instant::fromEpochMilliseconds)
                 }
-                timeline(now, frame.look.zone, ends, changes) { moment ->
+                timeline(now, frame.look.zone, ends, changes, frame.look.dayStarts) { moment ->
                     val made = when {
                         moment.at == now -> results.getValue(room)
                         runner.used - spentFrom > allowance(runner, now) -> return@timeline null
@@ -844,7 +868,9 @@ internal class TileRuntime(
                 cols = size.cols,
                 rows = size.rows,
                 now = now.toEpochMilliseconds(),
-                nextDay = if (declared.readsAcrossDevices) nextMidnight(now, look.zone).toEpochMilliseconds() else null,
+                nextDay = if (declared.readsAcrossDevices) nextDayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
+                dayStart = if (declared.readsAcrossDevices) dayStart(now, look.zone, look.dayStarts).toEpochMilliseconds() else null,
+                records = look.records,
                 data = data,
                 knobs = look.knobs,
                 settings = look.settings,
@@ -934,11 +960,11 @@ internal class TileRuntime(
         if (work.isCancelled || attention.value == TileAttention.INCOGNITO) null else work.await()
     }
 
-    // The midnight ahead, each once. A delay does not count the time the machine slept, hence the short steps.
-    private fun midnights(zone: TimeZone): Flow<Instant> = flow {
+    // The day start ahead, each once. A delay does not count the time the machine slept, hence the short steps.
+    private fun dayChanges(zone: TimeZone, starts: Int): Flow<Instant> = flow {
         while (true) {
             val now = env.clock.now()
-            val ahead = nextMidnight(now, zone)
+            val ahead = nextDayStart(now, zone, starts)
             emit(ahead)
             delay(minOf(ahead - now, MIDNIGHT_CHECK))
         }

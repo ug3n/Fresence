@@ -1,7 +1,7 @@
 package app.fresence.client.tiles.drawings
 
 import app.fresence.client.store.packedArt
-import app.fresence.client.tiles.nextMidnight
+import app.fresence.client.tiles.nextDayStart
 import app.fresence.client.tiles.zoneMinutes
 import app.fresence.model.factsAt
 import app.fresence.model.fits
@@ -36,10 +36,11 @@ internal suspend fun timeline(
     zone: TimeZone,
     ends: Map<String, Instant>,
     changes: suspend (Moment) -> List<Instant>,
+    dayStarts: Int = 0,
     draw: suspend (Moment) -> List<TileArt>?,
 ): Timeline? {
-    fun momentAt(at: Instant) = Moment(at, nextMidnight(at, zone), zoneMinutes(at, zone), ends.filterValues { it <= at }.keys)
-    val midnights = generateSequence(nextMidnight(now, zone)) { nextMidnight(it, zone) }.take(3).toList()
+    fun momentAt(at: Instant) = Moment(at, nextDayStart(at, zone, dayStarts), zoneMinutes(at, zone), ends.filterValues { it <= at }.keys)
+    val midnights = generateSequence(nextDayStart(now, zone, dayStarts)) { nextDayStart(it, zone, dayStarts) }.take(3).toList()
     val horizon = ends.values.maxOrNull()?.coerceIn(now, now + HORIZON) ?: midnights.last()
     fun Instant.isAhead(of: Instant) = this > of && if (ends.isEmpty()) this < horizon else this <= horizon
 

@@ -98,7 +98,14 @@ internal class OwnTiles(
         { tile, state -> accountData.edit { it.copy(tile_states = it.tile_states + (tile to state)) } },
     )
 
-    private val asks = TileAsks({ content.value?.tiles?.get(it)?.code }, { memory.states.first()[it] }, journal, serverClock::now, env.zone)
+    private val asks = TileAsks(
+        { content.value?.tiles?.get(it)?.code },
+        { memory.states.first()[it] },
+        journal,
+        serverClock::now,
+        env.zone,
+        dayStarts = { content.value?.tile_setups?.get(it)?.day_starts ?: 0 },
+    )
 
     init {
         env.launchOwned(jobs) { followOwnerZone(shown, serverClock::now, accountData) }
@@ -155,6 +162,7 @@ internal class OwnTiles(
         looks = { accountReadings(shown, publisher.readings, delivered).lookInputs(it, serverClock::now) },
         serverNow = serverClock::now,
         forRooms = drawings,
+        records = journal::records,
     )
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status
@@ -216,8 +224,11 @@ internal class OwnTiles(
     }
 
     /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
-    suspend fun act(tile: String, name: String, value: JsonPrimitive? = null, room: RoomId? = null): TileResult<TileTurn>? =
-        if (shared.holds(tile)) shared.act(tile, name, value, room) else memory.act(tile, name, value)
+    suspend fun act(tile: String, name: String, value: JsonPrimitive? = null, room: RoomId? = null): TileResult<TileTurn>? = when {
+        shared.holds(tile) -> shared.act(tile, name, value, room)
+        asks.tap(tile, name, value) -> null
+        else -> memory.act(tile, name, value)
+    }
 
     fun undo(tile: String, turn: TileTurn) {
         val tapped = turn.touch

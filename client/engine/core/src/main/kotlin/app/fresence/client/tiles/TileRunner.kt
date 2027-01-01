@@ -59,16 +59,29 @@ class TileInput(
     val settings: JsonObject = JsonObject(emptyMap()),
     /** The next start of the owner's day; null takes it from [zoneMinutes], an hour off across a change of the clocks. */
     val nextDay: Long? = null,
+    /** As [TileDeclaration.recordEntries]; null shows the records of the sample. */
+    val records: JsonArray? = null,
+    /** The start of the owner's present day; null is their midnight. */
+    val dayStart: Long? = null,
 )
 
 /** A tap on a node or a tile that names an act; `who` is empty for the owner. */
-class TileAct(val name: String, val now: Long, val value: JsonPrimitive? = null, val who: String = "", val zoneMinutes: Int = 0)
+class TileAct(
+    val name: String,
+    val now: Long,
+    val value: JsonPrimitive? = null,
+    val who: String = "",
+    val zoneMinutes: Int = 0,
+    val records: JsonArray? = null,
+    val dayStart: Long? = null,
+    val nextDay: Long? = null,
+)
 
 /** What an act did; `before` is what the tile showed under the finger, so an undo writes it back. */
 class TileTurn(val before: TileState, val after: TileState, val touch: TileTapped? = null)
 
 @Serializable
-class TileActLabel(val label: String, val friends: Boolean, val ask: String? = null)
+class TileActLabel(val label: String, val friends: Boolean, val ask: String? = null, val add: Boolean = false)
 
 /**
  * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
@@ -333,6 +346,8 @@ internal fun renderInput(input: TileInput) = buildJsonObject {
     put("zone", input.zoneMinutes)
     input.nextDay?.let { put("nextDay", it) }
     input.living?.let { put("living", it) }
+    input.records?.let { put("records", it) }
+    input.dayStart?.let { put("dayStart", it) }
     put("tone", input.tone)
     put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
     put("inputs", input.inputs.sortedByKey())
@@ -347,6 +362,9 @@ internal fun actInput(state: TileState, act: TileAct) = buildJsonObject {
     put("memory", memory(state))
     put("now", act.now)
     put("zone", act.zoneMinutes)
+    act.records?.let { put("records", it) }
+    act.dayStart?.let { put("dayStart", it) }
+    act.nextDay?.let { put("nextDay", it) }
 }.toString()
 
 private fun memory(state: TileState) = buildJsonObject {

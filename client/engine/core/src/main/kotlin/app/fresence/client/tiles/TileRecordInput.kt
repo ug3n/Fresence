@@ -1,0 +1,50 @@
+package app.fresence.client.tiles
+
+import app.fresence.model.toInstant
+import fresence.content.v1.TileRecord
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.time.Instant
+
+private const val LAST_MINUTE = 24 * 60 - 1
+
+/** `t.records` of the program: by `at`, without a field whose declared type the record does not have. */
+internal fun TileDeclaration.recordEntries(records: List<TileRecord>) = JsonArray(
+    records.sortedBy { it.at?.toInstant() }.map { held ->
+        buildJsonObject {
+            held.fields.forEach { (name, value) ->
+                if (record[name]?.takes(value) == true) value.toSettingJson()?.let { put(name, it) }
+            }
+            put("id", held.id.hex())
+            put("at", held.at?.toInstant()?.toEpochMilliseconds() ?: 0L)
+            if (held.by_.size > 0) put("by", held.by_.hex())
+        }
+    },
+)
+
+/** The start of the owner's day that holds [at]; a day starts [starts] minutes after midnight. */
+internal fun dayStart(at: Instant, zone: TimeZone, starts: Int = 0): Instant {
+    val date = at.toLocalDateTime(zone).date
+    return startOf(date, zone, starts).takeIf { it <= at } ?: startOf(date.minus(1, DateTimeUnit.DAY), zone, starts)
+}
+
+internal fun nextDayStart(after: Instant, zone: TimeZone, starts: Int = 0): Instant {
+    val date = after.toLocalDateTime(zone).date
+    return startOf(date, zone, starts).takeIf { it > after } ?: startOf(date.plus(1, DateTimeUnit.DAY), zone, starts)
+}
+
+private fun startOf(date: LocalDate, zone: TimeZone, starts: Int): Instant {
+    val minute = starts.coerceIn(0, LAST_MINUTE)
+    return if (minute == 0) date.atStartOfDayIn(zone) else LocalDateTime(date, LocalTime.fromSecondOfDay(minute * 60)).toInstant(zone)
+}

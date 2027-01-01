@@ -13,6 +13,9 @@ import fresence.content.v1.TilePlace
 import fresence.content.v1.TileRecord
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonElement
@@ -37,8 +40,26 @@ internal class TileAsks(
     private val zone: () -> TimeZone,
     private val thread: CoroutineDispatcher = TileRunner.engineThread,
     private val newApi: Boolean = TileApi.open,
+    private val dayStarts: (tile: String) -> Int = { 0 },
 ) {
+    private val declarations = MutableStateFlow(emptyMap<String, TileDeclaration>())
+
     suspend fun ask(tile: String, act: String): TileAsk? = program(tile) { engine, declared -> declared.asked(act) }
+
+    /** Runs a tapped `add` that asks for nothing; false for any other act. */
+    suspend fun tap(tile: String, act: String, value: JsonPrimitive?): Boolean {
+        if (!newApi || !addsAtOnce(tile, act)) return false
+        program(tile) { engine, declared -> recorded(tile, engine, declared, act, value, asked = "", entered = emptyMap()) }
+        return true
+    }
+
+    private suspend fun addsAtOnce(tile: String, act: String): Boolean {
+        val code = code(tile) ?: return false
+        val declared = declarations.value[code]
+            ?: program(tile) { _, read -> read }?.also { read -> declarations.update { it + (code to read) } }
+            ?: return false
+        return !declared.isShared() && declared.acts[act]?.let { it.add && it.ask == null } == true
+    }
 
     suspend fun answer(tile: String, act: String, typed: FieldValue, value: JsonPrimitive?): TileAnswered = program(tile) { engine, declared ->
         val field = declared.acts[act]?.ask ?: return@program null
@@ -47,13 +68,34 @@ internal class TileAsks(
             is Checked.Refused -> return@program checked.why
             is Checked.Value -> checked.value
         }
+        recorded(tile, engine, declared, act, value, asked = field, entered = mapOf(field to entered))
+    } ?: TileAnswered.Unavailable
+
+    private suspend fun recorded(
+        tile: String,
+        engine: TileEngine,
+        declared: TileDeclaration,
+        act: String,
+        value: JsonPrimitive?,
+        asked: String,
+        entered: Map<String, FieldValue>,
+    ): TileAnswered? {
         val at = now()
         val zone = zone()
-        val tap = TileAct(act, at.toEpochMilliseconds(), value, zoneMinutes = zoneMinutes(at, zone))
-        val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return@program null
-        val fields = declared.recordFields(returned.value, field) ?: return@program null
-        journal.add(tile, at, zone, fields + (field to entered))?.let(TileAnswered::Refused) ?: TileAnswered.Added
-    } ?: TileAnswered.Unavailable
+        val starts = dayStarts(tile)
+        val tap = TileAct(
+            act,
+            at.toEpochMilliseconds(),
+            value,
+            zoneMinutes = zoneMinutes(at, zone),
+            records = declared.recordEntries(journal.records(tile).first()),
+            dayStart = dayStart(at, zone, starts).toEpochMilliseconds(),
+            nextDay = nextDayStart(at, zone, starts).toEpochMilliseconds(),
+        )
+        val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return null
+        val fields = declared.recordFields(returned.value, asked) ?: return null
+        return journal.add(tile, at, zone, fields + entered)?.let(TileAnswered::Refused) ?: TileAnswered.Added
+    }
 
     private suspend fun <T> program(tile: String, use: suspend (TileEngine, TileDeclaration) -> T?): T? {
         val code = code(tile) ?: return null

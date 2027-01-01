@@ -108,7 +108,7 @@ internal fun TileDeclaration.drawnSettings(stored: Map<String, FieldValue>) = Js
 internal fun TileDeclaration.usedSettings(need: TileNeed, stored: Map<String, FieldValue>): Map<String, FieldValue> =
     settingFields(stored).filterKeys { it in need.uses }
 
-private fun TileSetting.takes(value: FieldValue) = when (type) {
+internal fun TileSetting.takes(value: FieldValue) = when (type) {
     "number" -> value.number != null
     "switch" -> value.on != null
     "time" -> value.time != null

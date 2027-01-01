@@ -8,7 +8,7 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const remap = (v, a, b, c, d) => lerp(c, d, clamp((v - a) / (b - a)));
 const range = (n, f = i => i) => Array.from({ length: n }, (_, i) => f(i));
-const sum = list => list.reduce((a, b) => a + b, 0);
+const sum = (list, field) => list.reduce((a, b) => a + (field === undefined ? b : b[field] ?? 0), 0);
 
 const mix = (a, b, t) => `mix(${a},${b},${clamp(t).toFixed(3)})`;
 const apart = (c, from, gap = 0.26) => `apart(${c},${from},${gap})`;
@@ -346,7 +346,7 @@ function __describe() {
   if ("read" in __def) throw new Error("read: belongs in source.js, inside source({ ... })");
   const { name = "", every, state, reset, on = {}, knobs = {} } = __def;
   const record = __def.api === undefined ? undefined : __record(__def.record);
-  const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends, ask: __ask(key, act, record) }]));
+  const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends, ask: __ask(key, act, record), add: typeof act.add === "function" }]));
   const sample = __sample();
   const parts = Object.entries(sample).filter(([, part]) => part && typeof part === "object" && !Array.isArray(part));
   return JSON.stringify({
@@ -510,10 +510,10 @@ function __act(input) {
 }
 
 function __add(input) {
-  const { act, value, who, memory, now, zone } = JSON.parse(input);
+  const { act, value, who, memory, now, zone, records, dayStart, nextDay } = JSON.parse(input);
   const add = __own(__def.on || {}, act) && __def.on[act].add;
   if (typeof add !== "function") throw new Error(`no add act "${act}"`);
-  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone });
+  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone, records, dayStart, nextDay });
   return JSON.stringify(add({ ...view, state: __remembered(memory, now, zone), me: who }, value) || {});
 }
 
@@ -538,7 +538,7 @@ function __fact(name, { type, label, unit, min, max, signed, choices, value }, v
   return { name, type, label, value: Array.isArray(choices) ? said : choices[said] };
 }
 
-function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone = "", people = {}, inputs: known = {}, settings: given = {} }) {
+function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone = "", people = {}, inputs: known = {}, settings: given = {}, records, dayStart }) {
   // A friend's device has no source.js: it knows an input by its name in the sample or the data.
   const named = __def.api === undefined ? [] : Object.keys({ ...__sample(), ...data });
   const inputs = { ...Object.fromEntries(named.map(name => [name, { stale: false }])), ...known };
@@ -555,6 +555,10 @@ function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone 
   if (__def.api !== undefined) {
     time.year = local.getUTCFullYear();
     view.nextDay = nextDay ?? (__day(now, zone) + 1) * 86400000 - zone * 60000;
+    // A drawing with no records given is one of the sample, whose records without `at` are of now.
+    view.records = records ?? ((__def.record && (data || __sample()).records) || []).map((entry, i) => ({ id: `sample${i}`, at: now, ...entry }));
+    const since = dayStart ?? __day(now, zone) * 86400000 - zone * 60000;
+    view.today = view.records.filter(entry => entry.at >= since && entry.at < view.nextDay);
   }
   return view;
 }

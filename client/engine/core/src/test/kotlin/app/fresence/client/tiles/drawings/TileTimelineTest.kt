@@ -60,7 +60,7 @@ private suspend fun line(
     zone: TimeZone = TimeZone.UTC,
     now: Instant = NOW,
     draw: suspend (Moment) -> List<TileArt>?,
-) = timeline(now, zone, ends, { at }, draw)
+) = timeline(now, zone, ends, { at }, draw = draw)
 
 class TileTimelineTest {
     @Test
@@ -130,7 +130,7 @@ class TileTimelineTest {
             listOf(art(words("a", String(CharArray(8_000) { random.nextInt(33, 127).toChar() }))))
         }
 
-        val line = assertNotNull(timeline(NOW, TimeZone.UTC, mapOf("a" to NOW + 48.hours), hourly, noise))
+        val line = assertNotNull(timeline(NOW, TimeZone.UTC, mapOf("a" to NOW + 48.hours), hourly, draw = noise))
 
         assertTrue(line.starts.size in 2..20, "${line.starts.size}")
         assertEquals(line.starts.last() + 1.hours, line.until)
