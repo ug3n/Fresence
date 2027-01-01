@@ -147,7 +147,7 @@ fun CardEditor(
                 val links = EditorLinks(onIntegrations, onPacks, journal, places, ask.fieldFor(platform.hasHover), ask, sets)
                 EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, links, layoutClass)
                 if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
-                    SettingsJump(clearOfCrosses = places.journalOf == null) {
+                    SettingsJump(state.opening) {
                         state.leave()
                         onSettings()
                     }
@@ -172,10 +172,12 @@ fun CardEditor(
 }
 
 @Composable
-private fun BoxScope.SettingsJump(clearOfCrosses: Boolean, onClick: () -> Unit) =
+private fun BoxScope.SettingsJump(opening: EditorOpening, onClick: () -> Unit) {
+    val clearOfCrosses = !opening.hasSelectedTile
     AnimatedVisibility(clearOfCrosses, Modifier.matchParentSize(), enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {
         Box(Modifier.fillMaxSize()) { CornerJump("settings", stringResource(Res.string.settings), onClick) }
     }
+}
 
 /** An agent's waiting question on a page that is not the editor, which asks it itself. */
 @Composable

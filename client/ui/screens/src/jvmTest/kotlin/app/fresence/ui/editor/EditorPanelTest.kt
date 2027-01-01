@@ -1236,6 +1236,25 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
+    fun theSettingsGearDoesNotCoverTheCrossOfATilesPanel() {
+        val agent = sampleWithCup(SampleAgent(DemoClock()))
+        runDesktopOnMainClock(1100, PANE_HEIGHT) {
+            showEditorOfTheShell(agent, 1100)
+            settle()
+            val gear = onNodeWithContentDescription("Settings")
+            gear.assertExists()
+
+            tapTile("cup")
+            onNodeWithContentDescription("Close").assertExists()
+            gear.assertDoesNotExist()
+
+            onNodeWithContentDescription("Close").performClick()
+            settle()
+            gear.assertExists()
+        }
+    }
+
+    @Test
     fun theJournalOpensLeftOfTheCardAndTakesThePanelOnlyInANarrowWindow() {
         assertJournal(width = 1600, cardMoves = 190f, inPanel = false)
         assertJournal(width = 1366, cardMoves = 190f, inPanel = false)
