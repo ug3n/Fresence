@@ -1561,6 +1561,9 @@
         <item quantity="other">Выйти из %1$d комнаты?</item>
     </plurals>
     <string name="link_leave_join">Выйти и перейти</string>
+    <string name="tile_link_from">%1$s: ссылка из тайла</string>
+    <string name="tile_link_cancel">Отмена</string>
+    <string name="tile_link_open">Открыть</string>
     <string name="card_editor_open_sets">Открыть наборы</string>
     <string name="card_kept_name">Моя карточка</string>
     <string name="ask_hint">Попросить тайл или всю карточку</string>

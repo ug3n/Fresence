@@ -6,12 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import app.fresence.card.scene.TileActs
+import app.fresence.card.scene.TileSpot
 import app.fresence.media.LogError
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
+import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
@@ -42,6 +45,19 @@ internal class CanvasesOnly(private val drawn: State<Map<CanvasSlot, TileArt>>) 
     DrawnCanvases,
     TileActs by NoActs {
     override val canvases get() = drawn.value
+}
+
+internal val LocalFriendLinks = staticCompositionLocalOf<TileLinkAsk?> { null }
+
+/** The taps of the viewer on the tiles of the friend [name]: only links, the first of a host after a question. */
+internal class FriendTileActs(private val links: TileLinkAsk, private val name: String) : TileActs {
+    override fun allows(tile: String) = true
+
+    override fun act(tile: String, tap: Tap) = Unit
+
+    override fun takes(tap: Tap) = tap.open_.isNotEmpty()
+
+    override fun opens(spot: TileSpot, address: String, open: (String) -> Unit) = links.tapped(address, name, spot, open)
 }
 
 /** A series of taps on one tile; [first] returns the state from before all of them. */

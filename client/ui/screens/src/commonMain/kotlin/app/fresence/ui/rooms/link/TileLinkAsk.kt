@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.fresence.card.scene.TileSpot
 import app.fresence.model.scene.linkHost
 import app.fresence.model.scene.opensUnasked
 import app.fresence.model.scene.withOpenedHost
@@ -13,7 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** [name] is the friend whose tile holds the link. */
-internal class LinkQuestion(val address: String, val name: String, val open: (String) -> Unit) {
+internal class LinkQuestion(val address: String, val name: String, val spot: TileSpot, val open: (String) -> Unit) {
     val host: String = linkHost(address)
 }
 
@@ -23,8 +24,8 @@ internal class TileLinkAsk(private val config: () -> Config, private val editCon
     var question: LinkQuestion? by mutableStateOf(null)
         private set
 
-    fun tapped(address: String, name: String, open: (String) -> Unit) {
-        if (config().opensUnasked(address)) open(address) else question = LinkQuestion(address, name, open)
+    fun tapped(address: String, name: String, spot: TileSpot, open: (String) -> Unit) {
+        if (config().opensUnasked(address)) open(address) else question = LinkQuestion(address, name, spot, open)
     }
 
     fun open() {

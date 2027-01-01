@@ -132,6 +132,7 @@ import app.fresence.ui.room.NoMotion
 import app.fresence.ui.room.composedFrames
 import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.room.sticker.NoteOverhang
+import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.uikit.ChevronTurn
 import app.fresence.uikit.FRAME_ACTION
 import app.fresence.uikit.FrameAction
@@ -580,13 +581,19 @@ class PersonCardToggleTest {
     }
 
     @Test
-    fun aFriendsLinkOpensNothing() = runBare {
+    fun aFriendsLinkIsAskedAboutAndLeavesTheCardClosed() = runBare {
         val opened = mutableListOf<String>()
-        cardWithActs(HoldMenu(), mutableListOf(), me = false, tap = Tap(open_ = "https://a.example/", friends = true), opened = opened)
-        onNodeWithContentDescription("Cup", useUnmergedTree = true).performTouchInput { click(Offset(width * 36f / 152f, height / 2f)) }
+        val links = linkAsk()
+        val acts = mutableListOf<String>()
+        cardWithActs(HoldMenu(), acts, me = false, tap = Tap(open_ = "https://a.example/", friends = true), opened = opened, friendLinks = links)
+        onNode(hasContentDescription("Cup") and hasClickAction(), useUnmergedTree = true).performTouchInput { click() }
         waitForIdle()
+        assertEquals("a.example", links.question?.host)
         assertEquals(emptyList(), opened)
-        onNodeWithContentDescription("More", useUnmergedTree = true).assertExists()
+        assertEquals(emptyList(), acts)
+        onNodeWithContentDescription("More", useUnmergedTree = true).assertDoesNotExist()
+        links.open()
+        assertEquals(listOf("https://a.example/"), opened)
     }
 
     private fun ComposeUiTest.cardWithActs(
@@ -596,6 +603,7 @@ class PersonCardToggleTest {
         me: Boolean = true,
         tap: Tap = Tap(act = "cup"),
         opened: MutableList<String> = mutableListOf(),
+        friendLinks: TileLinkAsk = linkAsk(),
     ) {
         val person = cupCard(me, back, tap)
         val links = object : UriHandler {
@@ -610,7 +618,16 @@ class PersonCardToggleTest {
                 ran.add(tap.act)
             }
         }
-        tiled { CompositionLocalProvider(LocalTileActs provides acts, LocalUriHandler provides links) { PersonCard(person, hold = menu, openAtStart = false) } }
+        tiled {
+            CompositionLocalProvider(LocalTileActs provides acts, LocalFriendLinks provides friendLinks, LocalUriHandler provides links) {
+                PersonCard(person, hold = menu, openAtStart = false)
+            }
+        }
+    }
+
+    private fun linkAsk(): TileLinkAsk {
+        val agent = SampleAgent(DemoClock())
+        return TileLinkAsk({ agent.model.value.config }, agent::editConfig, CoroutineScope(Dispatchers.Unconfined))
     }
 
     @Test

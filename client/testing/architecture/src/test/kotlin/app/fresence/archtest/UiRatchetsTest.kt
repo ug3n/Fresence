@@ -714,7 +714,7 @@ class UiRatchetsTest {
                 RoomCards.kt RoomCards 71/0/22
                 RoomHeader.kt RoomPanelLayer 136/6/1
                 RoomPage.kt RoomPageContent 100/1/8
-                RoomsHome.kt RoomsContent 190/1/20
+                RoomsHome.kt RoomsContent 189/1/20
                 RoomsHome.kt ZeroRooms 82/0/12
                 ScreenshotMarkup.kt ScreenshotMarkup 149/1/6
                 SendSheet.kt BoxScope.SendStep 107/2/7
@@ -779,7 +779,7 @@ class UiRatchetsTest {
             "LocalTilesClosing", "LocalAnimationLimit", "LocalRoomStill",
             "LocalChessUserMissing", "LocalWeatherAwaited", "LocalAccess", "LocalTileTextMeasurer", "LocalRuleSlots",
             "LocalTicketColor", "LocalWindowVisible", "LocalCardAmbient",
-            "LocalLivingTiles", "LocalTileActs", "LocalBuiltAhead",
+            "LocalLivingTiles", "LocalTileActs", "LocalFriendLinks", "LocalBuiltAhead",
             "LocalRoutePush", "LocalPageBack", "LocalTileValue", "LocalTileFill",
             "LocalCloudSprites", "LocalSeason", "LocalLoopTimes", "LocalViewerDecodeSize", "LocalColumnWidth", "LocalTopBarEnd",
         )

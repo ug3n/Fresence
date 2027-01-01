@@ -33,6 +33,7 @@ import app.fresence.ui.room.sticker.KeptSticker
 import app.fresence.ui.room.sticker.Mechanic
 import app.fresence.ui.room.sticker.NoteInFlight
 import app.fresence.ui.room.sticker.StickerDraft
+import app.fresence.ui.rooms.link.TileLinkAsk
 import app.fresence.ui.viewmodel.REASON_NO_CAMERA
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.ui.viewmodel.asClientError
@@ -183,6 +184,7 @@ class RoomsState(
 
     private val tryOnChoice = TryOnChoice(agent)
     internal val tileActs = OwnTileActs(agent.customTiles, work, logWarn)
+    internal val linkAsk = TileLinkAsk({ agent.model.value.config }, agent::editConfig, work)
 
     private val firstHandoff = agent.model.value.takeIf { !it.config.samples_gone && it.hasFriendCard() }?.firstFriend(null)
 

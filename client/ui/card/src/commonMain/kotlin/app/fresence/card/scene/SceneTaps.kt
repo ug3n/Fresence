@@ -102,7 +102,16 @@ interface TileActs {
 
     /** The next touches of a series belong to the tile, also where its scene no longer takes any. */
     fun inSeries(tile: String): Boolean = false
+
+    /** Whether [tap] does anything for this viewer; a tap that does not stays the card's. */
+    fun takes(tap: Tap): Boolean = true
+
+    /** Opens the address of a tap through [open], now or after an answer. */
+    fun opens(spot: TileSpot, address: String, open: (String) -> Unit) = open(address)
 }
+
+/** Where a tapped tile stands in the root, and the colour of its plate. */
+class TileSpot(val bounds: Rect, val plate: Color)
 
 internal const val WHOLE_TILE = ""
 
@@ -282,11 +291,12 @@ internal fun SceneFace(
     moving: Boolean,
     words: (Scene) -> String,
     onTap: ((Tap) -> Unit)?,
+    takes: (Tap) -> Boolean,
     wallMs: () -> Long,
     read: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val buttons = rememberButtons(face, side, texts, words, onTap, wallMs)
+    val buttons = rememberButtons(face, side, texts, words, onTap, takes, wallMs)
     val presses: Presses = remember { mutableStateMapOf() }
     val tint = if (moving) null else MaterialTheme.colorScheme.onSurface.copy(alpha = STILL_PRESS_ALPHA)
     Layout(
@@ -313,19 +323,20 @@ private fun rememberButtons(
     texts: SceneTexts,
     words: (Scene) -> String,
     onTap: ((Tap) -> Unit)?,
+    takes: (Tap) -> Boolean,
     wallMs: () -> Long,
 ): List<SceneButton> {
     val act by rememberUpdatedState(onTap)
     val acting = onTap != null
-    return remember(face, side, acting, words, texts) {
+    return remember(face, side, acting, words, texts, takes) {
         if (!acting && side == null) return@remember emptyList()
         val said = words(face)
         val whole = if (side != null) {
             SceneButton(null, said) { side.turn() }
         } else {
-            face.tap?.let { tap -> SceneButton(null, said) { act?.invoke(tap) } }
+            face.tap?.takeIf(takes)?.let { tap -> SceneButton(null, said) { act?.invoke(tap) } }
         }
-        val targets = if (acting) face.tapTargets(texts::widthOf, wallMs()) else emptyList()
+        val targets = if (acting) face.tapTargets(texts::widthOf, wallMs()).filter { takes(it.tap) } else emptyList()
         listOfNotNull(whole) + targets.map { target ->
             SceneButton(target, target.texts.joinToString(", ").ifEmpty { said }) { act?.invoke(target.tap) }
         }

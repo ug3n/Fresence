@@ -2,10 +2,15 @@ package app.fresence.card.scene
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,25 +42,33 @@ internal fun SceneWidget(widget: Widget, scene: Scene, refused: @Composable (Can
     }
     val tile = widget.sceneTile
     val links = LocalUriHandler.current
+    val colors = MaterialTheme.colorScheme
+    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val open = { address: String ->
+        try {
+            links.openUri(address)
+        } catch (e: Exception) {
+            haptics.play(Haptic.TILE_REFUSED)
+        }
+    }
     val onTap: ((Tap) -> Unit)? = if (acts != null && tile != null && acts.allows(tile)) {
         { tap: Tap ->
             haptics.play(Haptic.TILE_TAPPED)
             if (tap.open_.isEmpty()) {
                 acts.act(tile, tap)
             } else {
-                try {
-                    links.openUri(tap.open_)
-                } catch (e: Exception) {
-                    haptics.play(Haptic.TILE_REFUSED)
-                }
+                val bounds = placed[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero
+                acts.opens(TileSpot(bounds, sceneColor(scene.plate, colors)), tap.open_, open)
             }
         }
     } else {
         null
     }
+    val takes = remember(acts) { { tap: Tap -> acts?.takes(tap) != false } }
     val turnable = acts != null
-    val wholeSpeaks = (turnable && scene.back != null) || (onTap != null && scene.tap != null)
+    val wholeSpeaks = (turnable && scene.back != null) || (onTap != null && scene.tap?.let(takes) == true)
     val described = if (wholeSpeaks) Modifier else Modifier.semantics { contentDescription = words(scene) }
     val kept = if (tile != null && acts?.inSeries(tile) == true) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier
-    SceneTile(scene, Modifier.fillMaxSize().then(described).then(kept), words = words, onTap = onTap, turnable = turnable, refused = refused)
+    val modifier = Modifier.fillMaxSize().onPlaced { placed[0] = it }.then(described).then(kept)
+    SceneTile(scene, modifier, words = words, onTap = onTap, takes = takes, turnable = turnable, refused = refused)
 }

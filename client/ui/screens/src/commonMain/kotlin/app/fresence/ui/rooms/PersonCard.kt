@@ -61,6 +61,7 @@ import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.scene.LivingTiles
 import app.fresence.card.scene.LocalLivingTiles
 import app.fresence.card.scene.LocalTileActs
+import app.fresence.card.scene.TileActs
 import app.fresence.card.tile.AccessState
 import app.fresence.card.tile.ComputerGroups
 import app.fresence.card.tile.DrawnRims
@@ -208,8 +209,21 @@ private fun cardLocals(card: PersonUi): Array<ProvidedValue<*>> = arrayOf(
     LocalDrawnAlpha provides if (card.example) ExampleDrawnAlpha else LocalDrawnAlpha.current,
     LocalLivingTiles provides rememberLivingTiles(card),
     LocalWeatherAwaited provides firstMinute(counts = card.me && !card.example),
-    LocalTileActs provides (LocalTileActs.current?.takeIf { card.me && !card.example } ?: NoActs),
+    LocalTileActs provides cardActs(card),
 )
+
+@Composable
+private fun cardActs(card: PersonUi): TileActs {
+    val own = LocalTileActs.current
+    val links = LocalFriendLinks.current
+    val name = card.card.name.value
+    val friend = remember(links, name) { links?.let { FriendTileActs(it, name) } }
+    return when {
+        card.example -> NoActs
+        card.me -> own ?: NoActs
+        else -> friend ?: NoActs
+    }
+}
 
 @Composable
 private fun rememberLivingTiles(card: PersonUi): LivingTiles {

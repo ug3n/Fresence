@@ -46,6 +46,7 @@ private const val NANOS_PER_MS = 1_000_000L
 private const val MAX_FRAME_S = 0.1f
 private const val FIRST_FRAME_S = 1f / 60f
 private val LivingPause = 20.milliseconds
+private val EveryTap: (Tap) -> Boolean = { true }
 
 @Composable
 fun rememberSceneMeasure(): (text: String, face: String) -> Float {
@@ -62,6 +63,7 @@ fun SceneTile(
     wallMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     words: (Scene) -> String = { "" },
     onTap: ((Tap) -> Unit)? = null,
+    takes: (Tap) -> Boolean = EveryTap,
     turnable: Boolean = true,
     refused: (@Composable (CanvasPicture.Refused) -> Unit)? = null,
 ) {
@@ -118,6 +120,7 @@ fun SceneTile(
         moving = moving,
         words = words,
         onTap = onTap,
+        takes = takes,
         wallMs = wallMs,
         read = read,
         modifier = modifier.then(presence.tracker).then(awake.tracker).then(sized),

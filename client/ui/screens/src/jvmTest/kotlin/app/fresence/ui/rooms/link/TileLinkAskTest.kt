@@ -1,5 +1,8 @@
 package app.fresence.ui.rooms.link
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import app.fresence.card.scene.TileSpot
 import app.fresence.demo.DemoClock
 import app.fresence.demo.SampleAgent
 import kotlinx.coroutines.CoroutineScope
@@ -13,7 +16,7 @@ class TileLinkAskTest {
     private val opened = mutableListOf<String>()
     private val links = TileLinkAsk({ agent.model.value.config }, agent::editConfig, CoroutineScope(Dispatchers.Unconfined))
 
-    private fun tap(address: String) = links.tapped(address, "Nika") { opened += it }
+    private fun tap(address: String) = links.tapped(address, "Nika", TileSpot(Rect.Zero, Color.Black)) { opened += it }
 
     @Test
     fun aHostIsAskedAboutUntilItIsOpened() {

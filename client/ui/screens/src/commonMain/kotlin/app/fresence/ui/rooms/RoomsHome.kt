@@ -159,6 +159,7 @@ import app.fresence.ui.room.sticker.SavedOrder
 import app.fresence.ui.room.sticker.StickerDraftLayers
 import app.fresence.ui.room.sticker.StickerViewer
 import app.fresence.ui.room.sticker.deviceShots
+import app.fresence.ui.rooms.link.TileLinkLayer
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.SeasonParticles
 import app.fresence.ui.season.SeasonSnow
@@ -304,7 +305,7 @@ fun RoomsScreen(
     LaunchedEffect(state, haptics) {
         snapshotFlow { state.tileActs.refusals }.drop(1).collect { haptics.play(Haptic.TILE_REFUSED) }
     }
-    CompositionLocalProvider(LocalTileActs provides state.tileActs) {
+    CompositionLocalProvider(LocalTileActs provides state.tileActs, LocalFriendLinks provides state.linkAsk) {
         RoomsContent(
             ui, sampleCards, { overlay.value }, state, pages,
             state.media, connection, platform, onSettings, onRoomPage, status, onEditCard, onUpdate, modifier,
@@ -496,9 +497,8 @@ fun RoomsContent(
             },
         )
         StickerLayer(overlay, sampleCards, actions, pages, hold, underThumb = !platform.hasHover, camera = platform.stillCamera)
-        draft?.let { open ->
-            StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) })
-        }
+        draft?.let { open -> StickerDraftLayers(open, onStick = actions::stickDraft, onClose = { actions.closeSticker(open) }) }
+        TileLinkLayer()
     }
     status.ui.collectAsStateWithLifecycle().value.events.firstOrNull()?.let { event ->
         RoomFailure(event, (event as StatusEvent.Failed).error, null, connection?.state) { status.consumed(event) }

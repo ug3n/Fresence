@@ -1518,6 +1518,9 @@
         <item quantity="other">Leave %1$d rooms?</item>
     </plurals>
     <string name="link_leave_join">Leave and join</string>
+    <string name="tile_link_from">A link from %1$s's tile</string>
+    <string name="tile_link_cancel">Cancel</string>
+    <string name="tile_link_open">Open</string>
     <string name="card_editor_open_sets">Open sets</string>
     <string name="card_kept_name">My card</string>
     <string name="ask_hint">Ask for a tile or a whole card</string>
