@@ -133,7 +133,7 @@ private fun ChoiceRow(knob: TileKnob.Choice, onValue: (String) -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(label: String, on: Boolean, onValue: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, on: Boolean, onValue: (Boolean) -> Unit) {
     val haptics = rememberHaptics()
     val colors = MaterialTheme.colorScheme
     Row(

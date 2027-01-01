@@ -60,7 +60,8 @@ import org.jetbrains.compose.resources.stringResource
 private val CityDialogWidth = 420.dp
 private val CityDialogHeight = 440.dp
 
-class CityChoice(val picked: WeatherPlace?, val search: PlaceSearch, val locator: CityLocator?, val dialog: Boolean)
+/** `byIp` offers to have no place picked, which only the card's weather can be drawn with. */
+class CityChoice(val picked: WeatherPlace?, val search: PlaceSearch, val locator: CityLocator?, val dialog: Boolean, val byIp: Boolean = true)
 
 @Composable
 internal fun CityField(city: CityChoice, refusal: String?, onPick: (WeatherPlace?) -> Unit) {
@@ -75,7 +76,7 @@ internal fun CityField(city: CityChoice, refusal: String?, onPick: (WeatherPlace
 }
 
 @Composable
-private fun CitySheet(city: CityChoice, onPick: (WeatherPlace?) -> Unit, onDismiss: () -> Unit) {
+internal fun CitySheet(city: CityChoice, onPick: (WeatherPlace?) -> Unit, onDismiss: () -> Unit) {
     var closing by remember { mutableStateOf(false) }
     FresenceSheet(
         onDismiss,
@@ -148,19 +149,22 @@ private fun CityQueryField(query: CityQuery, onPick: (WeatherPlace?) -> Unit) {
 @Composable
 private fun CityShortcuts(city: CityChoice, query: CityQuery, onPick: (WeatherPlace?) -> Unit) {
     val runner = LocalRunner.current
+    if (!city.byIp && city.locator == null) return
     SettingsGroup {
-        SettingsItem(
-            if (city.locator == null) GroupPosition.SINGLE else GroupPosition.FIRST,
-            "public",
-            IconTone.NEUTRAL,
-            stringResource(Res.string.editor_city_by_ip),
-            summary = null,
-            onClick = { onPick(null) },
-            trailing = { PickedMark(city.picked == null) },
-        )
+        if (city.byIp) {
+            SettingsItem(
+                if (city.locator == null) GroupPosition.SINGLE else GroupPosition.FIRST,
+                "public",
+                IconTone.NEUTRAL,
+                stringResource(Res.string.editor_city_by_ip),
+                summary = null,
+                onClick = { onPick(null) },
+                trailing = { PickedMark(city.picked == null) },
+            )
+        }
         if (city.locator != null) {
             SettingsItem(
-                GroupPosition.LAST,
+                if (city.byIp) GroupPosition.LAST else GroupPosition.SINGLE,
                 "my_location",
                 IconTone.PRIMARY,
                 stringResource(Res.string.editor_city_locate),

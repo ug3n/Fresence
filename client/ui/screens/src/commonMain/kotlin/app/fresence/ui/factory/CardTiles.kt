@@ -14,6 +14,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.tiles.TileJournal
 import app.fresence.uikit.attempt
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Scene
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -232,6 +233,21 @@ class CardTiles(
                     tuneRefused(it)
                 }.isSuccess
                 ahead = ahead.mapNotNull { if (it.look === look) it.copy(written = true).takeIf { written } else it }
+            }
+        }
+    }
+
+    /** Writes a setting the user filled; null takes it back. A tile that is gone by then keeps nothing. */
+    fun setSetting(tile: String, name: String, value: FieldValue?) {
+        scope.launch {
+            withContext(NonCancellable) {
+                writes.withLock {
+                    if (tiles.view.value.tiles.none { it.id == tile }) return@withLock
+                    attempt { tiles.setTileSetting(tile, name, value) }.onFailure {
+                        failed("tile_setting_failed", tile, it)
+                        tuneRefused(it)
+                    }
+                }
             }
         }
     }

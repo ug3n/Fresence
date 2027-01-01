@@ -53,8 +53,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.fresence.model.pickedDay
+import app.fresence.model.scene.TileSettingField
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
+import app.fresence.ui.editor.city.CityChoice
+import app.fresence.ui.editor.city.CitySheet
+import app.fresence.ui.factory.PressedSettingRow
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.action_remove
@@ -74,14 +78,19 @@ import app.fresence.uikit.ToggleButton
 import app.fresence.uikit.leaveOnDone
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.time.twoDigits
+import fresence.content.v1.Date
+import fresence.content.v1.FieldValue
 import fresence.content.v1.FlightTile
 import fresence.content.v1.MeasureTile
+import fresence.content.v1.TilePlace
 import fresence.content.v1.TimeMode
+import fresence.content.v1.WeatherPlace
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
+import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -279,6 +288,49 @@ private fun TimePick(time: LocalTime?, removable: Boolean, onPick: (LocalTime?) 
 }
 
 private const val DEFAULT_HOUR = 12
+private const val MINUTES_IN_HOUR = 60
+private const val MINUTES_IN_DAY = 24 * MINUTES_IN_HOUR
+private const val YEAR_DIGITS = 4
+
+/** A date, a time or a place of a tile's settings. */
+@Composable
+internal fun TileSettingPicker(field: TileSettingField, value: FieldValue?, city: CityChoice?, onPick: (FieldValue) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val close = { picking = false }
+    val open = { picking = true }
+    when (field.type) {
+        "date" -> {
+            val date = value?.date?.let {
+                LocalDate.Formats.ISO.parseOrNull("${it.year.toString().padStart(YEAR_DIGITS, '0')}-${twoDigits(it.month)}-${twoDigits(it.day)}")
+            }
+            PressedSettingRow(field, date?.short(), onClick = open)
+            if (picking) DatePick(date, { onPick(FieldValue(date = Date(year = it.year, month = it.month.number, day = it.day))) }, close)
+        }
+
+        "time" -> {
+            val time = value?.time?.takeIf { it in 0 until MINUTES_IN_DAY }?.let { LocalTime(it / MINUTES_IN_HOUR, it % MINUTES_IN_HOUR) }
+            PressedSettingRow(field, time?.let { "${twoDigits(it.hour)}:${twoDigits(it.minute)}" }, onClick = open)
+            if (picking) {
+                TimePick(time, removable = false, { at -> at?.let { onPick(FieldValue(time = it.hour * MINUTES_IN_HOUR + it.minute)) } }, close)
+            }
+        }
+
+        "place" -> if (city != null) {
+            val place = value?.place
+            PressedSettingRow(field, place?.name, onClick = open)
+            if (picking) {
+                val picked = place?.let { WeatherPlace(name = it.name, area = it.area, lat_e4 = it.lat_e4, lon_e4 = it.lon_e4) }
+                CitySheet(
+                    CityChoice(picked, city.search, city.locator, city.dialog, byIp = false),
+                    onPick = { chosen ->
+                        chosen?.let { onPick(FieldValue(place = TilePlace(name = it.name, area = it.area, lat_e4 = it.lat_e4, lon_e4 = it.lon_e4))) }
+                    },
+                    onDismiss = close,
+                )
+            }
+        }
+    }
+}
 
 internal class PickedMoment(val date: LocalDate, val time: LocalTime?)
 

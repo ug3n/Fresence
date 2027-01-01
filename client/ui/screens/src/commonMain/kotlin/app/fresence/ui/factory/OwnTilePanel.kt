@@ -38,6 +38,7 @@ import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileKnob
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePreview
+import app.fresence.model.scene.TileSettingField
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTrouble
@@ -58,6 +59,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.snapshot.snapshotFlow
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Scene
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,12 +82,13 @@ private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
 internal fun EditorTiles.madeName(widget: Widget): String? = madeTile(widget)?.name?.ifEmpty { null }
 
 /**
- * The panel of a placed tile the user made: the devices it reads, its knobs and tones, then its versions.
+ * The panel of a placed tile the user made: its settings, the devices it reads, its knobs and tones, then its versions.
  */
 @Composable
 internal fun OwnTilePanel(
     own: EditorTiles,
     widget: Widget,
+    pickerOf: @Composable (TileSettingField, FieldValue?, (FieldValue) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     devicesOf: @Composable (DeviceInput, List<ElementRef>?, (List<ElementRef>) -> Unit) -> Unit,
 ) {
@@ -103,6 +106,9 @@ internal fun OwnTilePanel(
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         TileTroubleLine(own, tile)
         val said = preview ?: return@Column
+        if (said.settings.isNotEmpty()) {
+            key(tile.id) { TileSettingFields(said.settings, { name, value -> own.card.setSetting(tile.id, name, value) }, picker = pickerOf) }
+        }
         said.inputs.forEach { input ->
             devicesOf(input, setup.devices[input.id]) { own.card.tune(look.copy(setup = setup.copy(devices = setup.devices + (input.id to it)))) }
         }

@@ -139,7 +139,7 @@ class PanelContent(
     val room: Dp? = null,
     val cardCell: Dp? = null,
     val own: OwnTileContent? = null,
-    private val city: CityChoice? = null,
+    val city: CityChoice? = null,
 ) {
     fun flightFields(widget: Widget) = widget.flight?.let { flight -> flights?.let { flight to it } }
 
@@ -238,7 +238,7 @@ private fun PanelFields(widget: Widget, content: PanelContent, actions: PanelAct
                     multi = shown,
                 ) { if (it !in locked) actions.onComputerToggle(it) }
             }
-            ProgramFields(widget, content.own, onChange)
+            ProgramFields(widget, content.own, content.city, onChange)
             Disclosed(widget.image, gap = PanelGap) { image ->
                 UrlField(image.url, Res.string.editor_url, Problem.IMAGE_URL.takeIf { it in content.problems }, refusal) {
                     onChange(widget.copy(image = image.copy(url = it.orEmpty())))
@@ -328,10 +328,12 @@ private fun BatteryChoices.lacksRoom(options: List<DeviceOption>, full: Boolean)
     adder?.hasRoom == false || !full && options.any { !it.on && it.unavailable }
 
 @Composable
-private fun ProgramFields(widget: Widget, own: OwnTileContent?, onChange: (Widget) -> Unit) {
+private fun ProgramFields(widget: Widget, own: OwnTileContent?, city: CityChoice?, onChange: (Widget) -> Unit) {
     own?.let {
         Box(Modifier.padding(top = PanelGap)) {
-            OwnTilePanel(it.tiles, widget) { input, chosen, onChoice -> InputDevices(input, chosen, it.readings, it.now, it.accessories, onChoice) }
+            OwnTilePanel(it.tiles, widget, pickerOf = { field, value, onPick -> TileSettingPicker(field, value, city, onPick) }) { input, chosen, onChoice ->
+                InputDevices(input, chosen, it.readings, it.now, it.accessories, onChoice)
+            }
         }
     }
     Disclosed(Unit.takeIf { widget.hasLook }, gap = PanelGap) {
