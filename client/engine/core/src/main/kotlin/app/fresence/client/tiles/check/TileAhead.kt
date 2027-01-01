@@ -35,6 +35,7 @@ internal class TileAhead(
     private val declared: TileDeclaration,
     private val now: Long,
     private val found: (TileProblem, TilePlace) -> Unit,
+    private val drawn: (TilePlace, JsonObject) -> Unit,
 ) {
     private var late = false
 
@@ -91,6 +92,7 @@ internal class TileAhead(
 
     private suspend fun nodes(place: TilePlace, drawnAt: Long, data: JsonObject, at: Long): Map<String, DrawnNode>? {
         val drawing = runner.printed(input(place, drawnAt, data)).orTold(place) ?: return null
+        drawn(place, drawing)
         return flat(drawing.settled(at) as JsonObject)
     }
 

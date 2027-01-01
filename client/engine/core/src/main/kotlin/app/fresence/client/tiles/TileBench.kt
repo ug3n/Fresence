@@ -692,19 +692,23 @@ class TileBench(
         for ((name, need) in declared.needs) {
             if (need.app == null || need.optional) {
                 val gap = declared.withoutInput(sample, name)
-                places("without $name", drawings.sizes).forEach { drawings.draw(it, data = gap) }
+                places("without $name", drawings.sizes).forEach { place ->
+                    drawings.draw(place, data = gap)?.let { drawings.weighCanvas(place, it) }
+                }
             }
             if (!declared.readsAcrossDevices || declared.isShared()) continue
             val at = Instant.fromEpochMilliseconds(now)
             val aged = if (need.app == null) oldInput(at) else oldReading(at)
             val old = JsonObject(declared.inputsReadAt(now, sample) + (name to aged))
-            places("$name is old", drawings.sizes).forEach { drawings.draw(it, data = sample, inputs = old) }
+            places("$name is old", drawings.sizes).forEach { place ->
+                drawings.draw(place, data = sample, inputs = old)?.let { drawings.weighCanvas(place, it) }
+            }
         }
     }
 
     private suspend fun checkAhead(drawings: Drawings, declared: TileDeclaration, states: Map<String, JsonObject>, now: Long) {
         val sample = sampleOf(drawings.runner, now).takeIf { it.isNotEmpty() }?.let(::JsonObject)
-        val ahead = TileAhead(drawings.runner, declared, now) { problem, place -> drawings.found.add(problem, place) }
+        val ahead = TileAhead(drawings.runner, declared, now, drawings.found::add, drawings::weighPrinted)
         for (state in listOf(null) + states.keys) {
             for (size in drawings.sizes) {
                 if (drawings.givenUp) return
@@ -824,8 +828,20 @@ class TileBench(
             if (shown) drawn += drawing
             val scene = drawing.scene
             val colours = schemes.flatMap { (name, palette) -> lookAtColours(scene, name, palette) }
-            val cost = canvasCost(scene, art.outlines, glyphs = art.glyphs).refusal?.let(TileLook::CostlyCanvas)
-            (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours + listOfNotNull(cost)).forEach { found.add(it, place) }
+            (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours).forEach { found.add(it, place) }
+            weighCanvas(place, art)
+        }
+
+        fun weighCanvas(place: TilePlace, art: TileArt) {
+            val cost = canvasCost(TileDrawing(place, art).scene, art.outlines, glyphs = art.glyphs)
+            cost.refusal?.let { found.add(TileLook.CostlyCanvas(it), place) }
+        }
+
+        fun weighPrinted(place: TilePlace, printed: JsonObject) {
+            when (val art = tileArt(printed.toString(), place.size.cols, place.size.rows)) {
+                is TileResult.Ok -> weighCanvas(place, art.value)
+                is TileResult.Failed -> found.add(art.problem, place)
+            }
         }
     }
 
