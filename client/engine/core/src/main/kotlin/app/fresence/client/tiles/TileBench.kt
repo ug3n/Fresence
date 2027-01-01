@@ -676,8 +676,15 @@ class TileBench(
 
     internal suspend fun TileRunner.describeNew(now: Long): TileResult<TileDeclaration> {
         val described = describe(now)
-        if ((described as? TileResult.Ok)?.value?.holdsRequest != true) return described
-        val why = "request: the user's words are not part of a program, the whole room can read tile.js; leave it out"
+        val declared = (described as? TileResult.Ok)?.value ?: return described
+        val why = when {
+            declared.holdsRequest -> "request: the user's words are not part of a program, the whole room can read tile.js; leave it out"
+
+            declared.api != null && !declared.shares && declared.acts.values.any { it.friends } ->
+                "friends: an act with friends: true takes share(t) beside it, friends' devices get what it returns and nothing else"
+
+            else -> return described
+        }
         return TileResult.Failed(TileProblem.Thrown(why, null))
     }
 

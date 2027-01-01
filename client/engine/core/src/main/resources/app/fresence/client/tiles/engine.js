@@ -21,6 +21,7 @@ const __kit = __body => eval(`(() => {${__body}\n})()`);
     render: input => __render(input),
     moments: input => __moments(input),
     add: input => __add(input),
+    share: input => __shared(input),
     toned: input => __toned(input),
     states: () => __states(),
     sample: () => JSON.stringify(__sample()),

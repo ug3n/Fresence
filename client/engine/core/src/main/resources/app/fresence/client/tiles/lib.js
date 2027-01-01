@@ -355,13 +355,17 @@ function __describe() {
   const { name = "", every, state, reset, on = {}, knobs = {} } = __def;
   const record = __def.api === undefined ? undefined : __record(__def.record);
   const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends, ask: __ask(key, act, record), add: typeof act.add === "function" }]));
+  if (__shares()) {
+    if (typeof __def.share !== "function") throw new Error("share: not a function");
+    if (!Object.values(acts).some(act => act.friends)) throw new Error("share: only beside an act with friends: true");
+  }
   const sample = __sample();
-  const parts = Object.entries(sample).filter(([, part]) => part && typeof part === "object" && !Array.isArray(part));
+  const parts =Object.entries(sample).filter(([, part]) => part && typeof part === "object" && !Array.isArray(part));
   return JSON.stringify({
     name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(sample),
     partKeys: Object.fromEntries(parts.map(([key, part]) => [key, Object.keys(part)])),
     stateful: !!state, daily: __own(__PERIODS, String(reset)), acts, knobs, own: __def.look === "own", moves: !!__def.living, holdsRequest: "request" in __def,
-    settings: __settings(__def.settings), record, api: __def.api,
+    settings: __settings(__def.settings), record, api: __def.api, shares: __shares(),
   });
 }
 
@@ -518,12 +522,46 @@ function __act(input) {
   return JSON.stringify({ before: state, after: { ...state, ...changed } });
 }
 
+const __SHARE_MAX_BYTES = 16 * 1024;
+const __shares = () => __def.api !== undefined && __def.share !== undefined;
+
+function __share(view) {
+  const told = JSON.stringify(__def.share(view));
+  if (told?.[0] !== "{") throw new Error("share: returns an object");
+  let bytes = 0;
+  for (const char of told) bytes += char < "\x80" ? 1 : char < "\u0800" ? 2 : char.length > 1 ? 4 : 3;
+  if (bytes > __SHARE_MAX_BYTES) throw new Error(`share: returns at most ${__SHARE_MAX_BYTES} bytes, this is ${bytes}`);
+  const closed = new Set(Object.entries(__def.record || {}).filter(([, field]) => !field.friends).map(([name]) => name));
+  return JSON.parse(told, (key, value) => {
+    if (closed.has(key)) throw new Error(`share: "${key}" is a field of record with no friends: true, it does not leave the owner's devices`);
+    return value;
+  });
+}
+
+// The view of a program with share(): the same on a friend's device and on the owner's.
+function __friendly(view, { shared, waiting = [], people = {} }, me) {
+  const { data, inputs, state, settings, records, today, ...common } = view;
+  return { ...common, shared: shared ?? __share(view), waiting, people, me };
+}
+
+function __shared(input) {
+  const view = __view(JSON.parse(input));
+  return JSON.stringify(__share(view));
+}
+
 function __add(input) {
-  const { act, value, who, memory, now, zone, records, dayStart, nextDay, settings, knobs } = JSON.parse(input);
+  const request = JSON.parse(input);
+  const { act, value, who, memory, now, zone, records, dayStart, nextDay, settings, knobs } = request;
   const add = __own(__def.on || {}, act) && __def.on[act].add;
   if (typeof add !== "function") throw new Error(`no add act "${act}"`);
-  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone, records, dayStart, nextDay, settings, knobs });
-  return JSON.stringify(add({ ...view, state: __remembered(memory, now, zone), me: who }, value) || {});
+  const asked = { cols: 2, rows: 2, memory, now, zone, records, dayStart, nextDay, settings, knobs };
+  const state = __remembered(memory, now, zone);
+  if (__shares() && __def.on[act].friends) {
+    // With no `shared` given, as in the check, it is what share() makes of the sample.
+    const view = __friendly({ ...__view(asked), state }, request, who);
+    return JSON.stringify(add(view, value) || {});
+  }
+  return JSON.stringify(add({ ...__view({ ...asked, data: {} }), state, me: who }, value) || {});
 }
 
 function __tap(tap) {
@@ -538,9 +576,9 @@ function __tap(tap) {
   return { act, value, friends: !!__def.on[act].friends };
 }
 
-function __fact(name, { type, label, of, unit, min, max, signed, choices, value }, view) {
+function __fact(name, { type, label, of, unit, min, max, signed, choices, value }, view, inputs) {
   if (typeof value !== "function") throw new Error(`facts.${name}.value: not a function`);
-  if (of !== undefined && !(typeof of === "string" && __own(view.inputs, of))) throw new Error(`facts.${name}.of: there is no input "${of}"`);
+  if (of !== undefined && !(typeof of === "string" && __own(inputs, of))) throw new Error(`facts.${name}.of: there is no input "${of}"`);
   const said = value(view);
   if (type !== "choice" || said === undefined || said === null) return { name, type, label, of, unit, min, max, signed, value: said };
   const known = Array.isArray(choices) ? choices.includes(said) : __own(choices || {}, said);
@@ -577,8 +615,9 @@ const __TILE_MOMENTS_MAX = 96;
 
 function __moments(input) {
   const request = JSON.parse(input);
-  const view = __view(request);
+  const owner = __view(request);
   if (__def.api === undefined || !__def.moments) return "[]";
+  const view = __shares() ? __friendly(owner, request) : owner;
   const times = __def.moments(view);
   if (Array.isArray(times) && request.raw) return JSON.stringify(times);
   if (!Array.isArray(times) || !times.every(Number.isFinite)) throw new Error("moments: not a list of times in ms");
@@ -588,11 +627,12 @@ function __moments(input) {
 
 function __render(input) {
   const request = JSON.parse(input);
-  const view = __view(request);
-  const { living } = request, { data: seen, knobs: set, w, h } = view;
+  const owner = __view(request);
+  const view = __shares() ? __friendly(owner, request) : owner;
+  const { living } = request, { data: seen = {}, knobs: set, w, h } = view;
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
   __begin();
-  const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view));
+  const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view, owner.inputs));
   const out = __def.render(view);
   const list = nodes => nodes.flat(9).filter(Boolean);
   const nodes = list(Array.isArray(out) ? out : out.nodes);

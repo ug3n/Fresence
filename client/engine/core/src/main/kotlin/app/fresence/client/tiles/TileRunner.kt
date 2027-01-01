@@ -68,6 +68,10 @@ class TileInput(
     val records: JsonArray? = null,
     /** The start of the owner's present day; null is their midnight. */
     val dayStart: Long? = null,
+    /** What share() gave on the owner's device; null computes it from the rest, as only that device can. */
+    val shared: JsonObject? = null,
+    /** The entries friends added that are not in [shared] yet. */
+    val waiting: JsonArray? = null,
 )
 
 /** A tap on a node or a tile that names an act; `who` is empty for the owner. */
@@ -83,6 +87,10 @@ class TileAct(
     /** As [TileInput.settings]. */
     val settings: JsonObject = JsonObject(emptyMap()),
     val knobs: JsonObject = JsonObject(emptyMap()),
+    /** As [TileInput.shared], [TileInput.waiting] and [TileInput.people], for an act open to friends. */
+    val shared: JsonObject? = null,
+    val waiting: JsonArray? = null,
+    val people: Map<String, String> = emptyMap(),
 )
 
 /** What an act did; `before` is what the tile showed under the finger, so an undo writes it back. */
@@ -141,6 +149,8 @@ class TileDeclaration(
     /** The built-in tile the program is drawn over; it reads the rows of that tile and nothing else. */
     val lookOf: String? = null,
     val api: Int? = null,
+    /** It has share(), so friends' devices and its own renders get what that returns and no records. */
+    val shares: Boolean = false,
 ) {
     /** Its addresses and lines are read as all devices of the account read them, and its days are the account's. */
     val readsAcrossDevices: Boolean get() = api != null
@@ -284,6 +294,9 @@ class TileRunner(
 
     suspend fun sample(now: Long): TileResult<JsonObject> = decoded(run(now, "sample"))
 
+    /** What share() gives friends' devices of the owner's [input]; [input] has the records of the room it is for. */
+    suspend fun share(input: TileInput): TileResult<JsonObject> = decoded(run(input.now, "share", renderInput(input)))
+
     suspend fun render(input: TileInput): TileResult<Scene> = when (val output = run(input.now, "render", renderInput(input))) {
         is TileResult.Failed -> output
         is TileResult.Ok -> sceneOf(output.value)
@@ -371,6 +384,8 @@ internal fun renderInput(input: TileInput, more: JsonObjectBuilder.() -> Unit = 
     input.living?.let { put("living", it) }
     input.records?.let { put("records", it) }
     input.dayStart?.let { put("dayStart", it) }
+    input.shared?.let { put("shared", it) }
+    input.waiting?.let { put("waiting", it) }
     put("tone", input.tone)
     put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
     put("inputs", input.inputs.sortedByKey())
@@ -390,6 +405,9 @@ internal fun actInput(state: TileState, act: TileAct) = buildJsonObject {
     act.nextDay?.let { put("nextDay", it) }
     put("settings", act.settings.sortedByKey())
     put("knobs", act.knobs.sortedByKey())
+    act.shared?.let { put("shared", it) }
+    act.waiting?.let { put("waiting", it) }
+    put("people", JsonObject(act.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
 }.toString()
 
 private fun memory(state: TileState) = buildJsonObject {
