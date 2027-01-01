@@ -243,11 +243,13 @@ internal fun AccountContent.allowing(tile: String, hosts: List<AllowedHost>): Ac
 }
 
 /**
- * Allows the hosts of a tile put for the first time, null for one whose hosts are not known. With a grant there, an empty
- * one too, or a setting typed, the owner is asked instead: a new program must not choose where a typed key goes.
+ * Allows the first hosts of a tile, null for one whose hosts are not known. With a host allowed before or a setting typed
+ * the owner is asked instead: a new program must not choose where a typed key goes.
  */
 internal fun AccountContent.allowingFirst(tile: String, declared: TileDeclaration, hosts: List<AllowedHost>?): AccountContent {
-    val decided = listOf(tile, tile.tileOrigin).any { it in tile_grants || tile_setups[it]?.settings.orEmpty().isNotEmpty() }
+    val decided = listOf(tile, tile.tileOrigin).any {
+        tile_grants[it]?.hosts.orEmpty().isNotEmpty() || tile_setups[it]?.settings.orEmpty().isNotEmpty()
+    }
     val sendsNothing = hosts.isNullOrEmpty() && declared.settings.isEmpty()
     return if (hosts == null || decided || sendsNothing) this else allowing(tile, hosts)
 }

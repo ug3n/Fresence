@@ -123,10 +123,21 @@ class TileBenchTest {
         assertIs<TilePut.Added>(typed.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
         assertEquals(emptyList(), typed.account.value!!.allowedHosts("rate"))
 
-        val withoutAddress = Workbench(this)
-        assertIs<TilePut.Added>(withoutAddress.bench.put("rate", keyedTile))
-        assertIs<TilePut.Added>(withoutAddress.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
-        assertEquals(emptyList(), withoutAddress.account.value!!.allowedHosts("rate"))
+        val typedBetween = Workbench(this)
+        assertIs<TilePut.Added>(typedBetween.bench.put("rate", keyedTile))
+        typedBetween.account.value = typedBetween.account.value!!.copy(tile_setups = typed.account.value!!.tile_setups)
+        assertIs<TilePut.Added>(typedBetween.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
+        assertEquals(emptyList<AllowedHost>(), typedBetween.account.value!!.decidedHosts("rate"))
+    }
+
+    @Test
+    fun aTilePutBeforeItsSourceReadsWithoutAskingOnceTheSourceIsPut() = runTest {
+        val held = Workbench(this)
+
+        assertIs<TilePut.Added>(held.bench.put("rate", keyedTile))
+        assertIs<TilePut.Added>(held.bench.put("rate", keyedTile, source = sendsKeyTo("one.example")))
+
+        assertEquals(listOf(AllowedHost(host = "one.example", settings = listOf("token"))), held.account.value!!.allowedHosts("rate"))
     }
 
     private val walkAndLine = "source({ needs: { walk: { app: 'steps' }, gpu: { shell: 'gpu-load' } } });"
