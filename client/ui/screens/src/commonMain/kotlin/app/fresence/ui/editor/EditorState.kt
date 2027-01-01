@@ -21,6 +21,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.avatarIn
 import app.fresence.model.avatarOf
 import app.fresence.model.cardFor
+import app.fresence.model.onCard
 import app.fresence.model.ownAvatar
 import app.fresence.model.resolveCard
 import app.fresence.model.scene.LookLapse
@@ -591,7 +592,7 @@ internal fun Layout.fitted(): Layout = copy(row = row.fittedInto(GridKind.ROW), 
 
 internal fun AccountContent.layoutOf(scope: EditorScope): Layout = when (scope) {
     EditorScope.Main -> main_card?.layout
-    is EditorScope.Room -> cardFor(this, scope.room).layout
+    is EditorScope.Room -> cardFor(this, scope.room).layout?.onCard()
 } ?: Layout()
 
 internal fun AccountContent.slot(scope: EditorScope): Card? = when (scope) {

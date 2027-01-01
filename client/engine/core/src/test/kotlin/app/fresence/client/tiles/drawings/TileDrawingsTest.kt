@@ -223,6 +223,11 @@ class TileDrawingsTest {
         account.settle()
 
         assertEquals("full", account.plate)
+
+        account.say(AccountEntry(name = "incognito", content = ContentBlob(incognito = Incognito(note = "away"))))
+        account.settle()
+
+        assertNull(account.plate)
     }
 
     @Test

@@ -23,6 +23,8 @@ import app.fresence.model.AccountContent
 import app.fresence.model.ElementId
 import app.fresence.model.IQAIR
 import app.fresence.model.RoomId
+import app.fresence.model.openCards
+import app.fresence.model.openTiles
 import fresence.content.v1.Element
 import fresence.content.v1.FlightTile
 import fresence.content.v1.PersonSettings
@@ -142,6 +144,6 @@ private fun ownSighting(own: Map<RoomId, Map<ElementId, Element>>): Sighting? = 
     .mapNotNull { element -> element.flight?.let { flight -> element.observed_at?.let { Sighting(flight, instantOf(it)) } } }
     .maxByOrNull { it.at }
 
-private fun flightTileOf(content: AccountContent): FlightTile? = (listOfNotNull(content.main_card) + content.room_cards.values).firstNotNullOfOrNull { card ->
-    card.layout?.let { it.row + it.detail }.orEmpty().firstNotNullOfOrNull { widget -> widget.flight?.takeIf { it.callsign.isNotBlank() } }
+private fun flightTileOf(content: AccountContent): FlightTile? = content.openCards.firstNotNullOfOrNull { card ->
+    card.openTiles.firstNotNullOfOrNull { widget -> widget.flight?.takeIf { it.callsign.isNotBlank() } }
 }

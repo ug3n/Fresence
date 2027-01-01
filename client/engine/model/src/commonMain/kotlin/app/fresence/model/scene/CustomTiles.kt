@@ -4,6 +4,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
+import app.fresence.model.openTiles
 import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
@@ -31,8 +32,8 @@ sealed interface KnobValue {
     data class Word(val value: String) : KnobValue
 }
 
-/** The own tiles on the card, by the device that draws each. */
-fun Card.placedTiles(): List<ElementRef> = layout?.let { it.row + it.detail }.orEmpty().filterNot { it.hasLook }.mapNotNull { it.programRef }
+/** The own tiles the card gives a room, by the device that draws each. */
+fun Card.placedTiles(): List<ElementRef> = openTiles.filterNot { it.hasLook }.mapNotNull { it.programRef }
 
 /** The value an act of a scene is run with. */
 val Tap.knob: KnobValue? get() = number?.let(KnobValue::Amount) ?: text?.let(KnobValue::Word)

@@ -6,6 +6,7 @@ import app.fresence.model.DeviceView
 import app.fresence.model.PersonCardView
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
+import app.fresence.model.onCard
 import app.fresence.model.resolveCard
 import app.fresence.ui.Packs
 import app.fresence.ui.builtinSources
@@ -63,7 +64,7 @@ internal class TryOnChoice(private val agent: Agent) {
 
 internal fun tryOnUi(model: AppModel, room: RoomId, input: TryOnInput, now: Instant): TryOnUi? {
     val me = model.me ?: return null
-    val card = cardFor(me.content, room)
+    val card = cardFor(me.content, room).onCard()
     if (card.layout != me.content.main_card?.layout) return null
     val page = input.layouts.indexOf(input.picked ?: card.layout)
     if (page < 0) return null

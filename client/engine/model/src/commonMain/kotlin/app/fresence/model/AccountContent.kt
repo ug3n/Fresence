@@ -155,8 +155,8 @@ private fun privateEntry(field: String, key: String = "", value: PrivateContent)
 // The objects the value is made of, by object key: a field that holds its default has no object.
 val AccountContent.entries: Map<String, AccountEntry>
     get() = buildList {
-        main_card?.let { add(contentEntry("main_card", value = ContentBlob(main_card = it))) }
-        room_cards.forEach { (room, card) -> add(contentEntry("room_cards", room, ContentBlob(room_cards = mapOf(room to card)))) }
+        main_card?.let { add(contentEntry("main_card", value = ContentBlob(main_card = it.onCard()))) }
+        room_cards.forEach { (room, card) -> add(contentEntry("room_cards", room, ContentBlob(room_cards = mapOf(room to card.onCard())))) }
         if (packs.isNotEmpty()) add(contentEntry("packs", value = ContentBlob(packs = packs)))
         if (packs_hidden.isNotEmpty()) add(contentEntry("packs_hidden", value = ContentBlob(packs_hidden = packs_hidden)))
         devices.forEach { add(contentEntry("devices", it.device_id.hex(), ContentBlob(devices = listOf(it)))) }
@@ -175,7 +175,7 @@ val AccountContent.entries: Map<String, AccountEntry>
         tile_drafts.forEach { (key, draft) -> add(privateEntry("tile_drafts", key, PrivateContent(tile_drafts = mapOf(key to draft)))) }
         tile_wishes.forEach { (id, wish) -> add(privateEntry("tile_wishes", id, PrivateContent(tile_wishes = mapOf(id to wish)))) }
         tile_agent?.let { add(privateEntry("tile_agent", value = PrivateContent(tile_agent = it))) }
-        saved_cards.forEach { (id, card) -> add(privateEntry("saved_cards", id, PrivateContent(saved_cards = mapOf(id to card)))) }
+        saved_cards.forEach { (id, card) -> add(privateEntry("saved_cards", id, PrivateContent(saved_cards = mapOf(id to card.onCard())))) }
         sends_readings.forEach { (device, sends) -> add(privateEntry("sends_readings", device, PrivateContent(sends_readings = mapOf(device to sends)))) }
         custom_tiles.forEach { (id, tile) -> add(privateEntry("custom_tiles", id, PrivateContent(custom_tiles = mapOf(id to tile)))) }
         tile_versions.forEach { (key, version) -> add(privateEntry("tile_versions", key, PrivateContent(tile_versions = mapOf(key to version)))) }

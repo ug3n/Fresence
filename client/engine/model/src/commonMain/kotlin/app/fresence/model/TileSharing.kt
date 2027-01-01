@@ -6,17 +6,20 @@ import app.fresence.protocol.TILE_FACTS_MAX
 import app.fresence.protocol.TILE_FACTS_MAX_BYTES
 import app.fresence.protocol.TILE_FACT_TEXT_MAX_CHARS
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FactSet
 import fresence.content.v1.FactValue
 import fresence.content.v1.Layout
 import fresence.content.v1.OpenTile
 import fresence.content.v1.PlacedTile
+import fresence.content.v1.SavedCard
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileFact
 import fresence.content.v1.TilesPlaced
 import fresence.content.v1.Widget
 import okio.ByteString
+import kotlin.time.Instant
 import com.squareup.wire.Instant as WireInstant
 
 /** Asked apart from [TileArt.fits]: a drawing stands without facts that are over their bounds. */
@@ -49,6 +52,32 @@ fun offCard(open: Map<String, OpenTile>, room: ByteString, card: Layout?): List<
         .sortedWith(compareBy<Map.Entry<String, OpenTile>, WireInstant?>(byTime) { it.value.opened_at }.thenBy { it.key })
         .mapNotNull { it.value.widget }
         .take(OFF_CARD_TILES_MAX)
+}
+
+/** All a room gets of the owner: the tiles on show and those open beside them. */
+val Layout.openTiles: List<Widget> get() = row + detail + off_card.take(OFF_CARD_TILES_MAX)
+
+val Card.openTiles: List<Widget> get() = layout?.openTiles.orEmpty()
+
+/** As the account keeps a layout: [Layout.off_card] is only in the card a room gets. */
+fun Layout.onCard(): Layout = if (off_card.isEmpty()) this else copy(off_card = emptyList())
+
+fun Card.onCard(): Card = if (layout?.off_card.isNullOrEmpty()) this else copy(layout = layout.onCard())
+
+fun SavedCard.onCard(): SavedCard = copy(layout = layout?.onCard(), used = used?.onCard())
+
+/** The cards of the account, the main one first, and after them the tiles open to a room, as cards that show nothing. */
+val AccountContent.openCards: List<Card>
+    get() = listOfNotNull(main_card) + room_cards.entries.sortedBy { it.key }.map { it.value } +
+        open_tiles.values.filter { it.rooms.isNotEmpty() }.mapNotNull { it.widget }.chunked(OFF_CARD_TILES_MAX).map { Card(layout = Layout(off_card = it)) }
+
+/** Opens the tile to `rooms` and no others; to none closes it. A tile that is open already keeps its place among the open ones. */
+fun AccountContent.openedTo(rooms: Collection<RoomId>, tile: Widget, now: Instant): AccountContent {
+    val held = open_tiles.filter { (id, open) -> id == tile.id || tile.program != null && open.widget?.program?.tile == tile.program.tile }
+    val closed = open_tiles - held.keys
+    if (rooms.isEmpty()) return copy(open_tiles = closed)
+    val openedAt = held.values.mapNotNull { it.opened_at }.minWithOrNull(byTime) ?: now.toWire()
+    return copy(open_tiles = closed + (tile.id to OpenTile(widget = tile, rooms = rooms.map { it.bytes }.distinct(), opened_at = openedAt)))
 }
 
 fun TilesPlaced.fits(): Boolean = tiles.size <= TILES_PLACED_MAX
@@ -91,7 +120,7 @@ private fun BatteryTile.readings() = devices.map { ElementRef(element = "battery
 
 /** The tile of the owner's card in a room that `placed` means, null when the room gets it no more. */
 fun Layout.tileOf(placed: PlacedTile): Widget? {
-    val shown = (row + detail + off_card.take(OFF_CARD_TILES_MAX)).mapNotNull { widget -> widget.placedOf(placed.owner)?.let { widget to it } }
+    val shown = openTiles.mapNotNull { widget -> widget.placedOf(placed.owner)?.let { widget to it } }
     return shown.getOrNull(placedAmong(placed, shown.map { it.second }))?.first
 }
 

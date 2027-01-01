@@ -14,7 +14,13 @@ private val measureNames = mapOf(
     "sleep" to "Sleep",
 )
 
-fun Card.withFallback(): Card = copy(layout = layout?.copy(row = layout.row.map { it.withFallback() }, detail = layout.detail.map { it.withFallback() }))
+fun Card.withFallback(): Card = copy(
+    layout = layout?.copy(
+        row = layout.row.map { it.withFallback() },
+        detail = layout.detail.map { it.withFallback() },
+        off_card = layout.off_card.map { it.withFallback() },
+    ),
+)
 
 fun Widget.withFallback(): Widget = copy(fallback = fallbackFor(this))
 

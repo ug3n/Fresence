@@ -14,6 +14,7 @@ import app.fresence.client.runtime.pause
 import app.fresence.model.ClientError
 import app.fresence.model.PER_DEVICE
 import app.fresence.model.isAccessoryBattery
+import app.fresence.model.openCards
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.placedTiles
 import fresence.content.v1.Content
@@ -149,7 +150,7 @@ private fun IdentityState.Ready.group(): ByteString = accountGroupId(account).to
 /** The readings of this device that placed tiles take where another device of the account draws them. */
 internal fun IdentityState.Ready.askedByOwnDevices(): Set<String> {
     val others = chains[account]?.activeDevices().orEmpty().map { it.sign_key }.toSet() - device.bytes
-    return (listOfNotNull(content.main_card) + content.room_cards.values)
+    return content.openCards
         .flatMap { it.placedTiles() }
         .filter { ref -> if (ref.device.size == 0) others.isNotEmpty() else ref.device in others }
         .mapNotNull { content.tiles[it.element.removePrefix(TILE_PREFIX)] }

@@ -18,6 +18,7 @@ import app.fresence.model.CardKey
 import app.fresence.model.ClientError
 import app.fresence.model.MemberCard
 import app.fresence.model.RoomId
+import app.fresence.model.openTiles
 import fresence.content.v1.Element
 import fresence.content.v1.FlightTile
 import fresence.content.v1.Refreshed
@@ -274,7 +275,7 @@ internal fun groups(world: RefreshWorld, me: AccountId): List<Group> {
         if (me !in members) continue
         for ((owner, card) in cards) {
             if (owner == me || owner !in members || card.sealed) continue
-            for (widget in card.card.layout?.let { it.row + it.detail }.orEmpty()) {
+            for (widget in card.card.openTiles) {
                 for (source in RefreshSources.all) {
                     val ref = source.tileOf(widget) ?: continue
                     val elementId = ref.element.ifEmpty { source.element }

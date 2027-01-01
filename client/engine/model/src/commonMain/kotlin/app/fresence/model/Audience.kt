@@ -5,24 +5,21 @@ import fresence.content.v1.Card
 import fresence.content.v1.ElementRef
 import fresence.local.v1.Config
 
-fun elementRefs(card: Card): List<ElementRef> {
-    val layout = card.layout ?: return emptyList()
-    return (layout.row + layout.detail).flatMap { widget ->
-        buildList {
-            widget.measure?.ref?.let(::add)
-            widget.media?.ref?.let(::add)
-            widget.game?.ref?.let(::add)
-            widget.weather?.ref?.let(::add)
-            widget.chess?.ref?.let(::add)
-            widget.clock?.ref?.let(::add)
-            widget.air?.ref?.let(::add)
-            widget.flight?.ref?.let(::add)
-            widget.programRef?.let(::add)
-            widget.background?.element?.let(::add)
-            widget.battery?.devices?.forEach { add(ElementRef(element = "battery", device = it)) }
-            widget.battery?.accessories?.let(::addAll)
-            widget.computer?.let { computer -> computer.elements.forEach { add(ElementRef(element = it, device = computer.device)) } }
-        }
+fun elementRefs(card: Card): List<ElementRef> = card.openTiles.flatMap { widget ->
+    buildList {
+        widget.measure?.ref?.let(::add)
+        widget.media?.ref?.let(::add)
+        widget.game?.ref?.let(::add)
+        widget.weather?.ref?.let(::add)
+        widget.chess?.ref?.let(::add)
+        widget.clock?.ref?.let(::add)
+        widget.air?.ref?.let(::add)
+        widget.flight?.ref?.let(::add)
+        widget.programRef?.let(::add)
+        widget.background?.element?.let(::add)
+        widget.battery?.devices?.forEach { add(ElementRef(element = "battery", device = it)) }
+        widget.battery?.accessories?.let(::addAll)
+        widget.computer?.let { computer -> computer.elements.forEach { add(ElementRef(element = it, device = computer.device)) } }
     }
 }
 

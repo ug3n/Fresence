@@ -10,6 +10,7 @@ import app.fresence.model.ElementId
 import app.fresence.model.MemberCard
 import app.fresence.model.RefreshedFrom
 import app.fresence.model.RoomId
+import app.fresence.model.openTiles
 import fresence.content.v1.Element
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +44,7 @@ internal class RefreshedValues(private val log: Logger, private val clock: Serve
         now: Instant,
     ): MemberCard {
         var result = card
-        for (widget in card.card.layout?.let { it.row + it.detail }.orEmpty()) {
+        for (widget in card.card.openTiles) {
             for (source in RefreshSources.all) {
                 val ref = source.tileOf(widget) ?: continue
                 val elementId = ref.element.ifEmpty { source.element }
@@ -55,7 +56,7 @@ internal class RefreshedValues(private val log: Logger, private val clock: Serve
 
     private fun withFlights(card: MemberCard, now: Instant): MemberCard {
         val views = buildMap {
-            for (widget in card.card.layout?.let { it.row + it.detail }.orEmpty()) {
+            for (widget in card.card.openTiles) {
                 val tile = widget.flight ?: continue
                 val id = RefreshSources.flight.tileOf(widget)?.element.orEmpty().ifEmpty { RefreshSources.flight.element }
                 val seen = ownerValue(card.elements, RefreshSources.flight, id)

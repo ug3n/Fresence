@@ -10,6 +10,7 @@ import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
+import app.fresence.model.openCards
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
@@ -184,7 +185,7 @@ private class Program(val declared: TileDeclaration, val states: Map<String, Jso
 /** The name a card has `program` under as a program widget; null when it goes on the card as a scene or a look. */
 internal fun TileDeclaration.programName(program: TileProgram): String? = program.name.ifBlank { name }.takeIf { api != null && lookOf == null }
 
-private fun AccountContent?.shownLayouts(): List<Layout> = (listOfNotNull(this?.main_card) + this?.room_cards?.values.orEmpty()).mapNotNull { it.layout }
+private fun AccountContent?.shownLayouts(): List<Layout> = this?.openCards.orEmpty().mapNotNull { it.layout }
 
 private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
     val programName = declared?.programName(program)

@@ -5,6 +5,8 @@ import app.fresence.model.DeviceId
 import app.fresence.model.elementRefs
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.isPostId
+import app.fresence.model.openCards
+import app.fresence.model.openTiles
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
@@ -58,8 +60,7 @@ object Elements {
     }
 
     fun placements(card: Card, device: DeviceId): Map<String, Set<Placement>> {
-        val layout = card.layout ?: return emptyMap()
-        return (layout.row + layout.detail).mapNotNull { widget ->
+        return card.openTiles.mapNotNull { widget ->
             val ref = widget.programRef?.takeIf { it.device == device.bytes || it.device.size == 0 && !widget.hasLook } ?: return@mapNotNull null
             val rows = if (widget.hasLook) widget.lookRefs ?: return@mapNotNull null else null
             val dress = if (rows != null) widget.dress else TileDress()
@@ -76,25 +77,21 @@ object Elements {
         tilePlacements(content, card, device) - card.programTiles()
 
     /** On every card, by tile. A look is drawn for the first placement: the main card goes before those of the rooms. */
-    fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> = cards(content)
+    fun tilePlacements(content: AccountContent, device: DeviceId): Map<String, List<Placement>> = content.openCards
         .flatMap { tilePlacements(content, it, device).entries }
         .groupBy({ it.key }, { it.value })
         .mapValues { it.value.flatten() }
 
     /** The device each card names for a tile and the size there, whichever device that is. A look is left out: only its device draws it. */
-    fun tilesOfAllDevices(content: AccountContent): Map<String, List<Pair<DeviceId, TileSize>>> = cards(content)
-        .flatMap { it.layout?.row.orEmpty() + it.layout?.detail.orEmpty() }
+    fun tilesOfAllDevices(content: AccountContent): Map<String, List<Pair<DeviceId, TileSize>>> = content.openCards
+        .flatMap { it.openTiles }
         .mapNotNull { widget ->
             val tile = widget.programTile?.takeIf { it in content.tiles && !widget.hasLook } ?: return@mapNotNull null
             tile to (DeviceId(checkNotNull(widget.programRef).device) to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1))
         }
         .groupBy({ it.first }, { it.second })
 
-    private fun cards(content: AccountContent): List<Card> = listOfNotNull(content.main_card) +
-        content.room_cards.entries.sortedBy { it.key }.map { it.value }
-
-    fun referenced(content: AccountContent, id: String): Boolean =
-        (listOfNotNull(content.main_card) + content.room_cards.values).any { card -> elementRefs(card).any { it.element == id } }
+    fun referenced(content: AccountContent, id: String): Boolean = content.openCards.any { card -> elementRefs(card).any { it.element == id } }
 
     fun assemble(readings: Readings, wanted: Set<String>, config: Config): Map<String, Element> = readings.bodies.entries
         .filter { (id, _) -> id.value in wanted && validFor(id.value, config) != null }

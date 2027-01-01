@@ -12,6 +12,8 @@ import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.boundRefs
 import app.fresence.model.bounded
+import app.fresence.model.openCards
+import app.fresence.model.openTiles
 import app.fresence.model.scene.Fact
 import app.fresence.model.scene.LookValue
 import app.fresence.model.scene.TileDress
@@ -92,8 +94,8 @@ internal fun accountReadings(shown: Flow<IdentityState>, own: Flow<Map<String, E
     }.distinctUntilChanged()
 
 private val AccountContent.texts: Map<ElementRef, TextTile>
-    get() = (listOfNotNull(main_card) + room_cards.values)
-        .flatMap { card -> card.layout?.let { it.row + it.detail }.orEmpty() }
+    get() = openCards
+        .flatMap { it.openTiles }
         .mapNotNull { it.text }
         .associate { it.lookRef to it.bounded() }
 

@@ -76,6 +76,9 @@ class TileRebinding(
         main_card = account.main_card?.let { card -> card.copy(layout = card.layout?.let { on(account, it) }) },
         room_cards = account.room_cards.mapValues { (_, card) -> card.copy(layout = card.layout?.let { on(account, it) }) },
         saved_cards = account.saved_cards.mapValues { (_, card) -> onSaved(account, card) },
+        open_tiles = account.open_tiles.mapValues { (_, open) ->
+            open.copy(widget = open.widget?.let { on(account, Layout(off_card = listOf(it))).off_card.single() })
+        },
     )
 
     private fun onSaved(account: AccountContent, card: SavedCard): SavedCard {
@@ -93,7 +96,11 @@ class TileRebinding(
             val own = ownTileRef ?: return withProgramRef { if (reads == TileReads.ANY) it else it.copy(device = device(it.device, account)) }
             return asOwnTile(own.copy(device = device(own.device, account)), programName)
         }
-        return layout.copy(row = layout.row.map { it.moved() }, detail = layout.detail.map { it.moved() })
+        return layout.copy(
+            row = layout.row.map { it.moved() },
+            detail = layout.detail.map { it.moved() },
+            off_card = layout.off_card.map { it.moved() },
+        )
     }
 
     private fun device(bound: ByteString, account: AccountContent): ByteString {

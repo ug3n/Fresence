@@ -19,13 +19,13 @@ import app.fresence.model.HeldDrawing
 import app.fresence.model.MemberCard
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
+import app.fresence.model.openTiles
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.placedTiles
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.tiles.LogHead
-import app.fresence.protocol.OFF_CARD_TILES_MAX
 import fresence.content.v1.Content
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
@@ -47,7 +47,7 @@ internal fun AccountContent.awaitedDrawings(here: ByteString, shown: Map<RoomId,
         .toMap()
 }
 
-private fun Layout.namedTiles(shows: (Widget) -> Boolean): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX))
+private fun Layout.namedTiles(shows: (Widget) -> Boolean): List<Pair<String, ByteString>> = openTiles
     .filter(shows)
     .mapNotNull { widget ->
         widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device }
@@ -84,10 +84,7 @@ internal class OwnTileRooms(
         val hidden = privacy.at(me).hiddenRooms
         return memberRooms(rooms.value, me).associateWith { room ->
             if (room in hidden) return@associateWith emptySet()
-            val layout = cardFor(me.content, room).layout
-            (layout?.row.orEmpty() + layout?.detail.orEmpty())
-                .mapNotNull { it.programTile }
-                .filterTo(HashSet()) { it in me.content.tiles }
+            cardFor(me.content, room).openTiles.mapNotNull { it.programTile }.filterTo(HashSet()) { it in me.content.tiles }
         }
     }
 

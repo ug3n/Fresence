@@ -2,6 +2,8 @@ package app.fresence.model
 
 import fresence.content.v1.Card
 import fresence.content.v1.Incognito
+import fresence.content.v1.Layout
+import fresence.content.v1.Widget
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -17,9 +19,11 @@ fun cardFor(content: AccountContent, room: RoomId): Card {
         name = name,
         devices = content.devices,
         incognito = sealOf(content.incognito, content.room_incognito[room.bytes.hex()]),
-        layout = source.layout,
+        layout = source.layout.withOffCard(offCard(content.open_tiles, room.bytes, source.layout)),
     )
 }
+
+private fun Layout?.withOffCard(tiles: List<Widget>): Layout? = if (tiles.isEmpty()) this?.onCard() else (this ?: Layout()).copy(off_card = tiles)
 
 // A room's own card gives up the copy of the name an earlier version left in it and shows the main card's.
 fun AccountContent.named(name: String): AccountContent = copy(

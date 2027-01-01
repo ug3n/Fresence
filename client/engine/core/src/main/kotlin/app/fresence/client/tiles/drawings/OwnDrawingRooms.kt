@@ -10,12 +10,12 @@ import app.fresence.client.identity.isRemoval
 import app.fresence.client.identity.newestByKey
 import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
+import app.fresence.model.offCard
+import app.fresence.model.openTiles
 import app.fresence.model.scene.programTile
 import app.fresence.model.toInstant
-import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Incognito
-import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString
@@ -32,14 +32,14 @@ internal fun hideOf(logged: Map<String, LoggedObject>, room: RoomId, tile: Strin
     val roomCard = ofRoom?.content?.account?.content?.room_cards?.get(hex)
     val card = roomCard ?: main.content.account?.content?.main_card ?: return null
     val cardPlace = if (roomCard == null) maxOf(main.valueSeq, ofRoom?.valueSeq ?: 0) else ofRoom.valueSeq
-    val offCard = logged.filterKeys { it.startsWith(OPEN_TILES_KEY) }.values
-    val open = offCard.flatMap { it.content.account?.content?.open_tiles?.values.orEmpty() }
-        .any { room.bytes in it.rooms && it.widget?.names(tile) == true }
+    val opened = logged.filterKeys { it.startsWith(OPEN_TILES_KEY) }.values
+    val openTiles = opened.flatMap { it.content.account?.content?.open_tiles?.entries.orEmpty() }.associate { it.toPair() }
+    val shows = (card.openTiles + offCard(openTiles, room.bytes, card.layout)).any { it.programTile == tile }
     val removed = logged["account/tiles/$tile"]?.takeIf { it.content.account?.isRemoval == true }
     val all = logged["account/incognito"]
     val inRoom = logged["account/room_incognito/$hex"]
     val hides = listOfNotNull(
-        TileHide(maxOf(cardPlace, offCard.maxOfOrNull { it.valueSeq } ?: 0)).takeUnless { open || card.shows(tile) },
+        TileHide(maxOf(cardPlace, opened.maxOfOrNull { it.valueSeq } ?: 0)).takeUnless { shows },
         removed?.let { TileHide(it.valueSeq) },
         all?.hideOf(all.content.account?.content?.incognito, now),
         inRoom?.hideOf(inRoom.content.account?.content?.room_incognito?.get(hex), now),
@@ -51,10 +51,6 @@ private fun LoggedObject.hideOf(incognito: Incognito?, now: Instant): TileHide? 
     val until = (incognito ?: return null).until?.toInstant()
     return TileHide(valueSeq, until).takeIf { until == null || until > now }
 }
-
-private fun Card.shows(tile: String) = layout?.row.orEmpty().plus(layout?.detail.orEmpty()).any { it.names(tile) }
-
-private fun Widget.names(tile: String) = programTile == tile
 
 internal fun heldDrawings(writes: List<Pair<ByteString, Content>>): Map<String, List<HeldDrawing>> = writes
     .mapNotNull { (device, content) -> content.drawnTile()?.let { Triple(it, device, content) } }

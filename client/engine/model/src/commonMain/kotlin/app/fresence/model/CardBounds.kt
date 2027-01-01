@@ -11,6 +11,7 @@ import app.fresence.protocol.CARD_SEASON_YEAR_MAX
 import app.fresence.protocol.CARD_SEASON_YEAR_MIN
 import app.fresence.protocol.CARD_TEXT_MAX_CHARS
 import app.fresence.protocol.CARD_URL_MAX_CHARS
+import app.fresence.protocol.OFF_CARD_TILES_MAX
 import app.fresence.protocol.SCENE_MAX_BYTES
 import app.fresence.protocol.SCENE_MAX_GOO
 import app.fresence.protocol.SCENE_MAX_GOO_BLOBS
@@ -42,7 +43,11 @@ fun boundCard(card: Card): Card {
         name = card.name.cut(CARD_NAME_MAX_CHARS),
         devices = card.devices.take(CARD_DEVICES_MAX).map { it.copy(name = it.name.cut(CARD_TEXT_MAX_CHARS)) },
         incognito = card.incognito?.let { it.copy(note = it.note.cut(CARD_TEXT_MAX_CHARS)) },
-        layout = layout?.copy(row = fitted(layout.row, CARD_ROW_GRID_ROWS), detail = fitted(layout.detail, CARD_DETAIL_GRID_ROWS)),
+        layout = layout?.copy(
+            row = fitted(layout.row, CARD_ROW_GRID_ROWS),
+            detail = fitted(layout.detail, CARD_DETAIL_GRID_ROWS),
+            off_card = layout.off_card.take(OFF_CARD_TILES_MAX).map(::bounded),
+        ),
     )
 }
 

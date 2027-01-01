@@ -176,6 +176,22 @@ private fun AccountEntry.withCard(card: Card): AccountEntry = copy(
 // What a room without a card of its own shows, as the card an edit of it starts from. The name stays the main card's.
 private fun inherited(main: Card?): Card = (main ?: Card()).copy(name = "")
 
+private enum class WriteTurn { OPENS, CARDS, CLOSES }
+
+/**
+ * The entries an edit writes, a removed one with no content. Another device may read half of them: a tile moved between a
+ * card and the open ones is then in both, never in neither.
+ */
+internal fun entriesToWrite(was: Map<String, AccountEntry>, now: Map<String, AccountEntry>): List<AccountEntry> =
+    now.filter { (key, entry) -> was[key] != entry }.entries.sortedBy { (key, entry) -> entry.turnOver(was[key]) }.map { it.value } +
+        (was - now.keys).values.map { AccountEntry(name = it.name, key = it.key) }
+
+private fun AccountEntry.turnOver(before: AccountEntry?): WriteTurn {
+    val open = content?.open_tiles?.get(key) ?: return WriteTurn.CARDS
+    val rooms = before?.content?.open_tiles?.get(key)?.rooms.orEmpty()
+    return if (open.rooms.containsAll(rooms)) WriteTurn.OPENS else WriteTurn.CLOSES
+}
+
 internal fun madeOver(key: String, entry: AccountEntry, logged: Map<String, LoggedObject>, waiting: Content?): AccountWrite {
     val content = Content(account = entry)
     val saved = entry.savedCard
@@ -288,12 +304,11 @@ internal class AccountData(
         val drafted = basedOn?.let { edited.withDraftedCards(it, block(it), before) } ?: edited
         val after = drafted.withoutLeftovers(before)
         tileRefusal(before, after)?.let { throw ClientError.Limit(it, null) }
-        val was = before.entries
         val now = after.entries
         val changed = buildList {
-            for ((key, entry) in now) if (was[key] != entry) add(madeOver(key, entry, held.logged, held.waiting[key]?.content))
-            for ((key, entry) in was) {
-                if (key !in now) add(AccountWrite(Content(account = AccountEntry(name = entry.name, key = entry.key))))
+            for (entry in entriesToWrite(before.entries, now)) {
+                val key = accountKey(entry)
+                add(if (key in now) madeOver(key, entry, held.logged, held.waiting[key]?.content) else AccountWrite(Content(account = entry)))
             }
             for ((name, image) in after.avatars) {
                 if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))

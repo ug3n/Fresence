@@ -1,5 +1,6 @@
 package app.fresence.model.scene
 
+import app.fresence.model.openTiles
 import app.fresence.model.toInstant
 import com.squareup.wire.Instant
 import com.squareup.wire.durationOfSeconds
@@ -25,7 +26,7 @@ val Widget.programRef: ElementRef? get() = scene?.ref ?: program?.ref ?: drawn?.
 
 val Widget.programTile: String? get() = programRef?.element?.takeIf { it.startsWith(TILE_PREFIX) }?.removePrefix(TILE_PREFIX)
 
-fun Card.programTiles(): Set<String> = layout?.let { it.row + it.detail }.orEmpty().mapNotNullTo(HashSet()) { it.program?.tile }
+fun Card.programTiles(): Set<String> = openTiles.mapNotNullTo(HashSet()) { it.program?.tile }
 
 private val ProgramTile.ref: ElementRef get() = ElementRef(element = TILE_PREFIX + tile)
 
@@ -50,7 +51,7 @@ fun Widget.asOwnTile(ref: ElementRef, programName: String?): Widget = if (progra
 }
 
 /** False while a card has the tile as another kind of widget, or as a program one under another name. */
-fun Layout.holdsAs(tile: String, programName: String?): Boolean = (row + detail)
+fun Layout.holdsAs(tile: String, programName: String?): Boolean = openTiles
     .filter { it.ownTileRef?.element == TILE_PREFIX + tile }
     .all { if (programName == null) it.program == null else it.program != null && it.label == programName }
 

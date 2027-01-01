@@ -206,14 +206,15 @@ private fun AccountContent.withSettingsIn(card: String, shown: Layout): AccountC
     return copy(saved_cards = saved_cards + (card to saved.copy(tiles = set)))
 }
 
-/** The custom tiles on the cards a change of the main card, or of `room`, leaves alone. */
+/** The custom tiles a change of the main card, or of `room`, leaves alone: those of the other cards and those open without a card. */
 private fun AccountContent.shownBeside(room: RoomId?): Set<String> {
     val cards: List<Card> = if (room == null) {
         room_cards.values.toList()
     } else {
         listOfNotNull(main_card) + room_cards.filterKeys { it != room.bytes.hex() }.values
     }
-    return cards.mapNotNull(Card::layout).flatMap { it.customTiles }.toSet()
+    val open = open_tiles.values.filter { it.rooms.isNotEmpty() }.mapNotNull { it.widget?.programTile }
+    return cards.mapNotNull(Card::layout).flatMap { it.customTiles }.toSet() + open
 }
 
 /**

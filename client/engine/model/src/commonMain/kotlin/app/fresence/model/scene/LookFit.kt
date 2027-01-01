@@ -2,6 +2,7 @@ package app.fresence.model.scene
 
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.openTiles
 import app.fresence.model.toInstant
 import fresence.content.v1.Card
 import fresence.content.v1.Element
@@ -61,7 +62,7 @@ private fun Widget.fittingDrawings(rows: List<ElementRef>?, elements: DeviceElem
 }
 
 /** Whether a drawing of any look on the card has arrived. */
-fun Card.holdsLook(elements: Map<DeviceId, Map<ElementId, Element>>): Boolean = widgets.any { widget -> widget.lookRef?.let(elements::of)?.scene != null }
+fun Card.holdsLook(elements: Map<DeviceId, Map<ElementId, Element>>): Boolean = openTiles.any { widget -> widget.lookRef?.let(elements::of)?.scene != null }
 
 /** Since when the drawings on a card differ from its readings and its tiles; `nextAt` is when that can change with no new element. */
 data class LookLag(val since: Map<LookLapse, Instant> = emptyMap(), val nextAt: Instant? = null) {
@@ -78,7 +79,7 @@ fun lookLag(before: LookLag?, card: Card, elements: Map<DeviceId, Map<ElementId,
     val dresses = card.otherDresses(elements)
     dresses.associateWithTo(since) { before?.replacedBy(it, dresses) ?: before.sinceOf(it, now, atStart = now - LOOK_GRACE) }
     val moments = mutableListOf<Instant>()
-    for (widget in card.widgets) {
+    for (widget in card.openTiles) {
         val ref = widget.lookRef ?: continue
         for (drawing in widget.coveredDrawings(elements)) {
             val look = drawing.look ?: continue
@@ -102,9 +103,7 @@ private fun LookLag.replacedBy(next: LookDress, shown: List<LookDress>): Instant
     return since.filterKeys { it is LookDress && it !in shown && it.copy(worn = next.worn) == next }.values.minOrNull()
 }
 
-private val Card.widgets: List<Widget> get() = layout?.let { it.row + it.detail }.orEmpty()
-
-private fun Card.otherDresses(elements: DeviceElements): List<LookDress> = widgets.flatMap { widget ->
+private fun Card.otherDresses(elements: DeviceElements): List<LookDress> = openTiles.flatMap { widget ->
     widget.coveredDrawings(elements).mapNotNull { drawing ->
         val look = drawing.look ?: return@mapNotNull null
         widget.lookRef?.let { widget.dressUnder(it, look) }?.takeIf { it.drawn != it.worn }
