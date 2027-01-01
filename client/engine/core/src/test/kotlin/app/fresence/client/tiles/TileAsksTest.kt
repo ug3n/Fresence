@@ -16,7 +16,6 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private val NOW = Instant.fromEpochMilliseconds(1_766_400_000_000)
@@ -120,7 +119,7 @@ class TileAsksTest {
         val chosen = mapOf("glass" to FieldValue(number = 400.0), "secret" to FieldValue(key = "k-1"))
         val own = TileAsks({ code }, { null }, journal, { NOW }, { TimeZone.UTC }, newApi = true, settings = { chosen })
 
-        assertTrue(own.tap("t", "pour", null))
+        assertIs<OwnAct.Added>(own.tap("t", "pour", null))
 
         assertEquals(listOf(mapOf("ml" to FieldValue(number = 400.0), "note" to FieldValue(text = "false"))), journal.records)
     }
