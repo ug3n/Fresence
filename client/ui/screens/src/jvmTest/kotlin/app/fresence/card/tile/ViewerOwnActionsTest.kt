@@ -70,7 +70,7 @@ class ViewerOwnActionsTest {
         onNodeWithContentDescription("Delete photo").performClick()
         frames()
         assertEquals(emptyList(), deleted)
-        onNodeWithContentDescription("Tap again to delete").performClick()
+        onNodeWithContentDescription("Once more to delete").performClick()
         frames()
         assertEquals(listOf(jpeg.id), deleted)
     }

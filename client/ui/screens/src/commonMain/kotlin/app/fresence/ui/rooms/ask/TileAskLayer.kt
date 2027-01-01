@@ -61,6 +61,7 @@ import app.fresence.ui.rooms.OwnTileActs
 import app.fresence.ui.rooms.link.TileLinkLayer
 import app.fresence.uikit.LocalNow
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.rememberFocusOnShow
 import app.fresence.uikit.safeDrawingAboveKeyboard
 import app.fresence.uikit.sendOnEnter
@@ -135,17 +136,20 @@ private fun Asked(asking: TileAsking, asked: AskedTile, colors: GrownColors) {
 @Composable
 private fun Done(asked: AskedTile, colors: GrownColors, onDone: () -> Unit) {
     val typing = asked.ask.type == TileAskType.TEXT || asked.ask.type == TileAskType.NUMBER
-    FilledIconButton(
-        onDone,
-        Modifier.size(DoneSize).then(if (typing) Modifier else Modifier.focusRequester(rememberFocusOnShow())),
-        enabled = asked.entered() != null,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = colors.content,
-            contentColor = colors.plate,
-            disabledContainerColor = colors.content.copy(alpha = CHIP_ALPHA),
-            disabledContentColor = colors.content.copy(alpha = QUIET_ALPHA),
-        ),
-    ) { Symbol("check", contentDescription = stringResource(Res.string.action_done)) }
+    val done = stringResource(Res.string.action_done)
+    Tooltip(done) {
+        FilledIconButton(
+            onDone,
+            Modifier.size(DoneSize).then(if (typing) Modifier else Modifier.focusRequester(rememberFocusOnShow())),
+            enabled = asked.entered() != null,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = colors.content,
+                contentColor = colors.plate,
+                disabledContainerColor = colors.content.copy(alpha = CHIP_ALPHA),
+                disabledContentColor = colors.content.copy(alpha = QUIET_ALPHA),
+            ),
+        ) { Symbol("check", contentDescription = done) }
+    }
 }
 
 @Composable

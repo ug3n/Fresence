@@ -42,7 +42,7 @@ private val PhotoInTheMenu = hasContentDescription("Photo, ", substring = true) 
 private val DeletePhoto = hasContentDescription("Delete photo") and hasClickAction()
 private val SeenIn = SemanticsMatcher("seen in") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Seen in" }
 private val Cancel = hasText("Cancel") and hasClickAction()
-private val DeleteAgain = hasContentDescription("Tap again to delete") and hasClickAction()
+private val DeleteAgain = hasContentDescription("Once more to delete") and hasClickAction()
 private val Segments = hasTestTag(VIEWER_DOTS)
 private val FivePhotos = hasText("5 photos") and hasClickAction()
 private val Thumbnail = SemanticsMatcher("is a thumbnail of the card viewer") { node ->

@@ -86,7 +86,7 @@ class CaptureTrashTest : MainClockTest() {
 
     private fun ComposeUiTest.thumbnails() = onAllNodes(thumbnail).fetchSemanticsNodes()
 
-    private fun ComposeUiTest.assertArmed(armed: Boolean) = onAllNodes(hasContentDescription("Tap again to delete"), useUnmergedTree = true)
+    private fun ComposeUiTest.assertArmed(armed: Boolean) = onAllNodes(hasContentDescription("Once more to delete"), useUnmergedTree = true)
         .assertCountEquals(if (armed) 1 else 0)
 
     @Test
