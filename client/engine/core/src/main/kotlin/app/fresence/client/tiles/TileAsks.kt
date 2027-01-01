@@ -56,6 +56,7 @@ internal class TileAsks(
     private val newApi: Boolean = TileApi.open,
     private val dayStarts: (tile: String) -> Int = { 0 },
     private val settings: (tile: String) -> Map<String, FieldValue> = { emptyMap() },
+    private val knobs: (tile: String) -> JsonObject = { JsonObject(emptyMap()) },
 ) {
     private val declarations = MutableStateFlow(emptyMap<String, TileDeclaration>())
 
@@ -119,6 +120,7 @@ internal class TileAsks(
             dayStart = dayStart(at, zone, starts).toEpochMilliseconds(),
             nextDay = nextDayStart(at, zone, starts).toEpochMilliseconds(),
             settings = declared.drawnSettings(settings(tile)),
+            knobs = knobs(tile),
         )
         val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return null
         val fields = declared.recordFields(returned.value, asked) ?: return null

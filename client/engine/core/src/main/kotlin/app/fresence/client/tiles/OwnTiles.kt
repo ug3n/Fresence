@@ -109,6 +109,8 @@ internal class OwnTiles(
         serverClock::now,
         env.zone,
         dayStarts = { content.value?.tile_setups?.get(it)?.day_starts ?: 0 },
+        settings = { content.value?.tile_setups?.get(it)?.settings.orEmpty() },
+        knobs = { content.value?.tiles?.get(it)?.knobs.toJson() },
     )
 
     init {

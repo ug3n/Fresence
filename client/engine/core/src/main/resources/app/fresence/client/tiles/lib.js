@@ -518,10 +518,10 @@ function __act(input) {
 }
 
 function __add(input) {
-  const { act, value, who, memory, now, zone, records, dayStart, nextDay, settings } = JSON.parse(input);
-  const add =__own(__def.on || {}, act) && __def.on[act].add;
+  const { act, value, who, memory, now, zone, records, dayStart, nextDay, settings, knobs } = JSON.parse(input);
+  const add = __own(__def.on || {}, act) && __def.on[act].add;
   if (typeof add !== "function") throw new Error(`no add act "${act}"`);
-  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone, records, dayStart, nextDay, settings });
+  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone, records, dayStart, nextDay, settings, knobs });
   return JSON.stringify(add({ ...view, state: __remembered(memory, now, zone), me: who }, value) || {});
 }
 

@@ -79,6 +79,7 @@ class TileAct(
     val nextDay: Long? = null,
     /** As [TileInput.settings]. */
     val settings: JsonObject = JsonObject(emptyMap()),
+    val knobs: JsonObject = JsonObject(emptyMap()),
 )
 
 /** What an act did; `before` is what the tile showed under the finger, so an undo writes it back. */
@@ -384,6 +385,7 @@ internal fun actInput(state: TileState, act: TileAct) = buildJsonObject {
     act.dayStart?.let { put("dayStart", it) }
     act.nextDay?.let { put("nextDay", it) }
     put("settings", act.settings.sortedByKey())
+    put("knobs", act.knobs.sortedByKey())
 }.toString()
 
 private fun memory(state: TileState) = buildJsonObject {

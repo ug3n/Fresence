@@ -2,13 +2,21 @@ package app.fresence.desktop.journey
 
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 
 private const val PROGRAM = """tile({
   api: 2,
   name: "Cups",
   settings: { nick: { type: "text", label: "Nick", value: "anna" }, goal: { type: "number", label: "Goal", unit: "cups", max: 20 } },
+  knobs: { mood: { label: "Mood", choices: ["calm", "high"], value: "calm" } },
   sample: {},
+  record: { said: { type: "text", label: "Said" } },
+  on: { log: { label: "log", add: ({ settings, knobs }) => ({ said: settings.nick + " " + knobs.mood }) } },
   render: ({ settings }) => [text("nick " + (settings.nick ?? "-"), 16, 16, 12), text("goal " + (settings.goal ?? "-"), 16, 48, 12)],
 });"""
 
@@ -30,6 +38,8 @@ class TileProgramSettingsJourneyTest {
         ann.fillsIn("Nick", "bob")
         ann.await("the nick kept") { ann.setting(tile, "nick")?.text == "bob" }
         ann.seesDrawn("nick bob")
+        ann.addsByTheTileInAHighMood(tile)
+        ann.await("what add read of the person") { ann.said(tile) == listOf("bob high") }
 
         ann.typesIn("Nick", "x".repeat(TYPED_CHARS))
         ann.letsGoOfTheOwnTile()
@@ -60,6 +70,16 @@ private fun Device.usesAProgramWithSettings(agent: UsersAgent): String {
 }
 
 private fun Device.setting(tile: String, name: String) = model.me?.content?.tile_setups?.get(tile)?.settings?.get(name)
+
+private fun Device.addsByTheTileInAHighMood(tile: String) = step("adds by the tile in a high mood") {
+    engine {
+        val setup = TileSetup(knobs = mapOf("mood" to KnobValue.Word("high")))
+        customTiles.tuneTile(TileLook(tile, version = null, TileSize(2, 2), state = null, setup))
+        customTiles.actOnTile(tile, "log")
+    }
+}
+
+private fun Device.said(tile: String) = engine { tileJournal.records(tile).first().map { it.fields["said"]?.text } }
 
 private fun Device.drawnLines(): List<String> = model.cards.values.mapNotNull { it[model.me?.account] }
     .flatMap { card -> card.elements[model.me?.device]?.values.orEmpty() }
