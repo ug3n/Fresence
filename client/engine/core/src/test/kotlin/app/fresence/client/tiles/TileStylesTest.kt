@@ -50,6 +50,7 @@ private suspend fun refusal(code: String, source: String = ""): String {
 private fun hashedTiles(style: String): List<String> = when (style) {
     "glass@1" -> glassFacts.map(::glassTile)
     "drawn@1" -> drawnFacts.map(::drawnTile)
+    "manga@1" -> mangaFacts.map(::mangaTile)
     else -> layouts.flatMap { layout -> looks.flatMap { look -> subjects.map { tile(style, layout, look, it) } } }
 }
 
@@ -89,7 +90,7 @@ class TileStylesTest {
 
     @Test
     fun anUnknownStyleOrVersionIsRefused() = runTest {
-        for (style in listOf("manga@1", "material@2", "material", "constructor")) {
+        for (style in listOf("manga@2", "material@2", "material", "constructor")) {
             assertContains(refusal(tile(style)), "style: no \"$style\", there is ${TileStyles.ids.joinToString()}")
         }
     }
