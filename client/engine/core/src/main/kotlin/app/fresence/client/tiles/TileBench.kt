@@ -291,7 +291,9 @@ class TileBench(
         if (content.value == null) return null
         var taken: TileTaken? = null
         edit { held ->
-            val wish = held.tile_wishes[tile]?.takeIf { it.stage(env.clock.now()) in listOf(WishStage.WAITING, WishStage.FAILED) }
+            val wish = held.tile_wishes[tile]?.takeIf {
+                it.waits_since == null && it.stage(env.clock.now()) in listOf(WishStage.WAITING, WishStage.FAILED)
+            }
             taken = wish?.let { TileTaken(tile, session, it.made_at?.toKotlinInstant()) }
             if (wish == null) held else held.withWish(tile, wish.copy(taken_at = now(), given_up = 0))
         }

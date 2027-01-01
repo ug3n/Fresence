@@ -3,6 +3,7 @@ package app.fresence.client.tiles
 import app.fresence.model.AccountContent
 import app.fresence.model.scene.TileWishView
 import app.fresence.model.tileVersions
+import fresence.content.v1.CardPlan
 import fresence.content.v1.TileWish
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -50,6 +51,16 @@ internal fun AccountContent.wishId(asked: String): String =
     if (asked in tile_wishes) asked else tile_wishes.entries.firstOrNull { it.value.asked_as == asked }?.key ?: asked
 
 internal fun AccountContent.withWish(tile: String, wish: TileWish) = copy(tile_wishes = tile_wishes + (tile to wish))
+
+/** `given_up` keeps away the agent of an app that does not know `waits_since`. */
+internal fun TileWish.waitingWith(plan: CardPlan, now: Instant) =
+    copy(plan = plan, waits_since = now.toJavaInstant(), given_up = TRIES, taken_at = null, problem = "")
+
+internal fun TileWish.drawnAs(struck: Set<String>, words: String, now: Instant): TileWish {
+    val held = plan ?: return this
+    val cells = held.cells.map { it.copy(struck = it.id in struck) }
+    return copy(plan = held.copy(cells = cells, words = words, accepted_at = now.toJavaInstant()), waits_since = null, given_up = 0)
+}
 
 /** The wish a program from the agent is for; one typed over a made tile and not taken yet is still to be done. */
 internal fun TileWish.view(now: Instant): TileWishView? = when (stage(now)) {

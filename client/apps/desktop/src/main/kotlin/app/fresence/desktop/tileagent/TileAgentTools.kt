@@ -187,7 +187,7 @@ private fun RemadeTile.words(): String {
 
 private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
 
-private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL)
+private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL, PLAN_PUT_TOOL)
 
 internal class TileAgentTools(
     private val bench: TileBench,
@@ -198,6 +198,7 @@ internal class TileAgentTools(
     canvases: () -> Map<CanvasSlot, TileArt> = { emptyMap() },
 ) {
     private val cards = CardTools(bench, log, ::pictured)
+    private val plans = CardPlanTool(bench)
     private val cardLook = CardLook(bench, log, model, canvases)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
@@ -221,9 +222,7 @@ internal class TileAgentTools(
 
             name == KIND_TOOL -> name(arguments, session, run)
 
-            name == CARD_GUIDE_TOOL -> cards.guide(arguments, session)
-
-            name == CARD_PUT_TOOL -> cards.put(arguments, session, run, look)
+            name in CARD_TOOLS -> wholeCard(name, arguments, session, run, patience, look)
 
             name == "tile_put" -> if (card == null) {
                 put(arguments, session, run, patience, look)
@@ -235,6 +234,12 @@ internal class TileAgentTools(
 
             else -> list(id, session, version)
         }
+    }
+
+    private suspend fun wholeCard(name: String, arguments: JsonObject, session: String?, run: RunPass?, patience: Duration, look: Looker) = when (name) {
+        CARD_GUIDE_TOOL -> cards.guide(arguments, session)
+        PLAN_PUT_TOOL -> plans.put(arguments, session, run, patience)
+        else -> cards.put(arguments, session, run, look)
     }
 
     private suspend fun read(name: String, arguments: JsonObject): ToolResult =

@@ -18,6 +18,7 @@ import app.fresence.model.scene.programTile
 import app.fresence.model.scene.withProgramRef
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
+import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
 import fresence.content.v1.Scene
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
@@ -44,7 +46,7 @@ import fresence.content.v1.CardMakeup as WireMakeup
 data class CardTile(val program: TileProgram, val size: TileSize, val scene: Scene? = null, val drawer: ByteString? = null, val programName: String? = null)
 
 /** What is known of a card: the set that is saved and the request that stands for it, either of them may be missing. */
-data class CardRequest(val card: String, val makeup: CardMakeup, val theme: String, val wish: TileWishHeld?, val saved: SavedCard?)
+data class CardRequest(val card: String, val makeup: CardMakeup, val theme: String, val wish: TileWishHeld?, val saved: SavedCard?, val plan: CardPlan?)
 
 sealed interface CardStored {
     /** `before` is the set as it was when the correction now stored was asked, null for a new card. */
@@ -95,14 +97,47 @@ class CardBench internal constructor(
             theme = saved?.theme?.ifEmpty { null } ?: wish?.text.orEmpty(),
             wish = wish?.held(card, now()),
             saved = saved,
+            plan = wish?.plan,
         )
+    }
+
+    /** Puts the plan before the person and holds the wish from every agent; false when it is not asked any more. */
+    suspend fun plan(card: String, plan: CardPlan, session: String? = null, taken: TileTaken? = null): Boolean {
+        val wish = bench.wishInWork(card) ?: return false
+        if (!bench.stillAsked(card, session, taken)) return false
+        bench.worked(card, session, wish, answered = false)
+        var kept = false
+        edit { held ->
+            val asked = held.tile_wishes[card]?.takeIf { it.made_at == wish.made_at } ?: return@edit held
+            kept = true
+            held.withWish(card, asked.waitingWith(plan, env.clock.now()))
+        }
+        return kept
+    }
+
+    /** "Draw": the plan as the person left it, and the wish waits for an agent again. */
+    suspend fun draw(card: String, struck: Set<String> = emptySet(), words: String = "") = edit { held ->
+        val wish = held.tile_wishes[card]?.takeIf { it.waits_since != null } ?: return@edit held
+        held.withWish(card, wish.drawnAs(struck, words, env.clock.now()))
+    }
+
+    /** Returns once the card does not wait for the person: drawn, or the request is gone. */
+    suspend fun awaitDraw(card: String) {
+        content.first { it?.tile_wishes?.get(card)?.waits_since == null }
     }
 
     /** What `session` or the run of `taken` works on is not asked any more. */
     fun withdrawn(card: String, session: String?, taken: TileTaken? = null): Boolean = !bench.stillAsked(card, session, taken)
 
     /** The tiles `session` put for the card and has not stored, by the id each has in the account. */
-    fun tiles(card: String, session: String?): Map<String, CardTile> = put.value[Put(requestNow(card), session)].orEmpty()
+    fun tiles(card: String, session: String?): Map<String, CardTile> {
+        val request = requestNow(card)
+        val own = put.value[Put(request, session)].orEmpty()
+        if (content.value?.tile_wishes?.get(card)?.plan == null) return own
+        // The main tile of a plan was put by a run that may have ended since.
+        val earlier = put.value.filterKeys { it.request == request }.values.fold(emptyMap<String, CardTile>()) { all, tiles -> all + tiles }
+        return earlier + own
+    }
 
     /** The tiles whoever works on the card now has put and not stored, in the order they were first put. */
     fun inWork(card: String): Flow<Map<String, CardTile>> = combine(put, content, bench.holders) { put, _, holders ->

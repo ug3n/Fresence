@@ -56,7 +56,7 @@ internal fun JsonArrayBuilder.cardTools() {
     }
 }
 
-private fun JsonObjectBuilder.tiles(name: String, description: String) {
+internal fun JsonObjectBuilder.tiles(name: String, description: String) {
     putJsonObject(name) {
         put("type", "array")
         put("description", description)
@@ -169,6 +169,7 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
             "Makeup: ${request.makeup.name.lowercase()}",
             request.wish?.let { "The user asks: ${it.text}" },
             request.wish?.problem?.takeIf { it.isNotEmpty() }?.let { "Your last card was not stored: $it" },
+            request.plan?.takeIf { it.accepted_at != null }?.let(::drawnPlan),
         )
         val put = cards.tiles(card, session).map { (tile, held) -> "$tile ${held.size.word()}" }
         val waiting = if (put.isEmpty()) "" else "\n\nPut and not stored in the card yet: ${put.joinToString(", ")}"
