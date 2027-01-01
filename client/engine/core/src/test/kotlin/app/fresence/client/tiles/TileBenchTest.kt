@@ -312,6 +312,45 @@ class TileBenchTest {
     }
 
     @Test
+    fun theCheckOfTheNewApiDrawsAnInputNeverReadAndAnOldOneAsTheCardDoes() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Workbench(this)
+        val source = "source({ needs: { gpu: { shell: 'gpu' }, power: { app: 'battery' } } });"
+        fun drawing(load: String) = "tile({ api: 2, sample: { gpu: { load: 1 }, power: { level: 3 } }, render({ data, inputs }) { " +
+            "const { stale, failed } = inputs.gpu; if (data.gpu?.failed || inputs.power.stale) throw new Error('old shape'); " +
+            "return [text([$load, stale, failed?.status ?? '-'].join(' '), 16, 16, 24)]; } });"
+
+        val careless = assertIs<TilePut.Added>(held.bench.put("cups", drawing("data.gpu.load"), source = source))
+        val careful = assertIs<TilePut.Added>(held.bench.put("cups", drawing("data.gpu?.load ?? '-'"), source = source))
+        val needsOld = assertIs<TilePut.Added>(held.bench.put("cups", drawing("stale ? data.gone.x : 1"), source = source))
+
+        fun TilePut.Added.broken() = findings.filter { it.problem is TileProblem.Thrown }.flatMap { it.seen }.map { it.state }.toSet()
+        assertEquals(setOf("without gpu"), careless.broken())
+        assertEquals(emptySet(), careful.broken())
+        assertEquals(setOf("gpu is old"), needsOld.broken())
+        assertEquals(setOf("1 false -"), careful.drawings.map { it.scene.nodes.single().text!!.text }.toSet())
+    }
+
+    @Test
+    fun aTriedLineOfTheNewApiIsDrawnBesideTheOnesThatWereNotRun() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Workbench(this, shell = TileShell { _, _ -> "5" })
+        val source = "source({ needs: { gpu: { shell: 'gpu' }, cpu: { shell: 'cpu' } } });"
+        val code = "tile({ api: 2, sample: { gpu: { load: 1 }, cpu: { load: 2 } }, render: ({ data, inputs }) => " +
+            "[text([data.gpu?.load, inputs.gpu.at > 0, data.cpu === undefined, inputs.cpu.stale, 'at' in inputs.cpu].join(' '), 16, 16, 24)] });"
+        val put = assertIs<TilePut.Added>(held.bench.put("cups", code, source = source))
+
+        val tried = async { held.bench.tryLines(put, 4.minutes)!! }
+        for ((line, allowed) in listOf("gpu" to true, "cpu" to false)) {
+            held.bench.lines.asked.first { it?.line == line }
+            held.bench.lines.answer(put.tile, line, allowed)
+            runCurrent()
+        }
+
+        assertEquals(setOf("5 true true false false"), tried.await().drawings.map { it.scene.nodes.single().text!!.text }.toSet())
+    }
+
+    @Test
     fun theLineOfANamedInputIsTriedBesideTheSampleOfTheOthers() = runTest {
         val held = Workbench(this, shell = TileShell { line, _ -> "5".also { assertEquals("gpu", line) } })
         val source = "source({ needs: { gpu: { shell: 'gpu' }, power: { app: 'battery' } } });"

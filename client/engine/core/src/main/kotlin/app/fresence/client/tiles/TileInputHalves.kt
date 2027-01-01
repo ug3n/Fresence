@@ -57,6 +57,39 @@ internal fun InputReading.age(every: Duration, now: Instant): JsonObject = build
     }
 }
 
+private val NEVER_READ = InputReading().age(Duration.ZERO, Instant.DISTANT_PAST)
+
+/**
+ * `t.inputs` of a drawing: a state for every input, `known` where there is one. Empty for an old program, and for one
+ * friends act on: they get no ages, and the owner sees the picture they see.
+ */
+internal fun TileDeclaration.inputStates(known: JsonObject = JsonObject(emptyMap())): JsonObject =
+    if (api == null || isShared()) JsonObject(emptyMap()) else JsonObject(needs.keys.associateWith { known[it] ?: NEVER_READ })
+
+/** `t.inputs` of a drawing no device read for, as if the addresses and lines in its data were read at `now`. */
+internal fun TileDeclaration.inputsReadAt(now: Long, data: JsonObject?): JsonObject {
+    val fresh = buildJsonObject {
+        put("at", now)
+        put("stale", false)
+    }
+    return inputStates(JsonObject((outsideNeeds intersect (data?.keys ?: keys)).associateWith { fresh }))
+}
+
+/** The state of an address or a line past its validity that does not answer any more. */
+internal fun oldInput(now: Instant): JsonObject = buildJsonObject {
+    val since = (now - LEAST_VALIDITY).toEpochMilliseconds()
+    put("at", (now - LEAST_VALIDITY * 2).toEpochMilliseconds())
+    put("stale", true)
+    put(
+        "failed",
+        buildJsonObject {
+            put("at", now.toEpochMilliseconds())
+            put("since", since)
+            put("status", 0)
+        },
+    )
+}
+
 /** Each set of readings, and again when a value of it gets past its validity. */
 internal fun Flow<Map<InputKey, InputReading>>.againWhenStale(every: (InputKey) -> Duration?, now: () -> Instant): Flow<Map<InputKey, InputReading>> =
     transformLatest { readings ->

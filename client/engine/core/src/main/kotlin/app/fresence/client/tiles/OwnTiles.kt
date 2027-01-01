@@ -146,7 +146,9 @@ internal class OwnTiles(
             bench,
             status,
             awaitedDrawings,
-            combine(runtime.data, memory.states, shared.newest) { data, kept, inRooms -> LiveTiles(data, kept + inRooms) },
+            combine(runtime.data, memory.states, shared.newest) { drawn, kept, inRooms ->
+                LiveTiles(drawn.mapValues { it.value.data }, kept + inRooms, drawn.mapValues { it.value.inputs })
+            },
             runtime::readingsFor,
             { tile, name, value, room -> act(tile, name, value, room) },
             ::undo,

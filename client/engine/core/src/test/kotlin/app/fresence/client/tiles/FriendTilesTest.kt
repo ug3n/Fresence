@@ -267,6 +267,21 @@ class FriendTilesTest {
     }
 
     @Test
+    fun aProgramOfTheNewApiThatAsksForAnAgeIsDrawnAtAFriend() = runTest {
+        TileApi.builtAs("0-dev")
+        val room = Friends(this)
+        room.starts(
+            "tile({ api: 2, state: { fed: '' }, sample: { gpu: { load: 1 } }, " +
+                "on: { feed: { friends: true, run: (s, e) => ({ fed: s.fed + e.value }) } }, " +
+                "render: ({ data, inputs }) => [text(data.fed + ' ' + inputs.gpu.stale, 0, 0, 12)] });",
+        )
+
+        room.touched("oats")
+
+        assertEquals("oats false", room.friend.picture)
+    }
+
+    @Test
     fun aTouchThatWaitsForTheOwnerIsDrawnHere() = runTest {
         val room = Friends(this)
         room.starts()

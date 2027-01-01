@@ -137,7 +137,7 @@ class TileDeclaration(
     /** Whether data collected for one draws the other. */
     fun readsLike(other: TileDeclaration) = reads == other.reads
 
-    private val reads get() = listOf(shell, app, lookOf, needs.mapValues { Triple(it.value.app, it.value.shell, it.value.many) })
+    private val reads get() = listOf(readsAcrossDevices, shell, app, lookOf, needs.mapValues { Triple(it.value.app, it.value.shell, it.value.many) })
 }
 
 sealed interface TileProblem {

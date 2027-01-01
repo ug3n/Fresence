@@ -144,6 +144,9 @@ private val TileStatus.logName get() = when (this) {
     is TileStatus.Failed -> "failed"
 }
 
+/** `data` and `inputs` as a program got them. */
+internal data class DrawnFrom(val data: JsonObject, val inputs: JsonObject)
+
 // Draws the owner's tiles that are on a card of this device: runs a source at the program's pace, and draws again when
 // the data, the program, a knob, the size, what the tile remembers or the day changes. With the user away a source runs
 // at most once in five minutes and an address is not asked at all. In incognito no source runs and no reading comes in,
@@ -170,7 +173,7 @@ internal class TileRuntime(
     private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
-    private val held = MutableStateFlow<Map<String, JsonObject>>(emptyMap())
+    private val held = MutableStateFlow<Map<String, DrawnFrom>>(emptyMap())
     private val previewed = MutableStateFlow<List<Set<String>>>(emptyList())
 
     val status: StateFlow<Map<String, TileStatus>> = statuses.asStateFlow()
@@ -181,7 +184,7 @@ internal class TileRuntime(
     val canvases: StateFlow<Map<CanvasSlot, TileArt>> = drawings.asStateFlow()
 
     /** The data the running programs drew last. */
-    val data: StateFlow<Map<String, JsonObject>> = held.asStateFlow()
+    val data: StateFlow<Map<String, DrawnFrom>> = held.asStateFlow()
 
     /** The readings the programs ask for, and the accessories the user chose for them. */
     val reads: Flow<Set<String>> = combine(named, previewed, tiles) { placed, seen, own ->
@@ -639,12 +642,13 @@ internal class TileRuntime(
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
             if (data != null && share != null) data = fitting(data) ?: return false
-            if (data != null) held.update { it + (id to data) }
+            val inputs = declared.inputStates(frame.ages())
+            if (data != null) held.update { it + (id to DrawnFrom(data, inputs)) }
             share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone))
             val now = env.clock.now()
             val results = frame.rooms.values.distinct().associateWith { room ->
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
-                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, frame.ages(), now, remembered, room.people)) }
+                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, inputs, now, remembered, room.people)) }
             }
             show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
             return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }

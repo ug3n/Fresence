@@ -296,6 +296,26 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun aPreviewOfTheNewApiShowsTheAgesTheCardShowsAndFreshOnesOnTheSample() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        val code = "tile({ api: 2, name: 'T', sample: { gpu: { load: 9 } }, " +
+            "render: ({ data, inputs }) => [text([data.gpu?.load ?? '-', inputs.gpu.stale].join(' '), 0, 0, 12)] });"
+        held.pasted("gpu", "```js\n$code\n```\n```js\nsource({ needs: { gpu: { shell: 'gpu' } } });\n```")
+        assertEquals("9 false", held.textOf(look("gpu")))
+
+        held.tiles.placeTile(look("gpu"), emptyList())
+        held.live.value = LiveTiles(
+            data = mapOf("gpu" to JsonObject(mapOf("gpu" to JsonObject(mapOf("load" to JsonPrimitive(7)))))),
+            inputs = mapOf("gpu" to JsonObject(mapOf("gpu" to JsonObject(mapOf("stale" to JsonPrimitive(true)))))),
+        )
+        assertEquals("7 true", held.textOf(look("gpu", version = null)))
+
+        held.live.value = LiveTiles(data = mapOf("gpu" to JsonObject(emptyMap())))
+        assertEquals("- false", watch(held.preview(look("gpu", version = null))).last().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
     fun aTileChangedByHandIsChangedInTheSetThatHoldsItsProgram() = runTest {
         val held = Factory(this)
         held.pasted("cups", DRUNK)

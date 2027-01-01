@@ -226,6 +226,37 @@ class TileRuntimeTest {
         advanceTimeBy(3.hours)
         runCurrent()
         assertEquals("5 true 503", bench.texts.last())
+        assertEquals("true", bench.runtime.data.value.values.single().inputs.getValue("rating").jsonObject["stale"].toString())
+    }
+
+    @Test
+    fun aTileFriendsTapShowsItsOwnerNoAgeThatFriendsDoNotGet() = runTest {
+        TileApi.builtAs("0-dev")
+        val tapped = rating.copy(code = rating.code.replace("name: 'T',", "name: 'T', state: { fed: 0 }, on: { feed: { friends: true, run: s => s } },"))
+        val bench = bench(tapped, line = null)
+        bench.answer = { """{"now": 5}""" }
+        advanceTimeBy(70.minutes)
+        runCurrent()
+        bench.answer = { throw TileSourceFailure("the address answered 503", 503) }
+        advanceTimeBy(5.hours)
+        runCurrent()
+
+        assertEquals("5 false -", bench.texts.last())
+    }
+
+    @Test
+    fun anAppReadingOfTheNewApiHasAStateBesideAnAddress() = runTest {
+        TileApi.builtAs("0-dev")
+        val both = TileProgram(
+            code = "tile({ api: 2, name: 'T', sample: {}, render: ({ inputs }) => " +
+                "[text([inputs.power.stale, inputs.walk.stale, inputs.gpu.stale].join(' '), 0, 0, 12)] });",
+            source = "source({ needs: { power: { app: 'battery', optional: true }, walk: { app: 'steps', optional: true }, gpu: { shell: 'gpu' } } });",
+        )
+        val bench = bench(both, line = null)
+        bench.readings.value = mapOf("battery" to Element(battery = Battery(level = 0.5f)))
+        runCurrent()
+
+        assertEquals("false false false", bench.texts.last())
     }
 
     @Test

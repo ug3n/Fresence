@@ -582,10 +582,10 @@ class TileBench(
         }
         val ran = each.values.filterIsInstance<LineTry.Ran>()
         if (ran.isEmpty()) return LinesTried(each)
-        val missed = declared.needs.filterValues { it.shell != null }.mapValues { failedInput() }
-        val sample = if (declared.needs.isEmpty()) emptyMap() else sampleOf(runner, now)
-        val whole = JsonObject(ran.fold(sample + missed) { data, one -> data + one.data })
-        val drawings = Drawings(env.clock.now().toEpochMilliseconds(), runner, schemes, sizes)
+        val sample = if (declared.needs.isEmpty()) JsonObject(emptyMap()) else JsonObject(sampleOf(runner, now))
+        val missed = declared.needs.filterValues { it.shell != null }.keys.fold(sample) { data, name -> declared.withoutInput(data, name) }
+        val whole = JsonObject(ran.fold(missed.toMap()) { data, one -> data + one.data })
+        val drawings = Drawings(env.clock.now().toEpochMilliseconds(), runner, declared, schemes, sizes)
         for (place in places(PRINTED_STATE, drawings.sizes)) {
             drawings.draw(place, data = whole)?.let { drawings.look(place, it, declared.own) }
         }
@@ -671,16 +671,19 @@ class TileBench(
 
     /** Draws the tile with each input that may be missing gone, for the programs that do not expect it. */
     private suspend fun drawGaps(drawings: Drawings, declared: TileDeclaration, now: Long) {
-        val sample = sampleOf(drawings.runner, now)
+        val sample = JsonObject(sampleOf(drawings.runner, now))
         for ((name, need) in declared.needs) {
-            val gap = when {
-                need.app == null -> JsonObject(sample + (name to failedInput()))
-                need.optional -> JsonObject(sample - name)
-                else -> continue
-            }
+            if (need.app != null && !need.optional) continue
+            val gap = declared.withoutInput(sample, name)
             places("without $name", drawings.sizes).forEach { drawings.draw(it, data = gap) }
+            if (need.app != null || !declared.readsAcrossDevices || declared.isShared()) continue
+            val old = JsonObject(declared.inputsReadAt(now, sample) + (name to oldInput(Instant.fromEpochMilliseconds(now))))
+            places("$name is old", drawings.sizes).forEach { drawings.draw(it, data = sample, inputs = old) }
         }
     }
+
+    private fun TileDeclaration.withoutInput(data: JsonObject, name: String) =
+        JsonObject(if (needs.getValue(name).app != null || readsAcrossDevices) data - name else data + (name to failedInput()))
 
     private suspend fun LookSamples.sizesOfSample(runner: TileRunner, now: Long): List<TileSize> =
         sizes((sampleOf(runner, now)[LOOK_ROWS] as? JsonArray)?.size ?: 0)
@@ -728,7 +731,13 @@ class TileBench(
 
     internal class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
 
-    private class Drawings(private val now: Long, val runner: TileRunner, private val schemes: Map<String, TilePalette>, val sizes: List<TileSize>) {
+    private class Drawings(
+        private val now: Long,
+        val runner: TileRunner,
+        private val declared: TileDeclaration,
+        private val schemes: Map<String, TilePalette>,
+        val sizes: List<TileSize>,
+    ) {
         val found = Findings()
         val drawn = mutableListOf<TileDrawing>()
         private val costs = mutableListOf<TileBudget.Drawn<TilePlace>>()
@@ -741,9 +750,14 @@ class TileBench(
             runner.budget(now).use { it.over(costs) }.forEach { (place, cost) -> found.add(TileProblem.OverBudget(cost), place) }
         }
 
-        suspend fun draw(place: TilePlace, data: JsonObject? = null, remembered: TileState? = null): Scene? {
+        suspend fun draw(
+            place: TilePlace,
+            data: JsonObject? = null,
+            remembered: TileState? = null,
+            inputs: JsonObject = declared.inputsReadAt(now, data),
+        ): Scene? {
             if (givenUp) return null
-            val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered)
+            val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered, inputs = inputs)
             val before = runner.used
             return when (val result = runner.render(input)) {
                 is TileResult.Ok -> result.value.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
@@ -771,7 +785,7 @@ class TileBench(
         sizes: List<TileSize> = TILE_SIZES,
     ): Check {
         val samples = declared.lookSamples
-        val drawings = Drawings(now, runner, schemes, samples?.sizesOfSample(runner, now) ?: sizes)
+        val drawings = Drawings(now, runner, declared, schemes, samples?.sizesOfSample(runner, now) ?: sizes)
         val states = when (val named = runner.states(now)) {
             is TileResult.Ok -> named.value
             is TileResult.Failed -> emptyMap<String, JsonObject>().also { drawings.found.add(named.problem) }

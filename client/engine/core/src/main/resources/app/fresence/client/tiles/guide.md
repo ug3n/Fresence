@@ -159,6 +159,34 @@ source({ needs: {
 - Headphones and mice: `power: { app: "battery", from: "many", accessories: true }` lets the user add them to the list too. Their rows come beside the devices with `kind` `headphones`, `mouse` and the like, and `stale: true` when one is not connected: dim it, its `level` is the last one known. None is there until the user adds it, and a tile with an act of `friends: true` gets none.
 - The tile is not drawn until every input came or failed. An `optional` reading the device does not have is `undefined` and holds nothing back.
 
+### Inputs of a program with `api: 2`
+
+Only a development build of Fresence runs `api: 2` so far, so leave it out unless the user asks for it. In such a program an address may use settings, and the age of an input stands apart from its value:
+
+```js
+// tile.js
+tile({
+  api: 2,
+  settings: { nick: { type: "text", label: "Nick", value: "anna" } },
+  sample: { rating: { now: 1500 } },
+  render({ data, inputs }) {
+    const { stale, failed } = inputs.rating;
+    return [text(data.rating?.now ?? "-", 16, 16, 24, { fill: stale || failed ? "onSurfaceVariant" : "onSurface" })];
+  },
+});
+// source.js
+source({ needs: {
+  rating: { url: s => `https://api.example.com/${encodeURIComponent(s.nick)}`, uses: ["nick"], every: "1h", read: answer => ({ now: answer.rating }) },
+} });
+```
+
+- `url` and `headers` are a value or a function of the settings. The function gets only the settings named in `uses`, each of them declared in `settings` of `tile.js`. An input whose setting has no value is not asked and counts as failed. The scheme and the host have to be the same for every value of a setting.
+- A setting of type `key` has no `value` in the program, goes to one input only, and is masked in the answer.
+- `data.<name>` is what `read` gave at the last good read, also after a failure and past its time. It is `undefined` when the input was never read: nothing came yet, or the user has not allowed the line. There is no `data.<name>.failed`.
+- `inputs.<name>` is there for every input: `{ at, stale, failed }`. `at` is the time of the last good read of an address or a line, absent before the first and for an `app` input. `stale: true` means the value is older than three times its `every`, at least 30 minutes: dim it. `failed` is absent, or `{ at, since, status }` of a failure later than that read; `since` is the first failure in a row and `status` is 0 when there was no answer.
+- A tile with an act of `friends: true` gets `{ stale: false }` for every input on all devices, the user's too, so name every input in `sample`.
+- The check draws the tile without each address and line (`without rating`) and with an old value and a failure (`rating is old`).
+
 ### A look of a built-in tile
 
 The user can ask to redraw a built-in tile. A look is drawn over it, and the tile keeps its kind, its devices and its settings. So far these tiles have looks: battery, computer, one value, music and video, game, chess, air, weather, text:

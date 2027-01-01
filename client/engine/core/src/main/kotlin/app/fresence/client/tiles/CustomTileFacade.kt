@@ -105,9 +105,13 @@ private class FriendTurn(val of: FriendTile, val n: Long) : TileUndo {
 }
 
 /** What the placed tiles draw from on this device now. */
-internal class LiveTiles(val data: Map<String, JsonObject> = emptyMap(), val states: Map<String, TileState> = emptyMap())
+internal class LiveTiles(
+    val data: Map<String, JsonObject> = emptyMap(),
+    val states: Map<String, TileState> = emptyMap(),
+    val inputs: Map<String, JsonObject> = emptyMap(),
+)
 
-private data class Live(val data: JsonObject?, val state: TileState?, val placed: TileProgram)
+private data class Live(val data: JsonObject?, val inputs: JsonObject, val state: TileState?, val placed: TileProgram)
 
 private data class Held(
     val content: AccountContent?,
@@ -335,7 +339,7 @@ internal class CustomTileFacade(
     }.onStart { emit(Unit) }
 
     private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? =
-        if (placed == null || look.state != null) null else Live(data[look.tile], states[look.tile], placed)
+        if (placed == null || look.state != null) null else Live(data[look.tile], inputs[look.tile].orEmpty().let(::JsonObject), states[look.tile], placed)
 
     /** Null for a broken program; throws when this device was too slow to tell what the program declares. */
     private suspend fun declared(tile: String, program: TileProgram): TileDeclaration? = when (val result = load(runner(tile, program), program)) {
@@ -378,7 +382,10 @@ internal class CustomTileFacade(
             is TileResult.Failed -> return Sketch(last.copy(problem = result.problem.describe()), result.problem == TileProblem.Timeout)
             is TileResult.Ok -> result.value
         }
-        val data = look.state?.let(known.states::get) ?: loaded.shared?.data ?: read
+        val named = look.state?.let(known.states::get)
+        val placed = loaded.shared?.takeIf { named == null && it.data != null }
+        val data = named ?: placed?.data ?: read
+        val inputs = placed?.let { known.declared.inputStates(it.inputs) } ?: known.declared.inputsReadAt(now.toEpochMilliseconds(), data)
         val remembered = live?.takeIf { known.declared.stateful }?.let { it.state ?: TileState() }
         val rendered = loaded.runner.render(
             TileInput(
@@ -391,6 +398,7 @@ internal class CustomTileFacade(
                 living = look.setup.living,
                 remembered = remembered,
                 tone = look.setup.tone.wire(),
+                inputs = inputs,
             ),
         )
         if (rendered is TileResult.Failed) {

@@ -495,7 +495,10 @@ function __fact(name, { type, label, unit, min, max, signed, choices, value }, v
 }
 
 function __render(input) {
-  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs = {} } = JSON.parse(input);
+  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs: known = {} } = JSON.parse(input);
+  // A friend's device has no source.js: it knows an input by its name in the sample or the data.
+  const named = __def.api === undefined ? [] : Object.keys({ ...__sample(), ...data });
+  const inputs = { ...Object.fromEntries(named.map(name => [name, { stale: false }])), ...known };
   __tone = tone, __main = null;
   const local = new Date(now + zone * 60000);
   __today = __day(now, zone) * 86400000;
