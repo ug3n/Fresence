@@ -22,7 +22,7 @@ import app.fresence.client.runtime.Logger as CoreLogger
 
 private const val PAGE_BYTES = 64 * 1024
 private const val MAX_PAGES = 32 * 1024 * 1024 / PAGE_BYTES
-private const val PIECE_BYTES = 4 * 1024
+private const val PIECE_BYTES = 1024
 
 // Taken and dropped before the base is copied, so that a program seldom has to grow the memory.
 private const val SPARE_BYTES = 3 * 1024 * 1024
