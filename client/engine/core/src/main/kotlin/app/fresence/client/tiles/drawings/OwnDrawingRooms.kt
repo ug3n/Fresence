@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.drawings
 
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
@@ -10,10 +10,8 @@ import app.fresence.client.identity.isRemoval
 import app.fresence.client.identity.newestByKey
 import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
-import app.fresence.model.accountKey
 import app.fresence.model.scene.programTile
 import app.fresence.model.toInstant
-import fresence.content.v1.AccountEntry
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Incognito
@@ -29,18 +27,17 @@ private const val OPEN_TILES_KEY = "account/open_tiles/"
 /** What the log of the account group says hides the tile from the room; null for one the room shows or before a card is read. */
 internal fun hideOf(logged: Map<String, LoggedObject>, room: RoomId, tile: String, now: Instant): TileHide? {
     val hex = room.bytes.hex()
-    fun entry(name: String, key: String = "") = logged[accountKey(AccountEntry(name = name, key = key))]
-    val main = entry("main_card") ?: return null
-    val ofRoom = entry("room_cards", hex)
+    val main = logged["account/main_card"] ?: return null
+    val ofRoom = logged["account/room_cards/$hex"]
     val roomCard = ofRoom?.content?.account?.content?.room_cards?.get(hex)
     val card = roomCard ?: main.content.account?.content?.main_card ?: return null
     val cardPlace = if (roomCard == null) maxOf(main.valueSeq, ofRoom?.valueSeq ?: 0) else ofRoom.valueSeq
     val offCard = logged.filterKeys { it.startsWith(OPEN_TILES_KEY) }.values
     val open = offCard.flatMap { it.content.account?.content?.open_tiles?.values.orEmpty() }
         .any { room.bytes in it.rooms && it.widget?.names(tile) == true }
-    val removed = entry("tiles", tile)?.takeIf { it.content.account?.isRemoval == true }
-    val all = entry("incognito")
-    val inRoom = entry("room_incognito", hex)
+    val removed = logged["account/tiles/$tile"]?.takeIf { it.content.account?.isRemoval == true }
+    val all = logged["account/incognito"]
+    val inRoom = logged["account/room_incognito/$hex"]
     val hides = listOfNotNull(
         TileHide(maxOf(cardPlace, offCard.maxOfOrNull { it.valueSeq } ?: 0)).takeUnless { open || card.shows(tile) },
         removed?.let { TileHide(it.valueSeq) },
@@ -77,14 +74,14 @@ private fun Content.drawnTile(): String? = tile_drawing?.tile ?: tile_renewal?.t
 
 internal class OwnDrawingRooms(
     private val shownState: StateFlow<IdentityState>,
-    private val rooms: TileRooms,
+    override val changes: Flow<Unit>,
+    private val shownTiles: () -> Map<RoomId, Set<String>>,
+    private val silent: () -> Boolean,
     private val store: ContentStore,
     private val writer: ContentWriter,
     private val cursor: suspend (ByteArray) -> Long?,
     private val now: () -> Instant,
 ) : DrawingRooms {
-    override val changes: Flow<Unit> get() = rooms.changes
-
     private val ready get() = shownState.value as? IdentityState.Ready
 
     override fun device(): ByteString? = ready?.device?.bytes
@@ -93,10 +90,10 @@ internal class OwnDrawingRooms(
         val me = ready ?: return emptyMap()
         val group = accountGroupId(me.account)
         // A queued edit may still lose, so nothing drawn from it leaves before it is in the log.
-        val waits = rooms.silent() || writer.queuedKeys(group).isNotEmpty()
+        val waits = silent() || writer.queuedKeys(group).isNotEmpty()
         val logged = store.all(group.toByteString()).filter { it.author == me.account }.map { it.logged() }.newestByKey()
         val at = now()
-        return rooms.shown().mapValues { (room, tiles) ->
+        return shownTiles().mapValues { (room, tiles) ->
             val own = store.tiles(room.bytes).filter { it.author == me.account }.map { it.device.bytes to it.content }
             val queued = writer.queued(room.bytes.toByteArray()).map { me.device.bytes to it }
             DrawingRoom(heldDrawings(own + queued), if (waits) emptySet() else tiles) { hideOf(logged, room, it, at) }
@@ -108,7 +105,6 @@ internal class OwnDrawingRooms(
         return ReadPlace(account, cursor(room.bytes.toByteArray()) ?: 0)
     }
 
-    override suspend fun write(room: RoomId, content: Content) {
-        if (content.tile_drawing == null) rooms.write(room, content) else rooms.restate(room, content)
-    }
+    override suspend fun write(room: RoomId, content: Content) =
+        writer.write(room.bytes.toByteArray(), content, restating = ready?.account?.takeIf { content.tile_drawing != null })
 }

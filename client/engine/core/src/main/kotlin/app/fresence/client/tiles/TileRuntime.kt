@@ -7,6 +7,9 @@ import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.tiles.drawings.DrawingOffers
+import app.fresence.client.tiles.drawings.DrawnTile
+import app.fresence.client.tiles.drawings.merged
 import app.fresence.model.InputReading
 import app.fresence.model.RoomId
 import app.fresence.model.askedOf

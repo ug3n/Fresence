@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.drawings
 
 import app.fresence.client.store.unpackedArt
 import app.fresence.model.HeldDrawing

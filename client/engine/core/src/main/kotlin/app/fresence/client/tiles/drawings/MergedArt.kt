@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.drawings
 
 import fresence.content.v1.CanvasClip
 import fresence.content.v1.CanvasOp

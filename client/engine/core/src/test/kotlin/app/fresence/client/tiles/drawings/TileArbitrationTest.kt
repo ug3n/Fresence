@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.drawings
 
 import app.fresence.client.TestEpoch
 import app.fresence.client.store.packedArt

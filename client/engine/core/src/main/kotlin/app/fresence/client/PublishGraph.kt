@@ -35,10 +35,10 @@ import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.ExchangeEnds
 import app.fresence.client.stickers.ExchangeTimer
 import app.fresence.client.tiles.MAX_PRINTED_BYTES
-import app.fresence.client.tiles.OwnDrawingRooms
 import app.fresence.client.tiles.OwnTileRooms
 import app.fresence.client.tiles.OwnTiles
 import app.fresence.client.tiles.TileApi
+import app.fresence.client.tiles.drawings.OwnDrawingRooms
 import app.fresence.client.tiles.withPictures
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
@@ -122,7 +122,16 @@ internal class PublishGraph(
         env, shown, stores.config.state, data.privacy, data.delivery.present, refreshView.state, serverClock, publisher, data.accountData, tileReads,
         platform.tileShell, BoundedText(base.publicHttp, platform.version, MAX_PRINTED_BYTES), editConfig,
         tileRooms,
-        OwnDrawingRooms(shown, tileRooms, base.contentStore, writer, { identity.crypto.cursor(it) }, serverClock::now),
+        OwnDrawingRooms(
+            shown,
+            tileRooms.changes,
+            tileRooms::shown,
+            tileRooms::silent,
+            base.contentStore,
+            writer,
+            { identity.crypto.cursor(it) },
+            serverClock::now,
+        ),
         data.intake.state,
         base.reconnect.count,
         deviceReadings,

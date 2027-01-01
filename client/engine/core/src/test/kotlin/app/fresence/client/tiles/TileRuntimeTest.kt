@@ -5,6 +5,8 @@ import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
 import app.fresence.client.delivery.publish.Life
 import app.fresence.client.testEnv
+import app.fresence.client.tiles.drawings.DrawingOffers
+import app.fresence.client.tiles.drawings.DrawnTile
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId

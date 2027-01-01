@@ -14,6 +14,8 @@ import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.ServerClock
 import app.fresence.client.runtime.derived
 import app.fresence.client.runtime.launchOwned
+import app.fresence.client.tiles.drawings.DrawingRooms
+import app.fresence.client.tiles.drawings.TileDrawings
 import app.fresence.model.RoomId
 import fresence.content.v1.ElementRef
 import fresence.local.v1.Config
