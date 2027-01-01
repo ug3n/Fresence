@@ -16,6 +16,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 private val NOW = Instant.fromEpochMilliseconds(1_766_400_000_000)
@@ -100,6 +101,28 @@ class TileAsksTest {
         assertEquals(TileAnswered.Added, asks.answer("t", "pick", FieldValue(choice = "tea"), null))
 
         assertEquals(listOf(mapOf("ml" to FieldValue(number = 100.0), "kind" to FieldValue(choice = "tea"))), journal.records)
+    }
+
+    @Test
+    fun anAddCountsWithTheSettingsOfThePersonAndNotOfTheProgram() = runTest {
+        val code = """
+            tile({ api: 2, name: 'Water',
+              settings: {
+                glass: { type: 'number', label: 'Glass', value: 250 },
+                cups: { type: 'number', label: 'Cups', value: 1 },
+                secret: { type: 'key', label: 'Key' },
+              },
+              record: { ml: { type: 'number', label: 'Volume' }, note: { type: 'text', label: 'Note' } },
+              on: { pour: { label: '+ glass', add: t => ({ ml: t.settings.glass * t.settings.cups, note: String('secret' in t.settings) }) } },
+              render: () => [],
+            });
+        """.trimIndent()
+        val chosen = mapOf("glass" to FieldValue(number = 400.0), "secret" to FieldValue(key = "k-1"))
+        val own = TileAsks({ code }, { null }, journal, { NOW }, { TimeZone.UTC }, newApi = true, settings = { chosen })
+
+        assertTrue(own.tap("t", "pour", null))
+
+        assertEquals(listOf(mapOf("ml" to FieldValue(number = 400.0), "note" to FieldValue(text = "false"))), journal.records)
     }
 
     @Test
