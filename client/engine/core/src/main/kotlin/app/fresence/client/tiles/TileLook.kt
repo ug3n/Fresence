@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.scene.TILE_TEXT_MARGIN
+import app.fresence.protocol.TILE_RECORD_TEXT_MAX_CHARS
 import fresence.content.v1.Scene
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -122,9 +123,14 @@ sealed interface TileLook : TileProblem {
     data class ReadHere(override val node: String, val reading: String, val ofOtherDevices: Boolean = false) : OfProgram {
         override val fault get() = false
     }
+
+    /** `add` of the act [node] returned [field] as the record cannot hold it. */
+    data class BadAdd(override val node: String, val field: String, val wrong: AddFault) : OfProgram
 }
 
 enum class MomentFault { PAST, OUT_OF_ORDER, NOT_FINITE }
+
+enum class AddFault { UNDECLARED, WRONG_TYPE, TOO_LONG }
 
 /** A text that reads except where it leaves the form under it by one side. */
 data class OffGround(val words: String, val side: String)
@@ -200,6 +206,12 @@ private fun TileLook.OfProgram.programLine(): String = when (this) {
         "of ${if (ofOtherDevices) "the user's devices" else "this device"} with no line to approve"
 
     is TileLook.Standing -> "`$node` stands while `data.$source` runs, move it with ${mover()}"
+
+    is TileLook.BadAdd -> "add of the act `$node` returns `$field`, " + when (wrong) {
+        AddFault.UNDECLARED -> "which record does not declare: declare it or leave it out"
+        AddFault.WRONG_TYPE -> "a value its type in record does not take"
+        AddFault.TOO_LONG -> "a text over $TILE_RECORD_TEXT_MAX_CHARS characters"
+    }
 
     is TileLook.Moments -> when (wrong) {
         MomentFault.PAST -> "moments(t) gives a time that has passed, give only later ones"

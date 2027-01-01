@@ -4,6 +4,7 @@ import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.check.TileAhead
+import app.fresence.client.tiles.check.addFault
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
@@ -827,7 +828,7 @@ class TileBench(
         runner.actEngine().use { kept ->
             for (act in declared.acts) {
                 if (drawings.givenUp) break
-                tryAct(drawings, kept, declared.own, act.toPair(), taps.firstOrNull { it.act == act.key }, now)
+                tryAct(drawings, kept, declared, act.toPair(), taps.firstOrNull { it.act == act.key }, now)
             }
         }
         if (!declared.own) weak(drawings)
@@ -837,15 +838,18 @@ class TileBench(
 
     private fun places(state: String?, sizes: List<TileSize>) = sizes.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
 
-    private suspend fun tryAct(drawings: Drawings, kept: TileEngine, own: Boolean, labelled: Pair<String, TileActLabel>, tap: Tap?, now: Long) {
+    private suspend fun tryRecord(drawings: Drawings, kept: TileEngine, declared: TileDeclaration, act: TileAct, asked: String?) {
+        when (val added = kept.added(TileState(), act)) {
+            is TileResult.Ok -> declared.addFault(act.name, added.value, asked)?.let { drawings.found.add(it) }
+            is TileResult.Failed -> drawings.found.add(added.problem)
+        }
+    }
+
+    private suspend fun tryAct(drawings: Drawings, kept: TileEngine, declared: TileDeclaration, labelled: Pair<String, TileActLabel>, tap: Tap?, now: Long) {
         val (act, label) = labelled
         val value = tap?.number?.let(::JsonPrimitive) ?: tap?.text?.let(::JsonPrimitive)
         val sample = TileAct(act, now, value)
-        // An act that asks makes a record and no state, so there is no second drawing to compare.
-        if (label.ask != null) {
-            (kept.added(TileState(), sample) as? TileResult.Failed)?.let { drawings.found.add(it.problem) }
-            return
-        }
+        if (label.add) return tryRecord(drawings, kept, declared, sample, label.ask)
         val turn = when (val result = agreedTurn(act, { drawings.runner.act(TileState(), sample) }, { kept.act(TileState(), sample) })) {
             is TileResult.Ok -> result.value
             is TileResult.Failed -> return drawings.found.add(result.problem)
@@ -854,7 +858,7 @@ class TileBench(
         var compared = false
         for (place in places("after $act", drawings.sizes)) {
             val after = drawings.draw(place, remembered = turn.after) ?: continue
-            drawings.look(place, after, own)
+            drawings.look(place, after, declared.own)
             val before = drawings.draw(place, remembered = turn.before) ?: continue
             compared = true
             if (before.look() != after.look()) changed = true

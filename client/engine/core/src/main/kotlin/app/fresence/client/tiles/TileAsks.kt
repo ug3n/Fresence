@@ -168,7 +168,7 @@ private fun TileDeclaration.recordFields(returned: JsonObject, asked: String): M
     return declared + given
 }
 
-private fun fieldValue(type: String, json: JsonElement): FieldValue? = try {
+internal fun fieldValue(type: String, json: JsonElement): FieldValue? = try {
     when (type) {
         "number" -> json.jsonPrimitive.doubleOrNull?.let { FieldValue(number = it) }
 
