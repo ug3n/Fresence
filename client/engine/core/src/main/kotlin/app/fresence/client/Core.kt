@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.catalog.Catalog
 import app.fresence.client.catalog.FeedbackIds
 import app.fresence.client.collect.Collector
+import app.fresence.client.collect.DevicePower
 import app.fresence.client.delivery.Network
 import app.fresence.client.delivery.PushTargets
 import app.fresence.client.flights.FlightTables
@@ -108,6 +109,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -137,6 +139,7 @@ class CorePlatform(
     val mediaDir: File,
     val tileShell: TileShell? = null,
     val automaticUpdates: () -> Boolean = { true },
+    val power: Flow<DevicePower> = flowOf(DevicePower()),
 )
 
 // The facade: builds the owners in dependency order and implements Agent over them.

@@ -212,6 +212,19 @@ class SystemMetricsTest {
     }
 
     @Test
+    fun `only a discharging battery takes a computer off mains`() {
+        val supply = tempDir()
+        val system = linuxWith(powerSupply = supply)
+        assertEquals(true, system.onMains())
+        val status = supply.resolve("BAT0").createDirectories().resolve("status")
+        val seen = listOf("Discharging", "Full", "Not charging", "Charging").map {
+            status.writeText("$it\n")
+            system.onMains()
+        }
+        assertEquals(listOf(false, true, true, true), seen)
+    }
+
+    @Test
     fun `cpu is the delta between two reads of proc stat`() = runBlocking {
         val proc = tempDir()
         val stat = proc.resolve("stat")

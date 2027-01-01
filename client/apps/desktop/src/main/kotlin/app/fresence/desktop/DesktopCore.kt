@@ -318,6 +318,7 @@ internal class DesktopCore(
                     mediaDir = mediaDir.toFile(),
                     tileShell = { line, timeout -> printedBy(line, timeout, MAX_PRINTED_BYTES) },
                     automaticUpdates = { updates?.automatic?.enabled?.value != false },
+                    power = systemMetrics().power(),
                 )
             },
             copiesDir = requestPicturesDir.toFile(), collector = collector,

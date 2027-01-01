@@ -88,6 +88,8 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
         base.session, identity, rooms, stores.sync, serverClock, base.streamPolicy, Random.Default, base.answers, base.pool, base.reconnect,
     )
 
+    private val linked = delivery.state.map { it.link !is StreamLink.Backoff }
+
     val tileInputs =
-        accountTileInputs(identity.state, base.contentStore, writer, delivery.state.map { it.link !is StreamLink.Backoff }, env.log)
+        accountTileInputs(identity.state, base.contentStore, writer, linked, base.platform.power, base.platform.device.kind, env.log)
 }

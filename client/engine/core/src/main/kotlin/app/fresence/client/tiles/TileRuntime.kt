@@ -282,15 +282,14 @@ internal class TileRuntime(
         }
     }
 
-    // Neither the power source nor the kind of the device is known here yet, so each counts as a powered computer.
     private suspend fun readAskedInputs() = inputStore.device.distinctUntilChanged().collectLatest { device ->
         coroutineScope {
             val reader = TileInputReader(
                 device,
                 asked.map { it.values.flatten() },
                 inputStore.objects.stateIn(this),
-                combine(attention, inputStore.online) { at, online ->
-                    ReadingDevice(present = at == TileAttention.PRESENT, powered = true, online = online)
+                combine(attention, inputStore.online, inputStore.power) { at, online, power ->
+                    ReadingDevice(at == TileAttention.PRESENT, power.powered, inputStore.phone, power.batterySaver, online)
                 }.stateIn(this),
                 attention.map { it == TileAttention.INCOGNITO }.stateIn(this),
                 inputStore.sends,

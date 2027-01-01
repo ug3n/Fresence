@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.collect.DevicePower
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
 import app.fresence.client.delivery.tileInputKey
@@ -12,6 +13,7 @@ import app.fresence.model.fits
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import fresence.content.v1.Content
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.InputFailure
 import fresence.content.v1.InputProblem
 import fresence.content.v1.InputValue
@@ -54,13 +56,19 @@ internal class TileInputStore(
     val online: Flow<Boolean> = flowOf(true),
     val sends: Flow<*> = emptyFlow<Unit>(),
     val write: suspend (InputObject) -> Unit = {},
+    val power: Flow<DevicePower> = flowOf(DevicePower()),
+    val phone: Boolean = false,
 )
+
+private val HANDHELD = setOf(DeviceKind.DEVICE_KIND_PHONE, DeviceKind.DEVICE_KIND_TABLET)
 
 internal fun accountTileInputs(
     identity: StateFlow<IdentityState>,
     store: ContentStore,
     writer: ContentWriter,
     online: Flow<Boolean>,
+    power: Flow<DevicePower>,
+    kind: DeviceKind,
     log: Logger,
 ): TileInputStore {
     fun held(): List<InputObject> {
@@ -75,6 +83,8 @@ internal fun accountTileInputs(
         device = identity.mapNotNull { (it as? IdentityState.Ready)?.device?.bytes },
         objects = merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, writer.queued, identity).map { held() }.distinctUntilChanged(),
         online = online,
+        power = power,
+        phone = kind in HANDHELD,
         sends = writer.queued.map { rows -> rows.mapNotNull { Content.ADAPTER.decode(it.content).section } }
             .distinctUntilChanged()
             .filter { it.isNotEmpty() },

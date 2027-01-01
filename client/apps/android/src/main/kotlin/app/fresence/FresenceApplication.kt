@@ -35,6 +35,7 @@ import app.fresence.platform.collect.ACCESSORY_PREFS
 import app.fresence.platform.collect.AndroidCollector
 import app.fresence.platform.collect.ForegroundTracker
 import app.fresence.platform.collect.androidCollector
+import app.fresence.platform.collect.devicePower
 import app.fresence.platform.crypto.Argon2ktArgon2id
 import app.fresence.platform.haptic.RichHaptics
 import app.fresence.platform.log.AndroidLogger
@@ -369,6 +370,7 @@ class FresenceApplication :
                         BuildConfig.SERVER_ORIGIN,
                         mediaDir,
                         automaticUpdates = { automaticUpdates.enabled.value },
+                        power = devicePower(this),
                     )
                 },
                 collector = collector, thumbnails = MediaMetadataFrameExtractor(),

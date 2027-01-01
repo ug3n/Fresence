@@ -1,6 +1,7 @@
 package app.fresence.desktop
 
 import app.fresence.client.collect.BatteryReading
+import app.fresence.client.collect.DevicePower
 import app.fresence.client.collect.toBattery
 import app.fresence.desktop.os.osCapabilities
 import app.fresence.desktop.windows.Win32
@@ -10,7 +11,12 @@ import fresence.content.v1.Element
 import fresence.content.v1.Load
 import fresence.content.v1.Storage
 import fresence.content.v1.Uptime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.io.File
 import java.lang.foreign.Arena
 import java.lang.foreign.MemoryLayout
@@ -19,6 +25,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 private val CPU_SAMPLE_GAP = 100.milliseconds
@@ -29,6 +36,9 @@ private const val IOWAIT_FIELD = 4
 private const val KIB = 1L shl 10
 private const val BATTERY_DIR_PREFIX = "BAT"
 private const val CHARGING_STATUS = "Charging"
+private const val DISCHARGING_STATUS = "Discharging"
+private const val AC_LINE_OFFLINE = 0
+private val POWER_CHECK = 1.minutes
 
 internal data class CpuSample(val idle: Long, val total: Long)
 
@@ -126,6 +136,14 @@ internal abstract class SystemMetrics : SystemSource {
     protected abstract fun battery(): BatteryReading?
     protected abstract fun bootInstant(): Instant?
     abstract fun hasBattery(): Boolean
+    abstract fun onMains(): Boolean
+
+    fun power(): Flow<DevicePower> = flow {
+        while (true) {
+            emit(DevicePower(powered = onMains()))
+            delay(POWER_CHECK)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override suspend fun reading(id: String): Element? = when (id) {
         "cpu" -> sampledCpu()?.let { (before, after) -> cpuLoad(before, after) }?.let { Element(id = id, load = it) }
@@ -171,6 +189,9 @@ internal class LinuxSystem(
     }
 
     override fun hasBattery() = batteries().isNotEmpty()
+
+    // A full battery on mains reads "Full" or "Not charging".
+    override fun onMains() = batteries().none { readOrNull(it.resolve("status"))?.trim() == DISCHARGING_STATUS }
 
     private fun batteries(): List<Path> = powerSupply.toFile().listFiles().orEmpty()
         .filter { it.name.startsWith(BATTERY_DIR_PREFIX) }
@@ -270,14 +291,17 @@ internal class WindowsSystem : SystemMetrics() {
 
     override fun hasBattery() = powerStatus()?.let { powerStatusHasBattery(it.batteryFlag) } == true
 
+    override fun onMains() = powerStatus()?.acLine != AC_LINE_OFFLINE
+
     override fun bootInstant(): Instant = boot
 
-    private class PowerStatus(val batteryFlag: Int, val lifePercent: Int)
+    private class PowerStatus(val acLine: Int, val batteryFlag: Int, val lifePercent: Int)
 
     private fun powerStatus(): PowerStatus? = Arena.ofConfined().use { arena ->
         val status = arena.allocate(SYSTEM_POWER_STATUS)
         if (Kernel32Metrics.powerStatus.invoke(status) as Int == 0) return null
         PowerStatus(
+            acLine = status.get(ValueLayout.JAVA_BYTE, SYSTEM_POWER_STATUS.offset("ACLineStatus")).toInt() and 0xFF,
             batteryFlag = status.get(ValueLayout.JAVA_BYTE, SYSTEM_POWER_STATUS.offset("BatteryFlag")).toInt() and 0xFF,
             lifePercent = status.get(ValueLayout.JAVA_BYTE, SYSTEM_POWER_STATUS.offset("BatteryLifePercent")).toInt() and 0xFF,
         )
