@@ -38,17 +38,21 @@ internal const val OLD_TILE_TAG = "old_tile"
 private val RowHeight = 64.dp
 private val ListCorner = RoundedCornerShape(16.dp)
 
-internal fun CustomTile.isAsked(run: TileRun?) = wish != null && wish !is TileWishView.Failed && (run as? TileRun.Failed)?.tile != id
+internal fun CustomTile.isAsked(run: TileRun?, starting: Boolean, canStart: Boolean) = when (wish) {
+    null, is TileWishView.Failed -> false
+    is TileWishView.Waiting -> !canStart || starting || (run as? TileRun.Drawing)?.tile == id
+    is TileWishView.Working, is TileWishView.Improving, is TileWishView.Planned, is TileWishView.Asked -> (run as? TileRun.Failed)?.tile != id
+}
 
 @Composable
-internal fun OldTiles(tiles: List<CustomTile>, run: TileRun?, onAgain: (CustomTile) -> Unit, modifier: Modifier = Modifier) {
+internal fun OldTiles(tiles: List<CustomTile>, isAsked: (CustomTile) -> Boolean, onAgain: (CustomTile) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().clip(ListCorner).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(4.dp),
     ) {
         Text(stringResource(Res.string.tile_old_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        tiles.forEach { tile -> key(tile.id) { OldTileRow(tile, tile.isAsked(run), { onAgain(tile) }) } }
+        tiles.forEach { tile -> key(tile.id) { OldTileRow(tile, isAsked(tile), { onAgain(tile) }) } }
     }
 }
 

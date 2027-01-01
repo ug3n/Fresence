@@ -202,6 +202,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     /** By request on its way to an agent, whether it left from its plan. */
     private val starting = MutableStateFlow(emptyMap<String, Boolean>())
+    val startingRequests: StateFlow<Map<String, Boolean>> get() = starting
 
     /** By planned request, the cells the person struck out. */
     var struck by mutableStateOf(emptyMap<String, Set<String>>())
@@ -295,7 +296,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     }
 
     suspend fun makeAgain(tile: CustomTile, agent: String?) {
-        if (tile.isAsked(host?.run?.value)) return
+        if (tile.isAsked(host?.run?.value, tile.id in starting.value, agent != null)) return
         if (tile.request.isBlank()) {
             toChoose = tile.id
             call = FieldCall()

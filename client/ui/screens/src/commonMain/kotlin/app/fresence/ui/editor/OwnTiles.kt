@@ -50,6 +50,7 @@ import app.fresence.ui.factory.TileStandIns
 import app.fresence.ui.factory.agentRun
 import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.isAsked
 import app.fresence.ui.factory.isOver
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.remakable
@@ -166,7 +167,7 @@ class YourTiles internal constructor(
     internal val onAdd: (MadeTile) -> Unit,
     internal val slots: TileSlots? = null,
     internal val old: List<CustomTile> = emptyList(),
-    internal val run: TileRun? = null,
+    internal val isAsked: (CustomTile) -> Boolean = { false },
     internal val onAgain: (CustomTile) -> Unit = {},
 ) {
     internal val hasCells: Boolean get() = made.isNotEmpty() || asked.isNotEmpty()
@@ -188,7 +189,7 @@ internal fun WithOldTiles(yours: YourTiles, only: GallerySection?, inPane: Boole
     val inset = if (inPane) PaneGroupInset else GalleryPadding
     Column(Modifier.padding(horizontal = inset, vertical = GroupGap / 2)) {
         if (only == null && !yours.hasCells) GroupTitle(stringResource(Res.string.editor_values), MADE_ICON)
-        OldTiles(yours.old, yours.run, yours.onAgain)
+        OldTiles(yours.old, yours.isAsked, yours.onAgain)
     }
 }
 
@@ -211,6 +212,8 @@ internal fun rememberShownGallery(
         val view by it.card.tiles.view.collectAsStateWithLifecycle()
         val old = view.tiles.filter(CustomTile::old)
         val run by it.card.tiles.agentRun()
+        val starter = it.field?.agents?.drawers?.collectAsStateWithLifecycle()?.value?.starter()
+        val starting = it.field?.startingRequests?.collectAsStateWithLifecycle()?.value.orEmpty()
         val made = rememberMadeTiles(it.card.tiles).filterNot { one -> old.any { tile -> tile.id == one.look.tile } }
         YourTiles(
             it,
@@ -219,12 +222,9 @@ internal fun rememberShownGallery(
             onPlace,
             slots = slots,
             old = old,
-            run = run,
+            isAsked = { tile -> tile.isAsked(run, tile.id in starting, starter != null) },
             onAgain = { tile ->
-                it.field?.let { ask ->
-                    val agent = ask.agents.drawers.value.starter()?.id
-                    runner.runOnce("tile-again-${tile.id}", { ask.makeAgain(tile, agent) })
-                }
+                it.field?.let { ask -> runner.runOnce("tile-again-${tile.id}", { ask.makeAgain(tile, starter?.id) }) }
             },
             onAdd = { one -> runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLines = emptyList()) }) },
         )
