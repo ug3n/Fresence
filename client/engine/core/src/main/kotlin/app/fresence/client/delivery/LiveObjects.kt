@@ -17,6 +17,7 @@ import fresence.content.v1.Content
 import fresence.local.v1.ContentWrite
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 // A new device reads only what is written after its Add, so every member account writes its live objects of the room again,
 // and the account's own devices write the account data of the account group, which counts here as one more room.
@@ -37,6 +40,8 @@ import okio.ByteString.Companion.toByteString
 // reaching the log. A reconnect takes up what a refusal left owed. Each content kind registers which objects it owns and
 // how one is written again. A deletion is owed too: a sibling that missed it writes the deleted object again, and only the
 // tombstone outvotes that copy on the new device. Expired posts are not live in the section plan.
+// Each sender of a records object keeps an entry of its own in the log, so only the device named in the object writes it
+// again at once. Its siblings wait, and write it if it is still owed then.
 internal class LiveObjects(
     private val env: CoreEnv,
     private val identity: StateFlow<IdentityState>,
@@ -57,6 +62,7 @@ internal class LiveObjects(
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val kinds = ArrayList<Kind>()
     private val passed = MutableStateFlow<Map<RoomId, Pass>>(emptyMap())
+    private val siblingWaits = ConcurrentHashMap.newKeySet<Pair<RoomId, Long>>()
 
     // `turnedDown` marks a kind whose resend only asks a sender of its own: the rooms where the server refused that sender.
     fun register(owns: (Written) -> Boolean, turnedDown: StateFlow<Set<RoomId>>? = null, stuck: StuckRows? = null, resend: suspend (RoomId, Written) -> Unit) {
@@ -131,17 +137,41 @@ internal class LiveObjects(
                 leftToOutbox += written.key
                 continue
             }
-            try {
-                kindOf(written)?.resend?.invoke(room, written)
-            } catch (e: ClientError) {
-                env.log.info("joiner_sync_refused", "room_id" to room.bytes.hex(), cause = e)
+            if (ofSibling(written, me.device)) {
+                repeatAfterSiblings(room, addSeq)
+                continue
             }
+            writeAgain(room, written)
             // An edit may take the place of the queued repeat and be refused. A rerun leaves its own repeats out: one refused
             // for good would be queued again without end.
             val fullPass = only == null
             if (fullPass && written.key in feed.queuedKeys(room)) leftToOutbox += written.key
         }
         return leftToOutbox
+    }
+
+    private suspend fun writeAgain(room: RoomId, written: Written) {
+        try {
+            kindOf(written)?.resend?.invoke(room, written)
+        } catch (e: ClientError) {
+            env.log.info("joiner_sync_refused", "room_id" to room.bytes.hex(), cause = e)
+        }
+    }
+
+    private fun ofSibling(written: Written, device: DeviceId): Boolean = written.content.tile_records?.let { it.device != device.bytes } == true
+
+    private fun repeatAfterSiblings(room: RoomId, addSeq: Long) {
+        val wait = room to addSeq
+        if (!siblingWaits.add(wait)) return
+        env.launchOwned(jobs) {
+            delay(env.recordCopyWait * (1 + Random.nextDouble()))
+            siblingWaits.remove(wait)
+            val failed = { e: Throwable -> env.log.info("joiner_sync_failed", "room_id" to room.bytes.hex(), cause = e) }
+            catchNonCancel(failed) {
+                val me = identity.value as? IdentityState.Ready ?: return@catchNonCancel
+                owed(me, room, addSeq).filter { ofSibling(it, me.device) && it.key !in feed.queuedKeys(room) }.forEach { writeAgain(room, it) }
+            }
+        }
     }
 
     private fun owed(me: IdentityState.Ready, room: RoomId, addSeq: Long): List<Written> =

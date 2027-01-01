@@ -163,6 +163,7 @@ class NextHarness(
         joinAnswerWait: Duration = DEFAULT_JOIN_ANSWER_WAIT,
         exchangeLifeOnceSeen: ClosedRange<Duration> = EXCHANGE_LIFE_ONCE_SEEN,
         wrapExchangePhotos: (Flow<List<MediaRef>?>) -> Flow<List<MediaRef>?> = { it },
+        recordCopyWait: Duration = if (quick) QUICK_RECORD_COPY_WAIT else DEFAULT_RECORD_COPY_WAIT,
     ): TestDevice {
         val log = RecordingLogger()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -170,7 +171,7 @@ class NextHarness(
         val traced = TracedLogger(log)
         val coreEnv = CoreEnv(
             scope, dispatchers, clock, traced, pace = pace, linkPoll = linkPoll, sendsPerLeaf = sendsPerLeaf, publishGap = publishGap,
-            joinAnswerWait = joinAnswerWait, recordCopyWait = if (quick) QUICK_RECORD_COPY_WAIT else DEFAULT_RECORD_COPY_WAIT,
+            joinAnswerWait = joinAnswerWait, recordCopyWait = recordCopyWait,
         )
         val stores = Stores.open(coreEnv, home.dir, mediaDir = home.mediaDir, afterMlsWrite = afterMlsWrite) { home.key }
         val info = DeviceInfo(DeviceName(name), DeviceKind.DEVICE_KIND_DESKTOP)

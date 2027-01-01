@@ -15,6 +15,7 @@ import app.fresence.model.roomRecords
 import app.fresence.protocol.TILE_FRIEND_RECORDS_PER_DAY
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.datetime.TimeZone
@@ -26,8 +27,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinInstant
 
@@ -179,9 +182,39 @@ class TileRecordScenarioTest {
         assertEquals(TILE_FRIEND_RECORDS_PER_DAY + 1, phone.book.now(WATER).size)
     }
 
-    private suspend fun pair(): Pair<TestDevice, TestDevice> {
+    @Test
+    fun aNewDeviceGetsTheRecordsOfADeviceThatIsOffFromASibling() = scenario {
+        val (phone, tablet) = pair()
+        phone.drink(100)
+        tablet.awaitAmounts(100)
+        phone.stop()
+
+        val next = harness.device("next")
+        next.joinAccountOf(tablet)
+
+        next.awaitAmounts(100)
+    }
+
+    @Test
+    fun aSiblingRepeatsItsOwnRecordsAtOnceAndWaitsWithThoseOfAnotherDevice() = scenario {
+        val (phone, tablet) = pair(tabletWait = 1.hours)
+        phone.drink(100)
+        tablet.awaitAmounts(100)
+        tablet.drink(300)
+        tablet.awaitSent()
+        phone.stop()
+
+        val next = harness.device("next")
+        next.joinAccountOf(tablet)
+
+        next.awaitAmounts(300)
+        delay(2.seconds)
+        assertEquals(listOf(300), next.book.now(WATER).amounts)
+    }
+
+    private suspend fun pair(tabletWait: Duration = 100.milliseconds): Pair<TestDevice, TestDevice> {
         val phone = harness.device("phone").also { it.createAccount("Ann") }
-        val tablet = harness.device("tablet")
+        val tablet = harness.device("tablet", recordCopyWait = tabletWait)
         tablet.joinAccountOf(phone)
         tablet.awaitModel(30.seconds) { it.me?.content?.main_card?.name == "Ann" }
         return phone to tablet
