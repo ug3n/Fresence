@@ -26,6 +26,7 @@ private val FieldsWithoutFocus = mapOf(
     "NumberFields" to "editor panel form",
     "AirportField" to "editor panel form",
     "IntervalField" to "editor panel form",
+    "TypedSettingRow" to "editor panel form, the keyboard would rise on every selection of an own tile",
     "InlineField" to "editor panel form, shared by the boxes of the panel",
     "CardNameField" to "onboarding name step, the phone keyboard would cover the card",
     "AddRule" to "always on the hide settings screen, not opened by the user",
