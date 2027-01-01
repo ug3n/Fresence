@@ -214,6 +214,27 @@ tile({
 - `add(t, value)` stands in an act in place of `run` and returns the fields of one new record; a field left out takes its `value` of `record`. `t` has `settings` without those of type `key`, `knobs`, `records`, `today` and `now`; `value` is that of the tap, 500 for `tap: ["drink", 500]`.
 - `ask: "ml"` beside `add` names one field: the app asks the user for it after the tap. Draw no input of your own.
 
+### Facts in a program with `api: 2`
+
+`facts` says what the tile tells, apart from how it looks. A friend can put the tile on their own screen in their own style, and that style is drawn from the facts:
+
+```js
+facts: {
+  rating: { type: "number", label: "Rating", of: "chess", value: t => t.data.chess?.rating },
+  week: { type: "number", label: "This week", signed: true, of: "chess", value: t => t.data.chess?.week },
+},
+```
+
+- A fact says what the cell already says, never more.
+- Always write `facts`, the main one first. `facts: {}` is right for a tile that is only a picture.
+- `type` is `number`, `text`, `date`, `time`, `choice` or `place`. A date is `{ year, month, day }`, a time the minutes since midnight, a place `{ name, lat, lon }`. A `choice` has `choices` as in a setting, and `value` gives one of them.
+- `label` is what a person reads. A `number` may have `unit`, `min`, `max` and `signed: true` for one shown with its plus.
+- `value(t)` gets the `t` of `render`, at `now` and at each of `moments`. Return `undefined` when there is nothing to say.
+- `of` names the input the fact is from, and its age goes along. Leave it out for a fact from records or the clock.
+- At most 8 facts, a text of at most 80 characters, all of them together at most 1 KiB.
+- Fields of `record` and `settings` are the user's own. Put one in a fact only when the user asked to show it, with `friends: true` in its declaration: `record: { client: { type: "text", label: "Client" }, city: { type: "text", label: "City", friends: true } }`. The check fills the others with values of its own, and for one it finds in a fact the user reads "friends will see: Client".
+- The check does not see everything, such as initials or days left to a date. What tells of an own field stays out of facts too.
+
 ### Time in a program with `api: 2`
 
 Time that runs evenly needs no new drawing:

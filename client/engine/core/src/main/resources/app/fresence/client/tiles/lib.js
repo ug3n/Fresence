@@ -372,7 +372,7 @@ function __record(record) {
   if (record === undefined) return undefined;
   const entries = Object.entries(record);
   if (entries.length > __MAX_RECORD_FIELDS) throw new Error(`record: takes at most ${__MAX_RECORD_FIELDS} fields`);
-  return Object.fromEntries(entries.map(([name, { type, value, choices, label, hint, unit, min, max }]) => {
+  return Object.fromEntries(entries.map(([name, { type, value, choices, label, hint, unit, min, max, friends }]) => {
     if (type === "picture") throw new Error(`record.${name}.type: "picture" comes later`);
     if (!__ASKED_TYPES.includes(type)) throw new Error(`record.${name}.type: there is ${__ASKED_TYPES.join(", ")}`);
     const words = (given) => (given === undefined ? undefined : String(given));
@@ -381,7 +381,7 @@ function __record(record) {
     if (type === "choice" && !keys.length) throw new Error(`record.${name}: a choice takes choices`);
     return [name, {
       type, value, label: words(label), hint: words(hint), unit: words(unit), min: bound(min), max: bound(max),
-      choices: keys, titles: choices ? Object.values(choices).map(String) : [],
+      choices: keys, titles: choices ? Object.values(choices).map(String) : [], friends: !!friends,
     }];
   }));
 }
@@ -432,7 +432,7 @@ const __SETTING_TYPES = ["number", "date", "time", "text", "place", "choice", "s
 
 function __settings(settings) {
   if (settings === undefined) return undefined;
-  return Object.fromEntries(Object.entries(settings).map(([name, { type, value, choices, label, hint, unit, min, max }]) => {
+  return Object.fromEntries(Object.entries(settings).map(([name, { type, value, choices, label, hint, unit, min, max, friends }]) => {
     if (!__SETTING_TYPES.includes(type)) throw new Error(`settings.${name}.type: there is ${__SETTING_TYPES.join(", ")}`);
     if (type === "key" && value !== undefined) throw new Error(`settings.${name}: a key has no value in the program, it is the person's`);
     const words = (given) => (given === undefined ? undefined : String(given));
@@ -440,7 +440,7 @@ function __settings(settings) {
     return [name, {
       type, value, label: words(label), hint: words(hint), unit: words(unit), min: bound(min), max: bound(max),
       choices: choices && (Array.isArray(choices) ? choices : Object.keys(choices)),
-      titles: choices && Object.values(choices).map(String),
+      titles: choices && Object.values(choices).map(String), friends: !!friends,
     }];
   }));
 }

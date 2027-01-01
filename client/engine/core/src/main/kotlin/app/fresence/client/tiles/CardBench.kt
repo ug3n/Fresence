@@ -243,7 +243,7 @@ class CardBench internal constructor(
         if (wish != null) renew(card, wish, session)
         val unapproved = declared.lines - approvedLines(tile)
         val read = readOf(runner, declared, printed, now)
-        return TilePut.Added(tile, 0, check.findings, unapproved, read, check.drawings, declared.lines, program)
+        return TilePut.Added(tile, 0, check.findings, unapproved, read, check.drawings, declared.lines, program, check.friendsSee)
     }
 
     private suspend fun readOf(runner: TileRunner, declared: TileDeclaration, printed: String?, now: Long) =

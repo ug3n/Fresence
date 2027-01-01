@@ -52,6 +52,7 @@ class TileSetting(
     val unit: String = "",
     val min: Double? = null,
     val max: Double? = null,
+    val friends: Boolean = false,
 )
 
 @Serializable

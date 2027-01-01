@@ -130,6 +130,12 @@ sealed interface TileLook : TileProblem {
         override val fault get() = false
     }
 
+    /** A fact gives the record field or the setting [label], which has no `friends`. */
+    data class FriendsSee(val label: String) : OfProgram {
+        override val node get() = label
+        override val fault get() = false
+    }
+
     /** No viewer draws the canvases of this size, [reason] is the bound they are over. */
     data class CostlyCanvas(val reason: String) : OfProgram {
         override val node get() = "canvas: $reason"
@@ -213,6 +219,11 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
 private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
     is TileLook.UnchangedByOption -> "the ${if (ofKnobs) "knob" else "setting"} `$name` changes nothing from one end to the other, use it or leave it out"
+
+    is TileLook.FriendsSee ->
+        "friends will see: $label. A fact gives it: take it out of `facts`, and write `friends: true` " +
+            "on the field only when the user asked to show it"
+
     is TileLook.CostlyCanvas -> "the canvases are not drawn, they ask for $reason"
     is TileLook.RowMissing -> "$node is not drawn: its value changes and the drawing does not, show every row the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source(${source()})` already reads $reading " +

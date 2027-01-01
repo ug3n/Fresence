@@ -5,6 +5,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.check.EndInput
 import app.fresence.client.tiles.check.OptionEnd
+import app.fresence.client.tiles.check.OwnInFacts
 import app.fresence.client.tiles.check.TileAhead
 import app.fresence.client.tiles.check.TileEnds
 import app.fresence.client.tiles.check.addFault
@@ -129,7 +130,8 @@ private fun TileArt.look() = copy(facts = emptyList(), fact_sets = emptyList())
 sealed interface TilePut {
     /**
      * `lines` are the shell lines of the program, `unapproved` those the user has not approved here;
-     * `read` is what the program makes of the printed output.
+     * `read` is what the program makes of the printed output; `friendsSee` are the labels of the record fields and settings
+     * with no `friends` that a fact gives, for the owner to read before the tile is placed.
      */
     data class Added(
         val tile: String,
@@ -140,6 +142,7 @@ sealed interface TilePut {
         val drawings: List<TileDrawing>,
         val lines: List<String> = emptyList(),
         val program: TileProgram? = null,
+        val friendsSee: List<String> = emptyList(),
     ) : TilePut
 
     /** Nothing was stored. `takenBack` is a program for a request that is not asked any more. */
@@ -567,7 +570,7 @@ class TileBench(
         } ?: return takenBack(tile)
         val unapproved = declared.lines - approvedLines(tile)
         val read = offer.printed?.let { runner.readPrinted(it, declared, now) }
-        return TilePut.Added(tile, version, check.findings, unapproved, read, check.drawings, declared.lines, program)
+        return TilePut.Added(tile, version, check.findings, unapproved, read, check.drawings, declared.lines, program, check.friendsSee)
     }
 
     /**
@@ -768,7 +771,7 @@ class TileBench(
         }
     }
 
-    internal class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>)
+    internal class Check(val findings: List<TileFinding>, val drawings: List<TileDrawing>, val friendsSee: List<String>)
 
     private class Drawings(
         private val now: Long,
@@ -814,10 +817,14 @@ class TileBench(
         }
 
         private suspend fun draw(place: TilePlace, input: TileInput): TileArt? {
-            if (givenUp) return null
             val before = runner.used
+            return drawUnweighed(place, input)?.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
+        }
+
+        suspend fun drawUnweighed(place: TilePlace, input: TileInput): TileArt? {
+            if (givenUp) return null
             return when (val result = runner.draw(input)) {
-                is TileResult.Ok -> result.value.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
+                is TileResult.Ok -> result.value
 
                 is TileResult.Failed -> {
                     found.add(result.problem, place)
@@ -882,7 +889,17 @@ class TileBench(
         }
         if (!declared.own) weak(drawings)
         declared.lines.flatMap(::readByTools).distinct().forEach { drawings.found.add(it) }
-        return Check(drawings.found.list(), drawings.drawn)
+        val friendsSee = ownInFacts(drawings, declared, states.values, now)
+        return Check(drawings.found.list(), drawings.drawn, friendsSee)
+    }
+
+    private suspend fun ownInFacts(drawings: Drawings, declared: TileDeclaration, states: Collection<JsonObject>, now: Long): List<String> {
+        if (drawings.drawn.none { it.art.facts.isNotEmpty() }) return emptyList()
+        fun records(data: Map<String, JsonElement>) = (data["records"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        val sample = null to records(sampleOf(drawings.runner, now))
+        return OwnInFacts(drawings.runner, declared, drawings.sizes, now, drawings::drawUnweighed)
+            .labels(listOf(sample) + states.map { it to records(it) })
+            .onEach { drawings.found.add(TileLook.FriendsSee(it)) }
     }
 
     private suspend fun drawEnds(drawings: Drawings, declared: TileDeclaration, states: Collection<JsonObject>, taps: List<Tap>, now: Long) {
