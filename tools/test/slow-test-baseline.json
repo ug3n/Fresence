@@ -1,6 +1,6 @@
 {
  "compose": {
-  "client/apps/desktop": 8,
+  "client/apps/desktop": 7,
   "client/ui/card": 21,
   "client/ui/design": 6,
   "client/ui/screens": 109
@@ -238,6 +238,7 @@
   "core:MediaScenarioTest": 43.1,
   "core:MlsCryptoTest": 13.8,
   "core:ModelAssemblyTest": 13.8,
+  "core:NewApiGuideTest": 9.2,
   "core:NextHarnessTest": 28.5,
   "core:OfflineAccountEditTest": 35.0,
   "core:OfflineChaosTest": 37.6,
@@ -296,8 +297,6 @@
   "desktopApp:AskCardJourneyTest": 30.3,
   "desktopApp:AskTileJourneyTest": 42.6,
   "desktopApp:AvifDecoderTest": 1.9,
-  "desktopApp:CardPlanJourneyTest": 42.6,
-  "desktopApp:CardQuestionsJourneyTest": 21.6,
   "desktopApp:CaptureBackJourneyTest": 20.3,
   "desktopApp:CaptureClosedCameraJourneyTest": 28.2,
   "desktopApp:CaptureEditJourneyTest": 45.4,
@@ -305,6 +304,8 @@
   "desktopApp:CaptureSendsJourneyTest": 16.2,
   "desktopApp:CaptureSoundJourneyTest": 29.5,
   "desktopApp:CardJourneyTest": 32.2,
+  "desktopApp:CardPlanJourneyTest": 42.6,
+  "desktopApp:CardQuestionsJourneyTest": 21.6,
   "desktopApp:CardScopeJourneyTest": 73.0,
   "desktopApp:ClipFrameTest": 6.3,
   "desktopApp:ComputerJoinsPhoneJourneyTest": 35.0,
@@ -332,6 +333,7 @@
   "desktopApp:NextFriendJourneyTest": 74.4,
   "desktopApp:OfflineEditJourneyTest": 16.8,
   "desktopApp:OfflinePhotoJourneyTest": 25.5,
+  "desktopApp:OldTileJourneyTest": 14.5,
   "desktopApp:OwnPhotosJourneyTest": 51.4,
   "desktopApp:OwnTileInGalleryJourneyTest": 14.8,
   "desktopApp:PageWarmupTest": 2.1,
