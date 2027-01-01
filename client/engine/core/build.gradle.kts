@@ -33,6 +33,20 @@ wire {
     }
 }
 
+// A resource folder cannot be listed inside an APK, so the build lists the style packs.
+val listTileStyles = tasks.register("listTileStyles") {
+    val packs = layout.projectDirectory.dir("src/main/resources/app/fresence/client/tiles/styles")
+    val out = layout.buildDirectory.dir("generated/tileStyles")
+    inputs.files(fileTree(packs)).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(out)
+    doLast {
+        val list = out.get().file("app/fresence/client/tiles/styles.txt").asFile
+        list.parentFile.mkdirs()
+        list.writeText(packs.asFile.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.sorted().joinToString("\n"))
+    }
+}
+sourceSets.main { resources.srcDir(listTileStyles) }
+
 val repo = rootDir.parentFile
 val nextBin = layout.buildDirectory.dir("server")
 val serverInTree = repo.resolve("server/testenv/test-env").isFile

@@ -230,7 +230,7 @@ const __LAYOUTS = {
 const __CARRIES = { poster: ["bold", "soft", "grow", "fill"], cut: ["bold", "soft", "grow"], center: ["bold", "soft", "grow", "fill"], split: ["bold", "soft"] };
 
 // One Material widget in every size: a hue, a sign in a big shape, one value. The sign is an icon, "cat", "dog" or a picture in a box from -46 to 46.
-const widget = ({ cols, rows, one }, { color = "primary", layout = "side", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot, share = 1, count = 1 }) => {
+let widget = ({ cols, rows, one },{ color = "primary", layout = "side", look, icon: sign, picture = __PETS[sign], shape: name = "cookie9", label, value, unit, foot, share = 1, count = 1 }) => {
   const asked = look === "band" && !foot ? "bold" : look ?? (picture ? "soft" : "bold");
   const kind = layout === "side" || __CARRIES[layout]?.includes(asked) ? asked : "bold";
   const bold = ["bold", "grow", "fill"].includes(kind), p = paints(color);
@@ -394,7 +394,7 @@ function __ask(act, { ask, add }, record) {
   return ask;
 }
 
-const __VIEW_KEYS = ["name", "knobs", "settings", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs"];
+const __VIEW_KEYS = ["name", "knobs", "settings", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs", "style"];
 
 const __MAX_NEEDS = 8;
 

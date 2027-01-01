@@ -1,6 +1,23 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.scene.CardMakeup
+import kotlinx.serialization.json.JsonPrimitive
+
+private const val STYLES_HEAD = """## Styles
+
+`style: "<id>"` in `tile({ ... })` takes the helpers of a style pack. An id that is not listed here is refused. A tile keeps
+the version it was written with."""
+
+/** A released `styles/<id>@<version>` folder is never changed or dropped: tiles that stand name it. */
+internal object TileStyles {
+    val ids: List<String> by lazy { resource("styles.txt").lines().filter(String::isNotEmpty) }
+
+    fun chapters(): String = ids.joinToString("\n", prefix = "$STYLES_HEAD\n\n") { resource("styles/$it/style.md") }
+
+    fun script(): String = ids.joinToString("", prefix = "const __packs = {\n", postfix = "};") {
+        "${JsonPrimitive(it)}: () => {\n${resource("styles/$it/kit.js")}\n},\n"
+    }
+}
 
 /** What an agent or an AI app reads before it writes a tile. */
 object TileGuide {
@@ -8,7 +25,7 @@ object TileGuide {
     private val sourced = setOf("review", "gpu")
 
     /** For an agent, which has the tools of Fresence and sees its drawing. */
-    fun text(): String = "${resource("guide.md")}\n${resource("agent.md")}"
+    fun text(): String = "${resource("guide.md")}\n${resource("agent.md")}\n${TileStyles.chapters()}"
 
     /** For a chat, which only answers and is often a small model: `widget` lays the tile out, the chat names the subject. */
     fun chatText(): String = resource("chat.md").trimEnd()

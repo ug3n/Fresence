@@ -5,6 +5,14 @@
     try { put(run()); } catch (e) { fail(String(e?.name ?? ""), String(e?.message ?? e), String(e?.stack ?? "")); }
   };
   let view = true, open = false;
+  const wear = style => {
+    if (!__own(__packs, style)) throw new Error(`style: no "${style}", there is ${Object.keys(__packs).join(", ")}`);
+    for (const [name, helper] of Object.entries(__packs[style]())) {
+      globalThis.__helper = helper;
+      // Only an assignment by name reaches a helper lib.js declares with let; one declared const throws here.
+      (0, eval)(`${name} = __helper`);
+    }
+  };
   const program = () => {
     const { code, seed, now, source, newApi } = JSON.parse(ask());
     view = !source, open = newApi;
@@ -29,6 +37,7 @@
     const answer = clockRead() ? "clock" : "";
     if (view && !__def) throw new Error("the program has no tile({ ... })");
     if (view && __def.api !== undefined && !open) throw new Error("api: only a development build runs it yet");
+    if (view && __def.style !== undefined) wear(__def.style);
     // Freed at once, it stays in the engine's heap, so that a run seldom has to grow the memory.
     new Buffer(1 << 20);
     return answer;

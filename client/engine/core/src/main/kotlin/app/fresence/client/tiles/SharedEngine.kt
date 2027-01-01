@@ -202,7 +202,7 @@ internal class SharedEngine private constructor() {
         private val bootstrap by lazy {
             "delete globalThis.Javy; delete globalThis.console;\n" +
                 "globalThis.__measure = (text, face) => host.measure(text, face);\n" +
-                resource("sandbox.js") + "\n" + resource("lib.js") + "\n" + resource("recorder.js")
+                resource("sandbox.js") + "\n" + resource("lib.js") + "\n" + resource("recorder.js") + "\n" + TileStyles.script()
         }
         private val glue by lazy { resource("engine.js") }
 
