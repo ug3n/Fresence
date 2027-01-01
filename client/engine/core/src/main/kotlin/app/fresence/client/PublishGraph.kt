@@ -113,7 +113,7 @@ internal class PublishGraph(
         .map { all -> all.entries.associate { (device, held) -> DeviceId(device) to held.mapKeys { ElementId(it.key) } } }
         .stateIn(env.scope, SharingStarted.Eagerly, emptyMap())
 
-    private val tileRooms = OwnTileRooms(
+    val tileRooms = OwnTileRooms(
         shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
         { identity.crypto.cursor(it) }, data.cards::lastName, data.cards.state, data.addedDevice,
     )

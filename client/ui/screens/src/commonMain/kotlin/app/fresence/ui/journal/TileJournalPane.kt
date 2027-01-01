@@ -20,6 +20,7 @@ import app.fresence.ui.editor.PaneFace
 import app.fresence.ui.editor.PaneRows
 import app.fresence.ui.factory.TileJournalState
 import app.fresence.ui.layer.lastWhile
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.tile_journal
 import app.fresence.uikit.snapshot.snapshotFlow
@@ -28,7 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 @Composable
-internal fun journalFace(state: TileJournalState, clock: Clock, onClose: () -> Unit): PaneFace {
+internal fun journalFace(state: TileJournalState, clock: Clock, saver: FileSaver?, onClose: () -> Unit): PaneFace {
     val list = remember(state) { LazyListState() }
     val today = state.today(clock)
     KeepsAboveTheForm(state.form?.entry?.key, list)
@@ -38,6 +39,7 @@ internal fun journalFace(state: TileJournalState, clock: Clock, onClose: () -> U
         list,
         onClose,
         PaneRows(EntryGap, JournalPadding) { journalRows(state, today) },
+        actions = { ExportAction(state, saver) },
         over = {
             JournalActions(state, Modifier.align(Alignment.BottomCenter)) {
                 AnimatedVisibility(state.spec != null && state.form == null, enter = fadeIn(Motion.swapIn), exit = fadeOut(Motion.swapOut)) {

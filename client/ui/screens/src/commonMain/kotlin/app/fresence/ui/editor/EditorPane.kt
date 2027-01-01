@@ -77,7 +77,7 @@ internal fun inertDim(live: Boolean): State<Float> = animateFloatAsState(if (liv
 
 internal class PaneRows(val gap: Dp = SheetItemGap, val padding: PaddingValues = PaddingValues(bottom = 16.dp), val content: LazyListScope.() -> Unit)
 
-/** What a pane shows: another [key] swaps the rows in place, [over] floats on them, [foot] stands under them. */
+/** What a pane shows: another [key] swaps the rows in place, [actions] stand before the cross, [over] floats on them, [foot] stands under them. */
 internal class PaneFace(
     val title: String?,
     val key: Any,
@@ -85,6 +85,7 @@ internal class PaneFace(
     val close: (() -> Unit)?,
     val rows: PaneRows,
     val head: @Composable () -> Unit = {},
+    val actions: @Composable () -> Unit = {},
     val over: @Composable BoxScope.() -> Unit = {},
     val foot: @Composable () -> Unit = {},
 )
@@ -125,6 +126,7 @@ internal fun EditorPane(
                     if (it == null) tabs() else Text(it, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 PushedOutUndo(pushedOut, onUndoPush)
+                face.actions()
                 AnimatedVisibility(
                     face.close != null,
                     enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),

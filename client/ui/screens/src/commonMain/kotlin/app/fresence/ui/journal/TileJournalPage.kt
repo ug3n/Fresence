@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -54,11 +55,14 @@ import app.fresence.ui.editor.short
 import app.fresence.ui.factory.JournalEntry
 import app.fresence.ui.factory.JournalForm
 import app.fresence.ui.factory.TileJournalState
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.journal_add
 import app.fresence.ui.resources.journal_delete
 import app.fresence.ui.resources.journal_deleted
+import app.fresence.ui.resources.journal_export
+import app.fresence.ui.resources.journal_export_failed
 import app.fresence.ui.resources.journal_less
 import app.fresence.ui.resources.journal_more
 import app.fresence.ui.resources.journal_today
@@ -71,6 +75,7 @@ import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.FresenceTopBar
 import app.fresence.uikit.LocalColumnWidth
 import app.fresence.uikit.Symbol
+import app.fresence.uikit.Tooltip
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.twoDigits
@@ -101,10 +106,10 @@ internal const val JOURNAL_TIME_TAG = "journal-time"
 internal const val JOURNAL_VALUE_TAG = "journal-value"
 
 @Composable
-internal fun TileJournalPage(state: TileJournalState, title: String, clock: Clock, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TileJournalPage(state: TileJournalState, title: String, clock: Clock, saver: FileSaver?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(state) { state.follow() }
     DisposableEffect(state) { onDispose { state.close() } }
-    Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(title) } }) { padding ->
+    Scaffold(modifier, topBar = { FresenceTopBar(onBack, actions = { ExportAction(state, saver) }) { Text(title) } }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), Alignment.TopCenter) {
             val today = state.today(clock)
             LazyColumn(
@@ -125,6 +130,7 @@ internal fun JournalActions(state: TileJournalState, modifier: Modifier = Modifi
     Alignment.CenterHorizontally,
 ) {
     if (state.form == null) Refusal(state.refusal)
+    if (state.exportFailed) ErrorLine(stringResource(Res.string.journal_export_failed))
     if (state.undoable != null) Pill(stringResource(Res.string.journal_deleted), state::undo)
     adds()
 }
@@ -277,7 +283,19 @@ private fun ValueStep(icon: String, label: String, onStep: () -> Unit) = StepBut
 
 @Composable
 private fun Refusal(refusal: JournalRefusal?) {
-    Text(stringResource((refusal ?: return).said), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    ErrorLine(stringResource((refusal ?: return).said))
+}
+
+@Composable
+private fun ErrorLine(text: String) = Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+internal fun ExportAction(state: TileJournalState, saver: FileSaver?) {
+    if (saver == null || !state.exportable) return
+    val label = stringResource(Res.string.journal_export)
+    Tooltip(label) {
+        IconButton(onClick = { state.export(saver) }) { Symbol("download", contentDescription = label) }
+    }
 }
 
 @Composable

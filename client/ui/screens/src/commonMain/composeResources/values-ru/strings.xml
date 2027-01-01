@@ -1498,6 +1498,8 @@
     <string name="journal_add">Запись</string>
     <string name="journal_delete">Удалить</string>
     <string name="journal_deleted">Отменить удаление записи</string>
+    <string name="journal_export">Сохранить в файл</string>
+    <string name="journal_export_failed">Файл не сохранился</string>
     <string name="journal_today">Сегодня</string>
     <string name="journal_yesterday">Вчера</string>
     <string name="journal_less">Меньше</string>

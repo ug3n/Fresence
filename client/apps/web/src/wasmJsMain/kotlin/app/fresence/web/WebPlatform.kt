@@ -17,6 +17,7 @@ import app.fresence.ui.platform.DeviceAccess
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.Energy
 import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.platform.HomeWidgets
 import app.fresence.ui.platform.ImageClipboard
 import app.fresence.ui.platform.InstalledApps
@@ -92,6 +93,7 @@ class WebPlatform : Platform {
     override val selfUpdate: SelfUpdate? = null
     override val sharing: Sharing? = null
     override val imageClipboard: ImageClipboard? = null
+    override val fileSaver: FileSaver? = null
     override val mediaShare: MediaShare? = if (filming) null else browserShare
     override val haptics: HapticEngine? = WebHaptics.takeIfSupported()
     override val feedback: FeedbackChannel? = null

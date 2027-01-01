@@ -10,6 +10,7 @@ import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toInstant
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.rooms.UndoWindow
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
@@ -34,6 +35,10 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 private const val PRECISION = 1000.0
+private const val CSV_MIME = "text/csv"
+private const val FILE_NAME_TILE = 80
+private const val NOT_IN_FILE_NAMES = "\\/:*?\"<>|"
+private val SPACES = Regex("\\s+")
 
 internal data class JournalEntry(val id: ByteString, val value: Double?, val at: Instant, val zone: TimeZone) {
     val local: LocalDateTime get() = at.toLocalDateTime(zone)
@@ -53,6 +58,7 @@ internal class TileJournalState(
     private val tile: String,
     private val scope: CoroutineScope,
     private val clock: Clock,
+    private val name: () -> String = { "" },
     private val zone: () -> TimeZone,
 ) {
     var spec by mutableStateOf<JournalSpec?>(null)
@@ -87,8 +93,14 @@ internal class TileJournalState(
     var undoable by mutableStateOf<ByteString?>(null)
         private set
 
+    val exportable: Boolean get() = !days.isNullOrEmpty()
+
+    var exportFailed by mutableStateOf(false)
+        private set
+
     private val window = UndoWindow(scope)
     private var saving = false
+    private var exporting = false
 
     suspend fun follow(): Unit = coroutineScope {
         // Kept after the last entry is gone, so one can still be added.
@@ -112,6 +124,7 @@ internal class TileJournalState(
         opened = next
         form = next
         refusal = null
+        exportFailed = false
     }
 
     fun less() = step(-1)
@@ -188,6 +201,32 @@ internal class TileJournalState(
                 }
             }
         }
+    }
+
+    fun export(saver: FileSaver) {
+        if (exporting) return
+        exporting = true
+        exportFailed = false
+        scope.launch {
+            try {
+                val csv = journal.csv(tile, deleted)
+                exportFailed = csv == null || !saver.save(fileName(), CSV_MIME, csv.encodeToByteArray())
+            } finally {
+                exporting = false
+            }
+        }
+    }
+
+    private fun fileName(): String {
+        val tileName = name()
+            .map { if (it in NOT_IN_FILE_NAMES || it.isISOControl()) ' ' else it }
+            .joinToString("")
+            .replace(SPACES, " ")
+            .take(FILE_NAME_TILE)
+            .dropLastWhile { it.isHighSurrogate() }
+            .trim(' ', '.')
+        val today = clock.now().toLocalDateTime(zone()).date
+        return "$tileName $today".trim() + ".csv"
     }
 
     private fun entryOf(record: TileRecord): JournalEntry = JournalEntry(

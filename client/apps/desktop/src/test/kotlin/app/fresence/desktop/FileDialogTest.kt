@@ -24,6 +24,14 @@ class FileDialogTest {
     }
 
     @Test
+    fun aFileIsSavedFromDocumentsOnWindows() {
+        val documents = File(home, "Documents").apply { mkdir() }
+        File(home, "Pictures").mkdir()
+
+        assertEquals(documents.path, firstFolder(HostOs.WINDOWS, home, "Documents"))
+    }
+
+    @Test
     fun theLinuxFileDialogIsLeftToTheDesktop() {
         File(home, "Pictures").mkdir()
 

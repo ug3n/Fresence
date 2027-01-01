@@ -64,6 +64,9 @@ interface TileJournal {
     suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal?
 
     suspend fun delete(tile: String, id: ByteString, zone: TimeZone): JournalRefusal?
+
+    /** The records as a CSV file, without the deleted ones and those in [without]; null where none can be written. */
+    suspend fun csv(tile: String, without: Set<ByteString>): String? = null
 }
 
 object NoTileJournal : TileJournal {

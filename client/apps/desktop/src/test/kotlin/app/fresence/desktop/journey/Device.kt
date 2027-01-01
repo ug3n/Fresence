@@ -87,6 +87,7 @@ import app.fresence.ui.feedback.SentReportsFile
 import app.fresence.ui.platform.Accessories
 import app.fresence.ui.platform.ClipRecorder
 import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
@@ -107,6 +108,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.Media
 import fresence.content.v1.MediaKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -129,6 +131,8 @@ internal val PhoneWindow = IntSize(411, 891)
 private val ENGINE_TIMEOUT = 30.seconds
 private const val SETTLED_FRAMES = 20
 private val MAIN_ANSWER = 2.seconds
+
+internal class SavedFile(val name: String, val text: String)
 
 @OptIn(ExperimentalTestApi::class)
 internal class Device(private val spec: DeviceSpec, private val journey: Journey, private val window: SkikoComposeUiTest, val origin: String) {
@@ -158,6 +162,9 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         override fun now() = core.client.value?.core?.model?.value?.syncedAt ?: beforeTheFirstSync.now()
     }
     private var chosenFile: String? = null
+    val saved = mutableListOf<SavedFile>()
+    var savesFiles = true
+    var saveChooser: CompletableDeferred<Unit>? = null
     var shell: ShellHost? = null
     private var desktop = DesktopPlatform(accessories = mouse)
     private var platform = platformOver(desktop)
@@ -165,7 +172,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
     private fun opensTheMouse() = spec.powerSupply?.let { DesktopAccessories.of(storage, log, nearby = PoweredMice(it)::read) }
 
     private fun platformOver(desktop: DesktopPlatform): Platform {
-        val chooser = ChooserPlatform(desktop, { shell }) { chosenFile }
+        val chooser = ChooserPlatform(desktop, { shell }, { chosenFile }) { name, bytes ->
+            saveChooser?.await()
+            if (savesFiles) saved += SavedFile(name, bytes.decodeToString())
+            savesFiles
+        }
         val computer = spec.reportsFailedStartsTo?.let { ReportingPlatform(chooser, it, storage.resolve("sent-reports.json")) } ?: chooser
         spec.camera?.elapsed = { window.mainClock.currentTime.milliseconds }
         return if (spec.phone) PhonePlatform(computer, camera, spec.headphones, spec.camera, lens) else computer
@@ -611,8 +622,16 @@ private class ReportingPlatform(desktop: Platform, override val feedback: Feedba
     override val sentReports: SentReports = SentReportsFile(reports) { throw it }
 }
 
-private class ChooserPlatform(desktop: Platform, private val shell: () -> ShellHost?, private val chosen: () -> String?) : Platform by desktop {
+private class ChooserPlatform(
+    desktop: Platform,
+    private val shell: () -> ShellHost?,
+    private val chosen: () -> String?,
+    saves: suspend (name: String, bytes: ByteArray) -> Boolean,
+) : Platform by desktop {
     override val shellHost: ShellHost? get() = shell()
+    override val fileSaver: FileSaver = object : FileSaver {
+        override suspend fun save(name: String, mime: String, bytes: ByteArray) = saves(name, bytes)
+    }
     override val mediaPicker: MediaPicker = object : MediaPicker by checkNotNull(desktop.mediaPicker) {
         override suspend fun pick(): TakenMedia? = chosen()?.let(TakenMedia::Photo)
     }

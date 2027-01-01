@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.swipeUp
 import app.fresence.model.tiles.JournalAdded
 import fresence.content.v1.FieldValue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalTime
@@ -69,6 +70,8 @@ private val Delete = hasText("Delete") and hasClickAction()
 private val Deleted = hasContentDescription("Undo the deletion of an entry")
 private val TapAdds = hasContentDescription("A tap adds") and hasSetTextAction()
 private val CountingCell = hasContentDescription("Drink", substring = true) and hasClickAction()
+private val SaveToAFile = hasContentDescription("Save to a file") and hasClickAction()
+private val WATER_FILE = Regex("""Water \d{4}-\d{2}-\d{2}\.csv""")
 
 private fun entry(value: String) = Entries and hasText(value)
 
@@ -135,6 +138,46 @@ class TileJournalJourneyTest {
     }
 
     @Test
+    fun theJournalIsSavedToAFile() = journey("the journal of a tile saved to a file", computer("ann")) { (ann) ->
+        val tile = ann.usesACardMadeFor(UsersAgent(ann), WATER_TILE)
+        ann.choosesTheOwnTileOnTheCard()
+        ann.opensTheJournal()
+        ann.seesNothingToSave()
+
+        ann.hasDrunk(tile, 300.0, daysAgo = 1, at = NOON)
+        ann.hasDrunk(tile, 500.0, daysAgo = 0, at = null)
+        ann.deletes("500 ml")
+        ann.savesTheJournal()
+        ann.seesOneFileOfWater("300")
+        ann.seesTheUndoStillOffered()
+
+        ann.savesTwiceInARow()
+        ann.seesTheFiles(2)
+
+        ann.cannotSaveTheJournal()
+        ann.seesTheFiles(2)
+    }
+
+    @Test
+    fun theJournalPageOfAPhoneSavesItToAFile() = journey(
+        "the journal of a tile saved on a phone",
+        computer("ann"),
+        phone("ann.phone"),
+    ) { (ann, phone) ->
+        val tile = ann.usesACardMadeFor(UsersAgent(ann), WATER_TILE)
+        ann.leavesTheEditor()
+        phone.joinsTheAccountOf(ann)
+        phone.opensTheEditor()
+        phone.choosesTheOwnTileOnTheCard()
+        phone.opensTheJournal()
+        phone.seesNothingToSave()
+
+        phone.hasDrunk(tile, 300.0, daysAgo = 1, at = NOON)
+        phone.savesTheJournal()
+        phone.seesOneFileOfWater("300")
+    }
+
+    @Test
     fun aMisusedJournalKeepsItsEntries() = journey("the journal of a tile misused", computer("ann")) { (ann) ->
         val tile = ann.usesACardMadeFor(UsersAgent(ann))
         repeat(MANY) { ann.hasWritten(tile, it + 1.0, ago = (it * 7 + 1).hours) }
@@ -159,6 +202,54 @@ class TileJournalJourneyTest {
         ann.opensTheJournal()
         ann.seesTheRecordCount(tile, MANY + 1)
     }
+}
+
+private fun Device.joinsTheAccountOf(other: Device) {
+    opensTheApp()
+    other.showsACodeForANewDevice()
+    saysIAlreadyUseFresence()
+    scans(other)
+    other.takesIn(this)
+    other.goesBack()
+}
+
+private fun Device.seesNothingToSave() = step("is offered no file of an empty journal") {
+    check(!shows(SaveToAFile)) { "an empty journal offers a file" }
+}
+
+private fun Device.savesTheJournal() = step("saves the journal to a file") {
+    press(SaveToAFile)
+    await("a saved file") { saved.isNotEmpty() }
+}
+
+private fun Device.seesOneFileOfWater(vararg values: String) = step("has one file of ${values.toList()}") {
+    val file = saved.single()
+    check(WATER_FILE.matches(file.name)) { "the file is named ${file.name}" }
+    val written = file.text.trim().lines().drop(1).map { it.substringAfterLast(',') }
+    check(written == values.toList()) { "the file holds $written" }
+}
+
+private fun Device.seesTheUndoStillOffered() = step("is still offered the undo") {
+    check(shows(Deleted)) { "the undo was gone before the file was saved" }
+}
+
+private fun Device.savesTwiceInARow() = step("presses save twice while the chooser is open") {
+    val answer = CompletableDeferred<Unit>()
+    saveChooser = answer
+    clicksTwice(SaveToAFile)
+    answer.complete(Unit)
+    await("one more file") { saved.size > 1 }
+    passes(1.seconds)
+}
+
+private fun Device.seesTheFiles(count: Int) = step("has $count files") {
+    check(saved.size == count) { "${saved.size} files, not $count" }
+}
+
+private fun Device.cannotSaveTheJournal() = step("cannot save the file") {
+    savesFiles = false
+    press(SaveToAFile)
+    await("the failure said") { shows(hasText("The file was not saved")) }
 }
 
 private fun Device.hasDrunk(tile: String, ml: Double, daysAgo: Int, at: LocalTime?) {

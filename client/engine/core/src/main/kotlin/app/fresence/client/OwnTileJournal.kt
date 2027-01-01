@@ -11,6 +11,7 @@ import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.TimeZone
 import okio.ByteString
@@ -19,6 +20,7 @@ import kotlin.time.Instant
 internal class OwnTileJournal(
     private val book: TileRecordBook,
     private val declared: (tile: String, records: Flow<List<TileRecord>>) -> Flow<JournalSpec?> = { _, _ -> flowOf(null) },
+    private val nameIn: (room: ByteString, account: ByteString) -> String? = { _, _ -> null },
 ) : TileJournal {
     override fun records(tile: String): Flow<List<TileRecord>> = book.records(tile)
 
@@ -35,7 +37,15 @@ internal class OwnTileJournal(
         book.edit(tile, id, at, zone, fields)?.shown()
 
     override suspend fun delete(tile: String, id: ByteString, zone: TimeZone): JournalRefusal? = book.delete(tile, id, zone)?.shown()
+
+    override suspend fun csv(tile: String, without: Set<ByteString>): String =
+        journalCsv(records(tile).first().filterNot { it.id in without }, spec(tile).first(), ::author)
+
+    private fun author(record: TileRecord): String =
+        if (record.by_.size == 0) "" else nameIn(record.room, record.by_) ?: record.by_.substring(0, UNNAMED_BYTES).hex()
 }
+
+private const val UNNAMED_BYTES = 4
 
 private fun RecordRefusal.shown(): JournalRefusal = when (this) {
     RecordRefusal.TOO_LARGE -> JournalRefusal.TOO_LARGE

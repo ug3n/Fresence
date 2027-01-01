@@ -82,7 +82,13 @@ class CardTiles(
 ) {
     val shownPreviews = mutableMapOf<String, TilePreview>()
 
-    internal fun journalPage(tile: String) = TileJournalState(journal, tile, scope, clock) { TimeZone.currentSystemDefault() }
+    internal fun journalPage(tile: String) = TileJournalState(
+        journal,
+        tile,
+        scope,
+        clock,
+        name = { tiles.view.value.tiles.firstOrNull { it.id == tile }?.name.orEmpty() },
+    ) { TimeZone.currentSystemDefault() }
 
     private var arrivals by mutableStateOf(emptyList<TileArrival>())
 

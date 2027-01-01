@@ -45,6 +45,7 @@ import app.fresence.ui.platform.DeviceAccess
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.Energy
 import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.platform.HomeWidgets
 import app.fresence.ui.platform.ImageClipboard
 import app.fresence.ui.platform.InstalledApp
@@ -306,6 +307,18 @@ class DesktopPlatform(
         }
     }
     override val sharing: Sharing? = null
+    override val fileSaver: FileSaver = object : FileSaver {
+        override suspend fun save(name: String, mime: String, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+            val target = chooseTarget("Save to a file", name) ?: return@withContext true
+            try {
+                target.writeBytes(bytes)
+                true
+            } catch (e: IOException) {
+                log.warn("file_save_failed", cause = e)
+                false
+            }
+        }
+    }
     override val imageClipboard: ImageClipboard = object : ImageClipboard {
         override fun copy(image: ImageBitmap) = copyToClipboard(image.toAwtImage())
     }
@@ -486,11 +499,20 @@ private fun InternetProbe.passes(http: OkHttpClient): Boolean = try {
 // Windows ignores a FilenameFilter; a pattern in the name box is what narrows its list.
 internal fun typePattern(host: HostOs, extensions: Set<String>): String? = extensions.joinToString(";") { "*.$it" }.takeIf { host == HostOs.WINDOWS }
 
-internal fun firstFolder(host: HostOs, home: File): String? = (File(home, "Pictures").takeIf { it.isDirectory } ?: home).path.takeIf { host == HostOs.WINDOWS }
+internal fun firstFolder(host: HostOs, home: File, usual: String = "Pictures"): String? =
+    (File(home, usual).takeIf { it.isDirectory } ?: home).path.takeIf { host == HostOs.WINDOWS }
 
-private fun fileDialog(title: String, mode: Int): FileDialog {
+private fun fileDialog(title: String, mode: Int, usual: String = "Pictures"): FileDialog {
     val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow.takeIf { HostOs.current == HostOs.WINDOWS }
-    return FileDialog(owner as? Frame, title, mode).apply { directory = firstFolder(HostOs.current, File(System.getProperty("user.home"))) }
+    return FileDialog(owner as? Frame, title, mode).apply { directory = firstFolder(HostOs.current, File(System.getProperty("user.home")), usual) }
+}
+
+private fun chooseTarget(title: String, name: String): File? {
+    val dialog = fileDialog(title, FileDialog.SAVE, "Documents")
+    dialog.file = name
+    dialog.isVisible = true
+    val file = dialog.file ?: return null
+    return File(dialog.directory, file)
 }
 
 private fun chooseFile(title: String, extensions: Set<String>): File? {

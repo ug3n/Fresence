@@ -307,6 +307,11 @@ interface Sharing {
     fun share(text: String)
 }
 
+interface FileSaver {
+    /** Asks the user where to put the file. False when it could not be written; a dialog closed without a choice is true. */
+    suspend fun save(name: String, mime: String, bytes: ByteArray): Boolean
+}
+
 interface ImageClipboard {
     fun copy(image: ImageBitmap)
 }
@@ -437,6 +442,7 @@ interface Platform {
     val installedApps: InstalledApps?
     val selfUpdate: SelfUpdate?
     val sharing: Sharing?
+    val fileSaver: FileSaver?
     val imageClipboard: ImageClipboard?
     val mediaShare: MediaShare?
     val haptics: HapticEngine?

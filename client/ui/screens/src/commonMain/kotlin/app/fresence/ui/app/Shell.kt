@@ -85,6 +85,7 @@ import app.fresence.ui.onboarding.OutsideLinkConfirm
 import app.fresence.ui.onboarding.problemText
 import app.fresence.ui.onboarding.starterSets
 import app.fresence.ui.platform.AppOnly
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.platform.LayoutClass
 import app.fresence.ui.platform.LocalSeenMedia
 import app.fresence.ui.platform.Platform
@@ -882,7 +883,9 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onIntegrations = { pages.open(HomeRoute.Integrations) },
         onPacks = { pages.open(HomeRoute.Packs) },
         journal = remember(pages) {
-            JournalLinks({ pages.open(HomeRoute.TileJournal(it)) }) { state, clock, onClose -> journalFace(state, clock, onClose) }
+            JournalLinks({ pages.open(HomeRoute.TileJournal(it)) }) { state, clock, onClose ->
+                journalFace(state, clock, platform.fileSaver, onClose)
+            }
         },
         onSettings = { pages.reset(SettingsPath) },
         layoutClass = layoutClass,
@@ -892,11 +895,11 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
 }
 
 @Composable
-private fun TileJournalHost(editor: EditorState, tile: String, pages: PageStack<HomeRoute>) {
+private fun TileJournalHost(editor: EditorState, tile: String, pages: PageStack<HomeRoute>, saver: FileSaver?) {
     val own = editor.cardTiles
     val view by own.tiles.view.collectAsStateWithLifecycle()
     val title = view.tiles.firstOrNull { it.id == tile }?.name.orEmpty().ifEmpty { stringResource(Res.string.tile_journal) }
-    TileJournalPage(remember(own, tile) { own.journalPage(tile) }, title, own.clock, pages::pop)
+    TileJournalPage(remember(own, tile) { own.journalPage(tile) }, title, own.clock, saver, pages::pop)
 }
 
 private fun EntryProviderScope<HomeRoute>.pagesOverTheEditor(
@@ -908,7 +911,7 @@ private fun EntryProviderScope<HomeRoute>.pagesOverTheEditor(
     layoutClass: LayoutClass,
 ) {
     page<HomeRoute.Packs> { editor?.let { PacksHost(it, ask, navigator, agent, platform, layoutClass) } }
-    page<HomeRoute.TileJournal> { route -> editor?.let { TileJournalHost(it, route.tile, navigator.pages) } }
+    page<HomeRoute.TileJournal> { route -> editor?.let { TileJournalHost(it, route.tile, navigator.pages, platform.fileSaver) } }
 }
 
 @Composable

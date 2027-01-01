@@ -1,5 +1,6 @@
 package app.fresence
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -7,10 +8,13 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -36,6 +40,7 @@ import app.fresence.platform.newOutgoingFile
 import app.fresence.platform.perf.SlowFrames
 import app.fresence.platform.photo.PhotoPicker
 import app.fresence.platform.photo.ResultLauncher
+import app.fresence.platform.photo.Waiting
 import app.fresence.platform.photo.decodeUpright
 import app.fresence.platform.photo.uprightImage
 import app.fresence.platform.qr.InlineQrScanner
@@ -65,6 +70,7 @@ import app.fresence.ui.platform.DeviceAccess
 import app.fresence.ui.platform.DeviceToggle
 import app.fresence.ui.platform.Energy
 import app.fresence.ui.platform.FeedbackChannel
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.platform.ImageClipboard
 import app.fresence.ui.platform.InstalledApp
 import app.fresence.ui.platform.InstalledApps
@@ -105,6 +111,7 @@ import kotlinx.coroutines.withContext
 import okio.BufferedSource
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import app.fresence.platform.settings.DeviceSettings as AndroidDeviceSettings
 import app.fresence.platform.settings.rememberAccess as rememberDeviceAccess
 
@@ -118,6 +125,7 @@ private const val LOG_SUFFIX = ".txt"
 internal const val LOG_PREFS = "logs"
 private const val SHAKE_TO_REPORT = "shake_to_report"
 private const val PICKED_SCREENSHOT_MAX_SIDE = 2048
+private val documentAsks = Waiting<ActivityResult>()
 
 class AndroidPlatform(
     private val app: FresenceApplication,
@@ -286,6 +294,35 @@ class AndroidPlatform(
     }
 
     override val imageClipboard: ImageClipboard? = null
+
+    override val fileSaver: FileSaver? = activity?.let { host ->
+        val dialog = ResultLauncher(host, StartActivityForResult(), documentAsks)
+        object : FileSaver {
+            override suspend fun save(name: String, mime: String, bytes: ByteArray): Boolean {
+                val ask = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(mime)
+                    .putExtra(Intent.EXTRA_TITLE, name)
+                val chosen = try {
+                    dialog.launch(ask).data?.data
+                } catch (e: ActivityNotFoundException) {
+                    app.log.warn("file_save_unavailable", cause = e)
+                    return false
+                }
+                return chosen == null || withContext(app.dispatchers.io) { write(chosen, bytes) }
+            }
+        }
+    }
+
+    private fun write(target: Uri, bytes: ByteArray): Boolean = try {
+        context.contentResolver.openOutputStream(target, "wt")?.use { it.write(bytes) } != null
+    } catch (e: IOException) {
+        app.log.warn("file_save_failed", cause = e)
+        false
+    } catch (e: SecurityException) {
+        app.log.warn("file_save_failed", cause = e)
+        false
+    }
 
     override val mediaShare: MediaShare = object : MediaShare {
         override suspend fun share(file: String, mime: String): MediaShared = withContext(Dispatchers.IO) {

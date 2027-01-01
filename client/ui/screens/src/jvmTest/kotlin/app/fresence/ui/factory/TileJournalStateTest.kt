@@ -8,9 +8,11 @@ import app.fresence.model.tiles.TileJournal
 import app.fresence.model.tiles.journalSpecOf
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
+import app.fresence.ui.platform.FileSaver
 import app.fresence.ui.rooms.UndoShown
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +29,9 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -78,10 +82,24 @@ internal class Records(vararg held: TileRecord) : TileJournal {
         held.update { all -> all.filterNot { it.id == id } }
         return null
     }
+
+    override suspend fun csv(tile: String, without: Set<ByteString>): String = held.value.filterNot { it.id in without }.joinToString(",") { it.id.utf8() }
 }
 
 private object Stopped : Clock {
     override fun now() = NOW
+}
+
+private class Saves : FileSaver {
+    val files = mutableListOf<Pair<String, String>>()
+    var writes = true
+    var dialog = CompletableDeferred(Unit)
+
+    override suspend fun save(name: String, mime: String, bytes: ByteArray): Boolean {
+        files += name to bytes.decodeToString()
+        dialog.await()
+        return writes
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -216,5 +234,72 @@ class TileJournalStateTest {
 
         assertEquals("ml", journal.spec?.field)
         assertEquals(250.0, journal.form?.value)
+    }
+
+    @Test
+    fun theSavedFileLeavesOutAnEntryDeletedAMomentAgo() = runTest {
+        val journal = journal()
+        val saves = Saves()
+        journal.edit(journal.entryOfYesterday())
+        journal.delete()
+        journal.export(saves)
+        runCurrent()
+
+        assertEquals(listOf("2027-01-01.csv" to "morning"), saves.files)
+        assertFalse(journal.exportFailed)
+    }
+
+    @Test
+    fun theFileIsNamedAfterTheTileWithoutWhatAFileNameCannotHold() = runTest {
+        val state = TileJournalState(records, "water", backgroundScope, Stopped, name = { " Water: a/b?\n<1>. " }) { TimeZone.UTC }
+        val saves = Saves()
+        state.export(saves)
+        runCurrent()
+
+        assertEquals("Water a b 1 2027-01-01.csv", saves.files.single().first)
+    }
+
+    @Test
+    fun exportPressedTwiceAsksForOneFile() = runTest {
+        val journal = journal()
+        val saves = Saves().apply { dialog = CompletableDeferred() }
+        journal.export(saves)
+        runCurrent()
+        journal.export(saves)
+        runCurrent()
+        assertEquals(1, saves.files.size)
+
+        saves.dialog.complete(Unit)
+        runCurrent()
+        journal.export(saves)
+        runCurrent()
+
+        assertEquals(2, saves.files.size)
+    }
+
+    @Test
+    fun aFileThatWasNotWrittenIsToldUntilTheNextTry() = runTest {
+        val journal = journal()
+        val saves = Saves().apply { writes = false }
+        journal.export(saves)
+        runCurrent()
+        assertTrue(journal.exportFailed)
+
+        saves.writes = true
+        journal.export(saves)
+        runCurrent()
+
+        assertFalse(journal.exportFailed)
+    }
+
+    @Test
+    fun anEmptyJournalHasNothingToExport() = runTest {
+        val journal = journal()
+        assertTrue(journal.exportable)
+
+        records.held.value = emptyList()
+        runCurrent()
+
+        assertFalse(journal.exportable)
     }
 }

@@ -1457,6 +1457,8 @@
     <string name="journal_add">Add entry</string>
     <string name="journal_delete">Delete</string>
     <string name="journal_deleted">Undo the deletion of an entry</string>
+    <string name="journal_export">Save to a file</string>
+    <string name="journal_export_failed">The file was not saved</string>
     <string name="journal_today">Today</string>
     <string name="journal_yesterday">Yesterday</string>
     <string name="journal_less">Less</string>

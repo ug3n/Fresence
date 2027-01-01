@@ -214,7 +214,8 @@ class Core(
     override val integrations: StateFlow<IntegrationsState> get() = data.integrationStore.state
 
     override val customTiles: CustomTiles get() = tiles.custom
-    override val tileJournal: TileJournal get() = OwnTileJournal(tileRecords, tiles::journalSpec)
+    override val tileJournal: TileJournal
+        get() = OwnTileJournal(tileRecords, tiles::journalSpec) { room, by -> publish.tileRooms.people(RoomId(room), null)[by.hex()] }
     override val customCards: CustomCards get() = tiles.cards
 
     private val appUpdater: Updater? = platform.updater?.let { DetachedUpdater(it, env) }
