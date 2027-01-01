@@ -132,7 +132,7 @@ internal class LiveTiles(
 private data class Live(
     val data: JsonObject?,
     val inputs: JsonObject,
-    val state: TileState?,
+    val remembered: TileState?,
     val placed: TileProgram,
     val readings: Map<String, InputReading>,
     val appReads: Map<String, List<AppRead>>,
@@ -455,7 +455,7 @@ internal class CustomTileFacade(
         val placed = loaded.shared?.takeIf { named == null && it.data != null }
         val data = named ?: placed?.data ?: read
         val inputs = placed?.let { known.declared.inputStates(it.inputs) } ?: known.declared.inputsReadAt(now.toEpochMilliseconds(), data)
-        val remembered = live?.takeIf { known.declared.stateful }?.let { it.state ?: TileState() }
+        val remembered = live?.takeIf { known.declared.stateful }?.let { it.remembered ?: TileState() }
         val rendered = loaded.runner.draw(
             TileInput(
                 cols = look.size.cols,
