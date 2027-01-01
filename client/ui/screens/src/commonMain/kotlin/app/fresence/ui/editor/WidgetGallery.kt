@@ -117,14 +117,14 @@ import fresence.content.v1.Widget as WireWidget
 private val GalleryCell = 100.dp
 private val PhoneCell = 80.dp
 private val RowGap = 12.dp
-private val GalleryPadding = 12.dp
+internal val GalleryPadding = 12.dp
 private val GroupInset = 10.dp
 internal val PaneGroupInset = 16.dp
-private val GroupGap = 8.dp
+internal val GroupGap = 8.dp
 internal val GroupShape = RoundedCornerShape(24.dp)
 internal const val OFFER_TILE_TAG = "offer_tile"
 private const val OWN_ICON = "tune"
-private const val MADE_ICON = "design_services"
+internal const val MADE_ICON = "design_services"
 private const val SCRIPTS_ICON = "terminal"
 private const val LOCKED_ALPHA = 0.38f
 
@@ -338,7 +338,7 @@ fun LazyListScope.widgetGallery(
 
     shown.yours?.let { yours ->
         section(shown, GallerySection.YOURS) {
-            Group(stringResource(Res.string.editor_values), MADE_ICON, yours.offers(), yours.lead())
+            WithOldTiles(yours, shown.section, inPane) { Group(stringResource(Res.string.editor_values), MADE_ICON, yours.offers(), yours.lead()) }
         }
     }
     GalleryGroup.entries.forEach { group ->

@@ -1540,6 +1540,9 @@
     <string name="factory_remove_unnamed">Удалить этот тайл?</string>
     <string name="factory_remove_note">Он пропадет и с карточки, вместе со всеми версиями. Вернуть будет нельзя.</string>
     <string name="editor_plain_look">Вернуть обычный вид</string>
+    <string name="tile_old_hint">Эти тайлы старого формата. Сделай каждый заново своим агентом</string>
+    <string name="tile_make_again">Сделать заново</string>
+    <string name="tile_made_again_asked">Запрошен</string>
     <string name="factory_remake_request">%1$s по-своему:</string>
     <string name="factory_trouble_approval">Не работает: разреши команду тайла в редакторе карточки на компьютере</string>
     <string name="factory_trouble_unallowed">Не работает, пока не разрешите команду</string>

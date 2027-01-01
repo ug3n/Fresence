@@ -1499,6 +1499,9 @@
     <string name="factory_remove_unnamed">Remove this tile?</string>
     <string name="factory_remove_note">It leaves the card too, with all its versions. This cannot be undone.</string>
     <string name="editor_plain_look">Return the plain look</string>
+    <string name="tile_old_hint">These tiles are in an old format. Make each again with your agent</string>
+    <string name="tile_make_again">Make again</string>
+    <string name="tile_made_again_asked">Asked</string>
     <string name="factory_remake_request">%1$s, my way:</string>
     <string name="factory_trouble_approval">Not running: allow its command in the card editor on your computer</string>
     <string name="factory_trouble_unallowed">Not running until you allow its command</string>

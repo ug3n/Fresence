@@ -287,6 +287,30 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         if (call === done) call = null
     }
 
+    var toChoose by mutableStateOf<String?>(null)
+        private set
+
+    fun chosenForField(tile: String) {
+        if (toChoose == tile) toChoose = null
+    }
+
+    suspend fun makeAgain(card: String, tile: CustomTile, agent: String?) {
+        if (tile.wish != null) return
+        if (tile.request.isBlank()) {
+            toChoose = tile.id
+            call = FieldCall()
+            return
+        }
+        val link = AskResult.Tile(tile).correction(card)
+        if (agent != null) starting.update { it + (tile.id to false) }
+        val sent = attempt { tiles.askForTile(tile.id, tile.request, nextMadeAt()) }.isSuccess
+        if (sent) {
+            if (link != null) asked.update { it + (tile.id to link) }
+            if (agent != null) attempt { host?.start(tile.id, agent) }
+        }
+        starting.update { it - tile.id }
+    }
+
     private fun Remade.isAnsweredBy(tile: CustomTile) = when (this) {
         is Remade.Widget -> tile.versions.isNotEmpty()
         is Remade.Version -> tile.versions.any { it.number > before }

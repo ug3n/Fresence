@@ -1,5 +1,7 @@
 package app.fresence.ui.editor
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fresence.card.geometry.GridKind
 import app.fresence.card.media.LocalMediaFetch
 import app.fresence.card.tile.WidgetTile
 import app.fresence.card.tile.gridPlace
@@ -25,6 +28,7 @@ import app.fresence.card.tile.withGridPlace
 import app.fresence.model.PersonCardView
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
@@ -36,6 +40,7 @@ import app.fresence.ui.factory.AskedTile
 import app.fresence.ui.factory.CardTiles
 import app.fresence.ui.factory.EditorTiles
 import app.fresence.ui.factory.MadeTile
+import app.fresence.ui.factory.OldTiles
 import app.fresence.ui.factory.Remade
 import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
@@ -43,17 +48,22 @@ import app.fresence.ui.factory.TileSlots
 import app.fresence.ui.factory.TileStandIns
 import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.remakable
 import app.fresence.ui.factory.rememberAskedTiles
 import app.fresence.ui.factory.rememberMadeTiles
 import app.fresence.ui.factory.rememberTileStandIns
+import app.fresence.ui.factory.starter
 import app.fresence.ui.factory.tileSize
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.editor_values
 import app.fresence.ui.rooms.MediaFiles
 import app.fresence.uikit.LocalRunner
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.Widget
+import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
 internal data class OwnTileView(val view: WidgetView, val file: String?, val unavailable: Boolean)
@@ -152,8 +162,11 @@ class YourTiles internal constructor(
     internal val onPlace: (MadeTile, TileDrop) -> Unit,
     internal val onAdd: (MadeTile) -> Unit,
     internal val slots: TileSlots? = null,
+    internal val old: List<CustomTile> = emptyList(),
+    internal val onAgain: (CustomTile) -> Unit = {},
 ) {
-    internal val isEmpty: Boolean get() = made.isEmpty() && asked.isEmpty()
+    internal val hasCells: Boolean get() = made.isNotEmpty() || asked.isNotEmpty()
+    internal val isEmpty: Boolean get() = !hasCells && old.isEmpty()
 
     internal fun lead(): List<LeadCell> = asked.map { one ->
         LeadCell(one.tile) { size, corner, modifier ->
@@ -162,6 +175,17 @@ class YourTiles internal constructor(
     }
 
     private fun remove(asked: AskedTile) = if (asked.card) own.card.takeBack(asked.tile) else own.card.askToRemove(asked.tile, asked.wish.text)
+}
+
+@Composable
+internal fun WithOldTiles(yours: YourTiles, only: GallerySection?, inPane: Boolean, grid: @Composable () -> Unit) = Column {
+    grid()
+    if (yours.old.isEmpty()) return@Column
+    val inset = if (inPane) PaneGroupInset else GalleryPadding
+    Column(Modifier.padding(horizontal = inset, vertical = GroupGap / 2)) {
+        if (only == null && !yours.hasCells) GroupTitle(stringResource(Res.string.editor_values), MADE_ICON)
+        OldTiles(yours.old, yours.onAgain)
+    }
 }
 
 @Composable
@@ -180,9 +204,24 @@ internal fun rememberShownGallery(
     val field = tiles?.field?.middle?.collectAsStateWithLifecycle()?.value ?: AskMiddle.Own
     val yours = tiles?.let {
         val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
-        YourTiles(it, rememberMadeTiles(it.card.tiles), asked, onPlace, slots = slots, onAdd = { one ->
-            runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLines = emptyList()) })
-        })
+        val view by it.card.tiles.view.collectAsStateWithLifecycle()
+        val old = view.tiles.filter(CustomTile::old)
+        val made = rememberMadeTiles(it.card.tiles).filterNot { one -> old.any { tile -> tile.id == one.look.tile } }
+        YourTiles(
+            it,
+            made,
+            asked,
+            onPlace,
+            slots = slots,
+            old = old,
+            onAgain = { tile ->
+                it.field?.let { ask ->
+                    val agent = ask.agents.drawers.value.starter()?.id
+                    runner.runOnce("tile-again-${tile.id}", { ask.makeAgain(it.card.open(), tile, agent) })
+                }
+            },
+            onAdd = { one -> runner.runOnce("tile-place-${one.look.tile}", { it.card.place(one, approvedLines = emptyList()) }) },
+        )
     }
     val made = yours?.made.orEmpty()
     val samples = remember(plain, made) { GallerySamples(plain.note, plain.elements.withTiles(made, openedAt)) }
@@ -196,6 +235,23 @@ internal fun PlaceRemade(field: AskState, card: CardTiles, editing: CardEditing)
     val here = ready.askedOn(card.open())
     PlaceVersions(here.filterIsInstance<Remade.Version>(), field, card, editing)
     PlaceWidgets(here.filterIsInstance<Remade.Widget>(), field, card, editing)
+    ChooseForField(field, editing)
+}
+
+@Composable
+private fun ChooseForField(field: AskState, editing: CardEditing) {
+    val tile = field.toChoose ?: return
+    LaunchedEffect(tile) {
+        val found = GridKind.entries.firstNotNullOfOrNull { grid ->
+            editing.shown.widgets(grid).firstOrNull { it.ownTile == tile }?.let { grid to it.id }
+        }
+        if (found != null) {
+            field.chose(null)
+            editing.selection.activate(found.first)
+            editing.selection.select(found.second)
+        }
+        field.chosenForField(tile)
+    }
 }
 
 @Composable
