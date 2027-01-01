@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.NoTileJournal
 import app.fresence.model.tiles.TileJournal
 import fresence.content.v1.FieldValue
@@ -47,6 +48,14 @@ private fun record(id: String, at: Instant, fields: Map<String, FieldValue>) =
 
 class TileProgramRecordsTest {
     private val journal = Kept()
+
+    @Test
+    fun anEmptyJournalTakesItsFieldUnitAndAmountFromTheProgram() = runTest {
+        val declared = TileAsks({ WATER }, { null }, journal, { NOON }, { TimeZone.UTC }, newApi = true).declaration("t")!!
+
+        assertEquals(JournalSpec("ml", 250.0, 50.0, "Volume", "ml"), declared.journalSpec(tapAdds = null, records = emptyList()))
+        assertEquals(330.0, declared.journalSpec(tapAdds = 330.0, records = emptyList())?.default)
+    }
     private val runner = TileRunner("t", WATER, newApi = true)
     private val asks = TileAsks({ WATER }, { null }, journal, { NOON }, { TimeZone.UTC }, newApi = true)
 

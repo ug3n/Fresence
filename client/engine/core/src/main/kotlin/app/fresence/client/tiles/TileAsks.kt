@@ -54,11 +54,15 @@ internal class TileAsks(
     }
 
     private suspend fun addsAtOnce(tile: String, act: String): Boolean {
-        val code = code(tile) ?: return false
-        val declared = declarations.value[code]
-            ?: program(tile) { _, read -> read }?.also { read -> declarations.update { it + (code to read) } }
-            ?: return false
+        val declared = declaration(tile) ?: return false
         return !declared.isShared() && declared.acts[act]?.let { it.add && it.ask == null } == true
+    }
+
+    /** What the program of [tile] says about itself, read once for each code. */
+    suspend fun declaration(tile: String): TileDeclaration? {
+        val code = code(tile) ?: return null
+        return declarations.value[code]
+            ?: program(tile) { _, read -> read }?.also { read -> declarations.update { it + (code to read) } }
     }
 
     suspend fun answer(tile: String, act: String, typed: FieldValue, value: JsonPrimitive?): TileAnswered = program(tile) { engine, declared ->

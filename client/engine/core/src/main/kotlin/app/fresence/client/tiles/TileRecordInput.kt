@@ -1,5 +1,7 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.tiles.JournalSpec
+import app.fresence.model.tiles.journalSpecOf
 import app.fresence.model.toInstant
 import fresence.content.v1.TileRecord
 import kotlinx.datetime.DateTimeUnit
@@ -14,6 +16,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlin.time.Instant
 
@@ -32,6 +35,14 @@ internal fun TileDeclaration.recordEntries(records: List<TileRecord>) = JsonArra
         }
     },
 )
+
+/** The journal of the app edits the first number of a record; a program that declares none has no journal yet. */
+internal fun TileDeclaration.journalSpec(tapAdds: Double?, records: List<TileRecord>): JournalSpec? {
+    val (name, field) = record.entries.firstOrNull { it.value.type == "number" } ?: return null
+    val latest = records.sortedByDescending { it.at?.toInstant() }.firstNotNullOfOrNull { it.fields[name]?.number }
+    val default = tapAdds ?: field.value?.doubleOrNull ?: latest ?: field.min ?: 1.0
+    return journalSpecOf(name, default, field.label ?: name, field.unit)
+}
 
 /** The start of the owner's day that holds [at]; a day starts [starts] minutes after midnight. */
 internal fun dayStart(at: Instant, zone: TimeZone, starts: Int = 0): Instant {

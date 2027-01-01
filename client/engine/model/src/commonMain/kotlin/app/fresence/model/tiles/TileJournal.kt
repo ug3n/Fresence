@@ -15,11 +15,14 @@ enum class JournalRefusal { TOO_LARGE, GONE, FRIEND_FULL, TILE_FULL, ACCOUNT_FUL
 
 data class JournalSpec(val field: String, val default: Double, val step: Double, val label: String = "", val unit: String = "")
 
+/** What the entries say by themselves, for a tile whose program cannot be read here. */
 fun journalSpecOf(records: List<TileRecord>): JournalSpec? = records
     .sortedByDescending { it.at?.toInstant() }
     .firstNotNullOfOrNull { record ->
-        record.fields.entries.firstNotNullOfOrNull { (name, value) -> value.number?.let { JournalSpec(name, it, stepFor(it)) } }
+        record.fields.entries.firstNotNullOfOrNull { (name, value) -> value.number?.let { journalSpecOf(name, it) } }
     }
+
+fun journalSpecOf(field: String, default: Double, label: String = "", unit: String = "") = JournalSpec(field, default, stepFor(default), label, unit)
 
 private fun stepFor(value: Double): Double {
     val size = abs(value)
@@ -37,7 +40,7 @@ interface TileJournal {
     /** Without the deleted ones. */
     fun records(tile: String): Flow<List<TileRecord>>
 
-    fun spec(tile: String): Flow<JournalSpec?> = records(tile).map(::journalSpecOf)
+    fun spec(tile: String): Flow<JournalSpec?> = records(tile).map { journalSpecOf(it) }
 
     suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal?
 

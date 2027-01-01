@@ -3,16 +3,27 @@ package app.fresence.client
 import app.fresence.client.tiles.records.RecordRefusal
 import app.fresence.client.tiles.records.TileRecordBook
 import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
+import app.fresence.model.tiles.journalSpecOf
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.TimeZone
 import okio.ByteString
 import kotlin.time.Instant
 
-internal class OwnTileJournal(private val book: TileRecordBook) : TileJournal {
+internal class OwnTileJournal(
+    private val book: TileRecordBook,
+    private val declared: (tile: String, records: Flow<List<TileRecord>>) -> Flow<JournalSpec?> = { _, _ -> flowOf(null) },
+) : TileJournal {
     override fun records(tile: String): Flow<List<TileRecord>> = book.records(tile)
+
+    override fun spec(tile: String): Flow<JournalSpec?> = combine(declared(tile, records(tile)), records(tile)) { spec, held ->
+        spec ?: journalSpecOf(held)
+    }
 
     override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? =
         book.add(tile, at, zone, fields)?.shown()

@@ -18,9 +18,11 @@ import app.fresence.client.runtime.launchOwned
 import app.fresence.client.tiles.drawings.DrawingRooms
 import app.fresence.client.tiles.drawings.TileDrawings
 import app.fresence.model.RoomId
+import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toWire
 import fresence.content.v1.ElementRef
+import fresence.content.v1.TileRecord
 import fresence.content.v1.TileZone
 import fresence.local.v1.Config
 import kotlinx.coroutines.Job
@@ -109,6 +111,12 @@ internal class OwnTiles(
 
     init {
         env.launchOwned(jobs) { followOwnerZone(shown, serverClock::now, accountData) }
+    }
+
+    /** The journal of [tile] as its program declares it; null without a program that can be read here. */
+    fun journalSpec(tile: String, records: Flow<List<TileRecord>>): Flow<JournalSpec?> {
+        val placed = content.map { it?.tiles?.get(tile)?.code to it?.tile_setups?.get(tile)?.tap_adds }.distinctUntilChanged()
+        return combine(placed, records) { (_, tapAdds), held -> asks.declaration(tile)?.journalSpec(tapAdds, held) }
     }
 
     // Written only as the owner comes to this device: on a change of the object, two devices left on would overwrite each
