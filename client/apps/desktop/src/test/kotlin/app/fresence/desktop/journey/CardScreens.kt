@@ -71,8 +71,11 @@ internal fun Device.opensTheEditor() = step("opens the card editor") {
 
 internal fun Device.servesAnAgent() = step("serves the user's own agent") {
     engine { checkNotNull(customTiles.tileAgentHost).connect() }
-    await("served endpoint") { engine { customTiles.tileAgentHost?.state?.value } is TileAgentState.Serving }
+    awaitsTheServedEndpoint()
 }
+
+/** A start of the app serves the endpoint after the home screen is shown. */
+private fun Device.awaitsTheServedEndpoint() = await("served endpoint") { engine { customTiles.tileAgentHost?.state?.value } is TileAgentState.Serving }
 
 private const val JOURNEY_AGENT = "journey-agent"
 
@@ -221,7 +224,10 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
     /** The same calls as the program the app started with `secret` makes them. */
     fun runs(secret: String) = UsersAgent(computer, secret)
 
-    private val serving get() = computer.engine { customTiles.tileAgentHost!!.state.value as TileAgentState.Serving }
+    private val serving get(): TileAgentState.Serving {
+        computer.awaitsTheServedEndpoint()
+        return computer.engine { customTiles.tileAgentHost!!.state.value as TileAgentState.Serving }
+    }
 
     fun introducesItself(name: String) = computer.step("serves the agent that calls itself $name") {
         val answer = request("initialize") { putJsonObject("clientInfo") { put("name", name) } }
