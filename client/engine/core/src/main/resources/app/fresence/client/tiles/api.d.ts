@@ -240,7 +240,7 @@ declare function until(at: number, format?: "ms" | "hm" | "d"): string;
 declare function since(at: number, format?: "ms" | "hm" | "d"): string;
 declare function between(from: number, to: number, start: number, end: number): Span;
 declare function progress(media: Json): Num; // 0-1 of the track, standing when it is paused
-declare function elapsed(game: Json): string;
+declare function elapsed(game: Json): string; // the running session as 2:14, "" when nothing is on
 
 declare function canvas(x: number, y: number, w: number, h: number, draw: (c: Canvas) => void, more: { id: string }): Node;
 

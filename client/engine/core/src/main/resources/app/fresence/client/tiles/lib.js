@@ -50,6 +50,14 @@ const fit = (value, room, size, face = "strong") => Math.min(size, room / __meas
 const until = (ms, format = "ms") => `{until:${Math.round(ms)}:${format}}`;
 const since = (ms, format = "ms") => `{since:${Math.round(ms)}:${format}}`;
 
+const progress = media => {
+  const { playing, length, position = 0, positionAt } = media || {};
+  if (!(length > 0)) return 0;
+  const done = clamp(position / length);
+  return playing && positionAt !== undefined && done < 1 ? between(done, 1, positionAt, positionAt + length - position) : done;
+};
+const elapsed = game => game?.playing && game.since !== undefined ? since(game.since, "hm") : "";
+
 // Values as [x, y] pairs inside a box, the lowest value on the bottom line.
 const plot = (values, x, y, w, h) => {
   const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;

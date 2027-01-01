@@ -27,6 +27,27 @@ private suspend fun scene(code: String, id: String = "a"): Scene = assertIs<Tile
 private suspend fun words(expression: String): String = scene(tile("return { nodes: [text(String($expression), 0, 0, 12)] };")).nodes.single().text!!.text
 
 class TileRunnerTest {
+    private suspend fun alpha(expression: String) = scene(tile("return { nodes: [text('a', 0, 0, 12, { alpha: $expression })] };")).nodes.single().alpha
+
+    private fun track(playing: Boolean, position: Int, length: Int = 200_000) =
+        "progress({ playing: $playing, length: $length, position: $position, positionAt: $NOW })"
+
+    @Test
+    fun aPlayingTrackRunsToItsEndAndAPausedOneStands() = runTest {
+        assertEquals(alpha("between(0.25, 1, $NOW, ${NOW + 150_000})"), alpha(track(playing = true, position = 50_000)))
+        assertEquals(alpha("0.25"), alpha(track(playing = false, position = 50_000)))
+        assertEquals(alpha("1"), alpha(track(playing = true, position = 210_000)))
+        assertEquals(alpha("0"), alpha(track(playing = true, position = 5_000, length = 0)))
+        assertEquals(alpha("0"), alpha("progress(undefined)"))
+    }
+
+    @Test
+    fun aGameSessionCountsItsTimeAndNothingIsSaidWithNoGame() = runTest {
+        assertEquals("[{since:${NOW - 60_000}:hm}]", words("'[' + elapsed({ playing: true, name: 'Go', since: ${NOW - 60_000} }) + ']'"))
+        assertEquals("[]", words("'[' + elapsed({ playing: false }) + ']'"))
+        assertEquals("[]", words("'[' + elapsed(undefined) + ']'"))
+    }
+
     @Test
     fun everyStudioTileDrawsAtEverySizeAndState() = runTest {
         val files = listOf("ci", "coffee", "commits", "focus", "gpu", "price", "review", "server", "trip", "water")
