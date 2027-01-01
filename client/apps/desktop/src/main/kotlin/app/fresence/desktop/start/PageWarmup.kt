@@ -49,9 +49,8 @@ import kotlin.time.TimeSource
 private val WarmupDelay = 10.seconds
 private val FrameStep = 16.milliseconds
 internal const val WARMUP_FRAMES = 60
-private val ReadMethods = setOf("getIntegrations", "flightCallsign", "knownAirport")
-private val TileReadMethods = setOf("getView")
-private val CardReadMethods = setOf("getCards", "cardDrawings")
+private val ReadMethods = setOf("flightCallsign", "knownAirport")
+private val CardReadMethods = setOf("cardDrawings")
 
 // The first open of a page pays for loading its classes and running its code uncompiled: 280 ms in one frame for the
 // card editor. Composing the pages off screen once, a while after launch, moves that cost out of the click. The scene
@@ -148,7 +147,7 @@ internal fun PageWarmup(agent: Agent, platform: Platform, version: String, scope
 
 // Writes end as a cancellation, which the pages treat as a dropped action.
 internal fun readOnly(agent: Agent, model: () -> StateFlow<AppModel> = { agent.model }): Agent {
-    val tiles by lazy { refusingWrites(agent.customTiles, CustomTiles::class.java, TileReadMethods, absent = "getTileAgentHost") }
+    val tiles by lazy { refusingWrites(agent.customTiles, CustomTiles::class.java, reads = emptySet(), absent = "getTileAgentHost") }
     val cards by lazy { refusingWrites(agent.customCards, CustomCards::class.java, CardReadMethods, absent = "") }
     return refusingWrites(agent, Agent::class.java, ReadMethods, absent = "getUpdater") { name ->
         when (name) {
@@ -166,9 +165,12 @@ private fun <T : Any> refusingWrites(target: T, type: Class<T>, reads: Set<Strin
             method.name == "equals" -> proxy === args[0]
             method.name == "hashCode" -> System.identityHashCode(proxy)
             method.name == "toString" -> "read-only ${type.simpleName}"
-            method.name in reads -> method.invoke(target, *args.orEmpty())
-            method.returnType == Void.TYPE || method.name == absent -> null
-            else -> nested(method.name) ?: throw CancellationException("page warm-up is read-only")
+            else -> nested(method.name) ?: when {
+                (method.parameterCount == 0 && method.returnType == StateFlow::class.java) || method.name in reads ->
+                    method.invoke(target, *args.orEmpty())
+                method.returnType == Void.TYPE || method.name == absent -> null
+                else -> throw CancellationException("page warm-up is read-only")
+            }
         }
     },
 )
