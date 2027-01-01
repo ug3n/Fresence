@@ -95,7 +95,7 @@ internal fun PlanGrid(state: AskState, planned: AskMiddle.Planned) {
 }
 
 @Composable
-private fun PlanPhrase(cell: PlanCell, struck: Boolean, modifier: Modifier = Modifier) {
+internal fun PlanPhrase(cell: PlanCell, struck: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val ground = if (struck) Modifier.border(1.dp, colors.outlineVariant, RoundedTile) else Modifier.background(colors.surfaceContainerHigh)
     val line = if (struck) TextDecoration.LineThrough else null
@@ -105,6 +105,7 @@ private fun PlanPhrase(cell: PlanCell, struck: Boolean, modifier: Modifier = Mod
     ) {
         Text(
             cell.phrase,
+            Modifier.weight(1f, fill = false),
             color = colors.onSurface,
             style = MaterialTheme.typography.labelMedium,
             textDecoration = line,
