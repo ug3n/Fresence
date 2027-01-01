@@ -184,6 +184,9 @@ message TileProgram {
 // later is not in it.
 message TileChoice {
   repeated ElementRef from = 1;
+  // The device a shell line belongs to, absent = the first one a card names. One that left the account owns no line: every
+  // computer asks for the approval, and the one where it is given is stored here.
+  bytes computer = 2;
 }
 
 // What a custom tile remembers between taps. Two devices that tap at the same moment keep the last write.

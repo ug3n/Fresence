@@ -117,8 +117,9 @@ func TestAsked(t *testing.T) {
 	for _, c := range table[struct {
 		Name, Part, Line, Want string
 		Settings               map[string]tiles.FieldValue
+		Computer               []byte
 	}](t, "tile-inputs/asked.json") {
-		same(t, c.Name, fmt.Sprintf("%016x", tiles.Asked(c.Part, c.Line, c.Settings)), c.Want)
+		same(t, c.Name, fmt.Sprintf("%016x", tiles.Asked(c.Part, c.Line, c.Settings, c.Computer)), c.Want)
 	}
 }
 

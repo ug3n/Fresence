@@ -92,12 +92,13 @@ class TileActLabel(val label: String, val friends: Boolean, val ask: String? = n
  * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
  * gives the reading of each chosen device as a row, `accessories` lets the user choose theirs too. `label` names it in the
  * tile's settings. `url` is empty when a function makes the address; `asks` marks an address that only
- * [TileRunner.address] can make, `uses` the settings it gets.
+ * [TileRunner.address] can make, `uses` the settings it gets. `any` marks a line every computer with the approval may run.
  */
 @Serializable
 data class TileNeed(
     val app: String? = null,
     val shell: String? = null,
+    val any: Boolean = false,
     val url: String? = null,
     val uses: List<String> = emptyList(),
     val asks: Boolean = false,

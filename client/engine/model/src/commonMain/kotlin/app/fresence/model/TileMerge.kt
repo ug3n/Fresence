@@ -92,13 +92,17 @@ fun TileInput.leavingAt(now: Instant): TileInput = copy(
 
 private fun WireInstant.earlierThan(now: Instant): WireInstant = now.toWire().let { if (byTime.compare(this, it) <= 0) this else it }
 
-/** [TileInput.asked]. [settings] are the values the input's functions get, defaults of the program included. */
-fun askedOf(part: String, line: String, settings: Map<String, FieldValue>): Long {
+/**
+ * [TileInput.asked]. [settings] are the values the input's functions get, defaults of the program included; [computer] is
+ * the one the line belongs to, null for an address and a line any computer may run.
+ */
+fun askedOf(part: String, line: String, settings: Map<String, FieldValue>, computer: ByteString? = null): Long {
     val asked = Buffer().sized(part.encodeUtf8()).sized(line.encodeUtf8())
     for ((name, value) in settings.mapKeys { it.key.encodeUtf8() }.entries.sortedBy { it.key }) {
         val (kind, bytes) = value.kindAndBytes()
         asked.sized(name).writeByte(kind).sized(bytes)
     }
+    computer?.let(asked::sized)
     return Buffer().write(asked.readByteString().sha256()).readLong()
 }
 

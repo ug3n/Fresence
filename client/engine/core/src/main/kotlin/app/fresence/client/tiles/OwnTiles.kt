@@ -212,6 +212,7 @@ internal class OwnTiles(
             content,
             config,
             { (shown.value as? IdentityState.Ready)?.device?.bytes },
+            { (shown.value as? IdentityState.Ready)?.activeDevices().orEmpty() },
             hasShell = shell != null,
             bench,
             status,

@@ -47,6 +47,22 @@
     "want": "f2cf46bcea5ad9c0"
   },
   {
+    "name": "a line of one computer",
+    "part": "gpu",
+    "line": "nvidia-smi -q",
+    "settings": {},
+    "computer": "ZGVzaw==",
+    "want": "11f2437ae6f27018"
+  },
+  {
+    "name": "the same line of another computer",
+    "part": "gpu",
+    "line": "nvidia-smi -q",
+    "settings": {},
+    "computer": "bGFw",
+    "want": "93399b094feef4b8"
+  },
+  {
     "name": "the border between part and line counts",
     "part": "gpun",
     "line": "vidia-smi -q",

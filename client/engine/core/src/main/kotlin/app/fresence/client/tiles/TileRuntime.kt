@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
@@ -80,6 +81,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import okio.ByteString
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -125,6 +127,7 @@ internal data class OwnTile(
     /** Minutes after midnight. */
     val dayStarts: Int = 0,
     val decidedHosts: List<AllowedHost>? = null,
+    val lineComputers: LineComputers = LineComputers(),
 ) {
     val allowedHosts get() = decidedHosts.orEmpty()
 
@@ -140,9 +143,12 @@ internal data class OwnTile(
     }
 }
 
+internal fun IdentityState.Ready.activeDevices(): Set<ByteString> = chains[account]?.activeDevices().orEmpty().mapTo(HashSet()) { it.sign_key }
+
 internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val ready = id as? IdentityState.Ready ?: return emptyMap()
     val content = ready.content
+    val active = ready.activeDevices()
     val placed = Elements.tilePlacements(content, ready.device)
     val here = content.devices.firstOrNull { it.device_id == ready.device.bytes }
     val senders = content.sends_readings.filterValues { it }.keys
@@ -153,9 +159,10 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val allSizes = everywhere.mapTo(LinkedHashSet()) { it.second }
         val settings = content.tile_setups[tile]?.settings.orEmpty()
         val dayStarts = content.tile_setups[tile]?.day_starts ?: 0
+        val lineComputers = content.lineComputers(tile, ready.device.bytes, active)
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
-            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile),
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers,
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
@@ -163,7 +170,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val approved = config.approvedLines(tile)
         OwnTile(
             program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes,
-            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile),
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers,
         )
     }
 }
@@ -363,6 +370,11 @@ internal class TileRuntime(
         val observed: Map<String, Observed> = emptyMap(),
     )
 
+    /** `computer` is the one the line is about, null for a line any may run. */
+    private data class LinePlace(val line: String, val computer: ByteString?, val runsHere: Boolean, val asksHere: Boolean) {
+        val isElsewhere get() = !runsHere && !asksHere
+    }
+
     private data class Observed(val at: Instant, val end: Instant)
 
     private fun Map<String?, Reading>.data(): Map<String, JsonElement> = entries.filterNot { it.value.absent }
@@ -384,7 +396,7 @@ internal class TileRuntime(
         // Another device answers for the tile until the program here turns out to be of the new api.
         private var quiet = first.namedDevice != null
 
-        /** A line is about the computer its card names, so an approval on another one does not run it there. */
+        /** The lines of a program of the old api, and of one friends act on, run on the device its card names. */
         private val ownsLines = shell != null && first.namedDevice == null
 
         private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
@@ -688,16 +700,16 @@ internal class TileRuntime(
             try {
                 coroutineScope {
                     launch {
-                        tile.map { Triple(it.approvedLines, it.settings, it.allowedHosts) }.distinctUntilChanged().collect { (approved, _, allowed) ->
+                        tile.distinctUntilChangedBy { Triple(placesOf(declared, it), it.settings, it.allowedHosts) }.collect { own ->
                             val refused = hosts.mapValues { (name, host) -> AllowedHost(host = host, settings = declared.needs.getValue(name).uses) }
-                                .filterValues { !allowed.allows(it) }
-                            markUnapproved(sources, approved, refused, outside)
+                                .filterValues { !own.allowedHosts.allows(it) }
+                            val places = placesOf(declared, own)
+                            markUnapproved(places, refused, outside)
                             readers = sources.associate { checkNotNull(it.need) to readerOf(runner, declared, it, hosts) }
-                            asked.update { all -> all + (id to sources.map { askedInput(declared, it, approved) }) }
+                            asked.update { all -> all + (id to sources.map { askedInput(declared, it, places[it.need]) }) }
                         }
                     }
-                    val lines = sources.filter { it.line != null }.mapNotNullTo(mutableSetOf()) { it.need }
-                    inputReadings.againWhenStale(paces::get, serverNow).collect { held -> take(held, paces, lines, outside) }
+                    inputReadings.againWhenStale(paces::get, serverNow).collect { held -> take(held, paces, placesOf(declared, tile.value), outside) }
                 }
             } finally {
                 asked.update { it - id }
@@ -711,11 +723,23 @@ internal class TileRuntime(
             return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, tile.value.allowedHosts, at, ask) } }
         }
 
-        private fun askedInput(declared: TileDeclaration, source: Source, approved: Set<String>): AskedInput {
+        private fun placesOf(declared: TileDeclaration, own: OwnTile): Map<String, LinePlace> = buildMap {
+            for ((name, need) in declared.needs) {
+                val line = need.shell ?: continue
+                val choice = own.program.choices[name]
+                val owner = own.lineComputers.owner(choice)
+                val isHere = owner == own.lineComputers.own
+                val runsHere = shell != null && line in own.approvedLines && (isHere || need.any)
+                val asksHere = shell != null && !runsHere && (isHere || owner == null)
+                put(name, LinePlace(line, own.lineComputers.named(choice).takeUnless { need.any }, runsHere, asksHere))
+            }
+        }
+
+        private fun askedInput(declared: TileDeclaration, source: Source, place: LinePlace?): AskedInput {
             val name = checkNotNull(source.need)
             val used = declared.usedSettings(declared.needs.getValue(name), tile.value.settings)
-            val hash = askedOf(tile.value.program.source, source.line.orEmpty(), used)
-            val mayRead = if (source.line == null) name !in ungranted else ownsLines && source.line in approved
+            val hash = askedOf(tile.value.program.source, source.line.orEmpty(), used, place?.computer)
+            val mayRead = place?.runsHere ?: (name !in ungranted)
             // The reader keeps a running input over a change of the view, so it must not hold the reader of the first one.
             val read: (suspend () -> InputRead)? = if (mayRead) ({ readers.getValue(name).invoke() }) else null
             return AskedInput(InputKey(id, name), hash, paceOf(source.every, source.least), address = source.line == null, read = read)
@@ -737,17 +761,13 @@ internal class TileRuntime(
                 }
             }
 
-        private fun markUnapproved(
-            sources: List<Source>,
-            approved: Set<String>,
-            refused: Map<String, AllowedHost>,
-            outside: MutableStateFlow<Map<String?, Reading>>,
-        ) {
+        private fun markUnapproved(places: Map<String, LinePlace>, refused: Map<String, AllowedHost>, outside: MutableStateFlow<Map<String?, Reading>>) {
             val before = unapproved.keys + ungranted.keys
+            val statusBefore = sourceStatus()
             markUngranted(refused)
-            sources.forEach { source ->
-                val line = source.line?.takeIf { ownsLines } ?: return@forEach
-                if (line in approved) unapproved -= source.need else unapproved += source.need to line
+            places.forEach { (name, place) ->
+                if (place.asksHere) unapproved += name to place.line else unapproved -= name
+                if (outside.value[name]?.absent != false) awaitLine(name, place)
             }
             val waiting = unapproved.keys + ungranted.keys
             // What another device read stays: only a read here needs the permission.
@@ -755,20 +775,26 @@ internal class TileRuntime(
                 val blank = (before + waiting).filter { held[it]?.absent != false }
                 held - blank.toSet() + blank.filter { it in waiting }.associateWith { neverRead() }
             }
+            val now = sourceStatus()
             if (waiting.isNotEmpty()) {
-                report(sourceStatus())
-            } else if (before.isNotEmpty()) {
-                val now = sourceStatus()
+                report(now)
+            } else if (now != statusBefore) {
                 if (now == TileStatus.Drawn) statuses.update { it - id } else report(now)
             }
+        }
+
+        private fun awaitLine(name: String, place: LinePlace) {
+            if (place.isElsewhere) linesAwaitedFromAnother += name else linesAwaitedFromAnother -= name
         }
 
         private fun neverRead() =
             Reading(JsonObject(emptyMap()), failed = true, age = InputReading().age(Duration.ZERO, serverNow()), absent = true, end = Instant.DISTANT_PAST)
 
-        private fun takeNothing(name: String, isLine: Boolean, outside: MutableStateFlow<Map<String?, Reading>>) {
+        private fun takeNothing(name: String, place: LinePlace?, outside: MutableStateFlow<Map<String?, Reading>>) {
             sourceFailures -= name
-            val waits = name in unapproved || name in ungranted
+            // Without an entry the last drawing would stay, with the value of the computer the line was on before.
+            val readByFormerComputer = place != null && name in outside.value
+            val waits = readByFormerComputer || name in unapproved || name in ungranted
             outside.update {
                 when {
                     !waits -> it - name
@@ -776,8 +802,8 @@ internal class TileRuntime(
                     else -> it + (name to neverRead())
                 }
             }
-            if (isLine && !ownsLines && name !in linesAwaitedFromAnother) {
-                linesAwaitedFromAnother += name
+            if (place?.isElsewhere == true && name !in linesAwaitedFromAnother) {
+                awaitLine(name, place)
                 report(sourceStatus())
             }
         }
@@ -785,7 +811,7 @@ internal class TileRuntime(
         private fun take(
             held: Map<InputKey, InputReading>,
             paces: Map<InputKey, Duration>,
-            lines: Set<String>,
+            places: Map<String, LinePlace>,
             outside: MutableStateFlow<Map<String?, Reading>>,
         ) {
             val now = serverNow()
@@ -793,7 +819,7 @@ internal class TileRuntime(
                 val name = key.input
                 val reading = held[key]?.takeIf { it.value != null || it.failed }
                 if (reading == null) {
-                    takeNothing(name, isLine = name in lines, outside)
+                    takeNothing(name, places[name], outside)
                     return@forEach
                 }
                 linesAwaitedFromAnother -= name

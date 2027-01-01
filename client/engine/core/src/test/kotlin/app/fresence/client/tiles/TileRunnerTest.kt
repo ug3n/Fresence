@@ -375,6 +375,8 @@ class TileRunnerTest {
         val wrong = mapOf(
             "needs: { a: { shell: 'x', url: 'https://a.example' } }" to "needs.a: takes exactly one",
             "needs: { a: { shell: ['x'] } }" to "needs.a: takes exactly one",
+            "needs: { a: { shell: 'x', of: 'all' } }" to "needs.a.of: only \"this\" or \"any\"",
+            "needs: { a: { url: 'https://a.example', of: 'any' } }" to "needs.a.of: only \"this\" or \"any\"",
             "needs: { a: { url: 'http://a.example' } }" to "needs.a.url: only https://",
             "needs: { a: { app: 'battery', from: 'phone' } }" to "needs.a.from: only \"many\"",
             "needs: { a: { shell: 'x', from: 'many' } }" to "needs.a.from: only \"many\"",

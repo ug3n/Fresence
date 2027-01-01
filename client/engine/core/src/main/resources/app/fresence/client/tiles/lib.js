@@ -401,22 +401,23 @@ const __MAX_NEEDS = 8;
 function __need(name, need) {
   if (!/^[a-zA-Z]\w{0,31}$/.test(name)) throw new Error(`needs: "${name}" is not a name of letters and digits`);
   if (!need || typeof need !== "object") throw new Error(`needs.${name}: write { app: "..." }, { shell: "..." } or { url: "..." }`);
-  const { app, shell, url, headers, uses, every, read, label, optional, from, accessories, ...unknown } = need;
+  const { app, shell, of, url, headers, uses, every, read, label, optional, from, accessories, ...unknown } = need;
   const [extra] = Object.keys(unknown);
-  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and headers, uses, every, read, label, optional, from or accessories`);
+  if (extra) throw new Error(`needs.${name}: no "${extra}", it takes one of app, shell and url, and of, headers, uses, every, read, label, optional, from or accessories`);
   const given = [app, shell, url].filter(source => source !== undefined);
   const made = typeof url === "function";
   if (given.length !== 1 || !made && (typeof given[0] !== "string" || !given[0])) throw new Error(`needs.${name}: takes exactly one of app, shell and url, as one text`);
   if (url && !made && !/^https:\/\//.test(url)) throw new Error(`needs.${name}.url: only https:// is allowed`);
   if ((headers !== undefined || uses !== undefined) && url === undefined) throw new Error(`needs.${name}: headers and uses are only for url`);
   if (uses !== undefined && !(Array.isArray(uses) && uses.every(key => typeof key === "string"))) throw new Error(`needs.${name}.uses: a list of names of settings`);
+  if (of !== undefined && (!shell || of !== "this" && of !== "any")) throw new Error(`needs.${name}.of: only "this" or "any", for shell`);
   if (read && app) throw new Error(`needs.${name}.read: only for shell and url`);
   if (optional && !app) throw new Error(`needs.${name}.optional: only for app; a line or an address that fails gives failed: true`);
   if (from !== undefined && (from !== "many" || !app)) throw new Error(`needs.${name}.from: only "many", for an app reading of several devices`);
   if (accessories && (app !== "battery" || !from)) throw new Error(`needs.${name}.accessories: only for app: "battery" with from: "many"`);
   const pace = every === undefined ? undefined : __seconds(every);
   return {
-    label: typeof label === "string" ? label : undefined, app, shell, url: made ? "" : url, uses, asks: made || headers !== undefined,
+    label: typeof label === "string" ? label : undefined, app, shell, any: of === "any", url: made ? "" : url, uses, asks: made || headers !== undefined,
     every: pace, optional: !!optional, many: !!from, accessories: !!accessories,
   };
 }

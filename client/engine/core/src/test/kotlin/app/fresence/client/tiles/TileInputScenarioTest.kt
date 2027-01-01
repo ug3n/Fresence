@@ -6,6 +6,7 @@ import app.fresence.client.awaitModel
 import app.fresence.client.awaitWhere
 import app.fresence.client.delivery.Network
 import app.fresence.client.scenario
+import app.fresence.model.DeviceId
 import app.fresence.model.InputReading
 import app.fresence.model.mergeInputs
 import fresence.content.v1.AllowedHost
@@ -115,18 +116,8 @@ class TileInputScenarioTest {
         desktop.joinAccountOf(phone)
         val laptop = harness.device("laptop", tileShell = { line, _ -> """{"load": 99}""".also { ranAtLaptop += line } })
         laptop.joinAccountOf(phone)
-        val program = TileProgram(
-            code = "tile({ api: 2, name: 'T', sample: { gpu: { load: 9 } }, " +
-                "render: ({ data }) => ({ nodes: [text(String(data.gpu?.load ?? '-'), 0, 0, 12)] }) });",
-            source = "source({ needs: { gpu: { shell: 'gpu-load', every: '1m' } } });",
-        )
-        val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_gpu", device = desktop.id())))
-        phone.editAccount(null) {
-            it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget))), tiles = mapOf("gpu" to program))
-        }
+        phone.putsLoadOf(desktop)
         laptop.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
-        suspend fun TestDevice.awaitStatus(status: TileStatus) =
-            core.tiles.status.awaitWhere(60.seconds, "$name has the tile $status", { it.toString() }) { it["gpu"] == status }
         desktop.awaitStatus(TileStatus.AwaitsApproval(listOf("gpu-load")))
         listOf(phone, laptop).forEach { it.awaitStatus(TileStatus.Elsewhere) }
         assertEquals(emptyList(), ranAtDesktop.toList())
@@ -141,6 +132,44 @@ class TileInputScenarioTest {
         }
         assertEquals(setOf("gpu-load"), ranAtDesktop.toSet())
         assertEquals(emptyList(), ranAtLaptop.toList())
+    }
+
+    @Test
+    fun aLineOfARemovedComputerIsAskedForOnAnotherOneAndRunsOnceApprovedThere() = scenario {
+        TileApi.builtAs("0-dev")
+        val ranAtLaptop = CopyOnWriteArrayList<String>()
+        val phone = harness.device("phone").also { it.createAccount("Ann") }
+        val desktop = harness.device("desktop", tileShell = { _, _ -> """{"load": 41}""" })
+        desktop.joinAccountOf(phone)
+        val laptop = harness.device("laptop", tileShell = { line, _ -> """{"load": 99}""".also { ranAtLaptop += line } })
+        laptop.joinAccountOf(phone)
+        phone.putsLoadOf(desktop)
+        laptop.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
+        laptop.awaitStatus(TileStatus.Elsewhere)
+
+        phone.core.revokeDevice(DeviceId(desktop.id()))
+        laptop.awaitStatus(TileStatus.AwaitsApproval(listOf("gpu-load")))
+        assertEquals(emptyList(), ranAtLaptop.toList())
+
+        laptop.core.customTiles.approveTileLine("gpu", "gpu-load")
+        listOf(laptop, phone).forEach { it.awaitStatus(TileStatus.Drawn) }
+        val read = phone.held().single { it.tile == "gpu" && it.device == laptop.id() }
+        assertEquals(mapOf("load" to 99.0), read.value_?.data_)
+    }
+
+    private suspend fun TestDevice.awaitStatus(status: TileStatus) =
+        core.tiles.status.awaitWhere(60.seconds, "$name has the tile $status", { it.toString() }) { it["gpu"] == status }
+
+    private suspend fun TestDevice.putsLoadOf(computer: TestDevice) {
+        val program = TileProgram(
+            code = "tile({ api: 2, name: 'T', sample: { gpu: { load: 9 } }, " +
+                "render: ({ data }) => ({ nodes: [text(String(data.gpu?.load ?? '-'), 0, 0, 12)] }) });",
+            source = "source({ needs: { gpu: { shell: 'gpu-load', every: '1m' } } });",
+        )
+        val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_gpu", device = computer.id())))
+        editAccount(null) {
+            it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget))), tiles = mapOf("gpu" to program))
+        }
     }
 
     private suspend fun pair(): Pair<TestDevice, TestDevice> {

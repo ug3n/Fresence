@@ -31,6 +31,7 @@ fun localTiles(scope: CoroutineScope, device: ByteString, engine: CoroutineDispa
         account,
         config,
         { device },
+        { setOf(device) },
         hasShell = false,
         bench,
         statuses = MutableStateFlow(emptyMap()),

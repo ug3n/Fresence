@@ -198,9 +198,9 @@ private fun AccountContent?.shownLayouts(): List<Layout> = this?.openCards.orEmp
 private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
     val programName = declared?.programName(program)
 
-    fun programOver(held: AccountContent, tile: String): TileProgram {
+    fun programOver(held: AccountContent, tile: String, lineOwner: ByteString?): TileProgram {
         val before = held.tiles[tile]?.choices.orEmpty()
-        return program.copy(choices = if (binding == null) before else binding.choicesIn(held, before))
+        return program.copy(choices = if (binding == null) before else binding.choicesIn(held, before, lineOwner))
     }
 }
 
@@ -210,6 +210,7 @@ internal class CustomTileFacade(
     private val content: StateFlow<AccountContent?>,
     private val config: StateFlow<Config>,
     private val device: () -> ByteString?,
+    private val activeDevices: () -> Set<ByteString>,
     private val hasShell: Boolean,
     private val bench: TileBench,
     statuses: StateFlow<Map<String, TileStatus>>,
@@ -524,8 +525,10 @@ internal class CustomTileFacade(
         val before = content.value?.tiles?.get(look.tile)
         val rebinding = before?.let { rebinding(look.tile, it, placement) }
         if (rebinding != null) rebindings[look.tile] = rebinding
+        val here = checkNotNull(device()) { "no account" }
         editAccount { held ->
-            val next = held.onCard(look.tile, placement.programOver(held, look.tile))
+            val lineOwner = held.lineComputers(look.tile, here, activeDevices()).owner(null)
+            val next = held.onCard(look.tile, placement.programOver(held, look.tile, lineOwner))
             val old = held.tiles[look.tile]
             if (rebinding != null && old?.code == before.code && old.source == before.source) rebinding.onEveryCard(next) else next
         }
@@ -578,8 +581,17 @@ internal class CustomTileFacade(
     override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = editAccount { it.allowing(tile, hosts) }
 
     override suspend fun approveTileLine(tile: String, line: String) {
+        if (hasShell) takeLine(tile, line)
         editConfig { it.approving(tile, line) }
         bench.lines.answer(tile, line, allowed = true)
+    }
+
+    private suspend fun takeLine(tile: String, line: String) {
+        val here = device() ?: return
+        val program = content.value?.tiles?.get(tile) ?: return
+        val inputs = declared(tile, program)?.needs.orEmpty().filterValues { it.shell == line }.keys
+        if (inputs.isEmpty()) return
+        editAccount { held -> held.withLinesTaken(tile, program, inputs, held.lineComputers(tile, here, activeDevices())) }
     }
 
     override fun leaveTileLine(tile: String, line: String) = bench.lines.answer(tile, line, allowed = false)
@@ -707,7 +719,7 @@ private fun TileProgram.setup() = TileSetup(
     knobs = knobs.toJson().mapNotNull { (id, value) -> (value as? JsonPrimitive)?.knobValue()?.let { id to it } }.toMap(),
     tone = toneOf(tone),
     living = living,
-    devices = choices.mapValues { (_, choice) -> choice.from },
+    devices = choices.filterValues { !it.isOfLine }.mapValues { (_, choice) -> choice.from },
 )
 
 private fun JsonPrimitive.knobValue(): KnobValue? = when {

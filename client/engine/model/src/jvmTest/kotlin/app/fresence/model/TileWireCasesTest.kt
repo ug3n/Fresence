@@ -86,7 +86,8 @@ class TileWireCasesTest {
 
     @Test
     fun `a value says what was asked`() = cases("tile-inputs/asked") { c ->
-        val asked = askedOf(c.text("part"), c.text("line"), c.getValue("settings").jsonObject.mapValues { field(it.value.jsonObject) })
+        val settings = c.getValue("settings").jsonObject.mapValues { field(it.value.jsonObject) }
+        val asked = askedOf(c.text("part"), c.text("line"), settings, c.bytesOrNull("computer"))
         c.text("want") to asked.toULong().toString(16).padStart(16, '0')
     }
 

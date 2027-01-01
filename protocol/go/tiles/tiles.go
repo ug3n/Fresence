@@ -218,12 +218,16 @@ type FieldValue struct {
 	Key     *string  `json:"key"`
 }
 
-// Asked is TileInput.asked. `settings` are the values the input's functions get, defaults of the program included.
-func Asked(part, line string, settings map[string]FieldValue) uint64 {
+// Asked is TileInput.asked. `settings` are the values the input's functions get, defaults of the program included;
+// `computer` is the one the line belongs to, nil for an address and a line any computer may run.
+func Asked(part, line string, settings map[string]FieldValue, computer []byte) uint64 {
 	b := sized(sized(nil, part), line)
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
 		kind, value := settings[name].bytes()
 		b = sized(append(sized(b, name), kind), value)
+	}
+	if computer != nil {
+		b = sized(b, computer)
 	}
 	sum := sha256.Sum256(b)
 	return binary.BigEndian.Uint64(sum[:])

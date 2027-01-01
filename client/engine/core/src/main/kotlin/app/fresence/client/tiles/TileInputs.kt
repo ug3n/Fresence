@@ -145,9 +145,14 @@ internal fun TileDeclaration.deviceInputs(): List<DeviceInput> {
 
 /** A choice for an input the program no longer has is left out: the panel may still show the version before. */
 internal fun TileProgram.choicesBy(devices: Map<String, List<ElementRef>>): Map<String, TileChoice> {
-    if (choices.isEmpty()) return devices.mapValues { (_, from) -> TileChoice(from) }
-    return choices.mapValues { (input, held) -> held.copy(from = devices[input] ?: held.from) }
+    val lines = choices.filterValues { it.isOfLine }
+    val readings = choices - lines.keys
+    if (readings.isEmpty()) return devices.mapValues { (_, from) -> TileChoice(from) } + lines
+    return readings.mapValues { (input, held) -> held.copy(from = devices[input] ?: held.from) } + lines
 }
+
+/** It holds the computer of a shell line, not the devices of a reading. */
+internal val TileChoice.isOfLine: Boolean get() = computer.size > 0
 
 internal fun List<Device>.drawerOf(declared: TileDeclaration, preferred: ByteString): ByteString? {
     val shell = declared.lines.isNotEmpty()
@@ -177,7 +182,16 @@ internal fun TileDeclaration.reads(): TileReads = tileReads(lines.firstOrNull(),
 
 /** `drawer` is null for a tile that any device may draw, and for a shell line while no computer is known to run it. */
 internal class TileBinding(private val declared: TileDeclaration, private val here: ByteString, val drawer: ByteString?) {
-    fun choicesIn(held: AccountContent, before: Map<String, TileChoice>): Map<String, TileChoice> = declared.choicesOn(held.devices, drawer ?: here, before)
+    /** `owner` is the computer that has the lines without a stored one: placing the tile on another computer moves no line. */
+    fun choicesIn(held: AccountContent, before: Map<String, TileChoice>, owner: ByteString? = null): Map<String, TileChoice> =
+        declared.choicesOn(held.devices, drawer ?: here, before) + declared.linesKept(before, owner)
+}
+
+private fun TileDeclaration.linesKept(before: Map<String, TileChoice>, owner: ByteString?): Map<String, TileChoice> = buildMap {
+    for (input in needs.filterValues { it.shell != null }.keys) {
+        val kept = before[input]?.takeIf { it.isOfLine } ?: owner?.let { TileChoice(computer = it) }
+        if (kept != null) put(input, kept)
+    }
 }
 
 /** How a tile put or placed on the device `here` is bound in the account. */

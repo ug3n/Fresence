@@ -59,6 +59,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.random.Random
 import kotlin.test.Test
@@ -89,12 +90,20 @@ private fun mixed(needs: String) = TileProgram(code = MIXED, source = "source({ 
 
 private val gpu = gauge("every: '1m', shell: 'gpu'")
 
+private val own = "own".encodeUtf8()
+private val laptopId = "laptop".encodeUtf8()
+
+private fun OwnTile.withLineComputers(): OwnTile {
+    val card = namedDevice?.bytes ?: own
+    return if (lineComputers == LineComputers()) copy(lineComputers = LineComputers(own, card, setOf(own, card))) else this
+}
+
 private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = null, hasShell: Boolean = true, phone: Boolean = false) {
     val env = scope.testEnv()
     val power = MutableStateFlow(DevicePower())
     val sends = MutableSharedFlow<Unit>()
     val objects = MutableStateFlow(emptyList<InputObject>())
-    val tiles = MutableStateFlow(mapOf("gpu" to first))
+    val tiles = MutableStateFlow(mapOf("gpu" to first.withLineComputers()))
     val states = MutableStateFlow(emptyMap<String, TileState>())
     val readings = MutableStateFlow<Map<String, Element>?>(null)
     val elsewhere = MutableStateFlow<ReadingsByDevice>(emptyMap())
@@ -171,10 +180,10 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val texts get() = drawings.map { it.getValue(small).nodes.single().text!!.text }
     val offeredTexts get() = offered.map { it.lines.getValue(null).art.sizes.single().scene!!.nodes.single().text!!.text }
 
-    fun laptopReads(load: Int) {
+    fun laptopReads(load: Int, lineOf: ByteString? = laptopId) {
         val value = InputValue(data_ = mapOf("load" to load.toDouble()), at = env.clock.now().toWire())
-        val asked = askedOf(tiles.value.getValue("gpu").program.source, "gpu", emptyMap())
-        objects.value = listOf(InputObject(tile = "gpu", input = "gpu", device = "laptop".encodeUtf8(), asked = asked, value_ = value))
+        val asked = askedOf(tiles.value.getValue("gpu").program.source, "gpu", emptyMap(), lineOf)
+        objects.value = listOf(InputObject(tile = "gpu", input = "gpu", device = laptopId, asked = asked, value_ = value))
     }
 
     fun edit(change: (OwnTile) -> OwnTile) {
@@ -259,6 +268,8 @@ private val load = TileProgram(
         "render(t) { return { nodes: [text([t.data.gpu?.load ?? '-', t.inputs.gpu.stale].join(' '), 0, 0, 12)] }; } });",
     source = "source({ needs: { gpu: { shell: 'gpu', every: '1m' } } });",
 )
+
+private val loadOfAny = load.copy(source = load.source.replace("shell: 'gpu'", "shell: 'gpu', of: 'any'"))
 
 class TileRuntimeTest {
     @Test
@@ -476,10 +487,67 @@ class TileRuntimeTest {
         Bench(this, OwnTile(program, setOf(small), emptySet(), namedDevice = DeviceId("laptop".encodeUtf8())), hasShell = hasShell)
 
     @Test
+    fun theLastValueOfARemovedComputerStaysWhileItsLineIsAskedFor() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = siblingBench(load)
+        bench.edit { it.copy(approvedLines = setOf("gpu")) }
+        bench.laptopReads(7)
+        runCurrent()
+        assertEquals(TileStatus.Drawn, bench.status)
+
+        bench.edit { it.copy(lineComputers = it.lineComputers.copy(listed = setOf(own))) }
+        advanceTimeBy(5.minutes)
+        runCurrent()
+        assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), bench.status)
+        assertEquals("7 false", bench.offeredTexts.last())
+        assertEquals(emptyList(), bench.ran)
+
+        bench.answer = { """{"load": 8}""" }
+        bench.edit { it.copy(program = load.copy(choices = mapOf("gpu" to TileChoice(computer = own)))) }
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        assertEquals("8 false", bench.offeredTexts.last())
+    }
+
+    @Test
+    fun theReadingOfTheOldComputerIsNotShownOnceTheCardMoved() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = bench(load)
+        bench.answer = { """{"load": 5}""" }
+        advanceTimeBy(2.minutes)
+        runCurrent()
+        assertEquals("5 false", bench.texts.last())
+
+        bench.edit { it.copy(lineComputers = LineComputers(own, laptopId, setOf(own, laptopId))) }
+        runCurrent()
+        assertEquals("-", bench.texts.last().substringBefore(' '))
+        assertEquals(TileStatus.Elsewhere, bench.status)
+        bench.ran.clear()
+        advanceTimeBy(10.minutes)
+        assertEquals(emptyList(), bench.ran)
+    }
+
+    @Test
+    fun aLineOfAnyComputerRunsWhereItIsApprovedAndIsAskedForOnItsOwn() = runTest {
+        TileApi.builtAs("0-dev")
+        val approved = siblingBench(loadOfAny)
+        approved.answer = { """{"load": 5}""" }
+        approved.edit { it.copy(approvedLines = setOf("gpu")) }
+        val other = siblingBench(loadOfAny)
+        val asked = bench(loadOfAny, line = null)
+        advanceTimeBy(2.minutes)
+        runCurrent()
+
+        assertEquals("5 false", approved.offeredTexts.last())
+        assertEquals(TileStatus.Elsewhere, other.status)
+        assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), asked.status)
+    }
+
+    @Test
     fun theValueAnotherDeviceReadIsDrawnBeforeTheLineIsApprovedHere() = runTest {
         TileApi.builtAs("0-dev")
-        val bench = bench(load, line = null)
-        bench.laptopReads(7)
+        val bench = bench(loadOfAny, line = null)
+        bench.laptopReads(7, lineOf = null)
         runCurrent()
         assertEquals("7 false", bench.texts.last())
         assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), bench.status)

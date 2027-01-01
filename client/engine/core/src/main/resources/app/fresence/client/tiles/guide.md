@@ -182,6 +182,7 @@ source({ needs: {
 
 - `url` and `headers` are a value or a function of the settings. The function gets only the settings named in `uses`, each of them declared in `settings` of `tile.js`. An input whose setting has no value is not asked and counts as failed. The scheme and the host have to be the same for every value of a setting.
 - A setting of type `key` has no `value` in the program, goes to one input only, and is masked in the answer.
+- A `shell` line is about one computer, the one the tile was put on, and no other runs it: the GPU, the disk, a local file. A line about the world, which prints the same everywhere, takes `of: "any"`: every computer where the user approved it may run it.
 - `data.<name>` is what `read` gave at the last good read, also after a failure and past its time. It is `undefined` when the input was never read: nothing came yet, or the user has not allowed the line. There is no `data.<name>.failed`.
 - `inputs.<name>` is there for every input: `{ at, stale, failed }`. `at` is the time of the last good read of an address or a line, absent before the first and for an `app` input. `stale: true` means the value is older than three times its `every`, at least 30 minutes: dim it. `failed` is absent, or `{ at, since, status }` of a failure later than that read; `since` is the first failure in a row and `status` is 0 when there was no answer.
 - A tile with an act of `friends: true` gets `{ stale: false }` for every input on all devices, the user's too, so name every input in `sample`.

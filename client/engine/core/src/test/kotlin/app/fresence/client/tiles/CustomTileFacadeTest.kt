@@ -136,6 +136,7 @@ internal class Factory(
     val awaitedHosts = MutableStateFlow(emptyMap<String, List<AllowedHost>>())
     private val engine = StandardTestDispatcher(scope.testScheduler)
     val here = "here".encodeUtf8()
+    var active = setOf(here)
     private val bench = TileBench(
         env,
         account,
@@ -149,6 +150,7 @@ internal class Factory(
         account,
         config,
         { here },
+        { active },
         hasShell,
         bench,
         statuses,
@@ -175,6 +177,9 @@ internal class Factory(
 
     suspend fun pasted(tile: String, code: String): Int = assertIs<TilePasted.Added>(tiles.pasteTile(tile, code)).version
 }
+
+private const val LINE_OF_ONE = "```js\ntile({ api: 2, name: 'Gpu', sample: { gpu: { load: 1 } }, render: () => ({ nodes: [] }) });\n```\n" +
+    "```js\nsource({ needs: { gpu: { shell: 'gpu', every: '1m' } } });\n```"
 
 private fun look(tile: String, version: Int? = 1, tone: TileTone? = null) = TileLook(tile, version, TileSize(2, 2), null, TileSetup(tone = tone))
 
@@ -762,6 +767,52 @@ class CustomTileFacadeTest {
     private val phone = "here".encodeUtf8()
     private val computer = "computer".encodeUtf8()
     private val otherComputer = "other".encodeUtf8()
+
+    @Test
+    fun aPlacingOrAnApprovalElsewhereTakesNoLineFromAComputerStillInTheAccount() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        held.pasted("gpu", LINE_OF_ONE)
+        held.tiles.placeTile(look("gpu"), emptyList())
+        held.holds("gpu", computer, computer)
+        held.account.update { it!!.copy(devices = listOf(held.here, computer).map { id -> Device(device_id = id, kind = DeviceKind.DEVICE_KIND_LAPTOP) }) }
+        fun owner() = held.account.value!!.tiles.getValue("gpu").choices["gpu"]?.computer
+
+        held.active = setOf(held.here, computer)
+        assertEquals(held.here, held.tiles.placeTile(look("gpu"), listOf("gpu")).device)
+        assertEquals(computer, owner())
+        held.tiles.approveTileLine("gpu", "gpu")
+        assertEquals(computer, owner())
+
+        held.active = setOf(held.here)
+        held.tiles.placeTile(look("gpu"), emptyList())
+        assertEquals(computer, owner())
+        held.account.update { account ->
+            account!!.copy(
+                saved_cards = account.saved_cards.mapValues { (_, card) -> card.copy(tiles = card.tiles.mapValues { it.value.copy(tone = "blue") }) },
+            )
+        }
+        held.tiles.approveTileLine("gpu", "gpu")
+        assertEquals(held.here, owner())
+        val saved = held.account.value!!.saved_cards.values.single().tiles.getValue("gpu")
+        assertEquals("blue" to held.here, saved.tone to saved.choices.getValue("gpu").computer)
+    }
+
+    @Test
+    fun theSettingsOfATileOpenSinceBeforeALineMovedDoNotBringTheOldComputerBack() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        held.pasted("gpu", LINE_OF_ONE)
+        held.tiles.placeTile(look("gpu"), listOf("gpu"))
+        val open = held.tiles.view.first { it.tiles.singleOrNull()?.setup != null }.tiles.single().setup!!
+
+        held.account.update { account ->
+            val moved = account!!.tiles.getValue("gpu").let { it.copy(choices = it.choices.mapValues { (_, choice) -> choice.copy(computer = computer) }) }
+            account.copy(tiles = mapOf("gpu" to moved))
+        }
+        held.tiles.tuneTile(look("gpu").copy(setup = open))
+        assertEquals(computer, held.account.value!!.tiles.getValue("gpu").choices.getValue("gpu").computer)
+    }
 
     private fun Factory.holds(tile: String, vararg bound: ByteString) {
         val cards = bound.map { Layout(detail = listOf(Widget(scene = SceneTile(ref = ElementRef(element = "tile_$tile", device = it))))) }

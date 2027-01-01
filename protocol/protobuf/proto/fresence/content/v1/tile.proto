@@ -165,8 +165,9 @@ message TileInput {
   string tile = 1;
   string input = 2;
   bytes device = 3; // the one that read it
-  // The first 8 bytes, big-endian, of the SHA-256 of what was asked: the source part, the approved line and the settings
-  // the input uses (cases/tile-inputs). A late value for another nick or another address has another one.
+  // The first 8 bytes, big-endian, of the SHA-256 of what was asked: the source part, the approved line, the settings the
+  // input uses and the computer the line belongs to, unless any may run it (cases/tile-inputs). A late value for another
+  // nick, another address or another computer has another one.
   fixed64 asked = 4;
   InputValue value = 5; // the last good one, kept beside a later failure
   InputFailure failure = 6; // written by a device that reached the Fresence server only
