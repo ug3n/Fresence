@@ -46,7 +46,8 @@ private val WORK = RoomId("work".encodeUtf8())
 private const val CODE = "tile({ v: 1 })"
 private const val FEEDER = "tile({ state: { fed: '' }, on: { feed: { friends: true, run: (s, e) => ({ fed: s.fed + e.value }) } }, render: () => [] });"
 
-private fun program(code: String = CODE, mood: String = "calm") = SharedProgram(code, JsonObject(emptyMap()), JsonObject(mapOf("mood" to JsonPrimitive(mood))))
+private fun program(code: String = CODE, mood: String = "calm") =
+    SharedProgram(code, JsonObject(emptyMap()), JsonObject(mapOf("mood" to JsonPrimitive(mood))), zoneMinutes = 0)
 
 // The stand-in of the room, with the time of the last touch as the engine keeps it.
 private val acted = TileReplay { state, touches, owner, zone ->
@@ -210,6 +211,17 @@ class SharedTilesTest {
         assertEquals(listOf("view", "state", "view"), owner.kinds())
         assertEquals("blue" to false, owner.view!!.tone to owner.view!!.living)
         assertEquals(rev, owner.view!!.rev)
+    }
+
+    @Test
+    fun theOwnersNewZoneReachesTheSharedStateWithNoNewData() = runTest {
+        val owner = owner()
+        owner.offer(program().copy(zoneMinutes = 60))
+
+        owner.offer(program().copy(zoneMinutes = 540))
+
+        assertEquals(540, owner.state!!.zone_minutes)
+        assertEquals(listOf("view", "state", "state"), owner.kinds())
     }
 
     @Test

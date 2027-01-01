@@ -718,8 +718,9 @@ internal class TileRuntime(
             if (data != null && share != null) data = fitting(data) ?: return false
             val inputs = declared.inputStates(frame.ages())
             if (data != null) held.update { it + (id to DrawnFrom(data, inputs)) }
-            share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone))
             val now = env.clock.now()
+            val zone = zoneMinutes(now, frame.look.zone)
+            share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone, zone))
             val results = frame.rooms.values.distinct().associateWith { room ->
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
                 frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, inputs, now, remembered, room.people)) }

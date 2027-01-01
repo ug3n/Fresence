@@ -57,7 +57,14 @@ internal fun TileDeclaration.isShared(): Boolean = lookOf == null && !holdsReque
 internal fun dataFits(data: JsonObject): Boolean = ProtoAdapter.STRUCT_MAP.encodedSize(data.toStruct()) <= TILE_SHARED_DATA_MAX_BYTES
 
 /** What this device draws a shared tile from; nothing of its source part. */
-internal data class SharedProgram(val code: String, val knobs: JsonObject, val data: JsonObject?, val living: Boolean? = null, val tone: String = "")
+internal data class SharedProgram(
+    val code: String,
+    val knobs: JsonObject,
+    val data: JsonObject?,
+    val living: Boolean? = null,
+    val tone: String = "",
+    val zoneMinutes: Int,
+)
 
 /** The touch a tap made, for an undo. */
 class TileTapped(val room: RoomId, val n: Long)
@@ -138,7 +145,7 @@ internal class SharedTiles(
 ) : TileSharing {
     private data class Key(val room: RoomId, val tile: String)
 
-    private data class Said(val view: TileView, val data: Map<String, *>?)
+    private data class Said(val view: TileView, val data: Map<String, *>?, val zoneMinutes: Int)
 
     // A tile this device draws; null when it is closed to friends.
     private val offered = MutableStateFlow<Map<String, SharedProgram?>>(emptyMap())
@@ -287,7 +294,7 @@ internal class SharedTiles(
         )
         val data = program.data?.toStruct()
         val key = Key(room, tile)
-        val mine = Said(view, data)
+        val mine = Said(view, data, program.zoneMinutes)
         val news = said[key] != mine
         var held = readToWrite(room, tile) ?: return
         val old = held.view
@@ -296,7 +303,7 @@ internal class SharedTiles(
             rooms.restate(room, Content(tile_view = view))
             held = rooms.held(room, tile) ?: return
         }
-        stateDue(held, view, data, news)?.let { rooms.restate(room, Content(tile_snapshot = it)) }
+        stateDue(held, mine, news)?.let { rooms.restate(room, Content(tile_snapshot = it)) }
         if (!rooms.unsent(room, tile)) said[key] = mine
     }
 
@@ -309,9 +316,9 @@ internal class SharedTiles(
     }
 
     /** The state the room should hold beside `view`; null when the one there will do. */
-    private suspend fun stateDue(held: HeldTile, view: TileView, data: Map<String, *>?, news: Boolean): TileSnapshot? {
+    private suspend fun stateDue(held: HeldTile, mine: Said, news: Boolean): TileSnapshot? {
+        val (view, data, zone) = mine
         val snapshot = held.snapshot
-        val zone = zoneMinutes(now())
         return when {
             snapshot == null -> {
                 val own = remembered(view.tile)
@@ -326,7 +333,7 @@ internal class SharedTiles(
                 )
             }
             held.view?.rev != view.rev -> null
-            snapshot.rev != view.rev || news && snapshot.data_ != data ->
+            snapshot.rev != view.rev || news && (snapshot.data_ != data || snapshot.zone_minutes != zone) ->
                 snapshot.copy(rev = view.rev, data_ = data, zone_minutes = zone)
             else -> null
         }
