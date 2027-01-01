@@ -23,12 +23,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 // A new device reads only what is written after its Add, so every member account writes its live objects of the room again,
@@ -62,7 +62,7 @@ internal class LiveObjects(
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
     private val kinds = ArrayList<Kind>()
     private val passed = MutableStateFlow<Map<RoomId, Pass>>(emptyMap())
-    private val siblingWaits = ConcurrentHashMap.newKeySet<Pair<RoomId, Long>>()
+    private val siblingWaits = MutableStateFlow<Set<Pair<RoomId, Long>>>(emptySet())
 
     // `turnedDown` marks a kind whose resend only asks a sender of its own: the rooms where the server refused that sender.
     fun register(owns: (Written) -> Boolean, turnedDown: StateFlow<Set<RoomId>>? = null, stuck: StuckRows? = null, resend: suspend (RoomId, Written) -> Unit) {
@@ -162,10 +162,10 @@ internal class LiveObjects(
 
     private fun repeatAfterSiblings(room: RoomId, addSeq: Long) {
         val wait = room to addSeq
-        if (!siblingWaits.add(wait)) return
+        if (wait in siblingWaits.getAndUpdate { it + wait }) return
         env.launchOwned(jobs) {
             delay(env.recordCopyWait * (1 + Random.nextDouble()))
-            siblingWaits.remove(wait)
+            siblingWaits.update { it - wait }
             val failed = { e: Throwable -> env.log.info("joiner_sync_failed", "room_id" to room.bytes.hex(), cause = e) }
             catchNonCancel(failed) {
                 val me = identity.value as? IdentityState.Ready ?: return@catchNonCancel
