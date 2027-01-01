@@ -100,6 +100,9 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val offered = mutableListOf<DrawnTile>()
     var answer: suspend () -> String = { "${asked.size}" }
 
+    /** The input objects that would go into the account group. */
+    val written = mutableListOf<Any>()
+
     private suspend fun source(name: String): String {
         ran += name
         asked += env.clock.monotonic()
@@ -132,6 +135,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         sharing,
         looks = { rows -> account.lookInputs(rows, env.clock::now) },
         elsewhere = elsewhere,
+        inputStore = TileInputStore(write = { written += it }),
         forRooms = object : DrawingOffers {
             override fun offer(tile: String, drawn: DrawnTile) {
                 offered += drawn
@@ -270,6 +274,8 @@ class TileRuntimeTest {
         assertTrue(bench.texts.last().startsWith("eve - "), bench.texts.last())
         assertTrue(bench.texts.none { secret in it }, bench.texts.toString())
         assertTrue(secret !in bench.runtime.data.value.toString())
+        assertTrue(bench.written.any { "***" in it.toString() }, bench.written.toString())
+        assertTrue(bench.written.none { secret in it.toString() }, bench.written.toString())
         val log = bench.env.log as RecordingLogger
         assertTrue(log.events.none { secret in log.fields(it).toString() + log.causes(it) })
     }
