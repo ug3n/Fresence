@@ -84,6 +84,31 @@ class TilePackArtTest {
     }
 
     @Test
+    fun readyLinesJoinedIntoOnePathLieWhereAGroupWouldPutThem() = runTest {
+        val pack = pack("letters" to "c.ribbon('M0 0L10 0', [1], '#14110f'); c.fill('M0 0L0 10Z', '#14110f');")
+
+        val word = "const word = c.joined('letters', [1, 5, 6, 1, 2, 0, 0, 20, 30, 2, 1, 90]);"
+        val art = art(pack, "$word c.stroke(word, 'primary'); c.ribbon(word, [2], 'primary');")
+
+        val outline = art.outlines.single()
+        assertEquals("MLZML", outline.verbs)
+        assertEquals(listOf(50, 60, 0, 200, 150, 40, 0, 200), outline.steps)
+        assertEquals(listOf(0, 0), listOf(art.ops()[0].stroke!!.outline, art.ops()[1].ribbon!!.outline))
+    }
+
+    @Test
+    fun aJoinedPathOfWhatIsNotReadyOrTooLongIsRefused() = runTest {
+        val pack = pack("letters" to "c.fill('M0 0L0 10Z', '#14110f');")
+        fun joined(name: String, parts: String) = "c.fill(c.joined('$name', $parts), 'primary');"
+
+        assertContains(refusal(pack, joined("signs", "[0, 0, 0, 1, 1, 0]")), "no ready drawing \"signs\"")
+        assertContains(refusal(pack, joined("letters", "[1, 0, 0, 1, 1, 0]")), "no outline 1 in the ready drawing")
+        assertContains(refusal(pack, joined("letters", "[0, 0, 0, 1]")), "a part is 6 numbers")
+        assertContains(refusal(pack, joined("letters", "[0, 1e9, 0, 1, 1, 0]")), "too far")
+        assertContains(refusal(pack, joined("letters", "Array.from({ length: 6 * $CANVAS_SEGMENTS_MAX }, () => 0)")), "segments")
+    }
+
+    @Test
     fun anUnknownNameIsRefusedWithTheNamesThereAre() = runTest {
         val message = refusal(pack("sun" to SUN, "moon" to SUN), "c.art('sea');")
 

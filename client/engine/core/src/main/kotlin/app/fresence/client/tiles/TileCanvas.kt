@@ -58,11 +58,18 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import okio.ByteString.Companion.toByteString
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import fresence.content.v1.TileSize as ArtSize
 
 private const val MAX_JSON_NESTING = 1000
 private const val MAX_PALETTE = 255
 private const val MAX_GLYPH_SETS = 4
+private const val PER_UNIT = 10
+private const val PER_UNIT_MAX = 1000
+private const val PART_NUMBERS = 6
+private const val FARTHEST_STEP = 1e9
 
 // A viewer draws a glyph two groups deep in a line of its own.
 private const val GLYPH_DEPTH = 2
@@ -237,7 +244,51 @@ internal class CanvasReader(sent: JsonElement?, private val art: PackArt? = null
         return GlyphSet(name = sent.string("name"), height = sent.number("height"), glyphs = glyphs)
     }
 
+    private fun joinedOutline(sent: JsonObject): Outline {
+        val ready = ready(sent.string("of"))
+        val parts = sent["parts"].array("parts").map { it.finite("a part").toDouble() }
+        need(parts.isNotEmpty() && parts.size % PART_NUMBERS == 0) { "a part is $PART_NUMBERS numbers" }
+        val unit = sent.count("unit")
+        need(unit in 1..PER_UNIT_MAX) { "an outline has 1 to $PER_UNIT_MAX steps in a unit" }
+        val verbs = StringBuilder()
+        val steps = mutableListOf<Int>()
+        var lastX = 0
+        var lastY = 0
+        for (from in parts.indices step PART_NUMBERS) {
+            val at = parts[from].toInt()
+            val outline = ready.getOrNull(at)?.outline()?.let(checkNotNull(art).outlines::get) ?: refuse("no outline $at in the ready drawing")
+            verbs.append(outline.verbs)
+            need(pooled + verbs.length <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
+            val finer = unit.toDouble() / (outline.per_unit.takeIf { it > 0 } ?: PER_UNIT)
+            val cos = cos(Math.toRadians(parts[from + 5]))
+            val sin = sin(Math.toRadians(parts[from + 5]))
+            var readyX = 0
+            var readyY = 0
+            for (i in outline.steps.indices step 2) {
+                readyX += outline.steps[i]
+                readyY += outline.steps[i + 1]
+                val scaledX = readyX * finer * parts[from + 3]
+                val scaledY = readyY * finer * parts[from + 4]
+                val x = step(parts[from + 1] * unit + scaledX * cos - scaledY * sin)
+                val y = step(parts[from + 2] * unit + scaledX * sin + scaledY * cos)
+                steps += x - lastX
+                steps += y - lastY
+                lastX = x
+                lastY = y
+            }
+        }
+        return Outline(verbs = verbs.toString(), steps = steps, per_unit = if (unit == PER_UNIT) 0 else unit)
+    }
+
+    private fun step(value: Double): Int {
+        need(value in -FARTHEST_STEP..FARTHEST_STEP) { "a point of a path is too far" }
+        return value.roundToInt()
+    }
+
+    private fun CanvasOp.outline(): Int? = fill?.outline ?: stroke?.outline ?: ribbon?.outline
+
     private fun outline(sent: JsonObject): Outline {
+        if ("of" in sent) return joinedOutline(sent)
         val verbs = sent.string("verbs")
         need(verbs.startsWith('M')) { "an outline begins with M" }
         val points = verbs.sumOf { verb ->
@@ -333,10 +384,13 @@ internal class CanvasReader(sent: JsonElement?, private val art: PackArt? = null
         return index
     }
 
-    private fun placed(sent: JsonObject, depth: Int, patterned: Boolean): CanvasGroup {
-        val name = sent.string("name")
+    private fun ready(name: String): List<CanvasOp> {
         val pack = art ?: refuse("no ready drawing \"$name\", the style of the tile has none")
-        val drawing = pack.drawings[name] ?: refuse("no ready drawing \"$name\" in ${pack.style}, there is ${pack.drawings.keys.joinToString()}")
+        return pack.drawings[name] ?: refuse("no ready drawing \"$name\" in ${pack.style}, there is ${pack.drawings.keys.joinToString()}")
+    }
+
+    private fun placed(sent: JsonObject, depth: Int, patterned: Boolean): CanvasGroup {
+        val drawing = ready(sent.string("name"))
         count(drawing, depth + 1, patterned)
         val scale = sent.maybe("scale")
         val paints = sent.child("paints").orEmpty().mapValues { (_, colour) -> colour.string("a colour") }
@@ -345,7 +399,7 @@ internal class CanvasReader(sent: JsonElement?, private val art: PackArt? = null
             dy = sent.number("dy"),
             scale_x = scale,
             scale_y = scale,
-            ops = drawing.moved(packPlaces(pack), paints),
+            ops = drawing.moved(packPlaces(checkNotNull(art)), paints),
         )
     }
 

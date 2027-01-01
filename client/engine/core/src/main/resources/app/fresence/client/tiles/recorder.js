@@ -186,9 +186,22 @@ function __pathOf(d) {
   return __parse(String(d));
 }
 
+class JoinedPath {
+  constructor(of, parts) {
+    this.of = of;
+    this.parts = parts;
+    this.pooled = new Map();
+  }
+  at(unit) {
+    if (!this.pooled.has(unit)) this.pooled.set(unit, __outlines.push({ of: this.of, parts: this.parts, unit }) - 1);
+    return this.pooled.get(unit);
+  }
+}
+
 function __pooled(d, stretch) {
-  const path = __pathOf(d);
   const per = Math.min(__PER_UNIT_MAX, Math.max(__PER_UNIT, Math.ceil(__PER_UNIT * stretch)));
+  if (d instanceof JoinedPath) return d.at(per);
+  const path = __pathOf(d);
   const verbs = path.verbs.join("") || "M";
   const { points } = path, steps = [];
   let px = 0, py = 0, hash = per;
@@ -389,6 +402,11 @@ class Recorder {
       op: "art", name: String(name), dx: __finite(x, "x"), dy: __finite(y, "y"), scale: __maybe(scale, "a scale"),
       paints: paints && Object.fromEntries(Object.entries(paints).map(([from, to]) => [from, __colour(to)])),
     });
+  }
+  // `parts` is flat for speed, six numbers each: the place of a command in the drawing, x, y, two scales and a turn. TileCanvas.kt reads them so.
+  joined(name, parts) {
+    __placed = true;
+    return new JoinedPath(String(name), __numbers(parts, "a part"));
   }
   image() { throw new Error("canvas: there are no images yet"); }
 
