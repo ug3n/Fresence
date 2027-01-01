@@ -26,7 +26,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-private val Reads = setOf("getModel", "getIntegrations", "flightCallsign", "knownAirport", "cardsOnScreen", "mediaOnScreen", "getCustomTiles", "getCustomCards")
+private val Reads = setOf(
+    "getModel",
+    "getIntegrations",
+    "flightCallsign",
+    "knownAirport",
+    "cardsOnScreen",
+    "mediaOnScreen",
+    "getCustomTiles",
+    "getCustomCards",
+    "getTileJournal",
+)
 
 class PageWarmupTest {
     @Test
