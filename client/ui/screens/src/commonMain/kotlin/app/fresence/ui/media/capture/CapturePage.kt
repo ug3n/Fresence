@@ -129,7 +129,7 @@ private fun ShotCell(
         }
     }
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, filmed, online, { shape }, edged = { edged }, edgeColor = VideoPalette.OnCamera)
+        ShotFace(item, filmed, online, { shape }, edged = { edged }, edgeColor = scene.ink.ink, gapColor = scene.ink.page)
     }
 }
 

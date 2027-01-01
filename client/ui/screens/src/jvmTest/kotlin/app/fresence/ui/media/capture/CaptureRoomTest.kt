@@ -3,12 +3,17 @@ package app.fresence.ui.media.capture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.LocalSystemTheme
+import androidx.compose.ui.SystemTheme
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -66,9 +72,10 @@ private const val LIT = 0.9f
 private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
 private const val SAME_PICTURE = 0.05f
+private const val SEEN_ON_PAGE = 0.5f
 private val Phone = Size(390f, 844f)
 
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class CaptureRoomTest : MainClockTest() {
     private val actions = CoroutineScope(Dispatchers.Unconfined)
     private val clock = DemoClock()
@@ -114,10 +121,12 @@ class CaptureRoomTest : MainClockTest() {
         }
     }
 
-    private fun ComposeUiTest.room() {
+    private fun ComposeUiTest.room(theme: SystemTheme = SystemTheme.Unknown) {
         setContent {
-            Heard(back)
-            TestShell(state, platform, actions, computer = false, clock = clock)
+            CompositionLocalProvider(LocalSystemTheme provides theme) {
+                Heard(back)
+                TestShell(state, platform, actions, computer = false, clock = clock)
+            }
         }
         waitForIdle()
     }
@@ -384,6 +393,31 @@ class CaptureRoomTest : MainClockTest() {
         val besideTheRing = onRoot().captureToImage().toPixelMap()[(cell.left + 1.5f * density.density).toInt(), cell.center.y.toInt()]
 
         assertTrue(besideTheRing.green > besideTheRing.red, "the selection edge is drawn around the ring: $besideTheRing")
+    }
+
+    @Test
+    fun theChosenThumbnailsRingIsSeenAroundAWhitePictureOnALightPage() = ringOnALightPage(Color.White)
+
+    @Test
+    fun theChosenThumbnailsRingIsSeenAroundABlackPictureOnALightPage() = ringOnALightPage(Color.Black)
+
+    private fun ringOnALightPage(picture: Color) = runSkikoOnMainClock(Phone) {
+        runBlocking { agent.post(LocalFile(solidFile(picture)), MediaKind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false) }
+        room(SystemTheme.Light)
+        tapRoomButton()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+
+        val cell = onNode(hasContentDescription("Photo") and isSelected()).fetchSemanticsNode().boundsInRoot
+        val pixels = onRoot().captureToImage().toPixelMap()
+        fun across(x: Float) = pixels[(cell.left + x * density.density).toInt(), cell.center.y.toInt()]
+        val page = across(-2f)
+        val ring = across(1.5f)
+        val insideTheRing = across(4f)
+
+        assertTrue(page.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the page $page")
+        assertTrue(insideTheRing.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the picture $insideTheRing")
     }
 
     @Test

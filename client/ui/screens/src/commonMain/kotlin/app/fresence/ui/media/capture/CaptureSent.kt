@@ -46,6 +46,7 @@ import app.fresence.uikit.resources.action_retry as kitRetry
 
 private const val UPLOAD_SHADE = 0.4f
 private val ChosenEdge = 3.dp
+private val ChosenGap = 2.dp
 private val CountSize = 26.dp
 private val CountInset = 7.dp
 private val SplitGap = 4.dp
@@ -90,6 +91,7 @@ internal fun BoxScope.ShotFace(
     outline: () -> Shape,
     edged: () -> Float = { 0f },
     edgeColor: Color = Color.Unspecified,
+    gapColor: Color = Color.Unspecified,
     whole: WholeShot? = null,
     ringed: (() -> Float)? = { 1f },
 ) {
@@ -97,7 +99,7 @@ internal fun BoxScope.ShotFace(
     val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, ringed) else NoRing
     // The ring takes the place of the selection edge: one outline at a time.
     Shown({ edged() * (1f - ring()) }, Modifier.matchParentSize()) {
-        Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()))
+        Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()).border(ChosenEdge + ChosenGap, gapColor, outline()))
     }
 }
 
