@@ -462,7 +462,7 @@ class TileEngineTest {
         withContext(TileEngine.wasmThread) {
             SharedEngine.boot()
             val tiles = TileGuide.examples.associateWith { name ->
-                SharedEngine.borrowed { ok(it.load(checkNotNull(TileGuide.example(name)), "tile.js", name.hashCode(), 0)).bytes }
+                SharedEngine.borrowed { ok(it.load(checkNotNull(TileGuide.example(name, newApi = false)), "tile.js", name.hashCode(), 0)).bytes }
             }
             assertTrue(SharedEngine.baseBytes <= 6 * 1024 * 1024, "${SharedEngine.baseBytes}")
             assertTrue(tiles.values.all { it <= 384 * 1024 }, "$tiles")

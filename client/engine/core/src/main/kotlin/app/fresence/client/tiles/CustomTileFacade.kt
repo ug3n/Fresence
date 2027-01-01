@@ -114,7 +114,8 @@ private fun String.anyhowSpaced() = trim().split(Regex("\\s+")).joinToString("\\
 
 /** The task as `tileTask` words it, wherever a paste carries it: the programs in it are not an answer. */
 private val quotedTask by lazy {
-    Regex("${TileGuide.chatText().anyhowSpaced()}.*?${ANSWER_FORM.anyhowSpaced()}", RegexOption.DOT_MATCHES_ALL)
+    val guides = listOf(false, true).joinToString("|") { TileGuide.chatText(newApi = it).anyhowSpaced() }
+    Regex("(?:$guides).*?${ANSWER_FORM.anyhowSpaced()}", RegexOption.DOT_MATCHES_ALL)
 }
 
 /** [turn] holds the state from before the first tap of a series, [records] everything the series added. */

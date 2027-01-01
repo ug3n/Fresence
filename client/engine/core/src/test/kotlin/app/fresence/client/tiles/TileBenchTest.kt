@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 private const val BROKEN = "tile({ name: \"Cups\", sample: {}, render: () => missing() });"
 
-internal class Workbench(scope: TestScope, approved: Map<String, String> = emptyMap(), shell: TileShell? = null) {
+internal class Workbench(scope: TestScope, approved: Map<String, String> = emptyMap(), shell: TileShell? = null, newOnly: Boolean = false) {
     val env = scope.testEnv()
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val bench = TileBench(
@@ -50,6 +50,7 @@ internal class Workbench(scope: TestScope, approved: Map<String, String> = empty
         { block -> account.update { block(it!!) } },
         StandardTestDispatcher(scope.testScheduler),
         shell,
+        { newOnly },
     )
 
     val wishes get() = account.value!!.tile_wishes
@@ -507,7 +508,7 @@ class TileBenchTest {
     @Test
     fun theFinishedTilesInTheTaskForAChatHaveNoFaults() = runTest {
         val held = Workbench(this)
-        val shown = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.chatText()).map { it.groupValues[1] }.toList()
+        val shown = Regex("```js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.chatText(newApi = false)).map { it.groupValues[1] }.toList()
 
         assertEquals(3, shown.size)
         for ((at, code) in shown.withIndex()) {

@@ -157,10 +157,10 @@ class TileProgramScenarioTest {
     @Test
     fun theFirstPutAllowsTheHostOfEitherFormatAndOnlyAnotherHostWaits() = scenario {
         try {
-            TileApi.builtAs("0-dev")
             val ann = harness.people("Ann").single()
             ann.createRoom("Friends")
             for ((tile, code) in listOf("old" to NICK_CARD, "new" to NICK_VIEW)) {
+                if (tile == "old") TileApi.closeAgain() else TileApi.builtAs("0-dev")
                 suspend fun putAsking(host: String) = assertIs<TilePut.Added>(ann.core.tileBench.put(tile, code, source = asksByNick(host)))
                 fun allowed() = ann.core.model.value.me?.content?.tile_grants?.get(tile)?.hosts
                 val first = listOf(AllowedHost(host = "one.invalid", settings = listOf("nick")))
@@ -243,6 +243,7 @@ class TileProgramScenarioTest {
     @Test
     fun aFriendSeesAnAskedTileOnTheCardAndTheTurnOfItsKnob() = scenario {
         try {
+            TileApi.closeAgain()
             val (ann, bob) = harness.people("Ann", "Bob")
             val room = ann.createRoom("Friends")
             val annId = checkNotNull(ann.awaitModel { it.me != null }.me).account

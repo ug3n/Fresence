@@ -756,7 +756,7 @@ class TileRunsTest {
         wishAndStart()
         val source = "source({ shell: 'cups-today' });"
         val put = CompletableFuture.supplyAsync {
-            call("tile_put", """{"id":"cups","code":${JsonPrimitive(DRAWS)},"source":"$source"}""")
+            call("tile_put", """{"id":"cups","code":${JsonPrimitive(OLD_DRAWS)},"source":"$source"}""")
         }
         val asked = runBlocking { withTimeout(10.seconds) { bench.lines.asked.filterNotNull().first() } }
 
@@ -777,7 +777,7 @@ class TileRunsTest {
     }
 
     private fun putOwnTile(card: String, name: String, size: String) =
-        call("tile_put", """{"id":"$name","card":"$card","size":"$size","code":${JsonPrimitive(DRAWS)}}""")
+        call("tile_put", """{"id":"$name","card":"$card","size":"$size","code":${JsonPrimitive(OLD_DRAWS)}}""")
 
     private fun putCard(card: String): String {
         val strip = """{"kind":"own","id":"strip","col":0,"row":0,"cols":4,"rows":1}"""
@@ -809,7 +809,7 @@ class TileRunsTest {
         val put = CompletableFuture.supplyAsync {
             call(
                 "tile_put",
-                """{"id":"main","card":"c1","size":"4x2","code":${JsonPrimitive(DRAWS)},"source":"source({ shell: 'cups-today' });"}""",
+                """{"id":"main","card":"c1","size":"4x2","code":${JsonPrimitive(OLD_DRAWS)},"source":"source({ shell: 'cups-today' });"}""",
             )
         }
         val asked = runBlocking { withTimeout(10.seconds) { bench.lines.asked.filterNotNull().first() } }

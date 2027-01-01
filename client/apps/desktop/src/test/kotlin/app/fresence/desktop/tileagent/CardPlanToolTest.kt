@@ -26,7 +26,7 @@ private const val LATER_KIND = 100
 
 internal class CardPlanToolTest : ServedAgent() {
     private val session = listOf("Mcp-Session-Id: first")
-    private val code = JsonPrimitive(DRAWS).toString()
+    private val code = JsonPrimitive(OLD_DRAWS).toString()
 
     @BeforeTest
     fun ask() {
@@ -70,7 +70,7 @@ internal class CardPlanToolTest : ServedAgent() {
 
         assertEquals(3, wish().given_up)
         assertNull(wish().taken_at)
-        assertEquals(DRAWS, wish().plan?.program?.code)
+        assertEquals(OLD_DRAWS, wish().plan?.program?.code)
         assertTrue(bench.cards.request("c1")!!.wish!!.waits)
         assertNotNull(runBlocking { bench.cards.drawing(wish().plan!!) })
         assertNull(runBlocking { bench.take("c1", "other") })

@@ -8,12 +8,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelected
 import app.fresence.desktop.tileagent.DRAWS
+import app.fresence.model.scene.ownTileRef
 import fresence.content.v1.Widget
 import java.util.concurrent.CompletableFuture
 import kotlin.io.path.exists
 import kotlin.test.Test
 
-private const val CHANGED = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#102030\", nodes: [] }) });"
+private const val CHANGED = "tile({ api: 2, name: \"Cups\", sample: {}, render: () => ({ plate: \"#102030\", nodes: [] }) });"
 private val KeepMine = hasText("Keep mine") and hasClickAction()
 private val Versions = hasText("Versions") and hasClickAction()
 private val Remove = hasText("Remove") and hasClickAction()
@@ -173,7 +174,7 @@ private fun Device.removesTheTile(tile: String) = step("removes the tile") {
     await("the question") { count(hasText("Remove Cups?")) == 1 }
     press(Remove and hasAnyAncestor(isDialog()))
     await("a card without the tile") {
-        mainLayout()?.let { layout -> (layout.row + layout.detail).none { it.scene?.ref?.element?.endsWith(tile) == true } } == true
+        mainLayout()?.let { layout -> (layout.row + layout.detail).none { it.ownTileRef?.element?.endsWith(tile) == true } } == true
     }
 }
 
@@ -186,7 +187,7 @@ private fun Device.firstTile() = mainLayout()?.row?.firstOrNull()
 
 private fun Device.seesTheNewTileBesideTheFirst(tile: String, first: Widget?) = step("sees the new tile beside the first one") {
     await("both on the card") {
-        firstTile()?.copy(id = "") == first && mainLayout()?.let { it.row + it.detail }.orEmpty().any { it.scene?.ref?.element?.endsWith(tile) == true }
+        firstTile()?.copy(id = "") == first && mainLayout()?.let { it.row + it.detail }.orEmpty().any { it.ownTileRef?.element?.endsWith(tile) == true }
     }
 }
 

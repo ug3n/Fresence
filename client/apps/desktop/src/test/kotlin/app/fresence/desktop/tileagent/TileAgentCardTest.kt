@@ -33,7 +33,7 @@ private val MAIN = """{"kind":"own","id":"main","col":0,"row":0,"cols":4,"rows":
 
 internal class TileAgentCardTest : ServedAgent() {
     private val session = listOf("Mcp-Session-Id: first")
-    private val code = JsonPrimitive(DRAWS).toString()
+    private val code = JsonPrimitive(OLD_DRAWS).toString()
 
     @BeforeTest
     fun ask() {
@@ -243,7 +243,7 @@ internal class TileAgentCardTest : ServedAgent() {
         putMain()
         putCard(otherClock(), MAIN)
         val saved = account.value!!.saved_cards.getValue("c1")
-        val broken = saved.tiles.mapValues { it.value.copy(code = DRAWS.replace("render: () => (", "render: () => missing(")) }
+        val broken = saved.tiles.mapValues { it.value.copy(code = OLD_DRAWS.replace("render: () => (", "render: () => missing(")) }
         account.update { it!!.copy(saved_cards = mapOf("c1" to saved.copy(tiles = broken))) }
 
         val refused = putCard(otherClock(), MAIN)
@@ -255,7 +255,7 @@ internal class TileAgentCardTest : ServedAgent() {
     @Test
     fun tooMuchCodeOnACardIsRefusedWithTheLargestTileAndTheLimit() {
         val tiles = (0..4).map { index ->
-            val padded = JsonPrimitive(DRAWS + "\n//" + "x".repeat(14_000 + index))
+            val padded = JsonPrimitive(OLD_DRAWS + "\n//" + "x".repeat(14_000 + index))
             answer("tile_put", """{"id":"t$index","card":"c1","size":"1x1","code":$padded}""")
             """{"kind":"own","id":"t$index","col":${index % 4},"row":${index / 4},"cols":1,"rows":1}"""
         }
@@ -313,7 +313,7 @@ internal class TileAgentCardTest : ServedAgent() {
 
     @Test
     fun aStoredCardNotesItsFaintTextAndThatMoreThanOneTileMoves() {
-        val moving = DRAWS.replace("sample: {},", "living: true, sample: {},")
+        val moving = OLD_DRAWS.replace("sample: {},", "living: true, sample: {},")
         val faint = """{ k: "text", id: "load", text: "12", x: 16, y: 44, size: 20, fill: "#333333" }"""
         put("main", "4x2", moving.replace("nodes: []", "nodes: [$faint]"))
 
@@ -332,17 +332,17 @@ internal class TileAgentCardTest : ServedAgent() {
         putCard(otherClock(), MAIN)
         account.update { held ->
             val card = held!!.saved_cards.getValue("c1")
-            val packed = Buffer().also { out -> DeflaterSink(out, Deflater(Deflater.BEST_COMPRESSION, true)).buffer().use { it.writeUtf8(DRAWS) } }
+            val packed = Buffer().also { out -> DeflaterSink(out, Deflater(Deflater.BEST_COMPRESSION, true)).buffer().use { it.writeUtf8(OLD_DRAWS) } }
             val main = CustomTile(name = "Main", code = packed.readByteString())
             held.copy(saved_cards = mapOf("c1" to card.copy(tiles = emptyMap(), custom_tiles = mapOf("c1-main" to main))))
         }
         val listed = answer("tile_list", """{"id":"c1"}""").text
-        assertTrue(listed.endsWith("$DRAWS\n\nNext: " + listed.substringAfterLast("Next: ")), listed)
+        assertTrue(listed.endsWith("$OLD_DRAWS\n\nNext: " + listed.substringAfterLast("Next: ")), listed)
 
         time.advanceTimeBy(60_000)
         runBlocking { bench.cards.ask("c1", "bigger", CardMakeup.MIX) }
         answer("tile_wishes", "{}")
-        put("main", "4x2", "$DRAWS\n// again")
+        put("main", "4x2", "$OLD_DRAWS\n// again")
         val stored = putCard(otherClock(), MAIN)
 
         assertTrue("\n- new code: c1-main\n" in stored, stored)
@@ -351,15 +351,15 @@ internal class TileAgentCardTest : ServedAgent() {
     @Test
     fun theAnswerToACorrectionListsWhatChangedAgainstTheCardBefore() {
         putMain()
-        put("side", "1x1", DRAWS)
+        put("side", "1x1", OLD_DRAWS)
         val first = putCard(otherClock(), MAIN, own("side", 0, 2))
         assertTrue("Against the card before" !in first, first)
         time.advanceTimeBy(60_000)
         runBlocking { bench.cards.ask("c1", "bigger", CardMakeup.MIX) }
         answer("tile_wishes", "{}")
 
-        put("main", "4x2", "$DRAWS\n// again")
-        put("extra", "1x1", DRAWS)
+        put("main", "4x2", "$OLD_DRAWS\n// again")
+        put("extra", "1x1", OLD_DRAWS)
         val moved = """{"kind":"own","id":"main","col":0,"row":1,"cols":4,"rows":2}"""
         val stored = putCard(otherClock(), moved, own("extra", 0, 0))
 

@@ -11,11 +11,16 @@ private const val STYLES_HEAD = """## Styles
 `style: "<id>"` in `tile({ ... })` takes the helpers of a style pack. An id that is not listed here is refused. A tile keeps
 the version it was written with."""
 
+/** The chapters are a part of released packs and stay as they are. */
+private const val STYLES_IN_NEW_API = "The short programs in the chapters show only the call of the helper: " +
+    "yours has `api: 2` and `facts` too, and counts in `record`."
+
 /** A released `styles/<id>@<version>` folder is never changed or dropped: tiles that stand name it. */
 internal object TileStyles {
     val ids: List<String> by lazy { resource("styles.txt").lines().filter(String::isNotEmpty) }
 
-    fun chapters(): String = ids.joinToString("\n", prefix = "$STYLES_HEAD\n\n") { resource("styles/$it/style.md") }
+    fun chapters(newApi: Boolean): String =
+        ids.joinToString("\n", prefix = "${if (newApi) "$STYLES_HEAD $STYLES_IN_NEW_API" else STYLES_HEAD}\n\n") { resource("styles/$it/style.md") }
 
     private val kits by lazy { ids.associateWith { lazy { resource("styles/$it/kit.js") } } }
 
@@ -51,23 +56,26 @@ object TileGuide {
         return "Card style: $id. A new tile writes `style: \"$id\"` in tile({ ... }), unless the user asks for another look."
     }
 
+    private fun taught(name: String, newApi: Boolean): String = resource(if (newApi) "api2/$name" else name)
+
     /** For an agent, which has the tools of Fresence and sees its drawing. */
-    fun text(): String = "${resource("guide.md")}\n${resource("agent.md")}\n${TileStyles.chapters()}"
+    fun text(newApi: Boolean = TileApi.open): String = "${taught("guide.md", newApi)}\n${resource("agent.md")}\n${TileStyles.chapters(newApi)}"
 
     /** For a chat, which only answers and is often a small model: `widget` lays the tile out, the chat names the subject. */
-    fun chatText(): String = resource("chat.md").trimEnd()
+    fun chatText(newApi: Boolean = TileApi.open): String = taught("chat.md", newApi).trimEnd()
 
-    fun example(name: String): String? = name.takeIf { it in examples }?.let { resource("examples/$it.js") }
+    fun example(name: String, newApi: Boolean = TileApi.open): String? = name.takeIf { it in examples }?.let { taught("examples/$it.js", newApi) }
 
     /** The source part of an example, empty when it has none. */
-    fun exampleSource(name: String): String = if (name in sourced) resource("examples/$name.source.js") else ""
+    fun exampleSource(name: String, newApi: Boolean = TileApi.open): String = if (name in sourced) taught("examples/$name.source.js", newApi) else ""
 
     /** How a whole card is made; the caller lists the built-in tiles where `{kinds}` stands. */
-    fun card(makeup: CardMakeup): String {
+    fun card(makeup: CardMakeup, newApi: Boolean = TileApi.open): String {
         val suffix = when (makeup) {
             CardMakeup.MIX -> ""
             CardMakeup.OWN -> "-own"
         }
-        return "${resource("card-format$suffix.md")}${resource("card-plan$suffix.md")}"
+        val plan = if (newApi) "api2/card-plan.md" else "card-plan$suffix.md"
+        return "${taught("card-format$suffix.md", newApi)}${resource(plan)}"
     }
 }

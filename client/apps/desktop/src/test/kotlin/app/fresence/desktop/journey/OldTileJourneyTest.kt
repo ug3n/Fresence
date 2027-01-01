@@ -4,7 +4,12 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import app.fresence.desktop.tileagent.OLD_DRAWS
+import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.ownTileRef
+import fresence.content.v1.ElementRef
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
@@ -23,6 +28,7 @@ class OldTileJourneyTest {
     fun aTileOfTheOldFormatIsMadeAgainFromItsWordsIntoItsPlace() = journey("an old tile made again", computer("ann")) { (ann) ->
         val agent = UsersAgent(ann)
         val tile = ann.usesACardMadeFor(agent)
+        ann.hasItFromAnOlderApp(tile)
         val place = ann.placeOf(tile)
         val first = ann.asksForTheTileAgain(tile)
         check(ann.wishes()[tile]?.text == CARD_WORDS) { "the words were not kept: ${ann.wishes()}" }
@@ -32,6 +38,27 @@ class OldTileJourneyTest {
         agent.runs(second).draws(null, tile, NEW_FORMAT)
         ann.seesTheAgentLeave()
         ann.seesTheNewTileInThePlaceOfTheOld(tile, place)
+    }
+}
+
+private fun Widget.fromAnOlderApp(tile: String) =
+    if (program?.tile == tile) copy(program = null, scene = SceneTile(ref = ElementRef(element = TILE_PREFIX + tile))) else this
+
+/** This app takes no program of the old format any more, so the account gets one as an older app left it. */
+private fun Device.hasItFromAnOlderApp(tile: String) = step("has the tile from an older app") {
+    engine {
+        editAccount(null) { held ->
+            val made = held.custom_tiles.getValue(tile)
+            val layout = held.main_card?.layout
+            held.copy(
+                custom_tiles = held.custom_tiles - tile,
+                tile_versions = held.tile_versions.filterKeys { it.substringBeforeLast('/') != tile },
+                tiles = held.tiles + (tile to TileProgram(name = made.name, request = made.request, code = OLD_DRAWS)),
+                main_card = held.main_card?.copy(
+                    layout = layout?.copy(row = layout.row.map { it.fromAnOlderApp(tile) }, detail = layout.detail.map { it.fromAnOlderApp(tile) }),
+                ),
+            )
+        }
     }
 }
 

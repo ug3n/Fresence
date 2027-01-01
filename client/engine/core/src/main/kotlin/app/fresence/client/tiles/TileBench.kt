@@ -204,6 +204,7 @@ class TileBench(
     private val edit: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
     private val shell: TileShell? = null,
+    internal val newOnly: () -> Boolean = { false },
 ) {
     internal val hasShell get() = shell != null
 
@@ -699,7 +700,7 @@ class TileBench(
     }
 
     private fun AccountContent.declaredRefusal(offer: Offer, declared: TileDeclaration): String? =
-        sizeRefusal(offer.code, offer.source.orEmpty(), declared.api) ?: formatRefusal(offer.tile, declared.api) ?: noDeviceFor(declared)
+        sizeRefusal(offer.code, offer.source.orEmpty(), declared.api) ?: formatRefusal(offer.tile, declared, newOnly()) ?: noDeviceFor(declared)
 
     private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
         val here = device() ?: return null

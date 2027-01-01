@@ -24,6 +24,7 @@ private const val COUNTER = "```js\ntile({ name: \"Cactus\", state: { n: 0 }, " 
 class DemoTilesTest {
     @Test
     fun theDemoSendsTheGuideAndShowsThePastedProgramItself() = runTest {
+        TileApi.closeAgain()
         val engine = localTiles(backgroundScope, "here".encodeUtf8(), StandardTestDispatcher(testScheduler))
         val agent = SampleAgent(DemoClock(), agentScope = backgroundScope, tileEngine = engine)
         val tiles = agent.customTiles

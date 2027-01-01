@@ -9,6 +9,7 @@ import kotlin.test.Test
 private const val MOUSE = "Logitech MX Master 3S Wireless Performance Mouse of Ann"
 private const val WALK_LABEL = "Steps walked since the morning"
 private const val DAY_VIEW = """tile({
+  api: 2,
   name: "Day",
   sample: {
     power: [{ name: "Laptop", level: 50 }, { name: "Phone", level: 80 }],

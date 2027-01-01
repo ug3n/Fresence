@@ -271,7 +271,7 @@ class CardBench internal constructor(
             ?: sizeRefusal(code, source, NEW_API)
 
     private fun refusalOf(tile: String, declared: TileDeclaration, check: TileBench.Check, size: TileSize, unfit: String?): String? = unfit
-        ?: content.value?.formatRefusal(tile, declared.api)
+        ?: content.value?.formatRefusal(tile, declared, bench.newOnly())
         ?: "the program does not draw in ${size.cols}x${size.rows}".takeIf { check.drawings.isEmpty() }
 
     /** The agent is at work on the card: its request is held for as long again. */

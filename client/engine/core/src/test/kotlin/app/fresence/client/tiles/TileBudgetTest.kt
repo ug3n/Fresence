@@ -15,7 +15,7 @@ class TileBudgetTest {
     private val wide = TileInput(4, 2, NOW)
     private val heavy = resource("reference.js").replace("i < 400", "i < 1800")
 
-    private fun code(name: String) = TileGuide.example(name) ?: checkNotNull(javaClass.getResource("/tiles/$name.js")).readText()
+    private fun code(name: String) = TileGuide.example(name, newApi = false) ?: checkNotNull(javaClass.getResource("/tiles/$name.js")).readText()
 
     private suspend fun ratio(name: String, code: String): Double {
         val runner = TileRunner(name, code)

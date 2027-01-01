@@ -115,9 +115,13 @@ internal fun StoredTile.keepingOrigin(held: AccountContent, tile: String): Store
     is StoredTile.New -> if (this.tile.origin != null) this else copy(tile = this.tile.copy(origin = held.originOf(tile)))
 }
 
-/** The old format has no place for the origin of a taken tile. */
-internal fun AccountContent.formatRefusal(tile: String, api: Int?): String? =
-    "the tile was taken from another person: its program has to declare `api: 2`".takeIf { api == null && originOf(tile) != null }
+/** The old format has no place for the origin of a taken tile. With `newOnly` it is left to looks of built-in tiles. */
+internal fun AccountContent.formatRefusal(tile: String, declared: TileDeclaration, newOnly: Boolean): String? = when {
+    declared.api != null -> null
+    originOf(tile) != null -> "the tile was taken from another person: its program has to declare `api: 2`"
+    newOnly && declared.lookOf == null -> "the program does not declare `api: 2`: write the tile anew in the form the guide teaches"
+    else -> null
+}
 
 /** The setup of the tile the account holds. */
 internal fun AccountContent.setupOf(tile: String): TileSetup = tile_setups[tile] ?: TileSetup()

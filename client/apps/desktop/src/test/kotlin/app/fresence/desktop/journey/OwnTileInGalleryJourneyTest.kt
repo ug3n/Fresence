@@ -67,7 +67,7 @@ class OwnTileInGalleryJourneyTest {
     fun aMadeTileIsDrawnInItsGalleryCellBeforeAndAfterItIsOnTheCard() = journey("a made tile in the gallery", computer("ann")) { (ann) ->
         ann.opensTheApp()
         val puppy = ann.makes(PUPPY)
-        listOf("One", "Two", "Three").forEach { ann.makes("tile({ name: \"$it\", sample: {}, render: () => [text(\"$it\", 0, 0, 12)] });") }
+        listOf("One", "Two", "Three").forEach { ann.makes("tile({ api: 2, name: \"$it\", sample: {}, render: () => [text(\"$it\", 0, 0, 12)] });") }
         ann.opensTheGallery()
         ann.seesThePuppyDrawn("before it is on the card")
         ann.putsThePuppyOnTheCard(puppy)

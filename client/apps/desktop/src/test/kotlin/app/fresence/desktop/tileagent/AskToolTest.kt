@@ -29,7 +29,7 @@ private val ANSWERS = mapOf(
 
 internal class AskToolTest : ServedAgent() {
     private val session = listOf("Mcp-Session-Id: first")
-    private val code = JsonPrimitive(DRAWS).toString()
+    private val code = JsonPrimitive(OLD_DRAWS).toString()
 
     @BeforeTest
     fun wishForTea() {

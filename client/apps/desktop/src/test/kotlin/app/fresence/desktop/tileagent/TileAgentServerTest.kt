@@ -64,7 +64,10 @@ import kotlin.time.Instant
 
 private const val CLOCK_ROW = """{"row":[{"kind":"clock","col":0,"row":0,"cols":1,"rows":1}],"detail":[]}"""
 
-internal const val DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+internal const val OLD_DRAWS = "tile({ name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
+
+/** The same tile for a journey, whose apps are development builds. */
+internal const val DRAWS = "tile({ api: 2, name: \"Cups\", sample: {}, render: () => ({ plate: \"#000000\", nodes: [] }) });"
 
 internal class Lines : Logger {
     val all = CopyOnWriteArrayList<String>()
@@ -224,7 +227,7 @@ internal class TileAgentServerTest : ServedAgent() {
         assertTrue("## Reference pictures" in call("tile_guide").answer().text)
         assertTrue("tile(" in call("tile_guide", """{"example":"water"}""").answer().text)
         assertTrue("under id cups: count my cups" in call("tile_wishes").answer().text)
-        val put = call("tile_put", """{"id":"cups","code":${Json.encodeToString(kotlinx.serialization.serializer<String>(), DRAWS)}}""").answer()
+        val put = call("tile_put", """{"id":"cups","code":${Json.encodeToString(kotlinx.serialization.serializer<String>(), OLD_DRAWS)}}""").answer()
         assertTrue("Added version 1 of tile cups" in put.text, put.text)
         assertEquals(1, account.value!!.tileVersions("cups").size)
         assertTrue("tile(" in call("tile_list", """{"id":"cups"}""").answer().text)
@@ -232,11 +235,11 @@ internal class TileAgentServerTest : ServedAgent() {
         val refused = call("tile_put", """{"id":"cups","code":"nonsense("}""").answer()
         assertEquals("true", refused.result.getValue("isError").jsonPrimitive.content)
 
-        val view = Json.encodeToString(kotlinx.serialization.serializer<String>(), DRAWS)
+        val view = Json.encodeToString(kotlinx.serialization.serializer<String>(), OLD_DRAWS)
         val source = "source({ shell: 'cups-today' });"
         call("tile_put", """{"id":"cups","code":$view,"source":"$source"}""").answer()
         val listed = call("tile_list", """{"id":"cups","version":1}""").answer().text
-        assertTrue("tile.js:\n$DRAWS" in listed && "source.js:\n$source" in listed, listed)
+        assertTrue("tile.js:\n$OLD_DRAWS" in listed && "source.js:\n$source" in listed, listed)
         val without = call("tile_put", """{"id":"cups","code":$view}""").answer().text
         assertTrue("source.js" in without && "Not stored" in without, without)
         assertEquals(listOf(source), account.value!!.tileVersions("cups").map { it.second.program?.source })
@@ -251,7 +254,7 @@ internal class TileAgentServerTest : ServedAgent() {
         call("tile_wishes", headers = session).answer()
         runBlocking { bench.stop("cups") }
 
-        val code = Json.encodeToString(kotlinx.serialization.serializer<String>(), DRAWS)
+        val code = Json.encodeToString(kotlinx.serialization.serializer<String>(), OLD_DRAWS)
         val put = call("tile_put", """{"id":"cups","code":$code}""", session).answer()
         val next = call("tile_wishes", """{"wait":true}""", session).answer().text
 
@@ -287,7 +290,7 @@ internal class TileAgentServerTest : ServedAgent() {
         val programs = mapOf(
             "clock" to "widget(t, { value: 1 })",
             "cups" to "widget(t, { layout: \"poster\" })",
-            "drawn" to DRAWS,
+            "drawn" to OLD_DRAWS,
             "mood" to "widget(t, { layout: wet ? \"cut\" : \"split\" })",
         )
         account.update { held -> held!!.copy(tiles = programs.mapValues { TileProgram(name = it.key, code = it.value) }) }
@@ -598,7 +601,7 @@ internal class TileAgentServerTest : ServedAgent() {
         connect()
         ask("cups", "count my cups", *bytes)
         call("tile_wishes").answer()
-        put(DRAWS)
+        put(OLD_DRAWS)
     }
 
     @Test
@@ -631,7 +634,7 @@ internal class TileAgentServerTest : ServedAgent() {
         store().keep("cups", at, listOf(RequestPicture(byteArrayOf(1))))
         bench.wish("cups", "count my cups", at)
         call("tile_wishes").answer()
-        put(DRAWS)
+        put(OLD_DRAWS)
         assertEquals(1, store().of("cups").size)
 
         store().keep("cups", mint(), listOf(RequestPicture(byteArrayOf(2))))
@@ -668,7 +671,7 @@ internal class TileAgentServerTest : ServedAgent() {
         ask("cups", "count my cups", 1, 2)
 
         val asked = call("tile_wishes").answer()
-        val made = put(DRAWS)
+        val made = put(OLD_DRAWS)
         runBlocking { bench.wish("cups", "make it red") }
         val corrected = call("tile_wishes").answer()
 
@@ -687,7 +690,7 @@ internal class TileAgentServerTest : ServedAgent() {
         runBlocking { bench.wish("cups", "count my cups") }
 
         assertEquals(listOf("text"), call("tile_wishes").answer().types)
-        assertEquals(listOf("text", "image"), put(DRAWS).types)
+        assertEquals(listOf("text", "image"), put(OLD_DRAWS).types)
     }
 
     @Test
@@ -717,7 +720,7 @@ internal class TileAgentServerTest : ServedAgent() {
         connect()
         val tools = TileAgentTools(bench, log, offscreenPainter, { null }, pictures)
         bench.wish("cups", "count my cups")
-        put(DRAWS)
+        put(OLD_DRAWS)
         ask("cups", "make it red", 4)
         val run = RunPass(bench.take("cups", "first")!!, "secret", scope)
 

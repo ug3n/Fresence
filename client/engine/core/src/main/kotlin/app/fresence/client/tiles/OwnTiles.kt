@@ -204,6 +204,7 @@ internal class OwnTiles(
         { (shown.value as? IdentityState.Ready)?.device?.bytes },
         { accountData.edit(it) },
         shell = shell,
+        newOnly = TileApi::open,
     )
 
     val cards by lazy { OwnCards(env, content, bench.cards, { accountData.edit(it) }) }

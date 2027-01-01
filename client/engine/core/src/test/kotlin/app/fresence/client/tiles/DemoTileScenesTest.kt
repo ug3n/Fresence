@@ -48,8 +48,8 @@ class DemoTileScenesTest {
         val declared = StringBuilder()
         val scenes = StringBuilder()
         for (key in programs) {
-            val code = checkNotNull(TileGuide.example(key))
-            val runner = TileRunner(key, code, TileGuide.exampleSource(key))
+            val code = checkNotNull(TileGuide.example(key, newApi = false))
+            val runner = TileRunner(key, code, TileGuide.exampleSource(key, newApi = false))
             val program = runner.describe(drawnAt).value()
             val states = runner.states(drawnAt).value()
             val knobs = program.knobs.mapValues { it.value.jsonObject }

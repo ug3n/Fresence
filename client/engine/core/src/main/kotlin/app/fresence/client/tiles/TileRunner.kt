@@ -39,6 +39,9 @@ internal object TileApi {
     val open get() = development.value
 
     fun builtAs(version: String) = development.update { it || version.substringBefore('+').endsWith("-dev") }
+
+    /** For a test of a release build: the process of the tests runs builds of both kinds. */
+    fun closeAgain() = development.update { false }
 }
 
 class TileInput(

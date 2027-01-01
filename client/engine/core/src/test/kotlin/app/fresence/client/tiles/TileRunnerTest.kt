@@ -55,7 +55,7 @@ class TileRunnerTest {
 
     @Test
     fun theProgramsOfTheNewApiInTheGuideDrawAtEverySizeAndState() = runTest {
-        val blocks = Regex("```js\n// tile.js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.text()).map { it.groupValues[1] }
+        val blocks = Regex("```js\n// tile.js\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(TileGuide.text(newApi = false)).map { it.groupValues[1] }
         val programs = blocks.filter { "api: 2" in it }.toList()
         assertEquals(2, programs.size)
         for ((index, program) in programs.withIndex()) {
@@ -82,8 +82,9 @@ class TileRunnerTest {
         val files = listOf("ci", "coffee", "commits", "focus", "gpu", "price", "review", "server", "trip", "water")
         for (name in files) {
             val own = javaClass.getResource("/tiles/$name.source.js")?.readText().orEmpty()
-            val source = if (name in TileGuide.examples) TileGuide.exampleSource(name) else own
-            val runner = TileRunner(name, TileGuide.example(name) ?: checkNotNull(javaClass.getResource("/tiles/$name.js")).readText(), source)
+            val source = if (name in TileGuide.examples) TileGuide.exampleSource(name, newApi = false) else own
+            val code = TileGuide.example(name, newApi = false) ?: checkNotNull(javaClass.getResource("/tiles/$name.js")).readText()
+            val runner = TileRunner(name, code, source)
             val declared = assertIs<TileResult.Ok<TileDeclaration>>(runner.describe(NOW), name).value
             assertEquals(source.isNotEmpty(), declared.shell != null || declared.url != null, name)
             val states = assertIs<TileResult.Ok<Map<String, JsonObject>>>(runner.states(NOW), name).value
@@ -424,7 +425,7 @@ class TileRunnerTest {
     @Test
     fun theCountersAmongTheExamplesCountATap() = runTest {
         val counted = listOf("coffee", "water").associateWith { name ->
-            val runner = TileRunner(name, checkNotNull(TileGuide.example(name)))
+            val runner = TileRunner(name, checkNotNull(TileGuide.example(name, newApi = false)))
             suspend fun drawn(state: TileState) = assertIs<TileResult.Ok<Scene>>(runner.render(TileInput(4, 1, NOW, remembered = state))).value
             val tap = checkNotNull(drawn(TileState()).tap) { "$name does not take a tap" }
             val turn = assertIs<TileResult.Ok<TileTurn>>(runner.act(TileState(), TileAct(tap.act, NOW))).value
@@ -436,7 +437,7 @@ class TileRunnerTest {
 
     @Test
     fun theCountdownAmongTheExamplesMovesWithTheDate() = runTest {
-        val runner = TileRunner("trip", checkNotNull(TileGuide.example("trip")))
+        val runner = TileRunner("trip", checkNotNull(TileGuide.example("trip", newApi = false)))
         val shown = listOf(NOW, NOW + 86_400_000L).map { now ->
             assertIs<TileResult.Ok<Scene>>(runner.render(TileInput(2, 1, now))).value.nodes.toString()
         }
