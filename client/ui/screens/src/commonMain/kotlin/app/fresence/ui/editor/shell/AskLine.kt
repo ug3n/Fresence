@@ -181,6 +181,8 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
     var focused by remember { mutableStateOf(false) }
     var inSets by remember { mutableStateOf(false) }
     val pictures = state.pictures(ask.card)
+    val planned = middle is AskMiddle.Planned
+    val showsPictures = state.offersPictures(ask.card, middle)
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val written = focused && !inSets || choosing.on || text.isNotEmpty() || pictures.isNotEmpty()
@@ -203,12 +205,13 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
                 },
                 send,
                 Modifier.weight(1f).padding(vertical = TextInset).focusRequester(field).pastesPictures(state, ask.card, picker),
+                planned,
             )
-            if (state.takesPictures) Spacer(Modifier.grownBy(open::value, foldedPictures(pictures.size)))
+            if (showsPictures) Spacer(Modifier.grownBy(open::value, foldedPictures(pictures.size)))
             val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }
             LineSend(open::value, text.isNotBlank(), press)
         }
-        if (state.takesPictures && written) LinePictures(ask, work, open::value)
+        if (showsPictures && written) LinePictures(ask, work, open::value)
         AskMenu(choosing.on, drawers, menuWidth, state.agents::pick) {
             choosing.on = false
             field.requestFocus()

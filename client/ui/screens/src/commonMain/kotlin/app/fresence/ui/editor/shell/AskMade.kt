@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -61,8 +62,10 @@ import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.Plate
 import app.fresence.ui.factory.PlateTiles
+import app.fresence.ui.factory.starter
 import app.fresence.ui.factory.waitingPlate
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.ask_draw
 import app.fresence.ui.resources.ask_keep_mine
 import app.fresence.ui.resources.ask_subject_remove
 import app.fresence.ui.resources.factory_card_use
@@ -81,12 +84,14 @@ private val PictureWidth = 382.dp
 private const val EMPTY_PLACE = 2f
 private const val NEXT_PLACE = 4f
 
-/** The card that stands in the middle in place of the user's own: in work, or finished with a `result` to answer. */
-private class MadeCard(val id: String, val result: AskResult.Card?)
+/** The card that stands in the middle in place of the user's own: planned, in work, or finished with a `result` to answer. */
+private class MadeCard(val id: String, val result: AskResult.Card?, val planned: AskMiddle.Planned? = null)
 
 private fun AskMiddle.made(): MadeCard? = when (this) {
     AskMiddle.Own -> null
-    is AskMiddle.InWork -> request.takeIf { it.kind == AskKind.CARD && it.drawing != null }?.let { MadeCard(it.id, null) }
+    is AskMiddle.InWork -> request.takeIf { it.kind == AskKind.CARD && (it.drawing != null || it.starting && it.fromPlan) }
+        ?.let { MadeCard(it.id, null) }
+    is AskMiddle.Planned -> MadeCard(request.id, null, this)
     is AskMiddle.Finished -> MadeCard(result.id, result)
     is AskMiddle.Opened -> MadeCard(result.id, result)
 }
@@ -112,7 +117,7 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using SizeTransform(clip = false) },
         contentAlignment = Alignment.TopCenter,
-        contentKey = { it?.id },
+        contentKey = { it?.id to (it?.planned != null) },
         label = "asked-middle",
     ) { made ->
         val resized = if (made == null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
@@ -137,15 +142,32 @@ internal fun AskedGrids(work: EditorWork, modifier: Modifier = Modifier, below: 
 private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
     val state = ask.state
     val result = made.result
+    val planned = made.planned
     Plate(Modifier.widthIn(max = AskFieldMaxWidth - 32.dp).fillMaxWidth().testTag(ASK_MADE_TAG)) {
-        MadePicture(state, made)
+        if (planned != null) PlanGrid(state, planned) else MadePicture(state, made)
     }
     if (result != null) {
-        Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp)) {
+        Answers {
             FilledTonalButton({ state.answer(result) }) { Text(stringResource(Res.string.ask_keep_mine)) }
             Button({ ask.use(result) }) { Text(stringResource(Res.string.factory_card_use)) }
         }
     }
+    if (planned != null) PlanAnswers(ask, planned)
+}
+
+@Composable
+private fun PlanAnswers(ask: EditorAsk, planned: AskMiddle.Planned) {
+    val drawers by ask.state.agents.drawers.collectAsStateWithLifecycle()
+    val waits = !planned.request.starting
+    Answers {
+        FilledTonalButton({ ask.state.stop(ask.card, planned.request) }, enabled = waits) { Text(stringResource(Res.string.ask_keep_mine)) }
+        Button({ ask.state.draw(ask.card, planned, drawers.starter()?.id) }, enabled = waits) { Text(stringResource(Res.string.ask_draw)) }
+    }
+}
+
+@Composable
+private fun Answers(buttons: @Composable RowScope.() -> Unit) {
+    Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp), content = buttons)
 }
 
 /** Tiles stand over a waiting place until the card is stored, then fly to where it has them. */

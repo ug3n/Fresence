@@ -137,7 +137,10 @@ internal fun SampleElements.withTiles(made: List<MadeTile>, now: Instant): Sampl
     sceneElement(tile.look.tile, drawings)?.let { samples.withElement(it, now) } ?: samples
 }
 
-internal fun List<AskedTile>.besides(field: AskMiddle): List<AskedTile> = filterNot { it.tile == field.atWork?.id && !it.drawing }
+internal fun List<AskedTile>.besides(field: AskMiddle): List<AskedTile> {
+    val planned = (field as? AskMiddle.Planned)?.request?.id
+    return filterNot { it.tile == planned || it.tile == field.atWork?.id && !it.drawing }
+}
 
 internal class LeadCell(val key: String, val draw: @Composable (DpSize, Dp, Modifier) -> Unit)
 

@@ -1595,6 +1595,8 @@
     <string name="ask_photo_too_large">Фото слишком большое</string>
     <string name="ask_photo_not_a_picture">К запросу можно приложить только фото</string>
     <string name="ask_keep_mine">Вернуть мою</string>
+    <string name="ask_draw">Нарисовать</string>
+    <string name="ask_plan_hint">Что добавить в план?</string>
     <string name="ask_drawing_card">%1$s рисует карточку, %2$d мин</string>
     <string name="tile_remade">Плитка заменена</string>
     <string name="tile_review_line">Посмотреть команду</string>

@@ -24,6 +24,7 @@ import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.picture_unreadable
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.attempt
+import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CompletableDeferred
@@ -58,6 +59,7 @@ data class AskRequest(
     val drawing: TileRun.Drawing? = null,
     val gaveUp: TileRun.Failed? = null,
     val starting: Boolean = false,
+    val fromPlan: Boolean = false,
 )
 
 sealed interface AskResult {
@@ -83,6 +85,8 @@ sealed interface AskMiddle {
 
     data class InWork(val request: AskRequest) : AskMiddle
 
+    data class Planned(val request: AskRequest, val plan: CardPlan) : AskMiddle
+
     /** A drawn card waits for an answer; a drawn tile waits in the gallery and needs none. */
     data class Finished(val result: AskResult.Card) : AskMiddle
 
@@ -95,6 +99,7 @@ fun askSubject(middle: AskMiddle, chosen: CustomTile?, builtin: AskResult.Builti
     val shown = when (middle) {
         is AskMiddle.Finished -> middle.result
         is AskMiddle.Opened -> middle.result
+        is AskMiddle.Planned -> return null
         AskMiddle.Own, is AskMiddle.InWork -> null
     }
     return shown ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: builtin
@@ -102,20 +107,23 @@ fun askSubject(middle: AskMiddle, chosen: CustomTile?, builtin: AskResult.Builti
 
 val AskMiddle.atWork: AskRequest? get() = (this as? AskMiddle.InWork)?.request
 
-/** A request the agent runs comes first, then the newest result not answered, then the newest request that waits. */
+/** A request the agent runs comes first, then the newest of results not answered and plans, then the newest request that waits. */
 fun askMiddle(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?, answered: Set<String>, since: Instant, opened: String? = null): AskMiddle {
     val drawing = run as? TileRun.Drawing
     val requests = requests(view, cards, run)
-    requests.firstOrNull { it.drawing != null }?.let { return AskMiddle.InWork(it) }
+    requests.firstOrNull { it.drawing != null }?.let { return it.middle() }
     cards.firstOrNull { it.id == opened && it.layout != null }?.let {
         return AskMiddle.Opened(AskResult.Card(it, it.madeAt ?: Instant.DISTANT_PAST))
     }
     val finished = drawn(cards)
         .filter { it.card.wish.isOver(it.id, drawing) && it.madeAt >= since && it.key !in answered }
         .maxByOrNull { it.madeAt }
-    if (finished != null) return AskMiddle.Finished(finished)
-    return requests.firstOrNull()?.let { AskMiddle.InWork(it) } ?: AskMiddle.Own
+    val planned = requests.mapNotNull { request -> (request.wish as? TileWishView.Planned)?.let { request to it.since } }.maxByOrNull { it.second }
+    if (finished != null && (planned == null || finished.madeAt >= planned.second)) return AskMiddle.Finished(finished)
+    return (planned?.first ?: requests.firstOrNull())?.middle() ?: AskMiddle.Own
 }
+
+private fun AskRequest.middle(): AskMiddle = (wish as? TileWishView.Planned)?.let { AskMiddle.Planned(this, it.plan) } ?: AskMiddle.InWork(this)
 
 private fun drawn(cards: List<CustomCard>): List<AskResult.Card> =
     cards.mapNotNull { card -> card.madeAt?.takeIf { card.layout != null && card.makeup != null }?.let { AskResult.Card(card, it) } }
@@ -242,7 +250,13 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     val agents = AskAgents(host, work)
 
     private val opened = MutableStateFlow<String?>(null)
-    private val starting = MutableStateFlow(emptySet<String>())
+
+    /** By request on its way to an agent, whether it left from its plan. */
+    private val starting = MutableStateFlow(emptyMap<String, Boolean>())
+
+    /** By planned request, the cells the person struck out. */
+    var struck by mutableStateOf(emptyMap<String, Set<String>>())
+        private set
 
     var call by mutableStateOf<FieldCall?>(null)
         private set
@@ -270,11 +284,17 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         host?.run ?: flowOf(null),
         combine(store.model.map { it.config.answered_asks to it.config.asks_since_ms }.distinctUntilChanged(), opened, ::Pair),
         starting,
-    ) { view, all, run, (asks, set), ids -> middleOf(view, all, run, asks.first, asks.second, set).startingOn(ids) }
+    ) { view, all, run, (asks, set), starts -> middleOf(view, all, run, asks.first, asks.second, set).startingOn(starts) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
-    private fun AskMiddle.startingOn(ids: Set<String>) =
-        if (this is AskMiddle.InWork && request.id in ids) AskMiddle.InWork(request.copy(starting = true)) else this
+    private fun AskMiddle.startingOn(starts: Map<String, Boolean>): AskMiddle {
+        fun AskRequest.started() = starts[id]?.let { copy(starting = true, fromPlan = it) } ?: this
+        return when (this) {
+            is AskMiddle.InWork -> AskMiddle.InWork(request.started())
+            is AskMiddle.Planned -> copy(request = request.started())
+            AskMiddle.Own, is AskMiddle.Finished, is AskMiddle.Opened -> this
+        }
+    }
 
     private fun writeWhatIsTyped() = work.launch {
         words.stored.collect { drafts -> attempt { store.editConfig { it.copy(ask_drafts = drafts) } } }
@@ -408,7 +428,33 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
     fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
         if (draft(card).isBlank() || words.isSending(card) || card in waitingToSend) return
+        (middle.value as? AskMiddle.Planned)?.let { return draw(card, it, agent) }
         onceRead(card) { sendRead(card, over, keepAs, makeup, agent, subject) }
+    }
+
+    fun strike(request: String, cell: String) {
+        val held = struck[request].orEmpty()
+        struck = struck + (request to if (cell in held) held - cell else held + cell)
+    }
+
+    suspend fun planDrawing(plan: CardPlan): SceneDrawing? = cards.planDrawing(plan)
+
+    /** What is typed in the field of `card` goes with the plan. */
+    fun draw(card: String, planned: AskMiddle.Planned, agent: String?) {
+        val id = planned.request.id
+        if (id in starting.value) return
+        val added = draft(card).trim()
+        type(card, "")
+        starting.update { it + (id to (agent != null)) }
+        work.launch {
+            val accepted = attempt { cards.drawPlan(id, struck[id].orEmpty(), added) }.isSuccess
+            if (!accepted) {
+                words.takenBack(card, added, emptyList())
+            } else if (agent != null) {
+                attempt { host?.start(id, agent) }
+            }
+            starting.update { it - id }
+        }
     }
 
     private fun onceRead(card: String, then: () -> Unit) {
@@ -432,7 +478,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
             val id = about?.id ?: tiles.newCustomTile()
             outgoing.link = builtin?.let { Remade.Widget(card, id, it.id, it.lead) } ?: (about as? AskResult.Tile)?.correction(card)
             val at = nextMadeAt()
-            if (agent != null) starting.update { it + id }
+            if (agent != null) starting.update { it + (id to false) }
             val kept = keep(id, at, outgoing.pictures)
             val sent = kept && attempt { post(subject, id, asks, over, keepAs, makeup, at) }.isSuccess
             if (sent) {
@@ -485,7 +531,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     var versionsOf by mutableStateOf<String?>(null)
 
     fun goOn(request: String, agent: String) {
-        starting.update { it + request }
+        starting.update { it + (request to false) }
         work.launch {
             attempt { host?.start(request, agent) }
             starting.update { it - request }

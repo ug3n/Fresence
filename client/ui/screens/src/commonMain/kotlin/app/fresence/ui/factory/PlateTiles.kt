@@ -46,7 +46,7 @@ import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.Widget
 
-private val BETWEEN_GRIDS = 25.dp
+internal val BETWEEN_GRIDS = 25.dp
 private const val ROW_THRESHOLD = 0.01f
 private const val TILE_ARRIVES_FROM = 0.7f
 private const val WORDS_FROM = 0.75f

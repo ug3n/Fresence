@@ -83,6 +83,7 @@ import app.fresence.ui.resources.ask_hint
 import app.fresence.ui.resources.ask_photo_not_a_picture
 import app.fresence.ui.resources.ask_photo_too_large
 import app.fresence.ui.resources.ask_photo_too_many
+import app.fresence.ui.resources.ask_plan_hint
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
@@ -202,7 +203,9 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val near = open.coerceIn(0f, 1f)
     val pictures = state.pictures(ask.card)
     val textEnd = if (pictures.isEmpty()) 22.dp else askPicturesRoom(pictures.size)
-    val addsBesideSend = state.takesPictures && pictures.isEmpty()
+    val planned = writing.middle is AskMiddle.Planned
+    val showsPictures = state.offersPictures(ask.card, writing.middle)
+    val addsBesideSend = showsPictures && pictures.isEmpty()
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
     val typed = remember { TypedText(text) }
@@ -219,11 +222,12 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             send,
             Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field)
                 .pastesPictures(state, ask.card, picker),
+            planned,
         )
     }
     AskBody(open, if (subject == null) 22.dp else 10.dp, textEnd, words) { width ->
         val show = ((near - CHIP_FROM) / (1f - CHIP_FROM)).coerceIn(0f, 1f)
-        if (show > 0f && state.takesPictures) FieldPictures(ask, work, addsBesideSend, show)
+        if (show > 0f && showsPictures) FieldPictures(ask, work, addsBesideSend, show)
         if (show > 0f && drawers.starter() != null) {
             AskChip(
                 drawers,
@@ -240,6 +244,10 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
         AskSend(near, text.isNotBlank(), press, askSendPlace())
     }
 }
+
+/** A plan takes no new pictures, the held ones stay in sight. */
+internal fun AskState.offersPictures(card: String, middle: AskMiddle) = takesPictures &&
+    (middle !is AskMiddle.Planned || pictures(card).isNotEmpty())
 
 /** With no picture yet the button to add one is in the foot of the field beside send, a fan of pictures takes its top. */
 @Composable
@@ -291,10 +299,17 @@ internal fun AnswerCall(state: AskState, card: String, typed: TypedText, field: 
 }
 
 @Composable
-internal fun AskText(value: TextFieldValue, subject: AskResult?, onType: (TextFieldValue) -> Unit, onSend: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AskText(
+    value: TextFieldValue,
+    subject: AskResult?,
+    onType: (TextFieldValue) -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    planned: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
     val hint = when (subject) {
-        null -> Res.string.ask_hint
+        null -> if (planned) Res.string.ask_plan_hint else Res.string.ask_hint
         is AskResult.Card -> Res.string.ask_fix_card
         is AskResult.Tile, is AskResult.Builtin -> Res.string.ask_fix_tile
     }

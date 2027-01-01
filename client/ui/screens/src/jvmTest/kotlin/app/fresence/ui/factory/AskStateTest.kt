@@ -28,6 +28,7 @@ import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.flyout_drop_not_photo
 import app.fresence.ui.resources.picture_unreadable
+import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.CompletableDeferred
@@ -66,6 +67,7 @@ private class Case(
 private fun AskMiddle.told() = when (this) {
     AskMiddle.Own -> "own"
     is AskMiddle.InWork -> "work ${request.id}" + if (request.drawing != null) " drawing" else ""
+    is AskMiddle.Planned -> "plan ${request.id}"
     is AskMiddle.Finished -> "done ${result.id}"
     is AskMiddle.Opened -> "opened ${result.id}"
 }
@@ -790,6 +792,59 @@ class AskStateTest : MainClockTest() {
         val builtin = AskResult.Builtin("sky", "Weather, my way:")
         assertEquals("sky", askSubject(AskMiddle.Own, null, builtin)?.id)
         assertEquals("c", askSubject(madeCard, null, builtin)?.id)
+    }
+
+    @Test
+    fun aPlanStandsInTheMiddleUntilANewerCardIsMade() {
+        val planned = card("p", 50, TileWishView.Planned("a weekend", at(60), CardPlan()), laidOut = false)
+        val nothing = CustomTilesView(emptyList())
+        fun middle(made: Long, run: TileRun? = null) = askMiddle(nothing, listOf(planned, card("c", made)), run, emptySet(), at(10))
+
+        assertEquals("plan p", middle(made = 55).told())
+        assertEquals("done c", middle(made = 70).told())
+        assertEquals("plan p", middle(made = 70, TileRun.Drawing("p", "agent", at(60))).told())
+        assertEquals(null, askSubject(middle(made = 55), tile("mine", 70)))
+    }
+
+    @Test
+    fun wordsTypedUnderAPlanDrawItWithoutTheStruckCells() = runTestOnMain {
+        val agent = SampleAgent(DemoClock())
+        val drawn = mutableListOf<Pair<Set<String>, String>>()
+        val started = mutableListOf<String>()
+        var refuses = true
+        val cards = object : CustomCards by agent.customCards {
+            override val cards = MutableStateFlow(listOf(card("p", 50, TileWishView.Planned("a weekend", at(60), CardPlan()), laidOut = false)))
+
+            override suspend fun drawPlan(card: String, struck: Set<String>, words: String) {
+                if (refuses) throw ClientError.Offline
+                drawn += struck to words
+            }
+        }
+        val tiles = object : CustomTiles by agent.customTiles {
+            override val tileAgentHost = object : TileAgentHost by checkNotNull(agent.customTiles.tileAgentHost) {
+                override suspend fun start(tile: String, agent: String): Boolean {
+                    started += tile
+                    return true
+                }
+            }
+        }
+        val state = closing(AskState(agent, tiles, cards, DemoClock()))
+        state.strike("p", "p-tide")
+        state.strike("p", "steps")
+        state.strike("p", "steps")
+        state.type("", " and the tide ")
+
+        state.send("", null, "Mine", CardMakeup.MIX, agent = "claude")
+        runCurrent()
+        assertEquals("and the tide", state.draft(""))
+        assertEquals(emptyList(), started)
+
+        refuses = false
+        state.send("", null, "Mine", CardMakeup.MIX, agent = "claude")
+        runCurrent()
+        assertEquals(listOf(setOf("p-tide") to "and the tide"), drawn)
+        assertEquals("", state.draft(""))
+        assertEquals(listOf("p"), started)
     }
 
     @Test
