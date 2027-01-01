@@ -5,11 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -54,6 +55,7 @@ import app.fresence.ui.rooms.LocalFriendLinks
 import app.fresence.uikit.BackHandler
 import app.fresence.uikit.pressable
 import app.fresence.uikit.rememberSettle
+import app.fresence.uikit.safeDrawingWithoutKeyboard
 import app.fresence.uikit.theme.Motion
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
@@ -103,7 +105,7 @@ private fun GrownPlate(question: LinkQuestion, onCancel: () -> Unit, onOpen: () 
     Layout(
         content = { Question(question, plate, content, onCancel, onOpen, progress) },
         modifier = Modifier.fillMaxSize()
-            .safeDrawingPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawingWithoutKeyboard)
             .onPlaced { origin = it.positionInRoot() }
             .drawBehind {
                 val at = progress()
