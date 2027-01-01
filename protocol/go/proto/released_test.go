@@ -140,3 +140,77 @@ func TestReleasedAppSeesNoBodyInAnAnswer(t *testing.T) {
 		t.Fatalf("the released app reads an answer as %s", body.Name())
 	}
 }
+
+func fieldsSet(message protoreflect.Message) []string {
+	var names []string
+	message.Range(func(field protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		names = append(names, string(field.Name()))
+		return true
+	})
+	slices.Sort(names)
+	return names
+}
+
+func detailWidgets(content protoreflect.Message) []protoreflect.Message {
+	card := content.Get(fieldOf(content, "card")).Message()
+	layout := card.Get(fieldOf(card, "layout")).Message()
+	list := layout.Get(fieldOf(layout, "detail")).List()
+	widgets := make([]protoreflect.Message, list.Len())
+	for i := range widgets {
+		widgets[i] = list.Get(i).Message()
+	}
+	return widgets
+}
+
+// The program widget is what ProgramWidgetScenarioTest sees a friend receive.
+func TestReleasedAppKeepsOnlyTheNameOfAProgramWidgetAndReadsBuiltInOnesWhole(t *testing.T) {
+	t.Parallel()
+	current := findMessage(t, buildFiles(t, buildImage(t)), contentName)
+	sent := dynamicpb.NewMessage(current)
+	if err := prototext.Unmarshal([]byte(`card { layout {
+		detail {
+			place { cols: 2 rows: 1 }
+			label: "Water"
+			program { tile: "water" }
+			fallback { icon: "widgets" label: "Water" }
+		}
+		detail {
+			place { row: 1 cols: 2 rows: 1 }
+			forms: FORM_RING
+			battery { devices: "0123456789abcdef" }
+			fallback { icon: "battery_full" label: "Battery" }
+		}
+		detail {
+			place { row: 2 cols: 2 rows: 1 }
+			forms: FORM_DIAL
+			clock {}
+			fallback { icon: "schedule" label: "Clock" }
+		}
+	} }`), sent); err != nil {
+		t.Fatal(err)
+	}
+
+	read := detailWidgets(readAs(t, releasedContent(t), sent))
+	if len(read) != 3 {
+		t.Fatalf("the released app reads %d widgets, want 3", len(read))
+	}
+
+	program := read[0]
+	if got, want := fieldsSet(program), []string{"fallback", "label", "place"}; !slices.Equal(got, want) {
+		t.Errorf("the released app reads a program widget as %v, want %v", got, want)
+	}
+	fallback := program.Get(fieldOf(program, "fallback")).Message()
+	if got := fallback.Get(fieldOf(fallback, "label")).String(); got != "Water" {
+		t.Errorf("the released app names the placeholder %q, want the tile's name", got)
+	}
+
+	written := detailWidgets(sent)
+	for i, widget := range read[1:] {
+		if unknown := widget.GetUnknown(); len(unknown) != 0 {
+			t.Errorf("the released app does not know %x of built-in widget %d", unknown, i+1)
+		}
+		if got, want := fieldsSet(widget), fieldsSet(written[i+1]); !slices.Equal(got, want) {
+			t.Errorf("the released app reads built-in widget %d as %v, want %v", i+1, got, want)
+		}
+	}
+}

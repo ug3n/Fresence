@@ -14,7 +14,13 @@ import app.fresence.model.AppModel
 import app.fresence.model.RoomId
 import app.fresence.model.WidgetState
 import app.fresence.model.resolveCard
+import app.fresence.model.scene.TileLook
+import app.fresence.model.scene.TilePasted
+import app.fresence.model.scene.TileSetup
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.asOwnTile
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Fallback
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.ProgramTile
@@ -24,6 +30,7 @@ import fresence.content.v1.Widget
 import org.junit.ClassRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -60,6 +67,44 @@ private fun TestDevice.sceneTiles(room: RoomId): Set<String> = ContentStore(core
     .mapNotNullTo(HashSet()) { it.content.scene?.tile ?: it.content.scene_patch?.tile }
 
 class ProgramWidgetScenarioTest {
+    @Test
+    fun aFriendSeesAPlacedTileUnderItsNameAndFollowsItsNextVersion() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val ann = harness.device("Ann", tileDrawingGap = { 100.milliseconds }).apply { createAccount("Ann") }
+            val bob = harness.people("Bob").single()
+            val room = ann.createRoom("Friends")
+            bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+            val owner = checkNotNull(ann.awaitModel { it.me != null }.me).account
+            val tiles = ann.core.customTiles
+            val tile = tiles.newCustomTile()
+            assertIs<TilePasted.Added>(tiles.pasteTile(tile, program("one").code))
+            val first = TileLook(tile, 1, TileSize(2, 1), null, TileSetup())
+
+            val place = Place(cols = 2, rows = 1)
+            val widget = Widget(place = place).asOwnTile(tiles.placeTile(first, approvedLines = emptyList()), tiles.programName(first))
+            ann.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget)))) }
+
+            val seen = bob.awaitModel { it.drawnOn(room, owner, bob.core.serverClock.now()) == listOf("one") }
+            val published = Widget(
+                place = place,
+                label = "Water",
+                program = ProgramTile(tile = tile),
+                fallback = Fallback(icon = "widgets", label = "Water"),
+            )
+            assertEquals(listOf(published), seen.cards.getValue(room).getValue(owner).card.layout?.detail)
+            assertEquals(emptySet(), bob.sceneTiles(room))
+
+            assertIs<TilePasted.Added>(tiles.pasteTile(tile, program("two").code))
+            tiles.placeTile(first.copy(version = 2), approvedLines = emptyList())
+
+            bob.awaitModel { it.drawnOn(room, owner, bob.core.serverClock.now()) == listOf("two") }
+            assertEquals(emptySet(), bob.sceneTiles(room))
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
     @Test
     fun aProgramWidgetIsDrawnOnBothCardsFromItsDrawingAndSendsNoScene() = scenario {
         try {
