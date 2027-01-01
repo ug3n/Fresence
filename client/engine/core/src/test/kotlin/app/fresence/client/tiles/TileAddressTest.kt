@@ -147,7 +147,8 @@ class TileAddressTest {
         }.build()
 
         assertFailsWith<BoundedTextFailure> {
-            BoundedText(http, "test", maxBytes = 1024).fetchOfHost(checkNotNull(HttpsAddress.of("https://example.com/one")), mapOf("X-Key" to KEY))
+            val address = checkNotNull(HttpsAddress.of("https://example.com/one"))
+            BoundedText(http, "test", maxBytes = 1024).fetchOfHost(address, mapOf("X-Key" to KEY), taken = false)
         }
 
         assertEquals(listOf("https://example.com/one", "https://example.com/two"), asked)

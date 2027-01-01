@@ -149,14 +149,14 @@ internal class OwnTiles(
                 }
             }
 
-    private suspend fun fetched(url: String): String = try {
-        withContext(env.dispatchers.io) { addresses.fetch(url) }
+    private suspend fun fetched(url: String, taken: Boolean): String = try {
+        withContext(env.dispatchers.io) { addresses.fetch(url, taken) }
     } catch (e: BoundedTextFailure) {
         throw TileSourceFailure(e.message)
     }
 
-    private suspend fun asked(address: TileAddress): String = try {
-        withContext(env.dispatchers.io) { addresses.fetchOfHost(address.url, address.headers) }
+    private suspend fun asked(address: TileAddress, taken: Boolean): String = try {
+        withContext(env.dispatchers.io) { addresses.fetchOfHost(address.url, address.headers, taken) }
     } catch (e: BoundedTextFailure) {
         throw TileSourceFailure(e.message, e.status)
     } catch (e: IOException) {

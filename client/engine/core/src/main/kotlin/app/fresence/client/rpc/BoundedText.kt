@@ -11,23 +11,34 @@ private const val MAX_REDIRECTS = 5
 
 internal class BoundedTextFailure(override val message: String, val status: Int = 0) : Exception(message)
 
-/** Reads the text behind an address, or fails when it is longer than `maxBytes`; only https at public addresses, never falling back to http. */
-internal class BoundedText(http: OkHttpClient, private val version: String, private val maxBytes: Int) {
-    private val http = publicPlacesOnly(http, ::leadsInside).newBuilder().callTimeout(FETCH_TIMEOUT).followSslRedirects(false).build()
-    private val unredirected = this.http.newBuilder().followRedirects(false).build()
+private class Clients(http: OkHttpClient) {
+    val redirected = http.newBuilder().callTimeout(FETCH_TIMEOUT).followSslRedirects(false).build()
+    val unredirected = redirected.newBuilder().followRedirects(false).build()
+}
 
-    suspend fun fetch(url: String): String {
+/**
+ * Reads the text behind an address, or fails when it is longer than `maxBytes`; only https, never falling back to http.
+ * For a `taken` tile, one another account made, only public addresses are asked and no redirect leaves the host.
+ */
+internal class BoundedText(http: OkHttpClient, private val version: String, private val maxBytes: Int) {
+    private val own = Clients(http)
+    private val foreign = Clients(publicPlacesOnly(http, ::leadsInside))
+
+    suspend fun fetch(url: String, taken: Boolean): String {
         val request = Request.Builder().url(url).header("User-Agent", "fresence/$version").build()
         if (!request.url.isHttps) throw BoundedTextFailure("only https:// is allowed")
-        return http.newCall(request).await().use { it.text() }
+        if (taken) return onOneHost(foreign, request.url, emptyMap())
+        return own.redirected.newCall(request).await().use { it.text() }
     }
 
     /** As [fetch] with headers, and no redirect leaves the host of `address`. No failure quotes the address or a header. */
-    suspend fun fetchOfHost(address: HttpsAddress, headers: Map<String, String>): String {
-        val url = address.url
+    suspend fun fetchOfHost(address: HttpsAddress, headers: Map<String, String>, taken: Boolean): String =
+        onOneHost(if (taken) foreign else own, address.url, headers)
+
+    private suspend fun onOneHost(clients: Clients, url: HttpUrl, headers: Map<String, String>): String {
         var next = url
         repeat(MAX_REDIRECTS + 1) {
-            unredirected.newCall(request(next, headers)).await().use { response ->
+            clients.unredirected.newCall(request(next, headers)).await().use { response ->
                 if (!response.isRedirect) return response.text()
                 next = response.header("Location")?.let(next::resolve)
                     ?.takeIf { it.isHttps && it.host == url.host && it.port == url.port }

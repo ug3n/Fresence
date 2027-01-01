@@ -81,13 +81,13 @@ class PublicPlacesTest {
     }
 
     @Test
-    fun aTileAddressOnThisDeviceIsNotAsked() = runTest {
+    fun aTakenTileDoesNotAskThisDevice() = runTest {
         FakeHost().use { inside ->
             val text = BoundedText(OkHttpClient(), "test", maxBytes = 1024)
             for (host in listOf("127.0.0.1", "localhost", "[::1]", "[::ffff:127.0.0.1]", "2130706433")) {
                 val url = "https://$host:${inside.port}/"
-                assertFailsWith<PrivatePlaceRefused>(url) { text.fetch(url) }
-                assertFailsWith<PrivatePlaceRefused>(url) { text.fetchOfHost(checkNotNull(HttpsAddress.of(url)), emptyMap()) }
+                assertFailsWith<PrivatePlaceRefused>(url) { text.fetch(url, taken = true) }
+                assertFailsWith<PrivatePlaceRefused>(url) { text.fetchOfHost(checkNotNull(HttpsAddress.of(url)), emptyMap(), taken = true) }
             }
             assertEquals(emptyMap(), inside.requests.toMap())
         }

@@ -111,6 +111,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val asked = mutableListOf<Duration>()
     val ran = mutableListOf<String>()
     val sentHeaders = mutableListOf<Map<String, String>>()
+    val askedAsTaken = mutableListOf<Boolean>()
     val drawings = mutableListOf<Map<TileSize, Scene>>()
     val account = MutableStateFlow<AccountReadings?>(null)
     val drawnLooks = mutableListOf<LookRows?>()
@@ -142,10 +143,14 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         readings,
         attention,
         TileShell { line, _ -> source(line) }.takeIf { hasShell },
-        { source(it) },
-        {
-            sentHeaders += it.headers
-            source(it.url.toString())
+        { url, taken ->
+            askedAsTaken += taken
+            source(url)
+        },
+        { address, taken ->
+            askedAsTaken += taken
+            sentHeaders += address.headers
+            source(address.url.toString())
         },
         { _, scenes, settle, room, state, look, life ->
             lives += life
@@ -197,7 +202,7 @@ private val granted = listOf(
 )
 
 private fun TestScope.bench(program: TileProgram = gpu, line: String? = "gpu", sharing: TileSharing? = null, allowed: List<AllowedHost> = granted) =
-    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex()), decidedHosts = allowed), sharing)
+    Bench(this, OwnTile(program, setOf(small), setOfNotNull(line), senders = setOf("there".encodeUtf8().hex()), decidedHosts = allowed, taken = false), sharing)
 
 private const val FEEDER =
     "tile({ sample: { load: '1' }, state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => s } }, " +
@@ -227,7 +232,7 @@ private val phoneRow = ElementRef(element = "battery", device = "phone".encodeUt
 
 private class LookBench(private val scope: TestScope, code: String = LEVELS, sharing: TileSharing? = null) {
     private val program = TileProgram(code = code, source = "source({ look: 'battery' });")
-    private val look = OwnTile(program, setOf(small), emptySet(), listOf(laptopRow, phoneRow))
+    private val look = OwnTile(program, setOf(small), emptySet(), listOf(laptopRow, phoneRow), taken = false)
     val bench = Bench(scope, look, sharing)
 
     private fun charge(level: Int) = Element(
@@ -361,7 +366,8 @@ class TileRuntimeTest {
 
     private fun TestScope.benchOf(account: AccountContent): Bench {
         val settings = account.tile_setups.getValue("gpu").settings
-        val own = OwnTile(account.tiles.getValue("gpu"), setOf(small), emptySet(), settings = settings, decidedHosts = account.decidedHosts("gpu"))
+        val program = account.tiles.getValue("gpu")
+        val own = OwnTile(program, setOf(small), emptySet(), settings = settings, decidedHosts = account.decidedHosts("gpu"), taken = false)
         return Bench(this, own).also { it.answer = { """{"v": "ok"}""" } }
     }
 
@@ -462,7 +468,7 @@ class TileRuntimeTest {
         TileApi.builtAs("0-dev")
         val clock = TileProgram(code = "tile({ api: 2, name: 'T', render(t) { return { nodes: [text(String(t.time.hour), 0, 0, 12)] }; } });")
 
-        val bench = Bench(this, OwnTile(clock, setOf(small), emptySet(), zone = "Asia/Kathmandu"))
+        val bench = Bench(this, OwnTile(clock, setOf(small), emptySet(), zone = "Asia/Kathmandu", taken = false))
 
         val there = bench.env.clock.now().toLocalDateTime(TimeZone.of("Asia/Kathmandu")).hour
         assertEquals(there.toString(), bench.texts.last())
@@ -474,8 +480,8 @@ class TileRuntimeTest {
         val view = "render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"
         val sizes = setOf(small, TileSize(2, 2))
 
-        val old = Bench(this, OwnTile(TileProgram(code = "tile({ name: 'T', $view"), sizes, emptySet()))
-        val new = Bench(this, OwnTile(TileProgram(code = "tile({ api: 2, name: 'T', $view"), sizes, emptySet()))
+        val old = Bench(this, OwnTile(TileProgram(code = "tile({ name: 'T', $view"), sizes, emptySet(), taken = false))
+        val new = Bench(this, OwnTile(TileProgram(code = "tile({ api: 2, name: 'T', $view"), sizes, emptySet(), taken = false))
 
         assertEquals(emptyList(), old.offered)
         val art = new.offered.single().lines.getValue(null).art
@@ -484,7 +490,7 @@ class TileRuntimeTest {
     }
 
     private fun TestScope.siblingBench(program: TileProgram, hasShell: Boolean = true) =
-        Bench(this, OwnTile(program, setOf(small), emptySet(), namedDevice = DeviceId("laptop".encodeUtf8())), hasShell = hasShell)
+        Bench(this, OwnTile(program, setOf(small), emptySet(), namedDevice = DeviceId("laptop".encodeUtf8()), taken = false), hasShell = hasShell)
 
     @Test
     fun theLastValueOfARemovedComputerStaysWhileItsLineIsAskedFor() = runTest {
@@ -566,7 +572,7 @@ class TileRuntimeTest {
     @Test
     fun aPhoneInAPocketAsksAnAddressWithWhatItSendsAndNotInBatterySaver() = runTest {
         TileApi.builtAs("0-dev")
-        val bench = Bench(this, OwnTile(rating, setOf(small), emptySet(), decidedHosts = granted), phone = true)
+        val bench = Bench(this, OwnTile(rating, setOf(small), emptySet(), decidedHosts = granted, taken = false), phone = true)
         bench.attention.value = TileAttention.AWAY
         bench.ran.clear()
 
@@ -629,7 +635,7 @@ class TileRuntimeTest {
     fun aLineWithoutANamedInputIsNeitherRunNorAskedForOnAnotherDevice() = runTest {
         TileApi.builtAs("0-dev")
         val unnamed = gpu.copy(code = GAUGE.replace("tile({", "tile({ api: 2, name: 'T',"))
-        val approved = OwnTile(unnamed, setOf(small), setOf("gpu"))
+        val approved = OwnTile(unnamed, setOf(small), setOf("gpu"), taken = false)
         val sibling = Bench(this, approved.copy(namedDevice = DeviceId("laptop".encodeUtf8())))
         val withoutShell = Bench(this, approved.copy(approvedLines = emptySet()), hasShell = false)
         val owner = Bench(this, approved)
@@ -653,7 +659,8 @@ class TileRuntimeTest {
         )
         val laptop = Device(device_id = "laptop".encodeUtf8(), name = "Laptop")
         val phone = Device(device_id = "phone".encodeUtf8(), name = "Phone")
-        val own = OwnTile(power, setOf(small), emptySet(), here = phone, devices = listOf(laptop, phone), namedDevice = DeviceId(laptop.device_id))
+        val named = DeviceId(laptop.device_id)
+        val own = OwnTile(power, setOf(small), emptySet(), here = phone, devices = listOf(laptop, phone), namedDevice = named, taken = false)
         val bench = Bench(this, own)
         fun charge(level: Float) = Element(
             id = "battery",
@@ -693,7 +700,7 @@ class TileRuntimeTest {
     fun aCanvasIsKeptHereWithItsOutlinesAndTheSceneLeavesWithoutIt() = runTest {
         val code = "tile({ name: 'T', render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"
 
-        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet()))
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet(), taken = false))
 
         val art = bench.runtime.canvases.value.getValue(CanvasSlot("gpu", small))
         assertTrue(art.outlines.isNotEmpty())
@@ -709,7 +716,7 @@ class TileRuntimeTest {
     fun aLinkClosedToFriendsLeavesTheSceneAndStaysWithTheDeviceThatDrewIt() = runTest {
         val code = "tile({ name: 'T', render() { return { tap: { open: 'tel:+1' }, nodes: [] }; } });"
 
-        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet()))
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small), emptySet(), taken = false))
 
         assertNull(bench.drawings.single().getValue(small).tap)
         val kept = bench.runtime.canvases.value.getValue(CanvasSlot("gpu", small))
@@ -1007,6 +1014,22 @@ class TileRuntimeTest {
     }
 
     @Test
+    fun aRunningTakenSourceIsNotAskedAsAnOwnOneOnceItsTileIsRemoved() = runTest {
+        val addresses = "one: { url: 'https://one', every: '1h' }, two: { url: 'https://two', every: '1h' }"
+        val bench = Bench(this, OwnTile(mixed(addresses), setOf(small), emptySet(), taken = true))
+        advanceTimeBy(1.minutes)
+        bench.askedAsTaken.clear()
+        bench.answer = {
+            bench.tiles.value = emptyMap()
+            "{}"
+        }
+
+        advanceTimeBy(2.hours)
+
+        assertEquals(listOf(true, true), bench.askedAsTaken)
+    }
+
+    @Test
     fun noSettingAndNoReadingReachesALineOrAnAddress() = runTest {
         val spy = "[typeof knobs, typeof data, typeof tone].join()"
         val rewrite = "read: printed => { __src.needs.gpu.shell = 'rm ' + printed; return { load: 1 }; }"
@@ -1180,7 +1203,7 @@ class TileRuntimeTest {
         drawer.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
         val sibling = Bench(
             this,
-            OwnTile(program, setOf(small), emptySet(), here = laptop, devices = listOf(laptop, phone), namedDevice = DeviceId(phone.device_id)),
+            OwnTile(program, setOf(small), emptySet(), here = laptop, devices = listOf(laptop, phone), namedDevice = DeviceId(phone.device_id), taken = false),
         )
         val own = Instant.fromEpochSeconds(100)
         val theirs = Instant.fromEpochSeconds(200)
@@ -1497,7 +1520,7 @@ class TileRuntimeTest {
         val busyUntil = testEnv().clock.now() + 30.seconds
         val code = "tile({ sample: {}, render: ({ cols }) => { if (cols === 2) missing(); " +
             "if (Date.now() < ${busyUntil.toEpochMilliseconds()}) for (;;) {} return [text('up', 0, 0, 12)]; } });"
-        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small, wide), emptySet()))
+        val bench = Bench(this, OwnTile(TileProgram(code = code), setOf(small, wide), emptySet(), taken = false))
         assertEquals(emptyList(), bench.drawings)
 
         advanceTimeBy(5.minutes)

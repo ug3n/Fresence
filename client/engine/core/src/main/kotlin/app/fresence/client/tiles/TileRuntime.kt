@@ -20,6 +20,7 @@ import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.dressed
 import app.fresence.model.scene.lookOf
+import app.fresence.model.tileOrigin
 import app.fresence.model.toInstant
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
@@ -128,6 +129,8 @@ internal data class OwnTile(
     val dayStarts: Int = 0,
     val decidedHosts: List<AllowedHost>? = null,
     val lineComputers: LineComputers = LineComputers(),
+    /** Another account made the program. No default: a missed one would let it ask the home network. */
+    val taken: Boolean,
 ) {
     val allowedHosts get() = decidedHosts.orEmpty()
 
@@ -160,9 +163,10 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val settings = content.tile_setups[tile]?.settings.orEmpty()
         val dayStarts = content.tile_setups[tile]?.day_starts ?: 0
         val lineComputers = content.lineComputers(tile, ready.device.bytes, active)
+        val taken = listOf(tile, tile.tileOrigin).any { content.custom_tiles[it]?.origin != null }
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
-            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers,
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers, taken = taken,
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
@@ -170,7 +174,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
         val approved = config.approvedLines(tile)
         OwnTile(
             program, sizes, approved, rows, here, content.devices, senders, dress, zone, drawnSizes,
-            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers,
+            settings = settings, dayStarts = dayStarts, decidedHosts = content.decidedHosts(tile), lineComputers = lineComputers, taken = taken,
         )
     }
 }
@@ -218,8 +222,8 @@ internal class TileRuntime(
     private val readings: Flow<Map<String, Element>?>,
     private val attention: StateFlow<TileAttention>,
     private val shell: TileShell?,
-    private val fetch: suspend (String) -> String,
-    private val ask: suspend (TileAddress) -> String,
+    private val fetch: suspend (url: String, taken: Boolean) -> String,
+    private val ask: suspend (address: TileAddress, taken: Boolean) -> String,
     private val draw: (tile: String, scenes: Map<TileSize, Scene>, settle: Duration, room: RoomId?, state: Long, look: LookRows?, life: Life?) -> Unit,
     private val random: Random = Random.Default,
     private val engine: CoroutineDispatcher = TileRunner.engineThread,
@@ -718,9 +722,10 @@ internal class TileRuntime(
 
         private fun readerOf(runner: TileRunner, declared: TileDeclaration, source: Source, hosts: Map<String, String>): suspend () -> InputRead {
             val name = checkNotNull(source.need)
-            if (name !in hosts) return { readOnce(runner, declared, name) { source.read() } }
+            if (name !in hosts) return { readOnce(runner, declared, name) { source.read(tile.value.taken) } }
             val values = declared.settingValues(tile.value.settings)
-            return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, tile.value.allowedHosts, at, ask) } }
+            val send: suspend (TileAddress) -> String = { ask(it, tile.value.taken) }
+            return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, tile.value.allowedHosts, at, send) } }
         }
 
         private fun placesOf(declared: TileDeclaration, own: OwnTile): Map<String, LinePlace> = buildMap {
@@ -846,13 +851,14 @@ internal class TileRuntime(
         }
 
         private suspend fun printed(runner: TileRunner, declared: TileDeclaration, source: Source, now: Long): String {
-            val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return source.read()
+            val name = source.need?.takeIf { declared.sendsSettings(it) } ?: return source.read(tile.value.taken)
             val host = when (val hosts = runner.fixedHosts(declared, now)) {
                 is TileResult.Failed -> throw TileSourceFailure(hosts.problem.describe())
                 is TileResult.Ok -> hosts.value.getValue(name)
             }
             val ownHost = listOf(AllowedHost(host = host, settings = declared.needs.getValue(name).uses))
-            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), tile.value.decidedHosts ?: ownHost, now, ask)
+            val values = declared.settingValues(tile.value.settings)
+            return runner.answerOf(declared, name, values, tile.value.decidedHosts ?: ownHost, now) { ask(it, tile.value.taken) }
         }
 
         private fun TileDeclaration.sendsSettings(name: String) = needs[name]?.let { it.url != null && (it.asks || it.uses.isNotEmpty()) } == true
@@ -1042,7 +1048,7 @@ internal class TileRuntime(
         val every: Long?,
         val least: Duration,
         val asksNetwork: Boolean,
-        val read: suspend () -> String,
+        val read: suspend (taken: Boolean) -> String,
     ) {
         fun runsAt(attention: TileAttention) = when (attention) {
             TileAttention.PRESENT -> true
@@ -1058,7 +1064,7 @@ internal class TileRuntime(
 
     private fun sourceOf(need: String?, line: String?, url: String?, every: Long?): Source? = when {
         line != null -> Source(need, line, every, LEAST_EVERY, asksNetwork = false) { shell?.run(line, SHELL_TIMEOUT) ?: awaitCancellation() }
-        url != null -> Source(need, null, every, LEAST_FETCH, asksNetwork = true) { fetch(url) }
+        url != null -> Source(need, null, every, LEAST_FETCH, asksNetwork = true) { fetch(url, it) }
         else -> null
     }
 

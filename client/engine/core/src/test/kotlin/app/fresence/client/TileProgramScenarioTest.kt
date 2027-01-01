@@ -19,22 +19,29 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTouched
 import app.fresence.protocol.TILE_PROGRAMS_MAX
 import fresence.content.v1.AllowedHost
+import fresence.content.v1.CustomTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneTile
+import fresence.content.v1.TileOrigin
 import fresence.content.v1.TileProgram
 import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.first
 import org.junit.ClassRule
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
@@ -108,6 +115,35 @@ class TileProgramScenarioTest {
             bob.seesOn(room, annId, "41%")
             assertEquals(setOf("gpu-load"), ran.toSet())
         } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aTakenTileIsRefusedAnAddressAtHomeThatAnOwnTileReaches() = scenario {
+        val reached = AtomicInteger()
+        val home = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (!home.isClosed) runCatching { home.accept().use { reached.incrementAndGet() } }
+        }
+        try {
+            val ann = harness.people("Ann").single()
+            ann.createRoom("Friends")
+            ann.core.setPresent(true)
+            val source = "source({ url: 'https://127.0.0.1:${home.localPort}/', every: '1h' });"
+            ann.editAccount(null) { it.copy(custom_tiles = mapOf("taken" to CustomTile(origin = TileOrigin()))) }
+
+            ann.putTile("taken", GPU, source)
+            ann.core.tiles.status.first { "private network" in it["taken"].toString() }
+            ann.editAccount(null) { it.copy(tiles = emptyMap(), custom_tiles = emptyMap()) }
+            ann.core.tiles.status.first { "taken" !in it }
+            assertEquals(0, reached.get())
+
+            ann.putTile("own", GPU, source)
+            ann.core.tiles.status.first { it["own"] is TileStatus.NoData }
+            assertTrue(reached.get() > 0)
+        } finally {
+            home.close()
             harness.stopDevices()
         }
     }
