@@ -30,6 +30,10 @@ private const val SPARE_BYTES = 3 * 1024 * 1024
 // Lines of the program start above every line of the sandbox, so a stack tells them apart.
 private const val PROGRAM_LINE = 10_000
 
+// What __load in engine.js answers.
+private const val CLOCK_READ = "c"
+private const val STYLE_MARK = '+'
+
 /** A program as the engine held it right after the load: the pieces of memory that differ from the base, and the globals. */
 internal class LoadedProgram(val file: String, val pages: Int, val pieces: Map<Int, ByteArray>, val globals: LongArray, private val readClockAt: Long?) {
     val bytes: Int get() = pieces.size * PIECE_BYTES
@@ -44,7 +48,7 @@ internal class LoadedProgram(val file: String, val pages: Int, val pieces: Map<I
  * dropped, and the next starts from the same base.
  */
 internal class SharedEngine private constructor() {
-    private class Base(val memory: ByteArray, val globals: LongArray, val loader: Int, val runner: Int) {
+    private class Base(val memory: ByteArray, val globals: LongArray, val loader: Int, val wearer: Int, val runner: Int) {
         val pages get() = memory.size / PAGE_BYTES
     }
 
@@ -82,9 +86,10 @@ internal class SharedEngine private constructor() {
     private fun makeBase(): Base {
         engine.exec(engine.compile("(0,eval)(${JsonPrimitive("$bootstrap\n$glue")});\nnew ArrayBuffer($SPARE_BYTES);"))
         val loader = engine.compile("__load();")
+        val wearer = engine.compile("__wear();")
         val runner = engine.compile("__run();")
         engine.clearOutput()
-        return Base(memory.readBytes(0, memory.pages() * PAGE_BYTES), globals(), loader, runner)
+        return Base(memory.readBytes(0, memory.pages() * PAGE_BYTES), globals(), loader, wearer, runner)
     }
 
     private fun globals() = LongArray(instance.globalCount()) { instance.global(it).value }
@@ -98,10 +103,23 @@ internal class SharedEngine private constructor() {
             put("source", file != TILE_FILE)
             put("newApi", newApi)
         }
-        return when (val loaded = exec(base.loader, request.toString())) {
-            is TileResult.Failed -> TileResult.Failed(loaded.problem.inFile(file))
-            is TileResult.Ok -> TileResult.Ok(LoadedProgram(file, memory.pages(), changed(), globals(), now.takeIf { loaded.value.isNotEmpty() }))
+        val loaded = when (val started = exec(base.loader, request.toString())) {
+            is TileResult.Failed -> return TileResult.Failed(started.problem.inFile(file))
+            is TileResult.Ok -> started.value
         }
+        val style = loaded.substringAfter(STYLE_MARK, missingDelimiterValue = "").takeIf { STYLE_MARK in loaded }
+        if (style != null) {
+            val worn = wear(style)
+            if (worn is TileResult.Failed) return TileResult.Failed(worn.problem.inFile(file))
+        }
+        return TileResult.Ok(LoadedProgram(file, memory.pages(), changed(), globals(), now.takeIf { loaded.startsWith(CLOCK_READ) }))
+    }
+
+    /** The kit goes only into the memory of the program that names it, and the program has no function that gives one. */
+    private fun wear(style: String): TileResult<String> {
+        val kit = TileStyles.kit(style)
+            ?: return TileResult.Failed(TileProblem.Thrown("Error: style: no \"$style\", there is ${TileStyles.ids.joinToString()}", null))
+        return exec(base.wearer, kit)
     }
 
     fun run(program: LoadedProgram, request: String): TileResult<String> {
@@ -202,7 +220,7 @@ internal class SharedEngine private constructor() {
         private val bootstrap by lazy {
             "delete globalThis.Javy; delete globalThis.console;\n" +
                 "globalThis.__measure = (text, face) => host.measure(text, face);\n" +
-                resource("sandbox.js") + "\n" + resource("lib.js") + "\n" + resource("recorder.js") + "\n" + TileStyles.script()
+                resource("sandbox.js") + "\n" + resource("lib.js") + "\n" + resource("recorder.js")
         }
         private val glue by lazy { resource("engine.js") }
 

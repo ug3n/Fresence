@@ -5,7 +5,6 @@ import app.fresence.model.scene.CardMakeup
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.Outline
 import fresence.content.v1.TileArt
-import kotlinx.serialization.json.JsonPrimitive
 
 private const val STYLES_HEAD = """## Styles
 
@@ -18,9 +17,10 @@ internal object TileStyles {
 
     fun chapters(): String = ids.joinToString("\n", prefix = "$STYLES_HEAD\n\n") { resource("styles/$it/style.md") }
 
-    fun script(): String = ids.joinToString("", prefix = "const __packs = {\n", postfix = "};") {
-        "${JsonPrimitive(it)}: () => {\n${resource("styles/$it/kit.js")}\n},\n"
-    }
+    private val kits by lazy { ids.associateWith { lazy { resource("styles/$it/kit.js") } } }
+
+    /** The body of a function that gives the pack's helpers by name. */
+    fun kit(style: String): String? = kits[style]?.value
 
     private val arts by lazy { ids.associateWith { lazy { readArt(it) } } }
 

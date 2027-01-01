@@ -101,6 +101,32 @@ class TileStylesTest {
     }
 
     @Test
+    fun aProgramFindsNoPackAndNoHostFunctionThatGivesOne() = runTest {
+        val found = "[typeof __packs, Object.keys(host).sort().join(' ')].join()"
+        val nothing = "undefined,ask fail measure put"
+        for (style in listOf(null, "glass@1")) {
+            val named = style?.let { "style: '$it'," }.orEmpty()
+            assertContains(refusal("tile({ $named }); throw new Error($found);"), nothing, message = "$style at load")
+            val run = runner("tile({ name: 'T', $named render: () => { throw new Error($found); } });").draw(TileInput(2, 2, NOW))
+            assertContains(assertIs<TileProblem.Thrown>(assertIs<TileResult.Failed>(run).problem).message, nothing, message = "$style in a run")
+        }
+    }
+
+    @Test
+    fun anErrorThroughAKitNamesTheLineOfTheProgram() = runTest {
+        for (style in TileStyles.ids) {
+            val run = runner("tile({ name: 'T', style: '$style', render: t =>\n  widget(t, null) });").draw(TileInput(2, 2, NOW))
+            assertEquals(2, assertIs<TileProblem.Thrown>(assertIs<TileResult.Failed>(run, style).problem).line, style)
+        }
+    }
+
+    @Test
+    fun anErrorWhileAKitIsPutOnNamesNoLineOfTheProgram() = runTest {
+        val failed = assertIs<TileResult.Failed>(runner("tile({ style: 'glass@1' });\nObject.entries = null;").describe(NOW))
+        assertEquals(null, assertIs<TileProblem.Thrown>(failed.problem).line)
+    }
+
+    @Test
     fun aNewTileIsToldTheStyleOfItsCard() {
         assertContains(TileGuide.cardStyle("material@1"), "style: \"material@1\"")
     }
