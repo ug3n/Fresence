@@ -3,8 +3,6 @@ package app.fresence.ui.rooms
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +36,7 @@ import app.fresence.model.MAX_INVITE_USES
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.IconTone
 import app.fresence.ui.SettingsItem
+import app.fresence.ui.StepButton
 import app.fresence.ui.offer.OfferTicket
 import app.fresence.ui.offer.TicketDetail
 import app.fresence.ui.offer.TicketFaces
@@ -72,16 +69,11 @@ import app.fresence.ui.resources.ticket_invite
 import app.fresence.ui.viewmodel.roomErrorText
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.ExpandChevron
-import app.fresence.uikit.FilledTonalIconButton
 import app.fresence.uikit.FresenceSheet
 import app.fresence.uikit.SegmentedChoice
-import app.fresence.uikit.Symbol
-import app.fresence.uikit.Tooltip
-import app.fresence.uikit.buttonHalo
 import app.fresence.uikit.keepSheetOpenOnOverscroll
 import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -89,16 +81,11 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val InviteDialogWidth = 640.dp
 private val SegmentPadding = PaddingValues(horizontal = 8.dp)
 private val StepperTextWidth = 112.dp
-private val HoldDelay = 400.milliseconds
-private val RepeatStart = 160.milliseconds
-private val RepeatFloor = 35.milliseconds
-private const val REPEAT_SPEEDUP = 0.88
 private val FollowEndWindow = 1.seconds
 internal const val INVITE_OPTIONS_TAG = "invite_options"
 
@@ -278,46 +265,14 @@ private fun PresetsWithOther(presets: List<Int>, value: Int, custom: Boolean, on
 @Suppress("ktlint:standard:max-line-length")
 private fun Stepper(text: String, value: Int, max: Int, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        StepButton("remove", stringResource(Res.string.invite_fewer), value > 1) { onChange(value - 1) }
+        StepButton("remove", stringResource(Res.string.invite_fewer), value > 1, { onChange(value - 1) })
         Text(
             text,
             Modifier.widthIn(min = StepperTextWidth).padding(horizontal = 16.dp),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        StepButton("add", stringResource(Res.string.invite_more), value < max) { onChange(value + 1) }
-    }
-}
-
-// A tap steps once, holding repeats faster and faster; the tap that ends a hold is not a step.
-@Composable
-private fun StepButton(icon: String, label: String, enabled: Boolean, onStep: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val step by rememberUpdatedState(onStep)
-    var held by remember { mutableStateOf(false) }
-    LaunchedEffect(pressed, enabled) {
-        if (!pressed || !enabled) return@LaunchedEffect
-        held = false
-        delay(HoldDelay)
-        held = true
-        var wait = RepeatStart
-        while (true) {
-            step()
-            delay(wait)
-            wait = (wait * REPEAT_SPEEDUP).coerceAtLeast(RepeatFloor)
-        }
-    }
-    Tooltip(label) {
-        FilledTonalIconButton(
-            onClick = { if (!held) step() },
-            modifier = Modifier.buttonHalo(source, enabled),
-            enabled = enabled,
-            shapes = IconButtonDefaults.shapes(),
-            interactionSource = source,
-        ) {
-            Symbol(icon, size = 20.dp, contentDescription = label)
-        }
+        StepButton("add", stringResource(Res.string.invite_more), value < max, { onChange(value + 1) })
     }
 }
 

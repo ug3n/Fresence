@@ -62,14 +62,13 @@ internal fun TileUndoPill(modifier: Modifier = Modifier) {
         enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(Motion.disclose(Motion.RestFraction), initialScale = 0.8f),
         exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastEffectsSpec(), targetScale = 0.9f),
     ) {
-        shown?.let { Pill(own.nameOf(it.tile), own::undo) }
+        shown?.let { Pill(stringResource(Res.string.tile_undo_description, own.nameOf(it.tile)), own::undo) }
     }
 }
 
 @Composable
-private fun Pill(tile: String, onUndo: () -> Unit) {
+internal fun Pill(description: String, onUndo: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    val description = stringResource(Res.string.tile_undo_description, tile)
     Box(
         Modifier
             .height(PillHeight)

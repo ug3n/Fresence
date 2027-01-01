@@ -252,7 +252,7 @@ class EditorState(
     val media = files ?: MediaFiles(agent, work)
     internal val lookups = EditorLookups(FlightLookup(agent::flightCallsign, agent::knownAirport), agent)
     val cardTiles =
-        CardTiles(agent.customTiles, agent.customCards, {
+        CardTiles(agent.customTiles, agent.customCards, agent.tileJournal, clock, {
             ui.scope.askKey()
         }, work, saves::tuneRefused, { saves.dropTile(it, ui.scope) }, saves::tileWritten, logWarn)
 

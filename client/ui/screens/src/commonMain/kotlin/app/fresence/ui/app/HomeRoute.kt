@@ -74,6 +74,8 @@ internal sealed interface HomeRoute : PageKey {
         override val holdsCards get() = true
     }
 
+    @Serializable data class TileJournal(val tile: String) : HomeRoute
+
     @Serializable data object Devices : HomeRoute
 
     @Serializable data object Hide : HomeRoute
@@ -112,7 +114,7 @@ internal val HomeRoute.inSettingsPane: Boolean
         HomeRoute.App, HomeRoute.View, HomeRoute.Hide, HomeRoute.Integrations, HomeRoute.Agents, HomeRoute.Shortcuts -> true
         HomeRoute.About, HomeRoute.Security, HomeRoute.Energy, HomeRoute.Licenses -> true
         HomeRoute.Reports, is HomeRoute.Report, HomeRoute.Widgets, HomeRoute.ConnectShell -> true
-        HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs -> false
+        HomeRoute.Home, HomeRoute.Settings, is HomeRoute.Editor, HomeRoute.Packs, is HomeRoute.TileJournal -> false
     }
 
 internal fun settingsPaneRun(path: List<HomeRoute>): List<HomeRoute> {
@@ -194,6 +196,7 @@ internal val HomeRoutesConfiguration = SavedStateConfiguration {
             subclass(HomeRoute.Profile::class)
             subclass(HomeRoute.Editor::class)
             subclass(HomeRoute.Packs::class)
+            subclass(HomeRoute.TileJournal::class)
             subclass(HomeRoute.Devices::class)
             subclass(HomeRoute.Hide::class)
             subclass(HomeRoute.Lifetimes::class)

@@ -46,6 +46,7 @@ internal val TwitchyScreens: Map<KClass<out HomeRoute>, TwitchyCoverage> = mapOf
         EditorSheetChaosTest::class,
     ),
     HomeRoute.Packs::class to optedOut(PLAIN_PAGE),
+    HomeRoute.TileJournal::class to optedOut(PLAIN_PAGE),
     HomeRoute.RoomPage::class to optedOut("RoomPage.kt $NO_TWITCH_YET"),
     HomeRoute.Profile::class to optedOut("the avatar crop $NO_TWITCH_YET"),
     HomeRoute.Report::class to optedOut("the screenshot markup $NO_TWITCH_YET"),

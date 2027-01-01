@@ -253,7 +253,7 @@ internal fun LocalDate.short() = "$day ${month.name.take(3).lowercase().replaceF
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimePick(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
+private fun TimePick(time: LocalTime?, removable: Boolean, onPick: (LocalTime?) -> Unit, onClose: () -> Unit) {
     val state = rememberTimePickerState(time?.hour ?: DEFAULT_HOUR, time?.minute ?: 0, is24Hour = true)
     val pick: (LocalTime?) -> Unit = {
         onPick(it)
@@ -269,7 +269,7 @@ private fun TimePick(time: LocalTime?, onPick: (LocalTime?) -> Unit, onClose: ()
             ) { Text(stringResource(Res.string.action_done)) }
         },
         dismissButton = {
-            if (time != null) {
+            if (removable && time != null) {
                 TextButton(onClick = { pick(null) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_remove)) }
             }
             CancelButton(onClose)
@@ -292,7 +292,7 @@ internal fun MeasureTile.at(moment: PickedMoment, zone: TimeZone): MeasureTile =
 )
 
 @Composable
-internal fun DateAndTime(moment: PickedMoment, onPick: (PickedMoment) -> Unit) {
+internal fun DateAndTime(moment: PickedMoment, removable: Boolean = true, onPick: (PickedMoment) -> Unit) {
     var pickingDate by remember { mutableStateOf(false) }
     var pickingTime by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
@@ -301,7 +301,7 @@ internal fun DateAndTime(moment: PickedMoment, onPick: (PickedMoment) -> Unit) {
         PickButton("schedule", time, leading = false, Modifier.weight(1f)) { pickingTime = true }
     }
     if (pickingDate) DatePick(moment.date, { onPick(PickedMoment(it, moment.time)) }) { pickingDate = false }
-    if (pickingTime) TimePick(moment.time, { onPick(PickedMoment(moment.date, it)) }) { pickingTime = false }
+    if (pickingTime) TimePick(moment.time, removable, { onPick(PickedMoment(moment.date, it)) }) { pickingTime = false }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

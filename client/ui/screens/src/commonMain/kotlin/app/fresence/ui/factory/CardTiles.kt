@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.card.geometry.GridKind
 import app.fresence.media.LogError
+import app.fresence.model.TileJournal
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 private val TUNE_WRITTEN_AFTER = 500.milliseconds
@@ -55,6 +58,8 @@ fun List<CustomTile>.stillOn(put: VersionPut): Boolean = any { it.id == put.tile
 class CardTiles(
     val tiles: CustomTiles,
     val cards: CustomCards,
+    val journal: TileJournal,
+    val clock: Clock,
     val open: () -> String,
     private val scope: CoroutineScope,
     private val tuneRefused: (Throwable) -> Unit,
@@ -63,6 +68,8 @@ class CardTiles(
     private val logWarn: LogError,
 ) {
     val shownPreviews = mutableMapOf<String, TilePreview>()
+
+    internal fun journalPage(tile: String) = TileJournalState(journal, tile, scope, clock) { TimeZone.currentSystemDefault() }
 
     private var arrivals by mutableStateOf(emptyList<TileArrival>())
 
@@ -236,7 +243,7 @@ class CardTiles(
     private fun failed(event: String, tile: String, error: Throwable) = logWarn(event, arrayOf("tile" to tile), error)
 }
 
-data class EditorTiles(val card: CardTiles, val field: AskState?) {
+data class EditorTiles(val card: CardTiles, val field: AskState?, val openJournal: ((tile: String) -> Unit)? = null) {
     val goOn: ((String) -> Unit)? = field?.let { asked ->
         { tile -> asked.agents.drawers.value.starter()?.id?.let { asked.goOn(tile, it) } }
     }

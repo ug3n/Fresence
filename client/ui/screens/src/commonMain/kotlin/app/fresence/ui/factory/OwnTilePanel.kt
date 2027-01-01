@@ -51,6 +51,7 @@ import app.fresence.ui.resources.factory_trouble_reading
 import app.fresence.ui.resources.factory_trouble_reading_from
 import app.fresence.ui.resources.factory_trouble_reading_update
 import app.fresence.ui.resources.factory_trouble_unallowed
+import app.fresence.ui.resources.tile_journal
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Symbol
@@ -113,7 +114,7 @@ internal fun OwnTilePanel(
             onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
         )
         if (said.toned) TonePanel(setup.tone, tones, { own.card.tune(look.copy(setup = setup.copy(tone = it))) })
-        own.field?.takeIf { tile.versions.size > 1 }?.let { VersionsRow(tile.versions.size) { it.versionsOf = widget.id } }
+        PanelRows(own, tile, widget.id)
     }
 }
 
@@ -143,11 +144,23 @@ internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modif
 }
 
 @Composable
-private fun VersionsRow(count: Int, onClick: () -> Unit) {
+private fun PanelRows(own: EditorTiles, tile: CustomTile, widget: String) {
+    val open = own.openJournal
+    val spec by remember(tile.id) { own.card.journal.spec(tile.id) }.collectAsStateWithLifecycle(null)
+    val journal = open?.takeIf { spec != null }
+    val field = own.field?.takeIf { tile.versions.size > 1 }
+    if (journal == null && field == null) return
+    Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+        journal?.let { PanelRow("list_alt", stringResource(Res.string.tile_journal)) { it(tile.id) } }
+        field?.let { PanelRow("history", stringResource(Res.string.tile_versions), tile.versions.size.toString()) { it.versionsOf = widget } }
+    }
+}
+
+@Composable
+private fun PanelRow(icon: String, label: String, count: String? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
-            .padding(top = 16.dp)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainerHigh)
@@ -156,9 +169,9 @@ private fun VersionsRow(count: Int, onClick: () -> Unit) {
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Symbol("history", size = 24.dp)
-        Text(stringResource(Res.string.tile_versions), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(count.toString(), style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+        Symbol(icon, size = 24.dp)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        count?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant) }
         Symbol("chevron_right", size = 24.dp)
     }
 }

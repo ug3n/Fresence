@@ -63,6 +63,7 @@ import app.fresence.ui.factory.AgentSignChip
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.feedback.FeedbackState
 import app.fresence.ui.feedback.ReportLayer
+import app.fresence.ui.journal.TileJournalPage
 import app.fresence.ui.layer.OverlayLayers
 import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
@@ -96,6 +97,7 @@ import app.fresence.ui.resources.joining_admitted_open
 import app.fresence.ui.resources.onboarding_random_names
 import app.fresence.ui.resources.room_refused_notice
 import app.fresence.ui.resources.room_removed_notice
+import app.fresence.ui.resources.tile_journal
 import app.fresence.ui.rooms.AwaitedJoin
 import app.fresence.ui.rooms.HomeStart
 import app.fresence.ui.rooms.InviteShelf
@@ -641,7 +643,7 @@ private fun HomeScreen(
             RoomPageVisit(graph, route.room, rooms.inviteShelf, platform, connection, pages::pop) { if (pages.top == route) pages.pop() }
         }
         page<HomeRoute.Editor> { editor?.let { EditorHost(it, ask, navigator, agent, platform, layoutClass) } }
-        page<HomeRoute.Packs> { editor?.let { PacksHost(it, ask, navigator, agent, platform, layoutClass) } }
+        pagesOverTheEditor(editor, ask, navigator, agent, platform, layoutClass)
         connectionPages(graph, platform, pages) { wide() }
         page<HomeRoute.Devices> {
             val devices = viewModelOf<DevicesState>(graph.devices)
@@ -877,11 +879,32 @@ private fun EditorHost(editor: EditorState, ask: AskState?, navigator: HomeNavig
         onBack = pages::pop,
         onIntegrations = { pages.open(HomeRoute.Integrations) },
         onPacks = { pages.open(HomeRoute.Packs) },
+        onJournal = { pages.open(HomeRoute.TileJournal(it)) },
         onSettings = { pages.reset(SettingsPath) },
         layoutClass = layoutClass,
         ask = ask,
         sets = PanelSets(remember(editor, agent) { SetsState(agent, editor) }),
     )
+}
+
+@Composable
+private fun TileJournalHost(editor: EditorState, tile: String, pages: PageStack<HomeRoute>) {
+    val own = editor.cardTiles
+    val view by own.tiles.view.collectAsStateWithLifecycle()
+    val title = view.tiles.firstOrNull { it.id == tile }?.name.orEmpty().ifEmpty { stringResource(Res.string.tile_journal) }
+    TileJournalPage(remember(own, tile) { own.journalPage(tile) }, title, own.clock, pages::pop)
+}
+
+private fun EntryProviderScope<HomeRoute>.pagesOverTheEditor(
+    editor: EditorState?,
+    ask: AskState?,
+    navigator: HomeNavigator,
+    agent: Agent,
+    platform: Platform,
+    layoutClass: LayoutClass,
+) {
+    page<HomeRoute.Packs> { editor?.let { PacksHost(it, ask, navigator, agent, platform, layoutClass) } }
+    page<HomeRoute.TileJournal> { route -> editor?.let { TileJournalHost(it, route.tile, navigator.pages) } }
 }
 
 @Composable

@@ -126,6 +126,7 @@ fun CardEditor(
     ask: AskState? = null,
     sets: PanelSets? = null,
     onSettings: (() -> Unit)? = null,
+    onJournal: ((tile: String) -> Unit)? = null,
 ) {
     val ui = state.ui
     val mounted = rememberSpreadState(1)
@@ -139,7 +140,7 @@ fun CardEditor(
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
             Box(covered) {
-                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, ask, sets), layoutClass)
+                EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, EditorLinks(onIntegrations, onPacks, onJournal, ask, sets), layoutClass)
                 if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
                     CornerJump("settings", stringResource(Res.string.settings)) {
                         state.leave()
@@ -176,8 +177,14 @@ internal fun AgentLineSheet(state: EditorState) {
 private fun AgentApproval(state: EditorState, asked: LineApproval) =
     ApprovalSheet(asked.line, onAllow = { state.approveLine(asked) }, onDismiss = { state.leaveLine(asked) }, forAgent = asked.forAgent)
 
-private class EditorLinks(val onIntegrations: (() -> Unit)?, val onPacks: () -> Unit, val ask: AskState?, val sets: PanelSets?) {
-    fun tiles(card: CardTiles, pane: Dp?) = EditorTiles(card, ask.askedIn(pane))
+private class EditorLinks(
+    val onIntegrations: (() -> Unit)?,
+    val onPacks: () -> Unit,
+    val onJournal: ((String) -> Unit)?,
+    val ask: AskState?,
+    val sets: PanelSets?,
+) {
+    fun tiles(card: CardTiles, pane: Dp?) = EditorTiles(card, ask.askedIn(pane), onJournal)
 
     fun setsBeside(pane: Dp?): PanelSets? = sets?.inField(ask.askedIn(pane))
 }
