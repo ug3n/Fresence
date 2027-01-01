@@ -4,6 +4,7 @@ import app.fresence.client.tiles.TileGuide
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.tileVersions
 import fresence.content.v1.BatteryTile
+import fresence.content.v1.Card
 import fresence.content.v1.Color
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.CustomTile
@@ -129,6 +130,19 @@ internal class TileAgentCardTest : ServedAgent() {
         assertEquals("material@1", kept())
         put("")
         assertEquals("material@1", kept())
+    }
+
+    @Test
+    fun theGuidesBringTheSamplePicturesOfTheStyleOfTheCard() {
+        val drawn = TileGuide.samples("drawn@1").map { it.label to it.webp.toList() }
+        assertEquals(2, drawn.size)
+        assertEquals(emptyList(), answer("tile_guide", "{}").references)
+        account.update { it!!.copy(main_card = Card(layout = Layout(style = "drawn@1"))) }
+        assertEquals(drawn, answer("tile_guide", "{}").references)
+
+        putMain()
+        answer("card_put", """{"id":"c1","name":"Tea","style":"drawn@1","row":[${otherClock()}],"detail":[$MAIN]}""")
+        assertEquals(drawn, answer("card_guide", """{"id":"c1"}""").references)
     }
 
     @Test
