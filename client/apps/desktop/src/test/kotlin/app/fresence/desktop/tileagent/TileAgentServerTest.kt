@@ -216,7 +216,7 @@ internal class TileAgentServerTest : ServedAgent() {
         assertEquals(202, open("""{"jsonrpc":"2.0","method":"notifications/initialized"}""").answer().status)
         val tools = open(request("tools/list")).answer().result.getValue("tools").jsonArray
         assertEquals(
-            listOf("tile_guide", "tile_put", "tile_list", "card_guide", "card_put", "plan_put", "card_look", "request_kind", "tile_wishes"),
+            listOf("tile_guide", "tile_put", "tile_list", "card_guide", "card_put", "plan_put", "ask", "card_look", "request_kind", "tile_wishes"),
             tools.map { it.jsonObject.getValue("name").jsonPrimitive.content },
         )
 

@@ -96,6 +96,7 @@ internal val toolList: JsonArray = buildJsonArray {
     }
     cardTools()
     cardPlanTool()
+    askTool()
     cardLookTool()
     tool(
         KIND_TOOL,
@@ -188,7 +189,9 @@ private fun RemadeTile.words(): String {
 
 private val READING_TOOLS = listOf("tile_guide", CARD_LOOK_TOOL)
 
-private val CARD_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL, PLAN_PUT_TOOL)
+private val REQUEST_TOOLS = listOf(CARD_GUIDE_TOOL, CARD_PUT_TOOL, PLAN_PUT_TOOL, ASK_TOOL)
+
+private val MAKING_TOOLS = listOf("tile_put", CARD_PUT_TOOL, PLAN_PUT_TOOL)
 
 internal class TileAgentTools(
     private val bench: TileBench,
@@ -200,6 +203,7 @@ internal class TileAgentTools(
 ) {
     private val cards = CardTools(bench, log, ::pictured)
     private val plans = CardPlanTool(bench)
+    private val asking = AskTool(bench)
     private val cardLook = CardLook(bench, log, model, canvases)
 
     /** Every tool but [WISHES_TOOL], whose answer has to be taken back when it is not delivered; null for an unknown name. */
@@ -217,19 +221,17 @@ internal class TileAgentTools(
         return when {
             name in READING_TOOLS -> read(name, arguments)
 
-            name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in CARD_TOOLS -> null
+            name != "tile_list" && name != "tile_put" && name != KIND_TOOL && name !in REQUEST_TOOLS -> null
 
             run != null && !opens(run, name, id, card) -> closed(run)
 
+            madeTooEarly(name, card, id) -> ToolResult(STILL_ASKING, failed = true)
+
             name == KIND_TOOL -> name(arguments, session, run)
 
-            name in CARD_TOOLS -> wholeCard(name, arguments, session, run, patience, look)
+            name in REQUEST_TOOLS -> ofRequest(name, arguments, session, run, patience, look)
 
-            name == "tile_put" -> if (card == null) {
-                put(arguments, session, run, patience, look)
-            } else {
-                cards.putTile(arguments, card, session, run, patience)
-            }
+            name == "tile_put" -> tilePut(arguments, card, session, run, patience, look)
 
             run != null -> asked(run, session, version)
 
@@ -237,11 +239,20 @@ internal class TileAgentTools(
         }
     }
 
-    private suspend fun wholeCard(name: String, arguments: JsonObject, session: String?, run: RunPass?, patience: Duration, look: Looker) = when (name) {
+    private fun madeTooEarly(name: String, card: String?, id: String?): Boolean {
+        val request = card ?: id ?: return false
+        return name in MAKING_TOOLS && bench.questions.waits(request)
+    }
+
+    private suspend fun ofRequest(name: String, arguments: JsonObject, session: String?, run: RunPass?, patience: Duration, look: Looker) = when (name) {
         CARD_GUIDE_TOOL -> cards.guide(arguments, session)
         PLAN_PUT_TOOL -> plans.put(arguments, session, run, patience)
+        ASK_TOOL -> asking.ask(arguments, session, run, patience)
         else -> cards.put(arguments, session, run, look)
     }
+
+    private suspend fun tilePut(arguments: JsonObject, card: String?, session: String?, run: RunPass?, patience: Duration, look: Looker) =
+        if (card == null) put(arguments, session, run, patience, look) else cards.putTile(arguments, card, session, run, patience)
 
     private suspend fun read(name: String, arguments: JsonObject): ToolResult =
         if (name == CARD_LOOK_TOOL) cardLook.look() else guide(arguments.string("example"))
@@ -300,7 +311,7 @@ internal class TileAgentTools(
         "The user asks for ${cards.line(wish)}\nNext: ${cards.next(wish.tile)}"
     }
 
-    private fun TileWishHeld.openLine() = "a request with no kind yet, id $tile: $text${remakes?.words().orEmpty()}"
+    private fun TileWishHeld.openLine() = "a request with no kind yet, id $tile: $text${remakes?.words().orEmpty()}${answeredLines()}"
 
     private suspend fun asked(run: RunPass, session: String?, version: Int?): ToolResult {
         val wish = bench.asked(run.taken) ?: return ToolResult("The user no longer asks for this tile. Stop.", failed = true)
@@ -332,7 +343,8 @@ internal class TileAgentTools(
 
     private fun TileWishHeld.line(known: TileSummary?): String {
         val kind = if (known == null) "a new tile, put it under id $tile" else "a change to tile $tile (${known.name})"
-        return "$kind: $text${remakes?.words().orEmpty()}" + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
+        val words = "$kind: $text${remakes?.words().orEmpty()}${answeredLines()}"
+        return words + if (problem.isEmpty()) "" else "\n  Your last program for it was not stored: $problem"
     }
 
     suspend fun wishes(taken: List<TileWishHeld>, waited: Duration, dropped: List<String>): ToolResult {

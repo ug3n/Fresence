@@ -19,6 +19,8 @@ import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
+import fresence.content.v1.WishAnswer
+import fresence.content.v1.WishQuestion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +99,9 @@ sealed interface TileWishView {
 
     /** The plan of a card waits for the person, since `since`. */
     data class Planned(override val text: String, val since: Instant, val plan: CardPlan) : TileWishView
+
+    /** The questions of the agent wait for the person, since `since`; [CustomTiles.answerQuestions] answers them. */
+    data class Asked(override val text: String, val since: Instant, val questions: List<WishQuestion>) : TileWishView
 }
 
 /** What stops a placed tile; one that another device draws is in trouble only until its first drawing comes. */
@@ -406,6 +411,12 @@ interface CustomTiles {
 
     /** Takes back what was asked under `tile`, also after the agent made it a change of a card. */
     suspend fun stopAsking(tile: String)
+
+    /**
+     * Answers all the questions of a request, by question id, for a tile or a card. The request waits for an agent again:
+     * where one runs, [TileAgentHost.start] follows. False when nothing was stored.
+     */
+    suspend fun answerQuestions(request: String, answers: Map<String, WishAnswer>): Boolean = false
 
     /** Draws the newest of `looks` on this device while collected; the last good scene stays. */
     fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview>

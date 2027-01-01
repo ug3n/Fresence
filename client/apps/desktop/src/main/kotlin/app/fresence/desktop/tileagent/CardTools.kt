@@ -142,7 +142,8 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
     fun line(wish: TileWishHeld): String {
         val saved = cards.request(wish.tile)?.saved
         val kind = if (saved == null) "a new card ${wish.tile}" else "a change to card ${wish.tile} (${saved.name})"
-        return "$kind: ${wish.text}" + if (wish.problem.isEmpty()) "" else "\n  Your last card was not stored: ${wish.problem}"
+        val words = "$kind: ${wish.text}${wish.answeredLines()}"
+        return words + if (wish.problem.isEmpty()) "" else "\n  Your last card was not stored: ${wish.problem}"
     }
 
     fun next(card: String): String {

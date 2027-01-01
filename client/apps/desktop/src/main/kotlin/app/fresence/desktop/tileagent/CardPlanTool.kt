@@ -19,7 +19,7 @@ internal const val PLAN_PUT_TOOL = "plan_put"
 private const val PLAN_LINE_MAX_CHARS = 120
 
 /** Codex ends a tool call at 10 minutes and Claude Code a silent one at 5. */
-private val DRAW_WAIT = 4.minutes
+internal val PERSON_WAIT = 4.minutes
 
 private const val STILL_WAITING = "Still waiting, stop here.\nThe plan is on the card in the app. " +
     "Do not draw the rest: you are asked again once they tap Draw."
@@ -110,7 +110,7 @@ internal class CardPlanTool(private val bench: TileBench) {
             return failed("Not shown:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $PLAN_PUT_TOOL again.")
         }
         if (!cards.plan(id, CardPlan(cells = cells, main = first.id), session, run?.taken)) return takenBack(id)
-        run.whileAsking { withTimeoutOrNull(minOf(patience, DRAW_WAIT)) { cards.awaitDraw(id) } } ?: return ToolResult(STILL_WAITING)
+        run.whileAsking { withTimeoutOrNull(minOf(patience, PERSON_WAIT)) { cards.awaitDraw(id) } } ?: return ToolResult(STILL_WAITING)
         val drawn = cards.request(id)?.plan?.takeIf { it.accepted_at != null } ?: return takenBack(id)
         cards.renew(id, session)
         return ToolResult("${drawnPlan(drawn)}\nNext: tile_put with card $id and size for each own tile not put yet, then $CARD_PUT_TOOL.")

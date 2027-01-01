@@ -35,6 +35,8 @@ import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
 import fresence.content.v1.Widget
+import fresence.content.v1.WishAnswer
+import fresence.content.v1.WishQuestion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -97,6 +99,9 @@ data class TileWishHeld(
     val remakes: RemadeTile? = null,
     /** The person has not answered yet, no agent takes it. */
     val waits: Boolean = false,
+    val asked: List<WishQuestion> = emptyList(),
+    /** By question id. */
+    val answers: Map<String, WishAnswer> = emptyMap(),
 )
 
 /** A built-in tile the user wants drawn another way; a null `look` is a kind that takes no look yet. */
@@ -240,6 +245,8 @@ class TileBench(
     fun newTileId(): String = "t" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
 
     val cards = CardBench(this, env, content, approvedLines, edit, engine)
+
+    val questions = QuestionBench(this, env, content, edit)
 
     suspend fun wish(tile: String, text: String, madeAt: Instant? = null) = edit {
         it.withoutDone().withWish(tile, TileWish(text = text, made_at = madeAt?.toJavaInstant() ?: now()))

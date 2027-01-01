@@ -58,6 +58,7 @@ import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
+import fresence.content.v1.WishAnswer
 import fresence.local.v1.Config
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -315,6 +316,8 @@ internal class CustomTileFacade(
         bench.open.ask(request, text, over, keepAs, makeup, madeAt, remakes)
 
     override suspend fun stopAsking(tile: String) = bench.stop(tile)
+
+    override suspend fun answerQuestions(request: String, answers: Map<String, WishAnswer>) = bench.questions.answer(request, answers)
 
     override fun tilePreview(looks: Flow<TileLook>): Flow<TilePreview> = sketches(looks, ::listOf).map { it.values.single() }
 
