@@ -500,8 +500,7 @@ function __fact(name, { type, label, unit, min, max, signed, choices, value }, v
   return { name, type, label, value: Array.isArray(choices) ? said : choices[said] };
 }
 
-function __render(input) {
-  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs: known = {}, settings: given = {} } = JSON.parse(input);
+function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone = "", people = {}, inputs: known = {}, settings: given = {} }) {
   // A friend's device has no source.js: it knows an input by its name in the sample or the data.
   const named = __def.api === undefined ? [] : Object.keys({ ...__sample(), ...data });
   const inputs = { ...Object.fromEntries(named.map(name => [name, { stale: false }])), ...known };
@@ -513,10 +512,32 @@ function __render(input) {
   __w = w, __h = h;
   const seen = { ...(data || __sample()), ...(memory && __remembered(memory, now, zone)) };
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
-  __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
-  __begin();
   const settings = Object.fromEntries(Object.entries(__def.settings || {}).filter(([, s]) => s.type !== "key").map(([k, s]) => [k, given[k] ?? s.value]));
   const view = { data: seen, inputs, knobs: set, settings, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
+  if (__def.api !== undefined) {
+    time.year = local.getUTCFullYear();
+    view.nextDay = nextDay ?? (__day(now, zone) + 1) * 86400000 - zone * 60000;
+  }
+  return view;
+}
+
+const __TILE_MOMENTS_MAX = 96;
+
+function __moments(input) {
+  const view = __view(JSON.parse(input));
+  if (__def.api === undefined || !__def.moments) return "[]";
+  const times = __def.moments(view);
+  if (!Array.isArray(times) || !times.every(Number.isFinite)) throw new Error("moments: not a list of times in ms");
+  const ahead = times.map(Math.round).filter(at => at > view.now).sort((a, b) => a - b);
+  return JSON.stringify(ahead.slice(0, __TILE_MOMENTS_MAX));
+}
+
+function __render(input) {
+  const request = JSON.parse(input);
+  const view = __view(request);
+  const { living } = request, { data: seen, knobs: set, w, h } = view;
+  __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
+  __begin();
   const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view));
   const out = __def.render(view);
   const list = nodes => nodes.flat(9).filter(Boolean);

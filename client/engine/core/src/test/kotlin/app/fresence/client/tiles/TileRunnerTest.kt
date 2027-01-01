@@ -50,6 +50,37 @@ class TileRunnerTest {
     }
 
     @Test
+    fun momentsAreTheProgramsTimesAfterNowInOrder() = runTest {
+        val code = "tile({ api: 2, name: 'T', moments: t => [t.now + 7200000.4, t.now, t.nextDay, t.now - 1], render: () => [] });"
+        val nextDay = NOW + 3_600_000
+
+        val moments = TileRunner("a", code, newApi = true).moments(TileInput(2, 1, NOW, nextDay = nextDay))
+
+        assertEquals(TileResult.Ok(listOf(nextDay, NOW + 7_200_000)), moments)
+    }
+
+    @Test
+    fun aNewProgramSeesTheYearAndTheNextDayOfTheOwner() = runTest {
+        val code = "tile({ api: 2, name: 'T', render: t => [text(t.time.year + ' ' + t.nextDay, 0, 0, 12)] });"
+        val runner = TileRunner("a", code, newApi = true)
+        suspend fun said(input: TileInput) = assertIs<TileResult.Ok<Scene>>(runner.render(input)).value.nodes.single().text!!.text
+
+        assertEquals("2025 7", said(TileInput(2, 1, NOW, nextDay = 7)))
+        // NOW is 2025-12-22T10:40Z, and the owner is three hours ahead.
+        assertEquals("2025 1766437200000", said(TileInput(2, 1, NOW, zoneMinutes = 180)))
+    }
+
+    @Test
+    fun anOldProgramHasNoMomentsYearOrNextDay() = runTest {
+        val code = "tile({ name: 'T', moments: t => [t.now + 1], render: t => [text(typeof t.time.year + typeof t.nextDay, 0, 0, 12)] });"
+        val runner = TileRunner("a", code)
+
+        assertEquals(TileResult.Ok(emptyList()), runner.moments(TileInput(2, 1, NOW, nextDay = 7)))
+        assertEquals("undefinedundefined", words("typeof input.time.year + typeof input.nextDay"))
+        assertIs<TileResult.Ok<Scene>>(runner.render(TileInput(2, 1, NOW, nextDay = 7)))
+    }
+
+    @Test
     fun theSizeAndTheDataReachTheProgram() = runTest {
         val code = tile("return { plate: 'primary', nodes: [text(input.data.load + '/' + input.cols, input.w, input.h, 12)] };")
         val input = TileInput(4, 2, NOW, data = kotlinx.serialization.json.JsonObject(mapOf("load" to JsonPrimitive(7))))

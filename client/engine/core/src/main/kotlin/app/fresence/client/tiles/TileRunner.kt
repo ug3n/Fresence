@@ -57,6 +57,8 @@ class TileInput(
     val inputs: JsonObject = JsonObject(emptyMap()),
     /** As [TileDeclaration.drawnSettings]; one left out has the program's value. */
     val settings: JsonObject = JsonObject(emptyMap()),
+    /** The next start of the owner's day; null takes it from [zoneMinutes], an hour off across a change of the clocks. */
+    val nextDay: Long? = null,
 )
 
 /** A tap on a node or a tile that names an act; `who` is empty for the owner. */
@@ -269,6 +271,9 @@ class TileRunner(
         is TileResult.Ok -> tileArt(output.value, input.cols, input.rows)
     }
 
+    /** When the drawing of [input] changes with no new data, after its `now`, in order; none for a program with no `api`. */
+    suspend fun moments(input: TileInput): TileResult<List<Long>> = decoded(run(input.now, "moments", renderInput(input)))
+
     /** Whether a render of the sample asks for `tones`. */
     suspend fun toned(now: Long): TileResult<Boolean> {
         val request = buildJsonObject {
@@ -325,6 +330,7 @@ internal fun renderInput(input: TileInput) = buildJsonObject {
     put("knobs", input.knobs)
     put("now", input.now)
     put("zone", input.zoneMinutes)
+    input.nextDay?.let { put("nextDay", it) }
     input.living?.let { put("living", it) }
     put("tone", input.tone)
     put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
