@@ -247,7 +247,7 @@ private fun RoomColumns(scene: CaptureScene, rooms: List<RoomChoice>, chosen: St
 }
 
 private fun CaptureScene.toggle(room: RoomChoice, chosen: StripItem?): (() -> Unit)? =
-    if (looking) ({ if (chosen != null && room.ready) actions.toggleRoom(chosen, room.id) }) else null
+    if (looking) ({ onScreen(chosen)?.let { if (room.ready) actions.toggleRoom(it, room.id) } ?: Unit }) else null
 
 @Composable
 private fun RoomRow(scene: CaptureScene, rooms: List<RoomChoice>, chosen: StripItem?) {

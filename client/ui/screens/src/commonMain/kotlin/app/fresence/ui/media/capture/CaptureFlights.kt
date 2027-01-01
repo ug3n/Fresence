@@ -155,6 +155,9 @@ internal class OpenedShots {
 
     fun replaces(shot: HeldShot) = top.let { it != null && it !== shot }
 
+    // A picture joins the stack still transparent; it is the only one there once it has faded in.
+    fun shows(item: StripItem) = stack.singleOrNull()?.item?.id == item.id
+
     fun shown(shot: HeldShot, uncovered: () -> Boolean): Float = when {
         stack.isEmpty() -> if (shot.rank < DRAWN_AT_REST || shot.leaving || uncovered()) shot.presence.value else 0f
         shot !in stack -> 0f
@@ -185,8 +188,7 @@ internal class OpenedShots {
 }
 
 @Composable
-private fun rememberOpenedShots(scene: CaptureScene, chosen: HeldShot?): OpenedShots {
-    val opened = remember { OpenedShots() }
+private fun ShowChosen(opened: OpenedShots, scene: CaptureScene, chosen: HeldShot?) {
     val open by remember(scene.phase, scene.looking) { derivedStateOf { scene.looking || scene.phase.list > 0f } }
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val side = with(LocalDensity.current) { scene.geometry.card.width.roundToPx() }
@@ -211,7 +213,6 @@ private fun rememberOpenedShots(scene: CaptureScene, chosen: HeldShot?): OpenedS
             due != null -> opened.show(due, fade)
         }
     }
-    return opened
 }
 
 @Composable
@@ -224,14 +225,14 @@ internal fun FlyingShots(
     picture: ShotPictures,
     player: ShotPlayer,
 ) {
-    val opened = rememberOpenedShots(scene, held.firstOrNull { it.item.id == chosen?.id })
-    held.asReversed().sortedBy(opened::depth).forEach { shot ->
+    ShowChosen(scene.opened, scene, held.firstOrNull { it.item.id == chosen?.id })
+    held.asReversed().sortedBy(scene.opened::depth).forEach { shot ->
         key(shot) {
             // The edit tile draws this picture itself while it widens.
             val here = { if (scene.phase.editStarted) 0f else scene.phase.controls }
             val box = { lerp(scene.geometry.sent, scene.page.frame, scene.phase.list) }
             val phase by rememberUpdatedState(scene.phase)
-            Shown({ opened.shown(shot) { held.popsAllAbove(shot) } * here() }, Modifier.at(box)) {
+            Shown({ scene.opened.shown(shot) { held.popsAllAbove(shot) } * here() }, Modifier.at(box)) {
                 val whole = remember { WholeShot { phase.list } }
                 val tagged = if (shot.rank == 0 && !shot.leaving) Modifier.testTag(CAPTURE_SHOT_TAG) else Modifier
                 Box(Modifier.matchParentSize().popped(shot).then(tagged).cutTo(outline) { scene.phase.list }) {

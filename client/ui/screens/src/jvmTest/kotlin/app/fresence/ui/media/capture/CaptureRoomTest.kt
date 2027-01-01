@@ -532,6 +532,43 @@ class CaptureRoomTest : MainClockTest() {
         assertTrue(shown.none { it.isRed() }, "the red picture is still shown: $shown")
     }
 
+    private fun ComposeUiTest.trashTappedTwice() = repeat(2) {
+        onNodeWithTag(CAPTURE_LEFT_TAG, useUnmergedTree = true).performClick()
+        mainClock.advanceTimeBy(MID_MOTION_MS)
+    }
+
+    private fun postedPerRoom() = agent.model.value.media.items.values.sumOf { it.size }
+
+    @Test
+    fun neitherTheTrashNorARoomActsOnAPostThatIsNotOnScreenYet() = runSkikoOnMainClock(Phone) {
+        redOpenOverStriped()
+        val posted = postedCount()
+        val inRooms = postedPerRoom()
+
+        mainClock.autoAdvance = false
+        onAllNodes(hasContentDescription("Photo"))[2].performClick()
+        mainClock.advanceTimeBy(MID_MOTION_MS)
+        trashTappedTwice()
+        onNodeWithText("Weekend").performClick()
+        mainClock.advanceTimeBy(MID_MOTION_MS)
+
+        assertEquals(posted, postedCount(), "a post still waiting to be shown was deleted")
+        assertEquals(inRooms, postedPerRoom(), "a post still waiting to be shown changed rooms")
+
+        decoding.complete(Unit)
+        mainClock.advanceTimeBy(MID_MOTION_MS)
+        trashTappedTwice()
+
+        assertEquals(posted, postedCount(), "a post still fading in was deleted")
+
+        mainClock.autoAdvance = true
+        waitForIdle()
+        mainClock.autoAdvance = false
+        trashTappedTwice()
+
+        assertEquals(posted - 1, postedCount(), "the post on screen was not deleted")
+    }
+
     @Test
     fun thePostsPageDecodesNoPictureAtItsCameraSize() = runSkikoOnMainClock(Phone) {
         runBlocking {

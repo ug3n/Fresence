@@ -102,7 +102,11 @@ internal data class CaptureScene(
     val editing: ClipEditing?,
     val cookie: CookieShutter,
     val page: PageGeometry,
+    val opened: OpenedShots,
 ) {
+    // The chosen post, once it is the picture on screen: nothing acts on a post the person has not seen.
+    fun onScreen(chosen: StripItem?) = chosen?.takeIf(opened::shows)
+
     val card get() = lerp(geometry.card, page.card, phase.list)
     val frame get() = lerp(geometry.frame, page.frame, phase.list)
     val shutter get() = lerp(geometry.shutter, page.shutter, phase.list)
@@ -141,10 +145,11 @@ fun CaptureTiles(
     val shapes = remember { mutableStateMapOf<Any, Float>() }
     val rise = rememberRise(geometry, phase, looking, chosen?.let { shapes[it.id] ?: UNDECODED })
     val listed = remember(geometry, page.rooms.size, rise) { PageGeometry(geometry, page.rooms.size, rise) }
-    val scene = CaptureScene(state, geometry, captureInk(), phase, actions, shots.editing, cookie, listed)
+    val closed by remember(phase) { derivedStateOf { phase.open <= 0f } }
+    val opened = remember(closed) { OpenedShots() }
+    val scene = CaptureScene(state, geometry, captureInk(), phase, actions, shots.editing, cookie, listed, opened)
     val taken = remember { HeldShots() }
     val held = rememberHeldShots(taken, shots.items)
-    val closed by remember(scene.phase) { derivedStateOf { scene.phase.open <= 0f } }
     Box(modifier.fillMaxSize()) {
         if (!closed || state.open) {
             Backdrop(scene)

@@ -246,7 +246,7 @@ internal fun LeftTile(scene: CaptureScene, full: Boolean, chosen: StripItem?) {
     val press = when {
         !state.open -> null
         editing -> scene.actions.drop
-        scene.looking -> ({ chosen?.let { item -> arm.tapDelete { scene.actions.delete(item) } } ?: Unit })
+        scene.looking -> ({ scene.onScreen(chosen)?.let { item -> arm.tapDelete { scene.actions.delete(item) } } ?: Unit })
         state.recording -> scene.actions.discard
         else -> scene.actions.gallery
     }
@@ -314,7 +314,11 @@ internal fun RightTile(scene: CaptureScene, chosen: StripItem?) {
         !state.open -> null
         editor != null -> ({ editor.edits = editor.edits.toggleSound() })
         scene.looking && waits -> null
-        scene.looking -> ({ if (failed != null) scene.actions.retry(failed.key) else chosen?.let(scene.actions.share) ?: Unit })
+        scene.looking -> (
+            {
+                scene.onScreen(chosen)?.let { if (failed != null) scene.actions.retry(failed.key) else scene.actions.share(it) } ?: Unit
+            }
+            )
         else -> scene.actions.flip
     }
     val name = if (scene.looking || editor != null) null else stringResource(Res.string.clip_camera)
