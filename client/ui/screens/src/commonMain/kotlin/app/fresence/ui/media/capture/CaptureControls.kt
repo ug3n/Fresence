@@ -180,11 +180,11 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
         } else {
             Modifier
         }
-        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp).testTag(CAPTURE_SOUND_TAG)
+        val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp)
         val ringed = place.voiceRing(voice, ink.solid) { leaving(muted) * phase.recording }
         val error = MaterialTheme.colorScheme.error
         Box(ringed, contentAlignment = Alignment.Center) {
-            Box(Modifier.matchParentSize().then(sound), contentAlignment = Alignment.Center) {
+            Box(Modifier.matchParentSize().testTag(CAPTURE_SOUND_TAG).then(sound), contentAlignment = Alignment.Center) {
                 Shown({ phase.recording }) {
                     val tint = { lerp(ink.ink, error, muted) }
                     Symbol("mic", tint, Modifier.struckThrough(tint, ink.tile) { muted }, size = MicIcon)
