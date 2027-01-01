@@ -66,6 +66,12 @@ private const val WATER =
     "tile({ api: 2, record: { ml: { type: 'number', value: 250 } }, on: { drink: { add: () => ({}) } }, " +
         "sample: { records: [{ ml: 40 }] }, render: t => [text(sum(t.records, 'ml') + ' ml', 0, 0, 20)] });"
 
+private const val CHEERS =
+    "tile({ api: 2, name: 'Cheers', record: { word: { type: 'text', label: 'Word', friends: true } }, sample: { records: [] }, " +
+        "on: { cheer: { label: 'Cheer', friends: true, add: () => ({ word: 'yay' }) } }, share: t => ({ n: t.records.length }), " +
+        "render: t => [text((t.shared.n + t.waiting.length) + ' cheers' + " +
+        "t.waiting.map(w => ' ' + w.act + ' ' + w.word + ' ' + t.people[w.by]).join(''), 0, 0, 20)] });"
+
 private const val NICK_CARD =
     "tile({ settings: { nick: { type: 'text', label: 'Nick' } }, sample: {}, render: () => ({ nodes: [] }) });"
 
@@ -386,6 +392,35 @@ class TileProgramScenarioTest {
                 friend.seesOn(room, annId, "2 bowls")
             }
             for (device in friends + owner) assertEquals(whileAway, device.petScenes(room, annId), device.name)
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun anActOnATileWithShareShowsAtTheFriendWhileItsOwnerIsAwayAndBecomesOneRecord() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val (ann, bob) = harness.people("Ann", "Bob")
+            val room = ann.createRoom("Friends")
+            val annId = checkNotNull(ann.awaitModel { it.me != null }.me).account
+            val bobId = checkNotNull(bob.awaitModel { it.me != null }.me).account
+            bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+            ann.putTile("pet", CHEERS)
+            bob.core.setPresent(true)
+            bob.core.setRefreshHost(RefreshHost.Foreground)
+            bob.seesOn(room, annId, "0 cheers")
+            bob.awaitPasses(pass = {}, probe = { bob.held(room, annId) }, done = { it.view != null && it.snapshot?.shared != null })
+
+            ann.stop()
+            assertIs<TileTouched.Taken>(bob.core.customTiles.touchTile(FriendTile(room, annId, "pet"), "cheer"))
+            bob.seesOn(room, annId, "1 cheers cheer yay Bob")
+
+            val owner = harness.device("Ann", home = ann.home)
+            val made = owner.core.tileRecords.records("pet").first { it.isNotEmpty() }
+            assertEquals(listOf(bobId.bytes to "yay"), made.map { it.by_ to it.fields["word"]?.text })
+            bob.awaitPasses(pass = {}, probe = { bob.core.tiles.friends.pictures.value }, done = { it.isEmpty() })
+            bob.seesOn(room, annId, "1 cheers")
         } finally {
             harness.stopDevices()
         }

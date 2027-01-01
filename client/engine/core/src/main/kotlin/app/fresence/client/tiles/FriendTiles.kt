@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.time.Duration
@@ -131,11 +132,18 @@ private data class Sent(val scenes: Map<TileSize, Scene>, val states: Map<TileSi
     // A size the owner did not write again is one the new state did not change, so its scene is equal by itself. No sent
     // scene holds a canvas, so while a touch or an undo is `unsettled` an equal one does not show what was drawn there.
     fun shows(picture: Picture, unsettled: Boolean): Boolean = scenes.all { (size, scene) ->
-        states[size] == picture.state || scene == picture.scenes[size] && !(unsettled && size in picture.canvases)
+        picture.state != null && states[size] == picture.state || scene == picture.scenes[size] && !(unsettled && size in picture.canvases)
     }
 }
 
-private class Picture(val scenes: Map<TileSize, Scene>, val state: Long, val canvases: Map<TileSize, TileArt>)
+/** [state] is null for a program with share(), which draws also from what the state does not name. */
+private class Picture(val scenes: Map<TileSize, Scene>, val state: Long?, val canvases: Map<TileSize, TileArt>)
+
+/** What the room shared and the owner had sent when a program with share() last drew a waiting touch. */
+private data class Before(val shared: Map<String, *>?, val sent: Sent) {
+    // After a fold only a new drawing of the owner tells that it has the record; after an undo `shared` is as it was.
+    fun takenIn(seen: Seen, now: Sent): Boolean = seen.waiting.isEmpty() && (seen.snapshot.shared == shared || now != sent)
+}
 
 /** What this device holds of a tile it can run. */
 private class Seen(val held: HeldTile, val view: TileView, val snapshot: TileSnapshot) {
@@ -164,6 +172,7 @@ private class Local {
     var tried: Mark? = null
     var loaded: Long? = null
     var picture: Picture? = null
+    var before: Before? = null
 
     fun close() {
         engine?.close()
@@ -296,7 +305,11 @@ internal class FriendTiles(
         if (!open && seen.waiting.isEmpty() && tile !in locals) return null
         val local = locals.getOrPut(tile) { Local() }
         expireUndo(tile, sent)
-        if (local.picture?.let { sent.shows(it, unsettled(tile, seen)) } == true) local.picture = null
+        if (local.before?.takenIn(seen, sent) == true) {
+            ownerShows(tile, local)
+        } else if (local.picture?.let { sent.shows(it, unsettled(tile, seen)) } == true) {
+            local.picture = null
+        }
         val wait = when {
             !atHand.value || !seen.runs() -> null
             ahead(tile, local, seen) -> redraw(tile, local, seen, sent)
@@ -348,7 +361,8 @@ internal class FriendTiles(
         val mark = markOf(tile, seen, sent)
         if (mark == local.tried) return null
         // With nothing waiting the state here is the snapshot's, which needs no engine to be named.
-        if (seen.waiting.isEmpty() && sent.drewFrom(TileState(keys = seen.snapshot.state, acted_at = seen.snapshot.acted_at).stateHash())) {
+        val settled = seen.waiting.isEmpty() && local.before == null
+        if (settled && sent.drewFrom(TileState(keys = seen.snapshot.state, acted_at = seen.snapshot.acted_at).stateHash())) {
             ownerShows(tile, local)
         } else {
             val wait = time.wait(tile.owner)
@@ -357,7 +371,12 @@ internal class FriendTiles(
                 Painting.OutOfTime -> return time.wait(tile.owner)
                 Painting.Failed -> Unit
                 Painting.OwnerShowsIt -> ownerShows(tile, local)
-                is Painting.Done -> local.picture = drawn.picture.takeUnless { sent.shows(it, unsettled(tile, seen)) }
+                is Painting.Done -> {
+                    if (drawn.picture.state == null && seen.waiting.isNotEmpty() && local.before == null) {
+                        local.before = Before(seen.snapshot.shared, sent)
+                    }
+                    local.picture = drawn.picture.takeUnless { sent.shows(it, unsettled(tile, seen)) }
+                }
             }
         }
         local.tried = mark
@@ -366,6 +385,7 @@ internal class FriendTiles(
 
     private fun ownerShows(tile: FriendTile, local: Local) {
         local.picture = null
+        local.before = null
         undone.update { it - tile }
     }
 
@@ -395,7 +415,9 @@ internal class FriendTiles(
         env.log.warn("friend_tile_failed", "tile" to tile.tile, "room_id" to tile.room.bytes.hex(), cause = cause)
 
     private suspend fun picture(engine: TileEngine, tile: FriendTile, seen: Seen, sent: Sent, left: () -> Boolean): Painting {
-        declaration(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine) ?: return Painting.Failed
+        val declared = declaration(ViewVersion(tile.owner, tile.tile, seen.view.rev), engine) ?: return Painting.Failed
+        // Without it the program would draw its sample.
+        if (declared.shares && seen.snapshot.shared == null) return Painting.OwnerShowsIt
         var late = false
         val state = seen.held.shown { state, touches, owner, zone ->
             val after = engine.replay(state, touches, owner, zone) { left().also { late = !it } }
@@ -404,20 +426,44 @@ internal class FriendTiles(
         if (late) return Painting.OutOfTime
         if (state == null) return Painting.Failed
         val hash = state.stateHash()
-        if (sent.drewFrom(hash)) return Painting.OwnerShowsIt
+        if (!declared.shares && sent.drewFrom(hash)) return Painting.OwnerShowsIt
         val people = rooms.people(tile.room, tile.owner)
+        val waiting = if (declared.shares) waitingAdds(engine, declared, tile, seen, people, left) ?: return Painting.OutOfTime else null
         val arts = sent.scenes.keys.associateWith { size ->
-            (engine.draw(input(size, seen, state, people)) as? TileResult.Ok)?.value ?: return Painting.Failed
+            (engine.draw(input(size, seen, state, people, waiting)) as? TileResult.Ok)?.value ?: return Painting.Failed
         }
         val shown = arts.mapValues { it.value.forFriends() }
-        return Painting.Done(Picture(shown.mapValues { it.value.published() }, hash, shown.filterValues { it.keepsBack() }))
+        val named = hash.takeUnless { declared.shares }
+        return Painting.Done(Picture(shown.mapValues { it.value.published() }, named, shown.filterValues { it.keepsBack() }))
     }
 
-    private fun input(size: TileSize, seen: Seen, state: TileState, people: Map<String, String>) = TileInput(
+    /** What the touches waiting here will be as records; null out of time. */
+    private suspend fun waitingAdds(
+        engine: TileEngine,
+        declared: TileDeclaration,
+        tile: FriendTile,
+        seen: Seen,
+        people: Map<String, String>,
+        left: () -> Boolean,
+    ): JsonArray? {
+        val adds = AddsOfFriends(engine, declared, seen.snapshot, people)
+        for (added in seen.waiting.filter { it.author != seen.held.owner.bytes }) {
+            if (!left()) return null
+            when (val made = adds.fields(added)) {
+                is TileResult.Ok -> made.value?.let { adds.hold(tile.room, added, it) }
+                is TileResult.Failed -> if (made.problem == TileProblem.Timeout) return null
+            }
+        }
+        return adds.waiting()
+    }
+
+    private fun input(size: TileSize, seen: Seen, state: TileState, people: Map<String, String>, waiting: JsonArray?) = TileInput(
         cols = size.cols,
         rows = size.rows,
         now = now().toEpochMilliseconds(),
-        data = seen.snapshot.data_?.toJson(),
+        data = seen.snapshot.data_?.toJson().takeIf { waiting == null },
+        shared = seen.snapshot.shared?.toJson().takeIf { waiting != null },
+        waiting = waiting,
         knobs = seen.view.knobs.toJson(),
         zoneMinutes = seen.snapshot.zone_minutes,
         living = seen.view.living,
