@@ -18,9 +18,13 @@ import app.fresence.model.MediaId
 import app.fresence.model.ResolvedElement
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
+import app.fresence.model.scene.CanvasSlot
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.programTile
 import app.fresence.protocol.ApiPicture
 import app.fresence.uikit.minuteOf
 import fresence.content.v1.Element
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +55,7 @@ internal data class TileLook(
     val clipFile: String?,
     val live: LiveValues,
     val dark: Boolean,
+    val canvases: Map<CanvasSlot, TileArt> = emptyMap(),
 )
 
 internal class TileDrawing(val png: ByteArray, val width: Int, val height: Int, val readsTime: Boolean, val missing: Boolean = false)
@@ -79,7 +84,7 @@ internal class PictureStore(
         fun rested(): Boolean = started?.let { it.elapsedNow() >= REDRAW_AFTER } != false
     }
 
-    inner class Pass(private val draws: Boolean) {
+    inner class Pass(private val draws: Boolean, val canvases: Map<CanvasSlot, TileArt>) {
         val named = HashSet<String>()
         val dark by lazy { this@PictureStore.dark() }
 
@@ -111,8 +116,8 @@ internal class PictureStore(
 
     // A pass names every tile of one state: a tile it does not name has left its card, and so does the file.
     @Synchronized
-    fun <T> pass(draws: Boolean, state: (Pass) -> T): T {
-        val pass = Pass(draws)
+    fun <T> pass(draws: Boolean, canvases: Map<CanvasSlot, TileArt> = emptyMap(), state: (Pass) -> T): T {
+        val pass = Pass(draws, canvases)
         val result = state(pass)
         (tiles.keys - pass.named).forEach { key -> tiles.remove(key)?.let(::withdraw) }
         return result
@@ -204,6 +209,7 @@ internal class CardPictures(
     private val live: LiveValues,
     shown: List<VisibleTile>,
     private val now: Instant,
+    private val art: (tile: String, size: TileSize) -> TileArt?,
 ) {
     private val photo = shown.lastOrNull { it.view.shownKind == WidgetKind.PHOTOS }?.view?.newestPost()
     private val clip = shown.lastOrNull { it.view.shownKind == WidgetKind.CLIPS }?.view?.newestPost()
@@ -216,7 +222,10 @@ internal class CardPictures(
         val elements = tile.view.elements
         val drawnPhoto = photo?.takeIf { elements.any { it.photo != null } }
         val drawnClip = clip?.takeIf { elements.any { it.clip != null } }
-        val look = TileLook(tile.view, tile.dimmed, size, drawnPhoto?.let(::file), drawnClip?.let(::file), live, pass.dark)
+        val sizeInCells = TileSize(place.cols, place.rows)
+        val canvases = widget.programTile?.let { name -> art(name, sizeInCells)?.let { mapOf(CanvasSlot(name, sizeInCells) to it) } }
+        val look =
+            TileLook(tile.view, tile.dimmed, size, drawnPhoto?.let(::file), drawnClip?.let(::file), live, pass.dark, canvases.orEmpty())
         val ids = (elements.map { it.id } + listOfNotNull(drawnPhoto?.element?.id, drawnClip?.element?.id)).toSet()
         val id = widget.id.ifEmpty { widget.hashCode().toString() }
         return pass.picture("$card/$grid/$id", look, ids, present, now)

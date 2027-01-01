@@ -17,6 +17,7 @@ import app.fresence.model.PersonView
 import app.fresence.model.RoomId
 import app.fresence.model.RoomName
 import app.fresence.model.RoomView
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
@@ -28,6 +29,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.Incognito
 import fresence.content.v1.Layout
+import fresence.content.v1.TileArt
 import fresence.content.v1.Value
 import fresence.content.v1.Widget
 import fresence.local.v1.Config
@@ -107,6 +109,7 @@ internal fun customTile(id: String, setup: TileSetup? = TileSetup(), trouble: Ti
 
 internal class FakeTiles(tile: CustomTile = customTile("cup")) : TilePort {
     override val view = MutableStateFlow(CustomTilesView(listOf(tile)))
+    override val canvases = MutableStateFlow(emptyMap<CanvasSlot, TileArt>())
     val acted = CopyOnWriteArrayList<Acted>()
     var takes = true
     var onAct: suspend () -> Unit = {}

@@ -15,6 +15,8 @@ import androidx.compose.ui.SystemTheme
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import app.fresence.card.motion.LocalTileMotion
+import app.fresence.card.scene.LivingTiles
+import app.fresence.card.scene.LocalLivingTiles
 import app.fresence.card.sky.LocalCloudSprites
 import app.fresence.card.sky.stillCloudSprites
 import app.fresence.card.tile.CardAmbient
@@ -114,8 +116,10 @@ private fun StillTile(look: TileLook, clock: ReadClock, still: StillDrawing) {
     CompositionLocalProvider(LocalSystemTheme provides if (look.dark) SystemTheme.Dark else SystemTheme.Light) {
         FresenceTheme(dynamicColors = null) {
             val ambient = remember { CardAmbient(FfmpegClipDecoder, still = still) }
+            val living = remember(look.canvases) { LivingTiles { look.canvases } }
             CompositionLocalProvider(
                 LocalNow provides clock,
+                LocalLivingTiles provides living,
                 *LocalCardAmbient providesWithMedia ambient,
                 LocalCloudSprites provides sprites,
                 LocalTileMotion provides false,

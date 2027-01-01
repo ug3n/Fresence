@@ -1,6 +1,7 @@
 package app.fresence.desktop.api
 
 import app.fresence.card.geometry.GridKind
+import app.fresence.card.scene.artFor
 import app.fresence.card.sky.hourAt
 import app.fresence.card.tile.LiveValues
 import app.fresence.card.tile.VisibleTile
@@ -108,8 +109,10 @@ private fun person(model: AppModel, room: RoomId, card: RoomCardUi, now: Instant
 private fun tiles(model: AppModel, room: RoomId, person: PersonUi, now: Instant, scenes: ApiScenes?, pictures: PictureStore.Pass?): List<ApiTile> {
     val row = visible(person, person.card.row, GridKind.ROW)
     val detail = visible(person, person.card.detail, GridKind.DETAIL)
-    val drawn = pictures?.takeIf { person.card.sealed == null }?.let {
-        CardPictures(it, model, "${room.bytes.hex()}/${person.account.bytes.hex()}", person.live, row + detail, now)
+    val drawn = pictures?.takeIf { person.card.sealed == null }?.let { pass ->
+        CardPictures(pass, model, "${room.bytes.hex()}/${person.account.bytes.hex()}", person.live, row + detail, now) { tile, size ->
+            pass.canvases.artFor(tile, size, room, person.account.takeUnless { person.me })
+        }
     }
     return (row.map { GridKind.ROW to it } + detail.map { GridKind.DETAIL to it }).mapNotNull { (grid, tile) ->
         val api = apiTile(model, room, person, tile, now, scenes) ?: return@mapNotNull null

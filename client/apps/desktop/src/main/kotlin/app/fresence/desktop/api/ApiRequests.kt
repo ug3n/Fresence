@@ -113,7 +113,7 @@ internal class ApiRequests(
     private fun states(read: Read, scope: CoroutineScope) = flow {
         if (read.scenes) scenes.loadBuiltins()
         var first = true
-        merge(model.map { }, tiles.view.map { }, ticks).conflate().collect {
+        merge(model.map { }, tiles.view.map { }, tiles.canvases.map { }, ticks).conflate().collect {
             if (!first) delay(MERGE_CHANGES)
             first = false
             emit(state(read))
@@ -122,7 +122,7 @@ internal class ApiRequests(
 
     // A sealed card, incognito or an expired photo takes its picture away even while nobody asks for pictures.
     private suspend fun removeWithdrawn(pictures: PictureStore) = merge(model.map { }, ticks).conflate().collect {
-        if (pictures.holds()) pictures.pass(draws = false) { apiRooms(model.value, clock.now(), pictures = it) }
+        if (pictures.holds()) pictures.pass(draws = false, tiles.canvases.value) { apiRooms(model.value, clock.now(), pictures = it) }
     }
 
     fun switchedOff() {
@@ -136,7 +136,9 @@ internal class ApiRequests(
     private fun state(read: Read): String {
         val drawn = scenes.takeIf { read.scenes }
         val own = tiles.view.value.tiles
-        val rooms = pictures?.takeIf { read.pictures }?.pass(draws = true) { apiRooms(model.value, clock.now(), drawn, own, it) }
+        val rooms = pictures?.takeIf { read.pictures }?.pass(draws = true, tiles.canvases.value) {
+            apiRooms(model.value, clock.now(), drawn, own, it)
+        }
         return encode(ApiReply(ok = ApiResult(rooms = rooms ?: apiRooms(model.value, clock.now(), drawn, own))))
     }
 

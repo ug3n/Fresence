@@ -3,6 +3,7 @@ package app.fresence.desktop.api
 import app.fresence.client.runtime.Logger
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
 import app.fresence.protocol.ApiErrorCode
@@ -10,6 +11,7 @@ import app.fresence.protocol.ApiScene
 import app.fresence.protocol.ApiSceneNode
 import app.fresence.protocol.ApiTap
 import app.fresence.uikit.attempt
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +20,8 @@ import kotlin.time.Clock
 
 internal interface TilePort {
     val view: StateFlow<CustomTilesView>
+
+    val canvases: StateFlow<Map<CanvasSlot, TileArt>>
 
     /** False when the app did not take the tap. */
     suspend fun act(tile: String, act: String, value: KnobValue?, room: RoomId): Boolean

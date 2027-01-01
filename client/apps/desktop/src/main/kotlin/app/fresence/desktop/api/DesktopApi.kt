@@ -10,9 +10,11 @@ import app.fresence.desktop.doctor.DoctorReport
 import app.fresence.model.AppModel
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
 import app.fresence.protocol.ApiErrorCode
+import fresence.content.v1.TileArt
 import fresence.content.v1.Value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -34,6 +36,7 @@ internal suspend fun serveDesktopApi(core: Core, version: String, scope: Corouti
     }
     val tiles = object : TilePort {
         override val view = core.customTiles.view
+        override val canvases = core.customTiles.canvases
 
         override suspend fun act(tile: String, act: String, value: KnobValue?, room: RoomId): Boolean =
             core.customTiles.actOnTile(tile, act, value, room) != null
@@ -66,6 +69,7 @@ internal suspend fun serveDemoApi(model: StateFlow<AppModel>, version: String, l
     }
     val tiles = object : TilePort {
         override val view = MutableStateFlow(CustomTilesView())
+        override val canvases = MutableStateFlow(emptyMap<CanvasSlot, TileArt>())
 
         override suspend fun act(tile: String, act: String, value: KnobValue?, room: RoomId) = false
     }
