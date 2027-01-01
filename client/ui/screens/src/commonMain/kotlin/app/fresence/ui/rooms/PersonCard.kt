@@ -213,7 +213,7 @@ private fun cardLocals(card: PersonUi): Array<ProvidedValue<*>> = arrayOf(
 
 @Composable
 private fun rememberLivingTiles(card: PersonUi): LivingTiles {
-    val drawn = LocalTileActs.current as? OwnTileActs
+    val drawn = LocalTileActs.current as? DrawnCanvases
     val owner = card.account.takeUnless { card.me }
     return remember(drawn, card.room, owner) { LivingTiles(card.room, owner) { drawn?.canvases.orEmpty() } }
 }

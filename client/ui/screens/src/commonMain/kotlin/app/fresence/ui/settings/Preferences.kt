@@ -28,10 +28,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +51,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.card.resources.demo_mountains
+import app.fresence.card.scene.LocalTileActs
 import app.fresence.card.tile.outline
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.ui.GroupPosition
 import app.fresence.ui.RetryAction
 import app.fresence.ui.SettingsColumn
@@ -79,6 +83,7 @@ import app.fresence.ui.resources.shape_clover
 import app.fresence.ui.resources.shape_cookie
 import app.fresence.ui.room.Lifetime
 import app.fresence.ui.room.clip.tileShape
+import app.fresence.ui.rooms.CanvasesOnly
 import app.fresence.ui.rooms.PersonCard
 import app.fresence.ui.season.LocalSeason
 import app.fresence.ui.season.Season
@@ -91,6 +96,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.fadedAlpha
 import app.fresence.uikit.failedTint
 import app.fresence.uikit.theme.Motion
+import fresence.content.v1.TileArt
 import fresence.local.v1.OwnQuickAction
 import fresence.local.v1.ViewfinderShape
 import org.jetbrains.compose.resources.StringResource
@@ -168,14 +174,16 @@ fun ViewPage(state: ViewState, platform: Platform, onBack: (() -> Unit)?) {
 fun ViewContent(ui: ViewUiState, platform: Platform, edits: ViewEdits, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Scaffold(modifier, topBar = { FresenceTopBar(onBack) { Text(stringResource(Res.string.look_page_title)) } }) { padding ->
         SettingsColumn(Modifier.padding(padding), gap = LookGap) {
-            ui.view.own?.let { OwnPreview(it, ui.view.quick.own, platform.hasHover) }
+            ui.view.own?.let { OwnPreview(it, ui.view.canvases, ui.view.quick.own, platform.hasHover) }
             LookControls(ui, platform, edits)
         }
     }
 }
 
 @Composable
-private fun OwnPreview(own: PersonUi, quick: OwnQuickAction, computer: Boolean) {
+private fun OwnPreview(own: PersonUi, canvases: Map<CanvasSlot, TileArt>, quick: OwnQuickAction, computer: Boolean) {
+    val drawn = rememberUpdatedState(canvases)
+    val pictures = remember { CanvasesOnly(drawn) }
     val colors = MaterialTheme.colorScheme
     val symbol = when (quick) {
         OwnQuickAction.OWN_QUICK_ACTION_UNSPECIFIED -> "edit".takeIf { computer }
@@ -185,7 +193,7 @@ private fun OwnPreview(own: PersonUi, quick: OwnQuickAction, computer: Boolean) 
     }
     val presence = animateFloatAsState(if (symbol != null) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     Box {
-        PersonCard(own, showStickers = false)
+        CompositionLocalProvider(LocalTileActs provides pictures) { PersonCard(own, showStickers = false) }
         Box(
             Modifier.align(Alignment.TopEnd).padding(12.dp).size(PreviewButton)
                 .graphicsLayer { alpha = presence.value }

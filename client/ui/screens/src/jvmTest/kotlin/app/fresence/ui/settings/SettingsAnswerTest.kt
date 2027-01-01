@@ -22,6 +22,10 @@ import app.fresence.demo.SampleAgent
 import app.fresence.model.Agent
 import app.fresence.model.ClientError
 import app.fresence.model.CropRect
+import app.fresence.model.ElementId
+import app.fresence.model.scene.CanvasSlot
+import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.sceneElement
 import app.fresence.ui.app.BarePlatform
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.WithRunner
@@ -40,11 +44,25 @@ import app.fresence.uikit.LocalRunner
 import app.fresence.uikit.Runner
 import app.fresence.uikit.assertInsideWindow
 import app.fresence.uikit.assertTextsLaidOut
+import fresence.content.v1.Card
 import fresence.content.v1.DeviceKind
+import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
+import fresence.content.v1.Num
+import fresence.content.v1.Place
+import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneText
+import fresence.content.v1.SceneTile
+import fresence.content.v1.TileArt
+import fresence.content.v1.Widget
 import fresence.local.v1.Config
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import okio.ByteString
+import java.time.Instant
 import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,6 +70,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import fresence.content.v1.TileSize as TileArtSize
+
+private const val ART_WORDS = "Drawn from the canvas art"
 
 private const val UNREACHABLE = "No connection to the server"
 private const val RETRY = "Retry"
@@ -104,6 +125,34 @@ class SettingsAnswerTest : MainClockTest() {
                 }
             }
         }
+    }
+
+    @Test
+    fun anOwnCanvasTileShowsItsPictureOnTheViewPageCard() = runOnMainClock {
+        val words = SceneNode(x = Num(value_ = 40f), y = Num(value_ = 40f), fill = "onSurface", text = SceneText(text = ART_WORDS))
+        val whole = Scene(width = 152f, height = 72f, nodes = listOf(words))
+        val art = TileArt(sizes = listOf(TileArtSize(cols = 2, rows = 1, scene = whole)))
+        val observed = Instant.ofEpochSecond(DemoClock().now().epochSeconds)
+        val drawing = SceneDrawing(tile = "cup", cols = 2, rows = 1, scene = whole.copy(nodes = emptyList()), observed_at = observed)
+        val element = checkNotNull(sceneElement("cup", listOf(drawing)))
+        val widget = Widget(label = "Cup", place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = element.id)))
+        val model = sample.model.value
+        val me = checkNotNull(model.me)
+        val drawn = MutableStateFlow(
+            model.copy(
+                me = me.copy(content = me.content.copy(main_card = Card(name = "Eva", layout = Layout(row = listOf(widget))))),
+                cards = emptyMap(),
+                roomlessReadings = mapOf(me.device to mapOf(ElementId(element.id) to element)),
+            ),
+        )
+        val drawnAgent = object : Agent by sample {
+            override val model = drawn
+        }
+        val state = closing(ViewState(drawnAgent, DemoClock(), MutableStateFlow(mapOf(CanvasSlot("cup", TileSize(2, 1)) to art))))
+        page { ViewPage(state, BarePlatform(), onBack = {}) }
+        waitForIdle()
+
+        onNodeWithContentDescription(ART_WORDS, substring = true).assertExists()
     }
 
     @Test

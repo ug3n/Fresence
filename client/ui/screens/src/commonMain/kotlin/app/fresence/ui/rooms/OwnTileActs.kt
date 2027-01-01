@@ -1,17 +1,20 @@
 package app.fresence.ui.rooms
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.fresence.card.scene.TileActs
 import app.fresence.media.LogError
+import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
 import app.fresence.uikit.attempt
 import fresence.content.v1.Tap
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -29,6 +32,18 @@ internal object NoActs : TileActs {
     override fun act(tile: String, tap: Tap) = Unit
 }
 
+/** Where a card finds the pictures of the canvas tiles it shows. */
+internal interface DrawnCanvases : TileActs {
+    val canvases: Map<CanvasSlot, TileArt>
+}
+
+/** For a card that shows the canvases and takes no taps. */
+internal class CanvasesOnly(private val drawn: State<Map<CanvasSlot, TileArt>>) :
+    DrawnCanvases,
+    TileActs by NoActs {
+    override val canvases get() = drawn.value
+}
+
 /** A series of taps on one tile; [first] returns the state from before all of them. */
 internal data class UndoNotice(val tile: String, val first: TileUndo, val count: Int)
 
@@ -41,9 +56,9 @@ internal class OwnTileActs(
     private val scope: CoroutineScope,
     private val logWarn: LogError,
     private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-) : TileActs {
+) : DrawnCanvases {
     private var view by mutableStateOf(tiles.view.value)
-    var canvases by mutableStateOf(tiles.canvases.value)
+    override var canvases by mutableStateOf(tiles.canvases.value)
         private set
 
     var last: UndoNotice? by mutableStateOf(null)
