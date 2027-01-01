@@ -23,6 +23,8 @@ import fresence.content.v1.Place
 import fresence.content.v1.PrivateContent
 import fresence.content.v1.SavedCard
 import fresence.content.v1.Sticker
+import fresence.content.v1.TileRecord
+import fresence.content.v1.TileRecords
 import fresence.content.v1.Tombstone
 import fresence.content.v1.Widget
 import kotlinx.coroutines.CompletableDeferred
@@ -53,6 +55,9 @@ private fun named(name: String) = Content(card = Card(name = name))
 private fun sticker(id: String) = Content(note = Note(sticker = Sticker(id = id.encodeUtf8())))
 
 private fun accountNamed(name: String) = Content(account = AccountEntry(name = "main_card", content = AccountContent(main_card = Card(name = name))))
+
+private fun glasses(vararg ids: String) =
+    Content(tile_records = TileRecords("water", "2027-03", "phone".encodeUtf8(), 0, ids.map { TileRecord(id = it.encodeUtf8()) }))
 
 private fun unreachable() = GrpcException(GrpcStatus.UNAVAILABLE, "x", null, null)
 
@@ -276,6 +281,71 @@ class ContentResendTest {
         resend(writer)
 
         assertEquals(listOf<String?>("Bob"), rig.sentNames.takeLast(1))
+    }
+
+    @Test
+    fun recordsQueuedOfflineAreSentAfterTheDeviceLostTheAccountGroupAndCameBack() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.queueOffline(AccountWrite(glasses("a")))
+
+        rig.leaveRoom(writer)
+        val kept = writer.unsentRecords(rig.group)
+        rig.crypto.createGroup(rig.group)
+        rig.sendFailure[0] = null
+        rig.departed.clear()
+        resend(writer)
+
+        assertEquals(listOf(glasses("a").tile_records), kept)
+        assertEquals(listOf(glasses("a")), rig.departed)
+    }
+
+    @Test
+    fun recordsSentButNotReadBackAreSentAgainAfterTheDeviceLostTheAccountGroup() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        val writer = rig.writer()
+        writer.queue(rig.group, glasses("a"))
+        resend(writer)
+
+        rig.leaveRoom(writer)
+        rig.crypto.createGroup(rig.group)
+        writer.wake()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+
+        assertEquals(listOf(glasses("a"), glasses("a")), rig.departed)
+    }
+
+    @Test
+    fun recordsStillOnTheirWayWhenTheDeviceLostTheAccountGroupAreSentAgain() = runTest {
+        val rig = Rig(this).also { it.start() }
+        rig.accountGroup = true
+        rig.catchUps = {}
+        rig.hold = CompletableDeferred()
+        val writer = rig.writer()
+        writer.queue(rig.group, glasses("a"))
+        resend(writer)
+
+        rig.leaveRoom(writer)
+        rig.hold.complete(Unit)
+        runCurrent()
+        rig.crypto.createGroup(rig.group)
+        writer.wake()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+
+        assertEquals(listOf(glasses("a"), glasses("a")), rig.departed)
+    }
+
+    @Test
+    fun aNameChangeQueuedOfflineEndsWithTheAccountGroup() = runTest {
+        val rig = Rig(this).also { it.start() }
+        val writer = rig.queueOffline(AccountWrite(savedCard(SavedCard())))
+
+        rig.leaveRoom(writer)
+
+        assertEquals(emptyList(), rig.outbox.state.value.writes)
     }
 
     @Test

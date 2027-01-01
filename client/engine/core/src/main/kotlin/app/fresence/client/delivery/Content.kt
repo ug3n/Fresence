@@ -249,6 +249,15 @@ private fun madeByPerson(row: ContentWrite): Boolean {
     return content.card == null && content.forwards == null
 }
 
+private fun ContentStore.movedPast(row: ContentWrite): Boolean {
+    if (row.derived_by.size == 0) return false
+    val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return false
+    return loggedSeq(row.group, row.derived_by, key, row.derived_device) > row.base
+}
+
+private fun holdsOwnRecords(row: ContentWrite, account: ByteString?): Boolean =
+    row.group == account && madeByPerson(row) && Content.ADAPTER.decode(row.content).tile_records != null
+
 private fun replaces(held: ContentWrite, group: ByteString, key: String?): Boolean =
     key != null && held.group == group && rowKey(Content.ADAPTER.decode(held.content)) == key
 
@@ -922,6 +931,9 @@ internal class ContentWriter(
     private suspend fun isBroken(group: ByteString): Boolean = crypto().broken(group.toByteArray()) != null
 
     private fun outOfRoom(row: ContentWrite, waits: Boolean): ContentWrite? = when {
+        // A new row is unposted, and a post under way marks the old one. The outbox skips an equal row, so base, unused
+        // for records, has to differ.
+        holdsOwnRecords(row, accountGroup()) -> row.copy(base = row.base + 1)
         !madeByPerson(row) || Content.ADAPTER.decode(row.content).note == null -> null
         row.refused != null -> row
         progressOf(row).posted || calledNow(row) -> null
@@ -1301,12 +1313,6 @@ internal class ContentWriter(
     private fun carriesStaleCard(row: ContentWrite): Boolean = checkedCard(row)?.let { roomCards?.stillAsks?.invoke(row.group, it) == false }
         ?: false
 
-    private fun movedPast(row: ContentWrite): Boolean {
-        if (row.derived_by.size == 0) return false
-        val key = objectKey(Content.ADAPTER.decode(row.content)) ?: return false
-        return content.loggedSeq(row.group, row.derived_by, key, row.derived_device) > row.base
-    }
-
     private fun carriesUnwantedPost(row: ContentWrite): Boolean =
         sectionOf(row)?.let { !outbox.state.value.stillWants(row.group, it, serverClock.now()) } ?: false
 
@@ -1367,7 +1373,7 @@ internal class ContentWriter(
         val slot = slot(row)
         while (true) {
             settle(row.group)
-            if (movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return Posting.Stale
+            if (content.movedPast(row) || carriesUnwantedPost(row) || carriesStaleCard(row)) return Posting.Stale
             // The cursor is taken before the log is compared, so an entry read in between is refused and not overwritten.
             val merges = queuedEdit(row).merges
             val readSeq = row.takeIf { merges }?.let { crypto().cursor(row.group.toByteArray()) }
