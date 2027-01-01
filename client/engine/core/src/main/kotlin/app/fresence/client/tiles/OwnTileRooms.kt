@@ -15,15 +15,20 @@ import app.fresence.client.tiles.drawings.heldDrawings
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
 import app.fresence.model.HeldDrawing
+import app.fresence.model.MemberCard
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
+import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.placedTiles
+import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.tiles.LogHead
+import app.fresence.protocol.OFF_CARD_TILES_MAX
 import fresence.content.v1.Content
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Layout
 import fresence.content.v1.TileTouches
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +45,13 @@ internal fun AccountContent.awaitedDrawings(here: ByteString, shown: Map<RoomId,
         .toMap()
 }
 
+private fun Layout.namedTiles(): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX)).flatMap { widget ->
+    listOfNotNull(
+        widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device },
+        widget.program?.let { it.tile to ByteString.EMPTY },
+    )
+}
+
 /** The rooms of the account over what delivery holds of them. */
 internal class OwnTileRooms(
     private val shownState: StateFlow<IdentityState>,
@@ -51,8 +63,10 @@ internal class OwnTileRooms(
     private val catchUp: suspend (Collection<ByteString>) -> Unit,
     private val cursor: suspend (ByteArray) -> Long?,
     private val nameIn: (RoomId, AccountId) -> String?,
+    private val cards: StateFlow<Map<RoomId, Map<AccountId, MemberCard>>>,
 ) : TileRooms {
     override val changes: Flow<Unit> = merge(
+        cards.map { },
         store.changed.map { },
         writer.queued.map { },
         shownState.map { },
@@ -87,6 +101,20 @@ internal class OwnTileRooms(
         val gone = queued.mapNotNull { it.tombstone?.removed?.tile_view?.tile }
             .filterTo(HashSet()) { tile -> queued.last { objectKey(it) == tileViewKey(tile) }.tombstone != null }
         return views - gone
+    }
+
+    override fun cardTiles(): Map<FriendTile, Set<ByteString>> {
+        val me = ready?.account ?: return emptyMap()
+        val named = HashMap<FriendTile, Set<ByteString>>()
+        for ((room, members) in cards.value) {
+            for ((owner, member) in members - me) {
+                for ((tile, device) in member.card.layout?.namedTiles().orEmpty()) {
+                    val of = FriendTile(room, owner, tile)
+                    named[of] = named[of].orEmpty() + listOfNotNull(device.takeIf { it.size > 0 })
+                }
+            }
+        }
+        return named
     }
 
     override fun drawings(room: RoomId, owner: AccountId): Map<String, List<HeldDrawing>> =

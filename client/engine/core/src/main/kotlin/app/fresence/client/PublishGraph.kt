@@ -115,7 +115,7 @@ internal class PublishGraph(
 
     private val tileRooms = OwnTileRooms(
         shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
-        { identity.crypto.cursor(it) }, data.cards::lastName,
+        { identity.crypto.cursor(it) }, data.cards::lastName, data.cards.state,
     )
 
     val tiles = OwnTiles(

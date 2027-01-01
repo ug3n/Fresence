@@ -33,7 +33,7 @@ import kotlin.time.Instant
 
 private val LEAST_GAP = 1.seconds
 private val GAP_SPREAD = 4.seconds
-private val LONGEST_SLEEP = 10.minutes
+internal val LONGEST_SLEEP = 10.minutes
 
 internal fun drawingGap(random: Random): Duration = LEAST_GAP + random.nextLong(GAP_SPREAD.inWholeMilliseconds).milliseconds
 

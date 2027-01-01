@@ -8,36 +8,62 @@ import app.fresence.client.tiles.refusedLink
 import app.fresence.model.AccountId
 import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
+import app.fresence.model.ShownDrawing
 import app.fresence.model.brokenBound
 import app.fresence.model.fits
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.TileSize
 import app.fresence.model.shownDrawing
+import app.fresence.model.toInstant
 import app.fresence.protocol.TILE_FORMAT
 import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
+import okio.ByteString
 import kotlin.time.Instant
 
-/** No scenes for a drawing of a later format: the viewer shows the tile's name in its place. */
-internal class FriendDrawing(val scenes: Map<TileSize, Scene>, val canvases: Map<TileSize, TileArt>)
+/**
+ * What one member drew of a tile, current until [until]; [devices] are those their card reads it from. No scenes for a drawing
+ * of a later format: the viewer shows the tile's name in its place.
+ */
+internal class FriendDrawing(
+    val scenes: Map<TileSize, Scene>,
+    val canvases: Map<TileSize, TileArt>,
+    val devices: Set<ByteString>,
+    val since: Instant,
+    val until: Instant,
+)
+
+/** [changesAt] is when a timed withdrawal ends and a drawing under it comes back. */
+internal class FriendReading(val drawings: Map<FriendTile, FriendDrawing>, val changesAt: Instant?)
 
 /** The drawings other members published, each unpacked once for as long as it is shown. */
 internal class FriendDrawings {
-    private var read = mapOf<FriendTile, Pair<TileDrawing, FriendDrawing?>>()
+    private data class Source(val drawing: TileDrawing, val devices: Set<ByteString>)
 
-    fun of(tiles: Set<FriendTile>, held: (RoomId, AccountId) -> Map<String, List<HeldDrawing>>, now: Instant): Map<FriendTile, FriendDrawing> {
+    private var read = mapOf<FriendTile, Pair<Source, FriendDrawing?>>()
+
+    /** [tiles] are those the members' cards name, each with the devices a card names for it. */
+    fun of(tiles: Map<FriendTile, Set<ByteString>>, held: (RoomId, AccountId) -> Map<String, List<HeldDrawing>>, now: Instant): FriendReading {
         val ofOwners = HashMap<Pair<RoomId, AccountId>, Map<String, List<HeldDrawing>>>()
-        read = tiles.mapNotNull { tile ->
-            val ofOwner = ofOwners.getOrPut(tile.room to tile.owner) { held(tile.room, tile.owner) }
-            val drawing = ofOwner[tile.tile]?.let { shownDrawing(it, now) }?.drawing ?: return@mapNotNull null
-            tile to (read[tile]?.takeIf { it.first == drawing } ?: (drawing to opened(drawing)))
+        var changesAt: Instant? = null
+        read = tiles.mapNotNull { (tile, named) ->
+            val ofTile = ofOwners.getOrPut(tile.room to tile.owner) { held(tile.room, tile.owner) }[tile.tile] ?: return@mapNotNull null
+            for (end in ofTile.mapNotNull { it.withdrawal?.until?.toInstant() }) {
+                if (end > now && changesAt.let { it == null || end < it }) changesAt = end
+            }
+            val shown = shownDrawing(ofTile, now) ?: return@mapNotNull null
+            val source = Source(shown.drawing, named.ifEmpty { setOf(shown.device) })
+            tile to (read[tile]?.takeIf { it.first == source } ?: (source to opened(shown, source.devices)))
         }.toMap()
-        return read.mapNotNull { (tile, drawing) -> drawing.second?.let { tile to it } }.toMap()
+        return FriendReading(read.mapNotNull { (tile, drawing) -> drawing.second?.let { tile to it } }.toMap(), changesAt)
     }
 
-    private fun opened(drawing: TileDrawing): FriendDrawing? {
-        if (drawing.format > TILE_FORMAT) return FriendDrawing(emptyMap(), emptyMap())
+    private fun opened(shown: ShownDrawing, devices: Set<ByteString>): FriendDrawing? {
+        val drawing = shown.drawing
+        val since = drawing.starts.firstOrNull()?.toInstant() ?: return null
+        val until = drawing.valid_until?.toInstant() ?: since
+        if (drawing.format > TILE_FORMAT) return FriendDrawing(emptyMap(), emptyMap(), devices, since, until)
         if (!drawing.fits()) return null
         val art = unpackedArt(drawing.art)?.takeIf { it.fits(drawing.starts.size) } ?: return null
         val scenes = mutableMapOf<TileSize, Scene>()
@@ -50,6 +76,6 @@ internal class FriendDrawings {
             scenes[at] = wire
             if (one.keepsBack()) canvases[at] = one
         }
-        return if (scenes.isEmpty()) null else FriendDrawing(scenes, canvases)
+        return if (scenes.isEmpty()) null else FriendDrawing(scenes, canvases, devices, since, until)
     }
 }

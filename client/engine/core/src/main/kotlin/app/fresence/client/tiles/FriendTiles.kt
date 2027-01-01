@@ -7,7 +7,9 @@ import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.drawings.FriendDrawing
 import app.fresence.client.tiles.drawings.FriendDrawings
+import app.fresence.client.tiles.drawings.LONGEST_SLEEP
 import app.fresence.model.AccountId
+import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.boundSection
@@ -18,9 +20,12 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.size
 import app.fresence.model.tiles.OrderedTouch
 import app.fresence.model.tiles.waitingTouches
+import app.fresence.model.toWire
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Scene
+import fresence.content.v1.SceneDrawing
+import fresence.content.v1.SceneSizes
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileState
@@ -44,6 +49,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlin.time.toJavaDuration
 
 /** What became of a friend's touch. */
 internal sealed interface FriendTouch {
@@ -55,28 +61,55 @@ internal sealed interface FriendTouch {
     data object WaitsForOwner : FriendTouch
 }
 
+/** A member's tile as drawn for this viewer; [drawn] is absent while it is run here. */
+internal data class FriendPicture(val scenes: Map<TileSize, Scene>, val drawn: Published? = null)
+
+/** The owner's drawing a picture came from: it is current until [until], and their card reads it from [devices]. */
+internal data class Published(val devices: Set<DeviceId>, val since: Instant, val until: Instant)
+
 /** The sections with each picture in place of the owner's scene of its size, where the section still fits with it. */
-internal fun RoomElements.withPictures(pictures: Map<FriendTile, Map<TileSize, Scene>>): RoomElements {
+internal fun RoomElements.withPictures(pictures: Map<FriendTile, FriendPicture>): RoomElements {
     if (pictures.isEmpty()) return this
     val merged = toMutableMap()
     for ((tile, picture) in pictures) {
-        val members = merged[tile.room] ?: continue
-        val devices = members[tile.owner] ?: continue
+        val devices = merged[tile.room]?.get(tile.owner).orEmpty()
         val id = ElementId(TILE_PREFIX + tile.tile)
         val drawn = devices.mapValues { (_, section) -> section.withPicture(id, picture) }
         // On all of the owner's devices or on none, so that the tile does not depend on which of them is shown.
-        if (picture.isNotEmpty() && devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue
-        merged[tile.room] = members + (tile.owner to drawn)
+        if (picture.scenes.isNotEmpty() && devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue
+        val made = picture.drawn?.devices.orEmpty()
+            .filter { devices[it]?.get(id)?.scene == null }
+            .associateWith { drawn[it].orEmpty() + (id to picture.element(id)) }
+        if (drawn.isEmpty() && made.isEmpty()) continue
+        merged[tile.room] = merged[tile.room].orEmpty() + (tile.owner to drawn + made)
     }
     return merged
 }
 
-private fun Map<ElementId, Element>.withPicture(id: ElementId, picture: Map<TileSize, Scene>): Map<ElementId, Element> {
+private fun Map<ElementId, Element>.withPicture(id: ElementId, picture: FriendPicture): Map<ElementId, Element> {
     val element = this[id] ?: return this
     val sizes = element.scene ?: return this
     // No size at all: a drawing this version cannot read, so the card names the tile and draws nothing of it.
-    val drawings = if (picture.isEmpty()) emptyList() else sizes.drawings.map { drawing -> picture[drawing.size]?.let { drawing.copy(scene = it) } ?: drawing }
-    return this + (id to element.copy(scene = sizes.copy(drawings = drawings)))
+    val drawings = if (picture.scenes.isEmpty()) {
+        emptyList()
+    } else {
+        sizes.drawings.map { drawing -> picture.scenes[drawing.size]?.let { drawing.copy(scene = it) } ?: drawing }
+    }
+    return this + (id to element.copy(scene = sizes.copy(drawings = drawings)).aged(picture.drawn))
+}
+
+// The age of the drawing, so that one past its end gets the mark of old data.
+private fun Element.aged(drawn: Published?): Element = if (drawn == null) {
+    this
+} else {
+    copy(observed_at = drawn.since.toWire(), valid_for = (drawn.until - drawn.since).coerceAtLeast(Duration.ZERO).toJavaDuration())
+}
+
+private fun FriendPicture.element(id: ElementId): Element {
+    val drawings = scenes.entries.sortedWith(compareBy({ it.key.cols }, { it.key.rows })).map { (size, scene) ->
+        SceneDrawing(tile = id.value.removePrefix(TILE_PREFIX), scene = scene, observed_at = drawn?.since?.toWire(), cols = size.cols, rows = size.rows)
+    }
+    return Element(id = id.value, scene = SceneSizes(drawings)).aged(drawn)
 }
 
 // The bound keeps drawings in order until the section is full, so fewer of them means something in it does not fit.
@@ -145,10 +178,10 @@ internal class FriendTiles(
     private val engineOf: (tile: String, code: String) -> TileEngine,
     private val monotonic: () -> Duration = env.clock::monotonic,
 ) {
-    private val shown = MutableStateFlow<Map<FriendTile, Map<TileSize, Scene>>>(emptyMap())
+    private val shown = MutableStateFlow<Map<FriendTile, FriendPicture>>(emptyMap())
 
     /** The tiles drawn here, each in place of the owner's scenes. */
-    val pictures: StateFlow<Map<FriendTile, Map<TileSize, Scene>>> = shown.asStateFlow()
+    val pictures: StateFlow<Map<FriendTile, FriendPicture>> = shown.asStateFlow()
 
     private val drawings = MutableStateFlow<Map<CanvasSlot, TileArt>>(emptyMap())
 
@@ -200,7 +233,7 @@ internal class FriendTiles(
 
     /** Takes back this device's touch `n` and those after it, unless a state already covers them. */
     fun undo(tile: FriendTile, n: Long) {
-        val drawn = rooms.account()?.let { sentBy(elements.value, it)[tile] }
+        val drawn = rooms.account()?.let { sentNow(it)[tile] }
         queue.update(tile) { unwritten ->
             val left = rooms.held(tile.room, tile.tile, unwritten, tile.owner)?.withdrawnFrom(n)
             if (left != null && drawn != null) undone.update { it + (tile to drawn) }
@@ -232,16 +265,18 @@ internal class FriendTiles(
 
     private suspend fun pass() {
         val me = rooms.account() ?: return
-        val sent = sentBy(elements.value, me)
         val before = byOwner
-        byOwner = published.of(sent.keys, rooms::drawings, now())
+        val reading = published.of(rooms.cardTiles(), rooms::drawings, now())
+        byOwner = reading.drawings
+        val sent = sentNow(me)
         for (tile in before.keys + byOwner.keys) if (before[tile] !== byOwner[tile]) publish(tile, locals[tile]?.picture)
         for (tile in locals.keys - sent.keys) forget(tile)
         val lists = HashMap<RoomId, Set<String>>()
         val waits = sent
             .filterKeys { inUseHere(it) || touchesKey(it.owner, it.tile) in lists.getOrPut(it.room) { rooms.touchesKeys(it.room) } }
             .mapNotNull { (tile, drawings) -> look(tile, drawings) }
-        due.value = waits.minOrNull()?.let { monotonic() + it }
+        val comeback = reading.changesAt?.let { minOf(it - now(), LONGEST_SLEEP) }
+        due.value = (waits + listOfNotNull(comeback)).minOrNull()?.let { monotonic() + it }
     }
 
     private fun inUseHere(tile: FriendTile): Boolean = tile in opened.value || tile in locals || tile in undone.value || queue[tile] != null
@@ -411,11 +446,15 @@ internal class FriendTiles(
 
     private fun publish(tile: FriendTile, picture: Picture?) {
         // What runs here is ahead of the owner's drawing, and that drawing is ahead of the owner's scenes.
-        val scenes = picture?.scenes ?: byOwner[tile]?.scenes
+        val drawn = if (picture != null) {
+            FriendPicture(picture.scenes)
+        } else {
+            byOwner[tile]?.let { FriendPicture(it.scenes, Published(it.devices.mapTo(HashSet(), ::DeviceId), it.since, it.until)) }
+        }
         val canvases = picture?.canvases ?: byOwner[tile]?.canvases
         val slots = canvases.orEmpty().map { (size, art) -> CanvasSlot(tile.tile, size, tile.room, tile.owner) to art }
         drawings.update { all -> all.filterKeys { it.tile != tile.tile || it.room != tile.room || it.owner != tile.owner } + slots }
-        shown.update { if (scenes == null) it - tile else it + (tile to scenes) }
+        shown.update { if (drawn == null) it - tile else it + (tile to drawn) }
     }
 
     private fun forget(tile: FriendTile) {
@@ -429,6 +468,10 @@ internal class FriendTiles(
             rooms.write(tile.room, Content(tile_touches = touches))
         }
     }
+
+    // A drawing with no scene of the owner under it stands for that scene, with no state to name.
+    private fun sentNow(me: AccountId): Map<FriendTile, Sent> =
+        byOwner.filterValues { it.scenes.isNotEmpty() }.mapValues { Sent(it.value.scenes, emptyMap()) } + sentBy(elements.value, me)
 
     private fun sentBy(elements: RoomElements, me: AccountId): Map<FriendTile, Sent> = buildMap {
         for ((room, members) in elements) {

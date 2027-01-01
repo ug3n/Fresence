@@ -7,6 +7,7 @@ import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountId
 import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
+import app.fresence.model.scene.FriendTile
 import app.fresence.model.tiles.LogHead
 import app.fresence.model.tiles.TileReplay
 import app.fresence.model.tiles.roundAfter
@@ -37,6 +38,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import okio.Buffer
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -81,6 +83,9 @@ internal interface TileRooms {
 
     /** What the devices of `owner` hold of the drawings in the room, by tile. */
     fun drawings(room: RoomId, owner: AccountId): Map<String, List<HeldDrawing>> = emptyMap()
+
+    /** The tiles the cards of other members name, each with the devices a card names for it. */
+    fun cardTiles(): Map<FriendTile, Set<ByteString>> = emptyMap()
 
     /** Keys of the touches lists the room holds, queued writes counted. */
     fun touchesKeys(room: RoomId): Set<String>

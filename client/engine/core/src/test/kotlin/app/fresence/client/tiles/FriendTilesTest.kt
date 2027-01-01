@@ -55,6 +55,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
@@ -90,6 +91,10 @@ private class FriendRoom(val log: SimRoom, val me: SimDevice, val account: Accou
     var drawn = emptyList<HeldDrawing>()
 
     override fun drawings(room: RoomId, owner: AccountId) = mapOf(PET to drawn)
+
+    var named = mapOf(FriendTile(HOME, MAYA, PET) to emptySet<ByteString>())
+
+    override fun cardTiles() = named
 
     fun arrived() {
         me.read()
@@ -212,7 +217,7 @@ private class Friend(private val scope: TestScope, val log: SimRoom, account: Ac
         scope.runCurrent()
     }
 
-    val picture: String? get() = tiles.pictures.value[TILE]?.getValue(SMALL)?.says()
+    val picture: String? get() = tiles.pictures.value[TILE]?.scenes?.getValue(SMALL)?.says()
 
     val runs get() = engines.sumOf { it.runs.value }
 
@@ -225,7 +230,7 @@ private class Friend(private val scope: TestScope, val log: SimRoom, account: Ac
     val written get() = rooms.wrote.mapNotNull { it.tile_touches }
 
     suspend fun pictureSays(text: String) {
-        tiles.pictures.first { it[TILE]?.getValue(SMALL)?.says() == text }
+        tiles.pictures.first { it[TILE]?.scenes?.getValue(SMALL)?.says() == text }
     }
 }
 
@@ -295,6 +300,37 @@ class FriendTilesTest {
 
         assertTrue(friend.tiles.pictures.value.isEmpty())
         assertTrue(friend.tiles.canvases.value.isEmpty())
+    }
+
+    @Test
+    fun aDrawingWithNoSceneOfTheOwnerUnderItMakesTheTileAndOneOfAnUnnamedTileDoesNot() = runTest {
+        val friend = Friend(this, SimRoom())
+        friend.rooms.drawn = listOf(publishedDrawing(scene("new")))
+        friend.arrived()
+
+        val element = friend.elements.value.withPictures(friend.tiles.pictures.value).getValue(HOME).getValue(MAYA).values.single().values.single()
+        assertEquals("new", element.scene?.drawings?.single()?.scene?.says())
+
+        friend.rooms.named = emptyMap()
+        friend.arrived()
+
+        assertTrue(friend.tiles.pictures.value.isEmpty())
+    }
+
+    @Test
+    fun aDrawingComesBackWhenATimedWithdrawalEnds() = runTest {
+        val friend = Friend(this, SimRoom())
+        val drawing = publishedDrawing(scene("new"))
+        val until = wireOf(friend.log.now + 5.minutes)
+        friend.rooms.drawn = listOf(HeldDrawing(drawing.device, drawing.drawing, withdrawal = TileWithdrawal(PET, seq = Long.MAX_VALUE, until = until)))
+        friend.arrived()
+        assertTrue(friend.tiles.pictures.value.isEmpty())
+
+        friend.log.pass(6.minutes)
+        advanceTimeBy(6.minutes)
+        runCurrent()
+
+        assertTrue(friend.tiles.pictures.value.isNotEmpty())
     }
 
     @Test
@@ -458,7 +494,7 @@ class FriendTilesTest {
 
         room.touched("a")
 
-        assertEquals("tertiaryContainer", room.friend.tiles.pictures.value[TILE]?.getValue(SMALL)?.plate)
+        assertEquals("tertiaryContainer", room.friend.tiles.pictures.value[TILE]?.scenes?.getValue(SMALL)?.plate)
     }
 
     @Test
@@ -758,7 +794,7 @@ class FriendPicturesTest {
         val owners = mapOf(element(PET, SMALL to scene("old"), LARGE to scene("old large")))
         val drawn = mapOf(element(PET, SMALL to scene("new"), LARGE to scene("old large")))
 
-        val shown = sections(PHONE to owners, LAPTOP to owners).withPictures(mapOf(TILE to mapOf(SMALL to scene("new"))))
+        val shown = sections(PHONE to owners, LAPTOP to owners).withPictures(mapOf(TILE to FriendPicture(mapOf(SMALL to scene("new")))))
 
         assertEquals(sections(PHONE to drawn, LAPTOP to drawn), shown)
     }
@@ -767,8 +803,8 @@ class FriendPicturesTest {
     fun aPictureOfATileNoDeviceShowsAddsNothing() {
         val held = sections(PHONE to mapOf(element("cup", SMALL to scene("cup"))))
         val pictures = mapOf(
-            TILE to mapOf(SMALL to scene("new")),
-            FriendTile(RoomId("work".encodeUtf8()), MAYA, "cup") to mapOf(SMALL to scene("new")),
+            TILE to FriendPicture(mapOf(SMALL to scene("new"))),
+            FriendTile(RoomId("work".encodeUtf8()), MAYA, "cup") to FriendPicture(mapOf(SMALL to scene("new"))),
         )
 
         assertEquals(held, held.withPictures(pictures))
@@ -780,7 +816,10 @@ class FriendPicturesTest {
         val others = (1..5).map { element("t$it", SMALL to scene(full)) }
         val pet = element(PET, SMALL to scene("old"))
         val held = sections(PHONE to (listOf(pet) + others).toMap(), LAPTOP to mapOf(pet))
-        val pictures = mapOf(TILE to mapOf(SMALL to scene(full)), FriendTile(HOME, MAYA, "t1") to mapOf(SMALL to scene("new")))
+        val pictures = mapOf(
+            TILE to FriendPicture(mapOf(SMALL to scene(full))),
+            FriendTile(HOME, MAYA, "t1") to FriendPicture(mapOf(SMALL to scene("new"))),
+        )
 
         val devices = held.withPictures(pictures).getValue(HOME).getValue(MAYA)
 
