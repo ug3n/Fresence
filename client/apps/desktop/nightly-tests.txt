@@ -7,3 +7,5 @@ AskCardJourneyTest
 ScreenSizesTest
 # failed with no input moved at df647aa36545 and passed again: master set red at df647aa36, the rerun at df647aa36 passed with no input moved
 HyprlandPresenceTest
+# failed with no input moved at b47121ee721c and passed again: master set red at b47121ee7, the rerun at b47121ee7 passed with no input moved
+PhoneViewerJourneyTest
