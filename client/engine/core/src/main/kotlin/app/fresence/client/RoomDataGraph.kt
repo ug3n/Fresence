@@ -20,7 +20,7 @@ import app.fresence.client.rooms.RememberedJoins
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.Stickers
-import app.fresence.client.tiles.TileRecordBook
+import app.fresence.client.tiles.records.TileRecordBook
 import fresence.local.v1.Outbox
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.random.Random

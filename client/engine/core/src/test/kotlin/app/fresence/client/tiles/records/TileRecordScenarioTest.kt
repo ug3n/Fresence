@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.records
 
 import app.fresence.client.NextHarness
 import app.fresence.client.TestDevice
@@ -15,7 +15,6 @@ import app.fresence.model.roomRecords
 import app.fresence.protocol.TILE_FRIEND_RECORDS_PER_DAY
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.datetime.TimeZone
@@ -208,8 +207,8 @@ class TileRecordScenarioTest {
         next.joinAccountOf(tablet)
 
         next.awaitAmounts(300)
-        delay(2.seconds)
-        assertEquals(listOf(300), next.book.now(WATER).amounts)
+        tablet.drink(50)
+        next.awaitAmounts(50, 300)
     }
 
     private suspend fun pair(tabletWait: Duration = 100.milliseconds): Pair<TestDevice, TestDevice> {

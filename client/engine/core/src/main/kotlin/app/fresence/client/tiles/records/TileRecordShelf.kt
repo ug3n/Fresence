@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.records
 
 import app.fresence.client.runtime.RandomSource
 import app.fresence.model.RecordsBound

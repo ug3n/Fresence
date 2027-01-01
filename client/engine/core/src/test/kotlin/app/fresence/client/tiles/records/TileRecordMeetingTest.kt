@@ -1,4 +1,4 @@
-package app.fresence.client.tiles
+package app.fresence.client.tiles.records
 
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
