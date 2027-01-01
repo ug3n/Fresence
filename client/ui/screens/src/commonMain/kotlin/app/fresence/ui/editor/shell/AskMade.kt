@@ -65,8 +65,10 @@ import app.fresence.ui.factory.PlateTiles
 import app.fresence.ui.factory.starter
 import app.fresence.ui.factory.waitingPlate
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.action_done
 import app.fresence.ui.resources.ask_draw
 import app.fresence.ui.resources.ask_keep_mine
+import app.fresence.ui.resources.ask_next
 import app.fresence.ui.resources.ask_subject_remove
 import app.fresence.ui.resources.factory_card_use
 import app.fresence.uikit.motion.KeyedContent
@@ -121,7 +123,7 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
         contentKey = { Triple(it?.id, it?.planned != null, it?.asked != null) },
         label = "asked-middle",
     ) { made ->
-        val resized = if (made == null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
+        val resized = if (made == null || made.asked != null) Modifier else Modifier.animateContentSize(Motion.panel(IntSize.VisibilityThreshold))
         Column(Modifier.fillMaxWidth().then(resized), horizontalAlignment = Alignment.CenterHorizontally) {
             if (made == null) mine() else Made(ask, made)
         }
@@ -159,6 +161,20 @@ private fun ColumnScope.Made(ask: EditorAsk, made: MadeCard) {
         }
     }
     if (planned != null) PlanAnswers(ask, planned)
+    if (asked != null) QuestionAnswers(ask, asked)
+}
+
+@Composable
+private fun QuestionAnswers(ask: EditorAsk, asked: AskMiddle.Asked) {
+    val drawers by ask.state.agents.drawers.collectAsStateWithLifecycle()
+    val waits = !asked.request.starting
+    val now = ask.state.answering(asked)
+    Answers {
+        FilledTonalButton({ ask.state.stop(ask.card, asked.request) }, enabled = waits) { Text(stringResource(Res.string.ask_keep_mine)) }
+        Button({ ask.state.answerQuestion(asked, drawers.starter()?.id) }, enabled = waits && now.isAnswered) {
+            Text(stringResource(if (now.isLast) Res.string.action_done else Res.string.ask_next))
+        }
+    }
 }
 
 @Composable

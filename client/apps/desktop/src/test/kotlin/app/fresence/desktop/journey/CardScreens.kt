@@ -58,7 +58,7 @@ private val InAskField = hasAnyAncestor(hasTestTag("ask-field"))
 private val AddPhoto = hasContentDescription("Photo for the style", substring = true) and hasClickAction() and InAskField
 private val TakePhotoOff = hasContentDescription("Remove", substring = true) and hasClickAction() and InAskField
 private val AskMenu = hasTestTag("ask-menu")
-private val AskInput = hasSetTextAction() and InAskField
+internal val AskInput = hasSetTextAction() and InAskField
 internal val TileInTheField = hasTestTag("ask-subject")
 private const val SOCKET_TIMEOUT_MS = 20_000
 private const val HTTP_OK = 200

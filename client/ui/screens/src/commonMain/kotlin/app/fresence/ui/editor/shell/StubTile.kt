@@ -1,5 +1,8 @@
 package app.fresence.ui.editor.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -37,6 +43,7 @@ import app.fresence.card.tile.RoundedTile
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.Tooltip
 import app.fresence.uikit.isSymbolName
+import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.sheetSurface
 import fresence.content.v1.PlanAct
 import fresence.content.v1.PlanActKind
@@ -59,12 +66,12 @@ internal data class Stub(
 private val PlanKind.icon: String?
     get() = when (this) {
         PlanKind.PLAN_KIND_UNSPECIFIED -> null
-        PlanKind.PLAN_KIND_NUMBER -> "local_cafe"
-        PlanKind.PLAN_KIND_GOAL -> "water_drop"
+        PlanKind.PLAN_KIND_NUMBER -> "tag"
+        PlanKind.PLAN_KIND_GOAL -> "flag"
         PlanKind.PLAN_KIND_BY_DAYS -> "bar_chart"
         PlanKind.PLAN_KIND_OVER_TIME -> "show_chart"
         PlanKind.PLAN_KIND_MADE_OF -> "donut_large"
-        PlanKind.PLAN_KIND_LIST -> "music_note"
+        PlanKind.PLAN_KIND_LIST -> "format_list_bulleted"
         PlanKind.PLAN_KIND_TODO -> "check"
         PlanKind.PLAN_KIND_TIME_LEFT -> "hourglass_bottom"
         PlanKind.PLAN_KIND_STREAK -> "local_fire_department"
@@ -110,13 +117,7 @@ internal fun StubTile(stub: Stub, cols: Int, rows: Int, modifier: Modifier = Mod
     val pen = remember(colors) { StubPen(colors.sheetSurface, colors.onSurface, colors.outline) }
     val small = cols == 1 && rows == 1
     Hinted(if (rows == 1) stub.hint else stub.source, modifier) {
-        BoxWithConstraints(
-            Modifier.fillMaxSize()
-                .semantics { contentDescription = stub.spoken }
-                .clip(RoundedTile)
-                .background(pen.plate)
-                .border(StubLine, pen.line, RoundedTile),
-        ) {
+        StubPlate(stub, pen, pen.line) {
             when {
                 small -> SmallStub(stub, pen, maxWidth, maxHeight)
                 stub.icon == null -> Words(stub, pen, maxHeight - Inset * 2, Modifier.padding(Inset))
@@ -125,6 +126,43 @@ internal fun StubTile(stub: Stub, cols: Int, rows: Int, modifier: Modifier = Mod
             }
         }
     }
+}
+
+/** An answer to a question: its phrase is read whole and the sketch takes the room that is left. */
+@Composable
+internal fun StubChoice(stub: Stub, picked: Boolean, flat: Boolean, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val open = remember(colors) { StubPen(colors.sheetSurface, colors.onSurface, colors.outline) }
+    val filled = remember(colors) { StubPen(colors.primary, colors.onPrimary, colors.onPrimary) }
+    Box(modifier) {
+        ChoicePlate(stub, open, open.line, flat)
+        AnimatedVisibility(picked, Modifier.clearAndSetSemantics {}, fadeIn(Motion.swapInOverlap), fadeOut(Motion.swapOut)) {
+            ChoicePlate(stub, filled, filled.plate, flat)
+        }
+    }
+}
+
+@Composable
+private fun ChoicePlate(stub: Stub, pen: StubPen, edge: Color, flat: Boolean) {
+    StubPlate(stub, pen, edge) {
+        when {
+            stub.icon == null -> Words(stub, pen, maxHeight - Inset * 2, Modifier.padding(Inset))
+            flat -> FlatStub(stub, pen, maxHeight)
+            else -> TallStub(stub, pen, maxHeight, narrow = false, whole = true)
+        }
+    }
+}
+
+@Composable
+private fun StubPlate(stub: Stub, pen: StubPen, edge: Color, content: @Composable BoxWithConstraintsScope.() -> Unit) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .semantics { contentDescription = stub.spoken }
+            .clip(RoundedTile)
+            .background(pen.plate)
+            .border(StubLine, edge, RoundedTile),
+        content = content,
+    )
 }
 
 @Composable
@@ -146,10 +184,16 @@ private fun BoxScope.SmallStub(stub: Stub, pen: StubPen, width: Dp, height: Dp) 
 }
 
 @Composable
-private fun TallStub(stub: Stub, pen: StubPen, height: Dp, narrow: Boolean) {
+private fun TallStub(stub: Stub, pen: StubPen, height: Dp, narrow: Boolean, whole: Boolean = false) {
     val title = with(MaterialTheme.typography) { if (narrow) labelMedium else titleSmall }
+    val atMost = when {
+        whole -> Int.MAX_VALUE
+        narrow -> 3
+        else -> 2
+    }
+    val room = if (whole) height - Inset * 2 else height / 2
     Column {
-        Words(stub, pen, height / 2, Modifier.heightIn(min = Header).padding(Inset, Inset, Inset, 4.dp), atMost = if (narrow) 3 else 2, title)
+        Words(stub, pen, room, Modifier.heightIn(min = Header).padding(Inset, Inset, Inset, 4.dp), atMost, title)
         Sketch(stub, pen, flat = false, Modifier.weight(1f).fillMaxWidth().padding(start = Inset, end = Inset, bottom = Inset))
     }
 }
@@ -226,7 +270,7 @@ private fun Sketch(stub: Stub, pen: StubPen, flat: Boolean, modifier: Modifier =
                 else -> StubIcon(icon, side, pen, Modifier.align(Alignment.Center))
             }
             PlanKind.PLAN_KIND_GOAL -> if (icon != null && !flat) StubIcon(icon, side * GOAL_ICON, pen, Modifier.align(Alignment.Center))
-            PlanKind.PLAN_KIND_LIST -> Marks(List(STUB_ROWS) { icon }, 1f, pen, maxHeight, flat)
+            PlanKind.PLAN_KIND_LIST -> Marks(List(STUB_ROWS) { stub.subjectIcon }, 1f, pen, maxHeight, flat)
             PlanKind.PLAN_KIND_MADE_OF -> if (!flat) Marks(List(STUB_ROWS) { stub.subjectIcon }, 1f, pen, maxHeight, flat = false)
             PlanKind.PLAN_KIND_TODO -> Marks(List(STUB_ROWS - 1) { "check" }, TICK_BOX, pen, maxHeight, flat)
             PlanKind.PLAN_KIND_CHARACTER -> Character(pen, min(maxWidth, maxHeight / CAT_TALL))

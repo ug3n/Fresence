@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +52,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.REQUEST_PICTURES_MAX
 import app.fresence.model.scene.TileRun
-import app.fresence.model.scene.TileWishView
 import app.fresence.ui.factory.AskBody
 import app.fresence.ui.factory.AskChip
 import app.fresence.ui.factory.AskFilledButton
@@ -73,21 +71,20 @@ import app.fresence.ui.factory.PictureFault
 import app.fresence.ui.factory.askChipPlace
 import app.fresence.ui.factory.askPlate
 import app.fresence.ui.factory.askSendPlace
-import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.gaveUpReason
+import app.fresence.ui.factory.inField
 import app.fresence.ui.factory.starter
 import app.fresence.ui.platform.MediaPicker
 import app.fresence.ui.resources.Res
-import app.fresence.ui.resources.ask_answer
 import app.fresence.ui.resources.ask_drawing_card
 import app.fresence.ui.resources.ask_fix_card
 import app.fresence.ui.resources.ask_fix_tile
 import app.fresence.ui.resources.ask_hint
+import app.fresence.ui.resources.ask_own_answer
 import app.fresence.ui.resources.ask_photo_not_a_picture
 import app.fresence.ui.resources.ask_photo_too_large
 import app.fresence.ui.resources.ask_photo_too_many
 import app.fresence.ui.resources.ask_plan_hint
-import app.fresence.ui.resources.ask_questions_wait
 import app.fresence.ui.resources.card_kept_name
 import app.fresence.ui.resources.factory_agent_failed
 import app.fresence.ui.resources.factory_looked_over
@@ -138,10 +135,10 @@ internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, m
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.agents.load() }
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
-    val request = middle.atWork
+    val request = middle.inField
     var focused by remember { mutableStateOf(false) }
-    val pictured = state.pictures(ask.card).isNotEmpty()
-    val written = request == null && (focused || choosing.on || pictured || state.draft(ask.card).isNotEmpty())
+    val pictured = middle !is AskMiddle.Asked && state.pictures(ask.card).isNotEmpty()
+    val written = request == null && (focused || choosing.on || pictured || state.fieldText(ask.card, middle).isNotEmpty())
     TellComplaint(state)
     val open by animateFloatAsState(if (written) 1f else 0f, Motion.settle, label = "ask-open")
     val colors = MaterialTheme.colorScheme
@@ -208,15 +205,14 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val choosing = writing.choosing
     val keepAs = stringResource(Res.string.card_kept_name)
     val subject = rememberAskSubject(ask, work, writing.middle)
-    val text = state.draft(ask.card)
+    val text = state.fieldText(ask.card, writing.middle)
     val field = remember { FocusRequester() }
     val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject, ask.middle.value) }
     val open = writing.open()
     val near = open.coerceIn(0f, 1f)
     val pictures = state.pictures(ask.card)
-    val textEnd = if (pictures.isEmpty()) 22.dp else askPicturesRoom(pictures.size)
-    val planned = writing.middle is AskMiddle.Planned
     val showsPictures = state.offersPictures(ask.card, writing.middle)
+    val textEnd = if (!showsPictures || pictures.isEmpty()) 22.dp else askPicturesRoom(pictures.size)
     val addsBesideSend = showsPictures && pictures.isEmpty()
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
@@ -229,12 +225,12 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
             subject,
             {
                 typed.take(it)
-                if (it.text != text) state.type(ask.card, it.text)
+                if (it.text != text) state.typeInField(ask.card, writing.middle, it.text)
             },
             send,
             Modifier.weight(1f).padding(vertical = 18.dp).focusRequester(field)
                 .pastesPictures(state, ask.card, picker),
-            planned,
+            writing.middle,
         )
     }
     AskBody(open, if (subject == null) 22.dp else 10.dp, textEnd, words) { width ->
@@ -257,9 +253,12 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     }
 }
 
-/** A plan takes no new pictures, the held ones stay in sight. */
-internal fun AskState.offersPictures(card: String, middle: AskMiddle) = takesPictures &&
-    (middle !is AskMiddle.Planned || pictures(card).isNotEmpty())
+/** A plan takes no new pictures, the held ones stay in sight; an answer has none. */
+internal fun AskState.offersPictures(card: String, middle: AskMiddle) = takesPictures && when (middle) {
+    is AskMiddle.Asked -> false
+    is AskMiddle.Planned -> pictures(card).isNotEmpty()
+    AskMiddle.Own, is AskMiddle.InWork, is AskMiddle.Finished, is AskMiddle.Opened -> true
+}
 
 /** With no picture yet the button to add one is in the foot of the field beside send, a fan of pictures takes its top. */
 @Composable
@@ -317,11 +316,15 @@ internal fun AskText(
     onType: (TextFieldValue) -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
-    planned: Boolean = false,
+    middle: AskMiddle = AskMiddle.Own,
 ) {
     val colors = MaterialTheme.colorScheme
     val hint = when (subject) {
-        null -> if (planned) Res.string.ask_plan_hint else Res.string.ask_hint
+        null -> when (middle) {
+            is AskMiddle.Planned -> Res.string.ask_plan_hint
+            is AskMiddle.Asked -> Res.string.ask_own_answer
+            else -> Res.string.ask_hint
+        }
         is AskResult.Card -> Res.string.ask_fix_card
         is AskResult.Tile, is AskResult.Builtin -> Res.string.ask_fix_tile
     }
@@ -354,8 +357,6 @@ private fun AskRequest.line(): String {
     val drawing = drawing
     val gaveUp = gaveUp
     return when {
-        wish is TileWishView.Asked -> stringResource(Res.string.ask_questions_wait)
-
         drawing?.looking == true -> stringResource(Res.string.factory_looked_over)
 
         drawing != null && kind == AskKind.CARD -> {
@@ -384,14 +385,8 @@ internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modi
         } else {
             Modifier.onPlaced { placed -> placed.boundsInRoot().takeUnless { it.isEmpty }?.let { ask.state.waits.slots.figure = it } }
         }
-    val asked = request.wish as? TileWishView.Asked
-    AskRunRow(drawing?.startedAt.takeIf { asked == null }, request.wish.text, request.line(), modifier, born, rest) {
-        if (asked != null) {
-            val answered = ask.state.answersAll(request, asked.questions)
-            Button({ ask.state.answerQuestions(request, agent) }, enabled = answered && !request.starting) {
-                Text(stringResource(Res.string.ask_answer))
-            }
-        } else if (drawing == null && !request.starting && agent != null) {
+    AskRunRow(drawing?.startedAt, request.wish.text, request.line(), modifier, born, rest) {
+        if (drawing == null && !request.starting && agent != null) {
             AskFilledButton("refresh", stringResource(Res.string.factory_try_again)) { ask.state.goOn(request.id, agent) }
         }
         AskTonalButton(if (drawing == null) "close" else "stop", stringResource(Res.string.factory_stop)) { ask.state.stop(ask.card, request) }

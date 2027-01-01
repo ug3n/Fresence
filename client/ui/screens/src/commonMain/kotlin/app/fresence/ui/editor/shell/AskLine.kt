@@ -77,7 +77,7 @@ import app.fresence.ui.factory.Drawers
 import app.fresence.ui.factory.FieldWidth
 import app.fresence.ui.factory.SeenOnceInItsCell
 import app.fresence.ui.factory.askSubject
-import app.fresence.ui.factory.atWork
+import app.fresence.ui.factory.inField
 import app.fresence.ui.factory.modelsOfChosen
 import app.fresence.ui.factory.ownTile
 import app.fresence.ui.factory.remakable
@@ -157,7 +157,7 @@ private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing) {
     LaunchedEffect(state) { state.agents.load() }
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
     KeyedContent(
-        targetState = middle.atWork,
+        targetState = middle.inField,
         contentKey = { it != null },
         transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) using null },
         label = "ask-line",
@@ -188,11 +188,10 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
     val state = ask.state
     val keepAs = stringResource(Res.string.card_kept_name)
     val subject = rememberAskSubject(ask, work, middle)
-    val text = state.draft(ask.card)
+    val text = state.fieldText(ask.card, middle)
     var focused by remember { mutableStateOf(false) }
     var inSets by remember { mutableStateOf(false) }
     val pictures = state.pictures(ask.card)
-    val planned = middle is AskMiddle.Planned
     val showsPictures = state.offersPictures(ask.card, middle)
     val picker = work.env.platform.mediaPicker.takeIf { state.takesPictures }
     if (picker != null) TakeWindowMedia(state, ask.card, picker)
@@ -212,11 +211,11 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
                 subject,
                 {
                     typed.take(it)
-                    if (it.text != text) state.type(ask.card, it.text)
+                    if (it.text != text) state.typeInField(ask.card, middle, it.text)
                 },
                 send,
                 Modifier.weight(1f).padding(vertical = TextInset).focusRequester(field).pastesPictures(state, ask.card, picker),
-                planned,
+                middle,
             )
             if (showsPictures) Spacer(Modifier.grownBy(open::value, foldedPictures(pictures.size)))
             val press: () -> Unit = { if (text.isNotBlank()) send() else field.requestFocus() }

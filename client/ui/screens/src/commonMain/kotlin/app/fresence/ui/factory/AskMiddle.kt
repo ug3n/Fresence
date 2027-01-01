@@ -27,16 +27,36 @@ sealed interface AskMiddle {
     data class Opened(val result: AskResult.Card) : AskMiddle
 }
 
-/** The request the ask field shows in place of the words being typed. */
+/** The request in hand, which the gallery does not repeat. */
 val AskMiddle.atWork: AskRequest? get() = when (this) {
     is AskMiddle.InWork -> request
     is AskMiddle.Asked -> request
     AskMiddle.Own, is AskMiddle.Planned, is AskMiddle.Finished, is AskMiddle.Opened -> null
 }
 
-/** What stands at one question: the pick among its options and the words typed under them. */
-data class QuestionReply(val picked: WishAnswer? = null, val words: String = "") {
+/** The request the ask field shows in place of the words being typed. */
+internal val AskMiddle.inField: AskRequest? get() = (this as? AskMiddle.InWork)?.request
+
+/** What stands at one question: the pick among its options, or the words typed in the field. A pick holds the words for when it is taken back. */
+data class QuestionReply(val picked: WishAnswer? = null, private val words: String = "") {
+    val typed: String get() = if (picked == null) words else ""
     val answer: WishAnswer? get() = picked ?: words.trim().takeIf { it.isNotEmpty() }?.let { WishAnswer(words = it) }
+
+    fun pressed(answer: WishAnswer) = copy(picked = answer.takeIf { it != picked })
+}
+
+/** The questions are gone through one at a time, `at` is the one on show. */
+data class Answering(private val questions: List<WishQuestion>, val at: Int = 0, private val replies: Map<String, QuestionReply> = emptyMap()) {
+    val question: WishQuestion? get() = questions.getOrNull(at)
+    val reply: QuestionReply get() = replies[question?.id] ?: QuestionReply()
+    val isAnswered: Boolean get() = question == null || reply.answer != null
+    val isLast: Boolean get() = at >= questions.lastIndex
+    val given: Map<String, WishAnswer>
+        get() = replies.mapNotNull { (id, reply) -> reply.answer?.let { id to it } }.toMap()
+
+    fun replied(reply: QuestionReply) = question?.let { copy(replies = replies + (it.id to reply)) } ?: this
+    fun next() = copy(at = at + 1)
+    fun previous() = copy(at = (at - 1).coerceAtLeast(0))
 }
 
 /** A request the agent runs comes first, then the newest of results not answered, plans and questions, then the newest request that waits. */

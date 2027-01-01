@@ -114,6 +114,7 @@ import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsState
 import app.fresence.ui.editor.shell.ASK_FIELD_TAG
 import app.fresence.ui.editor.shell.ASK_SUBJECT_TAG
+import app.fresence.ui.editor.shell.QUESTION_DOTS_TAG
 import app.fresence.ui.editor.shell.questionOptionTag
 import app.fresence.ui.factory.ASK_MENU_TAG
 import app.fresence.ui.factory.AskState
@@ -1634,9 +1635,9 @@ class EditorPanelTest : MainClockTest() {
     }
 
     @Test
-    fun aPhoneWithoutAnAgentAnswersTheQuestionsAndKeepsTheAnswerButtonInSight() {
+    fun aPhoneWithoutAnAgentAnswersTheQuestionsOneAtATime() {
         val agent = SampleAgent(DemoClock(), servesAgent = false)
-        val questions = List(4) { at ->
+        val questions = List(3) { at ->
             WishQuestion(id = "q$at", text = "Question $at?", options = listOf(WishOption(id = "a", label = "Tea"), WishOption(id = "b", label = "Coffee")))
         }
         val tiles = AskedOnAnotherDevice(agent.customTiles, questions)
@@ -1644,19 +1645,23 @@ class EditorPanelTest : MainClockTest() {
             val ask = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
             showCardEditor(agent, ask = ask)
             settle()
-            val answer = onNode(hasText("Answer") and hasClickAction() and inAskLine)
-            fun picks(asked: List<WishQuestion>) = asked.forEach { question ->
-                answer.assertIsDisplayed().assertIsNotEnabled()
-                onNodeWithTag(questionOptionTag(question.id, "b")).performClick().assertIsSelected()
+            fun button(at: Int) = onNode(hasText(if (at == questions.lastIndex) "Done" else "Next") and hasClickAction())
+            fun picks(at: Int, option: String) {
+                button(at).assertIsDisplayed().assertIsNotEnabled()
+                onNodeWithTag(questionOptionTag("q$at", option)).performClick().assertIsSelected()
+                button(at).assertIsEnabled().performClick()
+                settle()
             }
-            picks(questions.take(2))
-            onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = 0f) }
-            settle()
-            picks(questions.drop(2))
-            answer.assertIsDisplayed().assertIsEnabled().performClick()
-            settle()
-            assertEquals(listOf("t1" to questions.associate { it.id to WishAnswer(option = "b") }), tiles.given.toList())
+            picks(0, "a")
             onNodeWithText("Question 0?").assertDoesNotExist()
+            onNodeWithTag(QUESTION_DOTS_TAG).performClick()
+            settle()
+            onNodeWithTag(questionOptionTag("q0", "a")).assertIsSelected().performClick()
+            picks(0, "b")
+            picks(1, "b")
+            picks(2, "b")
+            assertEquals(listOf("t1" to questions.associate { it.id to WishAnswer(option = "b") }), tiles.given.toList())
+            onNodeWithText("Question 2?").assertDoesNotExist()
             onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}").assertExists()
             onNode(hasText(WISH) and inAskLine).assertIsDisplayed()
             onNode(hasSetTextAction() and inAskLine).assertDoesNotExist()
@@ -1672,7 +1677,7 @@ class EditorPanelTest : MainClockTest() {
             val ask = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
             showCardEditor(agent, ask = ask)
             settle()
-            val answer = onNode(hasText("Answer") and hasClickAction() and inAskLine)
+            val answer = onNode(hasText("Done") and hasClickAction())
             onNodeWithTag(questionOptionTag("q", "a")).performClick()
             answer.performClick()
             settle()

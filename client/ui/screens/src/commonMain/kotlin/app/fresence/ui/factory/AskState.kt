@@ -27,7 +27,7 @@ import app.fresence.uikit.attempt
 import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
-import fresence.content.v1.WishQuestion
+import fresence.content.v1.WishAnswer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -85,8 +85,8 @@ fun askSubject(middle: AskMiddle, chosen: CustomTile?, builtin: AskResult.Builti
     val shown = when (middle) {
         is AskMiddle.Finished -> middle.result
         is AskMiddle.Opened -> middle.result
-        is AskMiddle.Planned -> return null
-        AskMiddle.Own, is AskMiddle.InWork, is AskMiddle.Asked -> null
+        is AskMiddle.Planned, is AskMiddle.Asked -> return null
+        AskMiddle.Own, is AskMiddle.InWork -> null
     }
     return shown ?: chosen?.takeIf { it.setup != null || it.versions.isNotEmpty() }?.let(AskResult::Tile) ?: builtin
 }
@@ -389,6 +389,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
         subject: AskResult? = null,
         shown: AskMiddle = middle.value,
     ) {
+        if (shown is AskMiddle.Asked) return answerQuestion(shown, agent)
         if (draft(card).isBlank() || words.isSending(card) || card in waitingToSend) return
         (shown as? AskMiddle.Planned)?.let { return draw(card, it, agent) }
         onceRead(card) { sendRead(card, over, keepAs, makeup, agent, subject) }
@@ -492,23 +493,39 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     var versionsOf by mutableStateOf<String?>(null)
 
-    /** By one asking and question: a later asking of the same request may name the same questions. */
-    private var replied by mutableStateOf(emptyMap<Pair<String, Instant?>, Map<String, QuestionReply>>())
+    /** By one asking: a later asking of the same request may name the same questions. */
+    private var answering by mutableStateOf(emptyMap<Pair<String, Instant?>, Answering>())
 
     private val AskRequest.asking get() = id to (wish as? TileWishView.Asked)?.since
 
-    fun replies(request: AskRequest): Map<String, QuestionReply> = replied[request.asking].orEmpty()
+    fun answering(asked: AskMiddle.Asked): Answering = answering[asked.request.asking] ?: Answering(asked.questions)
 
-    fun reply(request: AskRequest, question: String, reply: QuestionReply) {
-        replied = replied + (request.asking to replies(request) + (question to reply))
+    fun reply(asked: AskMiddle.Asked, reply: QuestionReply) = keep(asked, answering(asked).replied(reply))
+
+    fun previousQuestion(asked: AskMiddle.Asked) = keep(asked, answering(asked).previous())
+
+    private fun keep(asked: AskMiddle.Asked, now: Answering) {
+        if (asked.request.id !in starting.value) answering = answering + (asked.request.asking to now)
     }
 
-    fun answersAll(request: AskRequest, questions: List<WishQuestion>) = questions.all { replies(request)[it.id]?.answer != null }
+    /** The field holds the own answer to the question on show, else the draft of `card`. */
+    fun fieldText(card: String, middle: AskMiddle) = if (middle is AskMiddle.Asked) answering(middle).reply.typed else draft(card)
 
-    fun answerQuestions(request: AskRequest, agent: String?) {
-        val id = request.id
+    fun typeInField(card: String, middle: AskMiddle, text: String) =
+        if (middle is AskMiddle.Asked) reply(middle, QuestionReply(words = text.take(WISH_CHARS))) else type(card, text)
+
+    /** Past the last question the answers go to the agent. */
+    fun answerQuestion(asked: AskMiddle.Asked, agent: String?) {
+        val now = answering(asked)
+        when {
+            !now.isAnswered -> Unit
+            now.isLast -> answerQuestions(asked.request.id, now.given, agent)
+            else -> keep(asked, now.next())
+        }
+    }
+
+    private fun answerQuestions(id: String, given: Map<String, WishAnswer>, agent: String?) {
         if (id in starting.value) return
-        val given = replies(request).mapNotNull { (question, reply) -> reply.answer?.let { question to it } }.toMap()
         starting.update { it + (id to false) }
         work.launch {
             val stored = attempt { tiles.answerQuestions(id, given) }.getOrDefault(false)

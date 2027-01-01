@@ -22,7 +22,9 @@ private const val LOOK = "Which look?"
 private val LongLabel = "a very long way to name the cups of tea ".repeat(3).trim()
 private val LongWords = "my own kettle, ".repeat(100)
 private const val WORDS_KEPT = 1000
-private val Answer = hasText("Answer") and hasClickAction()
+private val Next = hasText("Next") and hasClickAction()
+private val Done = hasText("Done") and hasClickAction()
+private val Dots = hasTestTag("ask-question-dots")
 
 class CardQuestionsJourneyTest {
     @Test
@@ -31,24 +33,26 @@ class CardQuestionsJourneyTest {
         val answer = run.startsAsking(card, questions())
         ann.seesTheQuestions()
         assertTrue(!answer.isDone, "the questions did not wait")
-        ann.cannotAnswer()
+        ann.cannotGoOn()
 
         ann.picks("what", "kind")
         ann.picks("what", "cups")
+        ann.goesOnTo("from")
         ann.decides("from")
         ann.decides("from")
-        ann.cannotAnswer()
+        ann.cannotGoOn()
         ann.decides("from")
-        ann.writesOwnAnswer("look", LongWords)
+        ann.goesOnTo("look")
+        ann.typesInTheAskField(LongWords)
         ann.picks("look", "calm")
-        ann.writesOwnAnswer("look", LongWords)
+        ann.typesInTheAskField(LongWords)
         ann.answersTwiceInARow()
 
         val told = answer.get()
         assertTrue("$WHAT Cups today" in told, told)
         assertTrue("$FROM They left it to you, decide yourself." in told, told)
         assertTrue("$LOOK In their words: ${LongWords.take(WORDS_KEPT).trim()}" in told, told)
-        ann.await("no questions left") { !ann.shows(option("what", "cups")) }
+        ann.await("no questions left") { !ann.shows(Dots) }
         run.draws(card, "main", DRAWS)
         run.puts(card, "Tea")
         ann.seesTheAgentLeave()
@@ -63,12 +67,17 @@ class CardQuestionsJourneyTest {
         ann.seesTheAgentLeave()
 
         ann.picks("what", "cups")
-        ann.writesOwnAnswer("from", "my kettle")
+        ann.goesOnTo("from")
+        ann.typesInTheAskField("my kettle")
         ann.leavesTheEditor()
         ann.opensTheEditor()
+        ann.seesInTheAskField("my kettle")
+        ann.goesBackTo("what")
         ann.seesThePicked("what", "cups")
+        ann.goesOnTo("from")
+        ann.answersByTypingAndEnter("my own kettle")
         ann.decides("look")
-        ann.answersByTypingAndEnter("from", "my own kettle")
+        ann.answers()
 
         val next = UsersAgent(ann).runs(ann.seesTheAgentStartAgain(secret))
         val told = next.listsTiles(card)
@@ -101,7 +110,9 @@ class CardQuestionsJourneyTest {
             phone.seesTheQuestions()
             phone.holdsTheSketchOfCups(card)
             phone.picks("what", "cups")
+            phone.goesOnTo("from")
             phone.decides("from")
+            phone.goesOnTo("look")
             phone.picks("look", "calm")
             phone.answers()
             phone.seesTheRequestGoOn()
@@ -134,7 +145,7 @@ private fun Device.asksForACardAtHome(): AskedCard {
 }
 
 private fun Device.seesTheRequestGoOn() = step("sees the request go on without its questions") {
-    await("no questions") { !shows(option("what", "cups")) && !shows(Answer) }
+    await("no questions") { !shows(Dots) }
     seesInTheAskField("a card about tea")
 }
 
@@ -170,8 +181,8 @@ private fun option(question: String, option: String) = hasTestTag("ask-option-$q
 
 private fun Device.seesTheQuestions() = step("sees the questions") {
     seesThePlaceOfTheCard()
-    await("the questions") { shows(option("what", "cups")) && shows(hasText(LOOK)) }
-    seesInTheAskField("Waits for your answers")
+    await("the questions") { shows(option("what", "cups")) && !shows(hasText(LOOK)) }
+    seesInTheAskField("Or say it your way")
 }
 
 private fun Device.holdsTheSketchOfCups(card: String) = step("holds what the option shows") {
@@ -188,18 +199,23 @@ private fun Device.seesThePicked(question: String, option: String) = await("$opt
 
 private fun Device.decides(question: String) = step("presses Decide yourself at $question") { scrollsToAndPresses(hasTestTag("ask-decide-$question")) }
 
-private fun Device.writesOwnAnswer(question: String, words: String) = step("writes an own answer at $question") {
-    replacesText(hasTestTag("ask-words-$question"), words)
+private fun Device.answersByTypingAndEnter(words: String) = step("answers by typing and Enter") {
+    replacesText(AskInput, words)
+    pressesEnterIn(AskInput)
 }
 
-private fun Device.answersByTypingAndEnter(question: String, words: String) = step("answers at $question by typing and Enter") {
-    val field = hasTestTag("ask-words-$question")
-    replacesText(field, words)
-    pressesEnterIn(field)
+private fun Device.cannotGoOn() = step("cannot go on yet") { await("Next that is off") { shows(Next and isNotEnabled()) } }
+
+private fun Device.goesOnTo(question: String) = step("goes on to $question") {
+    scrollsToAndPresses(Next)
+    await(question) { shows(hasTestTag("ask-decide-$question")) }
 }
 
-private fun Device.cannotAnswer() = step("cannot answer yet") { await("Answer that is off") { shows(Answer and isNotEnabled()) } }
+private fun Device.goesBackTo(question: String) = step("goes back to $question") {
+    scrollsToAndPresses(Dots)
+    await(question) { shows(hasTestTag("ask-decide-$question")) }
+}
 
-private fun Device.answers() = step("answers") { press(Answer) }
+private fun Device.answers() = step("answers") { scrollsToAndPresses(Done) }
 
-private fun Device.answersTwiceInARow() = step("presses Answer twice in a row") { clicksTwice(Answer) }
+private fun Device.answersTwiceInARow() = step("presses Done twice in a row") { clicksTwice(Done) }
