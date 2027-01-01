@@ -2,11 +2,13 @@ package app.fresence.client.tiles.drawings
 
 import app.fresence.client.store.unpackedArt
 import app.fresence.model.HeldDrawing
+import app.fresence.model.renewed
 import app.fresence.model.shownDrawing
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileRenewal
 import fresence.content.v1.TileWithdrawal
 import okio.ByteString
 import kotlin.time.Instant
@@ -28,6 +30,32 @@ internal class TileInRoom(private val device: ByteString, private val held: List
         }
     }
 
+    /** In place of [drawingDue] while this device's own drawing is on show, `next` draws the same and its ages or times moved. */
+    fun renewalDue(next: TileDrawing): TileRenewal? {
+        val shown = shownDrawing(held, now)?.takeIf { it.device == device } ?: return null
+        val drawing = shown.drawing
+        if (next.readsLess(drawing) || next.format != drawing.format) return null
+        val passed = drawing.passedBefore(next) ?: return null
+        val old = unpackedArt(drawing.art) ?: return null
+        val new = unpackedArt(next.art) ?: return null
+        if (next.starts.indices.any { old.shownAt(passed + it) != new.shownAt(it) }) return null
+        val starts = drawing.starts.take(passed) + next.starts
+        val ages = new.facts.mapNotNull { fact -> fact.at?.let { fact.name to it } }.toMap()
+        val aged = old.facts.renewed(shown.factsAt).any { fact -> ages[fact.name].let { it != null && it != fact.at } }
+        // The start at `passed` is when `next` was drawn, which is no news.
+        val moved = (passed + 1 until starts.size).any { starts[it] != drawing.starts[it] }
+        if (!aged && !moved && next.valid_until == drawing.valid_until) return null
+        return TileRenewal(
+            tile = next.tile,
+            rev = drawing.rev,
+            seq = next.seq,
+            upto = next.upto,
+            starts = starts,
+            valid_until = next.valid_until,
+            facts_at = ages,
+        )
+    }
+
     /**
      * `place` is where this device has read the account group's log to. Null before it has read the hide itself: the queued
      * hide may still lose, and a drawing made after it lands has to be covered too.
@@ -39,6 +67,15 @@ internal class TileInRoom(private val device: ByteString, private val held: List
     }
 
     private val mine get() = held.firstOrNull { it.device == device }
+
+    private fun TileDrawing.readsLess(other: TileDrawing) = seq < other.seq || seq == other.seq && upto.toULong() < other.upto.toULong()
+
+    // Moments that passed stay in front, since a renewal has as many starts as its drawing.
+    private fun TileDrawing.passedBefore(next: TileDrawing): Int? {
+        val passed = starts.size - next.starts.size
+        val first = next.starts.firstOrNull()?.toInstant() ?: return null
+        return passed.takeIf { it >= 0 && starts.take(it).none { start -> start.toInstant() > first } }
+    }
 
     private fun TileDrawing.isOver() = valid_until?.let { it.toInstant() <= now } ?: true
 

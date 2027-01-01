@@ -132,7 +132,8 @@ internal class TileDrawings(
             return seen.withdrawalDue(key.tile, hide, place.account)?.let { Content(tile_withdrawal = it) }
         }
         if (key.tile !in room.shown) return null
-        return nextDrawing(key, place)?.let(seen::drawingDue)?.let { Content(tile_drawing = it) }
+        val next = nextDrawing(key, place) ?: return null
+        return seen.renewalDue(next)?.let { Content(tile_renewal = it) } ?: seen.drawingDue(next)?.let { Content(tile_drawing = it) }
     }
 
     private fun nextDrawing(key: Key, place: ReadPlace): TileDrawing? {

@@ -78,7 +78,13 @@ private class Account(private val scope: TestScope) {
         scope.runCurrent()
     }
 
-    val wrote get() = writes.map { (device, content) -> device.utf8() to if (content.tile_drawing == null) "withdrawal" else "drawing" }
+    val wrote get() = writes.map { (device, content) -> device.utf8() to content.kind() }
+
+    private fun Content.kind() = when {
+        tile_drawing != null -> "drawing"
+        tile_renewal != null -> "renewal"
+        else -> "withdrawal"
+    }
 
     private fun held() = heldDrawings(writes)[TILE].orEmpty()
 
@@ -212,18 +218,34 @@ class TileDrawingsTest {
     }
 
     @Test
-    fun aChangeOnlyInAgeIsNotWrittenUntilTheDrawingEnds() = runTest {
+    fun anAgeChangeGivesOnlyARenewal() = runTest {
         val account = Account(this)
         val phone = account.Device("phone", 1.seconds)
         phone.draw("full")
         account.settle(30.minutes)
-        phone.draw("full")
-        account.settle()
-        assertEquals(1, account.wrote.size)
+        val first = assertNotNull(account.drawing)
+        val end = account.env.clock.now() + 1.hours
 
+        phone.draw("full")
         account.settle(40.minutes)
 
-        assertEquals(2, account.wrote.size)
+        assertEquals(listOf("phone" to "drawing", "phone" to "renewal"), account.wrote)
+        assertEquals(first.rev, account.drawing?.rev)
+        assertEquals(end.toWire(), account.drawing?.valid_until)
+    }
+
+    @Test
+    fun anotherCityReplacesTheWholeDrawing() = runTest {
+        val account = Account(this)
+        val phone = account.Device("phone", 1.seconds)
+        phone.draw("oslo")
+        account.settle(30.minutes)
+
+        phone.draw("paris")
+        account.settle()
+
+        assertEquals(listOf("phone" to "drawing", "phone" to "drawing"), account.wrote)
+        assertEquals("paris", account.plate)
     }
 
     @Test

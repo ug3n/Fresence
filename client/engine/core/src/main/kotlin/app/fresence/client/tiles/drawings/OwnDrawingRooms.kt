@@ -106,5 +106,5 @@ internal class OwnDrawingRooms(
     }
 
     override suspend fun write(room: RoomId, content: Content) =
-        writer.write(room.bytes.toByteArray(), content, restating = ready?.account?.takeIf { content.tile_drawing != null })
+        writer.write(room.bytes.toByteArray(), content, restating = ready?.account?.takeIf { content.tile_withdrawal == null })
 }

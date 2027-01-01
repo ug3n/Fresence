@@ -1402,6 +1402,8 @@ internal class ContentWriter(
                     message = out.wire.toByteString(),
                     slot = slot,
                     read_seq = readSeq,
+                    // A renewal comes with every reading: it wakes no sleeping device.
+                    quiet = Content.ADAPTER.decode(row.content).tile_renewal != null,
                 )
                 return session.call {
                     rooms.joins.confirm(row.group)

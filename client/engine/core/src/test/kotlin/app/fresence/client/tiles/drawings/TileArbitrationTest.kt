@@ -6,11 +6,16 @@ import app.fresence.client.store.unpackedArt
 import app.fresence.model.HeldDrawing
 import app.fresence.model.shownDrawing
 import app.fresence.model.toWire
+import fresence.content.v1.FactSet
+import fresence.content.v1.FactValue
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneStep
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileFact
+import fresence.content.v1.TileRenewal
 import fresence.content.v1.TileSize
 import fresence.content.v1.TileWithdrawal
 import okio.ByteString
@@ -43,13 +48,22 @@ private class Room(var now: Instant = TestEpoch) {
 
     private fun of(device: ByteString) = held[device] ?: HeldDrawing(device)
 
-    fun offer(device: ByteString, seq: Long, plate: String): TileDrawing? {
-        val packed = checkNotNull(packedArt(art(plate), starts = 1))
-        val next = TileDrawing("t", seq, format = 1, starts = listOf(now.toWire()), valid_until = (now + 1.hours).toWire(), art = packed)
-        return seenBy(device).drawingDue(next)
+    private fun next(seq: Long, art: TileArt, rev: Long = 0, starts: List<Instant> = listOf(now), until: Instant = now + 1.hours): TileDrawing {
+        val packed = checkNotNull(packedArt(art, starts.size))
+        return TileDrawing("t", seq, format = 1, rev = rev, starts = starts.map { it.toWire() }, valid_until = until.toWire(), art = packed)
     }
 
+    fun offer(device: ByteString, seq: Long, plate: String): TileDrawing? = seenBy(device).drawingDue(next(seq, art(plate)))
+
     fun put(device: ByteString, drawing: TileDrawing) = of(device).let { held[device] = HeldDrawing(device, drawing, withdrawal = it.withdrawal) }
+
+    fun putTimed(device: ByteString, art: TileArt, starts: List<Instant>, until: Instant) = put(device, next(170, art, 7, starts, until))
+
+    fun renew(device: ByteString, seq: Long, art: TileArt, starts: List<Instant> = listOf(now), until: Instant = now + 1.hours): TileRenewal? {
+        val renewal = seenBy(device).renewalDue(next(seq, art, starts = starts, until = until)) ?: return null
+        held[device] = of(device).let { HeldDrawing(device, it.drawing, renewal, it.withdrawal) }
+        return renewal
+    }
 
     fun draw(device: ByteString, seq: Long, plate: String): TileDrawing? = offer(device, seq, plate)?.also { put(device, it) }
 
@@ -176,6 +190,58 @@ class TileArbitrationTest {
         assertNotNull(room.hide(phone, TileHide(121, until = end + 1.hours)))
         assertNotNull(room.hide(phone, TileHide(122)))
         assertNull(room.hide(laptop, TileHide(122)))
+    }
+
+    @Test
+    fun anAgeChangeGivesOnlyARenewal() {
+        fun read(at: Instant) = art("oslo").copy(
+            facts = listOf(TileFact(name = "temperature", label = "Temperature", at = at.toWire())),
+            fact_sets = listOf(FactSet(listOf(FactValue()))),
+        )
+        val start = room.now
+        val end = start + 1.hours
+        room.putTimed(laptop, read(start), listOf(start), end)
+        room.now += 10.minutes
+        assertNull(room.renew(laptop, 170, read(start), until = end))
+
+        val renewal = assertNotNull(room.renew(laptop, 171, read(room.now), until = end))
+
+        assertEquals(7, renewal.rev)
+        assertEquals(mapOf("temperature" to room.now.toWire()), renewal.facts_at)
+        assertEquals(171, room.shown?.drawing?.seq)
+        assertNull(room.renew(laptop, 172, read(room.now), until = end))
+    }
+
+    @Test
+    fun anotherCityIsNoRenewal() {
+        room.draw(laptop, 170, "oslo")
+        room.now += 10.minutes
+
+        assertNull(room.renew(laptop, 171, art("paris")))
+        assertNotNull(room.draw(laptop, 171, "paris"))
+        assertEquals("paris", room.plate)
+    }
+
+    @Test
+    fun aRenewalAfterAMomentPassedKeepsTheNumberOfStarts() {
+        val day = art("day")
+        val both = day.copy(sizes = day.sizes.map { it.copy(later = listOf(SceneStep(plate = "dusk"))) })
+        val start = room.now
+        room.putTimed(laptop, both, listOf(start, start + 1.hours), start + 2.hours)
+        room.now += 90.minutes
+
+        assertNotNull(room.renew(laptop, 171, art("dusk"), until = start + 3.hours))
+
+        assertEquals(listOf(start.toWire(), room.now.toWire()), room.shown?.drawing?.starts)
+        assertEquals((start + 3.hours).toWire(), room.shown?.drawing?.valid_until)
+    }
+
+    @Test
+    fun aDeviceRenewsNoDrawingOfAnother() {
+        room.draw(laptop, 170, "same")
+        room.now += 10.minutes
+
+        assertNull(room.renew(phone, 171, art("same")))
     }
 
     @Test
