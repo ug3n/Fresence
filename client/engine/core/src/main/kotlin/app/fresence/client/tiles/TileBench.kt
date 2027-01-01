@@ -8,6 +8,7 @@ import app.fresence.client.tiles.check.OptionEnd
 import app.fresence.client.tiles.check.TileAhead
 import app.fresence.client.tiles.check.TileEnds
 import app.fresence.client.tiles.check.addFault
+import app.fresence.client.tiles.check.writtenSetting
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
@@ -647,7 +648,11 @@ class TileBench(
 
     private fun AccountContent.textsRefusal(offer: Offer): String? {
         val known = listOfNotNull(tiles[offer.tile], tileVersions(offer.tile).lastOrNull()?.second?.program)
+        val written = writtenSetting(tile_setups[offer.tile]?.settings.orEmpty(), listOfNotNull(offer.code, offer.source))
         return when {
+            written != null ->
+                "the program holds what the user filled in the setting `$written`, and the whole room can read " +
+                    "the program: take it out, the program gets it as a setting"
             offer.source == null && known.any { it.source.isNotEmpty() || oldSource.containsMatchIn(it.code) } ->
                 "the tile has a source and this version came without source.js: send it too, or `source({})` to drop the source"
             offer.code.encodeUtf8().size + offer.source.orEmpty().encodeUtf8().size > TILE_CODE_MAX_BYTES ->
@@ -864,7 +869,9 @@ class TileBench(
         val adds = declared.acts.filterValues { it.add }.keys
         drawings.runner.actEngine().use { engine ->
             suspend fun added(end: OptionEnd?) = adds.map { act ->
-                val tap = TileAct(act, now, taps.firstOrNull { it.act == act }?.value(), settings = end?.settings ?: JsonObject(emptyMap()))
+                val none = JsonObject(emptyMap())
+                val value = taps.firstOrNull { it.act == act }?.value()
+                val tap = TileAct(act, now, value, settings = end?.settings ?: none, knobs = end?.knobs ?: none)
                 (engine.added(TileState(), tap) as? TileResult.Ok)?.value
             }
             TileEnds(

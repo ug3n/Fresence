@@ -565,6 +565,22 @@ class TileBenchTest {
     }
 
     @Test
+    fun aProgramThatHoldsWhatTheUserFilledInIsRefusedWithoutSayingIt() = runTest {
+        val held = Workbench(this)
+        val filled = mapOf("nick" to FieldValue(text = "anna64"), "tag" to FieldValue(text = "ab"), "token" to FieldValue(key = "s3cr3t"))
+        held.account.value = AccountContent(tile_setups = mapOf("cups" to TileSetup(settings = filled)))
+        fun titled(title: String) = DRAWS.replace("\"Cups\"", "\"$title\"")
+
+        for ((setting, code) in listOf("nick" to titled("of anna64's"), "tag" to titled("ab"))) {
+            val refused = assertIs<TilePut.Refused>(held.bench.put("cups", code), code)
+            assertTrue("setting `$setting`" in refused.reason, refused.reason)
+        }
+        val sent = assertIs<TilePut.Refused>(held.bench.put("cups", DRAWS, source = "// s3cr3t\nsource({});"))
+        assertTrue("setting `token`" in sent.reason && "s3cr3t" !in sent.reason, sent.reason)
+        assertIs<TilePut.Added>(held.bench.put("cups", titled("about"), source = "source({});"))
+    }
+
+    @Test
     fun aTileThatNamedItsSourceInsideTheViewIsAskedForItToo() = runTest {
         val held = Workbench(this)
         val old = DRAWS.replace("sample", "source: { shell: \"cups-today\" }, sample")
