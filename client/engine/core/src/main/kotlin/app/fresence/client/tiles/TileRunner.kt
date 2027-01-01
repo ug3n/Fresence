@@ -36,7 +36,7 @@ internal object TileApi {
     private val development = MutableStateFlow(false)
     val open get() = development.value
 
-    fun builtAs(version: String) = development.update { it || version.endsWith("-dev") }
+    fun builtAs(version: String) = development.update { it || version.substringBefore('+').endsWith("-dev") }
 }
 
 class TileInput(
