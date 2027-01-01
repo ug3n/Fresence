@@ -33,6 +33,12 @@ private fun program(text: String) = TileProgram(
     code = "tile({ api: 2, name: 'Water', render() { return { nodes: [text('$text', 0, 0, 12)] }; } });",
 )
 
+private val shellProgram = TileProgram(
+    name = "Gpu",
+    code = "tile({ api: 2, name: 'Gpu', sample: { load: 99 }, render({ data }) { return { nodes: [text(data.load + '%', 0, 0, 12)] }; } });",
+    source = "source({ shell: 'gpu-load' });",
+)
+
 private val oldProgram = TileProgram(code = "tile({ render: () => [text('old', 0, 0, 12)] });")
 
 private val layout = Layout(
@@ -77,6 +83,54 @@ class ProgramWidgetScenarioTest {
 
             bob.awaitModel { it.drawnOn(room, owner, bob.core.serverClock.now()) == listOf("two", "old") }
             assertEquals(setOf("old"), bob.sceneTiles(room))
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aProgramWidgetIsNotEmptyOnTheOwnersSecondDeviceOrAfterARestart() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val ann = harness.device("Ann", tileDrawingGap = { 100.milliseconds }).apply { createAccount("Ann") }
+            val room = ann.createRoom("Friends")
+            val owner = checkNotNull(ann.awaitModel { it.me != null }.me).account
+            ann.editAccount(null) {
+                it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf("new" to program("one"), "old" to oldProgram))
+            }
+            ann.awaitModel { it.drawnOn(room, owner, ann.core.serverClock.now()) == listOf("one", "old") }
+
+            val desk = harness.device("desk", tileDrawingGap = { 100.milliseconds })
+            desk.joinAccountOf(ann)
+            desk.awaitModel { it.drawnOn(room, owner, desk.core.serverClock.now()) == listOf("one", "old") }
+
+            ann.stop()
+            val again = harness.device("Ann", home = ann.home, tileDrawingGap = { 100.milliseconds })
+            again.awaitModel { it.drawnOn(room, owner, again.core.serverClock.now()) == listOf("one", "old") }
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aShellTileIsNotEmptyOnTheOwnersDeviceThatCannotRunIt() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val ann = harness.device("Ann", tileShell = { _, _ -> "41" }, tileDrawingGap = { 100.milliseconds }).apply { createAccount("Ann") }
+            val bob = harness.people("Bob").single()
+            val room = ann.createRoom("Friends")
+            bob.joinAndWait(ann.invite(room, maxUses = 1, ttl = 1.days))
+            val owner = checkNotNull(ann.awaitModel { it.me != null }.me).account
+            ann.editAccount(null) {
+                it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf("new" to shellProgram, "old" to oldProgram))
+            }
+            ann.editConfig { it.copy(tile_shells = mapOf("new" to "gpu-load")) }
+            bob.awaitModel { it.drawnOn(room, owner, bob.core.serverClock.now()) == listOf("41%", "old") }
+
+            val phone = harness.device("phone", tileDrawingGap = { 100.milliseconds })
+            phone.joinAccountOf(ann)
+
+            phone.awaitModel { it.drawnOn(room, owner, phone.core.serverClock.now()) == listOf("41%", "old") }
         } finally {
             harness.stopDevices()
         }

@@ -67,13 +67,17 @@ internal data class FriendPicture(val scenes: Map<TileSize, Scene>, val drawn: P
 /** The owner's drawing a picture came from: it is current until [until], and their card reads it from [devices]. */
 internal data class Published(val devices: Set<DeviceId>, val since: Instant, val until: Instant)
 
-/** The sections with each picture in place of the owner's scene of its size, where the section still fits with it. */
-internal fun RoomElements.withPictures(pictures: Map<FriendTile, FriendPicture>): RoomElements {
+/**
+ * The sections with each picture in place of the owner's scene of its size, where the section still fits with it. A tile `me`
+ * draws here keeps its own scene.
+ */
+internal fun RoomElements.withPictures(pictures: Map<FriendTile, FriendPicture>, me: AccountId? = null): RoomElements {
     if (pictures.isEmpty()) return this
     val merged = toMutableMap()
     for ((tile, picture) in pictures) {
         val devices = merged[tile.room]?.get(tile.owner).orEmpty()
         val id = ElementId(TILE_PREFIX + tile.tile)
+        if (tile.owner == me && devices.values.any { it[id]?.scene != null }) continue
         val drawn = devices.mapValues { (_, section) -> section.withPicture(id, picture) }
         // On all of the owner's devices or on none, so that the tile does not depend on which of them is shown.
         if (picture.scenes.isNotEmpty() && devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue

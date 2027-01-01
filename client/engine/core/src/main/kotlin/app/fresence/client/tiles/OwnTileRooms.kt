@@ -31,6 +31,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.TileTouches
+import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -46,9 +47,11 @@ internal fun AccountContent.awaitedDrawings(here: ByteString, shown: Map<RoomId,
         .toMap()
 }
 
-private fun Layout.namedTiles(): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX)).mapNotNull { widget ->
-    widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device }
-}
+private fun Layout.namedTiles(shows: (Widget) -> Boolean): List<Pair<String, ByteString>> = (row + detail + off_card.take(OFF_CARD_TILES_MAX))
+    .filter(shows)
+    .mapNotNull { widget ->
+        widget.programRef?.takeIf { it.element.startsWith(TILE_PREFIX) }?.let { it.element.removePrefix(TILE_PREFIX) to it.device }
+    }
 
 /** The rooms of the account over what delivery holds of them. */
 internal class OwnTileRooms(
@@ -108,8 +111,10 @@ internal class OwnTileRooms(
         val me = ready?.account ?: return emptyMap()
         val named = HashMap<FriendTile, Set<ByteString>>()
         for ((room, members) in cards.value) {
-            for ((owner, member) in members - me) {
-                for ((tile, device) in member.card.layout?.namedTiles().orEmpty()) {
+            for ((owner, member) in members) {
+                // Of the own card only a program widget has no scene of another device, so only a drawing can bring it here.
+                val layout = member.card.layout ?: continue
+                for ((tile, device) in layout.namedTiles { owner != me || it.program != null }) {
                     val of = FriendTile(room, owner, tile)
                     named[of] = named[of].orEmpty() + listOfNotNull(device.takeIf { it.size > 0 })
                 }

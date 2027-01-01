@@ -149,7 +149,7 @@ internal class PublishGraph(
     fun elementsNow(): RoomElements = data.intake.state.value
         .withLast(lastBatteries.state.value)
         .withOwn(shown.value, publisher.own.value, publisher.posted.value)
-        .withPictures(tiles.friends.pictures.value)
+        .withPictures(tiles.friends.pictures.value, (shown.value as? IdentityState.Ready)?.account)
 
     val media = Media(
         env, base.wrappedMediaHttp, base.origin, base.mediaService, base.session, identity, rooms.synced, rooms, publisher, stores.outbox,
