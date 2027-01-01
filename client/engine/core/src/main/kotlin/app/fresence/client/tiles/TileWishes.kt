@@ -23,6 +23,9 @@ internal enum class WishStage {
 
     /** The agent came back [TRIES] times without a version that starts. */
     FAILED,
+
+    /** A plan waits for the person. */
+    PLANNED,
     MADE,
 }
 
@@ -32,6 +35,7 @@ internal fun TileWish.stage(now: Instant): WishStage {
     val held = heldUntil()?.let { it > now } == true
     return when {
         version > 0 -> if (held) WishStage.IMPROVING else WishStage.MADE
+        waits_since != null && plan != null -> WishStage.PLANNED
         held -> WishStage.MAKING
         given_up >= TRIES -> WishStage.FAILED
         else -> WishStage.WAITING
@@ -44,7 +48,7 @@ internal fun TileWish.madeAs(version: Int, now: Instant) = copy(version = versio
 internal fun TileWish.brokenBy(problem: String, now: Instant) = copy(problem = if (version > 0) "" else problem, taken_at = now.toJavaInstant())
 
 internal fun TileWish.held(id: String, now: Instant) =
-    TileWishHeld(id, text, problem, card.model(), open = open_ != null, remakes = remakes?.let { RemadeTile(it, it.lookSample(now)) })
+    TileWishHeld(id, text, problem, card.model(), open_ != null, remakes?.let { RemadeTile(it, it.lookSample(now)) }, waits = waits_since != null)
 
 /** The id the request typed under `asked` stands at now: a change moved it to its card. */
 internal fun AccountContent.wishId(asked: String): String =
@@ -68,6 +72,7 @@ internal fun TileWish.view(now: Instant): TileWishView? = when (stage(now)) {
     WishStage.MAKING -> TileWishView.Working(text)
     WishStage.IMPROVING -> TileWishView.Improving(text)
     WishStage.FAILED -> TileWishView.Failed(text)
+    WishStage.PLANNED -> TileWishView.Planned(text, checkNotNull(waits_since).toKotlinInstant(), checkNotNull(plan))
     WishStage.MADE -> null
 }
 
@@ -77,7 +82,7 @@ internal fun AccountContent.wishInWork(tile: String, now: Instant, running: Set<
     return when (wish.stage(now)) {
         WishStage.MADE -> wish.takeIf { tile in running }
         WishStage.WAITING -> wish.takeIf { if (it.card.model() == null) tileVersions(tile).isEmpty() else saved_cards[tile]?.made_at != it.made_at }
-        WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED -> wish
+        WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED, WishStage.PLANNED -> wish
     }
 }
 

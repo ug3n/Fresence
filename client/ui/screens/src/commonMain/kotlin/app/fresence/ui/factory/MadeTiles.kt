@@ -149,7 +149,7 @@ internal fun AskedCell(asked: AskedTile, size: DpSize, corner: Dp, onClick: (() 
         val icon = when (asked.wish) {
             is TileWishView.Working, is TileWishView.Improving -> "draw"
             is TileWishView.Failed -> "error"
-            is TileWishView.Waiting -> "hourglass_top"
+            is TileWishView.Waiting, is TileWishView.Planned -> "hourglass_top"
         }
         Symbol(icon, size = cookie * 0.46f, tint = if (working) colors.onPrimary else colors.onSecondaryContainer)
     }

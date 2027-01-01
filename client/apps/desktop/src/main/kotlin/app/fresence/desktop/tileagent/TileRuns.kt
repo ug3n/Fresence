@@ -296,6 +296,7 @@ internal class TileRuns(
         val signedOut = end == End.EXITED && process?.exitCode() != 0 && found.program.signedOut?.let { it in said() } == true
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
+        val waits = bench.asked(given.taken)?.waits == true
         if (leaves(given)) clearFiles() else clearFiles(files::clearAgent)
         if (!closed) clearFiles(files::forgetCut)
         turn.give()
@@ -303,8 +304,11 @@ internal class TileRuns(
         val stored = given.cardMade || given.made && !given.forCard
         val done = TileRun.Made(given.tile, found.program.name, card = given.cardMade, line = given.left).takeIf { stored }
         mutableState.value = when (end) {
-            End.EXITED, End.OUT_OF_TIME ->
-                done ?: TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut)
+            End.EXITED, End.OUT_OF_TIME -> done ?: if (waits) {
+                TileRun.Waits(given.tile, found.program.name)
+            } else {
+                TileRun.Failed(given.tile, found.program.name, outOfTime = end == End.OUT_OF_TIME, signedOut = signedOut)
+            }
             End.NOT_ASKED -> done
             null -> null
         }

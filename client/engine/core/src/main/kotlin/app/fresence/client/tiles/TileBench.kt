@@ -94,6 +94,8 @@ data class TileWishHeld(
     val card: CardMakeup? = null,
     val open: Boolean = false,
     val remakes: RemadeTile? = null,
+    /** The person has not answered yet, no agent takes it. */
+    val waits: Boolean = false,
 )
 
 /** A built-in tile the user wants drawn another way; a null `look` is a kind that takes no look yet. */

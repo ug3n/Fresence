@@ -106,11 +106,12 @@ class CardBench internal constructor(
         val wish = bench.wishInWork(card) ?: return false
         if (!bench.stillAsked(card, session, taken)) return false
         bench.worked(card, session, wish, answered = false)
+        val shown = plan.copy(program = tiles(card, session)[plan.main]?.program)
         var kept = false
         edit { held ->
             val asked = held.tile_wishes[card]?.takeIf { it.made_at == wish.made_at } ?: return@edit held
             kept = true
-            held.withWish(card, asked.waitingWith(plan, env.clock.now()))
+            held.withWish(card, asked.waitingWith(shown, env.clock.now()))
         }
         return kept
     }
@@ -133,10 +134,16 @@ class CardBench internal constructor(
     fun tiles(card: String, session: String?): Map<String, CardTile> {
         val request = requestNow(card)
         val own = put.value[Put(request, session)].orEmpty()
-        if (content.value?.tile_wishes?.get(card)?.plan == null) return own
-        // The main tile of a plan was put by a run that may have ended since.
+        val plan = content.value?.tile_wishes?.get(card)?.plan ?: return own
+        // The main tile of a plan was put by a run that may have ended since, in this process or on another device.
         val earlier = put.value.filterKeys { it.request == request }.values.fold(emptyMap<String, CardTile>()) { all, tiles -> all + tiles }
-        return earlier + own
+        return plan.mainTile() + earlier + own
+    }
+
+    private fun CardPlan.mainTile(): Map<String, CardTile> {
+        val program = program ?: return emptyMap()
+        val place = cells.firstOrNull { it.id == main }?.place ?: return emptyMap()
+        return mapOf(main to CardTile(program, TileSize(place.cols, place.rows)))
     }
 
     /** The tiles whoever works on the card now has put and not stored, in the order they were first put. */

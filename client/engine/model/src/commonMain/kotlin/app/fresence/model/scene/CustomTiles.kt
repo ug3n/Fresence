@@ -9,6 +9,7 @@ import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Card
+import fresence.content.v1.CardPlan
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
@@ -92,6 +93,9 @@ sealed interface TileWishView {
     data class Improving(override val text: String) : TileWishView
 
     data class Failed(override val text: String) : TileWishView
+
+    /** The plan of a card waits for the person, since `since`. */
+    data class Planned(override val text: String, val since: Instant, val plan: CardPlan) : TileWishView
 }
 
 /** What stops a placed tile; one that another device draws is in trouble only until its first drawing comes. */
@@ -277,6 +281,9 @@ sealed interface TileRun {
     data class Made(override val tile: String, override val agent: String, val card: Boolean, val line: TileLineLeft? = null) : TileRun
 
     data class Failed(override val tile: String, override val agent: String, val outOfTime: Boolean, val signedOut: Boolean = false) : TileRun
+
+    /** It ended with the plan of a card still waiting for the person. */
+    data class Waits(override val tile: String, override val agent: String) : TileRun
 }
 
 enum class TileLineLeft { UNALLOWED, BROKEN }

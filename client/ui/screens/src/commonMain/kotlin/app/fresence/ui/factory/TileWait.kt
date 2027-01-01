@@ -65,7 +65,7 @@ private fun TileWait.ran(event: TileWaitEvent.Ran): TileWait = when (val run = e
         unseen
     }
 
-    is TileRun.Failed, null -> if (event.card) TileWait.Quiet else unseen
+    is TileRun.Failed, is TileRun.Waits, null -> if (event.card) TileWait.Quiet else unseen
 }
 
 private val TileWait.unseen: TileWait

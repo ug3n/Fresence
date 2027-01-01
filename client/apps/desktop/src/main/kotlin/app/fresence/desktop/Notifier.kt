@@ -218,7 +218,7 @@ internal fun runNews(before: TileRun?, now: TileRun?, editorInFront: Boolean): R
         }
 
         is TileRun.Failed -> RunEnding.FAILED
-        is TileRun.Drawing, null -> null
+        is TileRun.Drawing, is TileRun.Waits, null -> null
     }
 }
 

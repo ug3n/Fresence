@@ -140,10 +140,12 @@ message CardPlan {
   string main = 2; // id of the cell whose tile is already made
   string words = 3; // what the person added
   google.protobuf.Timestamp accepted_at = 4; // the tap on "Draw"
+  TileProgram program = 5; // of the main tile when it is a custom one, so that any device draws it
 }
 
 message PlanCell {
   string id = 1; // that of the tile it becomes
+  // Row 0 is the strip that is always visible, the rows of the detail grid are shifted by 1.
   Place place = 2;
   string phrase = 3; // what the tile will say
   string source = 4; // where its data comes from, in words
