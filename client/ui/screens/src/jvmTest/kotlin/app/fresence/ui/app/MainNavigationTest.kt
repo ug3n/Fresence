@@ -728,7 +728,7 @@ class MainNavigationTest : MainClockTest() {
     }
 
     private class StackShell(val clock: DemoClock = DemoClock(), val computer: Boolean = false) {
-        val agent = SampleAgent(clock)
+        val agent = SampleAgent(clock, servesAgent = computer)
         val back = TestBack()
         val roomOpens = MutableSharedFlow<RoomId>(extraBufferCapacity = 1)
         private val marked = mutableMapOf<String, String?>()
