@@ -84,11 +84,11 @@ class OwnTileInGalleryJourneyTest {
     }
 }
 
-private fun Device.makes(code: String): String = step("makes a tile") {
+internal fun Device.makes(code: String): String = step("makes a tile") {
     engine { customTiles.newCustomTile().also { check(customTiles.pasteTile(it, "```js\n$code\n```") is TilePasted.Added) } }
 }
 
-private fun Device.opensTheGallery() {
+internal fun Device.opensTheGallery() {
     opensTheEditor()
     step("opens the gallery") { press(YourOwnTab) }
 }
