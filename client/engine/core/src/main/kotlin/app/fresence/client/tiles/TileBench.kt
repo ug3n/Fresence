@@ -12,26 +12,29 @@ import app.fresence.client.tiles.check.addFault
 import app.fresence.client.tiles.check.writtenSetting
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
+import app.fresence.model.NewVersion
 import app.fresence.model.READ_BY
 import app.fresence.model.StoredTile
 import app.fresence.model.canvas.canvasCost
 import app.fresence.model.drawingDevice
+import app.fresence.model.heldVersions
 import app.fresence.model.mixingDevice
+import app.fresence.model.runsAs
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_SIZES
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
-import app.fresence.model.tileVersions
-import app.fresence.model.withDraft
+import app.fresence.model.storedTile
+import app.fresence.model.tileIds
+import app.fresence.model.withStoredTile
+import app.fresence.model.withVersion
 import app.fresence.model.writtenToSets
-import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
 import fresence.content.v1.TileAgentLink
 import fresence.content.v1.TileArt
-import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
 import fresence.content.v1.TileWish
@@ -60,7 +63,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString
-import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -78,6 +81,7 @@ private const val MAX_PROBLEM_CHARS = 300
 private const val TIMEOUTS_TO_GIVE_UP = 3
 private const val NEAR_MISSES_TOLD = 3
 private const val PERCENT = 100
+private const val STAMP_BYTES = 8
 
 /** The state of the drawings made of what a shell line printed. */
 const val PRINTED_STATE = "what the line printed"
@@ -176,8 +180,10 @@ data class RequestIds(
 /** The request that stands for an id; `answered` once a version of it is there. */
 data class Asking(val madeAt: Instant, val answered: Boolean = false)
 
+private val AccountContent.versionedTiles: List<String> get() = (tile_drafts.keys + tile_versions.keys).map { it.substringBeforeLast('/') }
+
 private fun AccountContent.requestIds() = RequestIds(
-    live = tile_wishes.keys + tiles.keys + tile_drafts.keys.map { it.substringBeforeLast('/') } + saved_cards.keys,
+    live = tile_wishes.keys + tileIds + versionedTiles + saved_cards.keys,
     moved = tile_wishes.entries.filter { it.value.asked_as.isNotEmpty() }.associate { it.value.asked_as to it.key },
     loaded = main_card != null,
     asked = tile_wishes.entries.mapNotNull { (id, wish) -> wish.made_at?.let { id to Asking(it.toKotlinInstant(), answered = wish.version > 0) } }.toMap(),
@@ -440,20 +446,18 @@ class TileBench(
 
     fun list(): List<TileSummary> {
         val held = content.value ?: return emptyList()
-        val drafted = held.tile_drafts.keys.map { it.substringBeforeLast('/') }
-        return (held.tiles.keys + drafted).distinct().sorted().map { tile ->
-            val versions = held.tileVersions(tile).map { (number, draft) ->
-                TileVersionSummary(number, draft.program?.name.orEmpty(), draft.note)
-            }
-            TileSummary(tile, held.tiles[tile]?.name ?: versions.lastOrNull()?.name.orEmpty(), tile in held.tiles, versions)
+        return (held.tileIds + held.versionedTiles).sorted().map { tile ->
+            val versions = held.heldVersions(tile).map { TileVersionSummary(it.number, it.stored.name, it.note) }
+            val placed = held.storedTile(tile)
+            TileSummary(tile, placed?.name ?: versions.lastOrNull()?.name.orEmpty(), placed != null, versions)
         }
     }
 
     /** The program of one version, or of the one on the card when no number is given. */
     fun program(tile: String, version: Int? = null): TileProgram? {
         val held = content.value ?: return null
-        if (version == null) return held.tiles[tile] ?: held.tileVersions(tile).lastOrNull()?.second?.program
-        return held.program(tile, version)
+        val stored = held.storedTile(tile, version) ?: held.heldVersions(tile).lastOrNull()?.stored.takeIf { version == null }
+        return stored?.program()
     }
 
     suspend fun drawings(tile: String, version: Int? = null): List<TileDrawing> {
@@ -566,15 +570,15 @@ class TileBench(
             is TileResult.Failed -> return refused("the program does not start", listOf(TileFinding(described.problem, emptyList())))
             is TileResult.Ok -> described.value
         }
-        held.noDeviceFor(declared)?.let { return refused(it) }
+        held.declaredRefusal(offer, declared)?.let { return refused(it) }
         val check = check(runner, declared, now, offer.schemes)
         if (check.drawings.isEmpty()) return refused("the program draws in no size", check.findings)
         val program = TileProgram(name = offer.name ?: declared.name, request = held.requestOf(offer), code = offer.code, source = declared.kept(source))
-        val draft = TileDraft(program = program, note = offer.note, put_at = now())
-        val before = offer.replaces?.let { held.program(tile, it) }?.takeIf { sameSource(tile, it, declared, now) }
+        val added = NewVersion(program.storedAs(declared.api), offer.note, now(), stamp = SecureRandomSource().bytes(STAMP_BYTES).toByteString().hex())
+        val before = offer.replaces?.let { held.storedTile(tile, it) }?.takeIf { sameSource(tile, it.program(), declared, now) }
         val hosts = (runner.fixedHosts(declared, now) as? TileResult.Ok)?.value?.let(declared::sentTo)
         val version = try {
-            addVersion(tile, draft, offer.replaces, before, stands) { allowingFirst(tile, declared, hosts).answer(it) }
+            addVersion(tile, added, offer.replaces, before, stands) { allowingFirst(tile, declared, hosts).answer(it) }
         } catch (e: ClientError.Limit) {
             return refused("the account refuses the version: ${e.message}", check.findings, check.drawings)
         } ?: return takenBack(tile)
@@ -633,18 +637,19 @@ class TileBench(
     /** Null when nothing was added: the request the draft was made for no longer stands. */
     private suspend fun addVersion(
         tile: String,
-        draft: TileDraft,
+        added: NewVersion,
         replaces: Int?,
-        before: TileProgram?,
+        before: StoredTile?,
         stands: AccountContent.() -> Boolean,
         answer: AccountContent.(Int) -> AccountContent,
     ): Int? {
         var version: Int? = null
         edit { account ->
             if (!account.stands()) return@edit account
-            val program = checkNotNull(draft.program)
-            val after = account.withoutDone().withDraft(tile, draft, replaces).replacedOnCard(tile, before, program)
-            val number = replaces?.takeIf { after.program(tile, it) == program } ?: after.tileVersions(tile).last().first
+            val stored = added.stored.keepingOrigin(account, tile)
+            val put = NewVersion(stored, added.note, added.putAt, added.stamp)
+            val after = account.withoutDone().withVersion(tile, put, replaces).replacedOnCard(tile, before, stored)
+            val number = replaces?.takeIf { after.storedTile(tile, it) == stored } ?: after.heldVersions(tile).last().number
             version = number
             after.answer(number)
         }
@@ -661,10 +666,10 @@ class TileBench(
     private fun takenBack(tile: String) = TilePut.Refused(tile, emptyList(), "the request was taken back", takenBack = true)
 
     private fun AccountContent.requestOf(offer: Offer): String =
-        offer.request ?: tileVersions(offer.tile).lastOrNull()?.second?.program?.request ?: tiles[offer.tile]?.request.orEmpty()
+        offer.request ?: (heldVersions(offer.tile).lastOrNull()?.stored ?: storedTile(offer.tile))?.request.orEmpty()
 
     private fun AccountContent.textsRefusal(offer: Offer): String? {
-        val known = listOfNotNull(tiles[offer.tile], tileVersions(offer.tile).lastOrNull()?.second?.program)
+        val known = listOfNotNull(storedTile(offer.tile), heldVersions(offer.tile).lastOrNull()?.stored).map { it.program() }
         val written = writtenSetting(tile_setups[offer.tile]?.settings.orEmpty(), listOfNotNull(offer.code, offer.source))
         return when {
             written != null ->
@@ -672,11 +677,12 @@ class TileBench(
                     "the program: take it out, the program gets it as a setting"
             offer.source == null && known.any { it.source.isNotEmpty() || oldSource.containsMatchIn(it.code) } ->
                 "the tile has a source and this version came without source.js: send it too, or `source({})` to drop the source"
-            offer.code.encodeUtf8().size + offer.source.orEmpty().encodeUtf8().size > TILE_CODE_MAX_BYTES ->
-                "tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes"
-            else -> null
+            else -> sizeRefusal(offer.code, offer.source.orEmpty(), NEW_API)
         }
     }
+
+    private fun AccountContent.declaredRefusal(offer: Offer, declared: TileDeclaration): String? =
+        sizeRefusal(offer.code, offer.source.orEmpty(), declared.api) ?: formatRefusal(offer.tile, declared.api) ?: noDeviceFor(declared)
 
     private fun AccountContent.noDeviceFor(declared: TileDeclaration): String? {
         val here = device() ?: return null
@@ -1030,14 +1036,12 @@ internal suspend fun agreedTurn(act: String, fresh: suspend () -> TileResult<Til
 
 private fun TilePut.Refused.problem(): String = (findings.firstOrNull { it.fault }?.problem?.describe() ?: reason).take(MAX_PROBLEM_CHARS)
 
-private fun AccountContent.program(tile: String, version: Int): TileProgram? = tileVersions(tile).firstOrNull { it.first == version }?.second?.program
-
 /** The card shows the version that was put in place of `before`, with the settings the user gave it there. */
-private fun AccountContent.replacedOnCard(tile: String, before: TileProgram?, program: TileProgram): AccountContent {
-    val placed = tiles[tile]
-    if (before == null || placed == null || placed.code != before.code || placed.source != before.source) return this
-    val replaced = placed.copy(name = program.name, request = program.request, code = program.code, source = program.source)
-    return copy(tiles = tiles + (tile to replaced)).writtenToSets(tile, StoredTile.Old(placed), StoredTile.Old(replaced))
+private fun AccountContent.replacedOnCard(tile: String, before: StoredTile?, stored: StoredTile): AccountContent {
+    val placed = storedTile(tile)
+    if (before == null || placed == null || !placed.runsAs(before)) return this
+    val replaced = stored.setLike(placed.program(), setupOf(tile))
+    return withStoredTile(tile, replaced).writtenToSets(tile, placed, replaced)
 }
 
 /** One line for the screen and the agent. */

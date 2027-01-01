@@ -199,12 +199,14 @@ internal fun TileDeclaration.programName(program: TileProgram): String? = progra
 
 private fun AccountContent?.shownLayouts(): List<Layout> = this?.openCards.orEmpty().mapNotNull { it.layout }
 
-private class Placement(val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
+/** `program` is `stored` with what the owner set in the panel. */
+private class Placement(val stored: StoredTile, val program: TileProgram, val declared: TileDeclaration?, val binding: TileBinding?, val ref: ElementRef) {
     val programName = declared?.programName(program)
 
-    fun programOver(held: AccountContent, tile: String, lineOwner: ByteString?): TileProgram {
-        val before = held.tiles[tile]?.choices.orEmpty()
-        return program.copy(choices = if (binding == null) before else binding.choicesIn(held, before, lineOwner))
+    fun over(held: AccountContent, tile: String, lineOwner: ByteString?): StoredTile {
+        val before = held.storedTile(tile)?.program()?.choices.orEmpty()
+        val set = program.copy(choices = if (binding == null) before else binding.choicesIn(held, before, lineOwner))
+        return stored.keepingOrigin(held, tile).setLike(set, held.setupOf(tile))
     }
 }
 
@@ -528,14 +530,14 @@ internal class CustomTileFacade(
 
     override suspend fun placeTile(look: TileLook, approvedLines: List<String>): ElementRef {
         val placement = placement(look)
-        val before = content.value?.tiles?.get(look.tile)
+        val before = content.value?.storedTile(look.tile)?.program()
         val rebinding = before?.let { rebinding(look.tile, it, placement) }
         if (rebinding != null) rebindings[look.tile] = rebinding
         val here = checkNotNull(device()) { "no account" }
         editAccount { held ->
             val lineOwner = held.lineComputers(look.tile, here, activeDevices()).owner(null)
-            val next = held.onCard(look.tile, placement.programOver(held, look.tile, lineOwner))
-            val old = held.tiles[look.tile]
+            val next = held.onCard(look.tile, placement.over(held, look.tile, lineOwner))
+            val old = held.storedTile(look.tile)?.program()
             if (rebinding != null && old?.code == before.code && old.source == before.source) rebinding.onEveryCard(next) else next
         }
         if (hasShell) placement.declared?.lines.orEmpty().filter { it in approvedLines }.forEach { approveTileLine(look.tile, it) }
@@ -543,12 +545,12 @@ internal class CustomTileFacade(
     }
 
     private suspend fun placement(look: TileLook): Placement {
-        val stored = checkNotNull(content.value.program(look.tile, look.version)) { "no version ${look.version} of ${look.tile}" }
-        val program = stored.with(look.setup)
+        val stored = checkNotNull(content.value?.storedTile(look.tile, look.version)) { "no version ${look.version} of ${look.tile}" }
+        val program = stored.program().with(look.setup)
         val declared = declared(look.tile, program)
         val here = checkNotNull(device()) { "no account" }
         val binding = declared?.boundIn(checkNotNull(content.value) { "no account" }, here, hasShell)
-        return Placement(program, declared, binding, ElementRef(element = TILE_PREFIX + look.tile, device = binding?.drawer ?: ByteString.EMPTY))
+        return Placement(stored, program, declared, binding, ElementRef(element = TILE_PREFIX + look.tile, device = binding?.drawer ?: ByteString.EMPTY))
     }
 
     private suspend fun rebinding(tile: String, before: TileProgram, placement: Placement): TileRebinding? {
@@ -561,14 +563,14 @@ internal class CustomTileFacade(
         if (sameKind && reads == old.reads() && new.app == old.app && new.mixesDevices() == old.mixesDevices()) return null
         val here = checkNotNull(device()) { "no account" }
         val app = content.value?.devices.orEmpty().readAtDrawer(new, here)
-        return TileRebinding(tile, StoredTile.Old(after), reads, here, placement.binding?.drawer, app, placement.programName)
+        return TileRebinding(tile, placement.stored, reads, here, placement.binding?.drawer, app, placement.programName)
     }
 
     override fun rebinding(tile: String): TileRebinding? = rebindings[tile]
 
     override suspend fun tuneTile(look: TileLook) = editAccount { held ->
-        val placed = held.tiles[look.tile] ?: return@editAccount held
-        held.onCard(look.tile, placed.with(look.setup))
+        val placed = held.storedTile(look.tile) ?: return@editAccount held
+        held.onCard(look.tile, placed.setLike(placed.program().with(look.setup), held.setupOf(look.tile)))
     }
 
     override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = editSetup(tile) { setup ->
@@ -594,8 +596,8 @@ internal class CustomTileFacade(
 
     private suspend fun takeLine(tile: String, line: String) {
         val here = device() ?: return
-        val program = content.value?.tiles?.get(tile) ?: return
-        val inputs = declared(tile, program)?.needs.orEmpty().filterValues { it.shell == line }.keys
+        val program = content.value?.storedTile(tile) ?: return
+        val inputs = declared(tile, program.program())?.needs.orEmpty().filterValues { it.shell == line }.keys
         if (inputs.isEmpty()) return
         editAccount { held -> held.withLinesTaken(tile, program, inputs, held.lineComputers(tile, here, activeDevices())) }
     }
@@ -606,6 +608,8 @@ internal class CustomTileFacade(
         editAccount { held ->
             held.copy(
                 tiles = held.tiles - tile,
+                custom_tiles = held.custom_tiles - tile,
+                tile_versions = held.tile_versions.filterKeys { it.substringBeforeLast('/') != tile },
                 tile_states = if (held.heldBySet(tile)) held.tile_states else held.tile_states - tile,
                 tile_setups = if (held.heldBySet(tile)) held.tile_setups else held.tile_setups - tile,
                 tile_drafts = held.tile_drafts.filterKeys { it.substringBeforeLast('/') != tile },
@@ -699,14 +703,9 @@ private val TileProblem.logName get() = when (this) {
     else -> "other"
 }
 
-private fun AccountContent?.program(tile: String, version: Int?): TileProgram? {
-    if (this == null) return null
-    if (version == null) return tiles[tile]
-    return tileVersions(tile).firstOrNull { it.first == version }?.second?.program
-}
+private fun AccountContent?.program(tile: String, version: Int?): TileProgram? = this?.storedTile(tile, version)?.program()
 
-private fun AccountContent.onCard(tile: String, program: TileProgram) =
-    writtenToSets(tile, storedTile(tile), StoredTile.Old(program)).withStoredTile(tile, StoredTile.Old(program))
+private fun AccountContent.onCard(tile: String, stored: StoredTile) = writtenToSets(tile, storedTile(tile), stored).withStoredTile(tile, stored)
 
 private fun TileProgram.with(setup: TileSetup) =
     copy(knobs = setup.knobs.toJson().toStruct(), living = setup.living, tone = setup.tone.wire(), choices = choicesBy(setup.devices))

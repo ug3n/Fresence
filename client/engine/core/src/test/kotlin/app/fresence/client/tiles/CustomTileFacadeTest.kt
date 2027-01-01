@@ -17,8 +17,11 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileSourceState
 import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTrouble
+import app.fresence.model.storedTile
+import app.fresence.model.storedTiles
 import app.fresence.model.tileVersions
 import app.fresence.model.toWire
+import app.fresence.model.withStoredTiles
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
@@ -776,7 +779,7 @@ class CustomTileFacadeTest {
         held.tiles.placeTile(look("gpu"), emptyList())
         held.holds("gpu", computer, computer)
         held.account.update { it!!.copy(devices = listOf(held.here, computer).map { id -> Device(device_id = id, kind = DeviceKind.DEVICE_KIND_LAPTOP) }) }
-        fun owner() = held.account.value!!.tiles.getValue("gpu").choices["gpu"]?.computer
+        fun owner() = held.account.value!!.storedTile("gpu")!!.program().choices["gpu"]?.computer
 
         held.active = setOf(held.here, computer)
         assertEquals(held.here, held.tiles.placeTile(look("gpu"), listOf("gpu")).device)
@@ -789,12 +792,14 @@ class CustomTileFacadeTest {
         assertEquals(computer, owner())
         held.account.update { account ->
             account!!.copy(
-                saved_cards = account.saved_cards.mapValues { (_, card) -> card.copy(tiles = card.tiles.mapValues { it.value.copy(tone = "blue") }) },
+                saved_cards = account.saved_cards.mapValues { (_, card) ->
+                    card.withStoredTiles(card.storedTiles.mapValues { (_, one) -> one.setLike(one.program().copy(tone = "blue"), one.ownSetup) })
+                },
             )
         }
         held.tiles.approveTileLine("gpu", "gpu")
         assertEquals(held.here, owner())
-        val saved = held.account.value!!.saved_cards.values.single().tiles.getValue("gpu")
+        val saved = held.account.value!!.saved_cards.values.single().storedTiles.getValue("gpu").program()
         assertEquals("blue" to held.here, saved.tone to saved.choices.getValue("gpu").computer)
     }
 
@@ -826,7 +831,7 @@ class CustomTileFacadeTest {
                 tile_agent = TileAgentLink(device = computer),
                 main_card = Card(layout = cards[0]),
                 room_cards = mapOf("room" to Card(layout = cards[1])),
-                saved_cards = mapOf("saved" to SavedCard(layout = cards[0], tiles = mapOf(tile to held.tiles.getValue(tile)))),
+                saved_cards = mapOf("saved" to SavedCard(layout = cards[0]).withStoredTiles(held.storedTiles.filterKeys { it == tile })),
             )
         }
     }

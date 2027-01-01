@@ -2,11 +2,16 @@ package app.fresence.client.tiles
 
 import app.fresence.client.collect.Elements
 import app.fresence.model.AccountContent
+import app.fresence.model.StoredTile
 import app.fresence.model.drawingDevice
+import app.fresence.model.runsAs
 import app.fresence.model.scene.TileLineAsk
+import app.fresence.model.storedTile
+import app.fresence.model.storedTiles
 import app.fresence.model.tileOrigin
+import app.fresence.model.withStoredTile
+import app.fresence.model.withStoredTiles
 import fresence.content.v1.TileChoice
-import fresence.content.v1.TileProgram
 import fresence.local.v1.ApprovedLines
 import fresence.local.v1.Config
 import kotlinx.coroutines.CompletableDeferred
@@ -54,16 +59,20 @@ internal fun AccountContent.lineComputers(tile: String, own: ByteString, active:
  * The account once a line of `program` was approved on the computer `lines` is of: an input whose computer left the account
  * goes there, one of another computer stays. A saved card keeps what the user set on its own copy of the tile.
  */
-internal fun AccountContent.withLinesTaken(tile: String, program: TileProgram, inputs: Set<String>, lines: LineComputers): AccountContent {
-    fun TileProgram.withLines(): TileProgram {
-        if (code != program.code || source != program.source) return this
-        val taken = inputs.filter { input -> lines.owner(choices[input]).let { it == null || it == lines.own } }
-        return copy(choices = choices + taken.associateWith { TileChoice(computer = lines.own) })
+internal fun AccountContent.withLinesTaken(tile: String, program: StoredTile, inputs: Set<String>, lines: LineComputers): AccountContent {
+    fun StoredTile.withLines(): StoredTile {
+        if (!runsAs(program)) return this
+        val set = program()
+        val taken = inputs.filter { input -> lines.owner(set.choices[input]).let { it == null || it == lines.own } }
+        return setLike(set.copy(choices = set.choices + taken.associateWith { TileChoice(computer = lines.own) }), ownSetup)
     }
-    return copy(
-        tiles = tiles.mapValues { (id, held) -> if (id == tile) held.withLines() else held },
+    val placed = storedTile(tile)?.withLines()
+    val account = if (placed == null) this else withStoredTile(tile, placed)
+    return account.copy(
         saved_cards = saved_cards.mapValues { (_, card) ->
-            card.copy(tiles = card.tiles.mapValues { (id, held) -> if (id.tileOrigin == tile.tileOrigin) held.withLines() else held })
+            val held = card.storedTiles
+            val taken = held.mapValues { (id, one) -> if (id.tileOrigin == tile.tileOrigin) one.withLines() else one }
+            if (taken == held) card else card.withStoredTiles(taken)
         },
     )
 }

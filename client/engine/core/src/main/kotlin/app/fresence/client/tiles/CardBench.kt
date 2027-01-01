@@ -5,6 +5,7 @@ import app.fresence.client.crypto.wireOf
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
+import app.fresence.model.StoredTile
 import app.fresence.model.customTiles
 import app.fresence.model.keepingHandMade
 import app.fresence.model.scene.CanvasSlot
@@ -16,8 +17,9 @@ import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.scene.withProgramRef
+import app.fresence.model.storedTiles
+import app.fresence.model.withStoredTiles
 import app.fresence.protocol.SAVED_CARDS_MAX
-import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
@@ -36,7 +38,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import okio.ByteString
-import okio.ByteString.Companion.encodeUtf8
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
@@ -233,7 +234,8 @@ class CardBench internal constructor(
             is TileResult.Ok -> described.value
         }
         val check = bench.check(runner, declared, now, schemes, listOf(size))
-        if (check.drawings.isEmpty()) return refused("the program does not draw in ${size.cols}x${size.rows}", check.findings)
+        val unfit = sizeRefusal(code, source, declared.api)
+        refusalOf(tile, declared, check, size, unfit)?.let { return refused(it, check.findings) }
         val wish = bench.wishInWork(card)
         if (!bench.stillAsked(card, session, taken)) return takenBack(tile)
         val account = content.value ?: return takenBack(tile)
@@ -260,15 +262,17 @@ class CardBench internal constructor(
         tile: String,
     ): Pair<TileProgram, ByteString?> {
         val binding = bench.device()?.let { here -> declared.boundIn(account, here, bench.hasShell) } ?: return program to null
-        val before = account.saved_cards[card]?.tiles?.get(tile)?.choices.orEmpty()
+        val before = account.saved_cards[card]?.storedTiles?.get(tile)?.program()?.choices.orEmpty()
         return program.copy(choices = binding.choicesIn(account, before)) to binding.drawer
     }
 
-    private fun unfit(tile: String, code: String, source: String): String? = when {
-        !tile.matches(TileBench.tileId) -> "a tile id is 1-40 of a-z, 0-9, _ and - together with the card id"
-        code.encodeUtf8().size + source.encodeUtf8().size > TILE_CODE_MAX_BYTES -> "tile.js and source.js together are over $TILE_CODE_MAX_BYTES bytes"
-        else -> null
-    }
+    private fun unfit(tile: String, code: String, source: String): String? =
+        "a tile id is 1-40 of a-z, 0-9, _ and - together with the card id".takeIf { !tile.matches(TileBench.tileId) }
+            ?: sizeRefusal(code, source, NEW_API)
+
+    private fun refusalOf(tile: String, declared: TileDeclaration, check: TileBench.Check, size: TileSize, unfit: String?): String? = unfit
+        ?: content.value?.formatRefusal(tile, declared.api)
+        ?: "the program does not draw in ${size.cols}x${size.rows}".takeIf { check.drawings.isEmpty() }
 
     /** The agent is at work on the card: its request is held for as long again. */
     suspend fun renew(card: String, session: String?) {
@@ -302,16 +306,17 @@ class CardBench internal constructor(
         if (request(card) == null) return CardStored.Refused(bench.unnamed(card) ?: "there is no card $card")
         val wish = with(bench) { held.inWork(card) }
         val saved = held.saved_cards[card]
-        val programs = programsOf(layout, saved, tiles(card, session))
-        programs.entries.firstOrNull { it.value == null }?.let { return CardStored.Refused("${it.key} is on the card and was not put") }
+        val made = tiles(card, session).filterKeys { it in layout.customTiles }.mapValues { (tile, one) -> storedForm(tile, one.program) }
+        val programs = storedOf(layout, held, card, made)
+        programs.entries.firstOrNull { it.value == null }?.let { return CardStored.Refused(whyMissing(it.key, made.keys)) }
         val request = requestNow(card)
         // A set made for this request carries its time, so any other time is a set from before it.
         val correction = saved != null && (wish == null || saved.made_at != wish.made_at)
         val before = if (correction) saved else corrected.value[request]
         val bound = layout.drawnBy(tiles(card, session), saved?.layout)
-        val draft = SavedCard(name = name, plan = plan, layout = bound, tiles = programs.mapValues { checkNotNull(it.value) })
+        val draft = SavedCard(name = name, plan = plan, layout = bound)
         val set = try {
-            keep(card, draft, wish, correction)
+            keep(card, draft, wish, correction) { account -> storedOf(layout, account, card, made).orAsIn(programs) }
         } catch (e: ClientError.Limit) {
             return CardStored.Refused("the account refuses the card: ${e.message}")
         } ?: return cardTakenBack()
@@ -324,18 +329,53 @@ class CardBench internal constructor(
 
     /** By tile of the layout: what was put for it, else what the saved card has; null for one that neither has. */
     private fun programsOf(layout: Layout, saved: SavedCard?, put: Map<String, CardTile>) = layout.customTiles.associateWith { tile ->
-        val kept = saved?.tiles?.get(tile)
+        val kept = saved?.storedTiles?.get(tile)?.program()
         val new = put[tile]?.program
-        if (new == null || kept == null) new ?: kept else new.copy(knobs = kept.knobs, living = kept.living, tone = kept.tone)
+        if (new == null || kept == null) new ?: kept else new.tunedAs(kept)
+    }
+
+    private fun TileProgram.tunedAs(kept: TileProgram) = copy(knobs = kept.knobs, living = kept.living, tone = kept.tone)
+
+    /** Null for a program that does not start; what its plan holds does not tell the format. */
+    private suspend fun storedForm(tile: String, program: TileProgram): StoredTile? {
+        val described = TileRunner(tile, program.code, program.source, engine).describe(now().toEpochMilliseconds())
+        return (described as? TileResult.Ok)?.let { program.storedAs(it.value.api) }
+    }
+
+    private fun whyMissing(tile: String, made: Set<String>) =
+        if (tile in made) "the program of $tile does not start, put it again" else "$tile is on the card and was not put"
+
+    /** [programsOf] as the account stores them; a tile that was not put again stays as the saved card has it. */
+    private fun storedOf(layout: Layout, account: AccountContent, card: String, put: Map<String, StoredTile?>): Map<String, StoredTile?> {
+        val saved = account.saved_cards[card]?.storedTiles.orEmpty()
+        return layout.customTiles.associateWith { tile ->
+            val kept = saved[tile]
+            val new = put[tile]?.keepingOrigin(account, tile)
+            when {
+                new == null -> kept.takeIf { tile !in put }
+                kept == null -> new
+                else -> new.setLike(new.program().tunedAs(kept.program()), kept.ownSetup)
+            }
+        }
+    }
+
+    private fun Map<String, StoredTile?>.orAsIn(before: Map<String, StoredTile?>) = mapValues { (tile, stored) ->
+        checkNotNull(stored ?: before[tile])
     }
 
     /** Null when the request the draft was made for is gone. */
-    private suspend fun keep(card: String, draft: SavedCard, wish: TileWish?, correction: Boolean): SavedCard? {
+    private suspend fun keep(
+        card: String,
+        draft: SavedCard,
+        wish: TileWish?,
+        correction: Boolean,
+        programs: (AccountContent) -> Map<String, StoredTile>,
+    ): SavedCard? {
         var stored: SavedCard? = null
         val keptId = newCardId()
         edit { account ->
             if (wish != null && account.tile_wishes[card]?.made_at != wish.made_at) return@edit account
-            val set = draft.over(account.saved_cards[card], wish, correction)
+            val set = draft.withStoredTiles(programs(account)).over(account.saved_cards[card], wish, correction)
             stored = set
             val kept = if (correction) account.keepingHandMade(card, keptId, env.clock.now()) else account
             if (kept.saved_cards.size > account.saved_cards.size && kept.saved_cards.size > SAVED_CARDS_MAX) throw cardsFull()
