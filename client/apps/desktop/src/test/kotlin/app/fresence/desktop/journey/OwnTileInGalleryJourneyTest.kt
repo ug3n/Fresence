@@ -9,12 +9,14 @@ import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.ownTileRef
 import java.awt.Color
 import kotlin.math.roundToInt
 import kotlin.test.Test
 
 private const val PUPPY = """
 tile({
+ api:2,
  name:"Puppy",
  look:"own",
  knobs:{snow:{label:"s",value:true},fur:{label:"f",choice:["a","b"],value:"a"}},
@@ -85,7 +87,12 @@ class OwnTileInGalleryJourneyTest {
 }
 
 internal fun Device.makes(code: String): String = step("makes a tile") {
-    engine { customTiles.newCustomTile().also { check(customTiles.pasteTile(it, "```js\n$code\n```") is TilePasted.Added) } }
+    engine {
+        customTiles.newCustomTile().also { tile ->
+            val pasted = customTiles.pasteTile(tile, "```js\n$code\n```")
+            check(pasted is TilePasted.Added) { "not added: $pasted" }
+        }
+    }
 }
 
 internal fun Device.opensTheGallery() {
@@ -97,7 +104,7 @@ private fun Device.putsThePuppyOnTheCard(tile: String) = step("puts the puppy on
     press(PuppyOffer)
     await("the puppy on the card") {
         val layout = model.me?.content?.main_card?.layout
-        layout?.let { it.row + it.detail }.orEmpty().any { it.scene?.ref?.element == TILE_PREFIX + tile }
+        layout?.let { it.row + it.detail }.orEmpty().any { it.ownTileRef?.element == TILE_PREFIX + tile }
     }
 }
 
