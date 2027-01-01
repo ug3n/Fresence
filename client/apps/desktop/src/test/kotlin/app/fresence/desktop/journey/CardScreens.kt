@@ -17,6 +17,7 @@ import app.fresence.desktop.tileagent.AgentProgram
 import app.fresence.desktop.tileagent.AgentSearch
 import app.fresence.desktop.tileagent.Answer
 import app.fresence.desktop.tileagent.SECRET_ENV
+import app.fresence.desktop.tileagent.WISHES_TOOL
 import app.fresence.model.scene.TileAgentState
 import app.fresence.model.scene.TileRun
 import app.fresence.ui.editor.GRID_TAG
@@ -230,6 +231,8 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
     fun statusOfAPing() = request("ping") {}.status
 
     fun readsTheGuide() = call("tile_guide") {}
+
+    fun waitingWishes() = call(WISHES_TOOL) {}
 
     fun namesACard(card: String) = call("request_kind") {
         put("id", card)

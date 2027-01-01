@@ -236,6 +236,10 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     ) { view, all, run, (asks, set), starts -> middleOf(view, all, run, asks.first, asks.second, set).startingOn(starts) }
         .stateIn(work, SharingStarted.Eagerly, middleOf(tiles.view.value, cards.cards.value, host?.run?.value, config.answered_asks, since()))
 
+    val pending: StateFlow<AskMiddle> = combine(tiles.view, cards.cards, host?.run ?: flowOf(null), starting) { view, all, run, starts ->
+        askPending(view, all, run).startingOn(starts)
+    }.stateIn(work, SharingStarted.Eagerly, askPending(tiles.view.value, cards.cards.value, host?.run?.value))
+
     private fun AskMiddle.startingOn(starts: Map<String, Boolean>): AskMiddle {
         fun AskRequest.started() = starts[id]?.let { copy(starting = true, fromPlan = it) } ?: this
         return when (this) {
@@ -376,9 +380,17 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     fun inWork(card: String) = cards.cardInWork(card)
 
     /** `over` is the card on show, `keepAs` its name if a change has to save it; a non-null `agent` is started on the request. */
-    fun send(card: String, over: Layout?, keepAs: String, makeup: CardMakeup, agent: String? = null, subject: AskResult? = null) {
+    fun send(
+        card: String,
+        over: Layout?,
+        keepAs: String,
+        makeup: CardMakeup,
+        agent: String? = null,
+        subject: AskResult? = null,
+        shown: AskMiddle = middle.value,
+    ) {
         if (draft(card).isBlank() || words.isSending(card) || card in waitingToSend) return
-        (middle.value as? AskMiddle.Planned)?.let { return draw(card, it, agent) }
+        (shown as? AskMiddle.Planned)?.let { return draw(card, it, agent) }
         onceRead(card) { sendRead(card, over, keepAs, makeup, agent, subject) }
     }
 
@@ -480,19 +492,23 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
 
     var versionsOf by mutableStateOf<String?>(null)
 
-    /** By request and question. */
-    var replies by mutableStateOf(emptyMap<String, Map<String, QuestionReply>>())
-        private set
+    /** By one asking and question: a later asking of the same request may name the same questions. */
+    private var replied by mutableStateOf(emptyMap<Pair<String, Instant?>, Map<String, QuestionReply>>())
 
-    fun reply(request: String, question: String, reply: QuestionReply) {
-        replies = replies + (request to replies[request].orEmpty() + (question to reply))
+    private val AskRequest.asking get() = id to (wish as? TileWishView.Asked)?.since
+
+    fun replies(request: AskRequest): Map<String, QuestionReply> = replied[request.asking].orEmpty()
+
+    fun reply(request: AskRequest, question: String, reply: QuestionReply) {
+        replied = replied + (request.asking to replies(request) + (question to reply))
     }
 
-    fun answersAll(request: String, questions: List<WishQuestion>) = questions.all { replies[request]?.get(it.id)?.answer != null }
+    fun answersAll(request: AskRequest, questions: List<WishQuestion>) = questions.all { replies(request)[it.id]?.answer != null }
 
-    fun answerQuestions(id: String, agent: String?) {
+    fun answerQuestions(request: AskRequest, agent: String?) {
+        val id = request.id
         if (id in starting.value) return
-        val given = replies[id].orEmpty().mapNotNull { (question, reply) -> reply.answer?.let { question to it } }.toMap()
+        val given = replies(request).mapNotNull { (question, reply) -> reply.answer?.let { question to it } }.toMap()
         starting.update { it + (id to false) }
         work.launch {
             val stored = attempt { tiles.answerQuestions(id, given) }.getOrDefault(false)

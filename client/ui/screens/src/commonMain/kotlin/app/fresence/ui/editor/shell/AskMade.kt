@@ -100,7 +100,7 @@ private fun AskMiddle.made(): MadeCard? = when (this) {
 @Composable
 internal fun standsIn(ask: EditorAsk?): Boolean {
     if (ask == null) return false
-    val middle by ask.state.middle.collectAsStateWithLifecycle()
+    val middle by ask.middle.collectAsStateWithLifecycle()
     return middle.made() != null
 }
 
@@ -112,7 +112,7 @@ internal fun AskedMiddle(ask: EditorAsk?, own: @Composable () -> Unit) {
     val latest by rememberUpdatedState(own)
     val mine = remember { movableContentOf { latest() } }
     if (ask == null) return mine()
-    val middle by ask.state.middle.collectAsStateWithLifecycle()
+    val middle by ask.middle.collectAsStateWithLifecycle()
     KeyedContent(
         targetState = middle.made(),
         modifier = Modifier.fillMaxWidth(),

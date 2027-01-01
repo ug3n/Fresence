@@ -50,10 +50,19 @@ fun askMiddle(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?, ans
     val finished = drawn(cards)
         .filter { it.card.wish.isOver(it.id, drawing) && it.madeAt >= since && it.key !in answered }
         .maxByOrNull { it.madeAt }
-    val held = requests.mapNotNull { request -> request.wish.heldSince()?.let { request to it } }.maxByOrNull { it.second }
+    val held = requests.newestHeld()
     if (finished != null && (held == null || finished.madeAt >= held.second)) return AskMiddle.Finished(finished)
     return (held?.first ?: requests.firstOrNull())?.middle() ?: AskMiddle.Own
 }
+
+/** For a screen that cannot answer a result: one picked there would never leave and would hide every request under it. */
+fun askPending(view: CustomTilesView, cards: List<CustomCard>, run: TileRun?): AskMiddle {
+    val requests = requests(view, cards, run)
+    return (requests.newestHeld()?.first ?: requests.firstOrNull())?.middle() ?: AskMiddle.Own
+}
+
+private fun List<AskRequest>.newestHeld(): Pair<AskRequest, Instant>? =
+    mapNotNull { request -> request.wish.heldSince()?.let { request to it } }.maxByOrNull { it.second }
 
 /** Null while the request waits for nothing from the person. */
 private fun TileWishView.heldSince(): Instant? = when (this) {

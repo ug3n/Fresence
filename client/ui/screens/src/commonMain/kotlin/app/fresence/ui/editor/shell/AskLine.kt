@@ -70,6 +70,7 @@ import app.fresence.ui.editor.picking
 import app.fresence.ui.factory.AgentIcon
 import app.fresence.ui.factory.AskMenu
 import app.fresence.ui.factory.AskMiddle
+import app.fresence.ui.factory.AskRequest
 import app.fresence.ui.factory.AskResult
 import app.fresence.ui.factory.AskSend
 import app.fresence.ui.factory.Drawers
@@ -151,7 +152,7 @@ internal fun rememberAskSubject(ask: EditorAsk, work: EditorWork, middle: AskMid
 @Composable
 private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing) {
     val state = ask.state
-    val middle by state.middle.collectAsStateWithLifecycle()
+    val middle by ask.middle.collectAsStateWithLifecycle()
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.agents.load() }
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
@@ -165,10 +166,20 @@ private fun AskLine(ask: EditorAsk, work: EditorWork, choosing: AskChoosing) {
         contentAlignment = Alignment.BottomCenter,
     ) { asked ->
         if (asked != null) {
-            AskInWork(ask, asked, drawers.starter()?.id, Modifier.fillMaxWidth(), LineHeight)
+            LineInWork(ask, work, asked, drawers.starter()?.id)
         } else {
             LineWrite(ask, work, middle, drawers, choosing)
         }
+    }
+}
+
+@Composable
+private fun LineInWork(ask: EditorAsk, work: EditorWork, asked: AskRequest, agent: String?) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (ask.fieldless && !standsIn(ask)) {
+            Box(Modifier.padding(start = LineInset).size(LineButton), Alignment.Center) { SetsPick(work) }
+        }
+        AskInWork(ask, asked, agent, Modifier.weight(1f), LineHeight)
     }
 }
 
@@ -190,7 +201,7 @@ private fun LineWrite(ask: EditorAsk, work: EditorWork, middle: AskMiddle, drawe
     val field = remember { FocusRequester() }
     val typed = remember { TypedText(text) }
     AnswerCall(state, ask.card, typed, field)
-    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
+    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject, ask.middle.value) }
     BoxWithConstraints(Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
         val menuWidth = minOf(maxWidth, FieldWidth)
         Row(Modifier.fillMaxWidth().heightIn(min = LineHeight).padding(horizontal = LineInset), Arrangement.spacedBy(LineGap), Alignment.Bottom) {

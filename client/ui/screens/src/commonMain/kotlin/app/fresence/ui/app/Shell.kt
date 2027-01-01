@@ -54,6 +54,7 @@ import app.fresence.ui.editor.JournalLinks
 import app.fresence.ui.editor.PackPreviewSheet
 import app.fresence.ui.editor.PackPreviewState
 import app.fresence.ui.editor.askedIn
+import app.fresence.ui.editor.fieldFor
 import app.fresence.ui.editor.sets.PanelSets
 import app.fresence.ui.editor.sets.SetsPage
 import app.fresence.ui.editor.sets.SetsState
@@ -840,7 +841,7 @@ private fun MarkRoom(rooms: RoomsState) {
     }
 }
 
-/** The ask field of a pointer device, and the header's sign of the agent's work. */
+/** What the account asks an agent, and the header's sign of the agent's work on a pointer device. */
 @Composable
 private fun signedAsk(
     hasHover: Boolean,
@@ -849,9 +850,9 @@ private fun signedAsk(
     layout: LayoutClass,
     navigator: HomeNavigator,
     room: () -> RoomId?,
-): AskState? {
-    if (!hasHover) return null
+): AskState {
     val ask = viewModelOf<AskState>(graph.ask)
+    if (!hasHover) return ask
     val current by rememberUpdatedState(room)
     header.agentSign = remember(ask, layout, navigator) {
         { AgentSignChip(ask.signs, ask.tiles, compact = layout != LayoutClass.DESKTOP) { navigator.showAgentWork(it, current()) } }
@@ -917,7 +918,7 @@ private fun EntryProviderScope<HomeRoute>.pagesOverTheEditor(
 @Composable
 private fun PacksHost(editor: EditorState, ask: AskState?, navigator: HomeNavigator, agent: Agent, platform: Platform, layoutClass: LayoutClass) {
     val pages = navigator.pages
-    val field = ask.askedIn(widePane(layoutClass))
+    val field = ask.fieldFor(platform.hasHover).askedIn(widePane(layoutClass))
     SetsPage(editor, agent, platform, pages.top == HomeRoute.Packs, pages::pop, navigator.openSetCard(field))
     AgentLineSheet(editor)
 }

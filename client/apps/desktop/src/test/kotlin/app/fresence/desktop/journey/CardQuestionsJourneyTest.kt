@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelected
 import app.fresence.desktop.tileagent.DRAWS
-import fresence.content.v1.WishAnswer
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -93,8 +92,16 @@ class CardQuestionsJourneyTest {
             ann.seesTheQuestions()
             ann.seesTheAgentLeave()
             ann.restartsTheApp()
+            UsersAgent(ann).findsNoWish()
 
-            phone.answersTheQuestionsOf(card)
+            phone.restartsTheApp()
+            phone.opensTheEditor()
+            phone.seesTheQuestions()
+            phone.picks("what", "cups")
+            phone.decides("from")
+            phone.picks("look", "calm")
+            phone.answers()
+            phone.seesTheRequestGoOn()
 
             val next = UsersAgent(ann).runs(ann.seesTheAgentStartAgain(secret))
             val told = next.listsTiles(card)
@@ -123,10 +130,14 @@ private fun Device.asksForACardAtHome(): AskedCard {
     return AskedCard(run, card, secret)
 }
 
-// The phone shows no questions yet, so it answers through the use case its screen is to call.
-private fun Device.answersTheQuestionsOf(card: String) = step("answers the questions") {
-    val answers = mapOf("what" to WishAnswer(option = "cups"), "from" to WishAnswer(decide = true), "look" to WishAnswer(option = "calm"))
-    await("the answers taken") { engine { customTiles.answerQuestions(card, answers) } }
+private fun Device.seesTheRequestGoOn() = step("sees the request go on without its questions") {
+    await("no questions") { !shows(option("what", "cups")) && !shows(Answer) }
+    seesInTheAskField("a card about tea")
+}
+
+private fun UsersAgent.findsNoWish() {
+    val told = waitingWishes()
+    assertTrue("No wishes are waiting" in told, told)
 }
 
 private fun questions() = buildJsonArray {

@@ -40,6 +40,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -136,6 +137,7 @@ import app.fresence.uikit.clipEntryOf
 import app.fresence.uikit.popProblem
 import app.fresence.uikit.retreatProblem
 import fresence.content.v1.Card
+import fresence.content.v1.CardPlan
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
@@ -162,6 +164,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 private const val QUICK_SLIDE_SHARE = 0.8f
 private const val QUICK_STEP_SHARE = 0.3f
@@ -232,6 +235,11 @@ private class MenuAgents : TileAgentHost {
 
 private class MadeCards(made: CustomCard, others: List<CustomCard>, private val account: Agent) : CustomCards by CustomCards.None {
     override val cards = MutableStateFlow(others + made)
+    val planWords = mutableListOf<String>()
+
+    override suspend fun drawPlan(card: String, struck: Set<String>, words: String) {
+        planWords += words
+    }
 
     override suspend fun removeCard(card: String) {
         account.editAccount(null) { it.copy(saved_cards = it.saved_cards - card) }
@@ -1589,11 +1597,15 @@ class EditorPanelTest : MainClockTest() {
         }
     }
 
-    private class AskedOnAnotherDevice(of: CustomTiles, questions: List<WishQuestion>) : CustomTiles by of {
+    private class AskedOnAnotherDevice(of: CustomTiles, private val questions: List<WishQuestion>) : CustomTiles by of {
         val given = mutableListOf<Pair<String, Map<String, WishAnswer>>>()
-        override val view = MutableStateFlow(
-            CustomTilesView(unnamed = listOf(UnnamedRequest("t1", TileWishView.Asked(WISH, DEMO_START + 1.hours, questions)))),
-        )
+        override val view = MutableStateFlow(asking(DEMO_START + 1.hours))
+
+        fun asks(at: Instant) {
+            view.value = asking(at)
+        }
+
+        private fun asking(at: Instant) = CustomTilesView(unnamed = listOf(UnnamedRequest("t1", TileWishView.Asked(WISH, at, questions))))
 
         override suspend fun answerQuestions(request: String, answers: Map<String, WishAnswer>): Boolean {
             given += request to answers
@@ -1627,9 +1639,75 @@ class EditorPanelTest : MainClockTest() {
             assertEquals(listOf("t1" to questions.associate { it.id to WishAnswer(option = "b") }), tiles.given.toList())
             onNodeWithText("Question 0?").assertDoesNotExist()
             onNodeWithTag("$GRID_TAG:${GridKind.DETAIL}").assertExists()
-            onNodeWithTag(ASK_FIELD_TAG).assertDoesNotExist()
+            onNode(hasText(WISH) and inAskLine).assertIsDisplayed()
+            onNode(hasSetTextAction() and inAskLine).assertDoesNotExist()
         }
     }
+
+    @Test
+    fun aQuestionAskedAgainDoesNotShowTheEarlierAnswers() {
+        val agent = SampleAgent(DemoClock(), servesAgent = false)
+        val question = WishQuestion(id = "q", text = "Question?", options = listOf(WishOption(id = "a", label = "Tea")))
+        val tiles = AskedOnAnotherDevice(agent.customTiles, listOf(question))
+        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+            val ask = closing(AskState(agent, tiles, agent.customCards, DemoClock()))
+            showCardEditor(agent, ask = ask)
+            settle()
+            val answer = onNode(hasText("Answer") and hasClickAction() and inAskLine)
+            onNodeWithTag(questionOptionTag("q", "a")).performClick()
+            answer.performClick()
+            settle()
+            tiles.asks(DEMO_START + 2.hours)
+            settle()
+            onNodeWithTag(questionOptionTag("q", "a")).assertIsNotSelected()
+            answer.assertIsNotEnabled()
+        }
+    }
+
+    private fun onAPhoneWithAnUnansweredCard(request: TileWishView, onPacks: () -> Unit = {}, check: ComposeUiTest.(MadeCards) -> Unit) {
+        val agent = SampleAgent(DemoClock(), servesAgent = false)
+        val tiles = object : CustomTiles by agent.customTiles {
+            override val view = MutableStateFlow(CustomTilesView(unnamed = listOf(UnnamedRequest("t1", request))))
+        }
+        val cards = MadeCards(CustomCard(MADE, "Made", Layout(), CardMakeup.MIX, DEMO_START + 2.hours, null), emptyList(), agent)
+        runDesktopOnMainClock(PHONE_WIDTH, PHONE_HEIGHT) {
+            showCardEditor(agent, ask = closing(AskState(agent, tiles, cards, DemoClock())), onPacks = onPacks)
+            settle()
+            check(cards)
+        }
+    }
+
+    @Test
+    fun anUnansweredCardDoesNotHideAnOlderQuestionOnAPhone() =
+        onAPhoneWithAnUnansweredCard(TileWishView.Asked(WISH, DEMO_START + 1.hours, listOf(WishQuestion(id = "q", text = "Question?")))) {
+            onNodeWithText("Question?").assertIsDisplayed()
+        }
+
+    @Test
+    fun anUnansweredCardDoesNotHideARequestAtWorkOnAPhone() = onAPhoneWithAnUnansweredCard(TileWishView.Waiting(WISH, DEMO_START + 1.hours)) {
+        onNode(hasText(WISH) and inAskLine).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRequestWaitingOnAPhoneDoesNotHideTheSets() {
+        var opened = 0
+        onAPhoneWithAnUnansweredCard(TileWishView.Waiting(WISH, DEMO_START + 1.hours), onPacks = { opened++ }) {
+            onNode(hasText(WISH) and inAskLine).assertIsDisplayed()
+            onNode(setsButton).performClick()
+            settle()
+            assertEquals(1, opened)
+        }
+    }
+
+    @Test
+    fun wordsTypedUnderAPlanOnAPhoneDrawItPastAnUnansweredCard() =
+        onAPhoneWithAnUnansweredCard(TileWishView.Planned(WISH, DEMO_START + 1.hours, CardPlan())) { cards ->
+            onNode(askField).performTextInput("the tide")
+            settle()
+            onNode(hasContentDescription("Send") and inAskLine).performClick()
+            settle()
+            assertEquals(listOf("the tide"), cards.planWords)
+        }
 
     @Test
     fun useTheMainCardIsNotOfferedWhileTheCardOfTheAgentStandsInANarrowWindow() {

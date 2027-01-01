@@ -58,12 +58,12 @@ internal fun questionWordsTag(question: String) = "ask-words-$question"
 @Composable
 internal fun AskQuestions(state: AskState, asked: AskMiddle.Asked) {
     val request = asked.request
-    val replies = state.replies[request.id].orEmpty()
+    val replies = state.replies(request)
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     val enter = {
-        if (!request.starting && state.answersAll(request.id, asked.questions)) {
-            state.answerQuestions(request.id, drawers.starter()?.id)
+        if (!request.starting && state.answersAll(request, asked.questions)) {
+            state.answerQuestions(request, drawers.starter()?.id)
         } else {
             focus.clearFocus()
         }
@@ -71,7 +71,7 @@ internal fun AskQuestions(state: AskState, asked: AskMiddle.Asked) {
     Column(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(24.dp)) {
         for (question in asked.questions) {
             val reply = replies[question.id] ?: QuestionReply()
-            Question(question, reply, !request.starting, enter) { state.reply(request.id, question.id, it) }
+            Question(question, reply, !request.starting, enter) { state.reply(request, question.id, it) }
         }
     }
 }

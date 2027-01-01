@@ -365,6 +365,7 @@ internal fun ComposeUiTest.showCardEditor(
     ask: app.fresence.ui.factory.AskState? = null,
     sets: (EditorState) -> app.fresence.ui.editor.sets.PanelSets? = { null },
     open: () -> Boolean = { true },
+    onPacks: () -> Unit = {},
     around: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val editor: @Composable () -> Unit = {
@@ -381,6 +382,7 @@ internal fun ComposeUiTest.showCardEditor(
                         onBack = {},
                         startBrowsing = startBrowsing,
                         layoutClass = layoutClass,
+                        onPacks = onPacks,
                         ask = ask,
                         sets = panelSets,
                     )

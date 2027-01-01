@@ -104,6 +104,7 @@ import app.fresence.uikit.motion.KeyedContent
 import app.fresence.uikit.resources.error_failed
 import app.fresence.uikit.sendOnEnter
 import app.fresence.uikit.theme.Motion
+import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import app.fresence.uikit.resources.Res as KitRes
 
@@ -115,7 +116,14 @@ private val AddFoot = 6.dp
 private const val CHIP_FROM = 0.4f
 
 /** The field that asks the agent: `card` is the room id in hex, empty for the main card. */
-internal class EditorAsk(val state: AskState, val card: String, val cardsFull: Boolean, val use: (AskResult.Card) -> Unit)
+internal class EditorAsk(
+    val state: AskState,
+    val middle: StateFlow<AskMiddle>,
+    val fieldless: Boolean,
+    val card: String,
+    val cardsFull: Boolean,
+    val use: (AskResult.Card) -> Unit,
+)
 
 /** Whether the choice of agents is open; the card behind it steps back. */
 @Stable
@@ -126,7 +134,7 @@ internal class AskChoosing {
 @Composable
 internal fun AskField(ask: EditorAsk, work: EditorWork, choosing: AskChoosing, modifier: Modifier = Modifier) {
     val state = ask.state
-    val middle by state.middle.collectAsStateWithLifecycle()
+    val middle by ask.middle.collectAsStateWithLifecycle()
     val drawers by state.agents.drawers.collectAsStateWithLifecycle()
     LaunchedEffect(state) { state.agents.load() }
     DisposableEffect(choosing) { onDispose { choosing.on = false } }
@@ -202,7 +210,7 @@ private fun AskWrite(ask: EditorAsk, work: EditorWork, writing: AskWriting) {
     val subject = rememberAskSubject(ask, work, writing.middle)
     val text = state.draft(ask.card)
     val field = remember { FocusRequester() }
-    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject) }
+    val send = { state.send(ask.card, work.shown, keepAs, CardMakeup.MIX, drawers.starter()?.id, subject, ask.middle.value) }
     val open = writing.open()
     val near = open.coerceIn(0f, 1f)
     val pictures = state.pictures(ask.card)
@@ -379,8 +387,8 @@ internal fun AskInWork(ask: EditorAsk, request: AskRequest, agent: String?, modi
     val asked = request.wish as? TileWishView.Asked
     AskRunRow(drawing?.startedAt.takeIf { asked == null }, request.wish.text, request.line(), modifier, born, rest) {
         if (asked != null) {
-            val answered = ask.state.answersAll(request.id, asked.questions)
-            Button({ ask.state.answerQuestions(request.id, agent) }, enabled = answered && !request.starting) {
+            val answered = ask.state.answersAll(request, asked.questions)
+            Button({ ask.state.answerQuestions(request, agent) }, enabled = answered && !request.starting) {
                 Text(stringResource(Res.string.ask_answer))
             }
         } else if (drawing == null && !request.starting && agent != null) {

@@ -105,6 +105,7 @@ import app.fresence.uikit.segmentedWidth
 import app.fresence.uikit.swapInPlace
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.Layout
+import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString.Companion.decodeHex
 import org.jetbrains.compose.resources.stringResource
 
@@ -143,7 +144,7 @@ fun CardEditor(
         CompositionLocalProvider(LocalPageBack provides LocalPageBack.current.let { it.copy(enabled = it.enabled && !photo) }) {
             val covered = Modifier.inertUnless(shown).drawnWhile(rememberPageRecording(shown::value))
             Box(covered) {
-                val links = EditorLinks(onIntegrations, onPacks, journal, places, ask, sets)
+                val links = EditorLinks(onIntegrations, onPacks, journal, places, ask.fieldFor(platform.hasHover), ask, sets)
                 EditorPage(state, platform, onBack, mounted.value > 0, startBrowsing, links, layoutClass)
                 if (onSettings != null && layoutClass == LayoutClass.DESKTOP) {
                     SettingsJump(clearOfCrosses = places.journalOf == null) {
@@ -193,6 +194,7 @@ private class EditorLinks(
     val journal: JournalLinks?,
     val places: PanelPlaces,
     val ask: AskState?,
+    val waiting: AskState?,
     val sets: PanelSets?,
 ) {
     fun tiles(card: CardTiles, pane: Dp?) =
@@ -203,12 +205,13 @@ private class EditorLinks(
 
 internal fun AskState?.askedIn(pane: Dp?): AskState? = this?.takeIf { pane != null || it.hostsAgent }
 
-/** A screen with no ask field of its own still shows the questions of an agent. */
+internal fun AskState?.fieldFor(hasHover: Boolean): AskState? = this?.takeIf { hasHover || it.hostsAgent }
+
 @Composable
-private fun AskState?.askingQuestions(): AskState? {
+private fun AskState?.withoutAField(): Pair<AskState, StateFlow<AskMiddle>>? {
     if (this == null) return null
-    val shown by middle.collectAsStateWithLifecycle()
-    return takeIf { shown is AskMiddle.Asked }
+    val shown by pending.collectAsStateWithLifecycle()
+    return (this to pending).takeIf { shown != AskMiddle.Own }
 }
 
 @Composable
@@ -310,8 +313,8 @@ private fun EditorPage(
                             undo = state.undoOffer,
                             top = topBar,
                             header = { EditorNotice(editorLine(ui, explained), state, openSets, if (pane != null) PaneHeaderGap else HeaderGap) },
-                            ask = (links.ask.askedIn(pane) ?: links.ask.askingQuestions())?.let { ask ->
-                                EditorAsk(ask, ui.scope.askKey(), cardsFull = ui.refusal?.cardsFull == true) { result ->
+                            ask = (links.ask.askedIn(pane)?.let { it to it.middle } ?: links.waiting.withoutAField())?.let { (ask, shown) ->
+                                EditorAsk(ask, shown, links.ask.askedIn(pane) == null, ui.scope.askKey(), ui.refusal?.cardsFull == true) { result ->
                                     if (state.useCard(result.card.id, keptName)) ask.answer(result)
                                 }
                             },
