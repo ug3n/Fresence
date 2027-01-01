@@ -242,19 +242,16 @@ private fun JournalSetupRows(
     )
 }
 
-internal fun tapAddsField(setup: JournalSetup, label: String, unset: String, unit: String): TileSettingField {
-    val own = setup.own?.let(::numberText)
-    return TileSettingField(
-        TAP_ADDS,
-        "number",
-        label,
-        setup.tapAdds?.let { FieldValue(number = it) },
-        hint = own ?: unset,
-        unit = if (own == null && setup.tapAdds == null) "" else unit,
-        min = setup.min,
-        max = setup.max,
-    )
-}
+internal fun tapAddsField(setup: JournalSetup, label: String, unset: String, unit: String) = TileSettingField(
+    TAP_ADDS,
+    "number",
+    label,
+    setup.tapAdds?.let { FieldValue(number = it) },
+    hint = setup.own?.let(::numberText) ?: unset,
+    unit = unit,
+    min = setup.min,
+    max = setup.max,
+)
 
 @Composable
 private fun PanelRow(icon: String, label: String, count: String? = null, onClick: () -> Unit) {

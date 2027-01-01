@@ -153,6 +153,10 @@ private fun String.wholeCharsUpTo(most: Int): String {
 internal fun numberText(number: Double): String =
     if (abs(number) < WHOLE_UP_TO && number == number.roundToLong().toDouble()) number.roundToLong().toString() else number.toString()
 
+/** A hint in words stands for no amount, so a unit beside it would say nothing. */
+internal fun TileSettingField.showsUnit(focused: Boolean, typed: String): Boolean =
+    unit.isNotEmpty() && (focused || typed.isNotEmpty() || hint.none(Char::isLetter))
+
 private val TileSettingField.text: String
     get() = when (type) {
         "number" -> value?.number?.let(::numberText)
@@ -232,7 +236,7 @@ private fun TypedSettingRow(field: TileSettingField, onSet: (FieldValue?) -> Uni
                         if (draft.text.isEmpty()) Hint(field.hint)
                         inner()
                     }
-                    if (field.unit.isNotEmpty()) {
+                    if (field.showsUnit(focused, draft.text)) {
                         Text(field.unit, color = colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     }
                 }
