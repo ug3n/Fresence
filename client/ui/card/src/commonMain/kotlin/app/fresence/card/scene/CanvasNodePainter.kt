@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntSize
+import app.fresence.media.LocalMediaHost
+import app.fresence.media.PictureWait
 import app.fresence.media.RecentCache
 import app.fresence.uikit.theme.Motion
 import coil3.PlatformContext
@@ -73,7 +75,7 @@ private class Replayed(val ask: CanvasAsk, val key: CanvasKey, val image: ImageB
  * One canvas node. It draws the picture it has until the one for its new list, size or theme is there.
  * [CanvasPictures] counts what it draws: [front], and [under] in a fade.
  */
-internal class CanvasPainter(private val host: CanvasHost?) :
+internal class CanvasPainter(private val host: CanvasHost?, private val firstPicture: PictureWait? = null) :
     Painter(),
     RememberObserver {
     private var content: CanvasContent? = null
@@ -115,6 +117,7 @@ internal class CanvasPainter(private val host: CanvasHost?) :
     }
 
     private fun leave() {
+        firstPicture?.arrived()
         wanted.value = null
         host?.pictures?.leave(this)
     }
@@ -144,7 +147,9 @@ internal class CanvasPainter(private val host: CanvasHost?) :
                     // The bound has room for two pictures of a painter: the next one is not made before a fade is over.
                     fade?.join()
                     val next = replay(host, ask, scale)
-                    if (next != null && ask == wanted.value) fade = take(next)
+                    if (ask != wanted.value) return@collectLatest
+                    if (next != null) fade = take(next)
+                    firstPicture?.arrived()
                 }
         }
     }
@@ -222,6 +227,7 @@ internal class CanvasPainter(private val host: CanvasHost?) :
                 holdShown()
             }
         }
+        if (front == null) firstPicture?.begin()
         wanted.value = ask
     }
 
@@ -246,10 +252,11 @@ internal fun rememberSceneCanvases(scene: Scene, colors: ColorScheme, back: Bool
     if (canvases.isEmpty()) return emptyMap()
     val context = LocalPlatformContext.current
     val host = remember(context) { processHost(context) }
+    val still = LocalMediaHost.current?.still
     val painters = mutableMapOf<String, CanvasPainter>()
     for ((path, canvas) in canvases) {
         key(path) {
-            val painter = remember(host) { CanvasPainter(host) }
+            val painter = remember(host, still) { CanvasPainter(host, still?.waitOnDraw()) }
             painter.show(scene, canvas, colors, back)
             LaunchedEffect(painter) { painter.load() }
             painters[path] = painter

@@ -66,6 +66,9 @@ import app.fresence.card.motion.LocalTileMotion
 import app.fresence.card.tile.CanvasTile
 import app.fresence.card.tile.DrawnScene
 import app.fresence.card.tile.WidgetTile
+import app.fresence.media.LocalMediaHost
+import app.fresence.media.MediaHost
+import app.fresence.media.StillDrawing
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.ResolvedElement
@@ -121,6 +124,7 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.IRect
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -882,6 +886,48 @@ class SceneFramesTest {
         }
         assertEquals(painters.size, replayedPictures.size)
         loads.forEach { it.cancel() }
+    }
+
+    private fun ComposeUiTest.showStill(still: StillDrawing, content: @Composable () -> Unit) {
+        val media = MediaHost(still = still)
+        showCanvases { CompositionLocalProvider(LocalMediaHost provides media, content = content) }
+    }
+
+    @Test
+    fun aStillPictureWaitsForTheReplayOfItsCanvas() = runComposeUiTest {
+        val release = CountDownLatch(1)
+        val held = CanvasReplayer { drawing, colors ->
+            release.await()
+            SkiaCanvasReplayer.replay(drawing, colors)
+        }
+        canvasHosts[Unit] = CanvasHost(CanvasPictures(held, disk = null), "test")
+        val still = StillDrawing()
+        try {
+            showStill(still) { CanvasBox("#ff0000", "c") }
+            assertEquals(Color.White, corner())
+            assertEquals(1, still.pending)
+        } finally {
+            release.countDown()
+        }
+        replayedUntil { still.pending == 0 }
+        assertEquals(Color.Red, corner())
+    }
+
+    @Test
+    fun aStillPictureDoesNotWaitForACanvasThatIsRefusedOrNeverDrawn() = runComposeUiTest {
+        var replays = 0
+        val refusing = CanvasReplayer { _, _ -> error("too dear").also { replays++ } }
+        canvasHosts[Unit] = CanvasHost(CanvasPictures(refusing, disk = null), "test")
+        val still = StillDrawing()
+        showStill(still) {
+            CanvasBox("#ff0000", "c")
+            rememberSceneCanvases(canvasScene("#00ff00"), canvasColors)
+        }
+        corner()
+        replayedUntil { still.pending == 0 }
+        assertEquals(Color.White, corner())
+        assertEquals(0, still.pending)
+        assertEquals(0, still.failed)
     }
 
     @Test

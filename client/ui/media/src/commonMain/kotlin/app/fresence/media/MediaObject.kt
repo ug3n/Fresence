@@ -221,14 +221,19 @@ class StillDrawing {
         internal set
     var failed = 0
         internal set
+
+    /** For what is needed only once it is drawn: it counts from [PictureWait.begin], not from composition. */
+    fun waitOnDraw() = PictureWait(this)
 }
 
 class PictureWait internal constructor(private val drawing: StillDrawing) : RememberObserver {
     private var counted = false
     private var arrived = false
 
-    override fun onRemembered() {
-        if (arrived) return
+    override fun onRemembered() = begin()
+
+    fun begin() {
+        if (arrived || counted) return
         counted = true
         drawing.pending++
     }
