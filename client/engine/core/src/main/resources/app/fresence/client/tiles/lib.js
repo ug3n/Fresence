@@ -495,7 +495,7 @@ function __fact(name, { type, label, unit, min, max, signed, choices, value }, v
 }
 
 function __render(input) {
-  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs: known = {} } = JSON.parse(input);
+  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs: known = {}, settings: given = {} } = JSON.parse(input);
   // A friend's device has no source.js: it knows an input by its name in the sample or the data.
   const named = __def.api === undefined ? [] : Object.keys({ ...__sample(), ...data });
   const inputs = { ...Object.fromEntries(named.map(name => [name, { stale: false }])), ...known };
@@ -509,7 +509,8 @@ function __render(input) {
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
   __begin();
-  const view = { data: seen, inputs, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
+  const settings = Object.fromEntries(Object.entries(__def.settings || {}).filter(([, s]) => s.type !== "key").map(([k, s]) => [k, given[k] ?? s.value]));
+  const view = { data: seen, inputs, knobs: set, settings, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
   const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view));
   const out = __def.render(view);
   const list = nodes => nodes.flat(9).filter(Boolean);

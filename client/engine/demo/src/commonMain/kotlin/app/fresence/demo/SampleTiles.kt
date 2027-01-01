@@ -35,6 +35,7 @@ import app.fresence.ui.onboarding.sample.ref
 import app.fresence.ui.onboarding.sample.wire
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneDrawing
@@ -242,6 +243,8 @@ abstract class SampleTiles internal constructor(
         draw(look.tile)
         return tileRef(look)
     }
+
+    override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = Unit
 
     override suspend fun tuneTile(look: TileLook) {
         val tile = held.value[look.tile]?.takeIf { it.tile.setup != null } ?: return

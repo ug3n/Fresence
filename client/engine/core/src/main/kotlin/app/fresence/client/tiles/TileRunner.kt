@@ -55,6 +55,8 @@ class TileInput(
     val people: Map<String, String> = emptyMap(),
     /** `{at, stale, failed}` of each address and line, by input name. */
     val inputs: JsonObject = JsonObject(emptyMap()),
+    /** As [TileDeclaration.drawnSettings]; one left out has the program's value. */
+    val settings: JsonObject = JsonObject(emptyMap()),
 )
 
 /** A tap on a node or a tile that names an act; `who` is empty for the owner. */
@@ -327,6 +329,7 @@ internal fun renderInput(input: TileInput) = buildJsonObject {
     put("tone", input.tone)
     put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
     put("inputs", input.inputs.sortedByKey())
+    put("settings", input.settings.sortedByKey())
     input.remembered?.let { put("memory", memory(it)) }
 }.toString()
 

@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.RecordingLogger
 import app.fresence.client.TestClock
 import app.fresence.client.crypto.wireDuration
 import app.fresence.client.crypto.wireOf
@@ -21,6 +22,7 @@ import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Load
 import fresence.content.v1.LookRows
 import fresence.content.v1.Media
@@ -202,6 +204,15 @@ private class LookBench(private val scope: TestScope, code: String = LEVELS, sha
     }
 }
 
+private val keyed = TileProgram(
+    code = "tile({ api: 2, name: 'T', settings: { token: { type: 'key', label: 'Key' }, nick: { type: 'text', label: 'Nick', value: 'anna' } }, " +
+        "sample: { own: { v: '' }, other: { v: '' } }, " +
+        "render(t) { return { nodes: [text([t.settings.nick, t.settings.token ?? '-', t.data.own?.v ?? '-'].join(' '), 0, 0, 12)] }; } });",
+    source = "source({ needs: { own: { uses: ['token'], every: '1h', url: 'https://example.com/a', " +
+        "headers: s => ({ 'X-Key': s.token }), read: a => ({ v: a.v }) }, " +
+        "other: { uses: ['nick'], every: '1h', url: s => 'https://example.org/' + s.nick, read: a => ({ v: a.v }) } } });",
+)
+
 private val rating = TileProgram(
     code = "tile({ api: 2, name: 'T', settings: { nick: { type: 'text', label: 'Nick', value: 'anna' } }, sample: { rating: { now: 1 } }, " +
         "render(t) { const age = t.inputs.rating; return { nodes: [text([t.data.rating?.now ?? '-', age.stale, age.failed?.status ?? '-']" +
@@ -237,6 +248,30 @@ class TileRuntimeTest {
         runCurrent()
         assertEquals("5 true 503", bench.texts.last())
         assertEquals("true", bench.runtime.data.value.values.single().inputs.getValue("rating").jsonObject["stale"].toString())
+    }
+
+    @Test
+    fun aStoredKeyReachesItsInputAndNoDrawingLogOrOtherInput() = runTest {
+        TileApi.builtAs("0-dev")
+        val secret = "sk-secret-4711"
+        val bench = bench(keyed, line = null)
+        bench.answer = { if (bench.ran.last().endsWith("/a")) """{"v": "$secret"}""" else """{"v": "ok"}""" }
+        bench.edit { it.copy(settings = mapOf("token" to FieldValue(key = secret), "nick" to FieldValue(text = "bob"))) }
+        runCurrent()
+        bench.edit { it.copy(settings = it.settings + ("nick" to FieldValue(text = "eve"))) }
+        runCurrent()
+        bench.answer = { throw TileSourceFailure("refused $secret", 403) }
+        advanceTimeBy(70.minutes)
+        runCurrent()
+
+        val nicks = listOf("anna", "bob", "eve").map { "https://example.org/$it" }
+        assertEquals((nicks + "https://example.com/a").toSet(), bench.ran.toSet())
+        assertEquals(setOf(emptyMap(), mapOf("X-Key" to secret)), bench.sentHeaders.toSet())
+        assertTrue(bench.texts.last().startsWith("eve - "), bench.texts.last())
+        assertTrue(bench.texts.none { secret in it }, bench.texts.toString())
+        assertTrue(secret !in bench.runtime.data.value.toString())
+        val log = bench.env.log as RecordingLogger
+        assertTrue(log.events.none { secret in log.fields(it).toString() + log.causes(it) })
     }
 
     @Test

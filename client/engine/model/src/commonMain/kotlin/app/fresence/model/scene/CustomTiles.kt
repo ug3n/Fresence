@@ -7,6 +7,7 @@ import app.fresence.model.TileRebinding
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
@@ -365,6 +366,9 @@ interface CustomTiles {
     fun rebinding(tile: String): TileRebinding? = null
 
     suspend fun tuneTile(look: TileLook)
+
+    /** A null `value` goes back to the program's own. */
+    suspend fun setTileSetting(tile: String, name: String, value: FieldValue?)
 
     suspend fun approveTileLine(tile: String, line: String)
 

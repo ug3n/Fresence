@@ -41,6 +41,7 @@ import app.fresence.model.writtenToSets
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
@@ -77,6 +78,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.toKotlinInstant
+import fresence.content.v1.TileSetup as StoredSetup
 
 private const val KEPT_PROGRAMS = 32
 private const val KEPT_LOOKS = 32
@@ -121,7 +123,7 @@ private data class Held(
     val asks: TileLineAsk?,
 )
 
-private data class Asked(val look: TileLook, val program: TileProgram?, val approved: Set<String>) {
+private data class Asked(val look: TileLook, val program: TileProgram?, val approved: Set<String>, val settings: Map<String, FieldValue>) {
     fun at(size: TileSize) = copy(look = look.copy(size = size))
 
     fun drawsAs(other: Asked?) = other != null && other.at(look.size) == this
@@ -291,7 +293,8 @@ internal class CustomTileFacade(
         val drawing = MutableStateFlow<TileDeclaration?>(null)
         val late = MutableStateFlow<Late?>(null)
         val inputs = combine(looks, content, config, live, drawing.flatMapLatest(::readNow)) { look, content, config, live, read ->
-            val asked = Asked(look, content.program(look.tile, look.version), config.approvedLines(look.tile))
+            val settings = content?.tile_setups?.get(look.tile)?.settings.orEmpty()
+            val asked = Asked(look, content.program(look.tile, look.version), config.approvedLines(look.tile), settings)
             Triple(asked, live.of(look, content.program(look.tile, null)), read)
         }.distinctUntilChanged()
         combine(inputs, late.retries()) { input, _ -> input }
@@ -399,6 +402,7 @@ internal class CustomTileFacade(
                 remembered = remembered,
                 tone = look.setup.tone.wire(),
                 inputs = inputs,
+                settings = known.declared.drawnSettings(asked.settings),
             ),
         )
         if (rendered is TileResult.Failed) {
@@ -487,6 +491,12 @@ internal class CustomTileFacade(
         held.onCard(look.tile, placed.with(look.setup))
     }
 
+    override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = editAccount { held ->
+        val setup = held.tile_setups[tile] ?: StoredSetup()
+        val settings = if (value == null) setup.settings - name else setup.settings + (name to value)
+        held.copy(tile_setups = held.tile_setups + (tile to setup.copy(settings = settings)))
+    }
+
     override suspend fun approveTileLine(tile: String, line: String) {
         editConfig { it.approving(tile, line) }
         bench.lines.answer(tile, line, allowed = true)
@@ -499,6 +509,7 @@ internal class CustomTileFacade(
             held.copy(
                 tiles = held.tiles - tile,
                 tile_states = if (held.heldBySet(tile)) held.tile_states else held.tile_states - tile,
+                tile_setups = if (held.heldBySet(tile)) held.tile_setups else held.tile_setups - tile,
                 tile_drafts = held.tile_drafts.filterKeys { it.substringBeforeLast('/') != tile },
                 tile_wishes = held.tile_wishes - tile,
             )

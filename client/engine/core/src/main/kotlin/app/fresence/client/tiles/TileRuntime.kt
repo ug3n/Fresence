@@ -23,6 +23,7 @@ import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.InputProblem
 import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
@@ -110,6 +111,7 @@ internal data class OwnTile(
     val allSizes: Set<TileSize> = sizes,
     /** The device the cards name when it is not this one: only a program of the new api is drawn here then. */
     val namedDevice: DeviceId? = null,
+    val settings: Map<String, FieldValue> = emptyMap(),
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 
@@ -134,13 +136,15 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     return content.tiles.filterKeys { it in placed || it in onCards }.mapValues { (tile, program) ->
         val everywhere = onCards[tile].orEmpty()
         val allSizes = everywhere.mapTo(LinkedHashSet()) { it.second }
+        val settings = content.tile_setups[tile]?.settings.orEmpty()
         val ofThis = placed[tile] ?: return@mapValues OwnTile(
             program, allSizes, config.approvedLines(tile), null, here, content.devices, senders, zone = zone, namedDevice = everywhere.first().first,
+            settings = settings,
         )
         val (_, rows, dress) = ofThis.first()
         val sizes = ofThis.filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
         val drawnSizes = if (rows == null) sizes + allSizes else sizes
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, zone, drawnSizes)
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, zone, drawnSizes, settings = settings)
     }
 }
 
@@ -277,7 +281,7 @@ internal class TileRuntime(
         }
     }
 
-    private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>, val zone: TimeZone)
+    private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>, val zone: TimeZone, val settings: JsonObject)
 
     private data class Picture(
         val scenes: Map<TileSize, Scene>,
@@ -431,9 +435,12 @@ internal class TileRuntime(
             val (shared, alone) = sourcesOf(declared).partition { declared.readsAcrossDevices && it.need != null }
             alone.forEach { source -> launch { follow(runner, declared, source, outside) } }
             if (shared.isNotEmpty()) launch { followAcrossDevices(runner, declared, shared, outside) }
-            val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone) to it }
+            val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone, it.settings) to it }
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizesFor(declared) == new.second.sizesFor(declared) }
-                .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizesFor(declared), zoneOf(declared, own)) }
+                .map { (_, own) ->
+                    val settings = declared.drawnSettings(own.settings)
+                    Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizesFor(declared), zoneOf(declared, own), settings)
+                }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
                 when {
                     rows?.lookOf != declared.lookOf -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
@@ -580,7 +587,7 @@ internal class TileRuntime(
             try {
                 coroutineScope {
                     launch {
-                        tile.map { it.approvedLines }.distinctUntilChanged().collect { approved ->
+                        tile.map { it.approvedLines to it.settings }.distinctUntilChanged().collect { (approved, _) ->
                             markUnapproved(sources, approved, outside)
                             readers = sources.associate { checkNotNull(it.need) to readerOf(runner, declared, it, hosts) }
                             asked.update { all -> all + (id to sources.map { askedInput(declared, it, approved) }) }
@@ -597,7 +604,7 @@ internal class TileRuntime(
             val name = checkNotNull(source.need)
             val need = declared.needs.getValue(name)
             val host = hosts[name] ?: return { readOnce(runner, declared, name) { source.read() } }
-            val values = declared.usedSettings(need).mapNotNull { (key, value) -> value.toSettingJson()?.let { key to it } }.toMap()
+            val values = declared.settingValues(tile.value.settings)
             // No grant is stored yet, so an input is allowed the host its program is proved to keep.
             val allowed = listOf(AllowedHost(host = host, settings = need.uses))
             return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, allowed, at, ask) } }
@@ -605,7 +612,8 @@ internal class TileRuntime(
 
         private fun askedInput(declared: TileDeclaration, source: Source, approved: Set<String>): AskedInput {
             val name = checkNotNull(source.need)
-            val hash = askedOf(tile.value.program.source, source.line.orEmpty(), declared.usedSettings(declared.needs.getValue(name)))
+            val used = declared.usedSettings(declared.needs.getValue(name), tile.value.settings)
+            val hash = askedOf(tile.value.program.source, source.line.orEmpty(), used)
             val mayRead = source.line == null || source.line in approved
             // The reader keeps a running input over a change of the view, so it must not hold the reader of the first one.
             val read: (suspend () -> InputRead)? = if (mayRead) ({ readers.getValue(name).invoke() }) else null
@@ -686,7 +694,7 @@ internal class TileRuntime(
                 is TileResult.Ok -> hosts.value.getValue(name)
             }
             val allowed = listOf(AllowedHost(host = host, settings = need.uses))
-            return runner.answerOf(declared, name, declared.settingDefaults(), allowed, now, ask)
+            return runner.answerOf(declared, name, declared.settingValues(tile.value.settings), allowed, now, ask)
         }
 
         // A program without named inputs is not told of the failure, and is not drawn before its first data.
@@ -757,6 +765,7 @@ internal class TileRuntime(
             now = now.toEpochMilliseconds(),
             data = data,
             knobs = look.knobs,
+            settings = look.settings,
             zoneMinutes = zoneMinutes(now, look.zone),
             inputs = inputs,
             living = look.living,

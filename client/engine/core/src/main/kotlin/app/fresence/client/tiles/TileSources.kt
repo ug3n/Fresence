@@ -67,9 +67,29 @@ internal fun FieldValue.toSettingJson(): JsonElement? = number?.let(::JsonPrimit
     ?: date?.let(::dateJson)
     ?: place?.let(::placeJson)
 
-/** The settings an input uses, as the program declares them. */
-internal fun TileDeclaration.usedSettings(need: TileNeed): Map<String, FieldValue> =
-    need.uses.mapNotNull { name -> settings[name]?.field()?.let { name to it } }.toMap()
+internal fun TileDeclaration.settingFields(stored: Map<String, FieldValue>): Map<String, FieldValue> =
+    settings.mapNotNull { (name, setting) -> (stored[name]?.takeIf(setting::takes) ?: setting.field())?.let { name to it } }.toMap()
+
+internal fun TileDeclaration.settingValues(stored: Map<String, FieldValue>): Map<String, JsonElement> =
+    settingFields(stored).mapNotNull { (name, value) -> value.toSettingJson()?.let { name to it } }.toMap()
+
+/** What the program may draw from: a key goes into an address only. */
+internal fun TileDeclaration.drawnSettings(stored: Map<String, FieldValue>) = JsonObject(settingValues(stored).filterKeys { settings[it]?.type != KEY_TYPE })
+
+internal fun TileDeclaration.usedSettings(need: TileNeed, stored: Map<String, FieldValue>): Map<String, FieldValue> =
+    settingFields(stored).filterKeys { it in need.uses }
+
+private fun TileSetting.takes(value: FieldValue) = when (type) {
+    "number" -> value.number != null
+    "switch" -> value.on != null
+    "time" -> value.time != null
+    "choice" -> value.choice in choices
+    "date" -> value.date != null
+    "place" -> value.place != null
+    "picture" -> value.picture != null
+    KEY_TYPE -> value.key != null
+    else -> value.text != null
+}
 
 private fun TileSetting.field(): FieldValue? {
     val held = value ?: return null

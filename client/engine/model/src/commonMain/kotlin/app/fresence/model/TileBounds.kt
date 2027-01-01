@@ -41,7 +41,7 @@ fun TileArt.fits(starts: Int): Boolean = TileArt.ADAPTER.encodedSize(this) <= TI
 fun programFits(packed: Int, unpacked: Int, source: String): Boolean = packed <= TILE_CODE_MAX_PACKED_BYTES &&
     unpacked <= TILE_CODE_MAX_UNPACKED_BYTES && source.encodeUtf8().size <= TILE_SOURCE_MAX_BYTES
 
-fun TileSetup.fits(): Boolean = knobs.size <= TILE_KNOBS_MAX
+fun TileSetup.fits(): Boolean = knobs.size <= TILE_KNOBS_MAX && settings.values.all { it.fitsTouch() }
 
 fun TileInput.fits(): Boolean = TileInput.ADAPTER.encodedSize(this) <= TILE_INPUT_MAX_BYTES
 
