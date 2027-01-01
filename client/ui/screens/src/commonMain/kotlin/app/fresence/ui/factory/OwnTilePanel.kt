@@ -117,6 +117,7 @@ internal fun OwnTilePanel(
         val said = preview ?: return@Column
         key(tile.id) {
             Column {
+                TileSourceBanner(said.sources, Modifier.padding(bottom = 8.dp))
                 Disclosed(hosts) { shown ->
                     HostsToAllow(shown, said.settings, { own.card.allowHosts(tile.id, shown) }, Modifier.padding(bottom = 8.dp))
                 }
@@ -136,7 +137,10 @@ internal fun OwnTilePanel(
             onMotion = { own.card.tune(look.copy(setup = setup.copy(living = it))) },
         )
         if (said.toned) TonePanel(setup.tone, tones, { own.card.tune(look.copy(setup = setup.copy(tone = it))) })
-        PanelRows(own, tile, widget.id)
+        Column {
+            key(tile.id) { TileSourceLine(said.sources) }
+            PanelRows(own, tile, widget.id)
+        }
     }
 }
 

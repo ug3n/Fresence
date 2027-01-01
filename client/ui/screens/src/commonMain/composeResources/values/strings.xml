@@ -1507,6 +1507,16 @@
     <string name="factory_trouble_drawing">%1$s has not sent its drawing yet</string>
     <string name="factory_trouble_data">No data: %1$s</string>
     <string name="factory_trouble_failed">Stopped with an error: %1$s</string>
+    <string name="tile_sources">Sources</string>
+    <string name="tile_source_status">Error %1$s</string>
+    <string name="tile_source_exit">The command exited with %1$s</string>
+    <string name="tile_source_unreachable">No answer</string>
+    <string name="tile_source_timeout">Timed out</string>
+    <string name="tile_source_unreadable">Unreadable answer</string>
+    <string name="tile_source_too_large">Answer too large</string>
+    <string name="tile_source_unknown">Failed</string>
+    <string name="tile_source_failed">%1$s, %2$s</string>
+    <string name="tile_source_failed_since">%1$s, %2$s from %3$s</string>
     <string name="link_scan_new_camera">Scan your other device's code</string>
     <string name="link_scan_new_paste">Paste a code</string>
     <string name="link_scan_new_show">Show a code</string>

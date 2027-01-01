@@ -1548,6 +1548,16 @@
     <string name="factory_trouble_drawing">Устройство %1$s еще не прислало рисунок</string>
     <string name="factory_trouble_data">Нет данных: %1$s</string>
     <string name="factory_trouble_failed">Остановился с ошибкой: %1$s</string>
+    <string name="tile_sources">Источники</string>
+    <string name="tile_source_status">Ошибка %1$s</string>
+    <string name="tile_source_exit">Команда завершилась с кодом %1$s</string>
+    <string name="tile_source_unreachable">Нет ответа</string>
+    <string name="tile_source_timeout">Ответ не пришел вовремя</string>
+    <string name="tile_source_unreadable">Ответ не разобрать</string>
+    <string name="tile_source_too_large">Слишком большой ответ</string>
+    <string name="tile_source_unknown">Не получилось</string>
+    <string name="tile_source_failed">%1$s, %2$s</string>
+    <string name="tile_source_failed_since">%1$s, %2$s %3$s</string>
     <string name="link_scan_new_camera">Отсканируйте код другого устройства</string>
     <string name="link_scan_new_paste">Вставить код</string>
     <string name="link_scan_new_show">Показать код</string>
