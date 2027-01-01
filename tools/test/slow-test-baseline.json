@@ -338,6 +338,7 @@
   "desktopApp:StickerSnapshotTest": 45.5,
   "desktopApp:TileAgentServerTest": 3.4,
   "desktopApp:TileFitTest": 5.0,
+  "desktopApp:TileJournalJourneyTest": 21.6,
   "desktopApp:TilePictureTest": 1.3,
   "desktopApp:TileRemakeJourneyTest": 33.4,
   "desktopApp:TileRunsTest": 9.8,

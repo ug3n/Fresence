@@ -137,7 +137,7 @@ private fun Device.isOfferedACardMadeBy(agent: UsersAgent): String {
     return card
 }
 
-private fun Device.usesACardMadeFor(agent: UsersAgent): String {
+internal fun Device.usesACardMadeFor(agent: UsersAgent): String {
     val card = isOfferedACardMadeBy(agent)
     usesTheMadeCard()
     await("main card of the set") { mainLayout() == savedCards()[card]?.layout }

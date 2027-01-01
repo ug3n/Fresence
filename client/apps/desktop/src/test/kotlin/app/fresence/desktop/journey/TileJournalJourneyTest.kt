@@ -1,0 +1,194 @@
+package app.fresence.desktop.journey
+
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.swipeUp
+import fresence.content.v1.FieldValue
+import kotlinx.coroutines.flow.first
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val FIELD = "cups"
+private const val HUGE = 123_456_789_012_345_680.0
+private const val HUGE_SHOWN = "123456789012345680"
+private const val MANY = 40
+private const val MIN_SEEN = 40f
+
+private val JournalRow = hasText("Journal") and hasClickAction()
+private val AddEntry = hasText("Add entry") and hasClickAction()
+private val Entries = hasTestTag("journal-entry")
+private val SheetValue = hasTestTag("journal-value")
+private val Less = hasContentDescription("Less") and hasClickAction()
+private val More = hasContentDescription("More") and hasClickAction()
+private val Done = hasText("Done") and hasClickAction()
+private val Delete = hasText("Delete") and hasClickAction()
+private val Deleted = hasContentDescription("Undo the deletion of an entry")
+
+private fun entry(value: String) = Entries and hasText(value)
+
+class TileJournalJourneyTest {
+    @Test
+    fun anEntryIsAddedChangedAndDeletedWithUndo() = journey("the journal of a tile", computer("ann")) { (ann) ->
+        val tile = ann.usesACardMadeFor(UsersAgent(ann))
+        ann.hasWritten(tile, 2.0, ago = 24.hours)
+        ann.choosesTheOwnTileOnTheCard()
+        ann.opensTheJournal()
+        ann.sees("Yesterday")
+
+        ann.addsOneMore()
+        ann.seesTheRecords(tile, 2.0, 3.0)
+        ann.sees("Today")
+        ann.raises("3")
+        ann.seesTheRecords(tile, 2.0, 4.0)
+
+        ann.deletes("4")
+        ann.seesTheRecords(tile, 2.0, 4.0)
+        ann.takesTheDeletionBack("4")
+        ann.deletes("4")
+        ann.seesTheDeletionWritten(tile, 2.0)
+
+        ann.deletes("2")
+        ann.addsOneMore()
+        ann.goesBack()
+        ann.seesTheRecords(tile, 3.0)
+        ann.opensTheJournal()
+        ann.deletes("3")
+        ann.goesBack()
+        ann.seesTheRecords(tile)
+    }
+
+    @Test
+    fun aMisusedJournalKeepsItsEntries() = journey("the journal of a tile misused", computer("ann")) { (ann) ->
+        val tile = ann.usesACardMadeFor(UsersAgent(ann))
+        repeat(MANY) { ann.hasWritten(tile, it + 1.0, ago = (it * 7 + 1).hours) }
+        ann.hasWritten(tile, HUGE, ago = 1.seconds)
+        ann.choosesTheOwnTileOnTheCard()
+        ann.leavesTheJournalMidWay()
+        ann.opensTheJournal()
+        ann.seesTheTimeBesideAHugeValue()
+        ann.seesBothStepsBesideAHugeValue()
+        ann.seesTheRecordCount(tile, MANY + 1)
+
+        ann.addsTwiceInARow()
+        ann.seesTheRecordCount(tile, MANY + 2)
+        ann.opensASheetAndLeavesItMidWay()
+        ann.seesTheRecordCount(tile, MANY + 2)
+        ann.scrollsToTheOldest("$MANY")
+
+        ann.deletes("$MANY")
+        ann.restartsTheApp()
+        ann.opensTheEditor()
+        ann.choosesTheOwnTileOnTheCard()
+        ann.opensTheJournal()
+        ann.seesTheRecordCount(tile, MANY + 1)
+    }
+}
+
+private fun Device.hasWritten(tile: String, value: Double, ago: Duration) {
+    val at = clock.now() - ago
+    engine { check(tileJournal.add(tile, at, TimeZone.currentSystemDefault(), mapOf(FIELD to FieldValue(number = value))) == null) }
+}
+
+private fun Device.records(tile: String) = engine { tileJournal.records(tile).first().sortedBy { it.at }.map { it.fields[FIELD]?.number } }
+
+private fun Device.seesTheRecords(tile: String, vararg values: Double) = step("has the records ${values.toList()}") {
+    await("records ${values.toList()}, not ${records(tile)}") { records(tile) == values.toList() }
+}
+
+private fun Device.seesTheRecordCount(tile: String, count: Int) = step("has $count records") {
+    await("$count records, not ${records(tile).size}") { records(tile).size == count }
+}
+
+private fun Device.opensTheJournal() = step("opens the journal") {
+    scrollsToAndPresses(JournalRow)
+    await("the journal") { shows(AddEntry) }
+}
+
+private fun Device.addsOneMore() = step("adds an entry one above the offered") {
+    press(AddEntry)
+    press(More)
+    press(Done)
+    await("no sheet") { !shows(SheetValue) }
+}
+
+private fun Device.raises(value: String) = step("raises the entry $value") {
+    press(entry(value))
+    press(More)
+    press(Done)
+    await("no sheet") { !shows(SheetValue) }
+}
+
+private fun Device.deletes(value: String) = step("deletes the entry $value") {
+    press(entry(value))
+    press(Delete)
+    await("the entry gone with an undo") { !shows(SheetValue) && !shows(entry(value)) && shows(Deleted) }
+}
+
+private fun Device.takesTheDeletionBack(value: String) = step("takes the deletion back") {
+    press(Deleted and hasClickAction())
+    await("the entry back") { shows(entry(value)) && !shows(Deleted) }
+}
+
+private fun Device.seesTheDeletionWritten(tile: String, vararg left: Double) {
+    step("sees the undo go") { await("no undo") { !shows(Deleted) } }
+    seesTheRecords(tile, *left)
+}
+
+private fun Device.seesTheTimeBesideAHugeValue() = step("sees the time beside a huge value") {
+    val time = hasTestTag("journal-time") and hasAnySibling(hasText(HUGE_SHOWN))
+    val width = widthOf(time, unmerged = true)
+    check(width >= MIN_SEEN) { "the time is squeezed to $width" }
+}
+
+private fun Device.seesBothStepsBesideAHugeValue() = step("sees both steps beside a huge value") {
+    press(AddEntry)
+    await("the sheet") { shows(More) }
+    check(widthOf(Less) >= MIN_SEEN && widthOf(More) >= MIN_SEEN) { "the steps are squeezed to ${widthOf(Less)} and ${widthOf(More)}" }
+    goesBack()
+    await("no sheet") { !shows(SheetValue) && shows(AddEntry) }
+}
+
+private fun Device.addsTwiceInARow() = step("adds with every button pressed twice") {
+    clicksTwice(AddEntry)
+    clicksTwice(Done)
+    await("no sheet") { !shows(SheetValue) }
+}
+
+private fun Device.opensASheetAndLeavesItMidWay() = step("leaves the sheet while it comes up") {
+    onFrames {
+        press(AddEntry)
+        passes(48.milliseconds)
+        goesBack()
+    }
+    await("the page without the sheet") { !shows(SheetValue) && shows(AddEntry) }
+}
+
+private fun Device.leavesTheJournalMidWay() = step("leaves the journal while it comes in") {
+    await("the row") { shows(JournalRow) }
+    onFrames {
+        scrollsToAndPresses(JournalRow)
+        passes(48.milliseconds)
+        goesBack()
+    }
+    await("the panel again") { !shows(AddEntry) && shows(JournalRow) }
+}
+
+private fun Device.scrollsToTheOldest(value: String) = step("scrolls to the oldest entry") {
+    val list = hasScrollAction() and hasAnyDescendant(Entries)
+    await("the oldest entry") {
+        shows(entry(value)) || run {
+            touches(list) { swipeUp() }
+            false
+        }
+    }
+    check(centerOf(entry(value)).y < centerOf(AddEntry).y) { "the oldest entry is under the button" }
+}

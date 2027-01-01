@@ -412,11 +412,11 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
 
     fun centerOf(button: SemanticsMatcher) = boundsOf(button).center
 
-    fun widthOf(button: SemanticsMatcher) = boundsOf(button).width
+    fun widthOf(button: SemanticsMatcher, unmerged: Boolean = false) = boundsOf(button, unmerged).width
 
-    private fun boundsOf(button: SemanticsMatcher): Rect {
-        awaitSettled(button.description, button)
-        return window.onNode(button).fetchSemanticsNode().boundsInRoot
+    private fun boundsOf(button: SemanticsMatcher, unmerged: Boolean = false): Rect {
+        awaitSettled(button.description, button, unmerged)
+        return window.onNode(button, unmerged).fetchSemanticsNode().boundsInRoot
     }
 
     fun clicksTwice(button: SemanticsMatcher) {
