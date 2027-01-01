@@ -11,7 +11,8 @@ import "google/protobuf/timestamp.proto";
 // UTF-16 units of text, with a path over 2 KiB or the text of a tap value over 64 bytes, larger than the detail grid or of a
 // version above its own. The back counts towards every one of these. The scenes of
 // one device are at most 40 KiB together.
-// A colour is `role`, `role@alpha`, `#rrggbb`, `#aarrggbb`, `mix(a,b,share)` or `apart(colour,back,gap)`.
+// A colour is `role`, `role@alpha`, `#rrggbb`, `#aarrggbb`, `mix(a,b,share)`, `apart(colour,back,gap)` or
+// `light-dark(a,b)`.
 message Scene {
   uint32 version = 1;
   float width = 2;

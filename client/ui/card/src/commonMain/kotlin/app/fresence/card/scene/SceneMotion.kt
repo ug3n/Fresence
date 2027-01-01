@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import app.fresence.uikit.theme.Motion
 import kotlin.math.PI
 import kotlin.math.abs
@@ -18,6 +19,7 @@ private const val MAX_STEP = 1f / 120f
 private const val POINT_REST = 0.001f
 private const val GAP_TOLERANCE = 0.005f
 private const val CHROMA_STEP = 0.1f
+private const val DARK_LUMINANCE = 0.5f
 
 internal class Lag {
     var value = 0f
@@ -191,16 +193,17 @@ internal class LivePoints(private var target: FloatArray) {
     }
 }
 
-/** `role`, a hue of [hueRole], `role@alpha`, `#rrggbb`, `#aarrggbb` or `mix(a,b,share)`, where a and b are any of these. */
+/** `role`, a hue of [hueRole], `role@alpha`, `#rrggbb`, `#aarrggbb`, `mix(a,b,share)` or `light-dark(a,b)`, where a and b are any of these. */
 fun sceneColor(spec: String, colors: ColorScheme): Color {
     val text = spec.trim()
-    if (text.startsWith("mix(") && text.endsWith(")")) {
-        val parts = splitTop(text.substring(4, text.length - 1))
-        if (parts.size == 3) return lerp(sceneColor(parts[0], colors), sceneColor(parts[1], colors), share(parts[2], 1f) ?: 0f)
+    arguments(text, "light-dark", 2)?.let { (light, dark) ->
+        return sceneColor(if (colors.surface.luminance() < DARK_LUMINANCE) dark else light, colors)
     }
-    if (text.startsWith("apart(") && text.endsWith(")")) {
-        val parts = splitTop(text.substring(6, text.length - 1))
-        if (parts.size == 3) return apart(sceneColor(parts[0], colors), sceneColor(parts[1], colors), share(parts[2], 0.6f) ?: 0f)
+    arguments(text, "mix", 3)?.let { (a, b, by) ->
+        return lerp(sceneColor(a, colors), sceneColor(b, colors), share(by, 1f) ?: 0f)
+    }
+    arguments(text, "apart", 3)?.let { (color, back, gap) ->
+        return apart(sceneColor(color, colors), sceneColor(back, colors), share(gap, 0.6f) ?: 0f)
     }
     val at = text.lastIndexOf('@')
     if (at > 0) return sceneColor(text.take(at), colors).let { it.copy(alpha = it.alpha * (share(text.drop(at + 1), 1f) ?: 1f)) }
@@ -226,6 +229,11 @@ private fun apart(color: Color, back: Color, gap: Float): Color {
         if (chroma <= 0f || abs(moved.convert(ColorSpaces.Oklab).red - light) < GAP_TOLERANCE) return moved
         chroma -= CHROMA_STEP
     }
+}
+
+private fun arguments(text: String, name: String, count: Int): List<String>? {
+    if (!text.startsWith("$name(") || !text.endsWith(")")) return null
+    return splitTop(text.substring(name.length + 1, text.length - 1)).takeIf { it.size == count }
 }
 
 private fun splitTop(text: String): List<String> {

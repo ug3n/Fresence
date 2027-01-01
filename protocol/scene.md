@@ -48,7 +48,8 @@ Text may hold `{until:<epoch ms>:<ms|hm|d>}` and `{since:...}`, replaced with th
   `blueContainer`, `onBlue`, `onBlueContainer`;
 - `none`, `#rrggbb`, `#aarrggbb`;
 - `role@0.5` (alpha), `mix(a,b,share)`, `apart(colour,back,gap)`: `colour` moved in lightness until it stands `gap`
-  from `back`.
+  from `back`;
+- `light-dark(a,b)`: `a` when the viewer's `surface` is light, `b` when it is dark.
 
 An unknown name is `primary`. The viewer's theme decides roles and hues, so one scene looks different on two
 screens. The player returns colours as `#aarrggbb` (alpha first), or `transparent`.

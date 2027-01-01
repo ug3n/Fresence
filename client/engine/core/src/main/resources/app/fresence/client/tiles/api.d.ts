@@ -166,7 +166,7 @@ interface Page extends Drawing {
 type Tap = string | [act: string, value: number | string] | { open: string; friends?: true };
 // open: https: or tel:, all ASCII (encodeURIComponent what a setting or data gives). Friends see it only with friends.
 
-type Colour = string; // a role, role@alpha, #rrggbb, mix(a,b,share), apart(colour,back,gap)
+type Colour = string; // a role, role@alpha, #rrggbb, mix(a,b,share), apart(colour,back,gap), light-dark(a,b)
 
 // A number, or one that runs by itself: `from` to `to` between two times, or a loop of a living tile.
 type Num = number | Span | Loop;
@@ -227,6 +227,7 @@ declare function sum(list: Entry[], field: string): number;
 declare function mix(a: Colour, b: Colour, share: number): Colour;
 declare function fade(color: Colour, alpha: number): Colour;
 declare function apart(color: Colour, back: Colour, gap?: number): Colour;
+declare function lightDark(light: Colour, dark: Colour): Colour; // one of the two by the theme of the viewer
 declare function lobes(count: number, depth?: number): string;
 declare function measure(value: string | number, size: number, face?: Face): number;
 declare function fit(value: string | number, room: number, size: number, face?: Face): number;

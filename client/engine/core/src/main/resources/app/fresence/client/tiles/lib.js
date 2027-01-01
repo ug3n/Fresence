@@ -12,6 +12,7 @@ const sum = (list, field) => list.reduce((a, b) => a + (field === undefined ? b 
 
 const mix = (a, b, t) => `mix(${a},${b},${clamp(t).toFixed(3)})`;
 const apart = (c, from, gap = 0.26) => `apart(${c},${from},${gap})`;
+const lightDark = (light, dark) => `light-dark(${light},${dark})`;
 // Colours of one role that stay apart in every scheme: plate < soft < mid < strong, ink on the plate, on for things on strong.
 var __tone = "", __main = null;
 const tones = asked => {

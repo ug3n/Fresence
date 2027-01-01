@@ -363,7 +363,7 @@ type ApiRoom struct {
 // What a custom tile shows, as the app draws it after its checks and limits: a
 // plate colour and nodes in grid units (a cell is 72, a gap 8). Fields are named
 // as in scene.proto. A colour is role, role@alpha, #rrggbb, #aarrggbb,
-// mix(a,b,share) or apart(colour,back,gap)
+// mix(a,b,share), apart(colour,back,gap) or light-dark(a,b)
 type ApiScene struct {
 	// Back corresponds to the JSON schema field "back".
 	Back *ApiSceneBack `json:"back,omitempty,omitzero"`
