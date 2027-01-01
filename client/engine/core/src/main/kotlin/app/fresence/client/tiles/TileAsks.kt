@@ -1,6 +1,8 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.fits
+import app.fresence.model.tiles.JournalAdded
+import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import app.fresence.model.tiles.TileAskChoice
@@ -26,11 +28,23 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okio.ByteString
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 
 private const val LAST_MINUTE = 24 * 60 - 1
 private const val E4 = 10_000
+
+/** What an own tap did on this device. */
+internal sealed interface OwnAct {
+    class Turned(val turn: TileTurn) : OwnAct
+
+    class Added(val record: ByteString) : OwnAct
+
+    class Refused(val why: JournalRefusal) : OwnAct
+
+    data object Failed : OwnAct
+}
 
 internal class TileAsks(
     private val code: (tile: String) -> String?,
@@ -46,11 +60,15 @@ internal class TileAsks(
 
     suspend fun ask(tile: String, act: String): TileAsk? = program(tile) { engine, declared -> declared.asked(act) }
 
-    /** Runs a tapped `add` that asks for nothing; false for any other act. */
-    suspend fun tap(tile: String, act: String, value: JsonPrimitive?): Boolean {
-        if (!newApi || !addsAtOnce(tile, act)) return false
-        program(tile) { engine, declared -> recorded(tile, engine, declared, act, value, asked = "", entered = emptyMap()) }
-        return true
+    /** Runs a tapped `add` that asks for nothing; null for any other act. */
+    suspend fun tap(tile: String, act: String, value: JsonPrimitive?): OwnAct? {
+        if (!newApi || !addsAtOnce(tile, act)) return null
+        val added = program(tile) { engine, declared -> recorded(tile, engine, declared, act, value, asked = "", entered = emptyMap()) }
+        return when (added) {
+            is JournalAdded.Added -> OwnAct.Added(added.id)
+            is JournalAdded.Refused -> OwnAct.Refused(added.why)
+            null -> OwnAct.Failed
+        }
     }
 
     private suspend fun addsAtOnce(tile: String, act: String): Boolean {
@@ -72,7 +90,11 @@ internal class TileAsks(
             is Checked.Refused -> return@program checked.why
             is Checked.Value -> checked.value
         }
-        recorded(tile, engine, declared, act, value, asked = field, entered = mapOf(field to entered))
+        when (val added = recorded(tile, engine, declared, act, value, asked = field, entered = mapOf(field to entered))) {
+            is JournalAdded.Added -> TileAnswered.Added
+            is JournalAdded.Refused -> TileAnswered.Refused(added.why)
+            null -> null
+        }
     } ?: TileAnswered.Unavailable
 
     private suspend fun recorded(
@@ -83,7 +105,7 @@ internal class TileAsks(
         value: JsonPrimitive?,
         asked: String,
         entered: Map<String, FieldValue>,
-    ): TileAnswered? {
+    ): JournalAdded? {
         val at = now()
         val zone = zone()
         val starts = dayStarts(tile)
@@ -98,7 +120,7 @@ internal class TileAsks(
         )
         val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return null
         val fields = declared.recordFields(returned.value, asked) ?: return null
-        return journal.add(tile, at, zone, fields + entered)?.let(TileAnswered::Refused) ?: TileAnswered.Added
+        return journal.add(tile, at, zone, fields + entered)
     }
 
     private suspend fun <T> program(tile: String, use: suspend (TileEngine, TileDeclaration) -> T?): T? {

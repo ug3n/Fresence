@@ -1,5 +1,6 @@
 package app.fresence.ui.factory
 
+import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toInstant
@@ -44,10 +45,11 @@ private class Records(vararg held: TileRecord) : TileJournal {
 
     override fun records(tile: String): Flow<List<TileRecord>> = held
 
-    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? {
-        refusal?.let { return it }
-        held.update { it + TileRecord(id = "new${it.size}".encodeUtf8(), at = at.toWire(), zone = zone.id, fields = fields) }
-        return null
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded {
+        refusal?.let { return JournalAdded.Refused(it) }
+        val id = "new${held.value.size}".encodeUtf8()
+        held.update { it + TileRecord(id = id, at = at.toWire(), zone = zone.id, fields = fields) }
+        return JournalAdded.Added(id)
     }
 
     override suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal? {

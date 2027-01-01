@@ -15,8 +15,10 @@ import app.fresence.media.LogError
 import app.fresence.model.PlaceSearch
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
+import app.fresence.model.tiles.JournalRefusal
 import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.rooms.ask.AskPickers
 import app.fresence.ui.rooms.ask.AskedTile
@@ -67,8 +69,8 @@ internal class FriendTileActs(private val links: TileLinkAsk, private val name: 
     override fun opens(spot: TileSpot, address: String, open: (String) -> Unit) = links.tapped(address, name, spot, open)
 }
 
-/** A series of taps on one tile; [first] returns the state from before all of them. */
-internal data class UndoNotice(val tile: String, val first: TileUndo, val count: Int)
+/** A series of taps on one tile; [undo] takes back all of them. */
+internal data class UndoNotice(val tile: String, val undo: TileUndo, val count: Int)
 
 private val SeriesGap = UndoShown
 private val TileUpWait = 6.seconds
@@ -94,12 +96,19 @@ internal class OwnTileActs(
     var refusals by mutableIntStateOf(0)
         private set
 
+    /** Why the journal took no record of the last tap. */
+    var refused: JournalRefusal? by mutableStateOf(null)
+        private set
+
+    val coversQuickButton get() = last != null || refused != null
+
     val asking = TileAsking(tiles, places, pickers, scope) { tile, cause -> failed("tile_ask_refused", tile, cause) }
 
     private val order = Mutex()
     private var series: UndoNotice? = null
     private var seriesAt: ComparableTimeMark = time.markNow()
     private val window = UndoWindow(scope)
+    private val saying = UndoWindow(scope)
 
     suspend fun follow(): Nothing = coroutineScope {
         launch { tiles.canvases.collect { canvases = it } }
@@ -121,8 +130,16 @@ internal class OwnTileActs(
                 attempt {
                     val ask = spot?.let { tiles.tileAsk(tile, tap.act) }
                     if (ask == null) {
-                        val undo = tiles.actOnTile(tile, tap.act, tap.knob)
-                        if (undo == null) failed("tile_act_refused", tile) else tapped(tile, undo, at)
+                        when (val acted = tiles.actOnTile(tile, tap.act, tap.knob)) {
+                            is TileActed.Taken -> tapped(tile, acted.undo, at)
+
+                            is TileActed.Refused -> {
+                                failed("tile_act_refused", tile)
+                                say(acted.why)
+                            }
+
+                            null -> failed("tile_act_refused", tile)
+                        }
                     } else {
                         asking.ask(AskedTile(tile, tap.act, tap.knob, ask, spot))
                     }
@@ -155,7 +172,7 @@ internal class OwnTileActs(
                 val undone = series ?: return@withLock
                 series = null
                 show(null)
-                attempt { tiles.undoTile(undone.first) }
+                attempt { tiles.undoTile(undone.undo) }
                     .onFailure { failed("tile_undo_failed", undone.tile, it) }
             }
         }
@@ -164,11 +181,26 @@ internal class OwnTileActs(
     fun nameOf(tile: String) = view.tiles.firstOrNull { it.id == tile }?.name.orEmpty()
 
     private fun tapped(tile: String, undo: TileUndo, at: ComparableTimeMark) {
-        val running = series?.takeIf { it.tile == tile && at - seriesAt < SeriesGap }
-        val next = running?.copy(count = running.count + 1) ?: UndoNotice(tile, undo, 1)
+        val held = refused != null && last?.tile == tile
+        val running = series?.takeIf { it.tile == tile && (held || at - seriesAt < SeriesGap) }
+        val next = running?.copy(undo = running.undo.then(undo), count = running.count + 1) ?: UndoNotice(tile, undo, 1)
         series = next
         seriesAt = at
+        say(null)
         show(next)
+    }
+
+    private fun say(why: JournalRefusal?) {
+        refused = why
+        if (why == null) return saying.stop()
+        window.stop()
+        saying.restart {
+            refused = null
+            last?.let {
+                seriesAt = time.markNow()
+                show(it)
+            }
+        }
     }
 
     private fun show(notice: UndoNotice?) {

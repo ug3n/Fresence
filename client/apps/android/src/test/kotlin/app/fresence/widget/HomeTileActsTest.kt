@@ -9,6 +9,7 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.TileUndo
@@ -46,11 +47,11 @@ private class Tiles(private val onAct: () -> Unit) : CustomTiles by unused {
 
     override suspend fun tileAsk(tile: String, act: String): TileAsk? = asked
 
-    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo {
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileActed {
         if (throws) error("no program")
         acts += act to value
         onAct()
-        return Undo(tile)
+        return TileActed.Taken(Undo(tile))
     }
 
     override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched {

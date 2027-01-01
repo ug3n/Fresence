@@ -5,6 +5,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
@@ -138,7 +139,7 @@ internal class TileJournalState(
             try {
                 refusal = if (entry == null) {
                     val here = zone()
-                    journal.add(tile, asked.date.atTime(asked.time).toInstant(here), here, mapOf(field to value))
+                    (journal.add(tile, asked.date.atTime(asked.time).toInstant(here), here, mapOf(field to value)) as? JournalAdded.Refused)?.why
                 } else {
                     val at = if (moved) asked.date.atTime(asked.time).toInstant(entry.zone) else entry.at
                     val fields = if (asked.value != from.value) mapOf(field to value) else emptyMap()

@@ -11,6 +11,7 @@ import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentProgram
 import app.fresence.model.scene.TileAgentState
@@ -279,11 +280,11 @@ abstract class SampleTiles internal constructor(
         return TilePasted.Added(addVersion(tile, program, READY_TILE_NOTE))
     }
 
-    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? {
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileActed? {
         val shown = held.value[tile]?.takeIf { it.tile.setup != null } ?: return null
         val states = listOf(null) + shown.program.states.drop(1) + shown.program.states.take(1)
         show(tile, states[(states.indexOf(shown.shown) + 1) % states.size])
-        return Tap(tile, shown.shown)
+        return TileActed.Taken(Tap(tile, shown.shown))
     }
 
     override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched? = null

@@ -7,9 +7,11 @@ import app.fresence.model.scene.CustomTile
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.TileUndo
+import app.fresence.model.tiles.JournalRefusal
 import fresence.content.v1.Device
 import fresence.content.v1.DeviceKind
 import fresence.content.v1.Tap
@@ -39,14 +41,16 @@ internal class FakeTiles(vararg tiles: CustomTile) : CustomTiles by SampleAgent(
     val undone = mutableListOf<TileUndo>()
     var slowly: suspend () -> Unit = {}
     var refuses = false
+    var full: JournalRefusal? = null
     var throws: Exception? = null
 
-    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? {
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileActed? {
         slowly()
         throws?.let { throw it }
+        full?.let { return TileActed.Refused(it) }
         if (refuses) return null
         ran += act to value
-        return FakeUndo(tile, ran.size - 1)
+        return TileActed.Taken(FakeUndo(tile, ran.size - 1))
     }
 
     override fun undoTile(undo: TileUndo) {
@@ -184,6 +188,71 @@ class OwnTileActsTest {
         assertEquals(before, acts.last)
         assertEquals(2, acts.refusals)
         assertEquals(listOf("tile_act_refused tile=water", "tile_act_failed tile=water cause=IllegalStateException"), logged)
+    }
+
+    @Test
+    fun aTapThatFindsNoRoomSaysWhyForAsLongAsAnUndoShows() = runTest {
+        val acts = acts()
+        tiles.full = JournalRefusal.TILE_FULL
+        acts.tap("water")
+        runCurrent()
+        assertEquals(JournalRefusal.TILE_FULL, acts.refused)
+        assertTrue(acts.coversQuickButton)
+
+        pass(UndoShown)
+        assertNull(acts.refused)
+        assertFalse(acts.coversQuickButton)
+    }
+
+    @Test
+    fun aRefusedTapDoesNotSwallowTheUndoOfTheTapsBeforeIt() = runTest {
+        val acts = acts()
+        acts.tap("cup")
+        runCurrent()
+        pass(2.seconds)
+        tiles.full = JournalRefusal.TILE_FULL
+        acts.tap("water")
+        runCurrent()
+
+        pass(UndoShown)
+        assertNull(acts.refused)
+        assertEquals("cup", acts.last?.tile)
+        acts.undo()
+        runCurrent()
+        assertEquals(0, firstUndone())
+    }
+
+    @Test
+    fun aTapMadeWhileARefusalShowsContinuesTheSeries() = runTest {
+        val acts = acts()
+        acts.tap("cup")
+        runCurrent()
+        pass(4.seconds)
+        tiles.full = JournalRefusal.TILE_FULL
+        acts.tap("cup")
+        runCurrent()
+        pass(4.seconds)
+        tiles.full = null
+        acts.tap("cup")
+        runCurrent()
+        assertNull(acts.refused)
+        assertEquals(2, acts.last?.count)
+    }
+
+    @Test
+    fun aRefusalDoesNotReviveASeriesWhoseUndoIsGone() = runTest {
+        val acts = acts()
+        acts.tap("cup")
+        runCurrent()
+        pass(20.seconds)
+        tiles.full = JournalRefusal.TILE_FULL
+        acts.tap("water")
+        runCurrent()
+        pass(UndoShown)
+        tiles.full = null
+        acts.tap("cup")
+        runCurrent()
+        assertEquals(1, acts.last?.count)
     }
 
     @Test

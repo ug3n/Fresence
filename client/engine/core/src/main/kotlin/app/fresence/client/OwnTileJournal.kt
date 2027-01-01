@@ -2,6 +2,7 @@ package app.fresence.client
 
 import app.fresence.client.tiles.records.RecordRefusal
 import app.fresence.client.tiles.records.TileRecordBook
+import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
@@ -25,8 +26,10 @@ internal class OwnTileJournal(
         spec ?: journalSpecOf(held)
     }
 
-    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? =
-        book.add(tile, at, zone, fields)?.shown()
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded {
+        val id = book.newId()
+        return book.add(tile, at, zone, fields, id)?.let { JournalAdded.Refused(it.shown()) } ?: JournalAdded.Added(id)
+    }
 
     override suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal? =
         book.edit(tile, id, at, zone, fields)?.shown()

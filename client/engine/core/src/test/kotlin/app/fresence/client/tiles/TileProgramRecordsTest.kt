@@ -1,6 +1,6 @@
 package app.fresence.client.tiles
 
-import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.NoTileJournal
 import app.fresence.model.tiles.TileJournal
@@ -37,9 +37,10 @@ private class Kept : TileJournal by NoTileJournal {
 
     override fun records(tile: String): Flow<List<TileRecord>> = held
 
-    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? {
-        held.update { it + record("${it.size}", at, fields) }
-        return null
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded {
+        val id = "${held.value.size}"
+        held.update { it + record(id, at, fields) }
+        return JournalAdded.Added(id.encodeUtf8())
     }
 }
 
@@ -75,8 +76,8 @@ class TileProgramRecordsTest {
 
     @Test
     fun twoTapsAddTwoRecordsAndTheDrawingSumsThem() = runTest {
-        assertEquals(true, asks.tap("t", "drink", null))
-        assertEquals(true, asks.tap("t", "drink", null))
+        assertIs<OwnAct.Added>(asks.tap("t", "drink", null))
+        assertIs<OwnAct.Added>(asks.tap("t", "drink", null))
 
         assertContains(drawn(input()), "today=510;all=2;")
     }

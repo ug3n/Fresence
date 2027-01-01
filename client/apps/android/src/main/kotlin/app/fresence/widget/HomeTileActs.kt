@@ -16,6 +16,7 @@ import app.fresence.model.AppModel
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.FriendTile
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.knob
 import app.fresence.ui.settings.HomeTile
@@ -86,7 +87,7 @@ internal class HomeTileActs(
             when {
                 !tile.me -> touch(tile, tap)
                 tiles.tileAsk(tile.tile, tap.act) != null -> null.also { openAsk(tile.tile, tap) }
-                else -> tiles.actOnTile(tile.tile, tap.act, tap.knob, tile.room) != null
+                else -> tiles.actOnTile(tile.tile, tap.act, tap.knob, tile.room) is TileActed.Taken
             }
         }
             .onFailure { log.warn("tile_act_failed", "tile" to tile.tile, cause = it) }

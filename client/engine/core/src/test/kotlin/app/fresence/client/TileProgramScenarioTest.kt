@@ -1,6 +1,7 @@
 package app.fresence.client
 
 import app.fresence.client.refresh.RefreshHost
+import app.fresence.client.tiles.TileApi
 import app.fresence.client.tiles.TileResult
 import app.fresence.client.tiles.TileStatus
 import app.fresence.model.AccountId
@@ -9,6 +10,7 @@ import app.fresence.model.ElementId
 import app.fresence.model.RoomId
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TileSetup
@@ -48,6 +50,10 @@ private const val FEEDER =
 private const val BOWLS =
     "tile({ state: { fed: 0 }, on: { feed: { friends: true, label: 'Feed', run: s => ({ fed: s.fed + 1 }) } }, " +
         "render: ({ data }) => [text(data.fed + ' bowls', 0, 0, 20)] });"
+
+private const val WATER =
+    "tile({ api: 2, record: { ml: { type: 'number', value: 250 } }, on: { drink: { add: () => ({}) } }, " +
+        "sample: { records: [{ ml: 40 }] }, render: t => [text(sum(t.records, 'ml') + ' ml', 0, 0, 20)] });"
 
 private fun TestDevice.petScenes(room: RoomId, owner: AccountId): List<Scene> = core.elements.value[room]?.get(owner).orEmpty().values
     .mapNotNull { it[ElementId("tile_pet")]?.scene }
@@ -89,6 +95,24 @@ class TileProgramScenarioTest {
             ann.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
             bob.seesOn(room, annId, "41%")
             assertEquals(setOf("gpu-load"), ran.toSet())
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aTapThatAddsARecordIsTakenAndUndoingTheSeriesDeletesThemAll() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val ann = harness.people("Ann").single()
+            ann.putTile("water", WATER)
+            suspend fun drink() = assertIs<TileActed.Taken>(ann.core.customTiles.actOnTile("water", "drink"), "the tap is not taken").undo
+
+            val series = drink().then(drink())
+            ann.core.tileRecords.records("water").first { it.size == 2 }
+            ann.core.customTiles.undoTile(series)
+
+            ann.core.tileRecords.records("water").first { it.isEmpty() }
         } finally {
             harness.stopDevices()
         }

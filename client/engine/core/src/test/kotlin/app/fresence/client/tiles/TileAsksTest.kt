@@ -1,6 +1,6 @@
 package app.fresence.client.tiles
 
-import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.NoTileJournal
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAskChoice
@@ -10,6 +10,7 @@ import fresence.content.v1.FieldValue
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -39,9 +40,9 @@ private val DIARY = """
 private class Written : TileJournal by NoTileJournal {
     val records = mutableListOf<Map<String, FieldValue>>()
 
-    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal? {
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded {
         records.add(fields)
-        return null
+        return JournalAdded.Added("${records.size}".encodeUtf8())
     }
 }
 

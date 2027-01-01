@@ -6,6 +6,7 @@ import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePasted
 import app.fresence.model.scene.TilePreview
@@ -122,7 +123,7 @@ internal class EngineTiles(
         pasted.update { it - tile }
     }
 
-    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? = of(tile).actOnTile(tile, act, value, room)
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileActed? = of(tile).actOnTile(tile, act, value, room)
 
     override fun undoTile(undo: TileUndo) = of(undo.tile).undoTile(undo)
 }

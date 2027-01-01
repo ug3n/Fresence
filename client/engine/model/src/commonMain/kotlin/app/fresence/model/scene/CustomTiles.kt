@@ -4,6 +4,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
+import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import fresence.content.v1.Card
@@ -200,6 +201,16 @@ fun declaresTile(text: String): Boolean = tileDeclaration.containsMatchIn(text)
 
 interface TileUndo {
     val tile: String
+
+    /** Takes back this tap and the [later] one of the same series. */
+    fun then(later: TileUndo): TileUndo = this
+}
+
+/** What became of the owner's tap on their own tile. */
+sealed interface TileActed {
+    data class Taken(val undo: TileUndo) : TileActed
+
+    data class Refused(val why: JournalRefusal) : TileActed
 }
 
 /** One tile of one member in one room. */
@@ -407,7 +418,7 @@ interface CustomTiles {
     suspend fun pasteTile(tile: String, answer: String): TilePasted
 
     /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
-    suspend fun actOnTile(tile: String, act: String, value: KnobValue? = null, room: RoomId? = null): TileUndo?
+    suspend fun actOnTile(tile: String, act: String, value: KnobValue? = null, room: RoomId? = null): TileActed?
 
     /** Null when the tap goes to [actOnTile]. */
     suspend fun tileAsk(tile: String, act: String): TileAsk? = null

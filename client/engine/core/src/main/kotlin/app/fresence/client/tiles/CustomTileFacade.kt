@@ -18,6 +18,7 @@ import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TILE_SIZES
+import app.fresence.model.scene.TileActed
 import app.fresence.model.scene.TileAgentHost
 import app.fresence.model.scene.TileAgentStatus
 import app.fresence.model.scene.TileAgentView
@@ -104,7 +105,10 @@ private val quotedTask by lazy {
     Regex("${TileGuide.chatText().anyhowSpaced()}.*?${ANSWER_FORM.anyhowSpaced()}", RegexOption.DOT_MATCHES_ALL)
 }
 
-private class Turn(override val tile: String, val turn: TileTurn) : TileUndo
+/** [turn] holds the state from before the first tap of a series, [records] everything the series added. */
+private class OwnTaps(override val tile: String, val turn: TileTurn? = null, val records: List<ByteString> = emptyList()) : TileUndo {
+    override fun then(later: TileUndo) = if (later is OwnTaps) OwnTaps(tile, turn ?: later.turn, records + later.records) else this
+}
 
 private class FriendTurn(val of: FriendTile, val n: Long) : TileUndo {
     override val tile = of.tile
@@ -203,8 +207,9 @@ internal class CustomTileFacade(
     private val awaitedDrawings: Flow<Map<String, Device>>,
     private val live: Flow<LiveTiles>,
     private val readings: (Set<String>) -> Flow<Map<String, Element>>,
-    private val act: suspend (String, String, JsonPrimitive?, RoomId?) -> TileResult<TileTurn>?,
+    private val act: suspend (String, String, JsonPrimitive?, RoomId?) -> OwnAct?,
     private val undo: (String, TileTurn) -> Unit,
+    private val takeBack: (String, List<ByteString>) -> Unit,
     private val friends: FriendTiles?,
     private val editAccount: suspend ((AccountContent) -> AccountContent) -> Unit,
     private val editConfig: suspend ((Config) -> Config) -> Unit,
@@ -577,8 +582,13 @@ internal class CustomTileFacade(
         }
     }
 
-    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? =
-        (act(tile, act, value?.json(), room) as? TileResult.Ok)?.let { Turn(tile, it.value) }
+    override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileActed? =
+        when (val done = act(tile, act, value?.json(), room)) {
+            is OwnAct.Turned -> TileActed.Taken(OwnTaps(tile, turn = done.turn))
+            is OwnAct.Added -> TileActed.Taken(OwnTaps(tile, records = listOf(done.record)))
+            is OwnAct.Refused -> TileActed.Refused(done.why)
+            OwnAct.Failed, null -> null
+        }
 
     override suspend fun tileAsk(tile: String, act: String): TileAsk? = asks?.ask(tile, act)
 
@@ -596,7 +606,11 @@ internal class CustomTileFacade(
 
     override fun undoTile(undo: TileUndo) {
         when (undo) {
-            is Turn -> undo(undo.tile, undo.turn)
+            is OwnTaps -> {
+                undo.turn?.let { undo(undo.tile, it) }
+                takeBack(undo.tile, undo.records)
+            }
+
             is FriendTurn -> friends?.undo(undo.of, undo.n) ?: Unit
         }
     }

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.swipeUp
+import app.fresence.model.tiles.JournalAdded
 import fresence.content.v1.FieldValue
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
@@ -95,7 +96,7 @@ class TileJournalJourneyTest {
 
 private fun Device.hasWritten(tile: String, value: Double, ago: Duration) {
     val at = clock.now() - ago
-    engine { check(tileJournal.add(tile, at, TimeZone.currentSystemDefault(), mapOf(FIELD to FieldValue(number = value))) == null) }
+    engine { check(tileJournal.add(tile, at, TimeZone.currentSystemDefault(), mapOf(FIELD to FieldValue(number = value))) is JournalAdded.Added) }
 }
 
 private fun Device.records(tile: String) = engine { tileJournal.records(tile).first().sortedBy { it.at }.map { it.fields[FIELD]?.number } }

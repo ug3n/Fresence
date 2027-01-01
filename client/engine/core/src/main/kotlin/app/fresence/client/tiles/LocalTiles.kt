@@ -41,12 +41,16 @@ fun localTiles(scope: CoroutineScope, device: ByteString, engine: CoroutineDispa
             bench.program(tile)?.let { program ->
                 val now = env.clock.now()
                 val state = live.value.states[tile] ?: TileState()
-                TileRunner(tile, program.code, program.source, engine)
+                val turned = TileRunner(tile, program.code, program.source, engine)
                     .act(state, TileAct(name, now.toEpochMilliseconds(), value, zoneMinutes = zoneMinutes(now)))
-                    .also { if (it is TileResult.Ok) keep(tile, it.value.after) }
+                (turned as? TileResult.Ok)?.let {
+                    keep(tile, it.value.after)
+                    OwnAct.Turned(it.value)
+                }
             }
         },
         undo = { tile, turn -> keep(tile, turn.before) },
+        takeBack = { _, _ -> },
         friends = null,
         editAccount = edit,
         editConfig = { change -> config.update { change(it) } },

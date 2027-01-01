@@ -60,7 +60,7 @@ internal fun CardHeader(
         val acts = LocalTileActs.current as? OwnTileActs
         Box(contentAlignment = Alignment.CenterEnd) {
             if (!card.example) {
-                QuickButton(target, hidden = card.card.sealed != null, held, covered = { acts?.last != null }, Modifier.keepsClearOfCat())
+                QuickButton(target, hidden = card.card.sealed != null, held, covered = { acts?.coversQuickButton == true }, Modifier.keepsClearOfCat())
             }
             TileUndoPill(Modifier.keepsClearOfCat())
         }

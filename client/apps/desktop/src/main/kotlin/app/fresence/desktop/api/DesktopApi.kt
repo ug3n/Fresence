@@ -13,6 +13,7 @@ import app.fresence.model.SessionState
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTilesView
 import app.fresence.model.scene.KnobValue
+import app.fresence.model.scene.TileActed
 import app.fresence.protocol.ApiErrorCode
 import fresence.content.v1.TileArt
 import fresence.content.v1.Value
@@ -39,7 +40,7 @@ internal suspend fun serveDesktopApi(core: Core, version: String, scope: Corouti
         override val canvases = core.customTiles.canvases
 
         override suspend fun act(tile: String, act: String, value: KnobValue?, room: RoomId): Boolean =
-            core.customTiles.actOnTile(tile, act, value, room) != null
+            core.customTiles.actOnTile(tile, act, value, room) is TileActed.Taken
     }
     serveLocalApi(
         switch = core.model.map { it.config.local_api },

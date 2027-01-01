@@ -98,10 +98,12 @@ internal class TileRecordBook(
 
     fun now(tile: String): List<TileRecord> = (identity.value as? IdentityState.Ready)?.let { shelf(it).recordsOf(tile) }.orEmpty().filterNot { it.deleted }
 
-    suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): RecordRefusal? = write(tile, zone) { _, now ->
-        val id = random.bytes(RECORD_ID_BYTES).toByteString()
-        Step.Write(TileRecord(id = id, at = at.toJavaInstant(), zone = zone.id, fields = fields, edited_at = editedAt(now, null).toJavaInstant()))
-    }
+    fun newId(): ByteString = random.bytes(RECORD_ID_BYTES).toByteString()
+
+    suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>, id: ByteString = newId()): RecordRefusal? =
+        write(tile, zone) { _, now ->
+            Step.Write(TileRecord(id = id, at = at.toJavaInstant(), zone = zone.id, fields = fields, edited_at = editedAt(now, null).toJavaInstant()))
+        }
 
     /** Changes only the fields named in [fields], null takes one away: a field the program no longer declares stays. */
     suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): RecordRefusal? =

@@ -151,6 +151,7 @@ internal class Factory(
             null
         },
         { _, _ -> },
+        { _, _ -> },
         friends,
         { block -> account.update { block(it!!) } },
         { block -> config.update(block) },

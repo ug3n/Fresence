@@ -13,6 +13,12 @@ import kotlin.time.Instant
 
 enum class JournalRefusal { TOO_LARGE, GONE, FRIEND_FULL, TILE_FULL, ACCOUNT_FULL }
 
+sealed interface JournalAdded {
+    data class Added(val id: ByteString) : JournalAdded
+
+    data class Refused(val why: JournalRefusal) : JournalAdded
+}
+
 data class JournalSpec(val field: String, val default: Double, val step: Double, val label: String = "", val unit: String = "")
 
 /** What the entries say by themselves, for a tile whose program cannot be read here. */
@@ -42,7 +48,7 @@ interface TileJournal {
 
     fun spec(tile: String): Flow<JournalSpec?> = records(tile).map { journalSpecOf(it) }
 
-    suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal?
+    suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded
 
     /** Changes only the fields named in [fields], null takes one away. */
     suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal?
@@ -53,7 +59,8 @@ interface TileJournal {
 object NoTileJournal : TileJournal {
     override fun records(tile: String): Flow<List<TileRecord>> = flowOf(emptyList())
 
-    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalRefusal = JournalRefusal.GONE
+    override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded =
+        JournalAdded.Refused(JournalRefusal.GONE)
 
     override suspend fun edit(tile: String, id: ByteString, at: Instant, zone: TimeZone, fields: Map<String, FieldValue?>): JournalRefusal = JournalRefusal.GONE
 

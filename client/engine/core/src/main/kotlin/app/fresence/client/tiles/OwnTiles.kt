@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
+import okio.ByteString
 import okio.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -67,7 +68,7 @@ internal class OwnTiles(
     delivered: StateFlow<RoomElements>,
     online: Flow<*>,
     private val deviceReadings: DeviceReadings,
-    journal: TileJournal,
+    private val journal: TileJournal,
     inputStore: TileInputStore,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
@@ -213,8 +214,9 @@ internal class OwnTiles(
                 LiveTiles(drawn.mapValues { it.value.data }, kept + inRooms, drawn.mapValues { it.value.inputs })
             },
             runtime::readingsFor,
-            { tile, name, value, room -> act(tile, name, value, room) },
+            { tile, name, value, room -> tap(tile, name, value, room) },
             ::undo,
+            ::takeBack,
             friends,
             { accountData.edit(it) },
             editConfig,
@@ -238,8 +240,21 @@ internal class OwnTiles(
     /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
     suspend fun act(tile: String, name: String, value: JsonPrimitive? = null, room: RoomId? = null): TileResult<TileTurn>? = when {
         shared.holds(tile) -> shared.act(tile, name, value, room)
-        asks.tap(tile, name, value) -> null
         else -> memory.act(tile, name, value)
+    }
+
+    private suspend fun tap(tile: String, name: String, value: JsonPrimitive?, room: RoomId?): OwnAct? =
+        (if (shared.holds(tile)) null else asks.tap(tile, name, value))
+            ?: (act(tile, name, value, room) as? TileResult.Ok)?.let { OwnAct.Turned(it.value) }
+
+    private fun takeBack(tile: String, records: List<ByteString>) {
+        env.launchOwned(jobs) {
+            records.forEach { record ->
+                catchNonCancel({ e -> env.log.warn("tile_record_not_taken_back", "tile" to tile, cause = e) }) {
+                    journal.delete(tile, record, env.zone())?.let { env.log.warn("tile_record_not_taken_back", "tile" to tile, "why" to it.name) }
+                }
+            }
+        }
     }
 
     fun undo(tile: String, turn: TileTurn) {

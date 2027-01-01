@@ -259,15 +259,17 @@ private fun ValueStep(icon: String, label: String, onStep: () -> Unit) = StepBut
 
 @Composable
 private fun Refusal(refusal: JournalRefusal?) {
-    val said = when (refusal ?: return) {
+    Text(stringResource((refusal ?: return).said), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+}
+
+internal val JournalRefusal.said
+    get() = when (this) {
         JournalRefusal.TOO_LARGE -> Res.string.journal_refused_too_large
         JournalRefusal.GONE -> Res.string.journal_refused_gone
         JournalRefusal.FRIEND_FULL -> Res.string.journal_refused_friend_full
         JournalRefusal.TILE_FULL -> Res.string.journal_refused_tile_full
         JournalRefusal.ACCOUNT_FULL -> Res.string.journal_refused_account_full
     }
-    Text(stringResource(said), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-}
 
 @Composable
 private fun dayName(date: LocalDate, today: LocalDate): String = when (date) {
