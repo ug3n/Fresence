@@ -106,7 +106,7 @@ class AvifDecoderTest {
         val clock = DemoClock(Instant.parse("2026-10-12T12:00:00Z"))
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val post = PostState(agent, Sample.friends, clock, DesktopPlatform().photoSources)
-        val thumbnail = post.thumbnail(MediaRef(MediaId(ByteString.of(1)), Kind.KIND_PHOTO, ByteString.of(2)))
+        val thumbnail = post.thumbnail(MediaRef(MediaId(ByteString.of(1)), Kind.KIND_PHOTO, ByteString.of(2)), cover = 700)
         assertEquals(1100 to 700, assertNotNull(thumbnail).let { it.width to it.height })
     }
 

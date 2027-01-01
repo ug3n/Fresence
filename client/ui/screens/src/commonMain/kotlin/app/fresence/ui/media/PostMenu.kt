@@ -241,8 +241,9 @@ private fun thumbDescription(row: PostRow): String {
 @Composable
 private fun PostThumb(post: PostState, row: PostRow, viewing: MediaViewing?, scale: MenuScale, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var failed by remember(row.ref) { mutableStateOf(false) }
-    val bitmap by produceState(post.cachedThumbnail(row.ref), row.ref) {
-        value = post.thumbnail(row.ref)
+    val side = with(LocalDensity.current) { scale.thumb.roundToPx() }
+    val bitmap by produceState(post.cachedThumbnail(row.ref, side), row.ref, side) {
+        value = post.thumbnail(row.ref, side)
         failed = value == null
     }
     val colors = MaterialTheme.colorScheme

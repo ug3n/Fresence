@@ -1,11 +1,7 @@
 package app.fresence.ui.media
 
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.unit.IntSize
 import app.fresence.card.tile.SeriesItem
 import app.fresence.card.tile.seriesItem
 import app.fresence.media.ClipDecoder
@@ -33,6 +29,8 @@ import app.fresence.ui.platform.PhotoSource
 import app.fresence.ui.platform.PhotoSources
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.platform.VideoFile
+import app.fresence.ui.platform.scaledDown
+import app.fresence.ui.platform.shorterSide
 import app.fresence.ui.room.ClipSender
 import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.rooms.CardViewer
@@ -63,7 +61,6 @@ import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import okio.buffer
 import okio.use
-import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -80,14 +77,9 @@ fun AppModel.postCount(now: Instant): Int {
     return live.size + media.uploads.count { it.status !is UploadStatus.Failed && media.postIds[it.id] !in live }
 }
 
-private fun ImageBitmap.preview(): ImageBitmap {
-    val scale = PREVIEW_SIDE.toFloat() / maxOf(width, height)
-    if (scale >= 1f) return this
-    val small = ImageBitmap((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
-    val paint = Paint().apply { filterQuality = FilterQuality.Medium }
-    Canvas(small).drawImageRect(this, dstSize = IntSize(small.width, small.height), paint = paint)
-    return small
-}
+private fun ImageBitmap.preview(): ImageBitmap = scaledDown(PREVIEW_SIDE.toFloat() / maxOf(width, height))
+
+private class Thumbnail(val cover: Int, val bitmap: ImageBitmap)
 
 private fun <K, V> Map<K, V>.newest(count: Int): Map<K, V> = entries.toList().takeLast(count).associate { it.key to it.value }
 
@@ -136,7 +128,7 @@ class PostState(
     val removals = PostRemovals(::publish, { failures -= it }, ::sendDelete)
     val quickSends = PostQuickSends(::publish, work, agent) { events += MediaEvent.SendFailed(it) }
     private var failures by published(emptyMap<MediaId, PostFailure>())
-    private var thumbnails = emptyMap<MediaRef, ImageBitmap>()
+    private var thumbnails = emptyMap<MediaRef, Thumbnail>()
     private var previews = emptyMap<MediaRef, ImageBitmap>()
     val files = shared ?: MediaFiles(agent, work)
 
@@ -552,17 +544,22 @@ class PostState(
         events -= event
     }
 
-    fun cachedThumbnail(ref: MediaRef): ImageBitmap? = thumbnails[ref] ?: previews[ref]
+    fun cachedThumbnail(ref: MediaRef, cover: Int): ImageBitmap? {
+        val preview = previews[ref]
+        return preview?.takeIf { it.shorterSide >= cover } ?: thumbnails[ref]?.bitmap ?: preview
+    }
 
-    suspend fun thumbnail(ref: MediaRef): ImageBitmap? {
+    suspend fun thumbnail(ref: MediaRef, cover: Int): ImageBitmap? {
         if (ref.kind != Kind.KIND_PHOTO) return null
-        thumbnails[ref]?.let { return it }
+        thumbnails[ref]?.takeIf { it.cover >= cover }?.let { return it.bitmap }
         val bitmap = attempt {
-            agent.openMedia(ref).source.use { sources.decode(it.buffer()) }
+            agent.openMedia(ref).source.use { sources.decode(it.buffer(), cover) }
         }.getOrNull()
-        if (bitmap != null) {
-            thumbnails = (thumbnails + (ref to bitmap)).newest(THUMBNAILS_KEPT)
-            previews = (previews + (ref to bitmap.preview())).newest(MAX_POSTS)
+        // A grid cell that ends after the open picture keeps the bigger one.
+        if (bitmap != null && cover >= (thumbnails[ref]?.cover ?: 0)) {
+            thumbnails = (thumbnails + (ref to Thumbnail(cover, bitmap))).newest(THUMBNAILS_KEPT)
+            val preview = bitmap.preview()
+            if (preview.width >= (previews[ref]?.width ?: 0)) previews = (previews + (ref to preview)).newest(MAX_POSTS)
         }
         return bitmap
     }

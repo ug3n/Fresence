@@ -173,6 +173,9 @@ class AndroidPlatform(
             }?.path
 
             override suspend fun decode(source: BufferedSource): ImageBitmap = withContext(app.dispatchers.io) { uprightImage(source.readByteArray()) }
+
+            override suspend fun decode(source: BufferedSource, cover: Int): ImageBitmap =
+                withContext(app.dispatchers.io) { uprightImage(source.readByteArray(), cover) }
         }
     }
 

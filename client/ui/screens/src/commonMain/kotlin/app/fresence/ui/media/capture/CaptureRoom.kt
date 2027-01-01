@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -32,7 +33,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.Ref
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -41,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -266,6 +270,8 @@ private fun CaptureScreen(
             val zoom = control.zoomRange
             val lenses = control.lenses
             val geometry = remember(screen, top, bottom, zoom, lenses) { CaptureGeometry(screen, top, bottom, zoom, lenses.size) }
+            // No picture here is drawn wider than the card, the open one included.
+            val openSide = with(LocalDensity.current) { geometry.card.width.roundToPx() }
             CaptureCamera(
                 control,
                 session,
@@ -275,7 +281,7 @@ private fun CaptureScreen(
                 posted.targets,
                 roomLabel(name),
                 outside,
-                picture = { item, placed -> ShotPicture(item, post, this, placed) },
+                picture = { item, placed -> ShotPicture(item, post, this, openSide, placed) },
                 viewfinder = viewfinder,
                 player = { item, watched, placed -> WatchedClip(item, watched, post, clips, placed) },
                 clips = clips,
@@ -336,7 +342,7 @@ private fun rememberOutside(
 private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { it.media == media }
 
 @Composable
-private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, modifier: Modifier = Modifier) {
+private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, openSide: Int, modifier: Modifier = Modifier) {
     val posted by post.uiState.collectAsStateWithLifecycle()
     val shot = (item as? StripItem.Shot)?.shot
     val cover = item.cover
@@ -344,7 +350,12 @@ private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, mod
     posted.rowOf(item.media)?.let { lastKnownRow.value = it }
     val row = lastKnownRow.value
     val file = shot?.file
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+    var cellSide by remember { mutableIntStateOf(0) }
+    // A flying picture grows to the open one, so it is decoded for where it lands. Not read in a
+    // subcomposition: WholeShot learns the size of its picture in the composition that shows its face.
+    val side = if (whole != null) openSide else cellSide
+    val measured = modifier.onSizeChanged { cellSide = maxOf(it.width, it.height) }
+    Box(measured.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
         val fill = Modifier.fillMaxSize()
         val placeholder = cover ?: row?.clip?.let { clipPreview(it.thumbhash) }
         if (placeholder != null) {
@@ -356,7 +367,7 @@ private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, mod
             file != null && shot.kind == Kind.KIND_PHOTO -> PhotoFile(whole, file, fill)
             file != null -> ClipPicture(whole, file, fill)
         }
-        if (row != null) PostPicture(post, row, whole, fill)
+        if (row != null) PostPicture(post, row, side, whole, fill)
     }
 }
 
@@ -381,8 +392,8 @@ internal fun WatchedFile(key: Any, file: String, watched: Boolean, clips: Snapsh
 }
 
 @Composable
-private fun PostPicture(post: PostState, row: PostRow, whole: WholeShot?, modifier: Modifier = Modifier) {
-    val bitmap by produceState(post.cachedThumbnail(row.ref), row.ref) { value = post.thumbnail(row.ref) }
+private fun PostPicture(post: PostState, row: PostRow, side: Int, whole: WholeShot?, modifier: Modifier = Modifier) {
+    val bitmap by produceState(post.cachedThumbnail(row.ref, side), row.ref, side) { if (side > 0) value = post.thumbnail(row.ref, side) ?: value }
     val shown = row.clip?.let { rememberPostedFrame(post, row.media, it, PictureSide) } ?: bitmap
     shown?.let { BitmapPicture(whole, it, modifier) }
 }

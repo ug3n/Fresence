@@ -127,7 +127,14 @@ private fun writeAvif(cacheDir: File, bitmap: Bitmap): ByteArray {
     }
 }
 
-fun uprightImage(image: ByteArray): ImageBitmap = requireNotNull(decodeUpright(image, Int.MAX_VALUE)) { "photo_unreadable" }.asImageBitmap()
+// The shorter side of the result covers [cover] pixels, a smaller picture stays as it is.
+fun uprightImage(image: ByteArray, cover: Int = Int.MAX_VALUE): ImageBitmap {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(image, 0, image.size, bounds)
+    val short = min(bounds.outWidth, bounds.outHeight)
+    val maxSide = if (short <= cover) Int.MAX_VALUE else (cover.toLong() * max(bounds.outWidth, bounds.outHeight) / short).toInt()
+    return requireNotNull(decodeUpright(image, maxSide)) { "photo_unreadable" }.asImageBitmap()
+}
 
 fun decodeUpright(image: ByteArray, maxSide: Int, crop: CropRect? = null): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -3,7 +3,11 @@ package app.fresence.ui.platform
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.IntSize
 import app.fresence.card.tile.AccessState
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
@@ -33,6 +37,7 @@ import kotlinx.serialization.Serializable
 import okio.BufferedSource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 enum class PhotoSource { CAMERA, GALLERY, FILE }
@@ -251,6 +256,9 @@ interface PhotoSources {
     suspend fun pick(source: PhotoSource): String?
 
     suspend fun decode(source: BufferedSource): ImageBitmap = source.readByteArray().decodeToImageBitmap()
+
+    // For a picture drawn [cover] pixels big: its shorter side covers that, nothing is scaled up.
+    suspend fun decode(source: BufferedSource, cover: Int): ImageBitmap = decode(source).let { it.scaledDown(cover.toFloat() / it.shorterSide) }
 
     object None : PhotoSources {
         override val sources = emptyList<PhotoSource>()
@@ -476,3 +484,13 @@ val Platform.shareText: ((String) -> Unit)? get() = sharing?.let { it::share }
 val Platform.supportsCommands: Boolean get() = commandShell != null
 
 val Platform.hasLocalApi: Boolean get() = commandShell == CommandShell.SH
+
+internal val ImageBitmap.shorterSide get() = minOf(width, height)
+
+internal fun ImageBitmap.scaledDown(scale: Float): ImageBitmap {
+    if (scale >= 1f) return this
+    val small = ImageBitmap((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+    val paint = Paint().apply { filterQuality = FilterQuality.Medium }
+    Canvas(small).drawImageRect(this, dstSize = IntSize(small.width, small.height), paint = paint)
+    return small
+}

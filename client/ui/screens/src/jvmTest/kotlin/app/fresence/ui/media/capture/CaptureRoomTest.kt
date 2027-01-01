@@ -82,11 +82,18 @@ class CaptureRoomTest : MainClockTest() {
     private val back = TestBack()
     private var decoding = CompletableDeferred(Unit)
 
+    private val covers = mutableListOf<Int>()
+
     private val platform = object : BarePlatform() {
         override val photoSources = object : PhotoSources by PhotoSources.None {
             override suspend fun decode(source: BufferedSource): ImageBitmap {
                 decoding.await()
                 return source.readByteArray().decodeToImageBitmap()
+            }
+
+            override suspend fun decode(source: BufferedSource, cover: Int): ImageBitmap {
+                covers += cover
+                return decode(source)
             }
         }
 
@@ -377,6 +384,23 @@ class CaptureRoomTest : MainClockTest() {
         val besideTheRing = onRoot().captureToImage().toPixelMap()[(cell.left + 1.5f * density.density).toInt(), cell.center.y.toInt()]
 
         assertTrue(besideTheRing.green > besideTheRing.red, "the selection edge is drawn around the ring: $besideTheRing")
+    }
+
+    @Test
+    fun thePostsPageDecodesNoPictureAtItsCameraSize() = runSkikoOnMainClock(Phone) {
+        runBlocking {
+            listOf(Color.Red, Color.Green, Color.Blue).forEach {
+                agent.post(LocalFile(solidFile(it)), MediaKind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false)
+            }
+        }
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+
+        assertTrue(covers.isNotEmpty() && covers.all { it in 1..Phone.width.toInt() }, "$covers")
+        assertTrue(covers.any { it < Phone.width / 3 }, "a grid cell asks for a cell's worth: $covers")
     }
 
     @Test
