@@ -342,7 +342,7 @@ class TileRuntimeTest {
         val new = Bench(this, OwnTile(TileProgram(code = "tile({ api: 2, name: 'T', $view"), sizes, emptySet()))
 
         assertEquals(emptyList(), old.offered)
-        val art = new.offered.single().arts.getValue(null)
+        val art = new.offered.single().lines.getValue(null).art
         assertEquals(sizes, art.sizes.map { TileSize(it.cols, it.rows) }.toSet())
         assertTrue(art.sizes.all { size -> size.scene!!.nodes.single().canvas != null })
     }
@@ -377,7 +377,7 @@ class TileRuntimeTest {
         advanceTimeBy(10.minutes)
         runCurrent()
         assertTrue(bench.offered.isNotEmpty())
-        assertTrue(bench.offered.all { it.arts.getValue(null).sizes.single().scene!!.nodes.single().text!!.text.startsWith("7") })
+        assertTrue(bench.offered.all { it.lines.getValue(null).art.sizes.single().scene!!.nodes.single().text!!.text.startsWith("7") })
         assertEquals(emptyList(), bench.drawings)
     }
 
@@ -404,7 +404,26 @@ class TileRuntimeTest {
 
         bench.elsewhere.value = mapOf(laptop.device_id to mapOf("battery" to charge(0.5f)))
         runCurrent()
-        assertEquals("50", bench.offered.last().arts.getValue(null).sizes.single().scene!!.nodes.single().text!!.text)
+        assertEquals("50", bench.offered.last().lines.getValue(null).art.sizes.single().scene!!.nodes.single().text!!.text)
+    }
+
+    @Test
+    fun theOwnCardShowsTheBatteryAsOldOnceItsMomentPasses() = runTest {
+        TileApi.builtAs("0-dev")
+        val power = TileProgram(
+            code = "tile({ api: 2, name: 'T', sample: {}, render: ({ inputs }) => [text(String(inputs.power.stale), 0, 0, 12)] });",
+            source = "source({ needs: { power: { app: 'battery' } } });",
+        )
+        val bench = bench(power, line = null)
+        bench.readings.value = mapOf("battery" to Element(observed_at = bench.env.clock.now().toJavaInstant(), battery = Battery(level = 0.5f)))
+        runCurrent()
+        val line = bench.offered.last().lines.getValue(null)
+        assertEquals(2, line.starts.size)
+        assertEquals("false", bench.texts.last())
+
+        advanceTimeBy(line.starts[1] - line.starts[0] + 1.minutes)
+        runCurrent()
+        assertEquals("true", bench.texts.last())
     }
 
     @Test

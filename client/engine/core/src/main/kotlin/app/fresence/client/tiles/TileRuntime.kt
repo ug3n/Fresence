@@ -9,7 +9,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.client.tiles.drawings.DrawingOffers
 import app.fresence.client.tiles.drawings.DrawnTile
-import app.fresence.client.tiles.drawings.merged
+import app.fresence.client.tiles.drawings.Moment
+import app.fresence.client.tiles.drawings.timeline
 import app.fresence.model.DeviceId
 import app.fresence.model.InputReading
 import app.fresence.model.RoomId
@@ -19,6 +20,7 @@ import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.dressed
 import app.fresence.model.scene.lookOf
+import app.fresence.model.toInstant
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.Element
@@ -72,6 +74,10 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -87,8 +93,10 @@ private val AWAY_EVERY = 5.minutes
 private val FIRST_RETRY = 1.minutes
 private val LONGEST_RETRY = 1.hours
 private val MIDNIGHT_CHECK = 10.minutes
+
+// A delay does not count the time the machine slept.
+private val MOMENT_CHECK = 1.minutes
 private val LEAST_LIFE = 30.minutes
-private val LONGEST_LIFE = 48.hours
 private const val MISPLACED_LOOK = "source: a look of a built-in tile takes source({ look: ... }) and no other, and a tile of its own takes no look"
 
 internal enum class TileAttention { PRESENT, AWAY, INCOGNITO }
@@ -312,7 +320,13 @@ internal class TileRuntime(
         val look: LookRows? = null,
         val age: JsonObject? = null,
         val absent: Boolean = false,
+        /** Until when the value of an address or a line counts. */
+        val end: Instant? = null,
+        /** The app readings of a program of the new api that say when they were observed, by input. */
+        val observed: Map<String, Observed> = emptyMap(),
     )
+
+    private data class Observed(val at: Instant, val end: Instant)
 
     private fun Map<String?, Reading>.data(): Map<String, JsonElement> = entries.filterNot { it.value.absent }
         .fold(emptyMap()) { all, (need, reading) -> all + if (need == null) reading.data else mapOf(need to reading.data) }
@@ -325,7 +339,8 @@ internal class TileRuntime(
         private var unapproved = emptyMap<String?, String>()
         private val awaited = MutableStateFlow<Map<Set<String>, TileStatus.AwaitsReading>>(emptyMap())
         private var fitting: JsonObject? = null
-        private var validUntil: Instant? = null
+        private var nextStart: Instant? = null
+        private var allowance: Duration? = null
 
         // Another device answers for the tile until the program here turns out to be of the new api.
         private var quiet = first.namedDevice != null
@@ -335,7 +350,7 @@ internal class TileRuntime(
         suspend fun run() = texts.collectLatest { (code, part) ->
             held.update { it - id }
             forRooms?.drop(id)
-            validUntil = null
+            allowance = null
             stopRenewing()
             val ofAnother = tile.value.namedDevice != null
             quiet = ofAnother
@@ -450,11 +465,21 @@ internal class TileRuntime(
             }
             val backoff = Backoff(FIRST_RETRY, LONGEST_RETRY, random)
             var retry: Job? = null
+            var replay: Job? = null
             combine(looks, memories(declared), inputs, outside, beat) { look, states, inside, outer, _ -> Frame(look, states, inside, outer) }
                 .conflate()
                 .collect { frame ->
                     retry?.cancel()
-                    if (render(runner, declared, frame)) {
+                    replay?.cancel()
+                    nextStart = null
+                    val timedOut = render(runner, declared, frame)
+                    replay = nextStart?.let { at ->
+                        launch {
+                            while (serverNow() < at) delay(minOf(at - serverNow(), MOMENT_CHECK))
+                            beat.update(Int::inc)
+                        }
+                    }
+                    if (timedOut) {
                         retry = launch {
                             delay(backoff.next())
                             beat.update(Int::inc)
@@ -494,7 +519,10 @@ internal class TileRuntime(
                 paced(declared, mapOf(name to need), need.every) { held, now, inputs -> needData(name, need, held, now, inputs) }
             }
             return combine(parts) { got ->
-                if (got.any { it == null }) null else Reading(JsonObject(got.filterNotNull().flatMap { it.data.entries }.associate { it.key to it.value }))
+                if (got.any { it == null }) return@combine null
+                val all = got.filterNotNull()
+                val data = JsonObject(all.flatMap { it.data.entries }.associate { it.key to it.value })
+                Reading(data, observed = all.fold(emptyMap()) { observed, part -> observed + part.observed })
             }
         }
 
@@ -519,15 +547,23 @@ internal class TileRuntime(
                     val data = dataOf(held, now, inputs)
                     came = came || data != null
                     await(needs, if (came) null else needs.awaitedIn(held, now, inputs))
-                    data
+                    data?.let { it to if (declared.readsAcrossDevices) observedIn(needs, held, inputs) else emptyMap() }
                 }
                 .distinctUntilChanged()
                 .conflate()
-                .transform<JsonObject, Reading?> { data ->
-                    emit(Reading(data))
+                .transform<Pair<JsonObject, Map<String, Observed>>, Reading?> { (data, observed) ->
+                    emit(Reading(data, observed = observed))
                     if (every != null && data.isNotEmpty()) pause(paceOf(every, LEAST_EVERY), env.clock.now())
                 }
                 .onStart { emit(null) }
+        }
+
+        private fun observedIn(needs: Map<String, TileNeed>, held: Map<String, Element>, inputs: TileInputs) = buildMap {
+            for ((name, need) in needs) {
+                val reading = need.app ?: continue
+                val at = inputs.observedAt(name, reading, held) ?: continue
+                put(name, Observed(at, at + (Elements.validFor(reading, Config()) ?: continue)))
+            }
         }
 
         // The data of a shared tile goes to its rooms.
@@ -643,7 +679,7 @@ internal class TileRuntime(
                 if (line in approved) unapproved -= source.need else unapproved += source.need to line
             }
             val neverRead = InputReading().age(Duration.ZERO, serverNow())
-            val nothing = Reading(JsonObject(emptyMap()), failed = true, age = neverRead, absent = true)
+            val nothing = Reading(JsonObject(emptyMap()), failed = true, age = neverRead, absent = true, end = Instant.DISTANT_PAST)
             outside.update { held -> held - (before - unapproved.keys) + unapproved.keys.associateWith { nothing } }
             if (unapproved.isNotEmpty()) {
                 report(sourceStatus())
@@ -678,9 +714,10 @@ internal class TileRuntime(
                     failed = reading.failed,
                     age = reading.age(every, now),
                     absent = value == null,
+                    end = value?.at?.toInstant()?.plus(validityOf(every)) ?: Instant.DISTANT_PAST,
                 )
                 val last = outside.value[name]
-                if (last == null || last.data != next.data || last.age != next.age) outside.update { it + (name to next) }
+                if (last == null || last.data != next.data || last.age != next.age || last.end != next.end) outside.update { it + (name to next) }
             }
         }
 
@@ -711,38 +748,69 @@ internal class TileRuntime(
 
         private suspend fun render(runner: TileRunner, declared: TileDeclaration, frame: Frame): Boolean {
             val sources = sourcesOf(declared)
-            val readsInside = declared.readings.isNotEmpty() || declared.lookOf != null || tile.value.rows != null
-            if (sources.any { it.need !in frame.outside } || readsInside && frame.inside == null) return false
+            if (!frame.isComplete(declared, sources)) return false
             var data = if (sources.isNotEmpty() || frame.inside != null) JsonObject(frame.inside?.data.orEmpty() + frame.outside.data()) else null
             val share = sharing?.takeIf { declared.isShared() }
             if (data != null && share != null) data = fitting(data) ?: return false
-            val inputs = declared.inputStates(frame.ages())
+            val now = if (declared.readsAcrossDevices) serverNow() else env.clock.now()
+            val ends = frame.ends()
+            val inputs = declared.inputStates(frame.ages().staleAt(ends, now))
             if (data != null) held.update { it + (id to DrawnFrom(data, inputs)) }
-            val now = env.clock.now()
             val zone = zoneMinutes(now, frame.look.zone)
             share?.offer(id, SharedProgram(runner.code, frame.look.knobs, data, frame.look.living, frame.look.tone, zone))
+            val spentFrom = runner.used
+            fun inputOf(size: TileSize, room: RoomTile, at: Instant, states: JsonObject) = input(declared, size, frame.look, data, states, at, room)
             val results = frame.rooms.values.distinct().associateWith { room ->
-                val remembered = if (declared.stateful) room.state ?: TileState() else null
-                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, inputs, now, remembered, room.people)) }
+                frame.look.sizes.associateWith { size -> runner.draw(inputOf(size, room, now, inputs)) }
             }
             val life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) }
             show(frame, results, shared = share != null, life = life)
-            offerToRooms(declared, frame, results, life)
+            if (mayOffer(declared, frame)) {
+                offerAhead(runner, frame, results, ends, now, spentFrom) { size, room, moment ->
+                    inputOf(size, room, moment.at, inputs.staleAt(ends.filterKeys { it in moment.stale }, moment.at))
+                }
+            }
             return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }
         }
 
-        private fun offerToRooms(declared: TileDeclaration, frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, life: Life?) {
-            val offers = forRooms?.takeIf { declared.readsAcrossDevices && declared.lookOf == null } ?: return
-            // A device that has not read an input yet must not replace the drawing of the one that has.
-            if (tile.value.namedDevice != null && frame.outside.values.any { it.absent }) return
-            val arts = frame.rooms.mapValues { (_, tile) ->
-                merged(results.getValue(tile).values.map { ((it as? TileResult.Ok) ?: return).value.forFriends() })
-            }
-            val at = serverNow()
-            val until = validUntil.takeIf { life?.renewed == false } ?: (at + (life?.length ?: LONGEST_LIFE))
-            validUntil = until
-            offers.offer(id, DrawnTile(arts, at, until))
+        private fun Frame.isComplete(declared: TileDeclaration, sources: List<Source>): Boolean {
+            val readsInside = declared.readings.isNotEmpty() || declared.lookOf != null || tile.value.rows != null
+            return sources.all { it.need in outside } && (!readsInside || inside != null)
         }
+
+        // A device that has not read an input yet must not replace the drawing of the one that has.
+        private fun mayOffer(declared: TileDeclaration, frame: Frame) = declared.readsAcrossDevices && declared.lookOf == null &&
+            (tile.value.namedDevice == null || frame.outside.values.none { it.absent })
+
+        private suspend fun offerAhead(
+            runner: TileRunner,
+            frame: Frame,
+            results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>,
+            ends: Map<String, Instant>,
+            now: Instant,
+            spentFrom: Duration,
+            inputOf: (TileSize, RoomTile, Moment) -> TileInput,
+        ) {
+            val lines = frame.rooms.mapValues { (_, room) ->
+                val changes: suspend (Moment) -> List<Instant> = { moment ->
+                    frame.look.sizes.flatMap { (runner.moments(inputOf(it, room, moment)) as? TileResult.Ok)?.value.orEmpty() }
+                        .map(Instant::fromEpochMilliseconds)
+                }
+                timeline(now, frame.look.zone, ends, changes) { moment ->
+                    val made = when {
+                        moment.at == now -> results.getValue(room)
+                        runner.used - spentFrom > allowance(runner, now) -> return@timeline null
+                        else -> frame.look.sizes.associateWith { runner.draw(inputOf(it, room, moment)) }
+                    }
+                    frame.look.sizes.map { ((made[it] as? TileResult.Ok) ?: return@timeline null).value.forFriends() }
+                } ?: return
+            }
+            nextStart = lines.values.mapNotNull { line -> line.starts.getOrNull(1) ?: line.until.takeIf { it > now } }.minOrNull()
+            forRooms?.offer(id, DrawnTile(lines))
+        }
+
+        private suspend fun allowance(runner: TileRunner, now: Instant): Duration =
+            allowance ?: runner.budget(now.toEpochMilliseconds()).use { it.allowance() }.also { allowance = it }
 
         // Data over the bound of a shared state is not drawn; the last that fit stays.
         private fun fitting(data: JsonObject): JsonObject? {
@@ -750,30 +818,43 @@ internal class TileRuntime(
             return fitting
         }
 
-        private fun Frame.ages() = JsonObject(outside.entries.mapNotNull { (need, reading) -> reading.age?.let { checkNotNull(need) to it } }.toMap())
+        private fun Frame.ages(): JsonObject {
+            val app = inside?.observed.orEmpty().mapValues { (_, observed) ->
+                buildJsonObject {
+                    put("at", observed.at.toEpochMilliseconds())
+                    put("stale", false)
+                }
+            }
+            return JsonObject(app + outside.entries.mapNotNull { (need, reading) -> reading.age?.let { checkNotNull(need) to it } })
+        }
 
-        private fun input(
-            size: TileSize,
-            look: Look,
-            data: JsonObject?,
-            inputs: JsonObject,
-            now: Instant,
-            remembered: TileState?,
-            people: Map<String, String>,
-        ) = TileInput(
-            cols = size.cols,
-            rows = size.rows,
-            now = now.toEpochMilliseconds(),
-            data = data,
-            knobs = look.knobs,
-            settings = look.settings,
-            zoneMinutes = zoneMinutes(now, look.zone),
-            inputs = inputs,
-            living = look.living,
-            tone = look.tone,
-            remembered = remembered,
-            people = people,
+        private fun Frame.ends(): Map<String, Instant> = inside?.observed.orEmpty().mapValues { it.value.end } +
+            outside.entries.mapNotNull { (need, reading) -> reading.end?.let { checkNotNull(need) to it } }
+
+        /** An input never read stays as it is. */
+        private fun JsonObject.staleAt(ends: Map<String, Instant>, at: Instant) = JsonObject(
+            mapValues { (name, state) ->
+                val end = ends[name]
+                if (end == null || end == Instant.DISTANT_PAST || end > at) state else JsonObject(state.jsonObject + ("stale" to JsonPrimitive(true)))
+            },
         )
+
+        private fun input(declared: TileDeclaration, size: TileSize, look: Look, data: JsonObject?, inputs: JsonObject, now: Instant, room: RoomTile) =
+            TileInput(
+                cols = size.cols,
+                rows = size.rows,
+                now = now.toEpochMilliseconds(),
+                nextDay = if (declared.readsAcrossDevices) nextMidnight(now, look.zone).toEpochMilliseconds() else null,
+                data = data,
+                knobs = look.knobs,
+                settings = look.settings,
+                zoneMinutes = zoneMinutes(now, look.zone),
+                inputs = inputs,
+                living = look.living,
+                tone = look.tone,
+                remembered = if (declared.stateful) room.state ?: TileState() else null,
+                people = room.people,
+            )
 
         private fun show(frame: Frame, results: Map<RoomTile, Map<TileSize, TileResult<TileArt>>>, shared: Boolean, life: Life?) {
             val whole = reportAll(results.values.flatMap { it.values })

@@ -43,10 +43,16 @@ internal class TileInRoom(private val device: ByteString, private val held: List
     private fun TileDrawing.isOver() = valid_until?.let { it.toInstant() <= now } ?: true
 
     private fun TileDrawing.looksLike(other: TileDrawing) = (isOver() || !other.isOver()) && format == other.format &&
-        unpackedArt(art)?.undated().let { it != null && it == unpackedArt(other.art)?.undated() }
-}
+        fromNow().let { it != null && it == other.fromNow() }
 
-private fun TileArt.undated() = copy(facts = facts.map { it.copy(at = null) })
+    // Without their times: a start or an end that moved alone is not worth a new drawing.
+    private fun TileDrawing.fromNow(): List<TileArt>? {
+        val whole = unpackedArt(art) ?: return null
+        val current = starts.indexOfLast { it.toInstant() <= now }.coerceAtLeast(0)
+        return (current until maxOf(starts.size, 1)).map(whole::shownAt)
+            .fold(emptyList()) { all, next -> if (all.lastOrNull() == next) all else all + next }
+    }
+}
 
 private fun TileWithdrawal.standing() = if (until == null) seq else standing_seq
 

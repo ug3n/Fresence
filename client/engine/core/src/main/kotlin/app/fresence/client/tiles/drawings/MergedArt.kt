@@ -1,10 +1,14 @@
 package app.fresence.client.tiles.drawings
 
+import app.fresence.model.factsAt
+import app.fresence.model.scene.scenePatched
 import fresence.content.v1.CanvasClip
 import fresence.content.v1.CanvasOp
+import fresence.content.v1.FactSet
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneNode
+import fresence.content.v1.ScenePatch
 import fresence.content.v1.TileArt
 
 /** The sizes of one tile as one art. An op names its outline by the place in the pool, so the pools are joined and the ops renumbered. */
@@ -32,6 +36,35 @@ private fun MutableList<GlyphSet>.named(set: GlyphSet): String {
     val name = free.first { candidate -> none { it.name == candidate && it != set.copy(name = candidate) } }
     if (none { it.name == name }) add(set.copy(name = name))
     return name
+}
+
+/** What is shown from `start` on as an art of its own, with only the outlines it names, in the order it names them. */
+internal fun TileArt.shownAt(start: Int): TileArt {
+    val used = mutableListOf<Int>()
+    val places = object : AbstractList<Int>() {
+        override val size get() = outlines.size
+
+        override fun get(index: Int): Int {
+            if (index !in used) used += index
+            return used.indexOf(index)
+        }
+    }
+    val alone = sizes.map { size ->
+        val first = checkNotNull(size.scene)
+        val step = size.later.getOrNull(start - 1)
+        val shown = if (step == null) {
+            first
+        } else {
+            scenePatched(first, ScenePatch(plate = step.plate, removed = step.removed, nodes = step.nodes, tap = step.tap, back = step.back))
+        }
+        size.copy(scene = shown.moved(places, emptyMap()), later = emptyList())
+    }
+    return copy(
+        sizes = alone,
+        outlines = used.map(outlines::get),
+        facts = facts.map { it.copy(at = null) },
+        fact_sets = if (facts.isEmpty()) emptyList() else listOf(FactSet(factsAt(start))),
+    )
 }
 
 private fun Scene.moved(places: List<Int>, names: Map<String, String>): Scene = copy(

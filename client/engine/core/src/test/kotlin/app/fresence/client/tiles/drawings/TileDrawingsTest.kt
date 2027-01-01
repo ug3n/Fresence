@@ -20,6 +20,7 @@ import fresence.content.v1.ProgramTile
 import fresence.content.v1.Scene
 import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneNode
+import fresence.content.v1.SceneStep
 import fresence.content.v1.TileArt
 import fresence.content.v1.TileSize
 import fresence.content.v1.Widget
@@ -81,7 +82,9 @@ private class Account(private val scope: TestScope) {
 
     private fun held() = heldDrawings(writes)[TILE].orEmpty()
 
-    val plate get() = shownDrawing(held(), env.clock.now())?.let { unpackedArt(it.drawing.art)?.sizes?.single()?.scene?.plate }
+    val drawing get() = shownDrawing(held(), env.clock.now())?.drawing
+
+    val plate get() = drawing?.let { unpackedArt(it.art)?.sizes?.single()?.scene?.plate }
 
     inner class Device(name: String, gap: Duration) : DrawingRooms {
         private val id = name.encodeUtf8()
@@ -96,8 +99,9 @@ private class Account(private val scope: TestScope) {
 
         override val changes: Flow<Unit> = tick.map { }
 
-        fun draw(plate: String, life: Duration = 1.hours) =
-            drawings.offer(TILE, DrawnTile(mapOf(null to picture(plate)), env.clock.now(), env.clock.now() + life))
+        fun draw(plate: String, life: Duration = 1.hours) = offer(Timeline(picture(plate), listOf(env.clock.now()), env.clock.now() + life))
+
+        fun offer(line: Timeline) = drawings.offer(TILE, DrawnTile(mapOf(null to line)))
 
         fun off() = job.cancel()
 
@@ -220,6 +224,25 @@ class TileDrawingsTest {
         account.settle(40.minutes)
 
         assertEquals(2, account.wrote.size)
+    }
+
+    @Test
+    fun aDrawingGoesOutWithItsLaterStartsAndNotAgainWhenOnlyAMomentPassed() = runTest {
+        val account = Account(this)
+        val phone = account.Device("phone", 1.seconds)
+        val start = account.env.clock.now()
+        val day = picture("day")
+        val both = day.copy(sizes = day.sizes.map { it.copy(later = listOf(SceneStep(plate = "dusk"))) })
+        phone.offer(Timeline(both, listOf(start, start + 1.hours), start + 2.hours))
+        account.settle()
+        assertEquals(2, account.drawing?.starts?.size)
+        assertEquals("dusk", account.drawing?.let { unpackedArt(it.art)?.shownAt(1)?.sizes?.single()?.scene?.plate })
+
+        account.settle(1.hours)
+        phone.offer(Timeline(picture("dusk"), listOf(account.env.clock.now()), start + 2.hours))
+        account.settle()
+
+        assertEquals(1, account.wrote.size)
     }
 
     @Test

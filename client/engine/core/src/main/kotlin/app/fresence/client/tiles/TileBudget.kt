@@ -24,6 +24,12 @@ internal class TileBudget(private val runner: TileRunner, thread: CoroutineDispa
 
     class Drawn<P>(val place: P, val input: TileInput, val cost: Duration)
 
+    /** The time all the drawings of one object may take together. */
+    suspend fun allowance(): Duration {
+        referenceCost()
+        return List(ROUNDS) { referenceCost() }.min() * DRAWING_BUDGET
+    }
+
     /** The places of `drawn` over the budget with their cost in drawings of the reference. */
     suspend fun <P> over(drawn: List<Drawn<P>>): Map<P, Double> {
         val dearest = drawn.sortedByDescending { it.cost }.take(DEAREST_MEASURED)

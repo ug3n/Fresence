@@ -9,6 +9,7 @@ import app.fresence.model.mayRead
 import app.fresence.model.mixingDevice
 import app.fresence.model.scene.DeviceInput
 import app.fresence.model.tileReads
+import app.fresence.model.toInstant
 import fresence.content.v1.Accessory
 import fresence.content.v1.Device
 import fresence.content.v1.Element
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString
+import kotlin.time.Instant
 
 internal typealias ReadingsByDevice = Map<ByteString, Map<String, Element>>
 
@@ -69,6 +71,15 @@ internal data class TileInputs(
     }
 
     private fun said(other: Device, reading: String): Element? = elsewhere[other.device_id]?.get(reading)
+
+    /** When the newest reading behind [input] was observed, null when none says. */
+    fun observedAt(input: String, reading: String, own: Map<String, Element>): Instant? {
+        val chosen = choices[input]?.from ?: return own[reading]?.observed_at?.toInstant()
+        return chosen.mapNotNull { ref ->
+            val from = if (ref.device == here?.device_id) own else elsewhere[ref.device].orEmpty()
+            from[ref.element]?.observed_at?.toInstant()
+        }.maxOrNull()
+    }
 
     /** The names of the devices an input is read from, this one's when nothing is chosen. */
     fun namesFor(input: String): List<String> {

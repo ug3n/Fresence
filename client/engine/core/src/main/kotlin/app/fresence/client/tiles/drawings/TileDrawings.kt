@@ -10,7 +10,6 @@ import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import app.fresence.protocol.TILE_FORMAT
 import fresence.content.v1.Content
-import fresence.content.v1.TileArt
 import fresence.content.v1.TileDrawing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -38,7 +37,7 @@ internal val LONGEST_SLEEP = 10.minutes
 internal fun drawingGap(random: Random): Duration = LEAST_GAP + random.nextLong(GAP_SPREAD.inWholeMilliseconds).milliseconds
 
 /** What a program drew for friends at all its sizes: by room for a tile friends act on, under no room for any other. */
-internal data class DrawnTile(val arts: Map<RoomId?, TileArt>, val at: Instant, val until: Instant)
+internal data class DrawnTile(val lines: Map<RoomId?, Timeline>)
 
 internal interface DrawingOffers {
     fun offer(tile: String, drawn: DrawnTile)
@@ -138,17 +137,17 @@ internal class TileDrawings(
 
     private fun nextDrawing(key: Key, place: ReadPlace): TileDrawing? {
         val drawn = offered.value[key.tile] ?: return null
-        val ofRoom = drawn.arts[key.room]
-        val art = ofRoom ?: drawn.arts[null] ?: return null
+        val ofRoom = drawn.lines[key.room]
+        val line = ofRoom ?: drawn.lines[null] ?: return null
         return TileDrawing(
             tile = key.tile,
             seq = place.account,
             upto = if (ofRoom == null) 0 else place.room,
             format = TILE_FORMAT,
             rev = random.nextLong(),
-            starts = listOf(drawn.at.toWire()),
-            valid_until = drawn.until.toWire(),
-            art = packedArt(art, starts = 1) ?: return null,
+            starts = line.starts.map { it.toWire() },
+            valid_until = line.until.toWire(),
+            art = packedArt(line.art, line.starts.size) ?: return null,
         )
     }
 }
