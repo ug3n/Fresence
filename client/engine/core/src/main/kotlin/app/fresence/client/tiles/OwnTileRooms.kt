@@ -11,8 +11,10 @@ import app.fresence.client.delivery.tileViewKey
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.rooms.RoomsState
+import app.fresence.client.tiles.drawings.heldDrawings
 import app.fresence.model.AccountContent
 import app.fresence.model.AccountId
+import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
 import app.fresence.model.cardFor
 import app.fresence.model.scene.TILE_PREFIX
@@ -86,6 +88,9 @@ internal class OwnTileRooms(
             .filterTo(HashSet()) { tile -> queued.last { objectKey(it) == tileViewKey(tile) }.tombstone != null }
         return views - gone
     }
+
+    override fun drawings(room: RoomId, owner: AccountId): Map<String, List<HeldDrawing>> =
+        heldDrawings(store.tiles(room.bytes).filter { it.author == owner }.map { it.device.bytes to it.content })
 
     override fun held(room: RoomId, tile: String, unwritten: TileTouches?, owner: AccountId?): HeldTile? {
         val me = ready ?: return null

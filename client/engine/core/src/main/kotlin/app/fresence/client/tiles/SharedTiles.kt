@@ -5,6 +5,7 @@ import app.fresence.client.delivery.TileFolder
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountId
+import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
 import app.fresence.model.tiles.LogHead
 import app.fresence.model.tiles.TileReplay
@@ -77,6 +78,9 @@ internal interface TileRooms {
     fun published(room: RoomId): Set<String>
 
     fun held(room: RoomId, tile: String, unwritten: TileTouches? = null, owner: AccountId? = null): HeldTile?
+
+    /** What the devices of `owner` hold of the drawings in the room, by tile. */
+    fun drawings(room: RoomId, owner: AccountId): Map<String, List<HeldDrawing>> = emptyMap()
 
     /** Keys of the touches lists the room holds, queued writes counted. */
     fun touchesKeys(room: RoomId): Set<String>

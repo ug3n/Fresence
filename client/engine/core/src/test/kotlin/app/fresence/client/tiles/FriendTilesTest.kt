@@ -9,10 +9,12 @@ import app.fresence.client.delivery.SASHA
 import app.fresence.client.delivery.SimDevice
 import app.fresence.client.delivery.SimRoom
 import app.fresence.client.runtime.RoomElements
+import app.fresence.client.store.packedArt
 import app.fresence.client.testEnv
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.ElementId
+import app.fresence.model.HeldDrawing
 import app.fresence.model.RoomId
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.FriendTile
@@ -22,16 +24,21 @@ import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.tiles.LogHead
 import app.fresence.model.tiles.roundAfter
+import app.fresence.protocol.TILE_FORMAT
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.Scene
+import fresence.content.v1.SceneCanvas
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.SceneNode
 import fresence.content.v1.SceneText
+import fresence.content.v1.TileArt
+import fresence.content.v1.TileDrawing
 import fresence.content.v1.TileSnapshot
 import fresence.content.v1.TileState
 import fresence.content.v1.TileTouches
 import fresence.content.v1.TileView
+import fresence.content.v1.TileWithdrawal
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Delay
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +68,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import fresence.content.v1.TileSize as ArtSize
 
 private val HOME = RoomId("home".encodeUtf8())
 private val SMALL = TileSize(2, 1)
@@ -79,6 +87,9 @@ private class FriendRoom(val log: SimRoom, val me: SimDevice, val account: Accou
     override val changes: Flow<Unit> = tick.map { }
     var incognito = false
     val wrote = mutableListOf<Content>()
+    var drawn = emptyList<HeldDrawing>()
+
+    override fun drawings(room: RoomId, owner: AccountId) = mapOf(PET to drawn)
 
     fun arrived() {
         me.read()
@@ -264,6 +275,39 @@ class FriendTilesTest {
         runCurrent()
 
         assertTrue(room.friend.tiles.canvases.value.isEmpty())
+    }
+
+    @Test
+    fun aPublishedDrawingStandsInPlaceOfTheOwnersSceneUntilItIsWithdrawn() = runTest {
+        val friend = Friend(this, SimRoom())
+        friend.ownerDraws("old")
+
+        val canvas = SceneNode(id = "art", canvas = SceneCanvas())
+        friend.rooms.drawn = listOf(publishedDrawing(scene("new").let { it.copy(nodes = it.nodes + canvas) }))
+        friend.arrived()
+
+        assertEquals("new", friend.picture)
+        assertTrue(CanvasSlot(PET, SMALL, HOME, MAYA) in friend.tiles.canvases.value)
+
+        val withdrawn = friend.rooms.drawn.single().let { HeldDrawing(it.device, it.drawing, withdrawal = TileWithdrawal(PET, seq = 1)) }
+        friend.rooms.drawn = listOf(withdrawn)
+        friend.arrived()
+
+        assertTrue(friend.tiles.pictures.value.isEmpty())
+        assertTrue(friend.tiles.canvases.value.isEmpty())
+    }
+
+    @Test
+    fun aDrawingOfALaterFormatLeavesTheTileWithNoScene() = runTest {
+        val friend = Friend(this, SimRoom())
+        friend.ownerDraws("old")
+
+        friend.rooms.drawn = listOf(publishedDrawing(scene("new"), format = TILE_FORMAT + 1))
+        friend.arrived()
+
+        val shown = friend.elements.value.withPictures(friend.tiles.pictures.value)
+        val element = shown.getValue(HOME).getValue(MAYA).values.single().values.single()
+        assertTrue(element.scene?.drawings.orEmpty().isEmpty())
     }
 
     @Test
@@ -630,6 +674,18 @@ private val PHONE = DeviceId("phone".encodeUtf8())
 private val LAPTOP = DeviceId("laptop".encodeUtf8())
 
 private fun scene(text: String) = Scene(nodes = listOf(SceneNode(text = SceneText(text = text))))
+
+private fun publishedDrawing(scene: Scene, format: Int = TILE_FORMAT): HeldDrawing {
+    val art = TileArt(sizes = listOf(ArtSize(cols = SMALL.cols, rows = SMALL.rows, scene = scene)))
+    val drawing = TileDrawing(
+        tile = PET,
+        seq = 1,
+        format = format,
+        starts = listOf(wireOf(Instant.fromEpochSeconds(1))),
+        art = checkNotNull(packedArt(art, starts = 1)),
+    )
+    return HeldDrawing(LAPTOP.bytes, drawing)
+}
 
 private fun element(tile: String, vararg scenes: Pair<TileSize, Scene>): Pair<ElementId, Element> {
     val drawings = scenes.map { (size, scene) ->

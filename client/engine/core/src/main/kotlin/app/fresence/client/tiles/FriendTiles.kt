@@ -5,6 +5,8 @@ import app.fresence.client.delivery.touchesKey
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.RoomElements
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.tiles.drawings.FriendDrawing
+import app.fresence.client.tiles.drawings.FriendDrawings
 import app.fresence.model.AccountId
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
@@ -63,7 +65,7 @@ internal fun RoomElements.withPictures(pictures: Map<FriendTile, Map<TileSize, S
         val id = ElementId(TILE_PREFIX + tile.tile)
         val drawn = devices.mapValues { (_, section) -> section.withPicture(id, picture) }
         // On all of the owner's devices or on none, so that the tile does not depend on which of them is shown.
-        if (devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue
+        if (picture.isNotEmpty() && devices.any { (device, section) -> !drawn.getValue(device).holdsAsManyAs(section) }) continue
         merged[tile.room] = members + (tile.owner to drawn)
     }
     return merged
@@ -72,7 +74,8 @@ internal fun RoomElements.withPictures(pictures: Map<FriendTile, Map<TileSize, S
 private fun Map<ElementId, Element>.withPicture(id: ElementId, picture: Map<TileSize, Scene>): Map<ElementId, Element> {
     val element = this[id] ?: return this
     val sizes = element.scene ?: return this
-    val drawings = sizes.drawings.map { drawing -> picture[drawing.size]?.let { drawing.copy(scene = it) } ?: drawing }
+    // No size at all: a drawing this version cannot read, so the card names the tile and draws nothing of it.
+    val drawings = if (picture.isEmpty()) emptyList() else sizes.drawings.map { drawing -> picture[drawing.size]?.let { drawing.copy(scene = it) } ?: drawing }
     return this + (id to element.copy(scene = sizes.copy(drawings = drawings)))
 }
 
@@ -158,6 +161,8 @@ internal class FriendTiles(
     // A view that does not load stays in it as null.
     private val declared = MutableStateFlow<Map<ViewVersion, TileDeclaration?>>(emptyMap())
     private val locals = mutableMapOf<FriendTile, Local>()
+    private val published = FriendDrawings()
+    private var byOwner = mapOf<FriendTile, FriendDrawing>()
 
     // The tiles a touch was taken back of, each with the owner's drawings of that moment.
     private val undone = MutableStateFlow<Map<FriendTile, Sent>>(emptyMap())
@@ -228,6 +233,9 @@ internal class FriendTiles(
     private suspend fun pass() {
         val me = rooms.account() ?: return
         val sent = sentBy(elements.value, me)
+        val before = byOwner
+        byOwner = published.of(sent.keys, rooms::drawings, now())
+        for (tile in before.keys + byOwner.keys) if (before[tile] !== byOwner[tile]) publish(tile, locals[tile]?.picture)
         for (tile in locals.keys - sent.keys) forget(tile)
         val lists = HashMap<RoomId, Set<String>>()
         val waits = sent
@@ -402,9 +410,12 @@ internal class FriendTiles(
     }
 
     private fun publish(tile: FriendTile, picture: Picture?) {
-        val slots = picture?.canvases.orEmpty().map { (size, art) -> CanvasSlot(tile.tile, size, tile.room, tile.owner) to art }
+        // What runs here is ahead of the owner's drawing, and that drawing is ahead of the owner's scenes.
+        val scenes = picture?.scenes ?: byOwner[tile]?.scenes
+        val canvases = picture?.canvases ?: byOwner[tile]?.canvases
+        val slots = canvases.orEmpty().map { (size, art) -> CanvasSlot(tile.tile, size, tile.room, tile.owner) to art }
         drawings.update { all -> all.filterKeys { it.tile != tile.tile || it.room != tile.room || it.owner != tile.owner } + slots }
-        shown.update { if (picture == null) it - tile else it + (tile to picture.scenes) }
+        shown.update { if (scenes == null) it - tile else it + (tile to scenes) }
     }
 
     private fun forget(tile: FriendTile) {
