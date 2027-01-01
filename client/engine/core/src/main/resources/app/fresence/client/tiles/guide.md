@@ -212,6 +212,7 @@ tile({
 
 - `record` has at most 4 fields of `number`, `text`, `date`, `time`, `choice` or `place`. `render` gets `records`, each with its fields, `id` and `at`, and `today`, those of the current day.
 - `add(t, value)` stands in an act in place of `run` and returns the fields of one new record; a field left out takes its `value` of `record`. `t` has `settings` without those of type `key`, `knobs`, `records`, `today` and `now`; `value` is that of the tap, 500 for `tap: ["drink", 500]`.
+- A button with one usual amount declares it as `value` on the field and returns no value from `add`, so the user can change it. An amount an act returns itself stays.
 - `ask: "ml"` beside `add` names one field: the app asks the user for it after the tap. Draw no input of your own.
 
 ### Facts in a program with `api: 2`

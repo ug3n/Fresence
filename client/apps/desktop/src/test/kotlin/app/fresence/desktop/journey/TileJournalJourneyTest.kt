@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.swipeUp
@@ -23,6 +24,15 @@ private const val HUGE = 123_456_789_012_345_680.0
 private const val HUGE_SHOWN = "123456789012345680"
 private const val MANY = 40
 private const val MIN_SEEN = 40f
+private const val SET_AMOUNT = 7.0
+private const val COUNTING_TILE = """tile({
+  api: 2,
+  name: "Cups",
+  sample: {},
+  record: { cups: { type: "number", label: "Cups", value: 2 } },
+  on: { drink: { label: "+ cup", add: () => ({}) } },
+  render: () => ({ plate: "secondaryContainer", tap: "drink", nodes: [text("Drink", 16, 64, 20)] }),
+});"""
 
 private val JournalRow = hasText("Journal") and hasClickAction()
 private val AddEntry = hasText("Add entry") and hasClickAction()
@@ -33,13 +43,15 @@ private val More = hasContentDescription("More") and hasClickAction()
 private val Done = hasText("Done") and hasClickAction()
 private val Delete = hasText("Delete") and hasClickAction()
 private val Deleted = hasContentDescription("Undo the deletion of an entry")
+private val TapAdds = hasContentDescription("A tap adds") and hasSetTextAction()
+private val CountingCell = hasContentDescription("Drink", substring = true) and hasClickAction()
 
 private fun entry(value: String) = Entries and hasText(value)
 
 class TileJournalJourneyTest {
     @Test
     fun anEntryIsAddedChangedAndDeletedWithUndo() = journey("the journal of a tile", computer("ann")) { (ann) ->
-        val tile = ann.usesACardMadeFor(UsersAgent(ann))
+        val tile = ann.usesACardMadeFor(UsersAgent(ann), COUNTING_TILE)
         ann.hasWritten(tile, 2.0, ago = 24.hours)
         ann.choosesTheOwnTileOnTheCard()
         ann.opensTheJournal()
@@ -65,6 +77,11 @@ class TileJournalJourneyTest {
         ann.deletes("3")
         ann.goesBack()
         ann.seesTheRecords(tile)
+
+        ann.setsWhatATapAdds(tile, SET_AMOUNT)
+        ann.leavesTheEditor()
+        ann.tapsTheCard()
+        ann.seesTheRecords(tile, SET_AMOUNT)
     }
 
     @Test
@@ -93,6 +110,13 @@ class TileJournalJourneyTest {
         ann.seesTheRecordCount(tile, MANY + 1)
     }
 }
+
+private fun Device.setsWhatATapAdds(tile: String, amount: Double) = step("sets a tap to add $amount") {
+    submitsText(TapAdds, amount.toInt().toString())
+    await("the amount kept") { model.me?.content?.tile_setups?.get(tile)?.tap_adds == amount }
+}
+
+private fun Device.tapsTheCard() = step("taps the tile on the card") { press(CountingCell) }
 
 private fun Device.hasWritten(tile: String, value: Double, ago: Duration) {
     val at = clock.now() - ago

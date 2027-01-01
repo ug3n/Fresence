@@ -18,12 +18,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.IllegalTimeZoneException
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
+import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
@@ -63,9 +65,15 @@ internal class TileJournalState(
         records?.filterNot { it.id in deleted }
             ?.map(::entryOf)
             ?.sortedByDescending { it.at }
-            ?.groupBy { it.local.date }
+            ?.groupBy { dayOf(it.local) }
             ?.map { (date, entries) -> JournalDay(date, entries) }
             ?.sortedByDescending { it.date }
+    }
+
+    fun dayOf(moment: LocalDateTime): LocalDate {
+        val startMinute = spec?.setup?.dayStarts ?: 0
+        val beforeStart = moment.hour * 60 + moment.minute < startMinute
+        return if (beforeStart) moment.date.minus(1, DateTimeUnit.DAY) else moment.date
     }
 
     var form by mutableStateOf<JournalForm?>(null)

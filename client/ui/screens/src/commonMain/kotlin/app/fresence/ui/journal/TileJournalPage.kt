@@ -117,7 +117,7 @@ internal fun TileJournalPage(state: TileJournalState, title: String, clock: Cloc
 private fun JournalDays(state: TileJournalState, clock: Clock, modifier: Modifier = Modifier) {
     val spec = state.spec ?: return
     val days = state.days ?: return
-    val today = clock.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val today = state.dayOf(clock.now().toLocalDateTime(TimeZone.currentSystemDefault()))
     LazyColumn(
         modifier.widthIn(max = LocalColumnWidth.current).fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = AddHeight * 2 + 32.dp),

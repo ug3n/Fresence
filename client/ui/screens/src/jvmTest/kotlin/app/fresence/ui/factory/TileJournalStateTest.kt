@@ -2,7 +2,10 @@ package app.fresence.ui.factory
 
 import app.fresence.model.tiles.JournalAdded
 import app.fresence.model.tiles.JournalRefusal
+import app.fresence.model.tiles.JournalSetup
+import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
+import app.fresence.model.tiles.journalSpecOf
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import app.fresence.ui.rooms.UndoShown
@@ -11,6 +14,7 @@ import fresence.content.v1.TileRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -42,8 +46,12 @@ private class Records(vararg held: TileRecord) : TileJournal {
     val edits = mutableListOf<Map<String, FieldValue?>>()
     val deleted = mutableListOf<ByteString>()
     var refusal: JournalRefusal? = null
+    var dayStarts = 0
 
     override fun records(tile: String): Flow<List<TileRecord>> = held
+
+    override fun spec(tile: String): Flow<JournalSpec?> =
+        held.map { journalSpecOf(it)?.copy(setup = JournalSetup(tapAdds = null, own = null, dayStarts, min = null, max = null)) }
 
     override suspend fun add(tile: String, at: Instant, zone: TimeZone, fields: Map<String, FieldValue>): JournalAdded {
         refusal?.let { return JournalAdded.Refused(it) }
@@ -97,6 +105,14 @@ class TileJournalStateTest {
     @Test
     fun entriesAreListedByDayNewestFirst() = runTest {
         assertEquals(listOf(today to listOf<Double?>(250.0), yesterday to listOf<Double?>(500.0)), journal().values())
+    }
+
+    @Test
+    fun aRecordBeforeTheDayStartIsListedUnderTheDayBefore() = runTest {
+        records.dayStarts = 4 * 60
+        records.held.value = listOf(glass("night", "2027-01-01T01:30:00Z", 250.0), glass("morning", "2027-01-01T08:00:00Z", 500.0))
+
+        assertEquals(listOf(today to listOf<Double?>(500.0), yesterday to listOf<Double?>(250.0)), journal().values())
     }
 
     @Test

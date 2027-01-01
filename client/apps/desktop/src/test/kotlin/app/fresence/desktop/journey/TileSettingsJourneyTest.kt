@@ -123,7 +123,7 @@ class TileSettingsJourneyTest {
     }
 }
 
-private fun Device.isOfferedACardMadeBy(agent: UsersAgent): String {
+private fun Device.isOfferedACardMadeBy(agent: UsersAgent, program: String = DRAWS): String {
     installsAnAgentThatStaysAtWork()
     opensTheApp()
     servesAnAgent()
@@ -131,14 +131,14 @@ private fun Device.isOfferedACardMadeBy(agent: UsersAgent): String {
     asksInTheEditor("a quiet evening with tea")
     val card = wishes().keys.single()
     agent.namesACard(card)
-    agent.draws(card, "main", DRAWS)
+    agent.draws(card, "main", program)
     agent.puts(card, "Tea")
     isOfferedTheMadeCard()
     return card
 }
 
-internal fun Device.usesACardMadeFor(agent: UsersAgent): String {
-    val card = isOfferedACardMadeBy(agent)
+internal fun Device.usesACardMadeFor(agent: UsersAgent, program: String = DRAWS): String {
+    val card = isOfferedACardMadeBy(agent, program)
     usesTheMadeCard()
     await("main card of the set") { mainLayout() == savedCards()[card]?.layout }
     stopsSeeing("Keep mine")
