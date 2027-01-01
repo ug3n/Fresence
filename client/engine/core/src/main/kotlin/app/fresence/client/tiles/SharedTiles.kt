@@ -145,6 +145,7 @@ internal class SharedTiles(
     private val now: () -> Instant,
     private val online: Flow<*>,
     private val remembered: suspend (tile: String) -> TileState?,
+    private val keep: suspend (RoomId, HeldTile) -> Boolean = { _, _ -> true },
     private val replayOf: (tile: String, code: String) -> TileReplay,
 ) : TileSharing {
     private data class Key(val room: RoomId, val tile: String)
@@ -175,6 +176,7 @@ internal class SharedTiles(
         own = { room -> rooms.published(room).filter(rooms.draws()).mapNotNull { rooms.held(room, it) } },
         replay = ::replay,
         write = rooms::restate,
+        keep = keep,
     )
 
     private val changed: Flow<Unit> = merge(rooms.changes, offered.map { }, queue.changes).onStart { emit(Unit) }
@@ -349,6 +351,7 @@ internal class SharedTiles(
     private suspend fun fold(room: RoomId, held: HeldTile) {
         val head = rooms.head(room) ?: return
         val read = rooms.held(room, held.tile) ?: return
+        if (!keep(room, read)) return
         val folded = read.folded(head, replay(read)) ?: return
         rooms.restate(room, Content(tile_snapshot = folded))
     }

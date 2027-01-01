@@ -17,6 +17,7 @@ import app.fresence.client.runtime.derived
 import app.fresence.client.runtime.launchOwned
 import app.fresence.client.tiles.drawings.DrawingRooms
 import app.fresence.client.tiles.drawings.TileDrawings
+import app.fresence.client.tiles.records.TileRecordBook
 import app.fresence.model.RoomId
 import app.fresence.model.storedTile
 import app.fresence.model.tileIds
@@ -72,11 +73,16 @@ internal class OwnTiles(
     private val deviceReadings: DeviceReadings,
     private val journal: TileJournal,
     inputStore: TileInputStore,
+    records: TileRecordBook,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
 
+    private val friendAdds = FriendAdds(records, serverClock::now, env.zone, { rooms.people(it) })
+
     private val shared =
-        SharedTiles(env, rooms, serverClock::now, online, { memory.states.first()[it] }, { tile, code -> TileEngine(tile, code, atOwner = true) })
+        SharedTiles(env, rooms, serverClock::now, online, { memory.states.first()[it] }, friendAdds::keep) { tile, code ->
+            TileEngine(tile, code, atOwner = true)
+        }
 
     private val drawings = TileDrawings(env, drawingRooms, serverClock::now, gap = drawingGap)
 

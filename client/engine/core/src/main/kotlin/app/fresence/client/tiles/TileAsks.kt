@@ -190,7 +190,7 @@ private fun Date.exists() = try {
     false
 }
 
-private fun TileDeclaration.recordFields(returned: JsonObject, asked: String, tapAdds: Double?): Map<String, FieldValue>? {
+internal fun TileDeclaration.recordFields(returned: JsonObject, asked: String, tapAdds: Double?): Map<String, FieldValue>? {
     val declared = record.mapNotNull { (name, field) -> field.value?.let { fieldValue(field.type, it)?.let { value -> name to value } } }.toMap()
     val set = tapAdds?.let { amount -> firstNumber()?.let { mapOf(it.key to FieldValue(number = amount)) } }.orEmpty()
     val given = (returned - asked).mapValues { (name, json) -> record[name]?.let { fieldValue(it.type, json) } ?: return null }
