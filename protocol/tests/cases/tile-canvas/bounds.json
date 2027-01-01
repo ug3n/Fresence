@@ -1,0 +1,252 @@
+[
+  {
+    "name": "1500 commands",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 1500}]}],
+    "want": null
+  },
+  {
+    "name": "one command too many",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 1501}]}],
+    "want": "commands"
+  },
+  {
+    "name": "12000 segments, an outline counted each time it is drawn",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 1, 0], "times": 5999}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 2}]}],
+    "want": null
+  },
+  {
+    "name": "one segment too many",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 1, 0], "times": 5999}, {"verbs": "M", "steps": [0, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 2}, {"fill": {"outline": 1, "paint": {"color": "#ff0000"}}}]}
+    ],
+    "want": "segments"
+  },
+  {
+    "name": "16 groups deep",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "nested": 16}]}],
+    "want": null
+  },
+  {
+    "name": "17 groups deep",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "nested": 17}]}],
+    "want": "depth"
+  },
+  {
+    "name": "layers of 48 areas of the tile",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}, "times": 48}]}],
+    "want": null
+  },
+  {
+    "name": "layers of 49 areas",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}, "times": 49}]}],
+    "want": "layers"
+  },
+  {
+    "name": "64 blurs",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 4}}, "times": 64}]}],
+    "want": null
+  },
+  {
+    "name": "65 blurs",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 4}}, "times": 65}]}],
+    "want": "blurs"
+  },
+  {
+    "name": "a blur of 40 units",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 40}}}]}],
+    "want": null
+  },
+  {
+    "name": "a blur of 41 units",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 41}}}]}],
+    "want": "blur-radius"
+  },
+  {
+    "name": "noise of 48 areas times octaves",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "octaves": 4, "color": "#000000", "gain": 2}}}, "times": 12}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "noise of 52 areas times octaves",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "octaves": 4, "color": "#000000", "gain": 2}}}, "times": 13}]}
+    ],
+    "want": "noise"
+  },
+  {
+    "name": "noise of 5 octaves",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "octaves": 5, "color": "#000000", "gain": 2}}}}]}],
+    "want": "octaves"
+  },
+  {
+    "name": "noise of no octave",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "color": "#000000", "gain": 2}}}}]}],
+    "want": "octaves"
+  },
+  {
+    "name": "16000 cells of a pattern",
+    "width": 160, "height": 100,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1600, 0, 0, 1000, -1600, 0]}],
+    "canvases": [
+      {"w": 160, "h": 100, "ops": [{"fill": {"paint": {"pattern": {"w": 1, "h": 1, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}}}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "16100 cells of a pattern",
+    "width": 161, "height": 100,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1610, 0, 0, 1000, -1610, 0]}],
+    "canvases": [
+      {"w": 161, "h": 100, "ops": [{"fill": {"paint": {"pattern": {"w": 1, "h": 1, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}}}}]}
+    ],
+    "want": "pattern-cells"
+  },
+  {
+    "name": "2000 dashes of all strokes together",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 2500, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0.125, 0.125]}, "times": 2}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "3000 dashes of all strokes together",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 2500, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0.125, 0.125]}, "times": 3}]}
+    ],
+    "want": "dashes"
+  },
+  {
+    "name": "16384 cells of bitmaps",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 128, "cells": {"repeat": "AA==", "times": 16384}, "palette": ["#000000"]}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "16385 cells of bitmaps",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 1, "cells": {"repeat": "AA==", "times": 16385}, "palette": ["#000000"]}}]}
+    ],
+    "want": "bitmap-cells"
+  },
+  {
+    "name": "255 colours in the palette of a bitmap",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 1, "cells": "/w==", "palette": [{"color": "#000000", "times": 255}]}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "256 colours in the palette of a bitmap",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 1, "cells": "/w==", "palette": [{"color": "#000000", "times": 256}]}}]}
+    ],
+    "want": "palette"
+  },
+  {
+    "name": "1000 characters",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"text": {"text": {"repeat": "a", "times": 500}, "size": 9, "paint": {"color": "#ff0000"}}, "times": 2}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "1001 characters",
+    "width": 152, "height": 152,
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"text": {"text": {"repeat": "a", "times": 1001}, "size": 9, "paint": {"color": "#ff0000"}}}]}
+    ],
+    "want": "chars"
+  },
+  {
+    "name": "a colour of 320 characters",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": {"repeat": "a", "times": 320}}}}]}],
+    "want": null
+  },
+  {
+    "name": "a colour of 321 characters",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": {"repeat": "a", "times": 321}}}}]}],
+    "want": "colour"
+  },
+  {
+    "name": "a canvas of 640 units",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 640, "h": 10}],
+    "want": null
+  },
+  {
+    "name": "a canvas of 641 units",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 641, "h": 10}],
+    "want": "side"
+  },
+  {
+    "name": "a size as wide as the grid",
+    "width": 312, "height": 152,
+    "want": null
+  },
+  {
+    "name": "a size wider than the grid",
+    "width": 313, "height": 152,
+    "want": "grid"
+  },
+  {
+    "name": "a number of 100000",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"group": {"dx": 100000}}]}],
+    "want": null
+  },
+  {
+    "name": "a number over 100000",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"group": {"dx": 100001}}]}],
+    "want": "range"
+  }
+]

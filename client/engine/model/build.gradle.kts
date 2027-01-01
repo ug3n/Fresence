@@ -28,7 +28,7 @@ kotlin {
 tasks.named<Test>("jvmTest") {
     inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/cases/stickers")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/cases/account")).withPathSensitivity(PathSensitivity.RELATIVE)
-    listOf("tile-drawings", "tile-inputs", "tile-records", "tile-bounds", "tile-snapshots", "tile-facts", "tile-sharing").forEach {
+    listOf("tile-drawings", "tile-inputs", "tile-records", "tile-bounds", "tile-snapshots", "tile-facts", "tile-sharing", "tile-canvas").forEach {
         inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/cases/$it")).withPathSensitivity(PathSensitivity.RELATIVE)
     }
     inputs.dir(rootProject.layout.projectDirectory.dir("../protocol/tests/testdata/golden/content")).withPathSensitivity(PathSensitivity.RELATIVE)

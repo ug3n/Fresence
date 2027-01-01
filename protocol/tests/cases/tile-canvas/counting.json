@@ -1,0 +1,362 @@
+[
+  {
+    "name": "a group is a command beside its children",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"group": {"ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 1500}]}}]}],
+    "want": "commands"
+  },
+  {
+    "name": "the commands of a pattern count once",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"pattern": {"w": 20, "h": 20, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 1499}]}}}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "the commands of a pattern count with the rest",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"pattern": {"w": 20, "h": 20, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 1500}]}}}}]}
+    ],
+    "want": "commands"
+  },
+  {
+    "name": "a clip and a shade count their outlines",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 1, 0], "times": 5999}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"group": {"clip": {"outline": 0}}}, {"shade": {"drop": {"color": "#000000"}}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "a clip and a shade count their outlines past the bound",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 1, 0], "times": 5999}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"group": {"clip": {"outline": 0}}}, {"shade": {"drop": {"color": "#000000"}}, "times": 2}]}
+    ],
+    "want": "segments"
+  },
+  {
+    "name": "a blur is counted at the size it is drawn",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"group": {"scale_x": 2, "scale_y": 2, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 20}}}]}}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "a blur enlarged past 40 units along one side",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"group": {"scale_y": 3, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 20}}}]}}]}
+    ],
+    "want": "blur-radius"
+  },
+  {
+    "name": "noise costs what it covers once shrunk",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"group": {"scale_x": 0.5, "scale_y": 0.5, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "octaves": 4, "color": "#000000", "gain": 2}}}}]}, "times": 48}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "a clipped layer costs the area of its clip",
+    "width": 152, "height": 152,
+    "outlines": [
+      {"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]},
+      {"verbs": "MLLLZ", "steps": [0, 0, 760, 0, 0, 760, -760, 0]}
+    ],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"layer": {"clip": {"outline": 1}, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}, "times": 192}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "clipped layers past 48 areas",
+    "width": 152, "height": 152,
+    "outlines": [
+      {"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]},
+      {"verbs": "MLLLZ", "steps": [0, 0, 760, 0, 0, 760, -760, 0]}
+    ],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"layer": {"clip": {"outline": 1}, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}, "times": 193}]}
+    ],
+    "want": "layers"
+  },
+  {
+    "name": "a layer clipped to the outside costs the whole of what it was",
+    "width": 152, "height": 152,
+    "outlines": [
+      {"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]},
+      {"verbs": "MLLLZ", "steps": [0, 0, 760, 0, 0, 760, -760, 0]}
+    ],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"layer": {"clip": {"outline": 1, "out": true}, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}, "times": 49}]}
+    ],
+    "want": "layers"
+  },
+  {
+    "name": "a backdrop is a second area",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"backdrop": {"blur": 4}}, "times": 24}]}],
+    "want": null
+  },
+  {
+    "name": "backdrops past 48 areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"backdrop": {"blur": 4}}, "times": 25}]}],
+    "want": "layers"
+  },
+  {
+    "name": "a backdrop with no blur counts as one",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 4}}, "times": 64}, {"layer": {"backdrop": {}}}]}
+    ],
+    "want": "blurs"
+  },
+  {
+    "name": "a shadow of a layer is one more area",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"effects": {"shadow": {"color": "#000000"}}}, "times": 24}]}],
+    "want": null
+  },
+  {
+    "name": "shadows of layers past 48 areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"effects": {"shadow": {"color": "#000000"}}}, "times": 25}]}],
+    "want": "layers"
+  },
+  {
+    "name": "a shadow cast aside widens its area",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"effects": {"shadow": {"dx": 152, "color": "#000000"}}}, "times": 16}]}],
+    "want": null
+  },
+  {
+    "name": "shadows cast aside past 48 areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"effects": {"shadow": {"dx": 152, "color": "#000000"}}}, "times": 17}]}],
+    "want": "layers"
+  },
+  {
+    "name": "a fill with a shadow and no blend takes no layer",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"shadow": {"color": "#000000"}}}, "times": 49}]}
+    ],
+    "want": null
+  },
+  {
+    "name": "a fill with a shadow and a blend takes a layer",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blend": "CANVAS_BLEND_MULTIPLY", "shadow": {"color": "#000000"}}}, "times": 49}]}
+    ],
+    "want": "layers"
+  },
+  {
+    "name": "a mask is two areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"mask": {}, "times": 24}]}],
+    "want": null
+  },
+  {
+    "name": "masks past 48 areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"mask": {}, "times": 25}]}],
+    "want": "layers"
+  },
+  {
+    "name": "a mask by brightness is three areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"mask": {"luma": true}, "times": 16}]}],
+    "want": null
+  },
+  {
+    "name": "masks by brightness past 48 areas",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"mask": {"luma": true}, "times": 17}]}],
+    "want": "layers"
+  },
+  {
+    "name": "two dashes in a period count two",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "ML", "steps": [0, 0, 5010, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0.125, 0.125, 0.125, 0.125]}}]}],
+    "want": "dashes"
+  },
+  {
+    "name": "dashes along an outline with its closing side",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0.16, 0.16]}}]}],
+    "want": null
+  },
+  {
+    "name": "shorter dashes along a closed outline",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0.15, 0.15]}}]}],
+    "want": "dashes"
+  },
+  {
+    "name": "canvases of a size share its bounds",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 750}], "times": 2}],
+    "want": null
+  },
+  {
+    "name": "canvases of a size past a bound together",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 751}], "times": 2}],
+    "want": "commands"
+  },
+  {
+    "name": "the pictures of canvases past one area are layers",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "times": 49}],
+    "want": null
+  },
+  {
+    "name": "one canvas too many for the layers",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "times": 50}],
+    "want": "layers"
+  },
+  {
+    "name": "a canvas larger than its size is counted in areas of the size",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 304, "h": 304, "ops": [{"layer": {}, "times": 11}]}],
+    "want": null
+  },
+  {
+    "name": "layers of a large canvas past 48 areas of the size",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 304, "h": 304, "ops": [{"layer": {}, "times": 12}]}],
+    "want": "layers"
+  },
+  {
+    "name": "a small canvas is counted in its own areas too",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 76, "h": 76, "ops": [{"layer": {}, "times": 49}]}],
+    "want": "layers"
+  },
+  {
+    "name": "noise of a small canvas in its own areas",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 76, "h": 76, "ops": [{"fill": {"paint": {"noise": {"size": 1.5, "octaves": 4, "color": "#000000", "gain": 2}}}, "times": 13}]}
+    ],
+    "want": "noise"
+  },
+  {
+    "name": "long ribbons are taken and add up over the canvases",
+    "width": 152, "height": 152,
+    "outlines": [
+      {"verbs": "MLLLLLLLLL", "steps": [0, 0, 10000, 0, -10000, 0, 10000, 0, -10000, 0, 10000, 0, -10000, 0, 10000, 0, -10000, 0, 10000, 0]}
+    ],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"ribbon": {"paint": {"color": "#ff0000"}, "widths": [1]}}], "times": 2}],
+    "ribbons": 18000,
+    "want": null
+  },
+  {
+    "name": "a curve of a ribbon is as long as the line through its control points",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MQ", "steps": [0, 0, 30, 40, 30, -40]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"ribbon": {"paint": {"color": "#ff0000"}, "widths": [1]}}]}],
+    "ribbons": 10,
+    "want": null
+  },
+  {
+    "name": "a glyph costs its commands, a group around the line and one around the glyph",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 148}]}]}],
+    "texts": [{"text": "0000000000", "size": {"value": 20}, "glyphs": "hand"}],
+    "want": null
+  },
+  {
+    "name": "one glyph too many for the commands",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 148}]}]}],
+    "texts": [{"text": "00000000000", "size": {"value": 20}, "glyphs": "hand"}],
+    "want": "commands"
+  },
+  {
+    "name": "a running text fills eight places",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 185}]}]}],
+    "texts": [{"text": "{until:0:ms}", "size": {"value": 20}, "glyphs": "hand"}],
+    "want": null
+  },
+  {
+    "name": "eight places of a running text past the bound",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 186}]}]}],
+    "texts": [{"text": "{until:0:ms}", "size": {"value": 20}, "glyphs": "hand"}],
+    "want": "commands"
+  },
+  {
+    "name": "a running text takes the dearest of every bound over the glyphs",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [
+      {
+        "name": "hand",
+        "height": 10,
+        "glyphs": [
+          {"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"blur": 4}}, "times": 9}]},
+          {"char": "1", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 100}]}
+        ]
+      }
+    ],
+    "texts": [{"text": "{since:0:ms}", "size": {"value": 20}, "glyphs": "hand"}],
+    "want": "blurs"
+  },
+  {
+    "name": "a text drawn in its face counts no glyphs",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6, "ops": [{"fill": {"paint": {"color": "#ff0000"}}, "times": 200}]}]}],
+    "texts": [
+      {"text": "0000000000 h", "size": {"value": 20}, "glyphs": "hand"},
+      {"text": "0000000000", "size": {"value": 20}, "glyphs": "brush"},
+      {"text": "0000000000", "size": {"value": 20}}
+    ],
+    "want": null
+  },
+  {
+    "name": "large glyphs pile up as layers",
+    "width": 152, "height": 152,
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6}]}],
+    "texts": [{"text": {"repeat": "0", "times": 68}, "size": {"value": 100}, "glyphs": "hand"}],
+    "want": null
+  },
+  {
+    "name": "one large glyph too many for the layers",
+    "width": 152, "height": 152,
+    "glyphs": [{"name": "hand", "height": 10, "glyphs": [{"char": "0", "advance": 6}]}],
+    "texts": [{"text": {"repeat": "0", "times": 69}, "size": {"value": 100}, "glyphs": "hand"}],
+    "want": "layers"
+  }
+]

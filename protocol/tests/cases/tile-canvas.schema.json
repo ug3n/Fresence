@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fresence.client/engine/model/cases/tile-canvas.json",
+  "title": "What the canvases of one size cost",
+  "description": "One size of a drawing: a scene of width by height with a canvas node for each of canvases and a text node for each of texts, over the outlines, the count of pictures and the glyph sets of the drawing. want is null when the cost of all of them together is inside the bounds and the size is drawn, else the bound passed or the fault. ribbons is the length of all ribbons in units. The messages are those of content/v1/canvas.proto and card.proto in proto JSON: snake_case names, enum value names, bytes base64, a number that is not finite as \"NaN\", \"Infinity\" or \"-Infinity\". Short forms: a canvas, a command or a palette colour with times stands for that many in a row; a command with nested lies inside that many groups; a text, a colour or cells written {repeat, times} is repeat times times; an outline with times has everything after its first M and point that many times.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["name", "width", "height", "want"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "minLength": 1 },
+      "width": { "$ref": "#/$defs/number" },
+      "height": { "$ref": "#/$defs/number" },
+      "outlines": { "type": "array", "items": { "$ref": "#/$defs/outline" } },
+      "pictures": { "type": "integer" },
+      "glyphs": { "type": "array", "items": { "$ref": "#/$defs/glyphSet" } },
+      "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvas" } },
+      "texts": { "type": "array", "items": { "$ref": "#/$defs/nodeText" } },
+      "ribbons": { "type": "number" },
+      "want": {
+        "enum": [
+          null,
+          "commands",
+          "segments",
+          "depth",
+          "layers",
+          "blurs",
+          "blur-radius",
+          "noise",
+          "octaves",
+          "pattern-cells",
+          "pattern-in-pattern",
+          "dashes",
+          "dash-pairs",
+          "bitmap-cells",
+          "bitmap-rows",
+          "palette",
+          "palette-index",
+          "colour",
+          "chars",
+          "side",
+          "grid",
+          "finite",
+          "range",
+          "zero",
+          "negative",
+          "outline",
+          "outline-steps",
+          "outline-start",
+          "outline-verb",
+          "picture",
+          "font",
+          "newer",
+          "paint",
+          "drop",
+          "widths",
+          "stops",
+          "sweep",
+          "dispersion"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "number": { "anyOf": [{ "type": "number" }, { "enum": ["NaN", "Infinity", "-Infinity"] }] },
+    "count": { "type": "integer", "minimum": 0 },
+    "string": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["repeat", "times"],
+          "additionalProperties": false,
+          "properties": { "repeat": { "type": "string" }, "times": { "$ref": "#/$defs/count" } }
+        }
+      ]
+    },
+    "outline": {
+      "type": "object",
+      "required": ["verbs", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "verbs": { "type": "string" },
+        "steps": { "type": "array", "items": { "type": "integer" } },
+        "per_unit": { "$ref": "#/$defs/count" },
+        "times": { "$ref": "#/$defs/count" }
+      }
+    },
+    "glyphSet": {
+      "type": "object",
+      "required": ["name", "height", "glyphs"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "height": { "$ref": "#/$defs/number" },
+        "glyphs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["char", "advance"],
+            "additionalProperties": false,
+            "properties": {
+              "char": { "type": "string" },
+              "advance": { "$ref": "#/$defs/number" },
+              "ops": { "$ref": "#/$defs/ops" }
+            }
+          }
+        }
+      }
+    },
+    "nodeText": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "$ref": "#/$defs/string" },
+        "glyphs": { "type": "string" },
+        "size": {
+          "type": "object",
+          "required": ["value"],
+          "additionalProperties": false,
+          "properties": { "value": { "$ref": "#/$defs/number" } }
+        }
+      }
+    },
+    "canvas": {
+      "type": "object",
+      "required": ["w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "w": { "$ref": "#/$defs/number" },
+        "h": { "$ref": "#/$defs/number" },
+        "ops": { "$ref": "#/$defs/ops" },
+        "times": { "$ref": "#/$defs/count" }
+      }
+    },
+    "ops": { "type": "array", "items": { "$ref": "#/$defs/op" } },
+    "op": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 3,
+      "properties": {
+        "times": { "$ref": "#/$defs/count" },
+        "nested": { "$ref": "#/$defs/count" },
+        "group": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dx": { "$ref": "#/$defs/number" },
+            "dy": { "$ref": "#/$defs/number" },
+            "turn": { "$ref": "#/$defs/number" },
+            "scale_x": { "$ref": "#/$defs/number" },
+            "scale_y": { "$ref": "#/$defs/number" },
+            "clip": { "$ref": "#/$defs/clip" },
+            "ops": { "$ref": "#/$defs/ops" }
+          }
+        },
+        "layer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effects": { "$ref": "#/$defs/effects" },
+            "clip": { "$ref": "#/$defs/clip" },
+            "backdrop": { "$ref": "#/$defs/backdrop" },
+            "ops": { "$ref": "#/$defs/ops" }
+          }
+        },
+        "mask": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "content": { "$ref": "#/$defs/ops" },
+            "mask": { "$ref": "#/$defs/ops" },
+            "invert": { "type": "boolean" },
+            "luma": { "type": "boolean" }
+          }
+        },
+        "fill": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outline": { "$ref": "#/$defs/count" },
+            "paint": { "$ref": "#/$defs/paint" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "even_odd": { "type": "boolean" }
+          }
+        },
+        "stroke": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outline": { "$ref": "#/$defs/count" },
+            "paint": { "$ref": "#/$defs/paint" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "width": { "$ref": "#/$defs/number" },
+            "dash": { "type": "array", "items": { "$ref": "#/$defs/number" } },
+            "phase": { "$ref": "#/$defs/number" }
+          }
+        },
+        "ribbon": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outline": { "$ref": "#/$defs/count" },
+            "paint": { "$ref": "#/$defs/paint" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "widths": { "type": "array", "items": { "$ref": "#/$defs/number" } }
+          }
+        },
+        "shade": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "outline": { "$ref": "#/$defs/count" },
+            "drop": { "$ref": "#/$defs/drop" },
+            "inner": { "type": "boolean" }
+          }
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": { "$ref": "#/$defs/string" },
+            "x": { "$ref": "#/$defs/number" },
+            "y": { "$ref": "#/$defs/number" },
+            "font": { "type": "string" },
+            "size": { "$ref": "#/$defs/number" },
+            "paint": { "$ref": "#/$defs/paint" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "max": { "$ref": "#/$defs/number" },
+            "rim": { "$ref": "#/$defs/string" },
+            "rim_width": { "$ref": "#/$defs/number" },
+            "path": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "outline": { "$ref": "#/$defs/count" },
+                "offset": { "$ref": "#/$defs/number" },
+                "dy": { "$ref": "#/$defs/number" }
+              }
+            }
+          }
+        },
+        "bitmap": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": { "$ref": "#/$defs/number" },
+            "y": { "$ref": "#/$defs/number" },
+            "cell": { "$ref": "#/$defs/number" },
+            "cols": { "$ref": "#/$defs/count" },
+            "cells": { "$ref": "#/$defs/string" },
+            "palette": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "required": ["color", "times"],
+                    "additionalProperties": false,
+                    "properties": { "color": { "type": "string" }, "times": { "$ref": "#/$defs/count" } }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "picture": { "$ref": "#/$defs/count" },
+            "x": { "$ref": "#/$defs/number" },
+            "y": { "$ref": "#/$defs/number" },
+            "w": { "$ref": "#/$defs/number" },
+            "h": { "$ref": "#/$defs/number" },
+            "focus_x": { "$ref": "#/$defs/number" },
+            "focus_y": { "$ref": "#/$defs/number" },
+            "effects": { "$ref": "#/$defs/effects" }
+          }
+        }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "outline": { "$ref": "#/$defs/count" },
+        "even_odd": { "type": "boolean" },
+        "out": { "type": "boolean" }
+      }
+    },
+    "backdrop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blur": { "$ref": "#/$defs/number" },
+        "saturate": { "$ref": "#/$defs/number" },
+        "brightness": { "$ref": "#/$defs/number" },
+        "lens": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "x": { "$ref": "#/$defs/number" },
+            "y": { "$ref": "#/$defs/number" },
+            "w": { "$ref": "#/$defs/number" },
+            "h": { "$ref": "#/$defs/number" },
+            "radius": { "$ref": "#/$defs/number" },
+            "depth": { "$ref": "#/$defs/number" },
+            "bend": { "$ref": "#/$defs/number" },
+            "dispersion": { "$ref": "#/$defs/number" }
+          }
+        }
+      }
+    },
+    "effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alpha": { "$ref": "#/$defs/number" },
+        "blend": { "type": "string", "pattern": "^CANVAS_BLEND_[A-Z_]+$" },
+        "blur": { "$ref": "#/$defs/number" },
+        "shadow": { "$ref": "#/$defs/drop" }
+      }
+    },
+    "drop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dx": { "$ref": "#/$defs/number" },
+        "dy": { "$ref": "#/$defs/number" },
+        "blur": { "$ref": "#/$defs/number" },
+        "color": { "$ref": "#/$defs/string" }
+      }
+    },
+    "paint": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "properties": {
+        "color": { "$ref": "#/$defs/string" },
+        "gradient": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "linear": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "x0": { "$ref": "#/$defs/number" },
+                "y0": { "$ref": "#/$defs/number" },
+                "x1": { "$ref": "#/$defs/number" },
+                "y1": { "$ref": "#/$defs/number" }
+              }
+            },
+            "radial": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cx": { "$ref": "#/$defs/number" },
+                "cy": { "$ref": "#/$defs/number" },
+                "r": { "$ref": "#/$defs/number" }
+              }
+            },
+            "sweep": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cx": { "$ref": "#/$defs/number" },
+                "cy": { "$ref": "#/$defs/number" },
+                "from": { "$ref": "#/$defs/number" },
+                "to": { "$ref": "#/$defs/number" }
+              }
+            },
+            "stops": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": { "at": { "$ref": "#/$defs/number" }, "color": { "$ref": "#/$defs/string" } }
+              }
+            }
+          }
+        },
+        "pattern": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "w": { "$ref": "#/$defs/number" },
+            "h": { "$ref": "#/$defs/number" },
+            "x": { "$ref": "#/$defs/number" },
+            "y": { "$ref": "#/$defs/number" },
+            "turn": { "$ref": "#/$defs/number" },
+            "scale": { "$ref": "#/$defs/number" },
+            "ops": { "$ref": "#/$defs/ops" }
+          }
+        },
+        "noise": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": { "$ref": "#/$defs/number" },
+            "octaves": { "$ref": "#/$defs/count" },
+            "seed": { "$ref": "#/$defs/count" },
+            "color": { "$ref": "#/$defs/string" },
+            "gain": { "$ref": "#/$defs/number" }
+          }
+        }
+      }
+    }
+  }
+}

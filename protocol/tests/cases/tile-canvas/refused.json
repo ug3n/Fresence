@@ -1,0 +1,235 @@
+[
+  {
+    "name": "an outline the pool does not hold",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"outline": 1, "paint": {"color": "#ff0000"}}}]}],
+    "want": "outline"
+  },
+  {
+    "name": "verbs that do not fit the steps",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLC", "steps": [0, 0, 1, 1]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}],
+    "want": "outline-steps"
+  },
+  {
+    "name": "steps past the verbs",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0, 1, 1]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}],
+    "want": "outline-steps"
+  },
+  {
+    "name": "an outline that does not begin with M",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "L", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}],
+    "want": "outline-start"
+  },
+  {
+    "name": "an unknown verb",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MX", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}}}]}],
+    "want": "outline-verb"
+  },
+  {
+    "name": "a command of a newer version",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{}]}],
+    "want": "newer"
+  },
+  {
+    "name": "a gradient of a newer version",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"gradient": {"stops": [{"color": "#000000"}, {"at": 1, "color": "#ffffff"}]}}}}]}
+    ],
+    "want": "newer"
+  },
+  {
+    "name": "a picture of the pool",
+    "width": 152, "height": 152,
+    "pictures": 1,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"image": {"w": 9, "h": 9}}]}],
+    "want": null
+  },
+  {
+    "name": "a picture the pool does not hold",
+    "width": 152, "height": 152,
+    "pictures": 1,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"image": {"picture": 1, "w": 9, "h": 9}}]}],
+    "want": "picture"
+  },
+  {
+    "name": "a font of the table",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"text": {"text": "a", "font": "mono", "size": 9, "paint": {"color": "#ff0000"}}}]}],
+    "want": null
+  },
+  {
+    "name": "a font outside the table",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"text": {"text": "a", "font": "comic", "size": 9, "paint": {"color": "#ff0000"}}}]}],
+    "want": "font"
+  },
+  {
+    "name": "a fill with no paint",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {}}]}],
+    "want": "paint"
+  },
+  {
+    "name": "a paint with nothing in it",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {}}}]}],
+    "want": "paint"
+  },
+  {
+    "name": "a shade with no drop",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"shade": {}}]}],
+    "want": "drop"
+  },
+  {
+    "name": "a ribbon with no widths",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"ribbon": {"paint": {"color": "#ff0000"}}}]}],
+    "want": "widths"
+  },
+  {
+    "name": "a gradient of one colour",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"gradient": {"linear": {"x1": 1}, "stops": [{"color": "#000000"}]}}}}]}],
+    "want": "stops"
+  },
+  {
+    "name": "a sweep that ends where it begins",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"gradient": {"sweep": {"from": 9, "to": 9}, "stops": [{"color": "#000000"}, {"at": 1, "color": "#ffffff"}]}}}}]}
+    ],
+    "want": "sweep"
+  },
+  {
+    "name": "a dispersion over 1",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"backdrop": {"lens": {"w": 10, "h": 10, "depth": 2, "dispersion": 1.5}}}}]}],
+    "want": "dispersion"
+  },
+  {
+    "name": "a pattern inside a pattern",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "MLLLZ", "steps": [0, 0, 1520, 0, 0, 1520, -1520, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"pattern": {"w": 20, "h": 20, "ops": [{"fill": {"paint": {"pattern": {"w": 5, "h": 5}}}}]}}}}]}
+    ],
+    "want": "pattern-in-pattern"
+  },
+  {
+    "name": "a dash without its gap",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [1]}}]}],
+    "want": "dash-pairs"
+  },
+  {
+    "name": "a dash and a gap of nothing",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": 1, "dash": [0, 0]}}]}],
+    "want": "dash-pairs"
+  },
+  {
+    "name": "a bitmap of whole rows",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 2, "cells": "AAEBAA==", "palette": ["#000000"]}}]}],
+    "want": null
+  },
+  {
+    "name": "a bitmap with a row cut short",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 2, "cells": "AAEB", "palette": ["#000000"]}}]}],
+    "want": "bitmap-rows"
+  },
+  {
+    "name": "a cell with no colour in the palette",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"bitmap": {"cell": 1, "cols": 2, "cells": "AAI=", "palette": ["#000000"]}}]}],
+    "want": "palette-index"
+  },
+  {
+    "name": "a canvas with no width",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 0, "h": 152}],
+    "want": "zero"
+  },
+  {
+    "name": "a text of no size",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"text": {"text": "a", "paint": {"color": "#ff0000"}}}]}],
+    "want": "zero"
+  },
+  {
+    "name": "a stroke of a negative width",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": -1}}]}],
+    "want": "negative"
+  },
+  {
+    "name": "a negative blur",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"effects": {"blur": -1}}}]}],
+    "want": "negative"
+  },
+  {
+    "name": "a canvas as wide as no number",
+    "width": 152, "height": 152,
+    "canvases": [{"w": "NaN", "h": 152}],
+    "want": "finite"
+  },
+  {
+    "name": "a turn that is no number",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"group": {"turn": "NaN"}}]}],
+    "want": "finite"
+  },
+  {
+    "name": "an endless alpha",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"fill": {"paint": {"color": "#ff0000"}, "effects": {"alpha": "Infinity"}}}]}],
+    "want": "finite"
+  },
+  {
+    "name": "an endless end of a gradient",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [
+      {"w": 152, "h": 152, "ops": [{"fill": {"paint": {"gradient": {"linear": {"x1": "-Infinity"}, "stops": [{"color": "#000000"}, {"at": 1, "color": "#ffffff"}]}}}}]}
+    ],
+    "want": "finite"
+  },
+  {
+    "name": "a saturation that is no number",
+    "width": 152, "height": 152,
+    "canvases": [{"w": 152, "h": 152, "ops": [{"layer": {"backdrop": {"saturate": "NaN"}}}]}],
+    "want": "finite"
+  },
+  {
+    "name": "an endless width of a stroke",
+    "width": 152, "height": 152,
+    "outlines": [{"verbs": "M", "steps": [0, 0]}],
+    "canvases": [{"w": 152, "h": 152, "ops": [{"stroke": {"paint": {"color": "#ff0000"}, "width": "Infinity"}}]}],
+    "want": "finite"
+  }
+]

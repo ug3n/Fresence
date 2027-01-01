@@ -55,6 +55,16 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+internal fun cases(path: String, run: (JsonObject) -> Pair<Any?, Any?>) {
+    val cases = Json.parseToJsonElement(File("../../../protocol/tests/cases/$path.json").readText()).jsonArray.map { it.jsonObject }
+    assertTrue(cases.isNotEmpty(), path)
+    val failures = cases.mapNotNull { c ->
+        val (want, got) = run(c)
+        if (want == got) null else "$path: ${c["name"]?.jsonPrimitive?.content}: want $want, got $got"
+    }
+    assertEquals(emptyList(), failures)
+}
+
 class TileWireCasesTest {
     @Test
     fun `every viewer picks the same drawing`() = listOf("order", "renewal", "withdrawal").forEach { file ->
@@ -215,16 +225,6 @@ class TileWireCasesTest {
 
     private fun <T> padded(bytes: Int, make: (String) -> T, size: (T) -> Int): T =
         (bytes downTo 0).asSequence().map { make("a".repeat(it)) }.first { size(it) <= bytes }.also { assertEquals(bytes, size(it)) }
-
-    private fun cases(path: String, run: (JsonObject) -> Pair<Any?, Any?>) {
-        val cases = Json.parseToJsonElement(File("../../../protocol/tests/cases/$path.json").readText()).jsonArray.map { it.jsonObject }
-        assertTrue(cases.isNotEmpty(), path)
-        val failures = cases.mapNotNull { c ->
-            val (want, got) = run(c)
-            if (want == got) null else "$path: ${c.text("name")}: want $want, got $got"
-        }
-        assertEquals(emptyList(), failures)
-    }
 
     private fun drawing(o: JsonObject) = TileDrawing(
         seq = o.long("seq"),
