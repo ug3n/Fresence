@@ -33,6 +33,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
+/** Of 765, the sum of the three channels: paper alone with its grain differs by less. */
+private const val INK_ON_PAPER = 250
+
 private fun drawings(code: String): List<TileDrawing> = added(code).drawings
 
 private fun added(code: String): TilePut.Added = runBlocking {
@@ -94,6 +97,22 @@ class TilePictureTest {
         for (cell in picture.cells) {
             val colours = image.getRGB(cell.left + cell.width / 4, cell.top + cell.height / 4, cell.width / 2, cell.height / 2, null, 0, cell.width / 2)
             assertTrue(colours.distinct().size > 1, "$cell is only its plate")
+        }
+    }
+
+    @Test
+    fun aDrawnTileHasInkOnItsPaperInEverySizeAndScheme() = runBlocking {
+        val code = """tile({ style: "drawn@1", look: "own", sample: {},
+            render: t => drawn(t, { layout: "hour", phase: "after", start: "15:12", place: "Kazan", label: "gold hour" }) });"""
+
+        val picture = offscreenPainter.paint(drawings(code))
+
+        val image = ImageIO.read(picture.png.inputStream())
+        for (cell in picture.cells) {
+            val light = image.getRGB(cell.left, cell.top, cell.width, cell.height, null, 0, cell.width)
+                .map { (it shr 16 and 0xff) + (it shr 8 and 0xff) + (it and 0xff) }.sorted()
+            val contrast = light[light.size * 99 / 100] - light[light.size / 100]
+            assertTrue(contrast > INK_ON_PAPER, "$cell has no ink on its paper: $contrast")
         }
     }
 
