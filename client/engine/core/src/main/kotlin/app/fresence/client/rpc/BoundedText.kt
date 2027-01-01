@@ -11,9 +11,9 @@ private const val MAX_REDIRECTS = 5
 
 internal class BoundedTextFailure(override val message: String, val status: Int = 0) : Exception(message)
 
-/** Reads the text behind an address, or fails when it is longer than `maxBytes`; only https, never falling back to http. */
+/** Reads the text behind an address, or fails when it is longer than `maxBytes`; only https at public addresses, never falling back to http. */
 internal class BoundedText(http: OkHttpClient, private val version: String, private val maxBytes: Int) {
-    private val http = http.newBuilder().callTimeout(FETCH_TIMEOUT).followSslRedirects(false).build()
+    private val http = publicPlacesOnly(http, ::leadsInside).newBuilder().callTimeout(FETCH_TIMEOUT).followSslRedirects(false).build()
     private val unredirected = this.http.newBuilder().followRedirects(false).build()
 
     suspend fun fetch(url: String): String {
