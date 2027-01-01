@@ -116,7 +116,7 @@ internal fun isShownAs(write: ContentWrite, row: PendingWrite): Boolean = target
 private fun stickerKindOf(content: Content): PendingKind =
     if (content.tombstone != null || content.hidden != null) PendingKind.StickerRemoval else PendingKind.Sticker
 
-private fun Content.isAccountData(): Boolean = account != null || avatar != null || tile_records != null
+private fun Content.isAccountData(): Boolean = account != null || avatar != null || tile_records != null || tile_input != null
 
 private fun Content.isRepeat(): Boolean = repeats_seq != 0L
 

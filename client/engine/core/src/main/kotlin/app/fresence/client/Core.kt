@@ -166,6 +166,7 @@ class Core(
     internal val accountData get() = data.accountData
     internal val serverClock get() = data.serverClock
     internal val tileRecords get() = data.tileRecords
+    internal val tileInputs get() = data.tileInputs
     internal val contentStore get() = base.contentStore
     internal val cards get() = data.cards
     internal val feed get() = data.feed

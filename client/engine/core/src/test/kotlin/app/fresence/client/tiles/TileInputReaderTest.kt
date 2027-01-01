@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.InputReading
+import app.fresence.model.leavingAt
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import fresence.content.v1.InputProblem

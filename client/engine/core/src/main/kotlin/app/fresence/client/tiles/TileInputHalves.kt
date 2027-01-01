@@ -1,21 +1,37 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.delivery.ContentStore
+import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.tileInputKey
+import app.fresence.client.identity.IdentityState
+import app.fresence.client.identity.accountGroupId
+import app.fresence.client.runtime.Logger
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.InputReading
+import app.fresence.model.fits
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
+import fresence.content.v1.Content
 import fresence.content.v1.InputFailure
 import fresence.content.v1.InputProblem
 import fresence.content.v1.InputValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -28,15 +44,52 @@ private val LEAST_REPLACE_GAP = 1.minutes
 // A delay does not count the time the machine slept.
 private val AGE_CHECK = 1.minutes
 
-private val NO_OBJECTS: StateFlow<List<InputObject>> = MutableStateFlow(emptyList())
-
-/** The input objects of the account group as this device `id` has them; as it is here, nothing leaves the device. */
+/**
+ * The input objects of the account group as this device has them; as it is here, nothing leaves the device. `device` is
+ * this one, `online` a connection to the Fresence server, `sends` fires when a section is about to leave.
+ */
 internal class TileInputStore(
-    val id: ByteString = ByteString.EMPTY,
-    val objects: StateFlow<List<InputObject>> = NO_OBJECTS,
+    val device: Flow<ByteString> = flowOf(ByteString.EMPTY),
+    val objects: Flow<List<InputObject>> = flowOf(emptyList()),
+    val online: Flow<Boolean> = flowOf(true),
     val sends: Flow<*> = emptyFlow<Unit>(),
     val write: suspend (InputObject) -> Unit = {},
 )
+
+internal fun accountTileInputs(
+    identity: StateFlow<IdentityState>,
+    store: ContentStore,
+    writer: ContentWriter,
+    online: Flow<Boolean>,
+    log: Logger,
+): TileInputStore {
+    fun held(): List<InputObject> {
+        val me = identity.value as? IdentityState.Ready ?: return emptyList()
+        val group = accountGroupId(me.account)
+        // The queue is read first: a row leaves it only after the log holds its write.
+        val unsent = writer.queued(group).mapNotNull { it.tile_input }
+        val logged = store.all(group.toByteString()).mapNotNull { it.content.tile_input }
+        return (logged + unsent).associateBy(::tileInputKey).values.toList()
+    }
+    return TileInputStore(
+        device = identity.mapNotNull { (it as? IdentityState.Ready)?.device?.bytes },
+        objects = merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, writer.queued, identity).map { held() }.distinctUntilChanged(),
+        online = online,
+        sends = writer.queued.map { rows -> rows.mapNotNull { Content.ADAPTER.decode(it.content).section } }
+            .distinctUntilChanged()
+            .filter { it.isNotEmpty() },
+        write = { input ->
+            val me = identity.value as? IdentityState.Ready
+            if (!input.fits()) {
+                log.warn("tile_input_over_bound", "tile" to input.tile)
+            } else if (me != null) {
+                catchNonCancel({ e -> log.warn("tile_input_not_saved", cause = e) }) {
+                    writer.queue(accountGroupId(me.account), Content(tile_input = input))
+                }
+            }
+        },
+    )
+}
 
 private fun InputReading.staleFrom(every: Duration): Instant? = value?.at?.toInstant()?.plus(validityOf(every))
 
@@ -142,14 +195,6 @@ internal fun InputObject.replaces(written: InputObject?, every: Duration, addres
     if (age < LEAST_REPLACE_GAP) return false
     return !saysAs(written) || age >= if (address) every else validityOf(every) / 2
 }
-
-/** No time in the object is later than the server's time when it leaves the device, so a fast clock blocks no later read. */
-internal fun InputObject.leavingAt(now: Instant): InputObject = copy(
-    value_ = value_?.let { it.copy(at = it.at?.earlierThan(now)) },
-    failure = failure?.let { it.copy(at = it.at?.earlierThan(now), since = it.since?.earlierThan(now)) },
-)
-
-private fun com.squareup.wire.Instant.earlierThan(now: Instant) = minOf(this, now.toWire())
 
 private fun InputObject.stampedAt(): Instant? = listOfNotNull(value_?.at, failure?.at).maxOrNull()?.toInstant()
 

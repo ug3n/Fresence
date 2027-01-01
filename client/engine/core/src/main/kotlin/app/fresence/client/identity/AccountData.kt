@@ -13,6 +13,7 @@ import app.fresence.model.cardFor
 import app.fresence.model.entries
 import app.fresence.model.laterAdd
 import app.fresence.model.laterUsed
+import app.fresence.model.leavingAt
 import app.fresence.model.mergeCard
 import app.fresence.model.mergeSavedCard
 import app.fresence.model.named
@@ -56,7 +57,7 @@ internal val AccountEntry.isRemoval: Boolean get() = content == null && private_
 private val Content.yieldsToRemoval: Boolean get() = account?.let { it.name in REMOVAL_WINS && !it.isRemoval } == true
 
 private val Content.yieldsToTheLog: Boolean
-    get() = yieldsToRemoval || account?.private_content?.tile_zone != null || repeats_done != null
+    get() = yieldsToRemoval || account?.private_content?.tile_zone != null || repeats_done != null || tile_input != null
 
 // A queued object. An edit of a card or a saved card carries the logged one it changed and that object's log seq, 0 if none.
 // An edit of an object of REMOVAL_WINS carries the valueSeq alone.
@@ -72,6 +73,10 @@ internal class AccountWrite(
 
     // No time in the object is later than the server's when it leaves, so a fast clock blocks no later use.
     fun leavingAt(now: Instant): AccountWrite {
+        content.tile_input?.let { input ->
+            val lowered = input.leavingAt(now)
+            return if (lowered == input) this else AccountWrite(content.copy(tile_input = lowered), base)
+        }
         val entry = content.account ?: return this
         val private = entry.private_content ?: return this
         val zone = private.tile_zone ?: return this

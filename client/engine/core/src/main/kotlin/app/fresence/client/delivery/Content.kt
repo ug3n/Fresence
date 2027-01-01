@@ -52,6 +52,7 @@ import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.STICKERS_PER_ROOM
 import app.fresence.model.accountKey
+import app.fresence.model.fits
 import app.fresence.model.tiles.compareRank
 import app.fresence.model.tiles.tileBodyFits
 import app.fresence.protocol.TILE_RECORDS_OBJECT_MAX_BYTES
@@ -64,6 +65,7 @@ import fresence.content.v1.Forwards
 import fresence.content.v1.Note
 import fresence.content.v1.SectionContent
 import fresence.content.v1.Sticker
+import fresence.content.v1.TileInput
 import fresence.content.v1.TileRecords
 import fresence.content.v1.Tombstone
 import fresence.local.v1.ContentWrite
@@ -147,6 +149,7 @@ private const val TILE_STATE_KEY = "tile-state/"
 private const val TOUCHES_KEY = "touches/"
 private const val READING_KEY = "reading/"
 private const val TILE_RECORDS_KEY = "tile-records/"
+private const val TILE_INPUT_KEY = "tile-input/"
 private const val TILE_DRAWING_KEY = "tile/"
 private const val TILE_RENEWAL_KEY = "tile-renewal/"
 private const val TILE_WITHDRAWN_KEY = "tile-withdrawn/"
@@ -169,7 +172,7 @@ internal fun readingKey(key: String): Boolean = key.startsWith(READING_KEY)
 private fun recordsKey(key: String): Boolean = key.startsWith(TILE_RECORDS_KEY)
 
 private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || key.startsWith(REPEATS_DONE_KEY) ||
-    readingKey(key) || recordsKey(key)
+    readingKey(key) || recordsKey(key) || key.startsWith(TILE_INPUT_KEY)
 
 internal fun tileKey(key: String): Boolean = drawnTileKey(key) || SHARED_TILE_KEYS.any(key::startsWith)
 
@@ -219,11 +222,15 @@ internal fun objectKey(content: Content): String? = when {
 
 private fun bodyFits(content: Content): Boolean = tileBodyFits(content) &&
     content.answer?.let { Answer.ADAPTER.encodedSize(it) <= ANSWER_MAX_BYTES } != false &&
-    content.tile_records?.fits() != false
+    content.tile_records?.fits() != false &&
+    content.tile_input?.fits() != false
 
 private fun deviceNamedKey(content: Content): String? = content.reading?.element?.let { "$READING_KEY${it.id}" }
     ?: content.repeats_done?.let { "$REPEATS_DONE_KEY${it.device.hex()}" }
     ?: content.tile_records?.let(::tileRecordsKey)
+    ?: content.tile_input?.let(::tileInputKey)
+
+internal fun tileInputKey(input: TileInput): String = with(input) { "$TILE_INPUT_KEY$tile/${this.input}/${device.hex()}" }
 
 internal fun tileRecordsKey(records: TileRecords): String = with(records) { "$TILE_RECORDS_KEY$tile/$month/${device.hex()}/$part" }
 
@@ -256,7 +263,7 @@ private fun postsOf(row: ContentWrite): Set<String> = sectionOf(row)?.postIds().
 private fun madeByPerson(row: ContentWrite): Boolean {
     if (row.derived_by.size > 0) return false
     val content = Content.ADAPTER.decode(row.content)
-    return content.card == null && content.forwards == null
+    return content.card == null && content.forwards == null && content.tile_input == null
 }
 
 private fun ContentStore.movedPast(row: ContentWrite): Boolean {

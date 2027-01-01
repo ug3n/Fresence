@@ -5,6 +5,7 @@ import app.fresence.client.delivery.Delivery
 import app.fresence.client.delivery.LiveObjects
 import app.fresence.client.delivery.RepeatsDoneWriter
 import app.fresence.client.delivery.RoomForwards
+import app.fresence.client.delivery.StreamLink
 import app.fresence.client.delivery.cards.Cards
 import app.fresence.client.delivery.feed.Avatars
 import app.fresence.client.delivery.feed.RoomFeed
@@ -22,9 +23,11 @@ import app.fresence.client.rooms.RememberedJoins
 import app.fresence.client.runtime.PhotoEncoder
 import app.fresence.client.runtime.derived
 import app.fresence.client.stickers.Stickers
+import app.fresence.client.tiles.accountTileInputs
 import app.fresence.client.tiles.records.TileRecordBook
 import fresence.local.v1.Outbox
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlin.random.Random
 
 internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEncoder?) {
@@ -84,4 +87,7 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
         env, base.deliveryService, base.streamService,
         base.session, identity, rooms, stores.sync, serverClock, base.streamPolicy, Random.Default, base.answers, base.pool, base.reconnect,
     )
+
+    val tileInputs =
+        accountTileInputs(identity.state, base.contentStore, writer, delivery.state.map { it.link !is StreamLink.Backoff }, env.log)
 }

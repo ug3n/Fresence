@@ -158,7 +158,8 @@ internal class LiveObjects(
         }
     }
 
-    private fun ofSibling(written: Written, device: DeviceId): Boolean = written.content.tile_records?.let { it.device != device.bytes } == true
+    private fun ofSibling(written: Written, device: DeviceId): Boolean =
+        (written.content.tile_records?.device ?: written.content.tile_input?.device)?.let { it != device.bytes } == true
 
     private fun repeatAfterSiblings(room: RoomId, addSeq: Long) {
         val wait = room to addSeq

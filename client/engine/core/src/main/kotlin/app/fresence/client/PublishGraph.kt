@@ -138,6 +138,7 @@ internal class PublishGraph(
         base.reconnect.count,
         deviceReadings,
         OwnTileJournal(data.tileRecords),
+        data.tileInputs,
     )
 
     private val lastBatteries = LastBatteries(env, stores.sync, data.intake.state, shown, rooms.state, serverClock)

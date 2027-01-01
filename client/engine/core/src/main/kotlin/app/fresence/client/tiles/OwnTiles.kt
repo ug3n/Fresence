@@ -68,6 +68,7 @@ internal class OwnTiles(
     online: Flow<*>,
     private val deviceReadings: DeviceReadings,
     journal: TileJournal,
+    inputStore: TileInputStore,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
 
@@ -171,6 +172,7 @@ internal class OwnTiles(
         serverNow = serverClock::now,
         forRooms = drawings,
         records = journal::records,
+        inputStore = inputStore,
     )
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status

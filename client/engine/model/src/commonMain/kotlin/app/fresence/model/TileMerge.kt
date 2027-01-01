@@ -84,6 +84,14 @@ fun mergeInputs(inputs: List<TileInput>, asked: Long): InputReading {
 
 private fun List<TileInput>.latest(at: (TileInput) -> WireInstant?): TileInput? = maxWithOrNull(compareBy(byTime, at).thenByDescending { it.device })
 
+/** No time in the object is later than the server's time when it leaves the device, so a fast clock blocks no later read. */
+fun TileInput.leavingAt(now: Instant): TileInput = copy(
+    value_ = value_?.let { it.copy(at = it.at?.earlierThan(now)) },
+    failure = failure?.let { it.copy(at = it.at?.earlierThan(now), since = it.since?.earlierThan(now)) },
+)
+
+private fun WireInstant.earlierThan(now: Instant): WireInstant = now.toWire().let { if (byTime.compare(this, it) <= 0) this else it }
+
 /** [TileInput.asked]. [settings] are the values the input's functions get, defaults of the program included. */
 fun askedOf(part: String, line: String, settings: Map<String, FieldValue>): Long {
     val asked = Buffer().sized(part.encodeUtf8()).sized(line.encodeUtf8())
