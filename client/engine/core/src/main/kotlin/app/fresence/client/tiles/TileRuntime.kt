@@ -7,7 +7,9 @@ import app.fresence.client.identity.IdentityState
 import app.fresence.client.runtime.Backoff
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.model.InputReading
 import app.fresence.model.RoomId
+import app.fresence.model.askedOf
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
@@ -17,6 +19,7 @@ import fresence.content.v1.AllowedHost
 import fresence.content.v1.Device
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
+import fresence.content.v1.InputProblem
 import fresence.content.v1.LookRows
 import fresence.content.v1.Scene
 import fresence.content.v1.TileArt
@@ -49,6 +52,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -94,6 +98,7 @@ internal data class OwnTile(
     val devices: List<Device> = emptyList(),
     val senders: Set<String> = emptySet(),
     val dress: TileDress = TileDress(),
+    val zone: String = "",
 ) {
     val inputs get() = TileInputs(here, program.choices, devices, senders)
 }
@@ -107,7 +112,7 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     return content.tiles.filterKeys { it in placed }.mapValues { (tile, program) ->
         val (_, rows, dress) = placed.getValue(tile).first()
         val sizes = placed.getValue(tile).filter { it.rows == rows && it.dress == dress }.mapTo(LinkedHashSet()) { it.size }
-        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress)
+        OwnTile(program, sizes, config.approvedLines(tile), rows, here, content.devices, senders, dress, content.tile_zone?.zone.orEmpty())
     }
 }
 
@@ -158,7 +163,11 @@ internal class TileRuntime(
     private val sharing: TileSharing? = null,
     private val looks: (rows: List<ElementRef>) -> Flow<LookInput?> = { flowOf(null) },
     private val elsewhere: Flow<ReadingsByDevice> = flowOf(emptyMap()),
+    private val inputStore: TileInputStore = TileInputStore(),
+    private val serverNow: () -> Instant = env.clock::now,
 ) {
+    private val asked = MutableStateFlow(emptyMap<String, List<AskedInput>>())
+    private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     private val held = MutableStateFlow<Map<String, JsonObject>>(emptyMap())
@@ -191,6 +200,7 @@ internal class TileRuntime(
 
     suspend fun run(): Unit = coroutineScope {
         val running = mutableMapOf<String, Pair<Live, Job>>()
+        launch { readAskedInputs() }
         tiles.distinctUntilChanged().collect { next ->
             (running.keys - next.keys).forEach { id ->
                 running.remove(id)?.second?.cancel()
@@ -207,7 +217,33 @@ internal class TileRuntime(
         }
     }
 
-    private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>)
+    // No device state is known here yet, so each counts as a powered computer.
+    private suspend fun readAskedInputs(): Unit = coroutineScope {
+        val reader = TileInputReader(
+            inputStore.id,
+            asked.map { it.values.flatten() },
+            inputStore.objects,
+            attention.map { ReadingDevice(present = it == TileAttention.PRESENT, powered = true) }.stateIn(this),
+            attention.map { it == TileAttention.INCOGNITO }.stateIn(this),
+            inputStore.sends,
+            serverNow,
+            inputStore.write,
+            random,
+        )
+        launch { reader.readings.collect { inputReadings.value = it } }
+        reader.run()
+    }
+
+    private fun zoneOf(declared: TileDeclaration, own: OwnTile): TimeZone {
+        if (!declared.readsAcrossDevices || own.zone.isEmpty()) return TimeZone.currentSystemDefault()
+        return try {
+            TimeZone.of(own.zone)
+        } catch (_: IllegalArgumentException) {
+            TimeZone.currentSystemDefault()
+        }
+    }
+
+    private class Look(val knobs: JsonObject, val living: Boolean?, val tone: String, val sizes: Set<TileSize>, val zone: TimeZone)
 
     private data class Picture(
         val scenes: Map<TileSize, Scene>,
@@ -232,10 +268,16 @@ internal class TileRuntime(
     private class Frame(val look: Look, val rooms: Map<RoomId?, RoomTile>, val inside: Reading?, val outside: Map<String?, Reading>)
 
     /** The data one source gave; two equal ones differ, since a render may read the clock. `look` is the rows it shows of a look. */
-    private class Reading(val data: JsonObject, val failed: Boolean = false, val look: LookRows? = null)
+    private class Reading(
+        val data: JsonObject,
+        val failed: Boolean = false,
+        val look: LookRows? = null,
+        val age: JsonObject? = null,
+        val absent: Boolean = false,
+    )
 
-    private fun Map<String?, Reading>.data(): Map<String, JsonElement> =
-        entries.fold(emptyMap()) { all, (need, reading) -> all + if (need == null) reading.data else mapOf(need to reading.data) }
+    private fun Map<String?, Reading>.data(): Map<String, JsonElement> = entries.filterNot { it.value.absent }
+        .fold(emptyMap()) { all, (need, reading) -> all + if (need == null) reading.data else mapOf(need to reading.data) }
 
     private inner class Live(private val id: String, first: OwnTile) {
         val tile = MutableStateFlow(first)
@@ -317,10 +359,12 @@ internal class TileRuntime(
             val outside = MutableStateFlow(emptyMap<String?, Reading>())
             val beat = MutableStateFlow(0)
             keepTime(declared, beat)
-            sourcesOf(declared).forEach { source -> launch { follow(runner, declared, source, outside) } }
-            val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone) to it }
+            val (shared, alone) = sourcesOf(declared).partition { declared.readsAcrossDevices && it.need != null }
+            alone.forEach { source -> launch { follow(runner, declared, source, outside) } }
+            if (shared.isNotEmpty()) launch { followAcrossDevices(runner, declared, shared, outside) }
+            val looks = tile.map { listOf(it.program.knobs, it.program.living, it.program.tone, it.zone) to it }
                 .distinctUntilChanged { old, new -> old.first == new.first && old.second.sizes == new.second.sizes }
-                .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes) }
+                .map { (_, own) -> Look(own.program.knobs.toJson(), own.program.living, own.program.tone, own.sizes, zoneOf(declared, own)) }
             val inputs = tile.map { it.rows }.distinctUntilChanged().flatMapLatest { rows ->
                 when {
                     rows?.lookOf != declared.lookOf -> flowOf(null).onStart { failed(TileProblem.Thrown(MISPLACED_LOOK, null)) }
@@ -354,7 +398,7 @@ internal class TileRuntime(
 
         private fun CoroutineScope.keepTime(declared: TileDeclaration, beat: MutableStateFlow<Int>) {
             launch { attention.drop(1).collect { if (it == TileAttention.PRESENT) beat.update(Int::inc) } }
-            launch { midnights().drop(1).collect { beat.update(Int::inc) } }
+            launch { tile.map { zoneOf(declared, it) }.distinctUntilChanged().flatMapLatest(::midnights).drop(1).collect { beat.update(Int::inc) } }
             if (declared.every == null || sourcesOf(declared).isNotEmpty()) return
             launch {
                 while (true) {
@@ -450,6 +494,119 @@ internal class TileRuntime(
             }
         }
 
+        private var readers = emptyMap<String, suspend () -> InputRead>()
+        private val readFaults = mutableMapOf<String, String>()
+
+        private suspend fun followAcrossDevices(
+            runner: TileRunner,
+            declared: TileDeclaration,
+            sources: List<Source>,
+            outside: MutableStateFlow<Map<String?, Reading>>,
+        ) {
+            val hosts = when (val found = runner.fixedHosts(declared, env.clock.now().toEpochMilliseconds())) {
+                is TileResult.Failed -> return failed(found.problem)
+                is TileResult.Ok -> found.value
+            }
+            val paces = sources.associate { InputKey(id, checkNotNull(it.need)) to paceOf(it.every, it.least) }
+            try {
+                coroutineScope {
+                    launch {
+                        tile.map { it.approvedLines }.distinctUntilChanged().collect { approved ->
+                            markUnapproved(sources, approved, outside)
+                            readers = sources.associate { checkNotNull(it.need) to readerOf(runner, declared, it, hosts) }
+                            asked.update { all -> all + (id to sources.map { askedInput(declared, it, approved) }) }
+                        }
+                    }
+                    inputReadings.againWhenStale(paces::get, serverNow).collect { held -> take(held, paces, outside) }
+                }
+            } finally {
+                asked.update { it - id }
+            }
+        }
+
+        private fun readerOf(runner: TileRunner, declared: TileDeclaration, source: Source, hosts: Map<String, String>): suspend () -> InputRead {
+            val name = checkNotNull(source.need)
+            val need = declared.needs.getValue(name)
+            val host = hosts[name] ?: return { readOnce(runner, declared, name) { source.read() } }
+            val values = declared.usedSettings(need).mapNotNull { (key, value) -> value.toSettingJson()?.let { key to it } }.toMap()
+            // No grant is stored yet, so an input is allowed the host its program is proved to keep.
+            val allowed = listOf(AllowedHost(host = host, settings = need.uses))
+            return { readOnce(runner, declared, name) { at -> runner.answerOf(declared, name, values, allowed, at, ask) } }
+        }
+
+        private fun askedInput(declared: TileDeclaration, source: Source, approved: Set<String>): AskedInput {
+            val name = checkNotNull(source.need)
+            val hash = askedOf(tile.value.program.source, source.line.orEmpty(), declared.usedSettings(declared.needs.getValue(name)))
+            val mayRead = source.line == null || source.line in approved
+            // The reader keeps a running input over a change of the view, so it must not hold the reader of the first one.
+            val read: (suspend () -> InputRead)? = if (mayRead) ({ readers.getValue(name).invoke() }) else null
+            return AskedInput(InputKey(id, name), hash, paceOf(source.every, source.least), address = source.line == null, read = read)
+        }
+
+        private suspend fun readOnce(runner: TileRunner, declared: TileDeclaration, name: String, printed: suspend (Long) -> String): InputRead =
+            catchNonCancel({ e ->
+                readFaults[name] = e.message ?: e::class.simpleName.orEmpty()
+                val failure = e as? TileSourceFailure
+                InputRead.Failed(failure?.problem() ?: InputProblem.INPUT_PROBLEM_UNREACHABLE, failure?.status ?: 0)
+            }) {
+                val at = env.clock.now().toEpochMilliseconds()
+                when (val read = runner.read(printed(at), declared.keysOf(name), at, name)) {
+                    is TileResult.Ok -> InputRead.Value(read.value.toStruct())
+                    is TileResult.Failed -> {
+                        readFaults[name] = read.problem.describe()
+                        InputRead.Failed(InputProblem.INPUT_PROBLEM_UNREADABLE)
+                    }
+                }
+            }
+
+        private fun markUnapproved(sources: List<Source>, approved: Set<String>, outside: MutableStateFlow<Map<String?, Reading>>) {
+            val before = unapproved.keys.toSet()
+            sources.forEach { source ->
+                val line = source.line ?: return@forEach
+                if (line in approved) unapproved -= source.need else unapproved += source.need to line
+            }
+            val neverRead = InputReading().age(Duration.ZERO, serverNow())
+            val nothing = Reading(JsonObject(emptyMap()), failed = true, age = neverRead, absent = true)
+            outside.update { held -> held - (before - unapproved.keys) + unapproved.keys.associateWith { nothing } }
+            if (unapproved.isNotEmpty()) {
+                report(sourceStatus())
+            } else if (before.isNotEmpty()) {
+                statuses.update { it - id }
+            }
+        }
+
+        private fun take(held: Map<InputKey, InputReading>, paces: Map<InputKey, Duration>, outside: MutableStateFlow<Map<String?, Reading>>) {
+            val now = serverNow()
+            paces.forEach { (key, every) ->
+                val name = key.input
+                if (name in unapproved) return@forEach
+                val reading = held[key]?.takeIf { it.value != null || it.failed }
+                if (reading == null) {
+                    sourceFailures -= name
+                    outside.update { it - name }
+                    return@forEach
+                }
+                if (reading.failed) {
+                    val message = "$name: ${readFaults[name] ?: "failed with status ${reading.failure?.status}"}"
+                    if (sourceFailures[name] != message) {
+                        sourceFailures += name to message
+                        report(sourceStatus())
+                    }
+                } else {
+                    sourceFailures -= name
+                }
+                val value = reading.value
+                val next = Reading(
+                    (value?.data_ as? Map<*, *>).orEmpty().mapKeys { it.key.toString() }.toJson(),
+                    failed = reading.failed,
+                    age = reading.age(every, now),
+                    absent = value == null,
+                )
+                val last = outside.value[name]
+                if (last == null || last.data != next.data || last.age != next.age) outside.update { it + (name to next) }
+            }
+        }
+
         // No grant is stored yet, so an input is allowed the host its program is proved to keep.
         private suspend fun printed(runner: TileRunner, declared: TileDeclaration, source: Source, now: Long): String {
             val name = source.need
@@ -487,7 +644,7 @@ internal class TileRuntime(
             val now = env.clock.now()
             val results = frame.rooms.values.distinct().associateWith { room ->
                 val remembered = if (declared.stateful) room.state ?: TileState() else null
-                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, now, remembered, room.people)) }
+                frame.look.sizes.associateWith { size -> runner.draw(input(size, frame.look, data, frame.ages(), now, remembered, room.people)) }
             }
             show(frame, results, shared = share != null, life = lifeOf(declared)?.let { Life(it, renewed = frame.hasNewData(declared)) })
             return results.values.any { TileResult.Failed(TileProblem.Timeout) in it.values }
@@ -499,13 +656,24 @@ internal class TileRuntime(
             return fitting
         }
 
-        private fun input(size: TileSize, look: Look, data: JsonObject?, now: Instant, remembered: TileState?, people: Map<String, String>) = TileInput(
+        private fun Frame.ages() = JsonObject(outside.entries.mapNotNull { (need, reading) -> reading.age?.let { checkNotNull(need) to it } }.toMap())
+
+        private fun input(
+            size: TileSize,
+            look: Look,
+            data: JsonObject?,
+            inputs: JsonObject,
+            now: Instant,
+            remembered: TileState?,
+            people: Map<String, String>,
+        ) = TileInput(
             cols = size.cols,
             rows = size.rows,
             now = now.toEpochMilliseconds(),
             data = data,
             knobs = look.knobs,
-            zoneMinutes = zoneMinutes(now),
+            zoneMinutes = zoneMinutes(now, look.zone),
+            inputs = inputs,
             living = look.living,
             tone = look.tone,
             remembered = remembered,
@@ -590,10 +758,10 @@ internal class TileRuntime(
     }
 
     // The midnight ahead, each once. A delay does not count the time the machine slept, hence the short steps.
-    private fun midnights(): Flow<Instant> = flow {
+    private fun midnights(zone: TimeZone): Flow<Instant> = flow {
         while (true) {
             val now = env.clock.now()
-            val ahead = nextMidnight(now)
+            val ahead = nextMidnight(now, zone)
             emit(ahead)
             delay(minOf(ahead - now, MIDNIGHT_CHECK))
         }

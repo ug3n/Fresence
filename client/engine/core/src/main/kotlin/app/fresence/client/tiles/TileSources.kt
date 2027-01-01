@@ -5,12 +5,16 @@ import app.fresence.client.rpc.formEncoded
 import fresence.content.v1.AllowedHost
 import fresence.content.v1.Date
 import fresence.content.v1.FieldValue
+import fresence.content.v1.InputProblem
 import fresence.content.v1.TilePlace
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.time.Duration
@@ -31,7 +35,7 @@ fun interface TileShell {
 internal fun failedInput(last: JsonObject = JsonObject(emptyMap())) = JsonObject(last + ("failed" to JsonPrimitive(true)))
 
 /** `message` is for the agent and may quote the output of the source, so it is never logged. */
-class TileSourceFailure(message: String) : Exception(message)
+class TileSourceFailure(message: String, val status: Int = 0) : Exception(message)
 
 @Serializable
 class TileSetting(val type: String, val value: JsonPrimitive? = null, val choices: List<String> = emptyList())
@@ -62,6 +66,23 @@ internal fun FieldValue.toSettingJson(): JsonElement? = number?.let(::JsonPrimit
     ?: time?.let(::JsonPrimitive)
     ?: date?.let(::dateJson)
     ?: place?.let(::placeJson)
+
+/** The settings an input uses, as the program declares them. */
+internal fun TileDeclaration.usedSettings(need: TileNeed): Map<String, FieldValue> =
+    need.uses.mapNotNull { name -> settings[name]?.field()?.let { name to it } }.toMap()
+
+private fun TileSetting.field(): FieldValue? {
+    val held = value ?: return null
+    return when (type) {
+        "number" -> FieldValue(number = held.doubleOrNull)
+        "switch" -> FieldValue(on = held.booleanOrNull)
+        "time" -> FieldValue(time = held.intOrNull)
+        "choice" -> FieldValue(choice = held.content)
+        else -> FieldValue(text = held.content)
+    }
+}
+
+internal fun TileSourceFailure.problem() = if (status == 0) InputProblem.INPUT_PROBLEM_UNREACHABLE else InputProblem.INPUT_PROBLEM_STATUS
 
 private fun dateJson(date: Date) = buildJsonObject {
     put("year", date.year)
@@ -179,6 +200,6 @@ internal suspend fun TileRunner.answerOf(
     return try {
         ask(TileAddress(url, made.headers)).without(keys)
     } catch (e: TileSourceFailure) {
-        throw TileSourceFailure(e.message.orEmpty().without(keys))
+        throw TileSourceFailure(e.message.orEmpty().without(keys), e.status)
     }
 }

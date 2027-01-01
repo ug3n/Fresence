@@ -352,7 +352,7 @@ function __describe() {
     name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(sample),
     partKeys: Object.fromEntries(parts.map(([key, part]) => [key, Object.keys(part)])),
     stateful: !!state, daily: __own(__PERIODS, String(reset)), acts, knobs, own: __def.look === "own", moves: !!__def.living, holdsRequest: "request" in __def,
-    settings: __settings(__def.settings),
+    settings: __settings(__def.settings), api: __def.api,
   });
 }
 
@@ -495,7 +495,7 @@ function __fact(name, { type, label, unit, min, max, signed, choices, value }, v
 }
 
 function __render(input) {
-  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {} } = JSON.parse(input);
+  const { cols, rows, data, knobs, now, zone = 0, living, memory, tone = "", people = {}, inputs = {} } = JSON.parse(input);
   __tone = tone, __main = null;
   const local = new Date(now + zone * 60000);
   __today = __day(now, zone) * 86400000;
@@ -506,7 +506,7 @@ function __render(input) {
   const set = { ...Object.fromEntries(Object.entries(__def.knobs || {}).map(([k, v]) => [k, v.value])), ...knobs };
   __living = living ?? !!(typeof __def.living === "function" ? __def.living(seen, set) : __def.living);
   __begin();
-  const view = { data: seen, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
+  const view = { data: seen, inputs, knobs: set, w, h, cols, rows, now, time, people, one: cols === 1 && rows === 1 };
   const facts = __def.facts && Object.entries(__def.facts).map(([name, fact]) => __fact(name, fact, view));
   const out = __def.render(view);
   const list = nodes => nodes.flat(9).filter(Boolean);

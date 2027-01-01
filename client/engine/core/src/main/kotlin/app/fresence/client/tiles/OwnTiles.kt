@@ -93,7 +93,7 @@ internal class OwnTiles(
     private suspend fun asked(address: TileAddress): String = try {
         withContext(env.dispatchers.io) { addresses.fetchOfHost(address.url, address.headers) }
     } catch (e: BoundedTextFailure) {
-        throw TileSourceFailure(e.message)
+        throw TileSourceFailure(e.message, e.status)
     } catch (e: IOException) {
         throw TileSourceFailure(e.message ?: "no answer")
     }
@@ -111,6 +111,7 @@ internal class OwnTiles(
         sharing = shared,
         elsewhere = deviceReadings.ofOthers,
         looks = { accountReadings(shown, publisher.readings, delivered).lookInputs(it, serverClock::now) },
+        serverNow = serverClock::now,
     )
 
     val status: StateFlow<Map<String, TileStatus>> get() = runtime.status

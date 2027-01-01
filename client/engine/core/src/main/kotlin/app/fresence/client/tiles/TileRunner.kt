@@ -53,6 +53,8 @@ class TileInput(
     val tone: String = "",
     /** The names of the people of a room by the id an act gets as `who`; empty outside a room. */
     val people: Map<String, String> = emptyMap(),
+    /** `{at, stale, failed}` of each address and line, by input name. */
+    val inputs: JsonObject = JsonObject(emptyMap()),
 )
 
 /** A tap on a node or a tile that names an act; `who` is empty for the owner. */
@@ -111,7 +113,11 @@ class TileDeclaration(
     val partKeys: Map<String, List<String>> = emptyMap(),
     /** The built-in tile the program is drawn over; it reads the rows of that tile and nothing else. */
     val lookOf: String? = null,
+    val api: Int? = null,
 ) {
+    /** Its addresses and lines are read as all devices of the account read them, and its days are the account's. */
+    val readsAcrossDevices: Boolean get() = api != null
+
     /** Every reading the program may draw, the optional ones too. */
     val readings: Set<String> get() = app.toSet() + needs.values.mapNotNull { it.app }
 
@@ -320,6 +326,7 @@ internal fun renderInput(input: TileInput) = buildJsonObject {
     input.living?.let { put("living", it) }
     put("tone", input.tone)
     put("people", JsonObject(input.people.mapValues { JsonPrimitive(it.value) }).sortedByKey())
+    put("inputs", input.inputs.sortedByKey())
     input.remembered?.let { put("memory", memory(it)) }
 }.toString()
 

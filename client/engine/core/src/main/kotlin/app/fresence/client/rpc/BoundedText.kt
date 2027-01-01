@@ -9,7 +9,7 @@ import kotlin.time.Duration.Companion.seconds
 private val FETCH_TIMEOUT = 15.seconds
 private const val MAX_REDIRECTS = 5
 
-internal class BoundedTextFailure(override val message: String) : Exception(message)
+internal class BoundedTextFailure(override val message: String, val status: Int = 0) : Exception(message)
 
 /** Reads the text behind an address, or fails when it is longer than `maxBytes`; only https, never falling back to http. */
 internal class BoundedText(http: OkHttpClient, private val version: String, private val maxBytes: Int) {
@@ -49,7 +49,7 @@ internal class BoundedText(http: OkHttpClient, private val version: String, priv
     }
 
     private fun Response.text(): String {
-        if (!isSuccessful) throw BoundedTextFailure("the address answered $code")
+        if (!isSuccessful) throw BoundedTextFailure("the address answered $code", code)
         val source = body.source()
         if (source.request(maxBytes + 1L)) throw BoundedTextFailure("the answer is over ${maxBytes / 1024} KiB")
         return source.readUtf8()

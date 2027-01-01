@@ -41,6 +41,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +85,7 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
     val attention = MutableStateFlow(TileAttention.PRESENT)
     val asked = mutableListOf<Duration>()
     val ran = mutableListOf<String>()
+    val sentHeaders = mutableListOf<Map<String, String>>()
     val drawings = mutableListOf<Map<TileSize, Scene>>()
     val account = MutableStateFlow<AccountReadings?>(null)
     val drawnLooks = mutableListOf<LookRows?>()
@@ -106,7 +109,10 @@ private class Bench(scope: TestScope, first: OwnTile, sharing: TileSharing? = nu
         attention,
         { line, _ -> source(line) },
         { source(it) },
-        { source(it.url.toString()) },
+        {
+            sentHeaders += it.headers
+            source(it.url.toString())
+        },
         { _, scenes, settle, room, state, look, life ->
             lives += life
             if (life?.renewed == false && drawnFor[room] == scenes) return@TileRuntime
@@ -186,7 +192,70 @@ private class LookBench(private val scope: TestScope, code: String = LEVELS, sha
     }
 }
 
+private val rating = TileProgram(
+    code = "tile({ api: 2, name: 'T', settings: { nick: { type: 'text', label: 'Nick', value: 'anna' } }, sample: { rating: { now: 1 } }, " +
+        "render(t) { const age = t.inputs.rating; return { nodes: [text([t.data.rating?.now ?? '-', age.stale, age.failed?.status ?? '-']" +
+        ".join(' '), 0, 0, 12)] }; } });",
+    source = "source({ needs: { rating: { uses: ['nick'], every: '1h', url: s => 'https://example.com/' + s.nick, " +
+        "headers: s => ({ 'X-Nick': s.nick }), read: a => ({ now: a.now }) } } });",
+)
+
+private val load = TileProgram(
+    code = "tile({ api: 2, name: 'T', sample: { gpu: { load: 9 } }, " +
+        "render(t) { return { nodes: [text([t.data.gpu?.load ?? '-', t.inputs.gpu.stale].join(' '), 0, 0, 12)] }; } });",
+    source = "source({ needs: { gpu: { shell: 'gpu', every: '1m' } } });",
+)
+
 class TileRuntimeTest {
+    @Test
+    fun anAddressMadeFromSettingsKeepsItsValueBesideAFailureAndThenAges() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = bench(rating, line = null)
+        bench.answer = { """{"now": 5}""" }
+        advanceTimeBy(70.minutes)
+        runCurrent()
+        assertEquals(List(2) { "https://example.com/anna" }, bench.ran)
+        assertEquals(mapOf("X-Nick" to "anna"), bench.sentHeaders.last())
+        assertEquals("5 false -", bench.texts.last())
+
+        bench.answer = { throw TileSourceFailure("the address answered 503", 503) }
+        advanceTimeBy(70.minutes)
+        runCurrent()
+        assertEquals("5 false 503", bench.texts.last())
+
+        advanceTimeBy(3.hours)
+        runCurrent()
+        assertEquals("5 true 503", bench.texts.last())
+    }
+
+    @Test
+    fun aLineOfTheNewApiRunsOnlyOnceApprovedAndIsDrawnWithoutItBefore() = runTest {
+        TileApi.builtAs("0-dev")
+        val bench = bench(load, line = null)
+        bench.answer = { """{"load": 7}""" }
+        runCurrent()
+        assertEquals(TileStatus.AwaitsApproval(listOf("gpu")), bench.status)
+        assertEquals("- false", bench.texts.last())
+        assertEquals(emptyList(), bench.ran)
+
+        bench.edit { it.copy(approvedLines = setOf("gpu")) }
+        advanceTimeBy(1.minutes)
+        runCurrent()
+        assertEquals("7 false", bench.texts.last())
+        assertEquals(TileStatus.Drawn, bench.status ?: TileStatus.Drawn)
+    }
+
+    @Test
+    fun aProgramOfTheNewApiCountsItsHoursInTheZoneOfTheAccount() = runTest {
+        TileApi.builtAs("0-dev")
+        val clock = TileProgram(code = "tile({ api: 2, name: 'T', render(t) { return { nodes: [text(String(t.time.hour), 0, 0, 12)] }; } });")
+
+        val bench = Bench(this, OwnTile(clock, setOf(small), emptySet(), zone = "Asia/Kathmandu"))
+
+        val there = bench.env.clock.now().toLocalDateTime(TimeZone.of("Asia/Kathmandu")).hour
+        assertEquals(there.toString(), bench.texts.last())
+    }
+
     @Test
     fun aCanvasIsKeptHereWithItsOutlinesAndTheSceneLeavesWithoutIt() = runTest {
         val code = "tile({ name: 'T', render() { return { nodes: [canvas(0, 0, 152, 72, c => { c.fill(rect(0, 0, 4, 4), 'primary'); }, { id: 'art' })] }; } });"

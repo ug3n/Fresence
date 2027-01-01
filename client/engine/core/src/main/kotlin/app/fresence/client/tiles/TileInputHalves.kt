@@ -1,10 +1,21 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.InputReading
 import app.fresence.model.toInstant
 import app.fresence.model.toWire
 import fresence.content.v1.InputFailure
 import fresence.content.v1.InputProblem
 import fresence.content.v1.InputValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okio.ByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -13,6 +24,50 @@ import fresence.content.v1.TileInput as InputObject
 private const val VALIDITY_PACES = 3
 private val LEAST_VALIDITY = 30.minutes
 private val LEAST_REPLACE_GAP = 1.minutes
+
+// A delay does not count the time the machine slept.
+private val AGE_CHECK = 1.minutes
+
+private val NO_OBJECTS: StateFlow<List<InputObject>> = MutableStateFlow(emptyList())
+
+/** The input objects of the account group as this device `id` has them; as it is here, nothing leaves the device. */
+internal class TileInputStore(
+    val id: ByteString = ByteString.EMPTY,
+    val objects: StateFlow<List<InputObject>> = NO_OBJECTS,
+    val sends: Flow<*> = emptyFlow<Unit>(),
+    val write: suspend (InputObject) -> Unit = {},
+)
+
+private fun InputReading.staleFrom(every: Duration): Instant? = value?.at?.toInstant()?.plus(validityOf(every))
+
+/** What a program gets of the age of an input, `t.inputs.<name>`. */
+internal fun InputReading.age(every: Duration, now: Instant): JsonObject = buildJsonObject {
+    value?.at?.let { put("at", it.toInstant().toEpochMilliseconds()) }
+    put("stale", staleFrom(every)?.let { now >= it } ?: false)
+    failure?.takeIf { failed }?.let { failure ->
+        val at = failure.at?.toInstant()?.toEpochMilliseconds()
+        put(
+            "failed",
+            buildJsonObject {
+                put("at", at)
+                put("since", failure.since?.toInstant()?.toEpochMilliseconds() ?: at)
+                put("status", failure.status)
+            },
+        )
+    }
+}
+
+/** Each set of readings, and again when a value of it gets past its validity. */
+internal fun Flow<Map<InputKey, InputReading>>.againWhenStale(every: (InputKey) -> Duration?, now: () -> Instant): Flow<Map<InputKey, InputReading>> =
+    transformLatest { readings ->
+        emit(readings)
+        while (true) {
+            val at = now()
+            val ahead = readings.mapNotNull { (key, reading) -> every(key)?.let(reading::staleFrom) }.filter { it > at }.minOrNull() ?: break
+            while (now() < ahead) delay(minOf(ahead - now(), AGE_CHECK))
+            emit(readings)
+        }
+    }
 
 /** How long a value of an address or a line with this pace counts. */
 internal fun validityOf(every: Duration): Duration = maxOf(every * VALIDITY_PACES, LEAST_VALIDITY)
