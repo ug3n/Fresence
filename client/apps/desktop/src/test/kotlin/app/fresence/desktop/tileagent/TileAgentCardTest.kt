@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import app.fresence.client.tiles.TileGuide
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.tileVersions
 import fresence.content.v1.BatteryTile
@@ -114,7 +115,9 @@ internal class TileAgentCardTest : ServedAgent() {
         fun kept() = account.value!!.saved_cards["c1"]?.layout?.style
 
         val refused = put(""","style":"manga@9"""")
-        assertTrue("there is no style `manga@9`; `style` is one of material@1" in refused, refused)
+        assertTrue("there is no style `manga@9`; `style` is one of " in refused, refused)
+        assertTrue("material@1" in TileGuide.styles, TileGuide.styles.toString())
+        assertTrue(TileGuide.styles.all { it in refused }, refused)
         assertEquals(null, kept())
 
         put(""","style":"material@1"""")
