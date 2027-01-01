@@ -17,6 +17,7 @@ import app.fresence.model.leavingAt
 import app.fresence.model.mergeCard
 import app.fresence.model.mergeSavedCard
 import app.fresence.model.named
+import app.fresence.model.tileIds
 import app.fresence.model.tileRefusal
 import app.fresence.model.toWire
 import app.fresence.model.withFallback
@@ -314,12 +315,13 @@ internal class AccountData(
                 if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))
             }
         }
-        madeHere((after.tiles.keys - before.tiles.keys).filterTo(HashSet()) { !held.knows(AccountEntry(name = "tiles", key = it)) })
+        madeHere((after.tileIds - before.tileIds).filterTo(HashSet()) { !held.knowsTile(it) })
         if (changed.isNotEmpty()) objects.write(group(), changed, queued)
     }
 
     // A removal stays in the log, so a tile put back after one is not new.
-    private fun Held.knows(entry: AccountEntry): Boolean = accountKey(entry).let { it in logged || it in waiting }
+    private fun Held.knowsTile(tile: String): Boolean =
+        listOf("tiles", "custom_tiles").map { accountKey(AccountEntry(name = it, key = tile)) }.any { it in logged || it in waiting }
 
     // The name and tiles given at creation and the name secret, unless already held. Only the creating device runs this;
     // a second maker of the secret would rename every avatar, so every other device waits for the objects a member device

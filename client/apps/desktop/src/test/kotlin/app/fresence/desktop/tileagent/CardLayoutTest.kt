@@ -4,6 +4,7 @@ import app.fresence.model.customTiles
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
+import fresence.content.v1.CustomTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneTile
@@ -80,6 +81,7 @@ class CardLayoutTest {
         val saved = SavedCard(layout = put.copy(row = put.row.map { it.copy(drawn = look) }), tiles = mapOf("dial" to TileProgram(code = "dial")))
 
         assertEquals(saved.layout, put.keepingLooks(saved))
+        assertEquals(saved.layout, put.keepingLooks(saved.copy(tiles = emptyMap(), custom_tiles = mapOf("dial" to CustomTile(name = "Dial")))))
         assertEquals(put, put.keepingLooks(saved.copy(tiles = emptyMap())))
         assertEquals(put, put.keepingLooks(null))
         assertEquals("material@1", put.keepingLooks(saved.copy(layout = put.copy(style = "material@1"))).style)

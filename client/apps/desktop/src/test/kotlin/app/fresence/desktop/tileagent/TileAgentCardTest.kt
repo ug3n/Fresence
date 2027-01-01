@@ -6,6 +6,7 @@ import app.fresence.model.tileVersions
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Color
 import fresence.content.v1.ComputerTile
+import fresence.content.v1.CustomTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.Layout
 import fresence.content.v1.MeasureTile
@@ -14,7 +15,11 @@ import fresence.content.v1.Widget
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
+import okio.DeflaterSink
+import okio.buffer
+import java.util.zip.Deflater
 import javax.imageio.ImageIO
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -319,6 +324,28 @@ internal class TileAgentCardTest : ServedAgent() {
         assertTrue("move by themselves" !in one, one)
         assertTrue("c1-main, c1-side all move by themselves" in two, two)
         assertEquals(1, Regex("c1-main: text `load` is 1\\.\\d:1 on \\w+").findAll(two).count(), two)
+    }
+
+    @Test
+    fun theCodeOfATileOfTheNewApiIsReadWithItsCardAndNamedOnceItIsNew() {
+        putMain()
+        putCard(otherClock(), MAIN)
+        account.update { held ->
+            val card = held!!.saved_cards.getValue("c1")
+            val packed = Buffer().also { out -> DeflaterSink(out, Deflater(Deflater.BEST_COMPRESSION, true)).buffer().use { it.writeUtf8(DRAWS) } }
+            val main = CustomTile(name = "Main", code = packed.readByteString())
+            held.copy(saved_cards = mapOf("c1" to card.copy(tiles = emptyMap(), custom_tiles = mapOf("c1-main" to main))))
+        }
+        val listed = answer("tile_list", """{"id":"c1"}""").text
+        assertTrue(listed.endsWith("$DRAWS\n\nNext: " + listed.substringAfterLast("Next: ")), listed)
+
+        time.advanceTimeBy(60_000)
+        runBlocking { bench.cards.ask("c1", "bigger", CardMakeup.MIX) }
+        answer("tile_wishes", "{}")
+        put("main", "4x2", "$DRAWS\n// again")
+        val stored = putCard(otherClock(), MAIN)
+
+        assertTrue("\n- new code: c1-main\n" in stored, stored)
     }
 
     @Test

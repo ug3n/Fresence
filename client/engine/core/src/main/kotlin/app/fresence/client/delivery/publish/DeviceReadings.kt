@@ -13,13 +13,16 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.pause
 import app.fresence.model.ClientError
 import app.fresence.model.PER_DEVICE
+import app.fresence.model.StoredTile
 import app.fresence.model.isAccessoryBattery
 import app.fresence.model.openCards
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.placedTiles
+import app.fresence.model.storedTile
 import fresence.content.v1.Content
 import fresence.content.v1.DeviceReading
 import fresence.content.v1.Element
+import fresence.content.v1.ElementRef
 import fresence.content.v1.HideSettings
 import fresence.content.v1.Tombstone
 import kotlinx.coroutines.channels.Channel
@@ -153,10 +156,15 @@ internal fun IdentityState.Ready.askedByOwnDevices(): Set<String> {
     return content.openCards
         .flatMap { it.placedTiles() }
         .filter { ref -> if (ref.device.size == 0) others.isNotEmpty() else ref.device in others }
-        .mapNotNull { content.tiles[it.element.removePrefix(TILE_PREFIX)] }
-        .flatMap { program -> program.choices.values.flatMap { it.from } }
+        .mapNotNull { content.storedTile(it.element.removePrefix(TILE_PREFIX)) }
+        .flatMap { it.chosenReadings() }
         .filter { it.device == device.bytes && (it.element in PER_DEVICE || isAccessoryBattery(it.element)) }
         .mapTo(HashSet()) { it.element }
+}
+
+private fun StoredTile.chosenReadings(): List<ElementRef> = when (this) {
+    is StoredTile.Old -> program.choices.values.flatMap { it.from }
+    is StoredTile.New -> setup.choices.values.flatMap { it.from }
 }
 
 internal fun Map<String, Element>?.gives(reading: DeviceReading): Boolean = reading.element?.let { this?.get(it.id)?.sameReading(it) } == true

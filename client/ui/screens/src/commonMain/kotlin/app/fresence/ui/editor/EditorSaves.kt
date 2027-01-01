@@ -24,6 +24,7 @@ import app.fresence.model.freeCardName
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programRef
+import app.fresence.model.tileIds
 import app.fresence.model.tileRefusal
 import app.fresence.protocol.SAVED_CARDS_MAX
 import app.fresence.ui.editor.sets.AccountChange
@@ -154,8 +155,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
     }
 
     private fun forgetReturned() {
-        val tiles = content?.tiles ?: return
-        val held = tiles.keys.mapTo(HashSet()) { TILE_PREFIX + it }
+        val held = (content ?: return).tileIds.mapTo(HashSet()) { TILE_PREFIX + it }
         unconfirmedRemovals.retainAll(held)
         removedElements.removeAll { it in held && it !in unconfirmedRemovals }
     }
@@ -228,7 +228,7 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
         val element = TILE_PREFIX + tile
         val held = layout(open).let { it.row + it.detail }.any { it.ownTileRef?.element == element }
         removedElements += element
-        if (content?.tiles?.containsKey(tile) == true) unconfirmedRemovals += element
+        if (tile in content?.tileIds.orEmpty()) unconfirmedRemovals += element
         for (scope in listOf(EditorScope.Main) + seen.rooms.map { EditorScope.Room(it.id) }) {
             layouts[scope]?.forget(element)
             val ownCard = layouts[scope]?.let { it.draft.latest != null } ?: (content?.slot(scope) != null)
@@ -420,7 +420,10 @@ class EditorSaves(private val agent: AccountEditing) : UiViewModel() {
 
     internal fun undo(scope: EditorScope, card: Card?, use: CardUse?) {
         val back = use?.takenBack { content ->
-            content.copy(tiles = content.tiles.filterKeys { TILE_PREFIX + it !in removedElements })
+            content.copy(
+                tiles = content.tiles.filterKeys { TILE_PREFIX + it !in removedElements },
+                custom_tiles = content.custom_tiles.filterKeys { TILE_PREFIX + it !in removedElements },
+            )
         } ?: EarlierCard
         replace(scope, card, back) { changes -> (if (use == null) changes else changes - use) + back }
     }

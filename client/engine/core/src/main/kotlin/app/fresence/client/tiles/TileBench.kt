@@ -180,7 +180,7 @@ data class RequestIds(
 /** The request that stands for an id; `answered` once a version of it is there. */
 data class Asking(val madeAt: Instant, val answered: Boolean = false)
 
-private val AccountContent.versionedTiles: List<String> get() = (tile_drafts.keys + tile_versions.keys).map { it.substringBeforeLast('/') }
+internal val AccountContent.versionedTiles: List<String> get() = (tile_drafts.keys + tile_versions.keys).map { it.substringBeforeLast('/') }
 
 private fun AccountContent.requestIds() = RequestIds(
     live = tile_wishes.keys + tileIds + versionedTiles + saved_cards.keys,

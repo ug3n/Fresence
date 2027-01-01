@@ -7,6 +7,7 @@ import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCard
 import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.WorkTile
+import app.fresence.model.storedTiles
 import app.fresence.model.withCardRenamed
 import app.fresence.model.withoutSavedCard
 import fresence.content.v1.CardPlan
@@ -74,7 +75,7 @@ internal class OwnCards(
 
     override fun cardDrawings(card: String): Flow<Map<String, SceneDrawing>> = content.map { it?.saved_cards?.get(card) }
         .distinctUntilChanged()
-        .map { saved -> saved?.layout?.let { bench.drawings(it, saved.tiles) }.orEmpty() }
+        .map { saved -> saved?.layout?.let { bench.drawings(it, saved.storedTiles.mapValues { (_, held) -> held.program() }) }.orEmpty() }
 
     override fun cardInWork(card: String): Flow<List<WorkTile>> = bench.inWork(card).map { tiles ->
         tiles.mapNotNull { (id, tile) ->

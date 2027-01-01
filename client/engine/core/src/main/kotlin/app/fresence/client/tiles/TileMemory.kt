@@ -6,6 +6,8 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountContent
 import app.fresence.model.heldBySet
+import app.fresence.model.storedTile
+import app.fresence.model.tileIds
 import fresence.content.v1.TileState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -54,13 +56,13 @@ internal class TileMemory(
 
     /** Starts the engine ahead of the first drawing or tap of an own tile, once the app is open. */
     suspend fun warm() {
-        content.first { !it?.tiles.isNullOrEmpty() }
+        content.first { !it?.tileIds.isNullOrEmpty() }
         atHand.first { it }
         withContext(engine) { SharedEngine.boot() }
     }
 
     val states: Flow<Map<String, TileState>> = combine(content, tapped) { account, own ->
-        account?.tiles?.keys.orEmpty().mapNotNull { tile -> newer(account?.tile_states?.get(tile), own[tile])?.let { tile to it } }.toMap()
+        account?.tileIds.orEmpty().mapNotNull { tile -> newer(account?.tile_states?.get(tile), own[tile])?.let { tile to it } }.toMap()
     }.distinctUntilChanged()
 
     private fun newer(saved: TileState?, own: TileState?): TileState? = listOfNotNull(saved, own).maxByOrNull(::actedAt)
@@ -74,7 +76,7 @@ internal class TileMemory(
             val own = tapped.value
             val at = now()
             val act = TileAct(name, at.toEpochMilliseconds(), value, zoneMinutes = zoneMinutes(at))
-            val code = account.tiles[tile]?.code ?: return null
+            val code = account.storedTile(tile)?.program()?.code ?: return null
             val turn = engineOf(tile, code).act(newer(account.tile_states[tile], own[tile]) ?: TileState(), act)
             if (turn !is TileResult.Ok || tapped.compareAndSet(own, own + (tile to turn.value.after))) return turn
         }
@@ -88,7 +90,7 @@ internal class TileMemory(
     private fun releaseOutdated(account: AccountContent?) {
         val held = kept.value ?: return
         val (tile, code) = held.first
-        if (account?.tiles?.get(tile)?.code != code && kept.compareAndSet(held, null)) held.second.close()
+        if (account?.storedTile(tile)?.program()?.code != code && kept.compareAndSet(held, null)) held.second.close()
     }
 
     fun undo(tile: String, turn: TileTurn) = tapped.update { it + (tile to turn.before.copy(acted_at = wireOf(now()))) }
@@ -116,7 +118,7 @@ internal class TileMemory(
     private suspend fun saveNow(tile: String) {
         val own = tapped.value[tile] ?: return
         val account = content.value ?: return
-        if (tile !in account.tiles && !account.heldBySet(tile) || newer(account.tile_states[tile], own) == account.tile_states[tile]) return
+        if (tile !in account.tileIds && !account.heldBySet(tile) || newer(account.tile_states[tile], own) == account.tile_states[tile]) return
         catchNonCancel({ e -> env.log.warn("tile_state_not_saved", "tile" to tile, cause = e) }) { save(tile, own) }
     }
 }

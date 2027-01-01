@@ -18,6 +18,8 @@ import app.fresence.client.runtime.launchOwned
 import app.fresence.client.tiles.drawings.DrawingRooms
 import app.fresence.client.tiles.drawings.TileDrawings
 import app.fresence.model.RoomId
+import app.fresence.model.storedTile
+import app.fresence.model.tileIds
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toWire
@@ -103,7 +105,7 @@ internal class OwnTiles(
     )
 
     private val asks = TileAsks(
-        { content.value?.tiles?.get(it)?.code },
+        { content.value?.storedTile(it)?.program()?.code },
         { memory.states.first()[it] },
         journal,
         serverClock::now,
@@ -111,7 +113,7 @@ internal class OwnTiles(
         dayStarts = { content.value?.tile_setups?.get(it)?.day_starts ?: 0 },
         tapAdds = { content.value?.tile_setups?.get(it)?.tap_adds },
         settings = { content.value?.tile_setups?.get(it)?.settings.orEmpty() },
-        knobs = { content.value?.tiles?.get(it)?.knobs.toJson() },
+        knobs = { content.value?.storedTile(it)?.program()?.knobs.toJson() },
     )
 
     init {
@@ -120,7 +122,7 @@ internal class OwnTiles(
 
     /** The journal of [tile] as its program declares it; null without a program that can be read here. */
     fun journalSpec(tile: String, records: Flow<List<TileRecord>>): Flow<JournalSpec?> {
-        val placed = content.map { it?.tiles?.get(tile)?.code to it?.tile_setups?.get(tile) }.distinctUntilChanged()
+        val placed = content.map { it?.storedTile(tile)?.program()?.code to it?.tile_setups?.get(tile) }.distinctUntilChanged()
         return combine(placed, records) { (_, setup), held ->
             val declared = asks.declaration(tile) ?: return@combine null
             declared.journalSpec(setup?.tap_adds, held)?.copy(setup = declared.journalSetup(setup?.tap_adds, setup?.day_starts ?: 0))
@@ -130,7 +132,7 @@ internal class OwnTiles(
     // Written only as the owner comes to this device: on a change of the object, two devices left on would overwrite each
     // other without end.
     private suspend fun followOwnerZone(shown: StateFlow<IdentityState>, now: () -> Instant, account: AccountData) =
-        combine(attention, content) { at, held -> at == TileAttention.PRESENT && !held?.tiles.isNullOrEmpty() }
+        combine(attention, content) { at, held -> at == TileAttention.PRESENT && !held?.tileIds.isNullOrEmpty() }
             .distinctUntilChanged()
             .filter { it }
             .collect {

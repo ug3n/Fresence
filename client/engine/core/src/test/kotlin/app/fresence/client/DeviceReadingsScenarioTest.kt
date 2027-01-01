@@ -6,10 +6,13 @@ import app.fresence.client.collect.Readings
 import app.fresence.client.collect.hideRulesOf
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.identity.accountGroupId
+import app.fresence.client.tiles.packed
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
+import app.fresence.model.StoredTile
 import app.fresence.model.scene.TileTrouble
+import app.fresence.model.withStoredTile
 import fresence.content.v1.Accessory
 import fresence.content.v1.Battery
 import fresence.content.v1.Element
@@ -84,11 +87,13 @@ private fun widget(tile: String, drawer: ByteString) =
 
 class DeviceReadingsScenarioTest {
     private class Stage(val phone: TestDevice, val laptop: TestDevice, val friend: TestDevice, val room: RoomId, val walked: Sensors) {
-        suspend fun place(tile: String, view: String, source: String, input: String, reading: String) {
+        suspend fun place(tile: String, view: String, source: String, input: String, reading: String, form: (TileProgram) -> StoredTile = StoredTile::Old) {
             val from = TileChoice(from = listOf(ElementRef(element = reading, device = phone.deviceId().bytes)))
-            val program = TileProgram(code = view, source = source, choices = mapOf(input to from))
+            val stored = form(TileProgram(code = view, source = source, choices = mapOf(input to from)))
             val layout = Layout(detail = listOf(widget(tile, laptop.deviceId().bytes)))
-            laptop.editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = layout), tiles = mapOf(tile to program)) }
+            laptop.editAccount(null) {
+                it.copy(main_card = it.main_card?.copy(layout = layout), tiles = emptyMap(), custom_tiles = emptyMap()).withStoredTile(tile, stored)
+            }
         }
 
         suspend fun friendSees(text: String) = laptop.account().let { author ->
@@ -152,6 +157,19 @@ class DeviceReadingsScenarioTest {
 
             harness.device("Phone", home = stage.phone.home, platform = "android", collector = Sensors(steps(4200))).core.setPresent(true)
             laptopWaitsFor(null)
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun aTileOfTheNewApiTakesTheReadingOfAnotherOwnDevice() = scenario {
+        try {
+            val stage = stage(steps(4200))
+            stage.place("walk", VIEW, SOURCE, "walk", "steps") { it.packed() }
+
+            stage.friendSees("4200 steps")
+            stage.laptopHolds("steps")
         } finally {
             harness.stopDevices()
         }

@@ -20,6 +20,7 @@ import app.fresence.model.scene.TileDress
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.dressed
 import app.fresence.model.scene.lookOf
+import app.fresence.model.storedTiles
 import app.fresence.model.tileOrigin
 import app.fresence.model.toInstant
 import fresence.content.v1.AllowedHost
@@ -157,7 +158,8 @@ internal fun ownTiles(id: IdentityState, config: Config): Map<String, OwnTile> {
     val senders = content.sends_readings.filterValues { it }.keys
     val onCards = Elements.tilesOfAllDevices(content)
     val zone = content.tile_zone?.zone.orEmpty()
-    return content.tiles.filterKeys { it in placed || it in onCards }.mapValues { (tile, program) ->
+    return content.storedTiles.filterKeys { it in placed || it in onCards }.mapValues { (tile, stored) ->
+        val program = stored.program()
         val everywhere = onCards[tile].orEmpty()
         val allSizes = everywhere.mapTo(LinkedHashSet()) { it.second }
         val settings = content.tile_setups[tile]?.settings.orEmpty()

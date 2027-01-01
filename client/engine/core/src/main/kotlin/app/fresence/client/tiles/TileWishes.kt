@@ -2,8 +2,8 @@ package app.fresence.client.tiles
 
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.model.AccountContent
+import app.fresence.model.heldVersions
 import app.fresence.model.scene.TileWishView
-import app.fresence.model.tileVersions
 import fresence.content.v1.CardPlan
 import fresence.content.v1.TileWish
 import fresence.content.v1.WishAnswer
@@ -104,7 +104,7 @@ internal fun AccountContent.wishInWork(tile: String, now: Instant, running: Set<
     val wish = tile_wishes[tile] ?: return null
     return when (wish.stage(now)) {
         WishStage.MADE -> wish.takeIf { tile in running }
-        WishStage.WAITING -> wish.takeIf { if (it.card.model() == null) tileVersions(tile).isEmpty() else saved_cards[tile]?.made_at != it.made_at }
+        WishStage.WAITING -> wish.takeIf { if (it.card.model() == null) heldVersions(tile).isEmpty() else saved_cards[tile]?.made_at != it.made_at }
         WishStage.MAKING, WishStage.IMPROVING, WishStage.FAILED, WishStage.PLANNED, WishStage.ASKED -> wish
     }
 }

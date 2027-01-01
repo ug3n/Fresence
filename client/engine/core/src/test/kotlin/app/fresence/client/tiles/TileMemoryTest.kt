@@ -2,6 +2,7 @@ package app.fresence.client.tiles
 
 import app.fresence.client.testEnv
 import app.fresence.model.AccountContent
+import app.fresence.model.StoredTile
 import fresence.content.v1.SavedCard
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -79,6 +80,20 @@ class TileMemoryTest {
         cups.memory.flush()
 
         assertEquals(1, cups.saved.size)
+    }
+
+    @Test
+    fun aTapOnATileOfTheNewApiIsCountedAndSaved() = runTest {
+        val cups = Cups(this)
+        val coffee = assertIs<StoredTile.New>(TileProgram(code = COUNTER).packed()).tile
+        cups.account.value = AccountContent(custom_tiles = mapOf("coffee" to coffee))
+
+        cups.tap()
+        cups.tap()
+        cups.memory.flush()
+
+        assertEquals(2.0, cups.held())
+        assertEquals(2.0, cups.account.value!!.tile_states["coffee"]?.cups())
     }
 
     @Test

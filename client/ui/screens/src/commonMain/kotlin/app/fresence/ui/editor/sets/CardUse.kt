@@ -11,6 +11,7 @@ import app.fresence.model.customTiles
 import app.fresence.model.looksLike
 import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.withProgramRef
+import app.fresence.model.storedTiles
 import app.fresence.model.takingBack
 import app.fresence.ui.editor.EditorScope
 import app.fresence.ui.editor.elements
@@ -82,7 +83,7 @@ internal class CardUse(
     fun asWritten(layout: Layout): Layout = layout.renamed(written?.names.orEmpty())
 
     fun takesBackTiles(content: AccountContent, card: Card?): Boolean =
-        written?.let { it.back(content, content.withSlot(scope, card)).tiles != content.tiles } ?: true
+        written?.let { it.back(content, content.withSlot(scope, card)).storedTiles != content.storedTiles } ?: true
 
     fun plan(content: AccountContent): BroughtCard = bring(content).also { planned = it.layout }
 
@@ -160,7 +161,7 @@ internal sealed interface SetUse {
 internal fun Layout.showsSameTiles(other: Layout): Boolean = looksLike(other) && customTiles == other.customTiles
 
 internal fun BroughtCard.keepsTilesAndSets(before: AccountContent): Boolean =
-    content.tiles == before.tiles && content.saved_cards.keys == before.saved_cards.keys
+    content.storedTiles == before.storedTiles && content.saved_cards.keys == before.saved_cards.keys
 
 private fun AccountContent.withUsed(card: String, used: Layout?): AccountContent {
     val saved = saved_cards[card] ?: return this

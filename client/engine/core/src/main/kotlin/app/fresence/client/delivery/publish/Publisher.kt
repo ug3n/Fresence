@@ -69,6 +69,7 @@ import app.fresence.model.cardFor
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
+import app.fresence.model.storedTile
 import fresence.content.v1.Content
 import fresence.content.v1.Element
 import fresence.content.v1.HideSettings
@@ -516,7 +517,7 @@ class Publisher internal constructor(
         val ready = view.ready ?: return emptyList()
         val placed = sceneAudience(view)
         val all = Elements.tilePlacements(ready.content, ready.device)
-        return scenes.value.filterKeys { it.tile in ready.content.tiles }.mapNotNull { (of, sizes) ->
+        return scenes.value.filterKeys { ready.content.storedTile(it.tile) != null }.mapNotNull { (of, sizes) ->
             val drawings = sizes.map { (size, drawn) -> drawn.shownHere(SceneSlot(of.tile, size)) }
             val element = sceneElement(of.tile, drawings) ?: return@mapNotNull null
             val look = drawings.firstOrNull()?.look

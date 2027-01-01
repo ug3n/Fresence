@@ -11,6 +11,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.StoredTile
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
+import app.fresence.model.heldVersions
 import app.fresence.model.openCards
 import app.fresence.model.ownerWords
 import app.fresence.model.scene.CanvasSlot
@@ -44,7 +45,7 @@ import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.scene.holdsAs
 import app.fresence.model.storedTile
-import app.fresence.model.tileVersions
+import app.fresence.model.tileIds
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
 import app.fresence.model.toInstant
@@ -272,21 +273,18 @@ internal class CustomTileFacade(
 
     private fun view(content: AccountContent?, status: TileAgentStatus, troubles: Map<String, TileTrouble>): CustomTilesView {
         if (content == null) return CustomTilesView()
-        val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
         val (unnamed, named) = content.tile_wishes.filterValues { it.card.model() == null }.entries.partition { it.value.open_ != null }
-        val tiles = (content.tiles.keys + drafted + named.map { it.key }).distinct().sorted().map { id ->
-            val versions = content.tileVersions(id)
-            val placed = content.tiles[id]
+        val tiles = (content.tileIds + content.versionedTiles + named.map { it.key }).distinct().sorted().map { id ->
+            val versions = content.heldVersions(id)
+            val placed = content.storedTile(id)
             CustomTile(
                 id = id,
-                name = placed?.name ?: versions.lastOrNull()?.second?.program?.name.orEmpty(),
-                setup = placed?.setup(),
-                versions = versions.map { (number, draft) ->
-                    TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
-                },
+                name = placed?.name ?: versions.lastOrNull()?.stored?.name.orEmpty(),
+                setup = placed?.program()?.setup(),
+                versions = versions.map { TileVersion(it.number, it.note, it.putAt?.toKotlinInstant() ?: Instant.DISTANT_PAST) },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
                 trouble = placed?.let { troubles[id] },
-                onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
+                onCard = placed?.let { on -> versions.lastOrNull { it.stored.untuned() == on.untuned() }?.number },
                 request = content.ownerWords(id),
             )
         }

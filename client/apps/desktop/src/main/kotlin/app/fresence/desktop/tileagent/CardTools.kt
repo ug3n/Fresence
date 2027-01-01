@@ -9,8 +9,10 @@ import app.fresence.client.tiles.TileGuide
 import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileRequest
 import app.fresence.client.tiles.TileWishHeld
+import app.fresence.client.tiles.program
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.programTile
+import app.fresence.model.storedTiles
 import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
 import fresence.content.v1.Layout
@@ -130,9 +132,11 @@ private fun changes(card: String, before: SavedCard, after: SavedCard): String {
             moved += name
         }
     }
-    val recoded = after.tiles.filter { (tile, program) ->
-        val old = before.tiles[tile]
-        old != null && (old.code != program.code || old.source != program.source)
+    val programsBefore = before.storedTiles.mapValues { it.value.program() }
+    val recoded = after.storedTiles.filter { (tile, stored) ->
+        val old = programsBefore[tile] ?: return@filter false
+        val program = stored.program()
+        old.code != program.code || old.source != program.source
     }.keys
     val lines = listOf("added" to added, "removed" to left.map { it.first }, "moved" to moved, "new code" to recoded)
         .filter { (_, tiles) -> tiles.isNotEmpty() }
@@ -199,7 +203,8 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
             put("detail", cardGrid(request.card, saved.layout?.detail.orEmpty()))
         }
         val sizes = saved.sizes()
-        val code = saved.tiles.entries.joinToString("") { (tile, program) ->
+        val code = saved.storedTiles.entries.joinToString("") { (tile, stored) ->
+            val program = stored.program()
             val source = if (program.source.isEmpty()) "" else "\n\nsource.js:\n${program.source}"
             "\n\nTile $tile ${sizes[tile]?.word().orEmpty()}:\n${program.code}$source"
         }

@@ -5,10 +5,12 @@ import app.fresence.client.tiles.TileApi
 import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileResult
 import app.fresence.client.tiles.TileStatus
+import app.fresence.client.tiles.packed
 import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.ElementId
 import app.fresence.model.RoomId
+import app.fresence.model.StoredTile
 import app.fresence.model.scene.FriendTile
 import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileActed
@@ -19,7 +21,6 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTouched
 import app.fresence.protocol.TILE_PROGRAMS_MAX
 import fresence.content.v1.AllowedHost
-import fresence.content.v1.CustomTile
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
@@ -87,6 +88,11 @@ private suspend fun TestDevice.putTile(id: String, code: String, source: String 
     editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = cardWith(id)), tiles = mapOf(id to TileProgram(code = code, source = source))) }
 }
 
+private suspend fun TestDevice.takeTile(id: String, code: String, source: String) {
+    val taken = assertIs<StoredTile.New>(TileProgram(code = code, source = source).packed()).tile.copy(origin = TileOrigin())
+    editAccount(null) { it.copy(main_card = it.main_card?.copy(layout = cardWith(id)), custom_tiles = mapOf(id to taken)) }
+}
+
 private suspend fun TestDevice.seesOn(room: RoomId, author: AccountId, text: String) {
     awaitModel(20.seconds) { m ->
         val scenes = m.cards[room]?.get(author)?.elements.orEmpty().values.flatMap { it.values }.mapNotNull { it.scene }
@@ -131,13 +137,13 @@ class TileProgramScenarioTest {
             ann.createRoom("Friends")
             ann.core.setPresent(true)
             val source = "source({ url: 'https://127.0.0.1:${home.localPort}/', every: '1h' });"
-            ann.editAccount(null) { it.copy(custom_tiles = mapOf("taken" to CustomTile(origin = TileOrigin()))) }
-
-            ann.putTile("taken", GPU, source)
-            ann.core.tiles.status.first { "private network" in it["taken"].toString() }
-            ann.editAccount(null) { it.copy(tiles = emptyMap(), custom_tiles = emptyMap()) }
-            ann.core.tiles.status.first { "taken" !in it }
-            assertEquals(0, reached.get())
+            for (tile in listOf("taken", "left~0123abcd")) {
+                ann.takeTile(tile, GPU, source)
+                ann.core.tiles.status.first { "private network" in it[tile].toString() }
+                assertEquals(0, reached.get(), tile)
+            }
+            ann.editAccount(null) { it.copy(custom_tiles = emptyMap()) }
+            ann.core.tiles.status.first { it.isEmpty() }
 
             ann.putTile("own", GPU, source)
             ann.core.tiles.status.first { it["own"] is TileStatus.NoData }

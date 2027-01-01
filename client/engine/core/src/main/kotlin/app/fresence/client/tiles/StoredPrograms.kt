@@ -41,7 +41,7 @@ private object UnpackedCodes {
 }
 
 /** Code that does not unpack is empty: the tile stays in the account and fails to start. */
-internal fun StoredTile.program(): TileProgram = when (this) {
+fun StoredTile.program(): TileProgram = when (this) {
     is StoredTile.Old -> program
 
     is StoredTile.New -> TileProgram(

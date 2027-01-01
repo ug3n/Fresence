@@ -15,6 +15,7 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.ownTileRef
 import app.fresence.model.scene.programTile
+import app.fresence.model.storedTiles
 import app.fresence.ui.editor.builtinShape
 import app.fresence.ui.editor.formsOffered
 import app.fresence.ui.editor.offers
@@ -142,7 +143,8 @@ internal fun builtinSettings(tile: Widget): JsonObject = buildJsonObject {
 /** An agent's layout does not name the look of a built-in tile, so the tile takes it from the same one in the saved card. */
 internal fun Layout.keepingLooks(saved: SavedCard?): Layout {
     val before = saved?.layout ?: return this
-    val left = (before.row + before.detail).filterTo(mutableListOf()) { it.ownTileRef == null && it.programTile in saved.tiles }
+    val held = saved.storedTiles.keys
+    val left = (before.row + before.detail).filterTo(mutableListOf()) { it.ownTileRef == null && it.programTile in held }
     fun Widget.withLook(): Widget {
         val same = left.filter { it.kind == kind && it.source == source }
         val from = same.firstOrNull { it.place == place } ?: same.firstOrNull() ?: return this

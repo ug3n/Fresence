@@ -17,6 +17,7 @@ import app.fresence.model.scene.lookRefs
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
 import app.fresence.model.scene.programTiles
+import app.fresence.model.tileIds
 import fresence.content.v1.Card
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
@@ -69,8 +70,10 @@ object Elements {
     }
 
     /** The programs of the account on this card, by tile. */
-    fun tilePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> =
-        placements(card, device).filterKeys { it.startsWith(TILE_PREFIX) }.mapKeys { it.key.removePrefix(TILE_PREFIX) }.filterKeys { it in content.tiles }
+    fun tilePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> {
+        val held = content.tileIds
+        return placements(card, device).filterKeys { it.startsWith(TILE_PREFIX) }.mapKeys { it.key.removePrefix(TILE_PREFIX) }.filterKeys { it in held }
+    }
 
     /** Those of [tilePlacements] that reach a room as a scene; a program widget is shown from its drawing. */
     fun scenePlacements(content: AccountContent, card: Card, device: DeviceId): Map<String, Set<Placement>> =
@@ -83,13 +86,16 @@ object Elements {
         .mapValues { it.value.flatten() }
 
     /** The device each card names for a tile and the size there, whichever device that is. A look is left out: only its device draws it. */
-    fun tilesOfAllDevices(content: AccountContent): Map<String, List<Pair<DeviceId, TileSize>>> = content.openCards
-        .flatMap { it.openTiles }
-        .mapNotNull { widget ->
-            val tile = widget.programTile?.takeIf { it in content.tiles && !widget.hasLook } ?: return@mapNotNull null
-            tile to (DeviceId(checkNotNull(widget.programRef).device) to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1))
-        }
-        .groupBy({ it.first }, { it.second })
+    fun tilesOfAllDevices(content: AccountContent): Map<String, List<Pair<DeviceId, TileSize>>> {
+        val held = content.tileIds
+        return content.openCards
+            .flatMap { it.openTiles }
+            .mapNotNull { widget ->
+                val tile = widget.programTile?.takeIf { it in held && !widget.hasLook } ?: return@mapNotNull null
+                tile to (DeviceId(checkNotNull(widget.programRef).device) to TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1))
+            }
+            .groupBy({ it.first }, { it.second })
+    }
 
     fun referenced(content: AccountContent, id: String): Boolean = content.openCards.any { card -> elementRefs(card).any { it.element == id } }
 

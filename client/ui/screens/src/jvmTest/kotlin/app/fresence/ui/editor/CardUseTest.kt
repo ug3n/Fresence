@@ -35,12 +35,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import fresence.content.v1.CustomTile as NewTile
 
 private const val MINE = "My card"
 private val weekend = EditorScope.Room(Sample.weekend)
@@ -152,6 +154,23 @@ class CardUseTest : MainClockTest() {
         assertTrue(rig.shown.looksLike(shows("lamp")))
         assertEquals(setOf("lamp"), rig.content.tiles.keys)
         assertEquals(listOf(MINE), rig.content.saved_cards.filterKeys { it != "tokyo" && it != "lamp" }.map { it.value.name })
+    }
+
+    @Test
+    fun undoOfACorrectedSetBringsTheOldTileOfTheNewApiBack() = runTestOnMain {
+        val old = NewTile(name = "Tower", code = "tower".encodeUtf8())
+        val pink = old.copy(code = "pink tower".encodeUtf8())
+        val set = tokyo.copy(tiles = emptyMap(), custom_tiles = mapOf("tower" to pink), used = tokyo.layout)
+        val rig = rig({ showing(shows("tower"), emptyMap(), mapOf("tokyo" to set)).copy(custom_tiles = mapOf("tower" to old)) })
+
+        rig.use("tokyo")
+        saved()
+        assertEquals(mapOf("tower" to pink), rig.content.custom_tiles)
+        assertNotNull(rig.editor.ui.undo)
+
+        rig.editor.undo()
+        saved()
+        assertEquals(mapOf("tower" to old), rig.content.custom_tiles)
     }
 
     @Test

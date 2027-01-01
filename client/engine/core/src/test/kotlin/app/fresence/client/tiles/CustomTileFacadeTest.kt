@@ -812,11 +812,27 @@ class CustomTileFacadeTest {
         val open = held.tiles.view.first { it.tiles.singleOrNull()?.setup != null }.tiles.single().setup!!
 
         held.account.update { account ->
-            val moved = account!!.tiles.getValue("gpu").let { it.copy(choices = it.choices.mapValues { (_, choice) -> choice.copy(computer = computer) }) }
-            account.copy(tiles = mapOf("gpu" to moved))
+            val setup = account!!.tile_setups.getValue("gpu")
+            val moved = setup.copy(choices = setup.choices.mapValues { (_, choice) -> choice.copy(computer = computer) })
+            account.copy(tile_setups = mapOf("gpu" to moved))
         }
         held.tiles.tuneTile(look("gpu").copy(setup = open))
-        assertEquals(computer, held.account.value!!.tiles.getValue("gpu").choices.getValue("gpu").computer)
+        assertEquals(computer, held.account.value!!.tile_setups.getValue("gpu").choices.getValue("gpu").computer)
+    }
+
+    @Test
+    fun aPlacedTileOfTheNewApiIsShownWithItsNameItsToneAndTheVersionOnTheCard() = runTest {
+        TileApi.builtAs("0-dev")
+        val held = Factory(this)
+        held.pasted("gpu", LINE_OF_ONE)
+        fun shown() = runCurrent().let { held.tiles.view.value.tiles.single() }
+        assertEquals(listOf(1) to null, shown().versions.map { it.number } to shown().onCard)
+
+        val tone = TileTone.Named.entries.first()
+        held.tiles.placeTile(look("gpu", tone = tone), emptyList())
+
+        assertEquals(held.account.value!!.custom_tiles.getValue("gpu").name, shown().name)
+        assertEquals(tone to 1, shown().setup?.tone to shown().onCard)
     }
 
     private fun Factory.holds(tile: String, vararg bound: ByteString) {

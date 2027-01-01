@@ -25,6 +25,7 @@ import app.fresence.model.scene.TILE_PREFIX
 import app.fresence.model.scene.placedTiles
 import app.fresence.model.scene.programRef
 import app.fresence.model.scene.programTile
+import app.fresence.model.tileIds
 import app.fresence.model.tiles.LogHead
 import fresence.content.v1.Content
 import fresence.content.v1.Device
@@ -82,13 +83,14 @@ internal class OwnTileRooms(
     override fun shown(): Map<RoomId, Set<String>> {
         val me = ready ?: return emptyMap()
         val hidden = privacy.at(me).hiddenRooms
+        val held = me.content.tileIds
         return memberRooms(rooms.value, me).associateWith { room ->
             if (room in hidden) return@associateWith emptySet()
-            cardFor(me.content, room).openTiles.mapNotNull { it.programTile }.filterTo(HashSet()) { it in me.content.tiles }
+            cardFor(me.content, room).openTiles.mapNotNull { it.programTile }.filterTo(HashSet()) { it in held }
         }
     }
 
-    override fun kept(): Set<String> = ready?.content?.tiles?.keys.orEmpty()
+    override fun kept(): Set<String> = ready?.content?.tileIds.orEmpty()
 
     override fun draws(): (String) -> Boolean = addedDevice.draws()
 
