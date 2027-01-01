@@ -139,7 +139,8 @@ private fun Question(question: LinkQuestion, plate: Color, content: Color, onCan
         contentColor = content,
     ) {
         Column(Modifier.padding(PanelPadding), Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+            val domainEndFirst = rememberScrollState(Int.MAX_VALUE)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(domainEndFirst), Arrangement.spacedBy(6.dp)) {
                 Text(question.host, style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold))
                 Text(from, style = MaterialTheme.typography.titleMedium)
             }
