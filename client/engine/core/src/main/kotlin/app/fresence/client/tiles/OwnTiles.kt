@@ -109,6 +109,7 @@ internal class OwnTiles(
         serverClock::now,
         env.zone,
         dayStarts = { content.value?.tile_setups?.get(it)?.day_starts ?: 0 },
+        tapAdds = { content.value?.tile_setups?.get(it)?.tap_adds },
         settings = { content.value?.tile_setups?.get(it)?.settings.orEmpty() },
         knobs = { content.value?.tiles?.get(it)?.knobs.toJson() },
     )
@@ -119,8 +120,11 @@ internal class OwnTiles(
 
     /** The journal of [tile] as its program declares it; null without a program that can be read here. */
     fun journalSpec(tile: String, records: Flow<List<TileRecord>>): Flow<JournalSpec?> {
-        val placed = content.map { it?.tiles?.get(tile)?.code to it?.tile_setups?.get(tile)?.tap_adds }.distinctUntilChanged()
-        return combine(placed, records) { (_, tapAdds), held -> asks.declaration(tile)?.journalSpec(tapAdds, held) }
+        val placed = content.map { it?.tiles?.get(tile)?.code to it?.tile_setups?.get(tile) }.distinctUntilChanged()
+        return combine(placed, records) { (_, setup), held ->
+            val declared = asks.declaration(tile) ?: return@combine null
+            declared.journalSpec(setup?.tap_adds, held)?.copy(setup = declared.journalSetup(setup?.tap_adds, setup?.day_starts ?: 0))
+        }
     }
 
     // Written only as the owner comes to this device: on a change of the object, two devices left on would overwrite each

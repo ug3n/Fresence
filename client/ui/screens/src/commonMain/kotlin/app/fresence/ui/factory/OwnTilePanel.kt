@@ -44,6 +44,7 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.ownTileRef
+import app.fresence.model.tiles.JournalSetup
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
 import app.fresence.ui.resources.factory_allow_line
@@ -56,10 +57,12 @@ import app.fresence.ui.resources.factory_trouble_reading
 import app.fresence.ui.resources.factory_trouble_reading_from
 import app.fresence.ui.resources.factory_trouble_reading_update
 import app.fresence.ui.resources.factory_trouble_unallowed
+import app.fresence.ui.resources.tile_day_starts
 import app.fresence.ui.resources.tile_host_gets
 import app.fresence.ui.resources.tile_host_gets_nothing
 import app.fresence.ui.resources.tile_journal
 import app.fresence.ui.resources.tile_review_line
+import app.fresence.ui.resources.tile_tap_adds
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.Symbol
@@ -78,6 +81,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.seconds
 
 private val SAME_SCENE_WITHIN = 1.seconds
+private const val TAP_ADDS = "tap_adds"
+private const val DAY_STARTS = "day_starts"
 
 @Composable
 private fun EditorTiles.madeTile(widget: Widget): CustomTile? {
@@ -139,7 +144,7 @@ internal fun OwnTilePanel(
         if (said.toned) TonePanel(setup.tone, tones, { own.card.tune(look.copy(setup = setup.copy(tone = it))) })
         Column {
             key(tile.id) { TileSourceLine(said.sources) }
-            PanelRows(own, tile, widget.id)
+            PanelRows(own, tile, widget.id, pickerOf)
         }
     }
 }
@@ -194,16 +199,55 @@ internal fun TileTroubleLine(own: EditorTiles, tile: CustomTile, modifier: Modif
 }
 
 @Composable
-private fun PanelRows(own: EditorTiles, tile: CustomTile, widget: String) {
+private fun PanelRows(
+    own: EditorTiles,
+    tile: CustomTile,
+    widget: String,
+    pickerOf: @Composable (TileSettingField, FieldValue?, (FieldValue) -> Unit) -> Unit,
+) {
     val open = own.openJournal
     val spec by remember(tile.id) { own.card.journal.spec(tile.id) }.collectAsStateWithLifecycle(null)
     val journal = open?.takeIf { spec != null }
     val field = own.field?.takeIf { tile.versions.size > 1 }
-    if (journal == null && field == null) return
+    val setup = spec?.setup
+    if (setup == null && journal == null && field == null) return
     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+        setup?.let { key(tile.id) { JournalSetupRows(own.card, tile.id, it, spec?.unit.orEmpty(), pickerOf) } }
         journal?.let { PanelRow("list_alt", stringResource(Res.string.tile_journal)) { it(tile.id) } }
         field?.let { PanelRow("history", stringResource(Res.string.tile_versions), tile.versions.size.toString()) { it.versionsOf = widget } }
     }
+}
+
+@Composable
+private fun JournalSetupRows(
+    card: CardTiles,
+    tile: String,
+    setup: JournalSetup,
+    unit: String,
+    pickerOf: @Composable (TileSettingField, FieldValue?, (FieldValue) -> Unit) -> Unit,
+) {
+    val amount = TileSettingField(
+        TAP_ADDS,
+        "number",
+        stringResource(Res.string.tile_tap_adds),
+        setup.tapAdds?.let { FieldValue(number = it) },
+        hint = setup.own?.let(::numberText).orEmpty(),
+        unit = unit,
+        min = setup.min,
+        max = setup.max,
+    )
+    val start = TileSettingField(DAY_STARTS, "time", stringResource(Res.string.tile_day_starts), FieldValue(time = setup.dayStarts))
+    TileSettingFields(
+        listOf(amount, start),
+        { name, value ->
+            if (name == TAP_ADDS) {
+                card.setTapAdds(tile, value?.number)
+            } else {
+                value?.time?.let { card.setDayStart(tile, it) }
+            }
+        },
+        picker = pickerOf,
+    )
 }
 
 @Composable

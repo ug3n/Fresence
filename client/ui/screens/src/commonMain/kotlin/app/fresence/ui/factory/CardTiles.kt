@@ -253,6 +253,10 @@ class CardTiles(
     /** Writes a setting the user filled; null takes it back. A tile that is gone by then keeps nothing. */
     fun setSetting(tile: String, name: String, value: FieldValue?) = writeOn(tile, "tile_setting_failed") { tiles.setTileSetting(tile, name, value) }
 
+    fun setTapAdds(tile: String, amount: Double?) = writeOn(tile, "tile_setting_failed") { tiles.setTileTapAdds(tile, amount) }
+
+    fun setDayStart(tile: String, minutes: Int) = writeOn(tile, "tile_setting_failed") { tiles.setTileDayStart(tile, minutes) }
+
     fun allowHosts(tile: String, hosts: List<AllowedHost>) = writeOn(tile, "tile_hosts_not_allowed") { tiles.allowTileHosts(tile, hosts) }
 
     private fun writeOn(tile: String, failure: String, write: suspend () -> Unit) {

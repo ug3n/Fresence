@@ -436,6 +436,12 @@ interface CustomTiles {
     /** A null `value` goes back to the program's own. */
     suspend fun setTileSetting(tile: String, name: String, value: FieldValue?)
 
+    /** The first number of a tapped record; null goes back to the program's own. */
+    suspend fun setTileTapAdds(tile: String, amount: Double?)
+
+    /** `minutes` after midnight. */
+    suspend fun setTileDayStart(tile: String, minutes: Int)
+
     /** `hosts` are those the user was shown, not what the program asks by now. */
     suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>)
 

@@ -248,6 +248,10 @@ abstract class SampleTiles internal constructor(
 
     override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = Unit
 
+    override suspend fun setTileTapAdds(tile: String, amount: Double?) = Unit
+
+    override suspend fun setTileDayStart(tile: String, minutes: Int) = Unit
+
     override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = Unit
 
     override suspend fun tuneTile(look: TileLook) {

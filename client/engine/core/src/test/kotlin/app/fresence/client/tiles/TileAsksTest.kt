@@ -63,6 +63,16 @@ class TileAsksTest {
     }
 
     @Test
+    fun aTapAddsTheAmountTheOwnerSetAndAnActsOwnNumberStays() = runTest {
+        val set = TileAsks({ DIARY }, { null }, journal, { NOW }, { TimeZone.UTC }, newApi = true, tapAdds = { 330.0 })
+
+        set.tap("t", "plain", null)
+        set.answer("t", "pick", FieldValue(choice = "tea"), null)
+
+        assertEquals(listOf(330.0, 100.0), journal.records.map { it["ml"]?.number })
+    }
+
+    @Test
     fun anEmptyPhraseMakesNoRecord() = runTest {
         assertEquals(TileAnswered.Empty, say(""))
         assertEquals(TileAnswered.Empty, say("   \n "))

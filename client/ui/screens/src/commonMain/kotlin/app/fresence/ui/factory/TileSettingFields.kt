@@ -150,7 +150,7 @@ private fun String.wholeCharsUpTo(most: Int): String {
     return take(if (this[most - 1].isHighSurrogate()) most - 1 else most)
 }
 
-private fun numberText(number: Double): String =
+internal fun numberText(number: Double): String =
     if (abs(number) < WHOLE_UP_TO && number == number.roundToLong().toDouble()) number.roundToLong().toString() else number.toString()
 
 private val TileSettingField.text: String

@@ -562,10 +562,17 @@ internal class CustomTileFacade(
         held.onCard(look.tile, placed.with(look.setup))
     }
 
-    override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = editAccount { held ->
-        val setup = held.tile_setups[tile] ?: StoredSetup()
+    override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = editSetup(tile) { setup ->
         val settings = if (value == null) setup.settings - name else setup.settings + (name to value)
-        held.copy(tile_setups = held.tile_setups + (tile to setup.copy(settings = settings)))
+        setup.copy(settings = settings)
+    }
+
+    override suspend fun setTileTapAdds(tile: String, amount: Double?) = editSetup(tile) { it.copy(tap_adds = amount) }
+
+    override suspend fun setTileDayStart(tile: String, minutes: Int) = editSetup(tile) { it.copy(day_starts = minutes) }
+
+    private suspend fun editSetup(tile: String, edit: (StoredSetup) -> StoredSetup) = editAccount { held ->
+        held.copy(tile_setups = held.tile_setups + (tile to edit(held.tile_setups[tile] ?: StoredSetup())))
     }
 
     override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = editAccount { it.allowing(tile, hosts) }

@@ -92,6 +92,10 @@ internal class EngineTiles(
 
     override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = of(tile).setTileSetting(tile, name, value)
 
+    override suspend fun setTileTapAdds(tile: String, amount: Double?) = of(tile).setTileTapAdds(tile, amount)
+
+    override suspend fun setTileDayStart(tile: String, minutes: Int) = of(tile).setTileDayStart(tile, minutes)
+
     override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = of(tile).allowTileHosts(tile, hosts)
 
     override suspend fun tuneTile(look: TileLook) {

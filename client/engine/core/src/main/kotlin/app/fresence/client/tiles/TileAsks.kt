@@ -55,6 +55,7 @@ internal class TileAsks(
     private val thread: CoroutineDispatcher = TileRunner.engineThread,
     private val newApi: Boolean = TileApi.open,
     private val dayStarts: (tile: String) -> Int = { 0 },
+    private val tapAdds: (tile: String) -> Double? = { null },
     private val settings: (tile: String) -> Map<String, FieldValue> = { emptyMap() },
     private val knobs: (tile: String) -> JsonObject = { JsonObject(emptyMap()) },
 ) {
@@ -123,7 +124,7 @@ internal class TileAsks(
             knobs = knobs(tile),
         )
         val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return null
-        val fields = declared.recordFields(returned.value, asked) ?: return null
+        val fields = declared.recordFields(returned.value, asked, tapAdds(tile)) ?: return null
         return journal.add(tile, at, zone, fields + entered)
     }
 
@@ -188,10 +189,11 @@ private fun Date.exists() = try {
     false
 }
 
-private fun TileDeclaration.recordFields(returned: JsonObject, asked: String): Map<String, FieldValue>? {
+private fun TileDeclaration.recordFields(returned: JsonObject, asked: String, tapAdds: Double?): Map<String, FieldValue>? {
     val declared = record.mapNotNull { (name, field) -> field.value?.let { fieldValue(field.type, it)?.let { value -> name to value } } }.toMap()
+    val set = tapAdds?.let { amount -> firstNumber()?.let { mapOf(it.key to FieldValue(number = amount)) } }.orEmpty()
     val given = (returned - asked).mapValues { (name, json) -> record[name]?.let { fieldValue(it.type, json) } ?: return null }
-    return declared + given
+    return declared + set + given
 }
 
 internal fun fieldValue(type: String, json: JsonElement): FieldValue? = try {

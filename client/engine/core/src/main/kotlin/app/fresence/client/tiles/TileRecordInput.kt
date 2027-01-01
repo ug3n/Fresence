@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.tiles.JournalSetup
 import app.fresence.model.tiles.JournalSpec
 import app.fresence.model.tiles.journalSpecOf
 import app.fresence.model.toInstant
@@ -36,9 +37,16 @@ internal fun TileDeclaration.recordEntries(records: List<TileRecord>) = JsonArra
     },
 )
 
+internal fun TileDeclaration.firstNumber() = record.entries.firstOrNull { it.value.type == "number" }
+
+internal fun TileDeclaration.journalSetup(tapAdds: Double?, dayStarts: Int): JournalSetup? {
+    val (_, field) = firstNumber()?.takeUnless { isShared() } ?: return null
+    return JournalSetup(tapAdds, field.value?.doubleOrNull, dayStarts, field.min, field.max)
+}
+
 /** The journal of the app edits the first number of a record; a program that declares none has no journal yet. */
 internal fun TileDeclaration.journalSpec(tapAdds: Double?, records: List<TileRecord>): JournalSpec? {
-    val (name, field) = record.entries.firstOrNull { it.value.type == "number" } ?: return null
+    val (name, field) = firstNumber() ?: return null
     val latest = records.sortedByDescending { it.at?.toInstant() }.firstNotNullOfOrNull { it.fields[name]?.number }
     val default = tapAdds ?: field.value?.doubleOrNull ?: latest ?: field.min ?: 1.0
     return journalSpecOf(name, default, field.label ?: name, field.unit)

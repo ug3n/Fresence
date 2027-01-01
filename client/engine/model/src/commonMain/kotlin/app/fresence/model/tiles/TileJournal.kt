@@ -19,7 +19,17 @@ sealed interface JournalAdded {
     data class Refused(val why: JournalRefusal) : JournalAdded
 }
 
-data class JournalSpec(val field: String, val default: Double, val step: Double, val label: String = "", val unit: String = "")
+/** What the owner set for the records of a tile; [own] is the amount the program declares, [dayStarts] minutes after midnight. */
+data class JournalSetup(val tapAdds: Double?, val own: Double?, val dayStarts: Int, val min: Double?, val max: Double?)
+
+data class JournalSpec(
+    val field: String,
+    val default: Double,
+    val step: Double,
+    val label: String = "",
+    val unit: String = "",
+    val setup: JournalSetup? = null,
+)
 
 /** What the entries say by themselves, for a tile whose program cannot be read here. */
 fun journalSpecOf(records: List<TileRecord>): JournalSpec? = records
