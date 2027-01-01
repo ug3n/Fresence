@@ -11,6 +11,7 @@ import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
 import app.fresence.model.heldBySet
 import app.fresence.model.openCards
+import app.fresence.model.ownerWords
 import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CardMakeup
 import app.fresence.model.scene.CustomCards
@@ -272,6 +273,7 @@ internal class CustomTileFacade(
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
                 trouble = placed?.let { troubles[id] },
                 onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
+                request = content.ownerWords(id),
             )
         }
         val agent = content.tile_agent?.let {

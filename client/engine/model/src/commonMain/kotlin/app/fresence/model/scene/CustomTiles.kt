@@ -126,6 +126,8 @@ data class CustomTile(
     val wish: TileWishView?,
     val trouble: TileTrouble?,
     val onCard: Int? = null,
+    /** The owner's words the tile is asked for again with; empty when none are kept. */
+    val request: String = "",
 )
 
 /** A request of [CustomTiles.ask] whose kind the agent has not named: it may become a tile, a card or a change of one. */

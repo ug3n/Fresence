@@ -318,6 +318,19 @@ fun AccountContent.tileVersions(tile: String): List<Pair<Int, TileDraft>> = tile
     if (number == null || key != draftKey(tile, number)) null else number to draft
 }.sortedBy { it.first }
 
+/** What the owner asked for over the versions of the tile, oldest first. Past the bound of a wish the first request and the newest ones stay. */
+fun AccountContent.ownerWords(tile: String): String {
+    val asked = (tileVersions(tile).map { it.second.program } + tiles[tile])
+        .mapNotNull { program -> program?.request?.trim()?.takeIf { it.isNotEmpty() } }.distinct()
+    val first = asked.firstOrNull() ?: return ""
+    var left = TILE_WISH_MAX_CHARS - first.length
+    val changes = asked.drop(1).asReversed().takeWhile { change ->
+        left -= change.length + 1
+        left >= 0
+    }
+    return (listOf(first) + changes.asReversed()).joinToString("\n")
+}
+
 private fun draftKey(tile: String, version: Int) = "$tile/$version"
 
 /**

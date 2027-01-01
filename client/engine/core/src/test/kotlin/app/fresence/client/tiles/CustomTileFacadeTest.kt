@@ -365,6 +365,19 @@ class CustomTileFacadeTest {
     }
 
     @Test
+    fun aTileTellsTheWordsItWasFirstAskedWithAfterAChange() = runTest {
+        val held = Factory(this)
+        for ((words, code) in listOf("count my coffee" to PLAIN, "make it white" to WHITE)) {
+            held.tiles.askForTile("cups", words)
+            held.pasted("cups", code)
+        }
+        held.tiles.placeTile(look("cups", version = 2), emptyList())
+        runCurrent()
+
+        assertEquals("count my coffee\nmake it white", held.tiles.view.value.tiles.single().request)
+    }
+
+    @Test
     fun thePanelOfAPlacedTileTellsEachInputWithItsDeviceItsAgeAndTheFailureAfterTheValue() = runTest {
         TileApi.builtAs("0-dev")
         val held = Factory(this)

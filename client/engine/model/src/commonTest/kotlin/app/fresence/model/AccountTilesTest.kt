@@ -97,6 +97,28 @@ class AccountTilesTest {
         assertEquals(onCard.tiles, again.tiles)
     }
 
+    private fun askedAs(vararg requests: String) = requests.foldIndexed(AccountContent()) { at, held, request ->
+        held.withDraft("cups", TileDraft(program = cups.copy(request = request, code = "tile($at)"), put_at = ofEpochSecond(at.toLong(), 0)))
+    }
+
+    @Test
+    fun theWordsOfATileHoldTheFirstRequestAndEveryChangeOnce() {
+        val content = askedAs("count my coffee", "make it blue", "", "make it blue", " bigger digits ")
+        val placed = content.copy(tiles = mapOf("cups" to cups.copy(request = "make it blue")))
+
+        assertEquals("count my coffee\nmake it blue\nbigger digits", placed.ownerWords("cups"))
+        assertEquals("steps", AccountContent(tiles = mapOf("walk" to cups.copy(request = "steps"))).ownerWords("walk"))
+        assertEquals("", placed.ownerWords("gpu"))
+    }
+
+    @Test
+    fun wordsTooLongForAWishKeepTheFirstRequestAndTheNewestChanges() {
+        val long = "b".repeat(TILE_WISH_MAX_CHARS - 20)
+
+        assertEquals("count my coffee\nblue", askedAs("count my coffee", long, "blue").ownerWords("cups"))
+        assertEquals(TILE_WISH_MAX_CHARS, askedAs("a".repeat(TILE_WISH_MAX_CHARS), "blue").ownerWords("cups").length)
+    }
+
     @Test
     fun theOldestVersionsMakeRoomForANewOne() {
         val versions = (1..TILE_DRAFTS_MAX + 2).toList()
