@@ -8,6 +8,7 @@ import app.fresence.client.tiles.check.addFault
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
 import app.fresence.model.READ_BY
+import app.fresence.model.canvas.canvasCost
 import app.fresence.model.drawingDevice
 import app.fresence.model.mixingDevice
 import app.fresence.model.scene.CardMakeup
@@ -797,7 +798,8 @@ class TileBench(
             if (shown) drawn += drawing
             val scene = drawing.scene
             val colours = schemes.flatMap { (name, palette) -> lookAtColours(scene, name, palette) }
-            (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours).forEach { found.add(it, place) }
+            val cost = canvasCost(scene, art.outlines, glyphs = art.glyphs).refusal?.let(TileLook::CostlyCanvas)
+            (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours + listOfNotNull(cost)).forEach { found.add(it, place) }
         }
     }
 

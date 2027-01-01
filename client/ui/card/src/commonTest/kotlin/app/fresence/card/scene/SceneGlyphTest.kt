@@ -1,5 +1,6 @@
 package app.fresence.card.scene
 
+import app.fresence.model.canvas.canvasCost
 import fresence.content.v1.CanvasFill
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.CanvasPaint

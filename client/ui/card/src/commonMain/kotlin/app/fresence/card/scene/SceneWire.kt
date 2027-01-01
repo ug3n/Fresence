@@ -2,10 +2,10 @@ package app.fresence.card.scene
 
 import app.fresence.model.allNodes
 import app.fresence.model.brokenBound
+import app.fresence.model.canvas.canvasCost
+import app.fresence.model.canvas.drawnSize
 import app.fresence.model.scene.TILE_TEXT_MARGIN
 import app.fresence.model.scene.opensLink
-import app.fresence.protocol.CARD_DETAIL_GRID_ROWS
-import app.fresence.protocol.CARD_GRID_COLS
 import fresence.content.v1.Ease
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
@@ -39,12 +39,6 @@ fun sceneOf(wire: WireScene, outlines: List<Outline> = emptyList(), glyphs: List
 
 private fun Tap.offered(): Tap? = takeIf { open_.isEmpty() || act.isEmpty() && opensLink(open_) }
 
-internal fun WireScene.drawnSize(): Pair<Float, Float>? {
-    val drawnWidth = side(width, sceneSpan(2), sceneSpan(CARD_GRID_COLS)) ?: return null
-    val drawnHeight = side(height, sceneSpan(1), sceneSpan(CARD_DETAIL_GRID_ROWS)) ?: return null
-    return drawnWidth to drawnHeight
-}
-
 // The commands of a canvas are bounded by their cost, the rest of the scene by the bounds of a scene.
 private fun WireScene.undrawn() = copy(
     nodes = nodes.map { it.undrawn() },
@@ -72,12 +66,6 @@ private fun SceneNode.fittedIn(width: Float): SceneNode {
 }
 
 private fun Num?.restsAt(value: Float) = this == null || this == Num.Rest(value)
-
-private fun side(sent: Float, default: Float, max: Float): Float? = when {
-    !sent.isFinite() || sent <= 0f -> default
-    sent > max -> null
-    else -> sent.coerceAtLeast(SCENE_CELL)
-}
 
 private fun nodes(sent: List<WireNode>, parent: String): List<SceneNode> = sent.mapIndexedNotNull { index, node -> node(node, "$parent/$index") }
 

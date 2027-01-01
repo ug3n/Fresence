@@ -1,5 +1,6 @@
 package app.fresence.card.scene
 
+import app.fresence.model.canvas.CanvasCost
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline
 import fresence.content.v1.SceneCanvas
@@ -16,10 +17,10 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
-const val SCENE_CELL = 72f
-const val SCENE_GAP = 8f
+const val SCENE_CELL = app.fresence.model.canvas.SCENE_CELL
+const val SCENE_GAP = app.fresence.model.canvas.SCENE_GAP
 
-fun sceneSpan(cells: Int): Float = cells * SCENE_CELL + (cells - 1) * SCENE_GAP
+fun sceneSpan(cells: Int): Float = app.fresence.model.canvas.sceneSpan(cells)
 
 sealed interface Num {
     data class Rest(val value: Float) : Num

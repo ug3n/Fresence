@@ -1,4 +1,4 @@
-package app.fresence.card.scene
+package app.fresence.model.canvas
 
 import app.fresence.model.allNodes
 import app.fresence.protocol.CANVAS_BITMAP_CELLS_MAX
@@ -48,10 +48,17 @@ private const val LARGEST = 100_000f
 private const val LARGEST_SIDE = 640f
 private const val PALETTE_MAX = 255
 private const val HALF_TURN = 180f
-internal const val STEPS_PER_UNIT = 10
 private const val LUMA_LAYERS = 3
 private const val MASK_LAYERS = 2
 private const val UNSIZED_TEXT = 16f
+const val STEPS_PER_UNIT = 10
+const val MAX_COLOR_CHARS = 320
+
+/** Every font a text of a canvas may name, in step with the faces of the card. */
+val CANVAS_FONTS = setOf(
+    "", "google_sans", "google_sans_flex", "google_sans_code", "material_symbols_rounded", "mono", "icon",
+    "body", "strong", "hero", "tall", "wide", "light",
+)
 
 /** [refusal] is why nobody may draw the list, null when it is inside the bounds. [ribbons] is the length of all ribbons in units. */
 class CanvasCost internal constructor(val refusal: String?, val ribbons: Float)
@@ -460,7 +467,7 @@ private class CanvasCount(private val outlines: List<Outline>, private val pictu
 
     private fun text(text: CanvasText, spot: Spot) {
         countChars(text.text.length)
-        need(canvasHasFont(text.font)) { "no font ${text.font}" }
+        need(text.font in CANVAS_FONTS) { "no font ${text.font}" }
         checked(text.x, text.y)
         positive("the size of a text", text.size)
         notNegative("the width of a text", text.max, text.rim_width)

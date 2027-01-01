@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.IntSize
 import app.fresence.media.LocalMediaHost
 import app.fresence.media.PictureWait
 import app.fresence.media.RecentCache
+import app.fresence.model.canvas.CanvasCost
 import app.fresence.uikit.theme.Motion
 import coil3.PlatformContext
 import coil3.SingletonImageLoader

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import app.fresence.card.motion.LoopTime
+import app.fresence.model.canvas.glyphPlaces
 import app.fresence.uikit.theme.Motion
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.Outline

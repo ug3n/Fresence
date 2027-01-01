@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import app.fresence.media.LocalMediaHost
+import app.fresence.model.canvas.Token
+import app.fresence.model.canvas.glyphPlaces
 import app.fresence.uikit.LocalSymbolFamily
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.material_symbols_rounded
@@ -342,7 +344,6 @@ internal class SceneTexts(
     }
 }
 
-internal val Token = Regex("""\{(until|since):(\d+):(\w+)\}""")
 private const val MINUTE = 60
 private const val SECOND_MS = 1000L
 private const val MINUTE_MS = 60_000L

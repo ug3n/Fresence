@@ -124,6 +124,11 @@ sealed interface TileLook : TileProblem {
         override val fault get() = false
     }
 
+    /** No viewer draws the canvases of this size, [reason] is the bound they are over. */
+    data class CostlyCanvas(val reason: String) : OfProgram {
+        override val node get() = "canvas: $reason"
+    }
+
     /** `add` of the act [node] returned [field] as the record cannot hold it. */
     data class BadAdd(override val node: String, val field: String, val wrong: AddFault) : OfProgram
 }
@@ -201,6 +206,7 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
 
 private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
+    is TileLook.CostlyCanvas -> "the canvases are not drawn, they ask for $reason"
     is TileLook.RowMissing -> "$node is not drawn: its value changes and the drawing does not, show every row the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source(${source()})` already reads $reading " +
         "of ${if (ofOtherDevices) "the user's devices" else "this device"} with no line to approve"

@@ -1,5 +1,7 @@
 package app.fresence.card.scene
 
+import app.fresence.model.canvas.CANVAS_FONTS
+import app.fresence.model.canvas.canvasCost
 import fresence.content.v1.CanvasBackdrop
 import fresence.content.v1.CanvasBitmap
 import fresence.content.v1.CanvasEffects
@@ -40,6 +42,9 @@ class CanvasCostTest {
     private val fill = fill(red)
 
     private fun fill(paint: CanvasPaint, effects: CanvasEffects? = null) = CanvasOp(fill = CanvasFill(paint = paint, effects = effects))
+
+    @Test
+    fun theCheckKnowsEveryFontTheCardHas() = assertEquals(CANVAS_FONTS, FlexFaces.keys + CanvasFiles.keys)
 
     private fun noise(octaves: Int) = fill(CanvasPaint(noise = CanvasNoise(size = 1.5f, octaves = octaves, color = "#000000", gain = 2f)))
 

@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
+import app.fresence.model.canvas.STEPS_PER_UNIT
+import app.fresence.model.canvas.canvasCost
 import app.fresence.uikit.attempt
 import fresence.content.v1.CanvasCap
 import fresence.content.v1.CanvasDrop
@@ -51,7 +53,7 @@ internal fun ribbonStepFor(length: Float): Float = max(RIBBON_STEP, length / RIB
 suspend fun CanvasReplayer.picture(canvas: SceneCanvas, outlines: List<Outline>, colors: ColorScheme, scale: Float, sizeRibbons: Float = 0f): CanvasPicture =
     withContext(CanvasDispatchers.replay) {
         val cost = canvasCost(canvas, outlines)
-        if (cost.refusal != null) return@withContext CanvasPicture.Refused(cost.refusal)
+        cost.refusal?.let { return@withContext CanvasPicture.Refused(it) }
         attempt { replay(CanvasDrawing(canvas, outlines, scale, max(cost.ribbons, sizeRibbons)), colors) }
             .fold({ CanvasPicture.Drawn(it) }, { CanvasPicture.Refused("not drawn: ${it::class.simpleName} ${it.message}") })
     }
@@ -187,7 +189,7 @@ internal val CanvasPattern.zoom: Float get() = scale ?: 1f
 /** [file] is a font of the app's resources. */
 internal data class CanvasFace(val file: String, val axes: Map<String, Float>)
 
-private val CanvasFiles = mapOf(
+internal val CanvasFiles = mapOf(
     "" to "google_sans",
     "google_sans" to "google_sans",
     "google_sans_flex" to "google_sans_flex",
@@ -196,8 +198,6 @@ private val CanvasFiles = mapOf(
     "mono" to "google_sans_code",
     "icon" to "material_symbols_rounded",
 )
-
-internal fun canvasHasFont(name: String): Boolean = name in FlexFaces || name in CanvasFiles
 
 /** Weights go in steps, so that a list cannot ask for a thousand faces. The flexible font has no Cyrillic. */
 internal fun canvasFace(name: String, weight: Int, text: String): CanvasFace {
