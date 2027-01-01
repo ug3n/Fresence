@@ -2,6 +2,7 @@ package app.fresence.client
 
 import app.fresence.client.refresh.RefreshHost
 import app.fresence.client.tiles.TileApi
+import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.TileResult
 import app.fresence.client.tiles.TileStatus
 import app.fresence.model.AccountId
@@ -17,7 +18,9 @@ import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.TileTouched
 import app.fresence.protocol.TILE_PROGRAMS_MAX
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.ElementRef
+import fresence.content.v1.FieldValue
 import fresence.content.v1.Layout
 import fresence.content.v1.Place
 import fresence.content.v1.Scene
@@ -54,6 +57,15 @@ private const val BOWLS =
 private const val WATER =
     "tile({ api: 2, record: { ml: { type: 'number', value: 250 } }, on: { drink: { add: () => ({}) } }, " +
         "sample: { records: [{ ml: 40 }] }, render: t => [text(sum(t.records, 'ml') + ' ml', 0, 0, 20)] });"
+
+private const val NICK_CARD =
+    "tile({ settings: { nick: { type: 'text', label: 'Nick' } }, sample: {}, render: () => ({ nodes: [] }) });"
+
+private const val NICK_VIEW =
+    "tile({ api: 2, settings: { nick: { type: 'text', label: 'Nick' } }, sample: { a: { now: 1 } }, " +
+        "render: ({ data }) => [text(String(data.a?.now ?? '-'), 0, 0, 12)] });"
+
+private fun asksByNick(host: String) = "source({ needs: { a: { uses: ['nick'], every: '1h', url: s => 'https://$host/' + s.nick, read: a => a } } });"
 
 private fun TestDevice.petScenes(room: RoomId, owner: AccountId): List<Scene> = core.elements.value[room]?.get(owner).orEmpty().values
     .mapNotNull { it[ElementId("tile_pet")]?.scene }
@@ -95,6 +107,33 @@ class TileProgramScenarioTest {
             ann.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
             bob.seesOn(room, annId, "41%")
             assertEquals(setOf("gpu-load"), ran.toSet())
+        } finally {
+            harness.stopDevices()
+        }
+    }
+
+    @Test
+    fun theFirstPutAllowsTheHostOfEitherFormatAndOnlyAnotherHostWaits() = scenario {
+        try {
+            TileApi.builtAs("0-dev")
+            val ann = harness.people("Ann").single()
+            ann.createRoom("Friends")
+            for ((tile, code) in listOf("old" to NICK_CARD, "new" to NICK_VIEW)) {
+                suspend fun putAsking(host: String) = assertIs<TilePut.Added>(ann.core.tileBench.put(tile, code, source = asksByNick(host)))
+                fun allowed() = ann.core.model.value.me?.content?.tile_grants?.get(tile)?.hosts
+                val first = listOf(AllowedHost(host = "one.invalid", settings = listOf("nick")))
+
+                val put = checkNotNull(putAsking("one.invalid").program)
+                assertEquals(first, allowed(), "$tile, right after the first put")
+
+                ann.core.customTiles.setTileSetting(tile, "nick", FieldValue(text = "anna"))
+                ann.putTile(tile, put.code, put.source)
+
+                val next = checkNotNull(putAsking("two.invalid").program)
+                assertEquals(first, allowed(), "$tile, after another host")
+                ann.putTile(tile, next.code, next.source)
+                ann.core.tiles.awaitedHosts.first { asked -> asked[tile]?.map { it.host } == listOf("two.invalid") }
+            }
         } finally {
             harness.stopDevices()
         }
