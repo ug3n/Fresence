@@ -288,7 +288,7 @@ class TileRunner(
     /** [render] with what the program drew on its canvases: one size of a tile and the outlines its commands name. */
     suspend fun draw(input: TileInput): TileResult<TileArt> = when (val output = run(input.now, "render", renderInput(input))) {
         is TileResult.Failed -> output
-        is TileResult.Ok -> tileArt(output.value, input.cols, input.rows)
+        is TileResult.Ok -> tileArt(output.value, input.cols, input.rows, input.inputs)
     }
 
     /** When the drawing of [input] changes with no new data, after its `now`, in order; none for a program with no `api`. */

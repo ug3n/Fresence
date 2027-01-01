@@ -67,8 +67,8 @@ private const val MAX_GLYPH_SETS = 4
 private const val GLYPH_DEPTH = 2
 private val GLYPH_CHARS = "0123456789:".map { it.toString() }
 
-/** The output of lib.js `__render` as one size of a tile with the outlines its canvases draw. */
-internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> {
+/** The output of lib.js `__render` as one size of a tile with the outlines its canvases draw; [inputs] as [TileInput.inputs]. */
+internal fun tileArt(output: String, cols: Int, rows: Int, inputs: JsonObject = JsonObject(emptyMap())): TileResult<TileArt> {
     if (output.length > TILE_ART_MAX_UNPACKED_BYTES) return TileResult.Failed(TileProblem.OverBound(null))
     // The JSON reader recurses once per array, so it never gets a depth that could overflow the stack.
     if (output.nesting() > MAX_JSON_NESTING) return refused("canvas: nested too deep")
@@ -77,7 +77,7 @@ internal fun tileArt(output: String, cols: Int, rows: Int): TileResult<TileArt> 
     } catch (e: SerializationException) {
         null
     } ?: return refused("render returned no scene")
-    val facts = when (val read = tileFacts(root["facts"])) {
+    val facts = when (val read = tileFacts(root["facts"], inputs)) {
         is TileResult.Failed -> return read
         is TileResult.Ok -> read.value
     }

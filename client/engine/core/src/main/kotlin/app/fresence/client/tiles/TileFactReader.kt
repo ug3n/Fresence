@@ -1,6 +1,7 @@
 package app.fresence.client.tiles
 
 import app.fresence.model.factsFit
+import app.fresence.model.toWire
 import app.fresence.protocol.TILE_FACTS_MAX
 import app.fresence.protocol.TILE_FACTS_MAX_BYTES
 import app.fresence.protocol.TILE_FACT_TEXT_MAX_CHARS
@@ -19,8 +20,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.time.Instant
 
 private const val E4 = 1e4
 private const val DAY_MINUTES = 24 * 60
@@ -34,13 +37,13 @@ private class FactRefused(message: String) : Exception(message)
 
 private fun refuse(message: String): Nothing = throw FactRefused("facts$message")
 
-/** The facts a render of lib.js gave, as those of a drawing with one moment. The ages of the inputs are not known to a program. */
-internal fun tileFacts(sent: JsonElement?): TileResult<TileArt> {
+/** The facts a render of lib.js gave, as those of a drawing with one moment; [inputs] as [TileInput.inputs]. */
+internal fun tileFacts(sent: JsonElement?, inputs: JsonObject): TileResult<TileArt> {
     if (sent == null) return TileResult.Ok(TileArt())
     return try {
         val facts = (sent as? JsonArray ?: refuse(": not an object of facts")).map { it as? JsonObject ?: refuse(": not an object of facts") }
         val values = facts.map { FactValue(value_ = it.fieldValue()) }
-        val art = TileArt(facts = facts.map { it.declared() }, fact_sets = if (facts.isEmpty()) emptyList() else listOf(FactSet(values)))
+        val art = TileArt(facts = facts.map { it.declared(inputs) }, fact_sets = if (facts.isEmpty()) emptyList() else listOf(FactSet(values)))
         if (!art.factsFit(1)) {
             refuse(": at most $TILE_FACTS_MAX, a text of at most $TILE_FACT_TEXT_MAX_CHARS characters, all together at most $TILE_FACTS_MAX_BYTES bytes")
         }
@@ -52,13 +55,17 @@ internal fun tileFacts(sent: JsonElement?): TileResult<TileArt> {
 
 private val JsonObject.name get() = (get("name") as? JsonPrimitive)?.content.orEmpty()
 
-private fun JsonObject.declared() = TileFact(
+private fun JsonObject.lastGoodRead(input: String): Instant? =
+    ((get(input) as? JsonObject)?.get("at") as? JsonPrimitive)?.longOrNull?.let(Instant::fromEpochMilliseconds)
+
+private fun JsonObject.declared(inputs: JsonObject) = TileFact(
     name = name,
     label = string("label")?.takeIf { it.isNotBlank() } ?: refuse(".$name.label: a fact needs a name a person reads"),
     unit = string("unit").orEmpty(),
     signed = (get("signed") as? JsonPrimitive)?.booleanOrNull == true,
     min = number("min"),
     max = number("max"),
+    at = string("of")?.let(inputs::lastGoodRead)?.toWire(),
 )
 
 private fun JsonObject.fieldValue(): FieldValue? {

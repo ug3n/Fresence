@@ -537,13 +537,14 @@ function __tap(tap) {
   return { act, value, friends: !!__def.on[act].friends };
 }
 
-function __fact(name, { type, label, unit, min, max, signed, choices, value }, view) {
+function __fact(name, { type, label, of, unit, min, max, signed, choices, value }, view) {
   if (typeof value !== "function") throw new Error(`facts.${name}.value: not a function`);
+  if (of !== undefined && !(typeof of === "string" && __own(view.inputs, of))) throw new Error(`facts.${name}.of: there is no input "${of}"`);
   const said = value(view);
-  if (type !== "choice" || said === undefined || said === null) return { name, type, label, unit, min, max, signed, value: said };
+  if (type !== "choice" || said === undefined || said === null) return { name, type, label, of, unit, min, max, signed, value: said };
   const known = Array.isArray(choices) ? choices.includes(said) : __own(choices || {}, said);
   if (!known) throw new Error(`facts.${name}.value: "${said}" is not one of its choices`);
-  return { name, type, label, value: Array.isArray(choices) ? said : choices[said] };
+  return { name, type, label, of, value: Array.isArray(choices) ? said : choices[said] };
 }
 
 function __view({ cols, rows, data, knobs, now, nextDay, zone = 0, memory, tone = "", people = {}, inputs: known = {}, settings: given = {}, records, dayStart }) {
