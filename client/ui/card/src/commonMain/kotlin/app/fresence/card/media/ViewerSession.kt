@@ -193,12 +193,12 @@ internal fun SeriesPlayback.holds(item: SeriesItem, players: MediaPlayers) {
 @Composable
 internal fun MediaViewerState.shownPlayback(item: SeriesItem, ambient: CardAmbient, inFront: Boolean = true): SeriesPlayback {
     val playback = playbackOf(item, ambient)
-    remember(playback, inFront) {
+    return remember(playback, inFront) {
         val players = ambient.media.store.players
         val file = (item as? SeriesItem.Reel)?.file
         if (inFront && file != null && !playback.ended && players[file]?.ended == true) players.rewindEnded(file)
+        playback
     }
-    return playback
 }
 
 internal fun MediaViewerState.closePlaybacks() = playbacks.values.forEach { it.closing() }

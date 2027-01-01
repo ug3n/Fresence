@@ -175,8 +175,10 @@ fun SceneStill(scene: Scene, modifier: Modifier = Modifier) {
         ScenePlayer(texts).apply { show(scene, colors, Clock.System.now().toEpochMilliseconds(), animate = false) }
     }
     val canvases = rememberSceneCanvases(scene, colors)
-    remember(player, canvases) { if (canvases.isNotEmpty()) player.hang(emptyMap(), animate = false, canvases = canvases) }
-    Spacer(modifier.drawsScene(player))
+    val hung = remember(player, canvases) {
+        player.also { if (canvases.isNotEmpty()) it.hang(emptyMap(), animate = false, canvases = canvases) }
+    }
+    Spacer(modifier.drawsScene(hung))
 }
 
 /** One layer for plate and nodes: a rounded clip cuts them once, or the plate shows in the pixels it half covers. */
