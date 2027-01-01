@@ -49,7 +49,12 @@ internal interface DrawingOffers {
 internal data class ReadPlace(val account: Long, val room: Long)
 
 /** `held` is by tile, of all devices the account has or had, queued writes of this one counted. */
-internal class DrawingRoom(val held: Map<String, List<HeldDrawing>>, val shown: Set<String>, val hideOf: (tile: String) -> TileHide?)
+internal class DrawingRoom(
+    val held: Map<String, List<HeldDrawing>>,
+    val shown: Set<String>,
+    val draws: (tile: String) -> Boolean,
+    val hideOf: (tile: String) -> TileHide?,
+)
 
 internal interface DrawingRooms {
     val changes: Flow<Unit>
@@ -123,7 +128,7 @@ internal class TileDrawings(
     }
 
     private fun dueIn(room: DrawingRoom, key: Key, place: ReadPlace): Content? {
-        val device = rooms.device() ?: return null
+        val device = rooms.device()?.takeIf { room.draws(key.tile) } ?: return null
         val held = room.held[key.tile].orEmpty()
         val seen = TileInRoom(device, held, now())
         val hide = room.hideOf(key.tile)

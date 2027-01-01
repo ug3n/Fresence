@@ -93,7 +93,7 @@ internal class PublishGraph(
     init {
         TileApi.builtAs(base.platform.version)
         // The first registration which matches a key wins.
-        data.liveObjects.register({ group.isAccountGroup(it.group.toByteArray()) }) { _, w -> writer.repeat(w) }
+        data.liveObjects.register({ it.content.repeats_done == null && group.isAccountGroup(it.group.toByteArray()) }) { _, w -> writer.repeat(w) }
         val feedKeys = listOf("avatar", "note/", ANSWER_KEY, "hidden")
         data.liveObjects.register({ w -> feedKeys.any { w.key.startsWith(it) } && standing(w) }) { _, w -> writer.repeat(w) }
         data.liveObjects.register({ tileKey(it.key) }) { _, w -> writer.repeat(w) }
@@ -115,7 +115,7 @@ internal class PublishGraph(
 
     private val tileRooms = OwnTileRooms(
         shown, rooms.state, rooms.synced, data.privacy, base.contentStore, writer, group.logs::catchUp,
-        { identity.crypto.cursor(it) }, data.cards::lastName, data.cards.state,
+        { identity.crypto.cursor(it) }, data.cards::lastName, data.cards.state, data.addedDevice,
     )
 
     val tiles = OwnTiles(
@@ -127,6 +127,7 @@ internal class PublishGraph(
             tileRooms.changes,
             tileRooms::shown,
             tileRooms::silent,
+            tileRooms::draws,
             base.contentStore,
             writer,
             { identity.crypto.cursor(it) },

@@ -102,6 +102,11 @@ private class Account(private val scope: TestScope) {
                 field = value
                 if (value) queue.forEach { post(it) }
             }
+        var waits = false
+            set(value) {
+                field = value
+                tick.update { it + 1 }
+            }
 
         override val changes: Flow<Unit> = tick.map { }
 
@@ -116,7 +121,7 @@ private class Account(private val scope: TestScope) {
         override fun rooms(): Map<RoomId, DrawingRoom> {
             val mine = queue.map { id to it }
             val now = env.clock.now()
-            return mapOf(room to DrawingRoom(heldDrawings(writes + mine), setOf(TILE)) { hideOf(log, room, it, now) })
+            return mapOf(room to DrawingRoom(heldDrawings(writes + mine), setOf(TILE), { !waits }) { hideOf(log, room, it, now) })
         }
 
         override suspend fun place(room: RoomId) = ReadPlace(seq, 0)
@@ -134,6 +139,25 @@ private class Account(private val scope: TestScope) {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TileDrawingsTest {
+    @Test
+    fun aWaitingDeviceNeitherDrawsNorWithdrawsUntilItsWaitEnds() = runTest {
+        val account = Account(this)
+        val phone = account.Device("phone", 1.seconds).also { it.draw("full") }
+        account.settle()
+        phone.off()
+
+        val tablet = account.Device("tablet", 1.seconds).also { it.waits = true }
+        tablet.draw("empty")
+        account.settle()
+        account.place(Card())
+        account.settle()
+        assertEquals(listOf("phone" to "drawing"), account.wrote)
+
+        tablet.waits = false
+        account.settle()
+        assertEquals(listOf("phone" to "drawing", "tablet" to "withdrawal"), account.wrote)
+    }
+
     @Test
     fun oneDeviceDrawsAndTheOtherStaysQuiet() = runTest {
         val account = Account(this)

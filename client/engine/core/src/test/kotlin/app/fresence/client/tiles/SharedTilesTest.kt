@@ -87,6 +87,10 @@ private class Rooms(val places: Map<RoomId, Place>) : TileRooms {
 
     override fun kept() = tiles
 
+    var waits = false
+
+    override fun draws(): (String) -> Boolean = { !waits }
+
     override fun silent() = incognito
 
     override fun published(room: RoomId) = if (mine(room).held().view == null) emptySet() else setOf(PET)
@@ -189,6 +193,36 @@ private fun Content.kind(): String = when {
 private fun Owner.kinds(): List<String> = rooms.wrote.map { it.second.kind() }
 
 class SharedTilesTest {
+    @Test
+    fun aWaitingDeviceSharesTheTileOnlyAfterItsWait() = runTest {
+        val owner = owner()
+        owner.rooms.waits = true
+        owner.offer(program())
+        assertEquals(emptyList(), owner.kinds())
+
+        owner.rooms.waits = false
+        owner.rooms.arrived()
+        runCurrent()
+        assertEquals(listOf("view", "state"), owner.kinds())
+    }
+
+    @Test
+    fun aTileRemovedWhileTheDeviceWaitsIsTakenBackAfterTheWait() = runTest {
+        val owner = owner()
+        owner.offer(program())
+        owner.rooms.waits = true
+        owner.rooms.tiles = emptySet()
+        owner.rooms.carded = mapOf(HOME to emptySet())
+        owner.rooms.arrived()
+        runCurrent()
+        assertEquals(listOf("view", "state"), owner.kinds())
+
+        owner.rooms.waits = false
+        owner.rooms.arrived()
+        runCurrent()
+        assertEquals(listOf("view", "state", "state gone", "view gone"), owner.kinds())
+    }
+
     @Test
     fun theViewLeavesBeforeTheStateMadeForIt() = runTest {
         val owner = owner()

@@ -15,6 +15,7 @@ import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.LeaveGuard
 import app.fresence.client.identity.REASON_COMMIT_REFUSED
 import app.fresence.client.identity.accountGroupId
+import app.fresence.client.identity.earlierDevices
 import app.fresence.client.identity.requireReady
 import app.fresence.client.identity.sendOrClear
 import app.fresence.client.identity.sendStaged
@@ -323,6 +324,8 @@ private fun rowOf(group: ByteString, row: GroupRow) = RowWrite(GROUP, group, Gro
 
 internal fun MlsStore.addedBy(group: ByteString): AccountId? =
     row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it).adder_account }?.takeIf { it.size > 0 }?.let(::AccountId)
+
+internal fun MlsStore.lastAddSeq(group: ByteString): Long = row(GROUP, group)?.let { GroupRow.ADAPTER.decode(it).last_add_seq } ?: 0
 
 // An ended ask's Welcome is taken only to leave, so it does not answer a newer ask still open.
 private fun joinedRows(group: ByteString, row: GroupRow, open: OpenJoin?): List<RowWrite> {
@@ -1040,7 +1043,7 @@ class Rooms(
                     val row = joinedRow(open, counted, seen, me.account.bytes, replacedLeaves.goesOn(welcome.group_id, seen, open))
                     joinedRows(welcome.group_id, row, open) + asked.joined(welcome.group_id, asks, wanted = !row.leaving) +
                         rooms.joins.joined(welcome.group_id, welcome.id) + replacedLeaves.cleared(welcome.group_id) +
-                        listOfNotNull(removals.cleared(welcome.group_id).takeUnless { row.withdrawn })
+                        listOfNotNull(removals.cleared(welcome.group_id).takeUnless { row.withdrawn }) + earlierDevices(welcome.group_id, seen, me)
                 }
                 ack(listOf(welcome.id), emptyList())
                 tendGroup(welcome.group_id)

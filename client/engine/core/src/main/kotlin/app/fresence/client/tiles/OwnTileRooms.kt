@@ -8,6 +8,7 @@ import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.publish.memberRooms
 import app.fresence.client.delivery.tileStateKey
 import app.fresence.client.delivery.tileViewKey
+import app.fresence.client.identity.AddedDevice
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.rooms.RoomsState
@@ -64,6 +65,7 @@ internal class OwnTileRooms(
     private val cursor: suspend (ByteArray) -> Long?,
     private val nameIn: (RoomId, AccountId) -> String?,
     private val cards: StateFlow<Map<RoomId, Map<AccountId, MemberCard>>>,
+    private val addedDevice: AddedDevice,
 ) : TileRooms {
     override val changes: Flow<Unit> = merge(
         cards.map { },
@@ -90,6 +92,8 @@ internal class OwnTileRooms(
     }
 
     override fun kept(): Set<String> = ready?.content?.tiles?.keys.orEmpty()
+
+    override fun draws(): (String) -> Boolean = addedDevice.draws()
 
     override fun silent(): Boolean = !synced.value || ready.let { it == null || privacy.at(it).incognito }
 

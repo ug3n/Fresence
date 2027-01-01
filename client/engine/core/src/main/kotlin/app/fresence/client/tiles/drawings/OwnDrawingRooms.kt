@@ -77,6 +77,7 @@ internal class OwnDrawingRooms(
     override val changes: Flow<Unit>,
     private val shownTiles: () -> Map<RoomId, Set<String>>,
     private val silent: () -> Boolean,
+    private val draws: () -> (tile: String) -> Boolean,
     private val store: ContentStore,
     private val writer: ContentWriter,
     private val cursor: suspend (ByteArray) -> Long?,
@@ -91,12 +92,13 @@ internal class OwnDrawingRooms(
         val group = accountGroupId(me.account)
         // A queued edit may still lose, so nothing drawn from it leaves before it is in the log.
         val waits = silent() || writer.queuedKeys(group).isNotEmpty()
+        val draws = draws()
         val logged = store.all(group.toByteString()).filter { it.author == me.account }.map { it.logged() }.newestByKey()
         val at = now()
         return shownTiles().mapValues { (room, tiles) ->
             val own = store.tiles(room.bytes).filter { it.author == me.account }.map { it.device.bytes to it.content }
             val queued = writer.queued(room.bytes.toByteArray()).map { me.device.bytes to it }
-            DrawingRoom(heldDrawings(own + queued), if (waits) emptySet() else tiles) { hideOf(logged, room, it, at) }
+            DrawingRoom(heldDrawings(own + queued), if (waits) emptySet() else tiles, draws) { hideOf(logged, room, it, at) }
         }
     }
 

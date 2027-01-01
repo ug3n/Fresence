@@ -221,6 +221,7 @@ internal class AccountData(
     private val objects: AccountObjects,
     private val random: RandomSource,
     private val config: ConfigStore,
+    private val madeHere: (tiles: Set<String>) -> Unit = {},
 ) : EditableAccount {
     private val serial = Mutex()
     private val mutable = MutableStateFlow(AccountContent())
@@ -293,8 +294,12 @@ internal class AccountData(
                 if (before.avatars[name] != image) add(AccountWrite(Content(avatar = Avatar(image = image, name = name))))
             }
         }
+        madeHere((after.tiles.keys - before.tiles.keys).filterTo(HashSet()) { !held.knows(AccountEntry(name = "tiles", key = it)) })
         if (changed.isNotEmpty()) objects.write(group(), changed, queued)
     }
+
+    // A removal stays in the log, so a tile put back after one is not new.
+    private fun Held.knows(entry: AccountEntry): Boolean = accountKey(entry).let { it in logged || it in waiting }
 
     // The name and tiles given at creation and the name secret, unless already held. Only the creating device runs this;
     // a second maker of the secret would rename every avatar, so every other device waits for the objects a member device

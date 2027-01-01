@@ -3,6 +3,7 @@ package app.fresence.client
 import app.fresence.client.delivery.DeliveredAccountObjects
 import app.fresence.client.delivery.Delivery
 import app.fresence.client.delivery.LiveObjects
+import app.fresence.client.delivery.RepeatsDoneWriter
 import app.fresence.client.delivery.RoomForwards
 import app.fresence.client.delivery.cards.Cards
 import app.fresence.client.delivery.feed.Avatars
@@ -10,6 +11,7 @@ import app.fresence.client.delivery.feed.RoomFeed
 import app.fresence.client.delivery.publish.SectionIntake
 import app.fresence.client.delivery.publish.memberRooms
 import app.fresence.client.identity.AccountData
+import app.fresence.client.identity.AddedDevice
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.PrivacyFlow
 import app.fresence.client.integrations.IntegrationKeyStore
@@ -32,7 +34,11 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
     private val rooms = group.rooms
     private val writer = group.writer
 
-    val accountData = AccountData(env, identity, DeliveredAccountObjects(base.contentStore, writer), base.random, stores.config)
+    private val accountObjects = DeliveredAccountObjects(base.contentStore, writer)
+
+    val addedDevice = AddedDevice(stores.mls, accountObjects, identity.state)
+
+    val accountData = AccountData(env, identity, accountObjects, base.random, stores.config, addedDevice::made)
 
     val shown: StateFlow<IdentityState> = env.derived(identity.state, accountData.content) {
         (identity.state.value as? IdentityState.Ready)?.copy(content = accountData.content.value) ?: identity.state.value
@@ -57,6 +63,10 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
     val stickers = Stickers(env, identity, rooms, feed, stores.sync, base.random, serverClock)
 
     val liveObjects = LiveObjects(env, identity.state, rooms, base.contentStore, feed, base.reconnect)
+
+    val repeatsDone = RepeatsDoneWriter(
+        env, identity.state, rooms, base.contentStore, writer, liveObjects, addedDevice, { identity.crypto }, base.reconnect,
+    )
 
     val roomForwards = RoomForwards(env, rooms, group.forwardSource, writer, base.reconnect)
 

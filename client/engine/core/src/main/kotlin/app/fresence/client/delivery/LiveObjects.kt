@@ -174,6 +174,8 @@ internal class LiveObjects(
         }
     }
 
+    fun owes(me: IdentityState.Ready, room: RoomId, addSeq: Long): Boolean = owed(me, room, addSeq).isNotEmpty()
+
     private fun owed(me: IdentityState.Ready, room: RoomId, addSeq: Long): List<Written> =
         writtenBeforeTheAdd(store.all(room.bytes), me.account, me.device, addSeq).filter { kindOf(it) != null }
 

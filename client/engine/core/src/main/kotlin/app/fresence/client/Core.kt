@@ -309,6 +309,7 @@ class Core(
         feed.start()
         data.avatars.start()
         data.liveObjects.start()
+        env.scope.launch(env.dispatchers.default) { data.repeatsDone.run() }
         data.roomForwards.start()
         stickers.start()
         publish.exchangeEnds.start()

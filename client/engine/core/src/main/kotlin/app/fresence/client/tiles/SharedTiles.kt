@@ -80,6 +80,9 @@ internal interface TileRooms {
     /** The tiles the account has, on a card or not. */
     fun kept(): Set<String>
 
+    /** The tiles this device may write to rooms; one just added waits for the data from before its Add. */
+    fun draws(): (tile: String) -> Boolean = { true }
+
     /** Nothing new may leave the device: the account is not read yet, or incognito is on. */
     fun silent(): Boolean
 
@@ -168,7 +171,7 @@ internal class SharedTiles(
     private val folder = TileFolder(
         monotonic = env.clock::monotonic,
         readHead = rooms::head,
-        own = { room -> rooms.published(room).mapNotNull { rooms.held(room, it) } },
+        own = { room -> rooms.published(room).filter(rooms.draws()).mapNotNull { rooms.held(room, it) } },
         replay = ::replay,
         write = rooms::restate,
     )
@@ -251,15 +254,16 @@ internal class SharedTiles(
         if (rooms.silent()) return
         val shown = rooms.shown()
         val kept = rooms.kept()
+        val draws = rooms.draws()
         val withdrawn = keptBefore - kept + offered.value.filterValues { it == null }.keys
         for ((room, tiles) in shown) {
-            for (tile in rooms.published(room) intersect withdrawn) attempt(room, tile) { withdraw(room, tile) }
-            for (tile in shownBefore[room].orEmpty() - tiles - withdrawn) attempt(room, tile) { withholdData(room, tile) }
-            for (tile in tiles) {
+            for (tile in (rooms.published(room) intersect withdrawn).filter(draws)) attempt(room, tile) { withdraw(room, tile) }
+            for (tile in (shownBefore[room].orEmpty() - tiles - withdrawn).filter(draws)) attempt(room, tile) { withholdData(room, tile) }
+            for (tile in tiles.filter(draws)) {
                 val program = offered.value[tile] ?: continue
                 attempt(room, tile) { publish(room, tile, program) }
             }
-            val waiting = rooms.published(room).flatMapTo(HashSet()) { tile -> waitingIn(room, tile).map { tile to it } }
+            val waiting = rooms.published(room).filter(draws).flatMapTo(HashSet()) { tile -> waitingIn(room, tile).map { tile to it } }
             if (waiting.isEmpty()) {
                 asked.update { it - room }
             } else if (asked.value[room] != waiting) {
@@ -267,8 +271,9 @@ internal class SharedTiles(
                 fold(room)
             }
         }
-        keptBefore = kept
-        shownBefore = shown
+        // A tile seen leaving while this device may not write it is taken back once it may.
+        keptBefore = kept + keptBefore.filterNot(draws)
+        shownBefore = shown.mapValues { (room, tiles) -> tiles + shownBefore[room].orEmpty().filterNot(draws) }
     }
 
     private fun waitingIn(room: RoomId, tile: String): List<Long> {
