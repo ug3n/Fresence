@@ -6,12 +6,14 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelected
 import app.fresence.desktop.tileagent.DRAWS
+import fresence.content.v1.PlanKind
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val WHAT = "What does it say?"
@@ -97,6 +99,7 @@ class CardQuestionsJourneyTest {
             phone.restartsTheApp()
             phone.opensTheEditor()
             phone.seesTheQuestions()
+            phone.holdsTheSketchOfCups(card)
             phone.picks("what", "cups")
             phone.decides("from")
             phone.picks("look", "calm")
@@ -154,6 +157,10 @@ private fun JsonArrayBuilder.question(id: String, text: String, vararg options: 
             addJsonObject {
                 put("id", option)
                 put("label", label)
+                if (option == "cups") {
+                    put("shows", "number")
+                    put("icon", "local_cafe")
+                }
             }
         }
     }
@@ -165,6 +172,11 @@ private fun Device.seesTheQuestions() = step("sees the questions") {
     seesThePlaceOfTheCard()
     await("the questions") { shows(option("what", "cups")) && shows(hasText(LOOK)) }
     seesInTheAskField("Waits for your answers")
+}
+
+private fun Device.holdsTheSketchOfCups(card: String) = step("holds what the option shows") {
+    val cups = wishes().getValue(card).asked.first().options.first()
+    assertEquals(PlanKind.PLAN_KIND_NUMBER to "local_cafe", cups.shows to cups.icon)
 }
 
 private fun Device.picks(question: String, option: String) = step("picks $option at $question") {

@@ -124,6 +124,42 @@ message WishOption {
   string id = 1;
   string label = 2;
   string sample = 3; // `<pack>@<version>/<sample>`, a picture the app ships
+  PlanKind shows = 4; // what the option is sketched as; unspecified or unknown = `icon` and the label
+  string icon = 5; // a Material Symbol
+}
+
+// What a tile that is not made yet shows, for its sketch.
+enum PlanKind {
+  PLAN_KIND_UNSPECIFIED = 0;
+  PLAN_KIND_NUMBER = 1;
+  PLAN_KIND_GOAL = 2;
+  PLAN_KIND_BY_DAYS = 3;
+  PLAN_KIND_OVER_TIME = 4;
+  PLAN_KIND_MADE_OF = 5;
+  PLAN_KIND_LIST = 6;
+  PLAN_KIND_TODO = 7;
+  PLAN_KIND_TIME_LEFT = 8;
+  PLAN_KIND_STREAK = 9;
+  PLAN_KIND_TEXT = 10;
+  PLAN_KIND_PEOPLE = 11;
+  PLAN_KIND_PICTURE = 12;
+  PLAN_KIND_PLACE = 13;
+  PLAN_KIND_PLAYER = 14;
+  PLAN_KIND_GAME = 15;
+  PLAN_KIND_CHARACTER = 16;
+}
+
+// What pressing the tile will do.
+message PlanAct {
+  PlanActKind kind = 1;
+  string words = 2; // as the person reads them: "Open", "Tap: +1"
+}
+
+enum PlanActKind {
+  PLAN_ACT_KIND_UNSPECIFIED = 0;
+  PLAN_ACT_KIND_TAP = 1;
+  PLAN_ACT_KIND_WRITE = 2;
+  PLAN_ACT_KIND_OPEN = 3;
 }
 
 message WishAnswer {
@@ -151,6 +187,9 @@ message PlanCell {
   string source = 4; // where its data comes from, in words
   string kind = 5; // a built-in kind by its name in Widget; empty = a custom tile
   bool struck = 6; // the person does not want it
+  PlanKind shows = 7; // what the tile is sketched as; unspecified or unknown = `icon` and the phrase
+  string icon = 8; // a Material Symbol
+  PlanAct act = 9;
 }
 
 // A request typed with no kind: what the agent needs to turn it into a tile, a card or a change of the card on show.

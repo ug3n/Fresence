@@ -1,5 +1,6 @@
 package app.fresence.desktop.tileagent
 
+import fresence.content.v1.PlanKind
 import fresence.content.v1.WishAnswer
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -113,6 +114,28 @@ internal class AskToolTest : ServedAgent() {
         assertFalse(runBlocking { bench.questions.answer("t1", mapOf("what" to WishAnswer(option = "cups"))) })
         assertFalse(runBlocking { bench.questions.answer("t1", mapOf("what" to WishAnswer(option = "coffee"), "from" to WishAnswer(decide = true))) })
         assertTrue(bench.questions.waits("t1"))
+    }
+
+    private fun sketched(fields: String) = WHAT.replace(""""label":"Cups today"""", """"label":"Cups today",$fields""")
+
+    @Test
+    fun anOptionKeepsWhatItShowsAndItsIcon() {
+        askNobodyAnswers(sketched(""""shows":"number","icon":"local_cafe""""), FROM.replace("\"You tap\"", "\"You tap\",\"icon\":\"touch_app\""))
+
+        val (what, from) = wish().asked
+        assertEquals(PlanKind.PLAN_KIND_NUMBER to "local_cafe", what.options[0].shows to what.options[0].icon)
+        assertEquals(PlanKind.PLAN_KIND_UNSPECIFIED to "", what.options[1].shows to what.options[1].icon)
+        assertEquals(PlanKind.PLAN_KIND_UNSPECIFIED to "touch_app", from.options[1].shows to from.options[1].icon)
+    }
+
+    @Test
+    fun anOptionOfAnUnknownKindNeedsAnIcon() {
+        val told = ask(sketched(""""shows":"hologram""""))
+
+        assertTrue("question what, option cups: `shows` has no `hologram`" in told, told)
+        assertNull(wish().waits_since)
+        askNobodyAnswers(sketched(""""shows":"hologram","icon":"local_cafe""""))
+        assertEquals(PlanKind.PLAN_KIND_UNSPECIFIED to "local_cafe", wish().asked.single().options[0].let { it.shows to it.icon })
     }
 
     @Test

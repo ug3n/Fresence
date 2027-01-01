@@ -1,10 +1,16 @@
 package app.fresence.desktop.tileagent
 
 import app.fresence.model.scene.CardMakeup
+import fresence.content.v1.PlanAct
+import fresence.content.v1.PlanActKind
+import fresence.content.v1.PlanCell
+import fresence.content.v1.PlanKind
+import fresence.content.v1.TileWish
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
+import okio.Buffer
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +21,8 @@ import kotlin.test.assertTrue
 private const val MAIN =
     """{"kind":"own","id":"main","col":0,"row":0,"cols":4,"rows":2,"phrase":"cups today","source":"you tap"}"""
 private const val CLOCK = """{"kind":"clock","col":0,"row":0,"cols":1,"rows":1,"phrase":"my time","source":"the phone"}"""
+private const val SHOWS_TAG = 7 shl 3
+private const val LATER_KIND = 100
 
 internal class CardPlanToolTest : ServedAgent() {
     private val session = listOf("Mcp-Session-Id: first")
@@ -103,6 +111,78 @@ internal class CardPlanToolTest : ServedAgent() {
         val next = call("tile_list", """{"id":"c1"}""", session).answer().text
 
         assertTrue("plan_put with id c1" in next, next)
+    }
+
+    private fun sketched(fields: String) = CLOCK.removeSuffix("}") + ",$fields}"
+
+    private fun stored() = TileWish.ADAPTER.decode(wish().encode())
+
+    @Test
+    fun theSketchOfATileIsStoredAndStillThereAfterDraw() {
+        putMain()
+        drawWhenShown("clock")
+
+        plan(
+            sketched(""""shows":"time_left","icon":"schedule""""),
+            MAIN.removeSuffix("}") + ""","shows":"number","act":{"kind":"tap","words":"Tap: +1"}}""",
+        )
+
+        val (clock, main) = stored().plan!!.cells
+        assertEquals(PlanKind.PLAN_KIND_TIME_LEFT to "schedule", clock.shows to clock.icon)
+        assertNull(clock.act)
+        assertEquals(PlanKind.PLAN_KIND_NUMBER, main.shows)
+        assertEquals(PlanAct(PlanActKind.PLAN_ACT_KIND_TAP, "Tap: +1"), main.act)
+    }
+
+    @Test
+    fun theAgentReadsTheSketchBackInTheDrawnPlan() {
+        putMain()
+        drawWhenShown()
+
+        val told = plan(sketched(""""shows":"list","icon":"music_note","act":{"kind":"open","words":"Open"}"""), MAIN)
+
+        assertTrue("my time (from the phone), shows list, icon music_note, open \"Open\"" in told, told)
+    }
+
+    @Test
+    fun aKindTheAppDoesNotKnowFallsBackToTheIcon() {
+        putMain()
+        drawWhenShown()
+
+        plan(sketched(""""shows":"hologram","icon":"schedule""""), MAIN)
+
+        val clock = stored().plan!!.cells.first()
+        assertEquals(PlanKind.PLAN_KIND_UNSPECIFIED to "schedule", clock.shows to clock.icon)
+        assertEquals("my time", clock.phrase)
+    }
+
+    @Test
+    fun aSketchThatCannotBeDrawnIsRefused() {
+        putMain()
+
+        val unknown = plan(sketched(""""shows":"hologram""""), MAIN)
+        val icon = plan(sketched(""""icon":"Tea cup""""), MAIN)
+        val act = plan(sketched(""""act":{"kind":"swipe","words":"${"long ".repeat(9)}"}"""), MAIN)
+
+        assertTrue("`shows` has no `hologram`, take one of number, goal, by_days" in unknown, unknown)
+        assertTrue("there is no icon `Tea cup`" in icon, icon)
+        assertTrue("the `kind` of `act` is one of tap, write, open" in act, act)
+        assertTrue("at most 24" in act, act)
+        assertNull(wish().waits_since)
+    }
+
+    /** What an app of a later version adds to the kinds reaches the next device through this one. */
+    @Test
+    fun aKindOfALaterAppPassesThroughThisOne() {
+        val later = PlanCell(id = "songs", phrase = "songs", icon = "music_note").encodeByteString()
+        val sent = Buffer().write(later).writeByte(SHOWS_TAG).writeByte(LATER_KIND).readByteString()
+
+        val read = PlanCell.ADAPTER.decode(sent)
+        val passed = Buffer().write(read.copy(struck = true).encodeByteString())
+
+        assertEquals(PlanKind.PLAN_KIND_UNSPECIFIED, read.shows)
+        assertEquals("music_note", read.icon)
+        assertTrue(passed.indexOf(Buffer().writeByte(SHOWS_TAG).writeByte(LATER_KIND).readByteString()) >= 0)
     }
 
     @Test

@@ -26,7 +26,7 @@ internal fun JsonArrayBuilder.askTool() {
     tool(
         ASK_TOOL,
         "Ask the user up to $QUESTIONS_MAX questions, once a request and before anything is made. Only when the answers make different " +
-            "tiles. The app adds an own answer and \"Decide yourself\" to each. Waits for the answers and returns them.",
+            "tiles. The app adds an own answer and \"Decide yourself\" to each, so give no such option. Waits for the answers and returns them.",
         required = listOf("id", "questions"),
     ) {
         field("id", "string", "The id a wish gave")
@@ -34,8 +34,10 @@ internal fun JsonArrayBuilder.askTool() {
             put("type", "array")
             put(
                 "description",
-                "Each is {id, text, options: [{id, label, sample?}]} with ${OPTIONS.first}-${OPTIONS.last} options. " +
-                    "`sample` is a style picture the app ships, only one a guide names",
+                "Each is {id, text, options: [{id, label, sample?, shows?, icon?}]} with ${OPTIONS.first}-${OPTIONS.last} options. " +
+                    "`sample` is a style picture the app ships, only one a guide names. Without it the app sketches the option in thin " +
+                    "lines: `shows` is what the tile would show, one of $PLAN_KINDS; for an option that is no tile, " +
+                    "as \"the phone\", leave it out and give `icon`, a Material Symbol",
             )
         }
     }
@@ -51,8 +53,22 @@ private fun questionsOf(arguments: JsonObject): List<WishQuestion> = objects(arg
     WishQuestion(
         id = question.words("id"),
         text = question.words("text"),
-        options = objects(question["options"]).map { WishOption(id = it.words("id"), label = it.words("label"), sample = it.words("sample")) },
+        options = objects(question["options"]).map {
+            WishOption(
+                id = it.words("id"),
+                label = it.words("label"),
+                sample = it.words("sample"),
+                shows = planKind(it.words("shows")),
+                icon = it.words("icon"),
+            )
+        },
     )
+}
+
+private fun optionSketchFaults(arguments: JsonObject): List<String> = objects(arguments["questions"]).flatMap { question ->
+    objects(question["options"]).flatMap { option ->
+        sketchFaults("question ${question.words("id")}, option ${option.words("id")}", option.words("shows"), option.words("icon"))
+    }
 }
 
 private fun lineFault(of: String, name: String, value: String): String? = when {
@@ -111,7 +127,7 @@ internal class AskTool(private val bench: TileBench) {
         }
         if (wish.plan != null || wish.version > 0) return failed("Ask before anything of $id is made.")
         val asked = questionsOf(arguments)
-        val faults = faults(asked)
+        val faults = faults(asked) + optionSketchFaults(arguments)
         if (faults.isNotEmpty()) return failed("Not asked:${faults.joinToString("") { "\n- $it" }}\nNext: fix that and call $ASK_TOOL again.")
         if (!questions.ask(id, asked, session, run?.taken)) return takenBack(id)
         run.whileAsking { withTimeoutOrNull(minOf(patience, PERSON_WAIT)) { questions.awaitAnswers(id) } } ?: return ToolResult(STILL_ASKING)
