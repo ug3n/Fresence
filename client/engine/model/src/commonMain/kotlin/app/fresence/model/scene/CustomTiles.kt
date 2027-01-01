@@ -200,12 +200,16 @@ data class TilePreview(
     val sources: List<TileSourceState> = emptyList(),
 )
 
-/** `reading` is set for a reading of the app; `at` is of the value the tile has, `failure` of a try that came after it. */
+/**
+ * `reading` is set for a reading of the app, of the named `accessory` of `device` or of the device itself; `at` is of the
+ * value the tile has from there, null while none came, `failure` of a try that came after it.
+ */
 data class TileSourceState(
     val name: String,
     val reading: String? = null,
     val line: Boolean = false,
-    val devices: List<Device> = emptyList(),
+    val device: Device? = null,
+    val accessory: String? = null,
     val at: Instant? = null,
     val failure: InputFailure? = null,
 )

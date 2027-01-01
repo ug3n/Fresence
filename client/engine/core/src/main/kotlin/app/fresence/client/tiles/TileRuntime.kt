@@ -227,6 +227,10 @@ internal class TileRuntime(
     private val asked = MutableStateFlow(emptyMap<String, List<AskedInput>>())
     private val inputReadings = MutableStateFlow(emptyMap<InputKey, InputReading>())
     val inputsOfAllDevices: StateFlow<Map<InputKey, InputReading>> = inputReadings
+    private val readsOfApp = MutableStateFlow(emptyMap<String, Map<String, List<AppRead>>>())
+
+    /** The sources of each app input, by tile and input, also of a tile another device draws. */
+    val appReads: StateFlow<Map<String, Map<String, List<AppRead>>>> = readsOfApp.asStateFlow()
     private val statuses = MutableStateFlow<Map<String, TileStatus>>(emptyMap())
     private val named = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
     private val held = MutableStateFlow<Map<String, DrawnFrom>>(emptyMap())
@@ -272,6 +276,7 @@ internal class TileRuntime(
                 hostsAsked.update { it - id }
                 named.update { it - id }
                 held.update { it - id }
+                readsOfApp.update { it - id }
                 drawings.update { all -> all.filterKeys { it.tile != id } }
                 sharing?.drop(id)
                 forRooms?.drop(id)
@@ -386,6 +391,7 @@ internal class TileRuntime(
 
         suspend fun run() = texts.collectLatest { (code, part) ->
             held.update { it - id }
+            readsOfApp.update { it - id }
             forRooms?.drop(id)
             allowance = null
             markUngranted(emptyMap())
@@ -400,14 +406,26 @@ internal class TileRuntime(
             when (val described = describe(runner)) {
                 is TileResult.Failed -> failed(described.problem)
 
-                is TileResult.Ok -> {
-                    if (ofAnother && !described.value.readsAcrossDevices) return@collectLatest
-                    quiet = false
-                    // Friends draw a tile they act on from its view and state, which the named device keeps.
-                    if (ofAnother && described.value.isShared()) return@collectLatest report(TileStatus.Elsewhere)
-                    start(runner, described.value)
+                is TileResult.Ok -> coroutineScope {
+                    launch { publishAppReads(described.value) }
+                    begin(runner, described.value, ofAnother)
                 }
             }
+        }
+
+        private suspend fun begin(runner: TileRunner, declared: TileDeclaration, ofAnother: Boolean) {
+            if (ofAnother && !declared.readsAcrossDevices) return
+            quiet = false
+            // Friends draw a tile they act on from its view and state, which the named device keeps.
+            if (ofAnother && declared.isShared()) return report(TileStatus.Elsewhere)
+            start(runner, declared)
+        }
+
+        private suspend fun publishAppReads(declared: TileDeclaration) {
+            if (!declared.mixesDevices()) return
+            combine(readings.filterNotNull(), inputs(declared)) { held, inputs ->
+                declared.needs.appReads(held, env.clock.now().toEpochMilliseconds(), inputs)
+            }.distinctUntilChanged().collect { reads -> readsOfApp.update { it + (id to reads) } }
         }
 
         private suspend fun describe(runner: TileRunner): TileResult<TileDeclaration> {

@@ -389,7 +389,7 @@ class CustomTileFacadeTest {
         held.account.update { it!!.copy(devices = listOf(laptop)) }
         val timedOut = InputFailure(at = java.time.Instant.ofEpochSecond(200), problem = InputProblem.INPUT_PROBLEM_TIMEOUT)
         held.live.value = LiveTiles(
-            inputs = mapOf("day" to JsonObject(mapOf("walk" to JsonObject(mapOf("at" to JsonPrimitive(300_000)))))),
+            appReads = mapOf("day" to mapOf("walk" to listOf(AppRead(held.here, at = Instant.fromEpochSeconds(300))))),
             readings = mapOf(
                 InputKey("day", "score") to InputReading(
                     value = InputValue(at = java.time.Instant.ofEpochSecond(100)),
@@ -403,8 +403,32 @@ class CustomTileFacadeTest {
 
         assertEquals(
             listOf(
-                TileSourceState("Score", line = true, devices = listOf(laptop), at = Instant.fromEpochSeconds(100), failure = timedOut),
-                TileSourceState("", "steps", devices = listOf(laptop), at = Instant.fromEpochSeconds(300)),
+                TileSourceState("Score", line = true, device = laptop, at = Instant.fromEpochSeconds(100), failure = timedOut),
+                TileSourceState("", "steps", device = laptop, at = Instant.fromEpochSeconds(300)),
+            ),
+            held.preview(look("day", version = null)).first().sources,
+        )
+    }
+
+    @Test
+    fun anOlderProgramNamesEachDeviceOfAnInputWithItsOwnTimeAndLeavesItsLinesOut() = runTest {
+        val held = Factory(this)
+        val laptop = Device(device_id = held.here, kind = DeviceKind.DEVICE_KIND_LAPTOP, name = "ann")
+        val pixel = Device(device_id = "pixel".encodeUtf8(), kind = DeviceKind.DEVICE_KIND_PHONE, name = "ann.phone")
+        held.account.update { it!!.copy(devices = listOf(laptop, pixel)) }
+        val needs = "power: { app: 'battery', from: 'many', accessories: true, label: 'Batteries' }, work: { app: 'cpu' }, gpu: { shell: 'gpu-load' }"
+        val version = held.pasted("day", mixed(needs))
+        held.tiles.placeTile(look("day", version), emptyList())
+        val (now, yesterday) = Instant.fromEpochSeconds(200_000) to Instant.fromEpochSeconds(100_000)
+        val power = listOf(AppRead(held.here, at = now), AppRead(held.here, "Buds", yesterday), AppRead(pixel.device_id))
+        held.live.value = LiveTiles(data = mapOf("day" to JsonObject(emptyMap())), appReads = mapOf("day" to mapOf("power" to power)))
+
+        assertEquals(
+            listOf(
+                TileSourceState("Batteries", "battery", device = laptop, at = now),
+                TileSourceState("Batteries", "battery", device = laptop, accessory = "Buds", at = yesterday),
+                TileSourceState("Batteries", "battery", device = pixel),
+                TileSourceState("", "cpu"),
             ),
             held.preview(look("day", version = null)).first().sources,
         )

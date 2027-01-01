@@ -24,8 +24,13 @@ import kotlin.time.Instant
 
 internal typealias ReadingsByDevice = Map<ByteString, Map<String, Element>>
 
-/** What a program gets of one reading, when it was read and the accessory it is of, null for the device itself. */
-internal class TileReading(val data: JsonObject, val at: Long, val accessory: Accessory? = null)
+/** What a program gets of one reading, when it was read, null when nothing says, and the accessory it is of, null for the device itself. */
+internal class TileReading(val data: JsonObject, val readAt: Instant?, private val now: Long, val accessory: Accessory? = null) {
+    val at: Long get() = readAt?.toEpochMilliseconds() ?: now
+}
+
+/** One source of an input: a device or the named `accessory` of it, and when it was read, null while nothing came. */
+internal data class AppRead(val device: ByteString, val accessory: String? = null, val at: Instant? = null)
 
 /**
  * `here` is the device that draws, null while the account does not list it; `choices` are the owner's, by input name;
@@ -51,26 +56,39 @@ internal data class TileInputs(
 
     /** The rows of a list input, null while nothing chosen has a reading. */
     fun rows(input: String, need: TileNeed, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): JsonArray? {
-        val reading = need.app.orEmpty()
-        val chosen = choices[input]?.from ?: return dataOf(own[reading])?.let { JsonArray(listOf(row(here, reading, it))) }
-        if (chosen.isEmpty()) return JsonArray(emptyList())
-        val rows = chosen.filter { need.takes(it.element) }.mapNotNull { ref ->
-            val other = other(ref.device)
-            if (other == null && ref.device != here?.device_id) return@mapNotNull null
-            val read = if (other == null) dataOf(own[ref.element]) else said(other, ref.element)?.let(dataOf)
-            read?.let { row(other ?: here, reading, it) }
-        }
+        if (choices[input]?.from?.isEmpty() == true) return JsonArray(emptyList())
+        val rows = parts(input, need, own, dataOf).mapNotNull { part -> part.read?.let { row(part.device, need.app.orEmpty(), it) } }
         return rows.takeIf { it.isNotEmpty() }?.let(::JsonArray)
     }
 
     /** The reading of the chosen device, this one's when nothing is chosen; null once the chosen device left the account. */
-    fun single(input: String, reading: String, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): TileReading? {
-        val chosen = choices[input]?.from?.firstOrNull()?.device
-        if (chosen == null || chosen == here?.device_id) return dataOf(own[reading])
-        return other(chosen)?.let { said(it, reading) }?.let(dataOf)
-    }
+    fun single(input: String, need: TileNeed, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): TileReading? =
+        parts(input, need, own, dataOf).singleOrNull()?.read
 
-    private fun said(other: Device, reading: String): Element? = elsewhere[other.device_id]?.get(reading)
+    /** What [rows] and [single] are made of. An accessory nothing came of has no name to show, so it is left out. */
+    fun reads(input: String, need: TileNeed, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): List<AppRead> =
+        parts(input, need, own, dataOf).filter { it.read != null || !isAccessoryBattery(it.element) }.mapNotNull { part ->
+            part.device?.let { AppRead(it.device_id, part.read?.accessory?.name, part.read?.readAt) }
+        }
+
+    /** `read` is null while the device has not said. */
+    private class Part(val device: Device?, val element: String, val read: TileReading?)
+
+    /** The chosen elements of an input in their order, without those of a device that left the account. */
+    private fun parts(input: String, need: TileNeed, own: Map<String, Element>, dataOf: (Element?) -> TileReading?): List<Part> {
+        val reading = need.app.orEmpty()
+        val chosen = choices[input]?.from
+        if (chosen == null || chosen.isEmpty() && !need.many) return listOf(Part(here, reading, dataOf(own[reading])))
+        val refs = if (need.many) chosen.filter { need.takes(it.element) } else listOf(chosen.first().copy(element = reading))
+        return refs.mapNotNull { ref ->
+            val other = other(ref.device)
+            when {
+                other != null -> Part(other, ref.element, elsewhere[ref.device]?.get(ref.element)?.let(dataOf))
+                ref.device == here?.device_id -> Part(here, ref.element, dataOf(own[ref.element]))
+                else -> null
+            }
+        }
+    }
 
     /** When the newest reading behind [input] was observed, null when none says. */
     fun observedAt(input: String, reading: String, own: Map<String, Element>): Instant? {

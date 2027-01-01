@@ -44,6 +44,7 @@ import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.time.agoText
+import fresence.content.v1.DeviceKind
 import fresence.content.v1.InputProblem
 import org.jetbrains.compose.resources.stringResource
 
@@ -111,7 +112,7 @@ private fun FailureBanner(source: TileSourceState, open: Boolean, toggle: () -> 
 @Composable
 private fun QuietLine(source: TileSourceState, open: Boolean, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val said = listOfNotNull(devicesOf(source), source.at?.let { agoText(it) }).joinToString(", ")
+    val said = source.at?.let { listOfNotNull(readerOf(source), agoText(it)).joinToString(", ") }
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).pressable(onClick = toggle).heightIn(min = 48.dp).padding(horizontal = 8.dp),
         Arrangement.spacedBy(8.dp),
@@ -119,7 +120,7 @@ private fun QuietLine(source: TileSourceState, open: Boolean, toggle: () -> Unit
     ) {
         Symbol("sync", size = 18.dp, tint = colors.onSurfaceVariant)
         Text(
-            said.ifEmpty { nameOf(source) },
+            said ?: nameOf(source),
             Modifier.weight(1f),
             color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
@@ -158,7 +159,7 @@ internal fun SourceList(sources: List<TileSourceState>, modifier: Modifier = Mod
                 Column(Modifier.weight(1f)) {
                     Text(nameOf(source), style = MaterialTheme.typography.bodyLarge)
                     val problem = problemText(source)
-                    (problem ?: devicesOf(source))?.let {
+                    (problem ?: readerOf(source))?.let {
                         Text(it, color = if (problem != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -172,7 +173,11 @@ internal fun SourceList(sources: List<TileSourceState>, modifier: Modifier = Mod
 private fun nameOf(source: TileSourceState): String = source.name.ifEmpty { source.reading?.let { sourceName(it) }.orEmpty() }
 
 @Composable
-private fun devicesOf(source: TileSourceState): String? = source.devices.map { it.name.ifBlank { deviceKindName(it.kind) } }.joinToString().ifEmpty { null }
+private fun readerOf(source: TileSourceState): String? {
+    val accessory = source.accessory?.ifBlank { deviceKindName(DeviceKind.DEVICE_KIND_UNSPECIFIED) }
+    val device = source.device?.let { it.name.ifBlank { deviceKindName(it.kind) } }
+    return listOfNotNull(accessory, device).joinToString(" · ").ifEmpty { null }
+}
 
 @Composable
 private fun problemText(source: TileSourceState): String? {

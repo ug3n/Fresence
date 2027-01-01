@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.model.toInstant
 import fresence.content.v1.Chess
 import fresence.content.v1.Element
 import fresence.content.v1.Game
@@ -56,13 +57,17 @@ internal fun tileData(declared: TileDeclaration, readings: Map<String, Element>,
 
 /** The reading under the name of its input, nothing for an optional one that is not there, null for a missing one. */
 internal fun needData(name: String, need: TileNeed, readings: Map<String, Element>, now: Long, inputs: TileInputs): JsonObject? {
-    val reading = need.app.orEmpty()
-    fun dataOf(element: Element?): TileReading? {
-        val readAt = element?.accessory?.seen_at ?: element?.observed_at
-        return (element?.tileData(now) ?: nothingNow[reading])?.let { TileReading(it, readAt?.toEpochMilli() ?: now, element?.accessory) }
-    }
-    val data = if (need.many) inputs.rows(name, need, readings, ::dataOf) else inputs.single(name, reading, readings, ::dataOf)?.data
+    val data = if (need.many) inputs.rows(name, need, readings, need.readingsAt(now)) else inputs.single(name, need, readings, need.readingsAt(now))?.data
     return if (data != null) JsonObject(mapOf(name to data)) else JsonObject(emptyMap()).takeIf { need.optional }
+}
+
+/** The sources of every app input, each with the time of the element [needData] takes from it. */
+internal fun Map<String, TileNeed>.appReads(readings: Map<String, Element>, now: Long, inputs: TileInputs): Map<String, List<AppRead>> =
+    filterValues { it.app != null }.mapValues { (name, need) -> inputs.reads(name, need, readings, need.readingsAt(now)) }
+
+private fun TileNeed.readingsAt(now: Long): (Element?) -> TileReading? = { element ->
+    val readAt = element?.accessory?.seen_at ?: element?.observed_at
+    (element?.tileData(now) ?: nothingNow[app])?.let { TileReading(it, readAt?.toInstant(), now, element?.accessory) }
 }
 
 private fun Element.tileData(now: Long): JsonObject? = buildJsonObject {

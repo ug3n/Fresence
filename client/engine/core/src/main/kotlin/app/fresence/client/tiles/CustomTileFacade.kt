@@ -83,7 +83,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import okio.ByteString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -127,9 +126,17 @@ internal class LiveTiles(
     val states: Map<String, TileState> = emptyMap(),
     val inputs: Map<String, JsonObject> = emptyMap(),
     val readings: Map<InputKey, InputReading> = emptyMap(),
+    val appReads: Map<String, Map<String, List<AppRead>>> = emptyMap(),
 )
 
-private data class Live(val data: JsonObject?, val inputs: JsonObject, val state: TileState?, val placed: TileProgram, val readings: Map<String, InputReading>)
+private data class Live(
+    val data: JsonObject?,
+    val inputs: JsonObject,
+    val state: TileState?,
+    val placed: TileProgram,
+    val readings: Map<String, InputReading>,
+    val appReads: Map<String, List<AppRead>>,
+)
 
 private data class Held(val content: AccountContent?, val status: TileAgentStatus, val troubles: Map<String, TileTrouble>, val asks: TileLineAsk?)
 
@@ -371,7 +378,8 @@ internal class CustomTileFacade(
     private fun LiveTiles.of(look: TileLook, placed: TileProgram?): Live? {
         if (placed == null || look.state != null) return null
         val read = readings.filterKeys { it.tile == look.tile }.mapKeys { it.key.input }
-        return Live(data[look.tile], inputs[look.tile].orEmpty().let(::JsonObject), states[look.tile], placed, read)
+        val drawnFor = inputs[look.tile].orEmpty().let(::JsonObject)
+        return Live(data[look.tile], drawnFor, states[look.tile], placed, read, appReads[look.tile].orEmpty())
     }
 
     /** Null for a broken program; throws when this device was too slow to tell what the program declares. */
@@ -401,8 +409,7 @@ internal class CustomTileFacade(
         val result = load(runner, program)
         val declared = (result as? TileResult.Ok)?.value?.declared
         val shared = live?.takeIf { declared != null && it.placed.readsLike(declared, asked.look.tile) }
-        val told = shared != null && declared != null && declared.readsAcrossDevices && !declared.isShared()
-        val sources = if (told) declared.sourceStates(asked.look.tile, runner, shared) else emptyList()
+        val sources = if (shared != null && declared?.mixesDevices() == true) declared.sourceStates(asked.look.tile, runner, shared) else emptyList()
         return Loaded(runner, result, shared, sources)
     }
 
@@ -410,23 +417,26 @@ internal class CustomTileFacade(
         val hosts = (runner.fixedHosts(this, env.clock.now().toEpochMilliseconds()) as? TileResult.Ok)?.value.orEmpty()
         val account = content.value
         val drawer = account?.let { Elements.tilesOfAllDevices(it)[tile]?.firstOrNull()?.first?.bytes } ?: device()
-        fun named(ids: List<ByteString>) = ids.distinct().mapNotNull { id -> account?.devices?.firstOrNull { it.device_id == id } }
-        return needs.map { (name, need) ->
+        fun known(id: ByteString?) = account?.devices?.firstOrNull { it.device_id == id }
+        // An address or a line of an older program is read where neither its time nor its failure is kept.
+        return needs.filterValues { it.app != null || readsAcrossDevices }.flatMap { (name, need) ->
             if (need.app != null) {
-                val from = live.placed.choices[name]?.from?.map { it.device } ?: listOfNotNull(drawer)
-                val at = (live.inputs[name] as? JsonObject)?.get("at")?.let { (it as? JsonPrimitive)?.longOrNull }
-                TileSourceState(need.label.orEmpty(), need.app, devices = named(from), at = at?.let(Instant::fromEpochMilliseconds))
-            } else {
-                val read = live.readings[name]
-                val reader = if (read?.failed == true) read.failureDevice else read?.valueDevice
-                TileSourceState(
-                    need.label ?: hosts[name] ?: name,
-                    line = need.shell != null,
-                    devices = named(listOfNotNull(reader ?: drawer)),
-                    at = read?.value?.at?.toInstant(),
-                    failure = read?.takeIf { it.failed }?.failure,
-                )
+                val input = TileSourceState(need.label.orEmpty(), need.app)
+                val rows = live.appReads[name].orEmpty().mapNotNull { read ->
+                    known(read.device)?.let { input.copy(device = it, accessory = read.accessory, at = read.at) }
+                }
+                return@flatMap rows.ifEmpty { listOf(input) }
             }
+            val read = live.readings[name]
+            val reader = if (read?.failed == true) read.failureDevice else read?.valueDevice
+            val source = TileSourceState(
+                need.label ?: hosts[name] ?: name,
+                line = need.shell != null,
+                device = known(reader ?: drawer),
+                at = read?.value?.at?.toInstant(),
+                failure = read?.takeIf { it.failed }?.failure,
+            )
+            listOf(source)
         }
     }
 

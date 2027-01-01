@@ -2,6 +2,7 @@
 
 package app.fresence.ui.editor
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -51,6 +53,7 @@ import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.factory.AskState
 import app.fresence.ui.factory.SourceList
+import app.fresence.ui.factory.TileSourceLine
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
@@ -151,6 +154,34 @@ class KeptTileTest : MainClockTest() {
             val age = onNodeWithText("3 h ago").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val named = onNodeWithText(name).fetchSemanticsNode().boundsInRoot
             assertTrue(named.right <= age.left && age.right <= 360f, "the name $named runs into the age $age")
+        }
+    }
+
+    @Test
+    fun anAccessoryWithoutANameIsNotTakenForItsDevice() {
+        val now = DemoClock().now()
+        val ofLaptop = TileSourceState("Batteries", device = fresence.content.v1.Device(name = "ann"), at = now - 1.hours)
+        val sources = listOf(ofLaptop, ofLaptop.copy(accessory = "", at = now - 3.hours), ofLaptop.copy(accessory = "Buds", at = null))
+        runDesktopOnMainClock(360, 640) {
+            setContent { CompositionLocalProvider(LocalNow provides rememberUpdatedState(now)) { SourceList(sources) } }
+
+            for (said in listOf("ann", "1 h ago", "Device · ann", "3 h ago", "Buds · ann")) onNodeWithText(said).assertIsDisplayed()
+            onAllNodesWithText("ago", substring = true).assertCountEquals(2)
+        }
+    }
+
+    @Test
+    fun theSourceLineNamesADeviceOnlyWithTheTimeItWasRead() {
+        val now = DemoClock().now()
+        val silent = TileSourceState("Batteries", device = fresence.content.v1.Device(name = "ann"))
+        runDesktopOnMainClock(360, 640) {
+            setContent {
+                CompositionLocalProvider(LocalNow provides rememberUpdatedState(now)) {
+                    Column { listOf(silent, silent.copy(at = now - 3.hours)).forEach { TileSourceLine(listOf(it)) } }
+                }
+            }
+
+            for (said in listOf("Batteries", "ann, 3 h ago")) onNodeWithText(said).assertIsDisplayed()
         }
     }
 

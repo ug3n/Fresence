@@ -7,6 +7,7 @@ import fresence.content.v1.Element
 import kotlin.test.Test
 
 private const val MOUSE = "Logitech MX Master 3S Wireless Performance Mouse of Ann"
+private const val WALK_LABEL = "Steps walked since the morning"
 private const val DAY_VIEW = """tile({
   name: "Day",
   sample: {
@@ -26,7 +27,7 @@ private const val DAY_SOURCE = """source({ needs: {
   power: { app: "battery", from: "many", accessories: true, label: "Batteries" },
   songs: { app: "media", from: "many" },
   work: { app: "cpu" },
-  walk: { app: "steps" },
+  walk: { app: "steps", label: "$WALK_LABEL" },
 } });"""
 
 class TwoDeviceTileJourneyTest {
@@ -53,6 +54,9 @@ class TwoDeviceTileJourneyTest {
         ann.sees("Waiting for data: Steps from ann.phone")
         ofPhone.counts(steps = 4200)
         ann.stopsSeeing("Waiting for data")
+        ann.stopsSeeing(WALK_LABEL)
+        ann.opensTheSourcesOfTheTile()
+        ann.sees(WALK_LABEL)
         ann.goesBack()
         ann.hasFriend(bob)
         bob.seesOnTheTileOf(ann, "ann 50%", "ann.phone 80%", "ann: nothing now", "ann.phone: Night Drive", "load 25%", "4200 steps")
@@ -70,6 +74,10 @@ class TwoDeviceTileJourneyTest {
         bob.seesOnTheTileOf(ann, "ann 50%", "$MOUSE 42%")
         bob.holdsNoReadingOf(ann)
     }
+}
+
+private fun Device.opensTheSourcesOfTheTile() = step("opens the sources of the tile") {
+    scrollsToAndPresses(hasContentDescription("Sources") and hasClickAction())
 }
 
 private fun Device.turnsOffInTheFirstInput(device: String) = step("turns $device off in the first input of the tile") {

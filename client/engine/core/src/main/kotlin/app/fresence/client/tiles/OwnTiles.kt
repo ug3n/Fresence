@@ -212,8 +212,8 @@ internal class OwnTiles(
             bench,
             status,
             awaitedDrawings,
-            combine(runtime.data, memory.states, shared.newest, runtime.inputsOfAllDevices) { drawn, kept, inRooms, readings ->
-                LiveTiles(drawn.mapValues { it.value.data }, kept + inRooms, drawn.mapValues { it.value.inputs }, readings)
+            combine(runtime.data, memory.states, shared.newest, runtime.inputsOfAllDevices, runtime.appReads) { drawn, kept, inRooms, readings, reads ->
+                LiveTiles(drawn.mapValues { it.value.data }, kept + inRooms, drawn.mapValues { it.value.inputs }, readings, reads)
             },
             runtime::readingsFor,
             { tile, name, value, room -> tap(tile, name, value, room) },

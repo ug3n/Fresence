@@ -1077,6 +1077,58 @@ class TileRuntimeTest {
         assertEquals(listOf("Theirs"), bench.texts.distinct())
     }
 
+    private fun powerAt(at: Instant, level: Float = 0.5f) = Element(observed_at = wireOf(at), battery = Battery(level = level))
+
+    @Test
+    fun eachSourceOfAListInputIsToldWithItsOwnTimeAndASilentDeviceWithNone() = runTest {
+        val bench = bench(worn(", accessories: true"), line = null)
+        bench.edit { tile ->
+            val theirs = ElementRef(element = "battery", device = phone.device_id)
+            val from = tile.program.choices.getValue("power").from + theirs
+            tile.copy(program = tile.program.copy(choices = mapOf("power" to TileChoice(from))), here = laptop, devices = listOf(laptop, phone))
+        }
+        val now = bench.env.clock.now()
+        bench.readings.value = mapOf(
+            "battery" to powerAt(now),
+            mouse.element to charged("MX", "mouse", 0.7f, now - 24.hours).copy(observed_at = wireOf(now)),
+        )
+        runCurrent()
+        val ofLaptop = listOf(AppRead(laptop.device_id, at = now), AppRead(laptop.device_id, "MX", now - 24.hours))
+        assertEquals(mapOf("gpu" to mapOf("power" to ofLaptop + AppRead(phone.device_id))), bench.runtime.appReads.value)
+
+        bench.elsewhere.value = mapOf(phone.device_id to mapOf("battery" to powerAt(now - 72.hours)))
+        runCurrent()
+        assertEquals(ofLaptop + AppRead(phone.device_id, at = now - 72.hours), bench.runtime.appReads.value["gpu"]?.get("power"))
+
+        bench.edit { it.copy(devices = listOf(laptop)) }
+        runCurrent()
+        assertEquals(ofLaptop, bench.runtime.appReads.value["gpu"]?.get("power"), "a device that left the account is no source")
+    }
+
+    @Test
+    fun theSourcesOfAnOlderProgramAreToldAlsoWhereAnotherDeviceDrawsIt() = runTest {
+        val program = mixed("power: { app: 'battery' }, walk: { app: 'steps' }").copy(choices = fromPhone("walk", "steps"))
+        val drawer = bench(program, line = null)
+        drawer.edit { it.copy(here = laptop, devices = listOf(laptop, phone)) }
+        val sibling = Bench(
+            this,
+            OwnTile(program, setOf(small), emptySet(), here = laptop, devices = listOf(laptop, phone), namedDevice = DeviceId(phone.device_id)),
+        )
+        val own = Instant.fromEpochSeconds(100)
+        val theirs = Instant.fromEpochSeconds(200)
+        for (bench in listOf(drawer, sibling)) {
+            bench.readings.value = mapOf("battery" to powerAt(own))
+            val steps = Element(observed_at = wireOf(theirs), steps = Steps(count = 7))
+            bench.elsewhere.value = mapOf(phone.device_id to mapOf("battery" to powerAt(theirs), "steps" to steps))
+        }
+        runCurrent()
+
+        val walk = "walk" to listOf(AppRead(phone.device_id, at = theirs))
+        assertEquals(mapOf("gpu" to mapOf("power" to listOf(AppRead(laptop.device_id, at = own)), walk)), drawer.runtime.appReads.value)
+        assertEquals(mapOf("gpu" to mapOf("power" to listOf(AppRead(phone.device_id, at = theirs)), walk)), sibling.runtime.appReads.value)
+        assertEquals(emptyList(), sibling.offered)
+    }
+
     @Test
     fun aTileWithARequiredReadingThatNeverCameSaysWhatItWaitsForAndFromWhere() = runTest {
         val needs = "power: { app: 'battery' }, walk: { app: 'steps' }"
