@@ -225,6 +225,7 @@ internal class OwnTiles(
             cards = cards,
             ownCanvases = runtime.canvases,
             asks = asks,
+            awaitedHosts = awaitedHosts,
         )
     }
 

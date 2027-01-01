@@ -15,6 +15,7 @@ import app.fresence.model.scene.TileTour
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.sceneElement
 import app.fresence.ui.onboarding.sample.wire
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
@@ -90,6 +91,8 @@ internal class EngineTiles(
     override fun rebinding(tile: String): TileRebinding? = of(tile).rebinding(tile)
 
     override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = of(tile).setTileSetting(tile, name, value)
+
+    override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = of(tile).allowTileHosts(tile, hosts)
 
     override suspend fun tuneTile(look: TileLook) {
         of(look.tile).tuneTile(look)

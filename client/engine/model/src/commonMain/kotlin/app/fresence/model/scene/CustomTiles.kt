@@ -7,6 +7,7 @@ import app.fresence.model.TileRebinding
 import app.fresence.model.tiles.JournalRefusal
 import app.fresence.model.tiles.TileAnswered
 import app.fresence.model.tiles.TileAsk
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
@@ -95,6 +96,9 @@ sealed interface TileWishView {
 /** What stops a placed tile; one that another device draws is in trouble only until its first drawing comes. */
 sealed interface TileTrouble {
     data class AwaitsApproval(val lines: List<String>) : TileTrouble
+
+    /** Each host would get the settings it names, by the name of a [TileSettingField]. */
+    data class AwaitsHosts(val hosts: List<AllowedHost>) : TileTrouble
 
     /** `reading` has not come yet from the devices named in `from`; those in `toUpdate` cannot send it before an update. */
     data class AwaitsReading(val reading: String, val from: List<String>, val toUpdate: List<String> = emptyList()) : TileTrouble
@@ -405,6 +409,9 @@ interface CustomTiles {
 
     /** A null `value` goes back to the program's own. */
     suspend fun setTileSetting(tile: String, name: String, value: FieldValue?)
+
+    /** `hosts` are those the user was shown, not what the program asks by now. */
+    suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>)
 
     suspend fun approveTileLine(tile: String, line: String)
 

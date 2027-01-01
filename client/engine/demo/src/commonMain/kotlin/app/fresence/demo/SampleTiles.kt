@@ -34,6 +34,7 @@ import app.fresence.model.scene.declaresTile
 import app.fresence.model.scene.sceneElement
 import app.fresence.ui.onboarding.sample.ref
 import app.fresence.ui.onboarding.sample.wire
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.Element
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
@@ -246,6 +247,8 @@ abstract class SampleTiles internal constructor(
     }
 
     override suspend fun setTileSetting(tile: String, name: String, value: FieldValue?) = Unit
+
+    override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = Unit
 
     override suspend fun tuneTile(look: TileLook) {
         val tile = held.value[look.tile]?.takeIf { it.tile.setup != null } ?: return

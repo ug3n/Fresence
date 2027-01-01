@@ -17,6 +17,7 @@ import app.fresence.model.scene.TileTone
 import app.fresence.model.scene.TileTrouble
 import app.fresence.model.tileVersions
 import app.fresence.model.toWire
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.Card
 import fresence.content.v1.CardMakeup
@@ -125,6 +126,8 @@ internal class Factory(
     val shownIn = MutableStateFlow(emptyMap<RoomId, Set<String>>())
     val drawingsOfOthers = MutableStateFlow(emptySet<ElementRef>())
     val readings = MutableStateFlow(emptyMap<String, Element>())
+    val statuses = MutableStateFlow(emptyMap<String, TileStatus>())
+    val awaitedHosts = MutableStateFlow(emptyMap<String, List<AllowedHost>>())
     private val engine = StandardTestDispatcher(scope.testScheduler)
     val here = "here".encodeUtf8()
     private val bench = TileBench(
@@ -142,7 +145,7 @@ internal class Factory(
         { here },
         hasShell,
         bench,
-        MutableStateFlow(emptyMap()),
+        statuses,
         combine(account, shownIn, drawingsOfOthers) { content, shown, drawn -> content!!.awaitedDrawings(here, shown, drawn) },
         live,
         { readings },
@@ -157,6 +160,7 @@ internal class Factory(
         { block -> config.update(block) },
         drawsOn ?: engine,
         loadBudget = loadBudget,
+        awaitedHosts = awaitedHosts,
     )
 
     fun preview(look: TileLook) = tiles.tilePreview(flowOf(look))
@@ -201,6 +205,25 @@ class CustomTileFacadeTest {
 
         assertEquals("bob", seen.last().settings.first().value?.text)
         assertEquals("bob 300 a", seen.last().scene?.nodes?.single()?.text?.text)
+    }
+
+    @Test
+    fun aTileWaitingForAHostNamesItAheadOfAnythingButALine() = runTest {
+        val held = Factory(this)
+        val hosts = listOf(AllowedHost(host = "chess.invalid", settings = listOf("nick")))
+        held.account.value = AccountContent(tiles = mapOf("chess" to TileProgram(code = PLAIN)))
+        fun trouble() = runCurrent().let { held.tiles.view.value.tiles.single().trouble }
+
+        held.awaitedHosts.value = mapOf("chess" to hosts)
+        held.statuses.value = mapOf("chess" to TileStatus.NoData("rating: chess.invalid waits"))
+        assertEquals(TileTrouble.AwaitsHosts(hosts), trouble())
+        held.statuses.value = mapOf("chess" to TileStatus.AwaitsReading("steps", emptyList(), emptyList()))
+        assertEquals(TileTrouble.AwaitsHosts(hosts), trouble())
+        held.statuses.value = mapOf("chess" to TileStatus.AwaitsApproval(listOf("uptime")))
+        assertEquals(TileTrouble.AwaitsApproval(listOf("uptime")), trouble())
+
+        held.tiles.allowTileHosts("chess", hosts)
+        assertEquals(hosts, held.account.value?.allowedHosts("chess"))
     }
 
     @Test

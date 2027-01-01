@@ -13,6 +13,7 @@ import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSize
 import app.fresence.model.tiles.TileJournal
 import app.fresence.uikit.attempt
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
 import fresence.content.v1.Scene
@@ -250,13 +251,17 @@ class CardTiles(
     }
 
     /** Writes a setting the user filled; null takes it back. A tile that is gone by then keeps nothing. */
-    fun setSetting(tile: String, name: String, value: FieldValue?) {
+    fun setSetting(tile: String, name: String, value: FieldValue?) = writeOn(tile, "tile_setting_failed") { tiles.setTileSetting(tile, name, value) }
+
+    fun allowHosts(tile: String, hosts: List<AllowedHost>) = writeOn(tile, "tile_hosts_not_allowed") { tiles.allowTileHosts(tile, hosts) }
+
+    private fun writeOn(tile: String, failure: String, write: suspend () -> Unit) {
         scope.launch {
             withContext(NonCancellable) {
                 writes.withLock {
                     if (tiles.view.value.tiles.none { it.id == tile }) return@withLock
-                    attempt { tiles.setTileSetting(tile, name, value) }.onFailure {
-                        failed("tile_setting_failed", tile, it)
+                    attempt { write() }.onFailure {
+                        failed(failure, tile, it)
                         tuneRefused(it)
                     }
                 }

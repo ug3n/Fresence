@@ -123,13 +123,7 @@ internal class LiveTiles(
 
 private data class Live(val data: JsonObject?, val inputs: JsonObject, val state: TileState?, val placed: TileProgram)
 
-private data class Held(
-    val content: AccountContent?,
-    val status: TileAgentStatus,
-    val statuses: Map<String, TileStatus>,
-    val awaited: Map<String, Device>,
-    val asks: TileLineAsk?,
-)
+private data class Held(val content: AccountContent?, val status: TileAgentStatus, val troubles: Map<String, TileTrouble>, val asks: TileLineAsk?)
 
 private data class Asked(val look: TileLook, val program: TileProgram?, val approved: Set<String>, val settings: Map<String, FieldValue>) {
     fun at(size: TileSize) = copy(look = look.copy(size = size))
@@ -203,8 +197,8 @@ internal class CustomTileFacade(
     private val device: () -> ByteString?,
     private val hasShell: Boolean,
     private val bench: TileBench,
-    private val statuses: StateFlow<Map<String, TileStatus>>,
-    private val awaitedDrawings: Flow<Map<String, Device>>,
+    statuses: StateFlow<Map<String, TileStatus>>,
+    awaitedDrawings: Flow<Map<String, Device>>,
     private val live: Flow<LiveTiles>,
     private val readings: (Set<String>) -> Flow<Map<String, Element>>,
     private val act: suspend (String, String, JsonPrimitive?, RoomId?) -> OwnAct?,
@@ -218,6 +212,7 @@ internal class CustomTileFacade(
     private val loadBudget: Duration = LOAD_BUDGET,
     ownCanvases: StateFlow<Map<CanvasSlot, TileArt>> = MutableStateFlow(emptyMap()),
     private val asks: TileAsks? = null,
+    awaitedHosts: StateFlow<Map<String, List<AllowedHost>>> = MutableStateFlow(emptyMap()),
 ) : CustomTiles {
     override val canvases: StateFlow<Map<CanvasSlot, TileArt>> = friends?.canvases?.let { theirs ->
         env.derived(ownCanvases, theirs) { ownCanvases.value + theirs.value }
@@ -228,12 +223,18 @@ internal class CustomTileFacade(
     private val asked = MutableStateFlow<Map<String, String>>(emptyMap())
     private val rebindings = mutableMapOf<String, TileRebinding>()
 
+    private val troubles = combine(statuses, awaitedHosts, awaitedDrawings) { statuses, hosts, drawings ->
+        val stopped = statuses.mapNotNull { (tile, status) -> status.trouble()?.let { tile to it } }.toMap()
+        val waiting = hosts.filterKeys { stopped[it] !is TileTrouble.AwaitsApproval }.mapValues { TileTrouble.AwaitsHosts(it.value) }
+        drawings.mapValues { TileTrouble.AwaitsDrawing(it.value) } + stopped + waiting
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     override val view: StateFlow<CustomTilesView> =
-        combine(content, bench.status, statuses, awaitedDrawings, bench.lines.asked, ::Held)
-            .transformLatest { (content, status, statuses, awaited, asks) ->
+        combine(content, bench.status, troubles, bench.lines.asked, ::Held)
+            .transformLatest { (content, status, troubles, asks) ->
                 while (true) {
-                    emit(view(content, status, statuses, awaited).copy(asks = asks))
+                    emit(view(content, status, troubles).copy(asks = asks))
                     val now = env.clock.now()
                     val next = content?.tile_wishes?.values.orEmpty().mapNotNull { it.heldUntil() }.filter { it > now }.minOrNull() ?: break
                     delay(next - now)
@@ -247,7 +248,7 @@ internal class CustomTileFacade(
 
     private var examples: List<Scene>? = null
 
-    private fun view(content: AccountContent?, status: TileAgentStatus, statuses: Map<String, TileStatus>, awaited: Map<String, Device>): CustomTilesView {
+    private fun view(content: AccountContent?, status: TileAgentStatus, troubles: Map<String, TileTrouble>): CustomTilesView {
         if (content == null) return CustomTilesView()
         val drafted = content.tile_drafts.keys.map { it.substringBeforeLast('/') }
         val (unnamed, named) = content.tile_wishes.filterValues { it.card.model() == null }.entries.partition { it.value.open_ != null }
@@ -262,7 +263,7 @@ internal class CustomTileFacade(
                     TileVersion(number, draft.note, checkNotNull(draft.put_at).toKotlinInstant())
                 },
                 wish = content.tile_wishes[id]?.view(env.clock.now()),
-                trouble = placed?.let { statuses[id]?.trouble() ?: awaited[id]?.let(TileTrouble::AwaitsDrawing) },
+                trouble = placed?.let { troubles[id] },
                 onCard = placed?.let { on -> versions.lastOrNull { (_, draft) -> draft.program?.untuned() == on.untuned() }?.first },
             )
         }
@@ -518,8 +519,7 @@ internal class CustomTileFacade(
         held.copy(tile_setups = held.tile_setups + (tile to setup.copy(settings = settings)))
     }
 
-    /** `hosts` are those the owner was shown, of `OwnTiles.awaitedHosts`, and not what the program asks by now. */
-    suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = editAccount { it.allowing(tile, hosts) }
+    override suspend fun allowTileHosts(tile: String, hosts: List<AllowedHost>) = editAccount { it.allowing(tile, hosts) }
 
     override suspend fun approveTileLine(tile: String, line: String) {
         editConfig { it.approving(tile, line) }

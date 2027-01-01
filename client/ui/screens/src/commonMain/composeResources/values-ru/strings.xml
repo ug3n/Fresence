@@ -1539,6 +1539,9 @@
     <string name="factory_remake_request">%1$s по-своему:</string>
     <string name="factory_trouble_approval">Не работает: разреши команду тайла в редакторе карточки на компьютере</string>
     <string name="factory_trouble_unallowed">Не работает, пока не разрешите команду</string>
+    <string name="factory_trouble_hosts">Нет данных, пока не разрешите адрес</string>
+    <string name="tile_host_gets">Получит: %1$s</string>
+    <string name="tile_host_gets_nothing">Не получит ваших настроек</string>
     <string name="factory_trouble_reading">Ждет данных: %1$s</string>
     <string name="factory_trouble_reading_from">Ждет данных: %1$s с устройства %2$s</string>
     <string name="factory_trouble_reading_update">Ждет данных: %1$s. Обновите Fresence на устройстве %2$s</string>

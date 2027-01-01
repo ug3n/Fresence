@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -45,20 +46,26 @@ import app.fresence.model.scene.TileTrouble
 import app.fresence.model.scene.ownTileRef
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_remove
+import app.fresence.ui.resources.factory_allow_line
 import app.fresence.ui.resources.factory_trouble_approval
 import app.fresence.ui.resources.factory_trouble_data
 import app.fresence.ui.resources.factory_trouble_drawing
 import app.fresence.ui.resources.factory_trouble_failed
+import app.fresence.ui.resources.factory_trouble_hosts
 import app.fresence.ui.resources.factory_trouble_reading
 import app.fresence.ui.resources.factory_trouble_reading_from
 import app.fresence.ui.resources.factory_trouble_reading_update
 import app.fresence.ui.resources.factory_trouble_unallowed
+import app.fresence.ui.resources.tile_host_gets
+import app.fresence.ui.resources.tile_host_gets_nothing
 import app.fresence.ui.resources.tile_journal
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_versions
+import app.fresence.uikit.Disclosed
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
 import app.fresence.uikit.snapshot.snapshotFlow
+import fresence.content.v1.AllowedHost
 import fresence.content.v1.ElementRef
 import fresence.content.v1.FieldValue
 import fresence.content.v1.Scene
@@ -105,10 +112,18 @@ internal fun OwnTilePanel(
     val tones by remember(looks) { tiles.toneScenes(looks) }.collectAsStateWithLifecycle(emptyMap())
     DisposableEffect(widget.id) { onDispose { own.card.flush() } }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        TileTroubleLine(own, tile)
+        val hosts = (tile.trouble as? TileTrouble.AwaitsHosts)?.hosts
+        if (hosts == null) TileTroubleLine(own, tile)
         val said = preview ?: return@Column
-        if (said.settings.isNotEmpty()) {
-            key(tile.id) { TileSettingFields(said.settings, { name, value -> own.card.setSetting(tile.id, name, value) }, picker = pickerOf) }
+        key(tile.id) {
+            Column {
+                Disclosed(hosts) { shown ->
+                    HostsToAllow(shown, said.settings, { own.card.allowHosts(tile.id, shown) }, Modifier.padding(bottom = 8.dp))
+                }
+                if (said.settings.isNotEmpty()) {
+                    TileSettingFields(said.settings, { name, value -> own.card.setSetting(tile.id, name, value) }, picker = pickerOf)
+                }
+            }
         }
         said.inputs.forEach { input ->
             devicesOf(input, setup.devices[input.id]) { own.card.tune(look.copy(setup = setup.copy(devices = setup.devices + (input.id to it)))) }
@@ -135,6 +150,30 @@ internal fun OwnTileRemoval(own: EditorTiles, widget: Widget, modifier: Modifier
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.surfaceContainerHigh, contentColor = colors.error),
     ) {
         Text(stringResource(Res.string.action_remove))
+    }
+}
+
+@Composable
+private fun HostsToAllow(hosts: List<AllowedHost>, settings: List<TileSettingField>, onAllow: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val labels = settings.associate { it.name to it.label }
+    Column(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh).padding(16.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(Res.string.factory_trouble_hosts), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        hosts.forEach { asked ->
+            val gets = asked.settings.joinToString { name -> labels[name].orEmpty().ifEmpty { name } }
+            Column {
+                Text(asked.host, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (gets.isEmpty()) stringResource(Res.string.tile_host_gets_nothing) else stringResource(Res.string.tile_host_gets, gets),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        FilledTonalButton(onAllow, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(Res.string.factory_allow_line)) }
     }
 }
 
@@ -245,6 +284,8 @@ internal val Widget.tileSize: TileSize get() = TileSize(cols, rows)
 @Composable
 private fun troubleText(own: EditorTiles, trouble: TileTrouble): String = when (trouble) {
     is TileTrouble.AwaitsApproval -> stringResource(if (own.field != null) Res.string.factory_trouble_unallowed else Res.string.factory_trouble_approval)
+
+    is TileTrouble.AwaitsHosts -> stringResource(Res.string.factory_trouble_hosts)
 
     is TileTrouble.AwaitsReading -> when {
         trouble.toUpdate.isNotEmpty() ->

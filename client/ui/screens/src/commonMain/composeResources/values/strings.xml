@@ -1498,6 +1498,9 @@
     <string name="factory_remake_request">%1$s, my way:</string>
     <string name="factory_trouble_approval">Not running: allow its command in the card editor on your computer</string>
     <string name="factory_trouble_unallowed">Not running until you allow its command</string>
+    <string name="factory_trouble_hosts">No data until you allow the address</string>
+    <string name="tile_host_gets">Gets: %1$s</string>
+    <string name="tile_host_gets_nothing">Gets none of your settings</string>
     <string name="factory_trouble_reading">Waiting for data: %1$s</string>
     <string name="factory_trouble_reading_from">Waiting for data: %1$s from %2$s</string>
     <string name="factory_trouble_reading_update">Waiting for data: %1$s. Update Fresence on %2$s</string>
