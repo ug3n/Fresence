@@ -17,6 +17,8 @@ enum class LimitOwner { Account, Recipient, Room, Server }
 // owner is null for a reason this build does not know. resentAsIs: retried even when no retry_after came with it.
 data class LimitKind(val passes: LimitPasses, val owner: LimitOwner?, val resentAsIs: Boolean = false)
 
+const val MAX_POSTS = 10
+
 val SERVER_LIMITS: Map<String, LimitKind> = mapOf(
     ErrorReason.ERROR_REASON_RATE_LIMITED to LimitKind(AfterWait, Account, resentAsIs = true),
     ErrorReason.ERROR_REASON_STREAM_RATE_LIMITED to LimitKind(AfterWait, Account),

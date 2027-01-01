@@ -69,9 +69,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-const val MAX_POSTS = 10
+const val MAX_POSTS = app.fresence.model.MAX_POSTS
 private const val THUMBNAILS_KEPT = 4
 private const val PREVIEW_SIDE = 384
+
+// The places taken among the account's posts: the live ones and the uploads on their way to become one.
+fun AppModel.postCount(now: Instant): Int {
+    val account = me?.account ?: return 0
+    val live = media.items.values.flatten().filter { it.owner == account && it.expiresAt > now }.mapTo(HashSet()) { it.ref.id }
+    return live.size + media.uploads.count { it.status !is UploadStatus.Failed && media.postIds[it.id] !in live }
+}
 
 private fun ImageBitmap.preview(): ImageBitmap {
     val scale = PREVIEW_SIDE.toFloat() / maxOf(width, height)
@@ -584,8 +591,7 @@ class PostState(
                 )
             }
             .sortedWith(compareBy<PostRow> { it.postedAt ?: it.expiresAt }.thenBy { it.media.bytes })
-        val sending = model.media.uploads.count { it.status !is UploadStatus.Failed }
-        return PostUiState(posts = posts, targets = choices.values.toList(), count = posts.size + sending)
+        return PostUiState(posts = posts, targets = choices.values.toList(), count = model.postCount(now))
     }
 }
 

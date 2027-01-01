@@ -59,6 +59,7 @@ import app.fresence.model.AccountId
 import app.fresence.model.ClientError
 import app.fresence.model.EXCHANGE_MAX_LIFE
 import app.fresence.model.LocalFile
+import app.fresence.model.MAX_POSTS
 import app.fresence.model.MEDIA_MAX_BYTES
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
@@ -66,6 +67,7 @@ import app.fresence.model.MediaKind
 import app.fresence.model.MediaRef
 import app.fresence.model.MediaState
 import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
+import app.fresence.model.REASON_POST_LIMIT
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
@@ -466,12 +468,35 @@ class Media internal constructor(
     }
 
     suspend fun retry(id: UploadId) {
+        if (wouldPassPostLimit(id)) throw ClientError.Limit(REASON_POST_LIMIT, null)
         refused.accepted(id)
         outbox.edit { box ->
             box.withExchange(id.value) { if (it.gone) it else it.copy(refused = null) }.withUpload(id.value) { it.trimmedAgain() }
         }
         failures.update { it - id }
         uploads.wake()
+    }
+
+    // A failed upload holds no place among the posts, so sending it again takes one.
+    private fun wouldPassPostLimit(id: UploadId): Boolean {
+        val box = outbox.state.value
+        val failed = uploadsOf(box).filter { it.status is UploadStatus.Failed }.mapTo(HashSet()) { it.id }
+        if (id !in failed) return false
+        val live = elements.value?.let(::livePosts).orEmpty()
+        val underWay = box.uploads.map { UploadId(it.id) }.count { it !in failed && postIds.value[it] !in live }
+        return live.size + underWay >= MAX_POSTS
+    }
+
+    private fun livePosts(elements: RoomElements): Set<MediaId> {
+        val account = (identity.state.value as? IdentityState.Ready)?.account
+        return itemsNow(elements).values.flatten().filter { it.owner == account }.mapTo(HashSet()) { it.ref.id }
+    }
+
+    // Every way a post goes out passes here: a new one, a tapped retry, a resend after a restart or a freed quota.
+    private suspend fun requirePlaceAmongPosts(id: UploadId) {
+        val post = outbox.state.value.uploads.firstOrNull { it.id == id.value } ?: return
+        val others = livePosts(elements.filterNotNull().first()) - MediaId(post.media_id)
+        if (others.size >= MAX_POSTS) throw ClientError.Limit(REASON_POST_LIMIT, null)
     }
 
     suspend fun cancel(id: UploadId, orDelete: Boolean) {
@@ -724,6 +749,7 @@ class Media internal constructor(
         val job = env.scope.launch(jobs + env.dispatchers.default, start = CoroutineStart.LAZY) {
             failed = traced {
                 catchNonCancel({ e -> e.toClientError(env.log) }) {
+                    requirePlaceAmongPosts(id)
                     transfer(id)
                     null
                 }
@@ -1231,7 +1257,7 @@ class Media internal constructor(
 
     internal fun itemsNow(elements: RoomElements): Map<RoomId, List<MediaItem>> = itemsOf(
         elements,
-        publisher.posted.value,
+        publisher.postedNow(),
         (identity.state.value as? IdentityState.Ready)?.account,
     )
 

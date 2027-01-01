@@ -8,15 +8,20 @@ import app.fresence.model.Agent
 import app.fresence.model.AppModel
 import app.fresence.model.Avatar
 import app.fresence.model.LocalFile
+import app.fresence.model.MAX_POSTS
 import app.fresence.model.MediaKind
 import app.fresence.model.SessionState
 import app.fresence.model.avatarIn
 import app.fresence.model.resolveCard
+import app.fresence.ui.media.postCount
 import app.fresence.ui.model.Presence
+import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.capture_full
 import app.fresence.ui.room.Lifetime
 import app.fresence.ui.room.lifetimeOf
 import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.UiViewModel
+import app.fresence.uikit.resources.loadString
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
@@ -28,7 +33,7 @@ data class FlyoutPerson(val account: AccountId, val name: String?, val presence:
 
 data class FlyoutView(val mode: FlyoutMode, val people: List<FlyoutPerson>, val online: Int, val photoLifetime: Lifetime, val canPost: Boolean)
 
-class FlyoutState(private val agent: Agent, clock: Clock, zone: TimeZone) : UiViewModel() {
+class FlyoutState(private val agent: Agent, private val clock: Clock, zone: TimeZone) : UiViewModel() {
     val status = own(StatusState(agent, clock, zone))
 
     var model by mutableStateOf(agent.model.value)
@@ -40,9 +45,11 @@ class FlyoutState(private val agent: Agent, clock: Clock, zone: TimeZone) : UiVi
 
     fun view(now: Instant): FlyoutView = flyoutView(model, now)
 
-    suspend fun postPhoto(path: String) {
+    suspend fun postPhoto(path: String): FlyoutPanel {
         val model = agent.model.value
+        if (model.postCount(clock.now()) >= MAX_POSTS) return FlyoutPanel.Preview(path, notice = loadString(Res.string.capture_full))
         agent.post(LocalFile(path), MediaKind.KIND_PHOTO, readyRooms(model), photoLifetime(model).duration, notify = true)
+        return FlyoutPanel.Sent
     }
 }
 

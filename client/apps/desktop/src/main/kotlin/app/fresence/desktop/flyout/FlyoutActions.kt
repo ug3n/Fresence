@@ -116,7 +116,7 @@ sealed interface FlyoutPanel {
     data object Buttons : FlyoutPanel
     data object Hide : FlyoutPanel
     data class Photo(val notice: StringResource? = null, val downloading: Boolean = false) : FlyoutPanel
-    data class Preview(val path: String) : FlyoutPanel
+    data class Preview(val path: String, val notice: String? = null) : FlyoutPanel
     data class Video(val path: String) : FlyoutPanel
     data object Sent : FlyoutPanel
 }
@@ -268,9 +268,9 @@ internal fun FlyoutActions(
                     }
                 }
                 is FlyoutPanel.Preview -> {
-                    PanelTitle(stringResource(Res.string.room_post_photo), state.failure?.text) { state.show(FlyoutPanel.Buttons) }
+                    PanelTitle(stringResource(Res.string.room_post_photo), state.failure?.text ?: panel.notice) { state.show(FlyoutPanel.Buttons) }
                     PhotoPreview(panel.path, lifetime, enabled = canPost && !runner.busy(PHOTO_ACTION), Modifier.weight(1f)) {
-                        runner.run(PHOTO_ACTION, { flyout.postPhoto(panel.path) }, onFailure = fail) { state.show(FlyoutPanel.Sent) }
+                        runner.run(PHOTO_ACTION, { flyout.postPhoto(panel.path) }, onFailure = fail, onResult = state::show)
                     }
                 }
                 is FlyoutPanel.Video -> {

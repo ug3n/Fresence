@@ -5,9 +5,11 @@ import app.fresence.model.ClientError
 import app.fresence.model.REASON_ACCOUNT_UNLINKED
 import app.fresence.model.REASON_EXCHANGE_GONE
 import app.fresence.model.REASON_EXCHANGE_UNSUPPORTED
+import app.fresence.model.REASON_POST_LIMIT
 import app.fresence.model.REASON_ROOM_NOT_FOUND
 import app.fresence.model.wire
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.exchange_gone
 import app.fresence.ui.resources.exchange_no_camera
 import app.fresence.ui.resources.exchange_server_old
@@ -35,7 +37,7 @@ internal const val REASON_NO_CAMERA = "exchange_no_camera"
 private const val MISSING_STICKER = "sticker"
 private val NOTE_OVER = setOf(REASON_EXCHANGE_GONE, ErrorReason.ERROR_REASON_MEDIA_TTL_INVALID.wire)
 
-internal enum class Refusal { Offline, Unlinked, Denied, RoomGone, TooLarge, StickerGone, ServerTooOld, NoCamera, Other }
+internal enum class Refusal { Offline, Unlinked, Denied, RoomGone, TooLarge, StickerGone, ServerTooOld, NoCamera, PostsFull, Other }
 
 internal fun ClientError.refusal() = when (this) {
     ClientError.Offline, ClientError.NotSent -> Refusal.Offline
@@ -45,7 +47,11 @@ internal fun ClientError.refusal() = when (this) {
         MISSING_STICKER -> Refusal.StickerGone
         else -> Refusal.Other
     }
-    is ClientError.Limit -> if (reason == "too_large") Refusal.TooLarge else Refusal.Other
+    is ClientError.Limit -> when (reason) {
+        "too_large" -> Refusal.TooLarge
+        REASON_POST_LIMIT -> Refusal.PostsFull
+        else -> Refusal.Other
+    }
     is ClientError.Failed -> refusalOfFailure(reason)
     is ClientError.UpgradeRequired, is ClientError.Gone, is ClientError.InvalidCode -> Refusal.Other
 }
@@ -68,6 +74,7 @@ internal fun roomErrorText(error: ClientError): String = stringResource(
         Refusal.StickerGone -> Res.string.exchange_gone
         Refusal.ServerTooOld -> Res.string.exchange_server_old
         Refusal.NoCamera -> Res.string.exchange_no_camera
+        Refusal.PostsFull -> Res.string.capture_full
         Refusal.Other -> (error as? ClientError.Limit)?.let(::limitText) ?: KitRes.string.error_failed
     },
 )

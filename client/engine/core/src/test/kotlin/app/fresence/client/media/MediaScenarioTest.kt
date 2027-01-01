@@ -20,11 +20,13 @@ import app.fresence.model.AppModel
 import app.fresence.model.ClientError
 import app.fresence.model.CropRect
 import app.fresence.model.LocalFile
+import app.fresence.model.MAX_POSTS
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaKind
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
+import app.fresence.model.REASON_POST_LIMIT
 import app.fresence.model.RoomId
 import app.fresence.model.UploadId
 import app.fresence.model.UploadStatus
@@ -510,6 +512,65 @@ class MediaScenarioTest {
 
         val retried = waiting.waitItems(room, 2).single { it.ref.kind == MediaKind.KIND_CLIP }
         assertContentEquals(cut, waiting.read(retried))
+    }
+
+    private fun failsFirst(failures: Int): ClipTrimmer {
+        val left = AtomicInteger(failures)
+        val after = CutBy(cut)
+        return ClipTrimmer { clip, start, end, muted, into ->
+            if (left.getAndDecrement() > 0) throw UnsatisfiedLinkError("no encoder")
+            after.trim(clip, start, end, muted, into)
+        }
+    }
+
+    private fun TestDevice.row(id: UploadId) = model.value.pending.single { (it.target as? PendingTarget.Upload)?.id == id }
+
+    @Test
+    fun retryAtThePostLimitDoesNotAddAnEleventhPost() = scenario {
+        val ann = harness.device("Ann", trimmer = failsFirst(2)).also { it.createAccount("Ann") }
+        val room = ann.createRoom("Full")
+        val (first, second) = List(2) { ann.sendsACut(room) }
+        ann.awaitModel(30.seconds) { it.trimFailed(first) && it.trimFailed(second) }
+        repeat(MAX_POSTS - 1) { ann.post(file(jpeg(20_000, seed = 40 + it)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+        ann.waitItems(room, MAX_POSTS - 1)
+
+        ann.retryPending(ann.row(first))
+        val refused = assertFailsWith<ClientError.Limit> { ann.retryUpload(second) }
+        assertEquals(REASON_POST_LIMIT, refused.reason)
+        ann.waitItems(room, MAX_POSTS)
+        assertFailsWith<ClientError.Limit> { ann.retryPending(ann.row(second)) }
+        assertTrue(ann.model.value.trimFailed(second))
+
+        ann.deleteMedia(ann.model.value.items(room).first().ref.id)
+        ann.waitItems(room, MAX_POSTS - 1)
+        ann.retryUpload(second)
+        ann.waitItems(room, MAX_POSTS)
+    }
+
+    @Test
+    fun aFailedPostResentAtTheNextStartDoesNotAddAnEleventhPost() = scenario {
+        val ann = harness.device("Ann").also { it.createAccount("Ann") }
+        val room = ann.createRoom("Full")
+        val id = ann.postHeld(file(jpeg(20_000, seed = 60)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false)
+        val sealed = File(ann.home.dir, "$UPLOAD_DIR/${id.value}")
+        val bytes = sealed.readBytes()
+        sealed.delete()
+        ann.releaseUpload(id)
+        ann.awaitModel { it.media.uploads.singleOrNull()?.status is UploadStatus.Failed }
+        repeat(MAX_POSTS) { ann.post(file(jpeg(20_000, seed = 61 + it)), MediaKind.KIND_PHOTO, setOf(room), 1.hours, notify = false) }
+        ann.waitItems(room, MAX_POSTS)
+        sealed.writeBytes(bytes)
+        ann.stop()
+
+        val restarted = harness.device("Ann", home = ann.home)
+
+        val settled = restarted.awaitModel(30.seconds) { m ->
+            m.items(room).size >= MAX_POSTS && m.media.uploads.all { it.status is UploadStatus.Failed }
+        }
+        val left = assertIs<UploadStatus.Failed>(settled.media.uploads.single().status)
+        assertEquals(REASON_POST_LIMIT, assertIs<ClientError.Limit>(left.error).reason)
+        assertEquals(MAX_POSTS, settled.items(room).size)
+        assertIs<PendingState.Failed>(restarted.row(id).state)
     }
 
     @Test
@@ -1025,7 +1086,8 @@ class MediaScenarioTest {
         assertEquals(sets.size, accepted.size)
         assertFailsWith<ClientError.NotFound> { ann.post(tiny, MediaKind.KIND_PHOTO, setOf(RoomId(ByteArray(32).toByteString())), 1.hours, notify = false) }
         assertFailsWith<ClientError.Failed> { ann.post(tiny, MediaKind.KIND_PHOTO, sets[0], 8.days, notify = false) }
-        ann.awaitModel { it.media.uploads.isEmpty() }
+        val left = ann.awaitModel { m -> m.media.uploads.all { it.status is UploadStatus.Failed } }.media.uploads
+        assertEquals(sets.size - MAX_POSTS, left.size)
     }
 
     @Test

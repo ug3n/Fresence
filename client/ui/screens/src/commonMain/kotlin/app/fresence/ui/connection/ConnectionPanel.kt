@@ -47,12 +47,14 @@ import app.fresence.model.ClientError
 import app.fresence.model.PendingKind
 import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
+import app.fresence.model.REASON_POST_LIMIT
 import app.fresence.ui.BarPanel
 import app.fresence.ui.BarPanelInset
 import app.fresence.ui.BarScrim
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.model.roomLabel
 import app.fresence.ui.resources.Res
+import app.fresence.ui.resources.capture_full
 import app.fresence.ui.resources.connection_connecting_body
 import app.fresence.ui.resources.connection_data_age
 import app.fresence.ui.resources.connection_diverged_line
@@ -463,6 +465,7 @@ private fun PendingRow.line(online: Boolean): String? {
 internal fun ClientError.reasonText() = when {
     roomGone -> KitRes.string.error_room_gone
     this is ClientError.Limit && reason.endsWith("too_large") -> Res.string.outbox_reason_too_large
+    this is ClientError.Limit && reason == REASON_POST_LIMIT -> Res.string.capture_full
     this is ClientError.Failed && reason in unreadable -> Res.string.outbox_reason_unreadable
     this == ClientError.Offline -> Res.string.connection_reason_offline
     else -> Res.string.outbox_reason_rejected

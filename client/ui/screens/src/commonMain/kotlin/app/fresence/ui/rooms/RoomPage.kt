@@ -774,7 +774,7 @@ private fun RoomPageAction.label() = when (this) {
 private fun ClientError.shortReason() = when (refusal()) {
     Refusal.Offline -> Res.string.roompage_failed_offline
     Refusal.Unlinked, Refusal.Denied -> Res.string.roompage_failed_denied
-    Refusal.RoomGone, Refusal.TooLarge, Refusal.StickerGone, Refusal.ServerTooOld, Refusal.NoCamera, Refusal.Other ->
+    Refusal.RoomGone, Refusal.TooLarge, Refusal.StickerGone, Refusal.ServerTooOld, Refusal.NoCamera, Refusal.PostsFull, Refusal.Other ->
         Res.string.roompage_failed_other
 }
 

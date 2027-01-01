@@ -12,6 +12,7 @@ val REASON_INTEGRITY_UNAVAILABLE = ErrorReason.ERROR_REASON_REGISTRATION_INTEGRI
 val REASON_ACCOUNT_UNLINKED = ErrorReason.ERROR_REASON_ACCOUNT_UNLINKED.wire
 
 const val REASON_ROOM_NOT_FOUND = "room_not_found"
+const val REASON_POST_LIMIT = "post_limit"
 const val REASON_SERVER_ADDRESS = "server_address"
 const val REASON_SERVER_INSECURE = "server_insecure"
 const val REASON_ACCOUNT_IN_USE = "account_in_use"
