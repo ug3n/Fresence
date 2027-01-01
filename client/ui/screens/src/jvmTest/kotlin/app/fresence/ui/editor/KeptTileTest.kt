@@ -2,6 +2,8 @@
 
 package app.fresence.ui.editor
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -40,15 +43,18 @@ import app.fresence.model.scene.TileLook
 import app.fresence.model.scene.TilePreview
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileSize
+import app.fresence.model.scene.TileSourceState
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.toWire
 import app.fresence.ui.app.MainClockTest
 import app.fresence.ui.app.closing
 import app.fresence.ui.app.runDesktopOnMainClock
 import app.fresence.ui.factory.AskState
+import app.fresence.ui.factory.SourceList
 import app.fresence.ui.onboarding.sample.Sample
 import app.fresence.ui.onboarding.sample.sampleModel
 import app.fresence.ui.platform.LayoutClass
+import app.fresence.uikit.LocalNow
 import fresence.content.v1.BatteryTile
 import fresence.content.v1.ComputerTile
 import fresence.content.v1.Element
@@ -74,6 +80,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 private const val PANEL_FRAMES = 60
 private const val PANE_WIDTH = 1200
@@ -133,6 +140,20 @@ private class OwnTileBoard(row: List<WireWidget> = emptyList(), detail: List<Wir
 }
 
 class KeptTileTest : MainClockTest() {
+    @Test
+    fun aLongSourceNameLeavesItsAgeInSight() {
+        val name = "Water drunk since the morning by everyone in the kitchen, the bottle on the desk included"
+        val now = DemoClock().now()
+        val source = TileSourceState(name, at = now - 3.hours)
+        runDesktopOnMainClock(360, 640) {
+            setContent { CompositionLocalProvider(LocalNow provides rememberUpdatedState(now)) { SourceList(listOf(source)) } }
+
+            val age = onNodeWithText("3 h ago").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val named = onNodeWithText(name).fetchSemanticsNode().boundsInRoot
+            assertTrue(named.right <= age.left && age.right <= 360f, "the name $named runs into the age $age")
+        }
+    }
+
     @Test
     fun batteryComputerAndTextTilesDrawOwnReadingsInTheEditor() {
         val clock = DemoClock()
