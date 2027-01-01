@@ -38,10 +38,14 @@ import app.fresence.card.scene.LocalTileActs
 import app.fresence.card.tile.cardAmbient
 import app.fresence.card.tile.claimsHold
 import app.fresence.model.tiles.JournalRefusal
-import app.fresence.ui.journal.said
 import app.fresence.ui.layer.lastWhile
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.action_undo
+import app.fresence.ui.resources.journal_refused_account_full
+import app.fresence.ui.resources.journal_refused_friend_full
+import app.fresence.ui.resources.journal_refused_gone
+import app.fresence.ui.resources.journal_refused_tile_full
+import app.fresence.ui.resources.journal_refused_too_large
 import app.fresence.ui.resources.tile_undo_description
 import app.fresence.uikit.Symbol
 import app.fresence.uikit.pressable
@@ -59,6 +63,15 @@ private val PillMinWidth = 116.dp
 private val RefusedMaxWidth = 200.dp
 
 internal val UndoShown = 6.seconds
+
+internal val JournalRefusal.said
+    get() = when (this) {
+        JournalRefusal.TOO_LARGE -> Res.string.journal_refused_too_large
+        JournalRefusal.GONE -> Res.string.journal_refused_gone
+        JournalRefusal.FRIEND_FULL -> Res.string.journal_refused_friend_full
+        JournalRefusal.TILE_FULL -> Res.string.journal_refused_tile_full
+        JournalRefusal.ACCOUNT_FULL -> Res.string.journal_refused_account_full
+    }
 
 internal class UndoWindow(private val scope: CoroutineScope) {
     private var lapse: Job? = null

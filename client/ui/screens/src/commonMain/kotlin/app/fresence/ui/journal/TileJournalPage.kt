@@ -57,14 +57,10 @@ import app.fresence.ui.resources.journal_delete
 import app.fresence.ui.resources.journal_deleted
 import app.fresence.ui.resources.journal_less
 import app.fresence.ui.resources.journal_more
-import app.fresence.ui.resources.journal_refused_account_full
-import app.fresence.ui.resources.journal_refused_friend_full
-import app.fresence.ui.resources.journal_refused_gone
-import app.fresence.ui.resources.journal_refused_tile_full
-import app.fresence.ui.resources.journal_refused_too_large
 import app.fresence.ui.resources.journal_today
 import app.fresence.ui.resources.journal_yesterday
 import app.fresence.ui.rooms.Pill
+import app.fresence.ui.rooms.said
 import app.fresence.uikit.Button
 import app.fresence.uikit.FilledTonalButton
 import app.fresence.uikit.FresenceSheet
@@ -261,15 +257,6 @@ private fun ValueStep(icon: String, label: String, onStep: () -> Unit) = StepBut
 private fun Refusal(refusal: JournalRefusal?) {
     Text(stringResource((refusal ?: return).said), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 }
-
-internal val JournalRefusal.said
-    get() = when (this) {
-        JournalRefusal.TOO_LARGE -> Res.string.journal_refused_too_large
-        JournalRefusal.GONE -> Res.string.journal_refused_gone
-        JournalRefusal.FRIEND_FULL -> Res.string.journal_refused_friend_full
-        JournalRefusal.TILE_FULL -> Res.string.journal_refused_tile_full
-        JournalRefusal.ACCOUNT_FULL -> Res.string.journal_refused_account_full
-    }
 
 @Composable
 private fun dayName(date: LocalDate, today: LocalDate): String = when (date) {

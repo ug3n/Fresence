@@ -251,7 +251,7 @@ internal class OwnTiles(
         env.launchOwned(jobs) {
             records.forEach { record ->
                 catchNonCancel({ e -> env.log.warn("tile_record_not_taken_back", "tile" to tile, cause = e) }) {
-                    journal.delete(tile, record, env.zone())?.let { env.log.warn("tile_record_not_taken_back", "tile" to tile, "why" to it.name) }
+                    journal.delete(tile, record, env.zone())?.let { env.log.warn("tile_record_not_taken_back", "tile" to tile, "reason" to it.name) }
                 }
             }
         }
