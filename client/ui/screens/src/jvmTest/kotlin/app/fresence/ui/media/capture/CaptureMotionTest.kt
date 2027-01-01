@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -879,6 +881,28 @@ class CaptureMotionTest : MainClockTest() {
             )
             toggle.assertStaysPut("the microphone, silent=$silent", around)
         }
+    }
+
+    @Test
+    fun noSoundUnderTheMicrophoneIsNotCutAtItsFirstAndLastLetter() = runOnMainClock {
+        meter = CaptureMeter(silent = true)
+        show(rest.copy(mode = CaptureMode.VIDEO, stage = CaptureStage.HandsFree))
+        val shown = trace(CAPTURE_SOUND_TAG, pixels = true) { meter = meter.copy(elapsed = 1.milliseconds) }
+        val image = shown.images.last()
+        val dp = shown.density
+        val glyph = shown.regionOf(CAPTURE_SOUND_TAG).center
+        val columns = (glyph.x - 56f * dp).toInt()..(glyph.x + 56f * dp).toInt()
+        val rows = (glyph.y + 17f * dp).toInt()..(glyph.y + 45f * dp).toInt()
+        val ink = columns.flatMap { x -> rows.filter { y -> image[x, y].let { it.red - it.green > 0.3f } }.map { y -> x to y } }
+        fun height(of: List<Pair<Int, Int>>) = of.maxOf { it.second } - of.minOf { it.second } + 1
+        val left = ink.minOf { it.first }
+        val right = ink.maxOf { it.first }
+        val first = height(ink.filter { it.first <= left + 2f * dp })
+        val last = height(ink.filter { it.first >= right - 2f * dp })
+        assertTrue(first > height(ink) * 0.8f, "the first letter is $first px high of ${height(ink)}")
+        assertTrue(last > height(ink) * 0.8f, "the last letter is $last px high of ${height(ink)}")
+        onAllNodesWithText("No sound").assertCountEquals(0)
+        onNode(hasContentDescription("Sound off")).assertHasClickAction()
     }
 
     @Test

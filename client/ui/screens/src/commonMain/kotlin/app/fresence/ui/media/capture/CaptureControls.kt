@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -182,15 +183,17 @@ internal fun VoiceTile(scene: CaptureScene, meter: CaptureMeter) {
         val place = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(92.dp).testTag(CAPTURE_SOUND_TAG)
         val ringed = place.voiceRing(voice, ink.solid) { leaving(muted) * phase.recording }
         val error = MaterialTheme.colorScheme.error
-        Box(ringed.then(sound), contentAlignment = Alignment.Center) {
-            Shown({ phase.recording }) {
-                val tint = { lerp(ink.ink, error, muted) }
-                Symbol("mic", tint, Modifier.struckThrough(tint, ink.tile) { muted }, size = MicIcon)
+        Box(ringed, contentAlignment = Alignment.Center) {
+            Box(Modifier.matchParentSize().then(sound), contentAlignment = Alignment.Center) {
+                Shown({ phase.recording }) {
+                    val tint = { lerp(ink.ink, error, muted) }
+                    Symbol("mic", tint, Modifier.struckThrough(tint, ink.tile) { muted }, size = MicIcon)
+                }
             }
             Shown({ phase.recording * coming(muted) }, Modifier.offset(y = MicLabelDrop)) {
                 Text(
                     stringResource(Res.string.clip_no_sound),
-                    Modifier.wrapContentWidth(unbounded = true),
+                    Modifier.wrapContentWidth(unbounded = true).clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelLarge,
                     color = error,
                     maxLines = 1,
