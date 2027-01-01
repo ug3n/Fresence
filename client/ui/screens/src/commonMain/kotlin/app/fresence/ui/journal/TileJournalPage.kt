@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,9 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -88,6 +92,10 @@ private val ValueSize = 52.sp
 private val RowValueSize = 20.sp
 private val UNIT_SIZE = 0.62.em
 
+internal const val JOURNAL_ENTRY_TAG = "journal-entry"
+internal const val JOURNAL_TIME_TAG = "journal-time"
+internal const val JOURNAL_VALUE_TAG = "journal-value"
+
 @Composable
 internal fun TileJournalPage(state: TileJournalState, title: String, clock: Clock, onBack: () -> Unit, modifier: Modifier = Modifier) {
     LaunchedEffect(state) { state.follow() }
@@ -142,6 +150,7 @@ private fun EntryRow(entry: JournalEntry, spec: JournalSpec, first: Boolean, las
     val bottom = if (last) OuterCorner else InnerCorner
     Row(
         Modifier
+            .testTag(JOURNAL_ENTRY_TAG)
             .fillMaxWidth()
             .heightIn(min = RowHeight)
             .clip(RoundedCornerShape(top, top, bottom, bottom))
@@ -151,8 +160,20 @@ private fun EntryRow(entry: JournalEntry, spec: JournalSpec, first: Boolean, las
         Arrangement.SpaceBetween,
         Alignment.CenterVertically,
     ) {
-        Text(amount(entry.value, spec), fontSize = RowValueSize, fontWeight = FontWeight.Bold)
-        Text(clockTime(entry.local.time), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            amount(entry.value, spec),
+            Modifier.weight(1f).padding(end = 12.dp),
+            fontSize = RowValueSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            clockTime(entry.local.time),
+            Modifier.testTag(JOURNAL_TIME_TAG),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 
@@ -192,7 +213,15 @@ private fun JournalSheet(state: TileJournalState) {
     ) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             ValueStep("remove", stringResource(Res.string.journal_less), state::less)
-            Text(amount(drawn.value, spec), fontSize = ValueSize, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                amount(drawn.value, spec),
+                Modifier.weight(1f).testTag(JOURNAL_VALUE_TAG),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = RowValueSize, maxFontSize = ValueSize),
+            )
             ValueStep("add", stringResource(Res.string.journal_more), state::more)
         }
         DateAndTime(PickedMoment(drawn.date, drawn.time), removable = false) { picked ->
