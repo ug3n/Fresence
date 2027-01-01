@@ -243,12 +243,13 @@ class TileInputReaderTest {
     @Test
     fun aFailureKeepsTheGoodValueAndSaysSinceWhenOnEveryDevice() = world {
         val laptop = device("laptop", AT_HAND).wake()
+        val desktop = device("desktop", POWERED).wake()
         val phone = device("phone", POCKET).wake()
         site = InputRead.Failed(InputProblem.INPUT_PROBLEM_STATUS, status = 502)
 
         pass(3.hours)
 
-        listOf(laptop, phone).forEach { device ->
+        listOf(laptop, desktop, phone).forEach { device ->
             val rating = device.readings.getValue(RATING)
             assertEquals(1500.0, rating.value?.data_)
             assertTrue(rating.failed)
@@ -265,15 +266,18 @@ class TileInputReaderTest {
     fun aDeviceWithoutANetworkDoesNotCallTheSiteDown() = world {
         val phone = device("phone", AT_HAND).wake()
         val laptop = device("laptop", POWERED).wake()
+        val tablet = device("tablet", POCKET).wake()
         laptop.sleep()
         phone.disconnect()
         site = InputRead.Failed(InputProblem.INPUT_PROBLEM_UNREACHABLE)
 
         pass(5.hours)
 
-        assertEquals(false, phone.readings.getValue(RATING).failed)
-        assertNull(phone.readings.getValue(RATING).failure)
-        assertEquals(1500.0, phone.rating())
+        listOf(phone, tablet).forEach { device ->
+            assertEquals(false, device.readings.getValue(RATING).failed)
+            assertNull(device.readings.getValue(RATING).failure)
+            assertEquals(1500.0, device.rating())
+        }
         assertEquals(1, writes.size)
         assertTrue(reads.size <= 6, "${reads.size} reads in 5 hours at a pace of one")
     }

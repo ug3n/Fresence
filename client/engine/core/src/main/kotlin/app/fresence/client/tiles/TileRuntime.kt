@@ -174,7 +174,7 @@ sealed interface TileStatus {
     /** The program names shell lines the user has not approved on this device; its other inputs are drawn. */
     data class AwaitsApproval(val lines: List<String>) : TileStatus
 
-    /** Another device of the account draws the tile: this one runs no shell line of it, or friends act on it there. */
+    /** Another device of the account draws the tile: no value of its shell line has come from there yet, or friends act on it there. */
     data object Elsewhere : TileStatus
 
     /** A required reading has not come yet from the devices named in `from`; those in `toUpdate` cannot send it before an update. */
@@ -368,6 +368,7 @@ internal class TileRuntime(
         private var shown: Frame? = null
         private var sourceFailures = emptyMap<String?, String>()
         private var unapproved = emptyMap<String?, String>()
+        private var linesAwaitedFromAnother = emptySet<String>()
         private var ungranted = emptyMap<String, AllowedHost>()
         private val awaited = MutableStateFlow<Map<Set<String>, TileStatus.AwaitsReading>>(emptyMap())
         private var fitting: JsonObject? = null
@@ -376,6 +377,9 @@ internal class TileRuntime(
 
         // Another device answers for the tile until the program here turns out to be of the new api.
         private var quiet = first.namedDevice != null
+
+        /** A line is about the computer its card names, so an approval on another one does not run it there. */
+        private val ownsLines = shell != null && first.namedDevice == null
 
         private val texts get() = tile.map { it.program.code to it.program.source }.distinctUntilChanged()
 
@@ -398,24 +402,11 @@ internal class TileRuntime(
                 is TileResult.Ok -> {
                     if (ofAnother && !described.value.readsAcrossDevices) return@collectLatest
                     quiet = false
-                    if (ofAnother && !drawsForAnother(described.value)) return@collectLatest
+                    // Friends draw a tile they act on from its view and state, which the named device keeps.
+                    if (ofAnother && described.value.isShared()) return@collectLatest report(TileStatus.Elsewhere)
                     start(runner, described.value)
                 }
             }
-        }
-
-        // Friends draw a tile they act on from its view and state, which the named device keeps. A line runs here once approved here.
-        private suspend fun drawsForAnother(declared: TileDeclaration): Boolean {
-            fun approved(own: OwnTile) = own.approvedLines.containsAll(declared.lines)
-            if (declared.isShared()) {
-                report(TileStatus.Elsewhere)
-                return false
-            }
-            if (!approved(tile.value)) {
-                report(TileStatus.Elsewhere)
-                tile.first(::approved)
-            }
-            return true
         }
 
         private suspend fun describe(runner: TileRunner): TileResult<TileDeclaration> {
@@ -444,15 +435,18 @@ internal class TileRuntime(
             named.update { it + (id to declared.readings) }
             sourceFailures = emptyMap()
             unapproved = emptyMap()
+            linesAwaitedFromAnother = emptySet()
             awaited.value = emptyMap()
             if (!declared.isShared()) sharing?.offer(id, null)
-            if (shell == null && declared.lines.isNotEmpty()) return report(TileStatus.Elsewhere)
+            val takesLines = declared.readsAcrossDevices && !declared.isShared() && declared.shell == null
+            if (!ownsLines && declared.lines.isNotEmpty() && !takesLines) return report(TileStatus.Elsewhere)
             statuses.update { it - id }
             play(runner, declared)
         }
 
         private fun sourceStatus(): TileStatus = when {
             unapproved.isNotEmpty() -> TileStatus.AwaitsApproval(unapproved.values.distinct())
+            linesAwaitedFromAnother.isNotEmpty() -> TileStatus.Elsewhere
             else -> awaited.value.values.firstOrNull() ?: refusal()?.let(TileStatus::NoData) ?: TileStatus.Drawn
         }
 
@@ -683,7 +677,8 @@ internal class TileRuntime(
                             asked.update { all -> all + (id to sources.map { askedInput(declared, it, approved) }) }
                         }
                     }
-                    inputReadings.againWhenStale(paces::get, serverNow).collect { held -> take(held, paces, outside) }
+                    val lines = sources.filter { it.line != null }.mapNotNullTo(mutableSetOf()) { it.need }
+                    inputReadings.againWhenStale(paces::get, serverNow).collect { held -> take(held, paces, lines, outside) }
                 }
             } finally {
                 asked.update { it - id }
@@ -701,7 +696,7 @@ internal class TileRuntime(
             val name = checkNotNull(source.need)
             val used = declared.usedSettings(declared.needs.getValue(name), tile.value.settings)
             val hash = askedOf(tile.value.program.source, source.line.orEmpty(), used)
-            val mayRead = if (source.line == null) name !in ungranted else source.line in approved
+            val mayRead = if (source.line == null) name !in ungranted else ownsLines && source.line in approved
             // The reader keeps a running input over a change of the view, so it must not hold the reader of the first one.
             val read: (suspend () -> InputRead)? = if (mayRead) ({ readers.getValue(name).invoke() }) else null
             return AskedInput(InputKey(id, name), hash, paceOf(source.every, source.least), address = source.line == null, read = read)
@@ -732,31 +727,57 @@ internal class TileRuntime(
             val before = unapproved.keys + ungranted.keys
             markUngranted(refused)
             sources.forEach { source ->
-                val line = source.line ?: return@forEach
+                val line = source.line?.takeIf { ownsLines } ?: return@forEach
                 if (line in approved) unapproved -= source.need else unapproved += source.need to line
             }
-            val neverRead = InputReading().age(Duration.ZERO, serverNow())
-            val nothing = Reading(JsonObject(emptyMap()), failed = true, age = neverRead, absent = true, end = Instant.DISTANT_PAST)
             val waiting = unapproved.keys + ungranted.keys
-            outside.update { held -> held - (before - waiting) + waiting.associateWith { nothing } }
+            // What another device read stays: only a read here needs the permission.
+            outside.update { held ->
+                val blank = (before + waiting).filter { held[it]?.absent != false }
+                held - blank.toSet() + blank.filter { it in waiting }.associateWith { neverRead() }
+            }
             if (waiting.isNotEmpty()) {
                 report(sourceStatus())
             } else if (before.isNotEmpty()) {
-                statuses.update { it - id }
+                val now = sourceStatus()
+                if (now == TileStatus.Drawn) statuses.update { it - id } else report(now)
             }
         }
 
-        private fun take(held: Map<InputKey, InputReading>, paces: Map<InputKey, Duration>, outside: MutableStateFlow<Map<String?, Reading>>) {
+        private fun neverRead() =
+            Reading(JsonObject(emptyMap()), failed = true, age = InputReading().age(Duration.ZERO, serverNow()), absent = true, end = Instant.DISTANT_PAST)
+
+        private fun takeNothing(name: String, isLine: Boolean, outside: MutableStateFlow<Map<String?, Reading>>) {
+            sourceFailures -= name
+            val waits = name in unapproved || name in ungranted
+            outside.update {
+                when {
+                    !waits -> it - name
+                    it[name]?.absent == true -> it
+                    else -> it + (name to neverRead())
+                }
+            }
+            if (isLine && !ownsLines && name !in linesAwaitedFromAnother) {
+                linesAwaitedFromAnother += name
+                report(sourceStatus())
+            }
+        }
+
+        private fun take(
+            held: Map<InputKey, InputReading>,
+            paces: Map<InputKey, Duration>,
+            lines: Set<String>,
+            outside: MutableStateFlow<Map<String?, Reading>>,
+        ) {
             val now = serverNow()
             paces.forEach { (key, every) ->
                 val name = key.input
-                if (name in unapproved || name in ungranted) return@forEach
                 val reading = held[key]?.takeIf { it.value != null || it.failed }
                 if (reading == null) {
-                    sourceFailures -= name
-                    outside.update { it - name }
+                    takeNothing(name, isLine = name in lines, outside)
                     return@forEach
                 }
+                linesAwaitedFromAnother -= name
                 if (reading.failed) {
                     val message = "$name: ${readFaults[name] ?: "failed with status ${reading.failure?.status}"}"
                     if (sourceFailures[name] != message) {

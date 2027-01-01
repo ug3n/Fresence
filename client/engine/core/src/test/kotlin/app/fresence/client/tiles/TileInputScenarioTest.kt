@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.junit.After
 import org.junit.ClassRule
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -102,6 +103,44 @@ class TileInputScenarioTest {
         val reopened = harness.device("tablet", home = tablet.home)
         val held = checkNotNull(reopened.awaitModel(30.seconds) { "chess" in it.me?.content?.tiles.orEmpty() }.me).content
         assertEquals(hosts, held.allowedHosts("chess"))
+    }
+
+    @Test
+    fun aLineOfOneComputerIsReadThereOnlyAndDrawnOnEveryDevice() = scenario {
+        TileApi.builtAs("0-dev")
+        val ranAtDesktop = CopyOnWriteArrayList<String>()
+        val ranAtLaptop = CopyOnWriteArrayList<String>()
+        val (phone, _) = pair()
+        val desktop = harness.device("desktop", tileShell = { line, _ -> """{"load": 41}""".also { ranAtDesktop += line } })
+        desktop.joinAccountOf(phone)
+        val laptop = harness.device("laptop", tileShell = { line, _ -> """{"load": 99}""".also { ranAtLaptop += line } })
+        laptop.joinAccountOf(phone)
+        val program = TileProgram(
+            code = "tile({ api: 2, name: 'T', sample: { gpu: { load: 9 } }, " +
+                "render: ({ data }) => ({ nodes: [text(String(data.gpu?.load ?? '-'), 0, 0, 12)] }) });",
+            source = "source({ needs: { gpu: { shell: 'gpu-load', every: '1m' } } });",
+        )
+        val widget = Widget(place = Place(cols = 2, rows = 1), scene = SceneTile(ref = ElementRef(element = "tile_gpu", device = desktop.id())))
+        phone.editAccount(null) {
+            it.copy(main_card = it.main_card?.copy(layout = Layout(detail = listOf(widget))), tiles = mapOf("gpu" to program))
+        }
+        laptop.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
+        suspend fun TestDevice.awaitStatus(status: TileStatus) =
+            core.tiles.status.awaitWhere(60.seconds, "$name has the tile $status", { it.toString() }) { it["gpu"] == status }
+        desktop.awaitStatus(TileStatus.AwaitsApproval(listOf("gpu-load")))
+        listOf(phone, laptop).forEach { it.awaitStatus(TileStatus.Elsewhere) }
+        assertEquals(emptyList(), ranAtDesktop.toList())
+
+        desktop.editConfig { it.copy(tile_shells = mapOf("gpu" to "gpu-load")) }
+
+        listOf(desktop, phone, laptop).forEach { it.awaitStatus(TileStatus.Drawn) }
+        listOf(phone, laptop).forEach { device ->
+            val read = device.held().single { it.tile == "gpu" }
+            assertEquals(mapOf("load" to 41.0), read.value_?.data_)
+            assertEquals(desktop.id(), read.device)
+        }
+        assertEquals(setOf("gpu-load"), ranAtDesktop.toSet())
+        assertEquals(emptyList(), ranAtLaptop.toList())
     }
 
     private suspend fun pair(): Pair<TestDevice, TestDevice> {
