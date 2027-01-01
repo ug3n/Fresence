@@ -68,7 +68,7 @@ class TileAct(val name: String, val now: Long, val value: JsonPrimitive? = null,
 class TileTurn(val before: TileState, val after: TileState, val touch: TileTapped? = null)
 
 @Serializable
-class TileActLabel(val label: String, val friends: Boolean)
+class TileActLabel(val label: String, val friends: Boolean, val ask: String? = null)
 
 /**
  * A named input of a program: exactly one of `app`, `shell` and `url`. A tile is drawn without an `optional` one. `many`
@@ -114,6 +114,7 @@ class TileDeclaration(
     val holdsRequest: Boolean = false,
     val needs: Map<String, TileNeed> = emptyMap(),
     val settings: Map<String, TileSetting> = emptyMap(),
+    val record: Map<String, TileSetting> = emptyMap(),
     val partKeys: Map<String, List<String>> = emptyMap(),
     /** The built-in tile the program is drawn over; it reads the rows of that tile and nothing else. */
     val lookOf: String? = null,

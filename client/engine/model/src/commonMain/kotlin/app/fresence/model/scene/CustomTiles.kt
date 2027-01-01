@@ -4,6 +4,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RoomId
 import app.fresence.model.TileRebinding
+import app.fresence.model.tiles.TileAnswered
+import app.fresence.model.tiles.TileAsk
 import fresence.content.v1.Card
 import fresence.content.v1.Device
 import fresence.content.v1.ElementRef
@@ -403,6 +405,11 @@ interface CustomTiles {
 
     /** `room` is where the tap was made; without one a shared tile takes the room acted on last. */
     suspend fun actOnTile(tile: String, act: String, value: KnobValue? = null, room: RoomId? = null): TileUndo?
+
+    /** Null when the tap goes to [actOnTile]. */
+    suspend fun tileAsk(tile: String, act: String): TileAsk? = null
+
+    suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue? = null): TileAnswered = TileAnswered.Unavailable
 
     /** A touch on a member's tile; null when nothing was done. */
     suspend fun touchTile(of: FriendTile, act: String, value: KnobValue? = null): TileTouched?

@@ -345,15 +345,45 @@ function __describe() {
   if ("source" in __def) throw new Error("source: belongs in source.js, as source({ ... })");
   if ("read" in __def) throw new Error("read: belongs in source.js, inside source({ ... })");
   const { name = "", every, state, reset, on = {}, knobs = {} } = __def;
-  const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends }]));
+  const record = __def.api === undefined ? undefined : __record(__def.record);
+  const acts = Object.fromEntries(Object.entries(on).map(([key, act]) => [key, { label: String(act.label ?? key), friends: !!act.friends, ask: __ask(key, act, record) }]));
   const sample = __sample();
   const parts = Object.entries(sample).filter(([, part]) => part && typeof part === "object" && !Array.isArray(part));
   return JSON.stringify({
     name: String(name), every: every === undefined ? undefined : __seconds(every), keys: Object.keys(sample),
     partKeys: Object.fromEntries(parts.map(([key, part]) => [key, Object.keys(part)])),
     stateful: !!state, daily: __own(__PERIODS, String(reset)), acts, knobs, own: __def.look === "own", moves: !!__def.living, holdsRequest: "request" in __def,
-    settings: __settings(__def.settings), api: __def.api,
+    settings: __settings(__def.settings), record, api: __def.api,
   });
+}
+
+const __ASKED_TYPES = ["text", "number", "date", "time", "choice", "place"];
+const __MAX_RECORD_FIELDS = 4;
+
+function __record(record) {
+  if (record === undefined) return undefined;
+  const entries = Object.entries(record);
+  if (entries.length > __MAX_RECORD_FIELDS) throw new Error(`record: takes at most ${__MAX_RECORD_FIELDS} fields`);
+  return Object.fromEntries(entries.map(([name, { type, value, choices, label, hint, unit, min, max }]) => {
+    if (type === "picture") throw new Error(`record.${name}.type: "picture" comes later`);
+    if (!__ASKED_TYPES.includes(type)) throw new Error(`record.${name}.type: there is ${__ASKED_TYPES.join(", ")}`);
+    const words = (given) => (given === undefined ? undefined : String(given));
+    const bound = (given) => (Number.isFinite(given) ? given : undefined);
+    const keys = choices ? (Array.isArray(choices) ? choices : Object.keys(choices)) : [];
+    if (type === "choice" && !keys.length) throw new Error(`record.${name}: a choice takes choices`);
+    return [name, {
+      type, value, label: words(label), hint: words(hint), unit: words(unit), min: bound(min), max: bound(max),
+      choices: keys, titles: choices ? Object.values(choices).map(String) : [],
+    }];
+  }));
+}
+
+function __ask(act, { ask, add }, record) {
+  if (ask === undefined) return undefined;
+  if (__def.api === undefined) throw new Error(`on.${act}.ask: takes api: 2`);
+  if (typeof add !== "function") throw new Error(`on.${act}.ask: only an act with add asks`);
+  if (typeof ask !== "string" || !__own(record || {}, ask)) throw new Error(`on.${act}.ask: "${ask}" is not a field of record`);
+  return ask;
 }
 
 const __VIEW_KEYS = ["name", "knobs", "settings", "sample", "states", "state", "reset", "on", "render", "living", "look", "glyphs"];
@@ -477,6 +507,14 @@ function __act(input) {
   const changed = __def.on[act].run(state, { now, value, who }) || {};
   for (const key of Object.keys(changed)) if (!__own(state, key)) throw new Error(`act "${act}" returned "${key}", which state does not declare`);
   return JSON.stringify({ before: state, after: { ...state, ...changed } });
+}
+
+function __add(input) {
+  const { act, value, who, memory, now, zone } = JSON.parse(input);
+  const add = __own(__def.on || {}, act) && __def.on[act].add;
+  if (typeof add !== "function") throw new Error(`no add act "${act}"`);
+  const view = __view({ cols: 2, rows: 2, data: {}, memory, now, zone });
+  return JSON.stringify(add({ ...view, state: __remembered(memory, now, zone), me: who }, value) || {});
 }
 
 function __tap(tap) {

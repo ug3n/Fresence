@@ -36,6 +36,8 @@ import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.TileVersion
 import app.fresence.model.scene.UnnamedRequest
 import app.fresence.model.tileVersions
+import app.fresence.model.tiles.TileAnswered
+import app.fresence.model.tiles.TileAsk
 import app.fresence.model.untuned
 import app.fresence.model.writtenToSets
 import fresence.content.v1.Device
@@ -201,6 +203,7 @@ internal class CustomTileFacade(
     override val cards: CustomCards? = null,
     private val loadBudget: Duration = LOAD_BUDGET,
     ownCanvases: StateFlow<Map<CanvasSlot, TileArt>> = MutableStateFlow(emptyMap()),
+    private val asks: TileAsks? = null,
 ) : CustomTiles {
     override val canvases: StateFlow<Map<CanvasSlot, TileArt>> = friends?.canvases?.let { theirs ->
         env.derived(ownCanvases, theirs) { ownCanvases.value + theirs.value }
@@ -561,6 +564,11 @@ internal class CustomTileFacade(
 
     override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo? =
         (act(tile, act, value?.json(), room) as? TileResult.Ok)?.let { Turn(tile, it.value) }
+
+    override suspend fun tileAsk(tile: String, act: String): TileAsk? = asks?.ask(tile, act)
+
+    override suspend fun answerTileAsk(tile: String, act: String, typed: FieldValue, value: KnobValue?): TileAnswered =
+        asks?.answer(tile, act, typed, value?.json()) ?: TileAnswered.Unavailable
 
     override suspend fun touchTile(of: FriendTile, act: String, value: KnobValue?): TileTouched? = when (val touched = friends?.touch(of, act, value?.json())) {
         is FriendTouch.Taken -> TileTouched.Taken(FriendTurn(of, touched.n))

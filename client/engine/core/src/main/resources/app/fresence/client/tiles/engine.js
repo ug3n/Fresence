@@ -16,6 +16,7 @@
     describeSource: () => __describeSource(),
     render: input => __render(input),
     moments: input => __moments(input),
+    add: input => __add(input),
     toned: input => __toned(input),
     states: () => __states(),
     sample: () => JSON.stringify(__sample()),

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -100,6 +101,9 @@ internal class TileEngine(
             is TileResult.Ok -> turnOf(output.value, act.now)
         }
     }
+
+    suspend fun added(state: TileState, act: TileAct): TileResult<JsonObject> =
+        decoded(patiently(request("add", seed(0, ByteString.EMPTY, act.now), act.now, actInput(state, act), loadedAt = ACT_LOAD_TIME)).flat())
 
     /**
      * The state after all the touches in their order. A touch that fails the same way on every device has no effect. Where

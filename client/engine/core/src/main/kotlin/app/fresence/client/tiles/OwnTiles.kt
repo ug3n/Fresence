@@ -18,6 +18,7 @@ import app.fresence.client.runtime.launchOwned
 import app.fresence.client.tiles.drawings.DrawingRooms
 import app.fresence.client.tiles.drawings.TileDrawings
 import app.fresence.model.RoomId
+import app.fresence.model.tiles.TileJournal
 import app.fresence.model.toWire
 import fresence.content.v1.ElementRef
 import fresence.content.v1.TileZone
@@ -64,6 +65,7 @@ internal class OwnTiles(
     delivered: StateFlow<RoomElements>,
     online: Flow<*>,
     private val deviceReadings: DeviceReadings,
+    journal: TileJournal,
 ) {
     private val jobs = SupervisorJob(env.scope.coroutineContext[Job])
 
@@ -95,6 +97,8 @@ internal class OwnTiles(
         serverClock::now,
         { tile, state -> accountData.edit { it.copy(tile_states = it.tile_states + (tile to state)) } },
     )
+
+    private val asks = TileAsks({ content.value?.tiles?.get(it)?.code }, { memory.states.first()[it] }, journal, serverClock::now, env.zone)
 
     init {
         env.launchOwned(jobs) { followOwnerZone(shown, serverClock::now, accountData) }
@@ -196,6 +200,7 @@ internal class OwnTiles(
             editConfig,
             cards = cards,
             ownCanvases = runtime.canvases,
+            asks = asks,
         )
     }
 

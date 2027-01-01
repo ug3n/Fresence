@@ -1,0 +1,148 @@
+package app.fresence.client.tiles
+
+import app.fresence.model.fits
+import app.fresence.model.tiles.TileAnswered
+import app.fresence.model.tiles.TileAsk
+import app.fresence.model.tiles.TileAskChoice
+import app.fresence.model.tiles.TileAskType
+import app.fresence.model.tiles.TileJournal
+import app.fresence.protocol.TILE_RECORD_TEXT_MAX_CHARS
+import fresence.content.v1.Date
+import fresence.content.v1.FieldValue
+import fresence.content.v1.TilePlace
+import fresence.content.v1.TileRecord
+import fresence.content.v1.TileState
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.math.roundToInt
+import kotlin.time.Instant
+
+private const val LAST_MINUTE = 24 * 60 - 1
+private const val E4 = 10_000
+
+internal class TileAsks(
+    private val code: (tile: String) -> String?,
+    private val remembered: suspend (tile: String) -> TileState?,
+    private val journal: TileJournal,
+    private val now: () -> Instant,
+    private val zone: () -> TimeZone,
+    private val thread: CoroutineDispatcher = TileRunner.engineThread,
+    private val newApi: Boolean = TileApi.open,
+) {
+    suspend fun ask(tile: String, act: String): TileAsk? = program(tile) { engine, declared -> declared.asked(act) }
+
+    suspend fun answer(tile: String, act: String, typed: FieldValue, value: JsonPrimitive?): TileAnswered = program(tile) { engine, declared ->
+        val field = declared.acts[act]?.ask ?: return@program null
+        val asked = declared.asked(act) ?: return@program null
+        val entered = when (val checked = asked.checked(typed)) {
+            is Checked.Refused -> return@program checked.why
+            is Checked.Value -> checked.value
+        }
+        val at = now()
+        val zone = zone()
+        val tap = TileAct(act, at.toEpochMilliseconds(), value, zoneMinutes = zoneMinutes(at, zone))
+        val returned = engine.added(remembered(tile) ?: TileState(), tap) as? TileResult.Ok ?: return@program null
+        val fields = declared.recordFields(returned.value, field) ?: return@program null
+        journal.add(tile, at, zone, fields + (field to entered))?.let(TileAnswered::Refused) ?: TileAnswered.Added
+    } ?: TileAnswered.Unavailable
+
+    private suspend fun <T> program(tile: String, use: suspend (TileEngine, TileDeclaration) -> T?): T? {
+        val code = code(tile) ?: return null
+        return TileEngine(tile, code, thread = thread, newApi = newApi).use { engine ->
+            val declared = engine.describe(now().toEpochMilliseconds()) as? TileResult.Ok ?: return@use null
+            use(engine, declared.value)
+        }
+    }
+}
+
+private fun TileDeclaration.asked(act: String): TileAsk? {
+    val name = acts[act]?.ask ?: return null
+    val field = record[name] ?: return null
+    val type = TileAskType.entries.firstOrNull { it.name.equals(field.type, ignoreCase = true) } ?: return null
+    return TileAsk(
+        type = type,
+        label = field.label ?: name,
+        hint = field.hint,
+        unit = field.unit,
+        min = field.min,
+        max = field.max,
+        choices = field.choices.mapIndexed { i, key -> TileAskChoice(key, field.titles.getOrElse(i) { key }) },
+        maxChars = if (type == TileAskType.TEXT) TILE_RECORD_TEXT_MAX_CHARS else 0,
+    )
+}
+
+private sealed interface Checked {
+    class Value(val value: FieldValue) : Checked
+
+    class Refused(val why: TileAnswered) : Checked
+}
+
+private fun TileAsk.checked(typed: FieldValue): Checked {
+    val value = typed.text?.let { FieldValue(text = it.trim()) } ?: typed
+    return when {
+        value.isBlank() -> Checked.Refused(TileAnswered.Empty)
+        !takes(value) -> Checked.Refused(TileAnswered.Invalid)
+        !TileRecord(fields = mapOf("" to value)).fits() -> Checked.Refused(TileAnswered.TooLong)
+        else -> Checked.Value(value)
+    }
+}
+
+private fun FieldValue.isBlank() = this == FieldValue() || text == "" || place?.name?.isBlank() == true
+
+private fun TileAsk.takes(value: FieldValue): Boolean = when (type) {
+    TileAskType.TEXT -> value.text != null
+    TileAskType.NUMBER -> value.number?.let(::inBounds) == true
+    TileAskType.CHOICE -> choices.any { it.key == value.choice }
+    TileAskType.TIME -> value.time?.let { it in 0..LAST_MINUTE } == true
+    TileAskType.DATE -> value.date?.exists() == true
+    TileAskType.PLACE -> value.place != null
+}
+
+private fun TileAsk.inBounds(number: Double) = number.isFinite() && number >= (min ?: number) && number <= (max ?: number)
+
+private fun Date.exists() = try {
+    LocalDate(year, month, day)
+    true
+} catch (_: IllegalArgumentException) {
+    false
+}
+
+private fun TileDeclaration.recordFields(returned: JsonObject, asked: String): Map<String, FieldValue>? {
+    val declared = record.mapNotNull { (name, field) -> field.value?.let { fieldValue(field.type, it)?.let { value -> name to value } } }.toMap()
+    val given = (returned - asked).mapValues { (name, json) -> record[name]?.let { fieldValue(it.type, json) } ?: return null }
+    return declared + given
+}
+
+private fun fieldValue(type: String, json: JsonElement): FieldValue? = try {
+    when (type) {
+        "number" -> json.jsonPrimitive.doubleOrNull?.let { FieldValue(number = it) }
+
+        "time" -> json.jsonPrimitive.intOrNull?.let { FieldValue(time = it) }
+
+        "choice" -> FieldValue(choice = json.jsonPrimitive.content)
+
+        "date" -> json.jsonObject.let { date ->
+            FieldValue(date = Date(date.getValue("year").jsonPrimitive.int, date.getValue("month").jsonPrimitive.int, date.getValue("day").jsonPrimitive.int))
+        }
+
+        "place" -> json.jsonObject.let { place ->
+            fun e4(key: String) = (place.getValue(key).jsonPrimitive.content.toDouble() * E4).roundToInt()
+            FieldValue(place = TilePlace(name = place.getValue("name").jsonPrimitive.content, lat_e4 = e4("lat"), lon_e4 = e4("lon")))
+        }
+
+        else -> FieldValue(text = json.jsonPrimitive.content)
+    }
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: NoSuchElementException) {
+    null
+}

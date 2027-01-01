@@ -808,9 +808,9 @@ class TileBench(
         drawings.weigh()
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
         runner.actEngine().use { kept ->
-            for (act in declared.acts.keys) {
+            for (act in declared.acts) {
                 if (drawings.givenUp) break
-                afterAct(drawings, kept, declared.own, act, taps.firstOrNull { it.act == act }, now)
+                tryAct(drawings, kept, declared.own, act.toPair(), taps.firstOrNull { it.act == act.key }, now)
             }
         }
         if (!declared.own) weak(drawings)
@@ -820,9 +820,15 @@ class TileBench(
 
     private fun places(state: String?, sizes: List<TileSize>) = sizes.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
 
-    private suspend fun afterAct(drawings: Drawings, kept: TileEngine, own: Boolean, act: String, tap: Tap?, now: Long) {
+    private suspend fun tryAct(drawings: Drawings, kept: TileEngine, own: Boolean, labelled: Pair<String, TileActLabel>, tap: Tap?, now: Long) {
+        val (act, label) = labelled
         val value = tap?.number?.let(::JsonPrimitive) ?: tap?.text?.let(::JsonPrimitive)
         val sample = TileAct(act, now, value)
+        // An act that asks makes a record and no state, so there is no second drawing to compare.
+        if (label.ask != null) {
+            (kept.added(TileState(), sample) as? TileResult.Failed)?.let { drawings.found.add(it.problem) }
+            return
+        }
         val turn = when (val result = agreedTurn(act, { drawings.runner.act(TileState(), sample) }, { kept.act(TileState(), sample) })) {
             is TileResult.Ok -> result.value
             is TileResult.Failed -> return drawings.found.add(result.problem)
