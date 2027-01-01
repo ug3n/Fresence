@@ -257,18 +257,22 @@ internal class UsersAgent(private val computer: Device, private val secret: Stri
     /** For a call that waits for the user: the journey goes on acting while it is out. */
     fun startsDrawing(tile: String, code: String, source: String): CompletableFuture<String> = CompletableFuture.supplyAsync { draws(null, tile, code, source) }
 
-    fun startsPlanning(card: String, row: JsonArray, detail: JsonArray): CompletableFuture<String> = CompletableFuture.supplyAsync {
+    fun startsPlanning(card: String, row: JsonArray, detail: JsonArray): CompletableFuture<String> = startsCalling("plan_put") {
+        put("id", card)
+        put("main", "main")
+        put("row", row)
+        put("detail", detail)
+    }
+
+    fun startsAsking(id: String, questions: JsonArray): CompletableFuture<String> = startsCalling("ask") {
+        put("id", id)
+        put("questions", questions)
+    }
+
+    private fun startsCalling(tool: String, arguments: JsonObjectBuilder.() -> Unit): CompletableFuture<String> = CompletableFuture.supplyAsync {
         request("tools/call") {
-            put("name", "plan_put")
-            put(
-                "arguments",
-                buildJsonObject {
-                    put("id", card)
-                    put("main", "main")
-                    put("row", row)
-                    put("detail", detail)
-                },
-            )
+            put("name", tool)
+            put("arguments", buildJsonObject(arguments))
         }.body
     }
 
