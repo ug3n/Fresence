@@ -8,14 +8,19 @@ import app.fresence.model.ClientError
 import app.fresence.model.Connection
 import app.fresence.model.JoinResult
 import app.fresence.model.LocalFile
+import app.fresence.model.MAX_POSTS
 import app.fresence.model.MediaId
 import app.fresence.model.MediaItem
 import app.fresence.model.MediaKind
 import app.fresence.model.PendingKind
+import app.fresence.model.PendingState
 import app.fresence.model.PendingTarget
+import app.fresence.model.PendingWrite
+import app.fresence.model.REASON_POST_LIMIT
 import app.fresence.model.RoomId
 import app.fresence.model.StickerId
 import app.fresence.model.UploadId
+import app.fresence.model.UploadStatus
 import app.fresence.model.cardFor
 import app.fresence.model.ownAvatar
 import app.fresence.model.stickerStacks
@@ -132,6 +137,8 @@ private class Sticked(val device: String, val room: RoomId, val id: ByteString, 
     var state = PostState.Live
 }
 
+private fun PendingWrite.refusedAtPostLimit() = ((state as? PendingState.Failed)?.error as? ClientError.Limit)?.reason == REASON_POST_LIMIT
+
 private enum class JoinState { Done, Waiting, Cancelled, Unknown }
 
 private class Invite(val room: RoomId, val link: String) {
@@ -156,6 +163,7 @@ private class Chaos(private val harness: NextHarness) {
     private val runBase = mutableMapOf<Pair<String, Field>, Any?>()
     private val incognitos = mutableListOf<IncognitoEdit>()
     private val posts = mutableListOf<Post>()
+    private var refused = 0
     private val stickers = mutableListOf<Sticked>()
     private val invites = mutableListOf<Invite>()
     private var friendCard = "Bob"
@@ -242,8 +250,8 @@ private class Chaos(private val harness: NextHarness) {
         withTimeoutOrNull(limit) { merge(*models.toTypedArray()).first() }
     }
 
-    private suspend fun quiet(d: TestDevice) {
-        d.awaitModel(SLOW) { it.pending.isEmpty() && it.connection == Connection.Connected }
+    private suspend fun quiet(d: TestDevice, settled: (PendingWrite) -> Boolean = { false }) {
+        d.awaitModel(SLOW) { it.pending.all(settled) && it.connection == Connection.Connected }
     }
 
     private val actions: List<Pair<Int, suspend () -> Boolean>> = listOf(
@@ -356,6 +364,9 @@ private class Chaos(private val harness: NextHarness) {
         val d = dev(name)
         val known = roomsOf(d)
         if (known.isEmpty()) return false
+        // The screens offer no eleventh post, so the person deletes one first. Two devices can still pass the limit together.
+        val sending = d.model.value.media.uploads.count { it.status !is UploadStatus.Failed }
+        if (ownPosts(d).size + sending >= MAX_POSTS && !deleteMedia(name)) return false
         val rooms = known.shuffled(random).take(random.nextInt(1, 3)).toSet()
         val bytes = jpeg(20_000 + step, 640, 480, step)
         val upload = try {
@@ -407,8 +418,7 @@ private class Chaos(private val harness: NextHarness) {
         null
     }
 
-    private suspend fun deleteMedia(): Boolean {
-        val name = anyDevice()
+    private suspend fun deleteMedia(name: String = anyDevice()): Boolean {
         val d = dev(name)
         val own = d.model.value.media.items.values.flatten().filter { it.owner == annId }.distinctBy { it.ref.id }
         val candidates = posts.filter { it.device == name && it.state == PostState.Live }
@@ -554,12 +564,27 @@ private class Chaos(private val harness: NextHarness) {
             harness.setOffline(false)
         }
         for (d in devices.values + friend) d.core.setNetwork(Network(available = true, metered = false))
+        for (name in devices.keys) giveUpRefusedPosts(name)
         for (d in devices.values + friend) quietOrReport(d)
     }
 
-    private suspend fun quietOrReport(d: TestDevice) {
+    // A post refused with all places taken stays as a failed row until the person acts on it.
+    private suspend fun giveUpRefusedPosts(name: String) {
+        val d = dev(name)
+        quietOrReport(d) { it.refusedAtPostLimit() }
+        for (row in d.model.value.pending.filter { it.refusedAtPostLimit() }) {
+            val id = (row.target as PendingTarget.Upload).id
+            val post = posts.single { it.device == name && it.upload == id }
+            d.cancelUpload(id)
+            post.state = PostState.Cancelled
+            refused++
+            say("$name gives up the refused ${post.digest.take(6)}")
+        }
+    }
+
+    private suspend fun quietOrReport(d: TestDevice, settled: (PendingWrite) -> Boolean = { false }) {
         try {
-            quiet(d)
+            quiet(d, settled)
         } catch (e: TimeoutCancellationException) {
             val model = d.model.value
             throw AssertionError("device never settled: connection=${model.connection} pending=${model.pending}", e)
@@ -599,7 +624,7 @@ private class Chaos(private val harness: NextHarness) {
         val postStates = posts.groupingBy { it.state }.eachCount()
         val stickerStates = stickers.groupingBy { it.state }.eachCount()
         val joinStates = invites.groupingBy { it.state }.eachCount()
-        println("chaos seed=$SEED steps=$STEPS edits=${edits.size} posts=$postStates stickers=$stickerStates joins=$joinStates")
+        println("chaos seed=$SEED steps=$STEPS edits=${edits.size} posts=$postStates refused=$refused stickers=$stickerStates joins=$joinStates")
     }
 
     private fun fieldProblems(server: AccountContent, fresh: TestDevice): List<String> {
@@ -695,7 +720,22 @@ private class Chaos(private val harness: NextHarness) {
         return problems
     }
 
+    private fun ownPosts(d: TestDevice): Set<MediaId> =
+        d.model.value.media.items.values.flatten().filter { it.owner == annId }.mapTo(mutableSetOf()) { it.ref.id }
+
+    private suspend fun freeAPlace(fresh: TestDevice) {
+        val phone = dev("phone")
+        val extra = ownPosts(phone).drop(MAX_POSTS - 1).toSet()
+        for (id in extra) phone.deleteMedia(id)
+        eventually("a place for one more post") {
+            listOf("phone" to phone, "fresh" to fresh)
+                .filter { (_, d) -> ownPosts(d).any { it in extra } }
+                .map { (who, _) -> "$who still lists a deleted post" }
+        }
+    }
+
     private suspend fun postAfterPairing(fresh: TestDevice) {
+        freeAPlace(fresh)
         val rooms = roomsOf(dev("phone")).filter { room -> fresh.model.value.rooms.any { it.id == room && !it.joining } }.toSet()
         fun count(room: RoomId) = fresh.model.value.media.items[room].orEmpty().count { it.owner == annId }
         val before = rooms.associateWith(::count)

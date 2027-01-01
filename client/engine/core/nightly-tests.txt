@@ -12,5 +12,3 @@ CardPublisherScenarioTest
 # failed with no input moved at a580a2a82a6d and passed again: master set red at a580a2a82, the rerun at a580a2a82 passed with no input moved
 PublisherQueueTest
 # failed with no input moved at 28426e041c6c and passed again: master set red at 28426e041, the rerun at 28426e041 passed with no input moved
-# red on master since 9e5a44a5adbd, the 2 h owner clock ran out with no single commit to revert
-OfflineChaosTest
