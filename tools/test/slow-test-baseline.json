@@ -223,6 +223,7 @@
   "core:FirstSyncedScenarioTest": 22.3,
   "core:ForwardScenarioTest": 16.3,
   "core:FriendTilesTest": 6.7,
+  "core:GlassStyleTest": 14.7,
   "core:HttpTest": 30.0,
   "core:IdentityScenarioTest": 4.2,
   "core:IdentityUpgradeScenarioTest": 1.0,

@@ -84,6 +84,20 @@ class TilePictureTest {
     }
 
     @Test
+    fun aTileWrittenInTheFontsOfItsStylePackIsNotBlank() = runBlocking {
+        val code = """tile({ style: "glass@1", look: "own", sample: {},
+            render: t => glass(t, { layout: "hour", phase: "now", share: 0.4, start: "15:12", left: "28 мин", label: "Сейчас" }) });"""
+
+        val picture = offscreenPainter.paint(drawings(code))
+
+        val image = ImageIO.read(picture.png.inputStream())
+        for (cell in picture.cells) {
+            val colours = image.getRGB(cell.left + cell.width / 4, cell.top + cell.height / 4, cell.width / 2, cell.height / 2, null, 0, cell.width / 2)
+            assertTrue(colours.distinct().size > 1, "$cell is only its plate")
+        }
+    }
+
+    @Test
     fun anActThatChangesOnlyACanvasIsAChange() {
         val code = """tile({ sample: { cups: 0 }, state: { cups: 0 }, on: { drink: { run: s => ({ cups: s.cups + 1 }) } },
             render: ({ data }) => ({ plate: "surfaceContainerHighest", tap: "drink",

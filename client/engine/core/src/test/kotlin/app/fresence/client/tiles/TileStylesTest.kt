@@ -21,7 +21,10 @@ private val subjects = listOf(
 )
 
 /** By released version, the hash of what it draws. A line is never taken out and a hash never changes: a new look is a new version. */
-private val released = mapOf("material@1" to "ba4720a034abd3a784913cd908a7375b276ef51496227c7b9e2cd593f74fa311")
+private val released = mapOf(
+    "material@1" to "ba4720a034abd3a784913cd908a7375b276ef51496227c7b9e2cd593f74fa311",
+    "glass@1" to "aeb7f14716d75388ea3ea85c5cf3cb088b234f01b2aec87a0686e015501790ef",
+)
 
 private fun tile(style: String?, layout: String = "side", look: String? = null, subject: String = subjects.first()): String {
     val named = style?.let { "style: '$it'," }.orEmpty()
@@ -38,15 +41,16 @@ private suspend fun refusal(code: String, source: String = ""): String {
     return assertIs<TileProblem.Thrown>(failed.problem).message
 }
 
+private fun hashedTiles(style: String): List<String> = when (style) {
+    "glass@1" -> glassFacts.map(::glassTile)
+    else -> layouts.flatMap { layout -> looks.flatMap { look -> subjects.map { tile(style, layout, look, it) } } }
+}
+
 private suspend fun drawnHash(style: String): String {
     val drawn = ByteArrayOutputStream()
-    for (layout in layouts) {
-        for (look in looks) {
-            for (subject in subjects) {
-                val runner = runner(tile(style, layout, look, subject))
-                for ((cols, rows) in sizes) drawn.write(Scene.ADAPTER.encode(runner.scene(cols, rows)))
-            }
-        }
+    for (code in hashedTiles(style)) {
+        val runner = runner(code)
+        for ((cols, rows) in sizes) drawn.write(Scene.ADAPTER.encode(runner.scene(cols, rows)))
     }
     return drawn.toByteArray().toByteString().sha256().hex()
 }
