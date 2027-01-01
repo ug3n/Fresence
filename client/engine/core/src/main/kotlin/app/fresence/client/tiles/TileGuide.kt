@@ -1,6 +1,10 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.store.bundledBytes
 import app.fresence.model.scene.CardMakeup
+import fresence.content.v1.CanvasOp
+import fresence.content.v1.Outline
+import fresence.content.v1.TileArt
 import kotlinx.serialization.json.JsonPrimitive
 
 private const val STYLES_HEAD = """## Styles
@@ -17,6 +21,19 @@ internal object TileStyles {
     fun script(): String = ids.joinToString("", prefix = "const __packs = {\n", postfix = "};") {
         "${JsonPrimitive(it)}: () => {\n${resource("styles/$it/kit.js")}\n},\n"
     }
+
+    private val arts by lazy { ids.associateWith { lazy { readArt(it) } } }
+
+    fun art(style: String): PackArt? = arts[style]?.value
+
+    private fun readArt(style: String): PackArt? = bundledBytes("tiles/styles/$style/art.pb")?.let { PackArt(style, TileArt.ADAPTER.decode(it)) }
+}
+
+/** Drawings a pack ships ready, one per canvas of `art` and named by its id: a run places them without drawing them. */
+internal class PackArt(val style: String, art: TileArt) {
+    val outlines: List<Outline> = art.outlines
+    val drawings: Map<String, List<CanvasOp>> =
+        art.sizes.flatMap { it.scene?.nodes.orEmpty() }.mapNotNull { node -> node.canvas?.let { node.id to it.ops } }.toMap()
 }
 
 /** What an agent or an AI app reads before it writes a tile. */

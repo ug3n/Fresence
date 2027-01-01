@@ -1,5 +1,6 @@
 package app.fresence.client.tiles
 
+import app.fresence.client.tiles.drawings.moved
 import app.fresence.model.SceneBound
 import app.fresence.model.allNodes
 import app.fresence.model.brokenBound
@@ -67,8 +68,17 @@ private const val MAX_GLYPH_SETS = 4
 private const val GLYPH_DEPTH = 2
 private val GLYPH_CHARS = "0123456789:".map { it.toString() }
 
-/** The output of lib.js `__render` as one size of a tile with the outlines its canvases draw; [inputs] as [TileInput.inputs]. */
-internal fun tileArt(output: String, cols: Int, rows: Int, inputs: JsonObject = JsonObject(emptyMap())): TileResult<TileArt> {
+/**
+ * The output of lib.js `__render` as one size of a tile with the outlines its canvases draw; [inputs] as [TileInput.inputs].
+ * The ready drawings it places come from [packs] by the style of the tile.
+ */
+internal fun tileArt(
+    output: String,
+    cols: Int,
+    rows: Int,
+    inputs: JsonObject = JsonObject(emptyMap()),
+    packs: (String) -> PackArt? = TileStyles::art,
+): TileResult<TileArt> {
     if (output.length > TILE_ART_MAX_UNPACKED_BYTES) return TileResult.Failed(TileProblem.OverBound(null))
     // The JSON reader recurses once per array, so it never gets a depth that could overflow the stack.
     if (output.nesting() > MAX_JSON_NESTING) return refused("canvas: nested too deep")
@@ -82,7 +92,7 @@ internal fun tileArt(output: String, cols: Int, rows: Int, inputs: JsonObject = 
         is TileResult.Ok -> read.value
     }
     val art = try {
-        val reader = CanvasReader(root["outlines"])
+        val reader = CanvasReader(root["outlines"], root["style"]?.string("style")?.let(packs))
         val scene = wireScene(root, reader)
         val glyphs = reader.glyphSets(root["glyphs"])
         if (scene.allNodes().any { node -> node.text?.glyphs.orEmpty().let { it.isNotEmpty() && glyphs.none { set -> set.name == it } } }) {
@@ -183,14 +193,26 @@ private fun need(held: Boolean, message: () -> String) {
 }
 
 /** The canvases of one render: a program can build a canvas node by hand, so nothing the recorder promises is taken for granted. */
-internal class CanvasReader(sent: JsonElement?) {
+internal class CanvasReader(sent: JsonElement?, private val art: PackArt? = null) {
+    private val joined = mutableMapOf<Int, Int>()
     private var ops = 0
     private var segments = 0
     private var chars = 0
     private var cells = 0
     private var pooled = 0
 
-    val outlines: List<Outline> = if (sent == null) emptyList() else sent.array("outlines").map { outline(it.obj("an outline")) }
+    private val pool = mutableListOf<Outline>()
+    val outlines: List<Outline> get() = pool
+
+    init {
+        sent?.array("outlines")?.forEach { pool(outline(it.obj("an outline"))) }
+    }
+
+    private fun pool(outline: Outline) {
+        pooled += outline.verbs.length
+        need(pooled <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
+        pool += outline
+    }
 
     fun canvas(sent: JsonObject) = SceneCanvas(w = sent.number("w"), h = sent.number("h"), ops = list(sent["ops"], 0, patterned = false))
 
@@ -218,8 +240,6 @@ internal class CanvasReader(sent: JsonElement?) {
     private fun outline(sent: JsonObject): Outline {
         val verbs = sent.string("verbs")
         need(verbs.startsWith('M')) { "an outline begins with M" }
-        pooled += verbs.length
-        need(pooled <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
         val points = verbs.sumOf { verb ->
             when (verb) {
                 'M', 'L' -> 1
@@ -235,12 +255,13 @@ internal class CanvasReader(sent: JsonElement?) {
     }
 
     private fun list(sent: JsonElement?, depth: Int, patterned: Boolean): List<CanvasOp> {
-        need(depth <= CANVAS_DEPTH_MAX) { "nested deeper than $CANVAS_DEPTH_MAX, wrap each moved drawing in c.group()" }
         val list = sent.array("commands")
-        ops += list.size
-        need(ops <= CANVAS_OPS_MAX) { "over $CANVAS_OPS_MAX commands" }
-        return list.map { op(it.obj("a command"), depth, patterned) }
+        enter(list.size, depth)
+        return list.map { command(it.obj("a command"), depth, patterned) }
     }
+
+    private fun command(sent: JsonObject, depth: Int, patterned: Boolean): CanvasOp =
+        if (sent.string("op") == "art") CanvasOp(group = placed(sent, depth, patterned)) else op(sent, depth, patterned)
 
     private fun op(sent: JsonObject, depth: Int, patterned: Boolean): CanvasOp {
         fun children(key: String) = list(sent[key], depth + 1, patterned)
@@ -303,12 +324,65 @@ internal class CanvasReader(sent: JsonElement?) {
         }
     }
 
-    private fun used(sent: JsonObject): Int {
-        val index = sent["outline"].whole("an outline")
+    private fun used(sent: JsonObject): Int = used(sent["outline"].whole("an outline"))
+
+    private fun used(index: Int): Int {
         val outline = outlines.getOrNull(index) ?: refuse("no outline $index")
         segments += outline.verbs.length
         need(segments <= CANVAS_SEGMENTS_MAX) { "over $CANVAS_SEGMENTS_MAX segments" }
         return index
+    }
+
+    private fun placed(sent: JsonObject, depth: Int, patterned: Boolean): CanvasGroup {
+        val name = sent.string("name")
+        val pack = art ?: refuse("no ready drawing \"$name\", the style of the tile has none")
+        val drawing = pack.drawings[name] ?: refuse("no ready drawing \"$name\" in ${pack.style}, there is ${pack.drawings.keys.joinToString()}")
+        count(drawing, depth + 1, patterned)
+        val scale = sent.maybe("scale")
+        val paints = sent.child("paints").orEmpty().mapValues { (_, colour) -> colour.string("a colour") }
+        return CanvasGroup(
+            dx = sent.number("dx"),
+            dy = sent.number("dy"),
+            scale_x = scale,
+            scale_y = scale,
+            ops = drawing.moved(packPlaces(pack), paints),
+        )
+    }
+
+    private fun packPlaces(pack: PackArt) = object : AbstractList<Int>() {
+        override val size get() = pack.outlines.size
+
+        override fun get(index: Int): Int = used(joined.getOrPut(index) { outlines.size.also { pool(pack.outlines[index]) } })
+    }
+
+    private fun enter(added: Int, depth: Int) {
+        need(depth <= CANVAS_DEPTH_MAX) { "nested deeper than $CANVAS_DEPTH_MAX, wrap each moved drawing in c.group()" }
+        ops += added
+        need(ops <= CANVAS_OPS_MAX) { "over $CANVAS_OPS_MAX commands" }
+    }
+
+    private fun write(text: String) {
+        chars += text.length
+        need(chars <= CANVAS_CHARS_MAX) { "over $CANVAS_CHARS_MAX characters" }
+    }
+
+    private fun lay(added: Int) {
+        cells += added
+        need(cells <= CANVAS_BITMAP_CELLS_MAX) { "over $CANVAS_BITMAP_CELLS_MAX bitmap cells" }
+    }
+
+    private fun count(list: List<CanvasOp>, depth: Int, patterned: Boolean) {
+        enter(list.size, depth)
+        for (op in list) {
+            op.text?.let { write(it.text) }
+            op.bitmap?.let { lay(it.cells.size) }
+            listOfNotNull(op.group?.ops, op.layer?.ops, op.mask?.content, op.mask?.mask).forEach { count(it, depth + 1, patterned) }
+            val paint = op.fill?.paint ?: op.stroke?.paint ?: op.ribbon?.paint ?: op.text?.paint
+            paint?.pattern?.let {
+                need(!patterned) { "a pattern inside a pattern" }
+                count(it.ops, depth + 1, patterned = true)
+            }
+        }
     }
 
     private fun clip(sent: JsonObject) = CanvasClip(outline = used(sent), even_odd = sent.flag("evenOdd"), out_ = sent.flag("out"))
@@ -330,8 +404,7 @@ internal class CanvasReader(sent: JsonElement?) {
 
     private fun text(sent: JsonObject, depth: Int, patterned: Boolean): CanvasText {
         val text = sent.string("text")
-        chars += text.length
-        need(chars <= CANVAS_CHARS_MAX) { "over $CANVAS_CHARS_MAX characters" }
+        write(text)
         return CanvasText(
             text = text,
             x = sent.number("x"),
@@ -354,8 +427,7 @@ internal class CanvasReader(sent: JsonElement?) {
         val palette = sent["palette"].array("a palette").map { it.string("a colour") }
         need(palette.size <= MAX_PALETTE) { "over $MAX_PALETTE colours in a palette" }
         val sentCells = sent["cells"].array("cells")
-        cells += sentCells.size
-        need(cells <= CANVAS_BITMAP_CELLS_MAX) { "over $CANVAS_BITMAP_CELLS_MAX bitmap cells" }
+        lay(sentCells.size)
         val cols = sent.count("cols")
         need(cols > 0 && sentCells.size % cols == 0) { "the cells of a bitmap are not whole rows" }
         val bytes = ByteArray(sentCells.size) { at ->

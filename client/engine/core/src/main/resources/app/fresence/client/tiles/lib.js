@@ -599,7 +599,10 @@ function __render(input) {
   const back = out.back && { plate: out.back.plate || out.plate || "surfaceContainerHighest", nodes: list(out.back.nodes) };
   if (back && out.tap) throw new Error("a tile has a back or a tap of its own, not both");
   const glyphs = __glyphSets([...nodes, ...(back ? back.nodes : [])]);
-  return JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, glyphs, outlines: __outlines.length ? __outlines : undefined, facts },(k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
+  const style = __placed ? __def.style : undefined;
+  const told = JSON.stringify({ w, h, plate: out.plate || "surfaceContainerHighest", nodes, tap: out.tap, back, glyphs, facts, style }, (k, v) => k === "tap" && v ? __tap(v) : !__living && v && v.loop ? v.loop[0] : v);
+  // A replacer is called for every number, and the outlines are most of them.
+  return __outlines.length ? `${told.slice(0, -1)},"outlines":${JSON.stringify(__outlines)}}` : told;
 }
 
 function __toned(input) {

@@ -1,4 +1,4 @@
-var __outlines = [], __known = new Map(), __recording = false;
+var __outlines = [], __known = new Map(), __recording = false, __placed = false;
 
 const __POINTS = { M: 1, L: 1, Q: 2, C: 3, Z: 0 };
 const __PER_UNIT = 10, __PER_UNIT_MAX = 1000, __PATTERN_FINER = 10, __FARTHEST = 1e6;
@@ -7,6 +7,7 @@ function __begin() {
   __outlines = [];
   __known = new Map();
   __recording = false;
+  __placed = false;
 }
 
 const __finite = (v, what) => {
@@ -380,6 +381,13 @@ class Recorder {
     this.emit({
       op: "bitmap", x: __finite(x, "x"), y: __finite(y, "y"), cell: __finite(cell, "a cell"), cols, cells,
       palette: palette.map(__colour),
+    });
+  }
+  art(name, x = 0, y = 0, { scale, paints } = {}) {
+    __placed = true;
+    this.emit({
+      op: "art", name: String(name), dx: __finite(x, "x"), dy: __finite(y, "y"), scale: __maybe(scale, "a scale"),
+      paints: paints && Object.fromEntries(Object.entries(paints).map(([from, to]) => [from, __colour(to)])),
     });
   }
   image() { throw new Error("canvas: there are no images yet"); }

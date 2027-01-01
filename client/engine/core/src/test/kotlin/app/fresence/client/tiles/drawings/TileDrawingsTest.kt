@@ -10,6 +10,8 @@ import app.fresence.model.toWire
 import fresence.content.v1.AccountEntry
 import fresence.content.v1.CanvasFill
 import fresence.content.v1.CanvasOp
+import fresence.content.v1.CanvasPaint
+import fresence.content.v1.CanvasPattern
 import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Incognito
@@ -319,5 +321,23 @@ class TileDrawingsTest {
         val filled = art.sizes.map { size -> art.outlines[assertNotNull(size.scene?.nodes?.single()?.canvas?.ops?.single()?.fill).outline].verbs }
         assertEquals(listOf("MQ", "ML"), filled)
         assertEquals(3, art.outlines.size)
+    }
+
+    @Test
+    fun aPatternInASizeOfATileKeepsItsOwnOutline() {
+        fun patterned(cols: Int, mark: String): TileArt {
+            val pattern = CanvasPattern(w = 4f, h = 4f, ops = listOf(CanvasOp(fill = CanvasFill(outline = 1))))
+            val fill = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(pattern = pattern)))
+            val scene = Scene(nodes = listOf(SceneNode(canvas = SceneCanvas(ops = listOf(fill)))))
+            return TileArt(sizes = listOf(TileSize(cols = cols, rows = 1, scene = scene)), outlines = listOf(Outline(verbs = "ML"), Outline(verbs = mark)))
+        }
+
+        val art = merged(listOf(patterned(1, "MQ"), patterned(2, "MC")))
+
+        val marks = art.sizes.map { size ->
+            val fill = assertNotNull(size.scene?.nodes?.single()?.canvas?.ops?.single()?.fill)
+            art.outlines[assertNotNull(fill.paint?.pattern?.ops?.single()?.fill).outline].verbs
+        }
+        assertEquals(listOf("MQ", "MC"), marks)
     }
 }

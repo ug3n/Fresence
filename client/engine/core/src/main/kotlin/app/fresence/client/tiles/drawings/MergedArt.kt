@@ -4,6 +4,7 @@ import app.fresence.model.factsAt
 import app.fresence.model.scene.scenePatched
 import fresence.content.v1.CanvasClip
 import fresence.content.v1.CanvasOp
+import fresence.content.v1.CanvasPaint
 import fresence.content.v1.FactSet
 import fresence.content.v1.GlyphSet
 import fresence.content.v1.Scene
@@ -78,17 +79,25 @@ private fun SceneNode.moved(places: List<Int>, names: Map<String, String>): Scen
     group = group?.let { group -> group.copy(children = group.children.map { it.moved(places, names) }) },
 )
 
-private fun List<CanvasOp>.moved(places: List<Int>): List<CanvasOp> = map { op ->
+/** `colours` are put in place of the plain paints they name. */
+internal fun List<CanvasOp>.moved(places: List<Int>, colours: Map<String, String> = emptyMap()): List<CanvasOp> = map { op ->
     op.copy(
-        group = op.group?.let { it.copy(clip = it.clip?.moved(places), ops = it.ops.moved(places)) },
-        layer = op.layer?.let { it.copy(clip = it.clip?.moved(places), ops = it.ops.moved(places)) },
-        mask = op.mask?.let { it.copy(content = it.content.moved(places), mask = it.mask.moved(places)) },
-        fill = op.fill?.let { it.copy(outline = places[it.outline]) },
-        stroke = op.stroke?.let { it.copy(outline = places[it.outline]) },
-        ribbon = op.ribbon?.let { it.copy(outline = places[it.outline]) },
+        group = op.group?.let { it.copy(clip = it.clip?.moved(places), ops = it.ops.moved(places, colours)) },
+        layer = op.layer?.let { it.copy(clip = it.clip?.moved(places), ops = it.ops.moved(places, colours)) },
+        mask = op.mask?.let { it.copy(content = it.content.moved(places, colours), mask = it.mask.moved(places, colours)) },
+        fill = op.fill?.let { it.copy(outline = places[it.outline], paint = it.paint?.moved(places, colours)) },
+        stroke = op.stroke?.let { it.copy(outline = places[it.outline], paint = it.paint?.moved(places, colours)) },
+        ribbon = op.ribbon?.let { it.copy(outline = places[it.outline], paint = it.paint?.moved(places, colours)) },
         shade = op.shade?.let { it.copy(outline = places[it.outline]) },
-        text = op.text?.let { text -> text.copy(path = text.path?.let { it.copy(outline = places[it.outline]) }) },
+        text = op.text?.let { text ->
+            text.copy(path = text.path?.let { it.copy(outline = places[it.outline]) }, paint = text.paint?.moved(places, colours))
+        },
     )
 }
+
+private fun CanvasPaint.moved(places: List<Int>, colours: Map<String, String>): CanvasPaint = copy(
+    color = color?.let { colours[it] ?: it },
+    pattern = pattern?.let { it.copy(ops = it.ops.moved(places, colours)) },
+)
 
 private fun CanvasClip.moved(places: List<Int>): CanvasClip = copy(outline = places[outline])

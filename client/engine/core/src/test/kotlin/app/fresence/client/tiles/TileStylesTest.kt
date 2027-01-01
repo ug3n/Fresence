@@ -1,6 +1,8 @@
 package app.fresence.client.tiles
 
+import fresence.content.v1.Outline
 import fresence.content.v1.Scene
+import fresence.content.v1.TileArt
 import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.toByteString
 import java.io.ByteArrayOutputStream
@@ -23,7 +25,7 @@ private val subjects = listOf(
 /** By released version, the hash of what it draws. A line is never taken out and a hash never changes: a new look is a new version. */
 private val released = mapOf(
     "material@1" to "ba4720a034abd3a784913cd908a7375b276ef51496227c7b9e2cd593f74fa311",
-    "glass@1" to "aeb7f14716d75388ea3ea85c5cf3cb088b234f01b2aec87a0686e015501790ef",
+    "glass@1" to "f9c8edd5b979ad8d44de958669928051d677f0d084428c375694031f54884eb9",
 )
 
 private fun tile(style: String?, layout: String = "side", look: String? = null, subject: String = subjects.first()): String {
@@ -50,7 +52,11 @@ private suspend fun drawnHash(style: String): String {
     val drawn = ByteArrayOutputStream()
     for (code in hashedTiles(style)) {
         val runner = runner(code)
-        for ((cols, rows) in sizes) drawn.write(Scene.ADAPTER.encode(runner.scene(cols, rows)))
+        for ((cols, rows) in sizes) {
+            val art = assertIs<TileResult.Ok<TileArt>>(runner.draw(TileInput(cols, rows, NOW)), code).value
+            drawn.write(Scene.ADAPTER.encode(art.sizes.single().scene!!))
+            art.outlines.forEach { drawn.write(Outline.ADAPTER.encode(it)) }
+        }
     }
     return drawn.toByteArray().toByteString().sha256().hex()
 }

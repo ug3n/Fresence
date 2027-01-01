@@ -12,6 +12,8 @@ private object Bundled
 internal fun bundledText(name: String): String =
     checkNotNull(Bundled::class.java.getResource("/app/fresence/client/$name")) { "resource_missing name=$name" }.readText()
 
+internal fun bundledBytes(name: String): ByteArray? = Bundled::class.java.getResource("/app/fresence/client/$name")?.readBytes()
+
 /** One daemon thread with room for native code that recurses deeper than a default stack allows. */
 internal fun deepStackThread(name: String, stackBytes: Long): CoroutineDispatcher =
     Executors.newSingleThreadExecutor { task -> Thread(null, task, name, stackBytes).apply { isDaemon = true } }.asCoroutineDispatcher()
