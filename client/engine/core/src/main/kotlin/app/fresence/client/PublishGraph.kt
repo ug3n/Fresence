@@ -132,6 +132,7 @@ internal class PublishGraph(
             { identity.crypto.cursor(it) },
             serverClock::now,
         ),
+        base.test.tileDrawingGap,
         data.intake.state,
         base.reconnect.count,
         deviceReadings,

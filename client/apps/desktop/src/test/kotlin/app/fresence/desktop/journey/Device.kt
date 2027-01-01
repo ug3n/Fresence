@@ -255,6 +255,7 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
                 built.incrementAndGet()
                 rooms
             },
+            tileDrawingGap = { Duration.ZERO },
         ),
         thisDevice = thisDevice(),
     ).also { it.coverLookup.set(false) }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import okio.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val FLUSH_WAIT = 2.seconds
@@ -54,6 +55,7 @@ internal class OwnTiles(
     editConfig: suspend ((Config) -> Config) -> Unit,
     rooms: TileRooms,
     drawingRooms: DrawingRooms,
+    drawingGap: () -> Duration,
     delivered: StateFlow<RoomElements>,
     online: Flow<*>,
     private val deviceReadings: DeviceReadings,
@@ -63,7 +65,7 @@ internal class OwnTiles(
     private val shared =
         SharedTiles(env, rooms, serverClock::now, online, { memory.states.first()[it] }, { tile, code -> TileEngine(tile, code, atOwner = true) })
 
-    private val drawings = TileDrawings(env, drawingRooms, serverClock::now)
+    private val drawings = TileDrawings(env, drawingRooms, serverClock::now, gap = drawingGap)
 
     private val attention = env.derived(present, privacy) {
         when {

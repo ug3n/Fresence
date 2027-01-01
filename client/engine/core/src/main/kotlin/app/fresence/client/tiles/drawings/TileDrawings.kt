@@ -35,6 +35,8 @@ private val LEAST_GAP = 1.seconds
 private val GAP_SPREAD = 4.seconds
 private val LONGEST_SLEEP = 10.minutes
 
+internal fun drawingGap(random: Random): Duration = LEAST_GAP + random.nextLong(GAP_SPREAD.inWholeMilliseconds).milliseconds
+
 /** What a program drew for friends at all its sizes: by room for a tile friends act on, under no room for any other. */
 internal data class DrawnTile(val arts: Map<RoomId?, TileArt>, val at: Instant, val until: Instant)
 
@@ -71,7 +73,7 @@ internal class TileDrawings(
     private val rooms: DrawingRooms,
     private val now: () -> Instant,
     private val random: Random = Random.Default,
-    private val gap: () -> Duration = { LEAST_GAP + random.nextLong(GAP_SPREAD.inWholeMilliseconds).milliseconds },
+    private val gap: () -> Duration = { drawingGap(random) },
 ) : DrawingOffers {
     private data class Key(val room: RoomId, val tile: String)
 
