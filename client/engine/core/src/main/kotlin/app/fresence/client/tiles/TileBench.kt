@@ -21,6 +21,7 @@ import fresence.content.v1.DeviceKind
 import fresence.content.v1.Scene
 import fresence.content.v1.Tap
 import fresence.content.v1.TileAgentLink
+import fresence.content.v1.TileArt
 import fresence.content.v1.TileDraft
 import fresence.content.v1.TileProgram
 import fresence.content.v1.TileState
@@ -110,7 +111,11 @@ data class TileFinding(val problem: TileProblem, val seen: List<TilePlace>) {
 }
 
 /** A drawing the check made. */
-data class TileDrawing(val place: TilePlace, val scene: Scene)
+data class TileDrawing(val place: TilePlace, val art: TileArt) {
+    val scene: Scene get() = checkNotNull(art.sizes.single().scene)
+}
+
+private fun TileArt.look() = copy(facts = emptyList(), fact_sets = emptyList())
 
 sealed interface TilePut {
     /**
@@ -716,14 +721,14 @@ class TileBench(
         now: Instant,
     ) {
         fun data(of: List<JsonObject>) = lookData(of, dress)
-        val scene = drawings.draw(place, data = data(rows.map { it.data(now) })) ?: return
-        drawings.look(place, scene, own, shown)
+        val whole = drawings.draw(place, data = data(rows.map { it.data(now) })) ?: return
+        drawings.look(place, whole, own, shown)
         val off = place.copy(state = "${place.state}, the last one off")
         drawings.draw(off, data = data(rows.dropLast(1).map { it.data(now) } + rows.last().off(now)))
             ?.let { drawings.look(off, it, own, shown) }
         for (row in rows.filter { it.probed }) {
             val stays = PROBED_LEVELS.any { level ->
-                drawings.draw(place, data = data(rows.map { if (it == row) it.data(now, level) else it.data(now) })) == scene
+                drawings.draw(place, data = data(rows.map { if (it == row) it.data(now, level) else it.data(now) }))?.look() == whole.look()
             }
             if (stays) drawings.found.add(TileLook.RowMissing("row ${rows.indexOf(row) + 1} of $name"), place)
         }
@@ -755,11 +760,11 @@ class TileBench(
             data: JsonObject? = null,
             remembered: TileState? = null,
             inputs: JsonObject = declared.inputsReadAt(now, data),
-        ): Scene? {
+        ): TileArt? {
             if (givenUp) return null
             val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered, inputs = inputs)
             val before = runner.used
-            return when (val result = runner.render(input)) {
+            return when (val result = runner.draw(input)) {
                 is TileResult.Ok -> result.value.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
 
                 is TileResult.Failed -> {
@@ -770,8 +775,10 @@ class TileBench(
             }
         }
 
-        fun look(place: TilePlace, scene: Scene, own: Boolean, shown: Boolean = true) {
-            if (shown) drawn += TileDrawing(place, scene)
+        fun look(place: TilePlace, art: TileArt, own: Boolean, shown: Boolean = true) {
+            val drawing = TileDrawing(place, art)
+            if (shown) drawn += drawing
+            val scene = drawing.scene
             val colours = schemes.flatMap { (name, palette) -> lookAtColours(scene, name, palette) }
             (lookAtScene(scene, place.size == TileSize(1, 1), own) + colours).forEach { found.add(it, place) }
         }
@@ -827,7 +834,7 @@ class TileBench(
             drawings.look(place, after, own)
             val before = drawings.draw(place, remembered = turn.before) ?: continue
             compared = true
-            if (before != after) changed = true
+            if (before.look() != after.look()) changed = true
         }
         if (compared && !changed) drawings.found.add(TileLook.UnchangedByAct(act))
     }

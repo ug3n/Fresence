@@ -1,6 +1,7 @@
 package app.fresence.desktop.tileagent
 
 import app.fresence.card.scene.sceneOf
+import app.fresence.card.scene.sceneSpan
 import app.fresence.card.scene.tapTargets
 import app.fresence.client.TestClock
 import app.fresence.client.runtime.CoreDispatchers
@@ -8,6 +9,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.tiles.TileBench
 import app.fresence.client.tiles.TileDrawing
 import app.fresence.client.tiles.TileGuide
+import app.fresence.client.tiles.TileLook
 import app.fresence.client.tiles.TilePut
 import app.fresence.client.tiles.tapBoxes
 import app.fresence.desktop.api.SilentLog
@@ -31,7 +33,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-private fun drawings(code: String): List<TileDrawing> = runBlocking {
+private fun drawings(code: String): List<TileDrawing> = added(code).drawings
+
+private fun added(code: String): TilePut.Added = runBlocking {
     val account = MutableStateFlow<AccountContent?>(AccountContent())
     val bench = TileBench(
         CoreEnv(CoroutineScope(SupervisorJob()), CoreDispatchers.of(Dispatchers.Default), TestClock(TestCoroutineScheduler()), SilentLog),
@@ -40,7 +44,8 @@ private fun drawings(code: String): List<TileDrawing> = runBlocking {
         { null },
         { block -> account.update { block(it!!) } },
     )
-    (bench.put("cups", code, schemes = tilePalettes) as TilePut.Added).drawings
+    val put = bench.put("cups", code, schemes = tilePalettes)
+    checkNotNull(put as? TilePut.Added) { "$put" }
 }
 
 class TilePictureTest {
@@ -61,6 +66,32 @@ class TilePictureTest {
         for ((one, other) in light.flatMap { it.value }.zip(dark.flatMap { it.value })) {
             assertNotEquals(image.getRGB(one.left + 4, one.top + one.height / 2), image.getRGB(other.left + 4, other.top + other.height / 2))
         }
+    }
+
+    @Test
+    fun whatATileDrawsOnItsCanvasIsInThePicture() = runBlocking {
+        val code = """tile({ sample: { n: 0 }, render: () => ({ plate: "surfaceContainerHighest",
+            nodes: [canvas(16, 16, 40, 40, c => c.fill(rect(0, 0, 40, 40), "primary"), { id: "art" })] }) });"""
+
+        val picture = offscreenPainter.paint(drawings(code))
+
+        val image = ImageIO.read(picture.png.inputStream())
+        val unit = picture.cells.minOf { it.height } / sceneSpan(1)
+        for (cell in picture.cells) {
+            fun at(x: Int, y: Int) = image.getRGB(cell.left + (x * unit).toInt(), cell.top + (y * unit).toInt())
+            assertNotEquals(at(8, 36), at(36, 36), "$cell has no canvas")
+        }
+    }
+
+    @Test
+    fun anActThatChangesOnlyACanvasIsAChange() {
+        val code = """tile({ sample: { cups: 0 }, state: { cups: 0 }, on: { drink: { run: s => ({ cups: s.cups + 1 }) } },
+            render: ({ data }) => ({ plate: "surfaceContainerHighest", tap: "drink",
+              nodes: [canvas(16, 16, 40, 40, c => c.fill(rect(0, 0, 8 + 8 * data.cups, 40), "primary"), { id: "art" })] }) });"""
+
+        val found = added(code).findings.map { it.problem }
+
+        assertTrue(found.none { it is TileLook.UnchangedByAct }, "$found")
     }
 
     @Test
