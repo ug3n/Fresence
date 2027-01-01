@@ -118,8 +118,10 @@ private fun Plate(spot: TileSpot, plate: Color, insets: WindowInsets, minHeight:
         val placeable = measurables.single().measure(constraints.copy(width, width, min(minHeight.roundToPx(), tallest), tallest))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val tile = spot.bounds.translate(-(coordinates?.positionInRoot() ?: Offset.Zero))
-            val x = (tile.center.x.roundToInt() - width / 2).coerceIn(inset, max(inset, constraints.maxWidth - width - inset))
-            val y = tile.top.roundToInt().coerceIn(inset, max(inset, constraints.maxHeight - placeable.height - inset))
+            val left = if (tile.isEmpty) (constraints.maxWidth - width) / 2 else tile.center.x.roundToInt() - width / 2
+            val top = if (tile.isEmpty) (constraints.maxHeight - placeable.height) / 2 else tile.top.roundToInt()
+            val x = left.coerceIn(inset, max(inset, constraints.maxWidth - width - inset))
+            val y = top.coerceIn(inset, max(inset, constraints.maxHeight - placeable.height - inset))
             panel = Rect(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + placeable.height).toFloat())
             placeable.place(x, y)
         }

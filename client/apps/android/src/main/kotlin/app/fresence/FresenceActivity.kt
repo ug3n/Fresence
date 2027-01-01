@@ -24,6 +24,7 @@ import app.fresence.devreport.ReportState
 import app.fresence.model.AccountId
 import app.fresence.model.MediaId
 import app.fresence.model.RoomId
+import app.fresence.model.scene.knob
 import app.fresence.platform.perf.SlowFrames
 import app.fresence.platform.photo.takenPhoto
 import app.fresence.service.PresenceService
@@ -35,6 +36,7 @@ import app.fresence.ui.app.Shell
 import app.fresence.ui.app.incomingLinkOf
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.platform.TakenMedia
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.outbox_reason_unreadable
@@ -45,12 +47,15 @@ import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.warmFonts
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import fresence.content.v1.Tap
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.toByteString
+import java.io.IOException
 
 internal const val ACTION_RECORD_CLIP = "app.fresence.action.RECORD_CLIP"
 private const val ACTION_WATCH_CLIP = "app.fresence.action.WATCH_CLIP"
@@ -58,6 +63,30 @@ private const val ACTION_OPEN_ROOM = "app.fresence.action.OPEN_ROOM"
 private const val EXTRA_ROOM = "room"
 private const val EXTRA_OWNER = "owner"
 private const val EXTRA_MEDIA = "media"
+private const val ACTION_ASK_TILE = "app.fresence.action.ASK_TILE"
+private const val EXTRA_TILE = "tile"
+private const val EXTRA_TAP = "tap"
+
+internal fun tileAskExtras(tile: String, tap: Tap): Map<String, String> =
+    mapOf(EXTRA_TILE to tile, EXTRA_TAP to Tap.ADAPTER.encode(tap).toByteString().base64Url())
+
+internal fun tileAskOf(action: String?, flags: Int, extra: (String) -> String?): TileAskRequest? {
+    // Reopening from recents repeats the intent the task was started with.
+    if (action != ACTION_ASK_TILE || flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    val tile = extra(EXTRA_TILE) ?: return null
+    val bytes = extra(EXTRA_TAP)?.decodeBase64() ?: return null
+    val tap = try {
+        Tap.ADAPTER.decode(bytes)
+    } catch (_: IOException) {
+        return null
+    }
+    return TileAskRequest(tile, tap.act, tap.knob)
+}
+
+internal fun askTileIntent(context: Context, tile: String, tap: Tap): Intent = Intent(context, FresenceActivity::class.java)
+    .setAction(ACTION_ASK_TILE)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    .apply { tileAskExtras(tile, tap).forEach { (name, value) -> putExtra(name, value) } }
 
 internal fun MediaTarget.watchExtras(): Map<String, String> =
     mapOf(EXTRA_ROOM to room.bytes.base64Url(), EXTRA_OWNER to owner.bytes.base64Url(), EXTRA_MEDIA to media.bytes.base64Url())
@@ -110,6 +139,7 @@ class FresenceActivity : ComponentActivity() {
     private val watches = Channel<MediaTarget>(Channel.CONFLATED)
     private val rooms = Channel<RoomId>(Channel.CONFLATED)
     private val links = Channel<IncomingLink>(Channel.CONFLATED)
+    private val tileAsks = Channel<TileAskRequest>(Channel.CONFLATED)
     private val posts = Channel<PostRequest>(Channel.UNLIMITED)
     private var demo by mutableStateOf<AppState?>(null)
 
@@ -123,6 +153,7 @@ class FresenceActivity : ComponentActivity() {
         val mediaWatches = watches.receiveAsFlow()
         val roomOpens = rooms.receiveAsFlow()
         val postRequests = posts.receiveAsFlow()
+        val askRequests = tileAsks.receiveAsFlow()
         val demoPicker = demoEntry(lifecycleScope) { demo = it }
         // The first core is built on the io dispatcher; waiting for it inside the first composition hands that
         // composition AppState states created after its snapshot was taken, and reading them throws.
@@ -140,8 +171,10 @@ class FresenceActivity : ComponentActivity() {
                 SplashFlightHost(landing, platform.dynamicColors) {
                     CompositionLocalProvider(LocalTileMotion provides !rememberPowerSave()) {
                         DebugTools(platform.dynamicColors, onDemo) {
+                            val shown = demo ?: running.state
+                            LaunchedEffect(shown) { askRequests.collect(shown::ask) }
                             Shell(
-                                demo ?: running.state,
+                                shown,
                                 platform,
                                 app.actions,
                                 computer = false,
@@ -227,6 +260,7 @@ class FresenceActivity : ComponentActivity() {
         roomOf(intent?.action) { intent?.getStringExtra(it) }?.let(rooms::trySend)
         linkOf(intent?.action, intent?.dataString)?.let(links::trySend)
         sharedTextOf(intent?.action, intent?.type, intent?.getStringExtra(Intent.EXTRA_TEXT))?.let(links::trySend)
+        intent?.let { tileAskOf(it.action, it.flags, it::getStringExtra) }?.let(tileAsks::trySend)
         captureRequestOf(intent?.action)?.let(posts::trySend)
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: return

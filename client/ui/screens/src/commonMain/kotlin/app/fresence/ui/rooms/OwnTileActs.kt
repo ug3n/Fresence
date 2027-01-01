@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import app.fresence.card.scene.TileActs
 import app.fresence.card.scene.TileSpot
 import app.fresence.media.LogError
@@ -15,6 +17,7 @@ import app.fresence.model.scene.CanvasSlot
 import app.fresence.model.scene.CustomTiles
 import app.fresence.model.scene.TileUndo
 import app.fresence.model.scene.knob
+import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.rooms.ask.AskPickers
 import app.fresence.ui.rooms.ask.AskedTile
 import app.fresence.ui.rooms.ask.TileAsking
@@ -24,10 +27,13 @@ import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 internal object NoActs : TileActs {
@@ -65,6 +71,8 @@ internal class FriendTileActs(private val links: TileLinkAsk, private val name: 
 internal data class UndoNotice(val tile: String, val first: TileUndo, val count: Int)
 
 private val SeriesGap = UndoShown
+private val TileUpWait = 6.seconds
+private val NoCell = TileSpot(Rect.Zero, Color.Transparent)
 
 /** The owner's taps on their own custom tiles, run one at a time in the order they were made. */
 @Stable
@@ -120,6 +128,23 @@ internal class OwnTileActs(
                     }
                 }.onFailure { failed("tile_act_failed", tile, it) }
             }
+        }
+    }
+
+    /** A tap made outside the app: the tile may not be up yet, and there is no cell to grow from. */
+    fun askFromOutside(request: TileAskRequest) {
+        scope.launch {
+            attempt {
+                val up = withTimeoutOrNull(TileUpWait) { tiles.view.first { it.takesActs(request.tile) } }
+                val ask = up?.let { tiles.tileAsk(request.tile, request.act) }
+                if (ask == null) {
+                    failed("tile_ask_refused", request.tile)
+                } else {
+                    // The newer tap takes the place of a question left open.
+                    if (asking.question?.let { it.tile == request.tile && it.act == request.act } == false) asking.cancel()
+                    asking.ask(AskedTile(request.tile, request.act, request.knob, ask, NoCell))
+                }
+            }.onFailure { failed("tile_act_failed", request.tile, it) }
         }
     }
 

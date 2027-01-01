@@ -265,9 +265,9 @@ internal class HomeNavigator(val pages: PageStack<HomeRoute>, val opened: HomeOp
         panel = null
     }
 
-    fun showRoom(room: RoomId) {
+    fun showRoom(room: RoomId?) {
         home()
-        rooms.select(room)
+        room?.let(rooms::select)
     }
 
     fun openRoomPage(room: RoomId) {

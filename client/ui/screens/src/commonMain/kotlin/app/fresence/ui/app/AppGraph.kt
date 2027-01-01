@@ -20,6 +20,7 @@ import app.fresence.ui.media.OutboxState
 import app.fresence.ui.media.PostState
 import app.fresence.ui.media.capture.CaptureCameraState
 import app.fresence.ui.media.capture.CaptureShots
+import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.onboarding.AccountScanState
 import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.NewScanState
@@ -51,9 +52,11 @@ import app.fresence.ui.status.StatusState
 import app.fresence.ui.viewmodel.GraphFactory
 import app.fresence.ui.viewmodel.UiViewModel
 import app.fresence.uikit.confirm.ConfirmedActions
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
 import okio.ByteString
@@ -62,6 +65,7 @@ import kotlin.time.Clock
 
 internal fun AppState.graph(clock: Clock, zone: TimeZone, confirmed: ConfirmedActions, platform: Platform) = AppGraph(
     agent, clock, zone, version, confirmed, awaitedJoin, exchanges, platform.stillCamera, platform.shellHost, EditorAskPickers(platform),
+    tilesToAsk,
 )
 
 class AppGraph(
@@ -75,6 +79,7 @@ class AppGraph(
     private val stillCamera: StillCamera? = null,
     private val shellHost: ShellHost? = null,
     private val askPickers: AskPickers? = null,
+    private val tilesToAsk: Flow<TileAskRequest> = emptyFlow(),
 ) {
     val id = Random.nextLong()
     val widgets = factory { WidgetsState(agent, clock, agent.customTiles.canvases) }
@@ -115,6 +120,7 @@ class AppGraph(
             stillCamera = stillCamera,
             logWarn = logWarn,
             askPickers = askPickers,
+            tilesToAsk = tilesToAsk,
         )
     }
 

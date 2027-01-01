@@ -33,6 +33,7 @@ import app.fresence.ui.linkedAccountLoaded
 import app.fresence.ui.media.PostLine
 import app.fresence.ui.media.PostRequest
 import app.fresence.ui.model.MediaTarget
+import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.onboarding.LinkCarry
 import app.fresence.ui.onboarding.LinkLeave
 import app.fresence.ui.onboarding.roomsLostByLeaving
@@ -291,11 +292,22 @@ class AppState(
         incoming = null
     }
 
-    private val toShow = Channel<RoomId>(Channel.CONFLATED)
-    val roomsToShow: Flow<RoomId> = toShow.receiveAsFlow()
+    private val toShow = Channel<RoomId?>(Channel.CONFLATED)
+
+    /** Null is home with the room it had. */
+    val roomsToShow: Flow<RoomId?> = toShow.receiveAsFlow()
 
     fun show(room: RoomId) {
         toShow.trySend(room)
+    }
+
+    private val toAsk = Channel<TileAskRequest>(Channel.CONFLATED)
+    val tilesToAsk: Flow<TileAskRequest> = toAsk.receiveAsFlow()
+
+    fun ask(request: TileAskRequest) {
+        awaitedJoin.end()
+        toShow.trySend(null)
+        toAsk.trySend(request)
     }
 
     var serverPicking: Long? by mutableStateOf(null)

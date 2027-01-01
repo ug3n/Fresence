@@ -27,6 +27,7 @@ import app.fresence.ui.model.MediaTarget
 import app.fresence.ui.model.PersonUi
 import app.fresence.ui.model.RoomItem
 import app.fresence.ui.model.StickerUi
+import app.fresence.ui.model.TileAskRequest
 import app.fresence.ui.model.ownElements
 import app.fresence.ui.platform.StillCamera
 import app.fresence.ui.room.sticker.KeptSticker
@@ -48,12 +49,14 @@ import fresence.content.v1.Sticker
 import fresence.local.v1.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -170,6 +173,7 @@ class RoomsState(
     private val stillCamera: StillCamera? = null,
     logWarn: LogError = { _, _, _ -> },
     askPickers: AskPickers? = null,
+    tilesToAsk: Flow<TileAskRequest> = emptyFlow(),
 ) : UiViewModel(),
     HomeActions {
     private val selected = MutableStateFlow<RoomId?>(null)
@@ -287,6 +291,7 @@ class RoomsState(
         work.launch { sampleHome.live(flow.map { it.samples }) }
         work.launch { tryOnChoice.load() }
         work.launch { tileActs.follow() }
+        work.launch { tilesToAsk.collect(tileActs::askFromOutside) }
         work.launch { tryOnChoice.save { fail(it) } }
         work.launch { reportRefusedExchanges(agent) { fail(it) } }
     }

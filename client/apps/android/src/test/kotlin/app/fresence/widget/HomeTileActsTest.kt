@@ -12,6 +12,8 @@ import app.fresence.model.scene.KnobValue
 import app.fresence.model.scene.TileSetup
 import app.fresence.model.scene.TileTouched
 import app.fresence.model.scene.TileUndo
+import app.fresence.model.tiles.TileAsk
+import app.fresence.model.tiles.TileAskType
 import fresence.content.v1.Tap
 import fresence.content.v1.TileArt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +42,9 @@ private class Tiles(private val onAct: () -> Unit) : CustomTiles by unused {
     val acts = mutableListOf<Pair<String, KnobValue?>>()
     val touches = mutableListOf<FriendTile>()
     var throws = false
+    var asked: TileAsk? = null
+
+    override suspend fun tileAsk(tile: String, act: String): TileAsk? = asked
 
     override suspend fun actOnTile(tile: String, act: String, value: KnobValue?, room: RoomId?): TileUndo {
         if (throws) error("no program")
@@ -62,7 +67,19 @@ class HomeTileActsTest {
     private val source = MutableStateFlow(drawn)
     private val log = RecordingLogger()
     private val tiles = Tiles { source.value = model.withOwnTile(waterScene(add, plate = "tertiary")) }
-    private val acts = HomeTileActs(source, tiles, log, FixedClock)
+    private val opened = mutableListOf<Pair<String, Tap>>()
+    private val acts = HomeTileActs(source, tiles, log, FixedClock) { tile, tap -> opened += tile to tap }
+
+    @Test
+    fun aTapOnAnActThatAsksOpensTheAppAndRunsNothing() = runTest {
+        tiles.asked = TileAsk(TileAskType.TEXT, "Phrase")
+
+        assertFalse(acts.act(OwnWater, add))
+
+        assertEquals(listOf(WATER to add), opened)
+        assertEquals(emptyList(), tiles.acts)
+        assertEquals(emptyList(), log.events)
+    }
 
     @Test
     fun aTapOnAnOwnTileRunsTheActWithItsValueAndReportsTheNewDrawing() = runTest {
@@ -116,7 +133,7 @@ class HomeTileActsTest {
     @Test
     fun anActThatDrawsNothingNewEndsInTheTimeOfABroadcast() = runTest {
         tiles.view.value = CustomTilesView(tiles.view.value.tiles)
-        val still = HomeTileActs(MutableStateFlow(drawn), tiles, log, FixedClock)
+        val still = HomeTileActs(MutableStateFlow(drawn), tiles, log, FixedClock) { _, _ -> }
 
         assertFalse(still.act(OwnWater, add))
         assertInsideABroadcast()

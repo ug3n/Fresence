@@ -8,6 +8,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import app.fresence.app
+import app.fresence.askTileIntent
 import app.fresence.card.scene.sceneOf
 import app.fresence.card.scene.taps
 import app.fresence.client.runtime.Logger
@@ -53,12 +54,19 @@ class TileActAction : ActionCallback {
         val tap = parameters[TapParam]?.let(Tap.ADAPTER::decode) ?: return
         val app = context.app
         val core = app.running?.core ?: return
-        if (HomeTileActs(core.model, core.customTiles, app.log, Clock.System).act(key, tap)) app.widgets.showNow()
+        val openAsk = { tile: String, asked: Tap -> context.startActivity(askTileIntent(context, tile, asked)) }
+        if (HomeTileActs(core.model, core.customTiles, app.log, Clock.System, openAsk).act(key, tap)) app.widgets.showNow()
     }
 }
 
 /** Taps on tiles of the home screen, one at a time in the order they were made. */
-internal class HomeTileActs(private val model: StateFlow<AppModel>, private val tiles: CustomTiles, private val log: Logger, private val clock: Clock) {
+internal class HomeTileActs(
+    private val model: StateFlow<AppModel>,
+    private val tiles: CustomTiles,
+    private val log: Logger,
+    private val clock: Clock,
+    private val openAsk: (tile: String, tap: Tap) -> Unit,
+) {
     /** True once the tile of the user has a new drawing; a friend's is drawn by the friend's device, at a time of its own. */
     suspend fun act(key: String, tap: Tap): Boolean {
         val tapped = order.withLock { run(key, tap) } ?: return false
@@ -74,9 +82,15 @@ internal class HomeTileActs(private val model: StateFlow<AppModel>, private val 
             log.warn("tile_act_refused", "tile" to key)
             return null
         }
-        val taken = attempt { if (tile.me) tiles.actOnTile(tile.tile, tap.act, tap.knob, tile.room) != null else touch(tile, tap) }
+        val taken = attempt {
+            when {
+                !tile.me -> touch(tile, tap)
+                tiles.tileAsk(tile.tile, tap.act) != null -> null.also { openAsk(tile.tile, tap) }
+                else -> tiles.actOnTile(tile.tile, tap.act, tap.knob, tile.room) != null
+            }
+        }
             .onFailure { log.warn("tile_act_failed", "tile" to tile.tile, cause = it) }
-            .getOrElse { return null }
+            .getOrNull() ?: return null
         if (!taken) log.warn("tile_act_refused", "tile" to tile.tile)
         return tile.takeIf { taken }
     }

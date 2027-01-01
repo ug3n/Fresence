@@ -549,7 +549,7 @@ private fun HomeScreen(
     computer: Boolean,
     clock: Clock,
     watching: MediaTarget?,
-    roomOpens: Flow<RoomId>,
+    roomOpens: Flow<RoomId?>,
     editCards: Flow<Unit>,
     feedback: FeedbackState,
     reportsRequests: Flow<Unit>,
