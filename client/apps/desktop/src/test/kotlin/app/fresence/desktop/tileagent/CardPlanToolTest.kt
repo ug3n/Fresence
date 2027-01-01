@@ -64,6 +64,7 @@ internal class CardPlanToolTest : ServedAgent() {
         assertNull(wish().taken_at)
         assertEquals(DRAWS, wish().plan?.program?.code)
         assertTrue(bench.cards.request("c1")!!.wish!!.waits)
+        assertNotNull(runBlocking { bench.cards.drawing(wish().plan!!) })
         assertNull(runBlocking { bench.take("c1", "other") })
         assertTrue(runBlocking { bench.wishes(kotlin.time.Duration.ZERO, "other") }.isEmpty())
         runBlocking { bench.cards.draw("c1") }

@@ -9,6 +9,7 @@ import app.fresence.model.scene.CustomCards
 import app.fresence.model.scene.WorkTile
 import app.fresence.model.withCardRenamed
 import app.fresence.model.withoutSavedCard
+import fresence.content.v1.CardPlan
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -82,6 +83,10 @@ internal class OwnCards(
             WorkTile(id, size, SceneDrawing(tile = id, scene = scene, observed_at = wireOf(bench.now()), cols = size.cols, rows = size.rows))
         }
     }
+
+    override suspend fun drawPlan(card: String, struck: Set<String>, words: String) = bench.draw(card, struck, words)
+
+    override suspend fun planDrawing(plan: CardPlan): SceneDrawing? = bench.drawing(plan)
 
     override suspend fun renameCard(card: String, name: String) = editAccount { it.withCardRenamed(card, name) }
 

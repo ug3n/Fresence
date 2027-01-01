@@ -159,10 +159,11 @@ class CardBench internal constructor(
 
     /** By id, the custom tiles of `layout` drawn in their places with sample readings; one that does not draw is left out. */
     suspend fun drawings(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<String, SceneDrawing> =
-        placed(layout, programs, now).mapNotNull { (tile, size, runner, input) ->
-            val scene = (runner.render(input) as? TileResult.Ok)?.value
-            scene?.let { tile to SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
-        }.toMap()
+        placed(layout, programs, now).mapNotNull { placed -> placed.drawing(now)?.let { placed.tile to it } }.toMap()
+
+    /** The main tile of `plan`, null when it is a built-in one. */
+    suspend fun drawing(plan: CardPlan, now: Instant = now()): SceneDrawing? =
+        plan.mainTile().entries.singleOrNull()?.let { (tile, held) -> placed(tile, held.size, held.program, now).drawing(now) }
 
     /** [drawings] with what the programs drew on their canvases, which a [SceneDrawing] has no place for. */
     suspend fun canvases(layout: Layout, programs: Map<String, TileProgram>, now: Instant = now()): Map<CanvasSlot, TileArt> =
@@ -176,17 +177,23 @@ class CardBench internal constructor(
         .mapNotNull { widget ->
             val tile = widget.programTile ?: return@mapNotNull null
             val program = programs[tile] ?: return@mapNotNull null
-            val size = TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1)
-            val input = TileInput(
-                cols = size.cols,
-                rows = size.rows,
-                now = now.toEpochMilliseconds(),
-                knobs = program.knobs.toJson(),
-                living = program.living,
-                tone = program.tone,
-            )
-            Placed(tile, size, TileRunner(tile, program.code, program.source, engine), input)
+            placed(tile, TileSize(widget.place?.cols ?: 1, widget.place?.rows ?: 1), program, now)
         }
+
+    private fun placed(tile: String, size: TileSize, program: TileProgram, now: Instant): Placed {
+        val input = TileInput(
+            cols = size.cols,
+            rows = size.rows,
+            now = now.toEpochMilliseconds(),
+            knobs = program.knobs.toJson(),
+            living = program.living,
+            tone = program.tone,
+        )
+        return Placed(tile, size, TileRunner(tile, program.code, program.source, engine), input)
+    }
+
+    private suspend fun Placed.drawing(now: Instant): SceneDrawing? = (runner.render(input) as? TileResult.Ok)?.value
+        ?.let { SceneDrawing(tile = tile, scene = it, observed_at = wireOf(now), cols = size.cols, rows = size.rows) }
 
     /** Whether a tile moves by itself, and where in its size a text is under `text`:1 to one of `schemes`. */
     suspend fun look(tile: String, program: TileProgram, size: TileSize, schemes: Map<String, TilePalette>, text: Float): CardTileLook {

@@ -1,5 +1,6 @@
 package app.fresence.model.scene
 
+import fresence.content.v1.CardPlan
 import fresence.content.v1.Layout
 import fresence.content.v1.SceneDrawing
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,12 @@ interface CustomCards {
 
     /** In the order they were put; they live in the process the agent talks to, so another device has none. */
     fun cardInWork(card: String): Flow<List<WorkTile>> = flowOf(emptyList())
+
+    /** "Draw" on a plan that waits: `struck` are ids of its cells, `words` is what was added to it. */
+    suspend fun drawPlan(card: String, struck: Set<String>, words: String) = Unit
+
+    /** The main tile of `plan`, drawn on this device from the program the plan holds; null for a built-in one. */
+    suspend fun planDrawing(plan: CardPlan): SceneDrawing? = null
 
     suspend fun renameCard(card: String, name: String)
 
