@@ -191,7 +191,7 @@ internal data class CanvasFace(val file: String, val axes: Map<String, Float>) {
     val ofPack: Boolean get() = PackFont.matches(file)
 }
 
-private val PackFont = Regex("[a-z0-9_-]+@[0-9]+/[a-z0-9_-]+")
+private val PackFont = Regex("[a-z0-9_-]+@[0-9]+/[A-Za-z0-9_-]+")
 
 internal val CanvasFiles = mapOf(
     "" to "google_sans",

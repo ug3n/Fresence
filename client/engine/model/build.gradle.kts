@@ -35,6 +35,9 @@ val listPackFonts = tasks.register("listPackFonts") {
         val names = packs.asFile.listFiles().orEmpty().flatMap { pack ->
             pack.resolve("fonts").listFiles().orEmpty().filter { it.extension == "ttf" }.map { "${pack.name}/${it.nameWithoutExtension}" }
         }.sorted()
+        // The card takes no other name for a font of a pack: CanvasDrawing.kt, PackFont.
+        val refused = names.filterNot { it.matches(Regex("[a-z0-9_-]+@[0-9]+/[A-Za-z0-9_-]+")) }
+        check(refused.isEmpty()) { "a canvas cannot name these pack fonts: $refused" }
         val list = out.get().file("app/fresence/model/canvas/PackFonts.kt").asFile
         list.parentFile.mkdirs()
         list.writeText(
