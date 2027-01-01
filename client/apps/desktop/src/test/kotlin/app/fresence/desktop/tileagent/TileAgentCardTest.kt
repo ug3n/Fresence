@@ -108,6 +108,22 @@ internal class TileAgentCardTest : ServedAgent() {
     }
 
     @Test
+    fun theAgentSetsTheStyleOfACardAndOnlyOneThereIs() {
+        putMain()
+        fun put(style: String) = answer("card_put", """{"id":"c1","name":"Tea"$style,"row":[${otherClock()}],"detail":[$MAIN]}""").text
+        fun kept() = account.value!!.saved_cards["c1"]?.layout?.style
+
+        val refused = put(""","style":"manga@9"""")
+        assertTrue("there is no style `manga@9`; `style` is one of material@1" in refused, refused)
+        assertEquals(null, kept())
+
+        put(""","style":"material@1"""")
+        assertEquals("material@1", kept())
+        put("")
+        assertEquals("material@1", kept())
+    }
+
+    @Test
     fun aRefusedCardLeavesItsReasonOnTheRequest() {
         val refused = putCard("", MAIN)
 

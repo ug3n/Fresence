@@ -25,6 +25,9 @@ object TileGuide {
     private val sourced = setOf("review", "gpu")
     private const val EMPTY_CARD_STYLE = "material@1"
 
+    /** The style packs of this build, as `Layout.style` names them. */
+    val styles: List<String> get() = TileStyles.ids
+
     /** What the agent is told before a new tile of a card whose `Layout.style` is `style`. */
     fun cardStyle(style: String?): String {
         val id = style?.takeIf { it in TileStyles.ids } ?: EMPTY_CARD_STYLE

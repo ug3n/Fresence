@@ -13,6 +13,7 @@ import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.programTile
 import app.fresence.protocol.SAVED_CARD_NAME_MAX_CHARS
 import app.fresence.protocol.SAVED_CARD_PLAN_MAX_CHARS
+import fresence.content.v1.Layout
 import fresence.content.v1.SavedCard
 import fresence.content.v1.SceneDrawing
 import fresence.content.v1.TileProgram
@@ -51,6 +52,8 @@ internal fun JsonArrayBuilder.cardTools() {
         field("id", "string", "The card id a wish gave")
         field("name", "string", "Name of the card the user sees, needed for a new one")
         field("plan", "string", "The one story of the card and what each tile adds to it")
+        val styles = TileGuide.styles.joinToString()
+        field("style", "string", "Style pack of the card, one of $styles; new tiles take it. Leave out to keep it")
         tiles("row", "The strip that is always visible, 4 columns and 1 row")
         tiles("detail", "The grid that opens under it, 4 columns and up to 4 rows")
     }
@@ -92,6 +95,13 @@ private fun tooHeavy(programs: Map<String, TileProgram>): String? {
     if (total <= CARD_CODE_MAX_BYTES) return null
     val heaviest = sizes.maxBy { it.value }.key
     return "the code and source of the own tiles are $total bytes, at most $CARD_CODE_MAX_BYTES; $heaviest is the largest"
+}
+
+private fun Layout.styled(style: String) = if (style.isEmpty()) this else copy(style = style)
+
+private fun unknownStyle(style: String): String? {
+    if (style.isEmpty() || style in TileGuide.styles) return null
+    return "there is no style `$style`; `style` is one of ${TileGuide.styles.joinToString()}, or left out to keep the card's own"
 }
 
 private fun spots(card: String, saved: SavedCard): List<Pair<String, String>> {
@@ -251,7 +261,8 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val name = arguments.string("name").orEmpty()
         val plan = arguments.string("plan")?.takeIf { it.isNotEmpty() } ?: request.saved?.plan.orEmpty()
         val layout = cardLayout(arguments, id, request.makeup, request.saved?.plan.orEmpty())
-        val shown = layout.layout.keepingLooks(request.saved)
+        val style = arguments.string("style").orEmpty()
+        val shown = layout.layout.keepingLooks(request.saved).styled(style)
         val sizes = request.saved.sizes() + cards.tiles(id, session).mapValues { it.value.size }
         val resized = layout.custom.mapNotNull { (tile, size) ->
             sizes[tile]?.takeIf { it != size }?.let { "$tile stands ${size.word()}, it is made for ${it.word()}" }
@@ -260,7 +271,8 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
         val programs = cards.programs(id, shown, session)
         val unput = programs.filterValues { it == null }.keys.map { "$it is on the card and was not put" }
         val found = programs.mapNotNull { (tile, program) -> program?.let { tile to it } }.toMap()
-        val faults = layout.faults + unnamed + resized + unput + tooLong(request.saved == null, name, plan) + listOfNotNull(tooHeavy(found))
+        val faults = layout.faults + unnamed + resized + unput + tooLong(request.saved == null, name, plan) +
+            listOfNotNull(tooHeavy(found), unknownStyle(style))
         if (faults.isNotEmpty()) return refused(id, faults, session)
         val now = cards.now()
         val drawings = cards.drawings(shown, found, now)
