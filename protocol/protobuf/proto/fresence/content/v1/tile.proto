@@ -135,6 +135,9 @@ message TileWithdrawal {
   string tile = 1;
   int64 seq = 2; // as in TileDrawing
   google.protobuf.Timestamp until = 3; // server time it ends by itself, of a timed incognito; absent = it stands
+  // With `until`, the `seq` of the withdrawal without an end that this one took the place of. A drawing whose `seq` is not
+  // above it stays ignored after `until`. 0 = there was none.
+  int64 standing_seq = 4;
 }
 
 // Every object the account group held when `device` was added has been written again. An object of the account group,

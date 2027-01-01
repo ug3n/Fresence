@@ -28,8 +28,16 @@ type Drawing struct {
 }
 
 type Withdrawal struct {
-	Seq   int64      `json:"seq"`
-	Until *time.Time `json:"until"`
+	Seq         int64      `json:"seq"`
+	Until       *time.Time `json:"until"`
+	StandingSeq int64      `json:"standing_seq"`
+}
+
+func (w Withdrawal) covers(seq int64, now time.Time) bool {
+	if w.Until == nil || w.Until.After(now) {
+		return seq <= w.Seq
+	}
+	return seq <= w.StandingSeq
 }
 
 // Held is what one device of the owner has in the room about a tile.
@@ -69,8 +77,7 @@ func renewed(drawing Drawing, renewal *Drawing) Drawing {
 
 func withdrawn(seq int64, held []Held, now time.Time) bool {
 	return slices.ContainsFunc(held, func(h Held) bool {
-		w := h.Withdrawal
-		return w != nil && seq <= w.Seq && (w.Until == nil || w.Until.After(now))
+		return h.Withdrawal != nil && h.Withdrawal.covers(seq, now)
 	})
 }
 

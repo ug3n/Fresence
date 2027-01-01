@@ -1,5 +1,70 @@
 [
   {
+    "name": "a timed withdrawal past its end still hides what the standing one it replaced did",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 100,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T12:00:00Z",
+          "standing_seq": 100
+        }
+      }
+    ],
+    "want": null
+  },
+  {
+    "name": "and shows what is above the standing one from the moment of its end",
+    "now": "2027-01-01T12:00:00Z",
+    "held": [
+      {
+        "device": "AQ==",
+        "drawing": {
+          "seq": 101,
+          "upto": 0,
+          "rev": 1,
+          "starts": [
+            "2027-01-01T08:00:00Z"
+          ],
+          "valid_until": "2027-01-01T20:00:00Z"
+        }
+      },
+      {
+        "device": "Ag==",
+        "withdrawal": {
+          "seq": 170,
+          "until": "2027-01-01T12:00:00Z",
+          "standing_seq": 100
+        }
+      }
+    ],
+    "want": {
+      "device": "AQ==",
+      "drawing": {
+        "seq": 101,
+        "upto": 0,
+        "rev": 1,
+        "starts": [
+          "2027-01-01T08:00:00Z"
+        ],
+        "valid_until": "2027-01-01T20:00:00Z"
+      }
+    }
+  },
+  {
     "name": "a withdrawal hides the drawings of every device up to its place",
     "now": "2027-01-01T12:00:00Z",
     "held": [

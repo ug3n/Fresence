@@ -247,7 +247,8 @@ class TileWireCasesTest {
 
     private fun widget(o: JsonObject) = Widget(id = o.text("id"), program = o.text("tile").takeIf { it.isNotEmpty() }?.let { ProgramTile(tile = it) })
 
-    private fun withdrawal(o: JsonObject) = TileWithdrawal(seq = o.long("seq"), until = o.time("until")?.toWire())
+    private fun withdrawal(o: JsonObject) =
+        TileWithdrawal(seq = o.long("seq"), until = o.time("until")?.toWire(), standing_seq = if ("standing_seq" in o) o.long("standing_seq") else 0)
 
     private fun input(o: JsonObject) = TileInput(
         device = o.bytes("device"),

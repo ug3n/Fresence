@@ -137,8 +137,8 @@ class Written(
 )
 
 // The name of the object a message writes, within its author; null for a body this build does not know. A deletion marker
-// names the same object as the write it removes. A section, a scene, waiting touches and a reading are per device, everything else
-// per account.
+// names the same object as the write it removes. A section, a scene, a drawing of a tile with its renewal and its withdrawal,
+// waiting touches and a reading are per device, everything else per account.
 internal const val SECTION_KEY = "section"
 private const val SCENE_KEY = "scene/"
 private const val SCENE_PATCH_KEY = "scene-patch/"
@@ -147,13 +147,20 @@ private const val TILE_STATE_KEY = "tile-state/"
 private const val TOUCHES_KEY = "touches/"
 private const val READING_KEY = "reading/"
 private const val TILE_RECORDS_KEY = "tile-records/"
+private const val TILE_DRAWING_KEY = "tile/"
+private const val TILE_RENEWAL_KEY = "tile-renewal/"
+private const val TILE_WITHDRAWN_KEY = "tile-withdrawn/"
+private val DRAWN_TILE_KEYS = listOf(TILE_DRAWING_KEY, TILE_RENEWAL_KEY, TILE_WITHDRAWN_KEY)
+private val SHARED_TILE_KEYS = listOf(TILE_VIEW_KEY, TILE_STATE_KEY, TOUCHES_KEY)
 
 internal fun sceneKey(key: String): Boolean = key.startsWith(SCENE_KEY) || key.startsWith(SCENE_PATCH_KEY)
 
 // What a section of its device draws: the section itself and the scenes.
 internal fun drawnKey(key: String): Boolean = key == SECTION_KEY || sceneKey(key)
 
-internal fun perDevice(key: String): Boolean = drawnKey(key) || key.startsWith(TOUCHES_KEY) || readingKey(key)
+internal fun perDevice(key: String): Boolean = drawnKey(key) || drawnTileKey(key) || key.startsWith(TOUCHES_KEY) || readingKey(key)
+
+private fun drawnTileKey(key: String): Boolean = DRAWN_TILE_KEYS.any(key::startsWith)
 
 internal fun readingKey(key: String): Boolean = key.startsWith(READING_KEY)
 
@@ -164,12 +171,12 @@ private fun recordsKey(key: String): Boolean = key.startsWith(TILE_RECORDS_KEY)
 private fun accountGroupKey(key: String): Boolean = key.startsWith("account/") || key.startsWith(REPEATS_DONE_KEY) ||
     readingKey(key) || recordsKey(key)
 
-internal fun tileKey(key: String): Boolean = key.startsWith(TILE_VIEW_KEY) || key.startsWith(TILE_STATE_KEY) || key.startsWith(TOUCHES_KEY)
+internal fun tileKey(key: String): Boolean = drawnTileKey(key) || SHARED_TILE_KEYS.any(key::startsWith)
 
 // The order in which a device added later needs the logged objects: what keeps it from publishing what the person
 // hid, then what the person looks at first. Records can be megabytes and go last. Removals come after all of these.
 private val REPEAT_ORDER: List<(String) -> Boolean> = listOf(
-    { it == "account/hide" || it == "account/incognito" || it.startsWith("account/room_incognito/") },
+    { it == "account/hide" || it == "account/incognito" || it.startsWith("account/room_incognito/") || it.startsWith(TILE_WITHDRAWN_KEY) },
     { it == "account/main_card" || it.startsWith("account/room_cards/") },
     { it == "card" || drawnKey(it) || tileKey(it) },
     { it == "account/name_secret" || it == "avatar" || it.startsWith("avatar/") },
@@ -231,6 +238,9 @@ private fun interactiveKey(content: Content): String? = content.tile_view?.let {
 
 private fun drawingKey(content: Content): String? = content.scene?.let { "$SCENE_KEY${it.tile}/${it.cols}x${it.rows}" }
     ?: content.scene_patch?.let { "$SCENE_PATCH_KEY${it.tile}/${it.cols}x${it.rows}" }
+    ?: content.tile_drawing?.let { "$TILE_DRAWING_KEY${it.tile}" }
+    ?: content.tile_renewal?.let { "$TILE_RENEWAL_KEY${it.tile}" }
+    ?: content.tile_withdrawal?.let { "$TILE_WITHDRAWN_KEY${it.tile}" }
 
 private fun avatarKey(avatar: fresence.content.v1.Avatar): String = if (avatar.name.size == 0) "avatar" else "avatar/${avatar.name.hex()}"
 

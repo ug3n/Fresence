@@ -25,11 +25,9 @@ data class ShownDrawing(val device: ByteString, val drawing: TileDrawing, val fa
 
 /** The drawing every viewer picks out of what the owner's devices hold in the room, with its renewal applied. */
 fun shownDrawing(held: List<HeldDrawing>, now: Instant): ShownDrawing? {
-    val withdrawn = held.mapNotNull { it.withdrawal }
-        .filter { it.until?.let { end -> end.toInstant() > now } ?: true }
-        .maxOfOrNull { it.seq }
+    val withdrawals = held.mapNotNull { it.withdrawal }
     return held.mapNotNull { it.shown() }
-        .filter { withdrawn == null || it.drawing.seq > withdrawn }
+        .filter { shown -> withdrawals.none { it.covers(shown.drawing.seq, now) } }
         .maxWithOrNull(
             compareBy<ShownDrawing> { it.drawing.seq }
                 .thenBy { it.drawing.upto.toULong() }
@@ -37,6 +35,8 @@ fun shownDrawing(held: List<HeldDrawing>, now: Instant): ShownDrawing? {
                 .thenByDescending { it.device },
         )
 }
+
+private fun TileWithdrawal.covers(seq: Long, now: Instant) = seq <= if (until.let { it == null || it.toInstant() > now }) this.seq else standing_seq
 
 private fun HeldDrawing.shown(): ShownDrawing? {
     if (drawing == null) return null

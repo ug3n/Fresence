@@ -1,5 +1,6 @@
 package app.fresence.model.tiles
 
+import app.fresence.model.fits
 import app.fresence.protocol.TILE_CODE_MAX_BYTES
 import app.fresence.protocol.TILE_CODE_MAX_PACKED_BYTES
 import app.fresence.protocol.TILE_DRAWING_STATE_MAX_BYTES
@@ -135,6 +136,7 @@ fun tileBodyFits(content: Content): Boolean {
             structSize(it.shared) <= TILE_SHARED_MAX_BYTES
     }
     content.tile_touches?.let { return TileTouches.ADAPTER.encodedSize(it) <= TILE_TOUCHES_MAX_BYTES }
+    content.tile_drawing?.let { return it.fits() }
     return true
 }
 

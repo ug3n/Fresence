@@ -29,8 +29,11 @@ import fresence.content.v1.Card
 import fresence.content.v1.Content
 import fresence.content.v1.Note
 import fresence.content.v1.Sticker
+import fresence.content.v1.TileDrawing
+import fresence.content.v1.TileRenewal
 import fresence.content.v1.TileTouches
 import fresence.content.v1.TileView
+import fresence.content.v1.TileWithdrawal
 import fresence.content.v1.Tombstone
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
@@ -117,6 +120,21 @@ private fun ContentStore.viewsIn(into: ByteString = room): Set<String> = tiles(i
 
 class ContentTest {
     private val log = RecordingLogger()
+
+    @Test
+    fun `a room keeps what each device of the owner drew and withdrew of one tile`() {
+        val content = ContentStore(store(), log)
+        val withdrawn = Content(tile_withdrawal = TileWithdrawal(tile = "pet", seq = 7))
+        val drawn = Content(tile_drawing = TileDrawing(tile = "pet", seq = 8))
+        val renewed = Content(tile_renewal = TileRenewal(tile = "pet", seq = 9))
+        val devices = listOf(myDevice, DeviceId(bob.toByteString()))
+        val written = devices.flatMap { device -> listOf(drawn, renewed, withdrawn).map { device to it } }
+
+        written.forEachIndexed { at, (device, next) -> content.put(room, me, device, checkNotNull(objectKey(next)), at + 1L, T0, next) }
+
+        assertEquals(written.toSet(), content.tiles(room).map { it.device to it.content }.toSet())
+        assertEquals(withdrawn, listOf(drawn, renewed, withdrawn).minBy(::repeatRank))
+    }
 
     private fun counted(driver: CountingDriver): MlsStore {
         val cipher = AesGcmCipher("fresence/mls/v1".encodeToByteArray()) { key }
