@@ -29,6 +29,7 @@ import app.fresence.model.PersonCardView
 import app.fresence.model.WidgetState
 import app.fresence.model.WidgetView
 import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.TileRun
 import app.fresence.model.scene.TileSize
 import app.fresence.model.scene.sceneElement
 import app.fresence.model.scene.size
@@ -46,6 +47,7 @@ import app.fresence.ui.factory.RemoveTileDialog
 import app.fresence.ui.factory.TileDrop
 import app.fresence.ui.factory.TileSlots
 import app.fresence.ui.factory.TileStandIns
+import app.fresence.ui.factory.agentRun
 import app.fresence.ui.factory.askedOn
 import app.fresence.ui.factory.atWork
 import app.fresence.ui.factory.ownTile
@@ -163,6 +165,7 @@ class YourTiles internal constructor(
     internal val onAdd: (MadeTile) -> Unit,
     internal val slots: TileSlots? = null,
     internal val old: List<CustomTile> = emptyList(),
+    internal val run: TileRun? = null,
     internal val onAgain: (CustomTile) -> Unit = {},
 ) {
     internal val hasCells: Boolean get() = made.isNotEmpty() || asked.isNotEmpty()
@@ -184,7 +187,7 @@ internal fun WithOldTiles(yours: YourTiles, only: GallerySection?, inPane: Boole
     val inset = if (inPane) PaneGroupInset else GalleryPadding
     Column(Modifier.padding(horizontal = inset, vertical = GroupGap / 2)) {
         if (only == null && !yours.hasCells) GroupTitle(stringResource(Res.string.editor_values), MADE_ICON)
-        OldTiles(yours.old, yours.onAgain)
+        OldTiles(yours.old, yours.run, yours.onAgain)
     }
 }
 
@@ -206,6 +209,7 @@ internal fun rememberShownGallery(
         val asked = rememberAskedTiles(it.card.tiles, it.card.cards).besides(field)
         val view by it.card.tiles.view.collectAsStateWithLifecycle()
         val old = view.tiles.filter(CustomTile::old)
+        val run by it.card.tiles.agentRun()
         val made = rememberMadeTiles(it.card.tiles).filterNot { one -> old.any { tile -> tile.id == one.look.tile } }
         YourTiles(
             it,
@@ -214,6 +218,7 @@ internal fun rememberShownGallery(
             onPlace,
             slots = slots,
             old = old,
+            run = run,
             onAgain = { tile ->
                 it.field?.let { ask ->
                     val agent = ask.agents.drawers.value.starter()?.id

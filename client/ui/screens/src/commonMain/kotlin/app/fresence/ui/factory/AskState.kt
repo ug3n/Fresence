@@ -295,7 +295,7 @@ class AskState(private val store: AccountEditing, val tiles: CustomTiles, privat
     }
 
     suspend fun makeAgain(card: String, tile: CustomTile, agent: String?) {
-        if (tile.wish != null) return
+        if (tile.isAsked(host?.run?.value)) return
         if (tile.request.isBlank()) {
             toChoose = tile.id
             call = FieldCall()

@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fresence.model.scene.CustomTile
+import app.fresence.model.scene.TileRun
+import app.fresence.model.scene.TileWishView
 import app.fresence.ui.resources.Res
 import app.fresence.ui.resources.tile_made_again_asked
 import app.fresence.ui.resources.tile_make_again
@@ -36,20 +38,22 @@ internal const val OLD_TILE_TAG = "old_tile"
 private val RowHeight = 64.dp
 private val ListCorner = RoundedCornerShape(16.dp)
 
+internal fun CustomTile.isAsked(run: TileRun?) = wish != null && wish !is TileWishView.Failed && (run as? TileRun.Failed)?.tile != id
+
 @Composable
-internal fun OldTiles(tiles: List<CustomTile>, onAgain: (CustomTile) -> Unit, modifier: Modifier = Modifier) {
+internal fun OldTiles(tiles: List<CustomTile>, run: TileRun?, onAgain: (CustomTile) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier.fillMaxWidth().clip(ListCorner).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(4.dp),
     ) {
         Text(stringResource(Res.string.tile_old_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        tiles.forEach { tile -> key(tile.id) { OldTileRow(tile, { onAgain(tile) }) } }
+        tiles.forEach { tile -> key(tile.id) { OldTileRow(tile, tile.isAsked(run), { onAgain(tile) }) } }
     }
 }
 
 @Composable
-private fun OldTileRow(tile: CustomTile, onAgain: () -> Unit) {
+private fun OldTileRow(tile: CustomTile, isAsked: Boolean, onAgain: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = RowHeight).testTag("$OLD_TILE_TAG:${tile.id}"),
         Arrangement.spacedBy(12.dp),
@@ -68,7 +72,7 @@ private fun OldTileRow(tile: CustomTile, onAgain: () -> Unit) {
             }
         }
         AnimatedContent(
-            tile.wish != null,
+            isAsked,
             transitionSpec = { fadeIn(Motion.swapIn) togetherWith fadeOut(Motion.swapOut) },
             contentAlignment = Alignment.CenterEnd,
             label = "make-again",

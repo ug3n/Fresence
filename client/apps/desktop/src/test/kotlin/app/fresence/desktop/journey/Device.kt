@@ -458,9 +458,13 @@ internal class Device(private val spec: DeviceSpec, private val journey: Journey
         window.onNode(part, useUnmergedTree = true).performMouseInput { rightClick() }
     }
 
+    fun scrollsTo(target: SemanticsMatcher) {
+        awaitSettled(target.description, target)
+        window.onNode(target).performScrollTo()
+    }
+
     fun scrollsToAndPresses(button: SemanticsMatcher) {
-        awaitSettled(button.description, button)
-        window.onNode(button).performScrollTo()
+        scrollsTo(button)
         press(button)
     }
 

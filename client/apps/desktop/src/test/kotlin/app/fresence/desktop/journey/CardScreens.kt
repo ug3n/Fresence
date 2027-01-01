@@ -104,7 +104,7 @@ internal fun Device.installsAnAgentThatStaysAtWork() = step("installs an agent p
 
 internal const val AGENT_SIGN = "agent_sign"
 
-private val Device.agentSecret get() = agentFolder.resolve("secret")
+internal val Device.agentSecret get() = agentFolder.resolve("secret")
 private val Device.agentLeaves get() = agentFolder.resolve("leaves")
 
 private fun Device.noRun() = engine { customTiles.tileAgentHost!!.run.value } !is TileRun.Drawing
