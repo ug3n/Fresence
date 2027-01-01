@@ -37,11 +37,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import app.fresence.uikit.rememberAnswer
+import app.fresence.uikit.snapshot.snapshotFlow
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.VideoPalette
 import app.fresence.uikit.time.agoText
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -195,16 +197,18 @@ private fun ShowChosen(opened: OpenedShots, scene: CaptureScene, chosen: HeldSho
     var ready by remember { mutableStateOf<HeldShot?>(null) }
     val decoding = chosen?.takeIf { scene.looking && it !== ready && opened.replaces(it) }?.let { scene.actions.decoding(it.item, side) }
     val due = if (decoding == null) chosen else opened.top
+    val holding = rememberAnswer<HeldShot> { LongestPictureHold }
     SideEffect { opened.next = chosen }
     // A picture composed before it is decoded shows its small copy and pops sharp, so the one on screen stays meanwhile.
     LaunchedEffect(chosen) {
         ready = null
-        if (decoding == null) return@LaunchedEffect
+        if (chosen == null || decoding == null) return@LaunchedEffect
+        holding.show(chosen)
         launch {
             decoding()
-            ready = chosen
+            holding.clear()
         }
-        delay(LongestPictureHold)
+        snapshotFlow { holding.value }.first { it == null }
         ready = chosen
     }
     LaunchedEffect(open, due) {
