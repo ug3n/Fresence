@@ -3,7 +3,10 @@ package app.fresence.client.tiles
 import app.fresence.client.crypto.SecureRandomSource
 import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.catchNonCancel
+import app.fresence.client.tiles.check.EndInput
+import app.fresence.client.tiles.check.OptionEnd
 import app.fresence.client.tiles.check.TileAhead
+import app.fresence.client.tiles.check.TileEnds
 import app.fresence.client.tiles.check.addFault
 import app.fresence.model.AccountContent
 import app.fresence.model.ClientError
@@ -779,8 +782,26 @@ class TileBench(
             remembered: TileState? = null,
             inputs: JsonObject = declared.inputsReadAt(now, data),
         ): TileArt? {
-            if (givenUp) return null
             val input = TileInput(place.size.cols, place.size.rows, now, data = data, living = place.living, remembered = remembered, inputs = inputs)
+            return draw(place, input)
+        }
+
+        suspend fun draw(place: TilePlace, at: EndInput): TileArt? {
+            val input = TileInput(
+                place.size.cols,
+                place.size.rows,
+                now,
+                data = at.data,
+                knobs = at.end?.knobs ?: JsonObject(emptyMap()),
+                living = at.living,
+                inputs = declared.inputsReadAt(now, at.data),
+                settings = at.end?.settings ?: JsonObject(emptyMap()),
+            )
+            return draw(place, input)
+        }
+
+        private suspend fun draw(place: TilePlace, input: TileInput): TileArt? {
+            if (givenUp) return null
             val before = runner.used
             return when (val result = runner.draw(input)) {
                 is TileResult.Ok -> result.value.also { costs += TileBudget.Drawn(place, input, runner.used - before) }
@@ -825,8 +846,9 @@ class TileBench(
         checkAhead(drawings, declared, states, now)
         (runner.fixedHosts(declared, now) as? TileResult.Failed)?.let { drawings.found.add(it.problem) }
         samples?.drawRows(drawings, declared.own, now)
-        drawings.weigh()
         val taps = drawings.drawn.filter { it.place.state == null }.flatMap { it.scene.taps() }
+        drawEnds(drawings, declared, states.values, taps, now)
+        drawings.weigh()
         runner.actEngine().use { kept ->
             for (act in declared.acts) {
                 if (drawings.givenUp) break
@@ -837,6 +859,26 @@ class TileBench(
         declared.lines.flatMap(::readByTools).distinct().forEach { drawings.found.add(it) }
         return Check(drawings.found.list(), drawings.drawn)
     }
+
+    private suspend fun drawEnds(drawings: Drawings, declared: TileDeclaration, states: Collection<JsonObject>, taps: List<Tap>, now: Long) {
+        val adds = declared.acts.filterValues { it.add }.keys
+        drawings.runner.actEngine().use { engine ->
+            suspend fun added(end: OptionEnd?) = adds.map { act ->
+                val tap = TileAct(act, now, taps.firstOrNull { it.act == act }?.value(), settings = end?.settings ?: JsonObject(emptyMap()))
+                (engine.added(TileState(), tap) as? TileResult.Ok)?.value
+            }
+            TileEnds(
+                declared,
+                drawings.sizes,
+                states,
+                draw = { place, at -> drawings.draw(place, at) },
+                look = { place, art -> drawings.look(place, art, declared.own, shown = false) },
+                added = ::added,
+            ).unchanged().forEach { drawings.found.add(it) }
+        }
+    }
+
+    private fun Tap.value() = number?.let(::JsonPrimitive) ?: text?.let(::JsonPrimitive)
 
     private fun places(state: String?, sizes: List<TileSize>) = sizes.flatMap { size -> listOf(true, false).map { living -> TilePlace(size, living, state) } }
 
@@ -849,8 +891,7 @@ class TileBench(
 
     private suspend fun tryAct(drawings: Drawings, kept: TileEngine, declared: TileDeclaration, labelled: Pair<String, TileActLabel>, tap: Tap?, now: Long) {
         val (act, label) = labelled
-        val value = tap?.number?.let(::JsonPrimitive) ?: tap?.text?.let(::JsonPrimitive)
-        val sample = TileAct(act, now, value)
+        val sample = TileAct(act, now, tap?.value())
         if (label.add) return tryRecord(drawings, kept, declared, sample, label.ask)
         val turn = when (val result = agreedTurn(act, { drawings.runner.act(TileState(), sample) }, { kept.act(TileState(), sample) })) {
             is TileResult.Ok -> result.value

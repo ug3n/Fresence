@@ -85,6 +85,12 @@ sealed interface TileLook : TileProblem {
         override val fault get() = false
     }
 
+    /** The knob or setting [name] draws the same at each of its ends. */
+    data class UnchangedByOption(val name: String, val ofKnobs: Boolean) : OfProgram {
+        override val node get() = if (ofKnobs) "knob $name" else "setting $name"
+        override val fault get() = false
+    }
+
     data class Busy(override val node: String, val texts: Int, val most: Int) : TileLook {
         override val fault get() = false
     }
@@ -206,6 +212,7 @@ private fun TileLook.LowContrast.offLine(off: OffGround): String {
 
 private fun TileLook.OfProgram.programLine(): String = when (this) {
     is TileLook.UnchangedByAct -> "the act `$node` changes nothing in the drawing, show its result in the form"
+    is TileLook.UnchangedByOption -> "the ${if (ofKnobs) "knob" else "setting"} `$name` changes nothing from one end to the other, use it or leave it out"
     is TileLook.CostlyCanvas -> "the canvases are not drawn, they ask for $reason"
     is TileLook.RowMissing -> "$node is not drawn: its value changes and the drawing does not, show every row the user chose"
     is TileLook.ReadHere -> "the shell line runs `$node`, `source(${source()})` already reads $reading " +
@@ -219,11 +226,13 @@ private fun TileLook.OfProgram.programLine(): String = when (this) {
         AddFault.TOO_LONG -> "a text over $TILE_RECORD_TEXT_MAX_CHARS characters"
     }
 
-    is TileLook.Moments -> when (wrong) {
-        MomentFault.PAST -> "moments(t) gives a time that has passed, give only later ones"
-        MomentFault.OUT_OF_ORDER -> "moments(t) is out of order, sort the times"
-        MomentFault.NOT_FINITE -> "moments(t) gives a value that is not a finite time in ms"
-    }
+    is TileLook.Moments -> wrong.line()
+}
+
+private fun MomentFault.line(): String = when (this) {
+    MomentFault.PAST -> "moments(t) gives a time that has passed, give only later ones"
+    MomentFault.OUT_OF_ORDER -> "moments(t) is out of order, sort the times"
+    MomentFault.NOT_FINITE -> "moments(t) gives a value that is not a finite time in ms"
 }
 
 private fun TileLook.Standing.mover(): String = when {
