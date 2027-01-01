@@ -6,13 +6,16 @@ import fresence.content.v1.TileArt
 import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.toByteString
 import java.io.ByteArrayOutputStream
+import java.net.JarURLConnection
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 private const val NOW = 1_766_400_000_000L
+private const val PACK_BYTES = 300_000L
 private val sizes = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2)
 private val layouts = listOf("side", "poster", "split", "center", "cut")
 private val looks = listOf(null, "bold", "soft", "grow", "fill", "stack", "band")
@@ -64,6 +67,17 @@ private suspend fun drawnHash(style: String): String {
 }
 
 class TileStylesTest {
+    @Test
+    fun aPackIsSmallEnoughToShipWithTheApp() {
+        for (style in TileStyles.ids) {
+            val folder = "app/fresence/client/tiles/styles/$style/"
+            val jar = (checkNotNull(javaClass.getResource("/${folder}kit.js")) { style }.openConnection() as JarURLConnection).jarFile
+            val bytes = jar.entries().asSequence().filter { it.name.startsWith(folder) }.sumOf { it.compressedSize }
+            println("PACK $style $bytes")
+            assertTrue(bytes <= PACK_BYTES, "$style takes $bytes bytes packed, over $PACK_BYTES")
+        }
+    }
+
     @Test
     fun aMaterialTileDrawsAsTheSameTileWithNoStyle() = runTest {
         for (layout in layouts) {
