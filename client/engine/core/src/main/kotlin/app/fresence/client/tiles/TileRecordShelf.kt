@@ -16,7 +16,12 @@ private const val PART_BITS = 30
 
 internal fun RandomSource.newPart(): Int = bytes(Int.SIZE_BYTES).toByteString().asByteBuffer().getInt() ushr (Int.SIZE_BITS - PART_BITS)
 
-private val TileRecords.size: Int get() = TileRecords.ADAPTER.encodedSize(this)
+internal val TileRecords.encodedBytes: Int get() = TileRecords.ADAPTER.encodedSize(this)
+
+internal fun TileRecords.with(record: TileRecord): TileRecords {
+    val at = records.indexOfFirst { it.id == record.id }
+    return copy(records = if (at < 0) records + record else records.toMutableList().also { it[at] = record })
+}
 
 internal sealed interface Shelved {
     data class In(val written: TileRecords) : Shelved
@@ -37,16 +42,16 @@ internal class TileRecordShelf(private val objects: List<TileRecords>, private v
         val own = ofTile.filter { it.device == device }
         val replaced = own.holdingNewest(record.id)
         val home = (replaced ?: ofTile.holdingNewest(record.id))?.month ?: month
-        val roomiest = own.filter { it.month == home }.minByOrNull { it.size }
+        val roomiest = own.filter { it.month == home }.minByOrNull { it.encodedBytes }
         val next = TileRecords(tile = tile, month = home, device = device, part = newPart())
-        val target = listOfNotNull(replaced, roomiest, next).firstOrNull { it.with(record).size <= TILE_RECORDS_OBJECT_MAX_BYTES }
+        val target = listOfNotNull(replaced, roomiest, next).firstOrNull { it.with(record).encodedBytes <= TILE_RECORDS_OBJECT_MAX_BYTES }
             ?: return Shelved.Full(RecordsBound.OBJECT)
         val written = target.with(record)
-        val growth = written.size - if (target === next) 0 else target.size
+        val growth = written.encodedBytes - if (target === next) 0 else target.encodedBytes
         val bound = boundOfRecords(
-            objectBytes = written.size,
-            tileBytes = ofTile.sumOf { it.size } + growth,
-            accountBytes = objects.sumOf { it.size } + growth,
+            objectBytes = written.encodedBytes,
+            tileBytes = ofTile.sumOf { it.encodedBytes } + growth,
+            accountBytes = objects.sumOf { it.encodedBytes } + growth,
             accountObjects = objects.size + if (target === next) 1 else 0,
         )
         val makesRoom = growth <= 0 || record.deleted
@@ -55,9 +60,4 @@ internal class TileRecordShelf(private val objects: List<TileRecords>, private v
 
     private fun List<TileRecords>.holdingNewest(id: ByteString): TileRecords? = mapNotNull { held -> held.records.find { it.id == id }?.let { held to it } }
         .maxByOrNull { (_, version) -> version.edited_at?.toKotlinInstant() ?: Instant.DISTANT_PAST }?.first
-
-    private fun TileRecords.with(record: TileRecord): TileRecords {
-        val at = records.indexOfFirst { it.id == record.id }
-        return copy(records = if (at < 0) records + record else records.toMutableList().also { it[at] = record })
-    }
 }

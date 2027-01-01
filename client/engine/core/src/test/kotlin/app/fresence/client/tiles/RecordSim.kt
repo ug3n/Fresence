@@ -14,6 +14,8 @@ import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import fresence.content.v1.Content
 import fresence.content.v1.TileRecord
+import fresence.content.v1.TileRecords
+import fresence.local.v1.ContentWrite
 import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import java.io.File
@@ -30,8 +32,10 @@ internal class RecordLog(var now: Instant) {
     var head = 0L
         private set
     var lastAdd = 0L
+    val sent = ArrayList<Content>()
 
     fun append(sender: ByteString, content: Content) {
+        sent += content
         val key = checkNotNull(objectKey(content))
         entries.removeAll { it.sender == sender && it.key == key }
         entries += Entry(++head, sender, key, content, now)
@@ -48,6 +52,7 @@ internal class RecordDevice(private val log: RecordLog, name: String) {
     private var cursor = 0L
     private val random = SecureRandomSource()
     private val queue = LinkedHashMap<String, Content>()
+    private val removals = LinkedHashMap<String, ContentWrite>()
 
     init {
         join()
@@ -86,8 +91,19 @@ internal class RecordDevice(private val log: RecordLog, name: String) {
         cursor = log.head
     }
 
+    fun inherit(devices: Set<ByteString>, year: String) {
+        val plan = inheritRecords(store.all(GROUP), queue.values.mapNotNull { it.tile_records }, devices, id, year, random::newPart)
+        plan.copies.map { Content(tile_records = it) }.forEach { queue[checkNotNull(objectKey(it))] = it }
+        plan.removals.forEach { removals[checkNotNull(objectKey(Content.ADAPTER.decode(it.content)))] = it }
+    }
+
+    fun objectsOf(devices: Set<ByteString>): List<TileRecords> = store.all(GROUP).mapNotNull { it.content.tile_records }.filter { it.device in devices }
+
     fun send() {
         read()
+        removals.filter { (key, row) -> key !in queue && store.loggedSeq(row.group, row.derived_by, key) <= row.base }
+            .forEach { (_, row) -> log.append(id, Content.ADAPTER.decode(row.content)) }
+        removals.clear()
         queue.values.forEach { log.append(id, it) }
         queue.clear()
         read()
