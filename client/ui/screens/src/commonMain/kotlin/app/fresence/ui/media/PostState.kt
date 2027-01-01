@@ -549,6 +549,8 @@ class PostState(
         return preview?.takeIf { it.shorterSide >= cover } ?: thumbnails[ref]?.bitmap ?: preview
     }
 
+    fun awaitsDecode(ref: MediaRef, cover: Int) = ref.kind == Kind.KIND_PHOTO && (thumbnails[ref]?.cover ?: 0) < cover
+
     suspend fun thumbnail(ref: MediaRef, cover: Int): ImageBitmap? {
         if (ref.kind != Kind.KIND_PHOTO) return null
         thumbnails[ref]?.takeIf { it.cover >= cover }?.let { return it.bitmap }

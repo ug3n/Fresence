@@ -335,11 +335,17 @@ private fun rememberOutside(
             },
             toggleRoom = { item, room -> item.media?.let { post.togglePosted(it, room) } },
             delete = { item -> item.media?.let(post::delete) },
+            decoding = { item, side -> post.decodeFor(item.media, side) },
         )
     }
 }
 
 private fun PostUiState.rowOf(media: MediaId?): PostRow? = posts.firstOrNull { it.media == media }
+
+private fun PostState.decodeFor(media: MediaId?, side: Int): (suspend () -> Unit)? {
+    val ref = ui.rowOf(media)?.ref?.takeIf { awaitsDecode(it, side) } ?: return null
+    return { thumbnail(ref, side) }
+}
 
 @Composable
 private fun ShotPicture(item: StripItem, post: PostState, whole: WholeShot?, openSide: Int, modifier: Modifier = Modifier) {

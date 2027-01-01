@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.LocalSystemTheme
 import androidx.compose.ui.SystemTheme
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -48,6 +49,7 @@ import app.fresence.ui.platform.FakeClipSession
 import app.fresence.ui.platform.MediaShare
 import app.fresence.ui.platform.MediaShared
 import app.fresence.ui.platform.PhotoSources
+import app.fresence.ui.platform.scaledDown
 import app.fresence.uikit.captureToImage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -73,13 +75,17 @@ private const val MID_MOTION_MS = 50L
 private const val NOTICE_SETTLED_MS = 1000L
 private const val SAME_PICTURE = 0.05f
 private const val SEEN_ON_PAGE = 0.5f
+private const val STRIPED_SIDE = 1024
+private const val STRIPE = 8
+private const val SLOW_DECODE_MS = 300L
+private const val STUCK_DECODE_MS = 3000L
 private val Phone = Size(390f, 844f)
 
 @OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class CaptureRoomTest : MainClockTest() {
     private val actions = CoroutineScope(Dispatchers.Unconfined)
     private val clock = DemoClock()
-    private val agent = SampleAgent(clock)
+    private val agent = SampleAgent(clock, readFile = { File(it).takeIf(File::exists)?.readBytes() })
     private val state = AppState(agent, "0.30.1", actions) {}
     private val shared = mutableListOf<Pair<String, String>>()
     private val session = FakeClipSession().apply {
@@ -100,7 +106,7 @@ class CaptureRoomTest : MainClockTest() {
 
             override suspend fun decode(source: BufferedSource, cover: Int): ImageBitmap {
                 covers += cover
-                return decode(source)
+                return decode(source).let { it.scaledDown(cover.toFloat() / minOf(it.width, it.height)) }
             }
         }
 
@@ -431,6 +437,99 @@ class CaptureRoomTest : MainClockTest() {
         val cell = onNode(hasContentDescription("Photo") and isSelected()).fetchSemanticsNode().boundsInRoot
         val pixels = onRoot().captureToImage().toPixelMap()
         check { x -> pixels[(cell.left + x * density.density).toInt(), cell.center.y.toInt()] }
+    }
+
+    private fun stripedFile(): String {
+        val file = File.createTempFile("stripes", ".png").apply { deleteOnExit() }
+        val pixels = BufferedImage(STRIPED_SIDE, STRIPED_SIDE, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until STRIPED_SIDE) {
+            val stripe = if (x / STRIPE % 2 == 0) Color.Black else Color.White
+            for (y in 0 until STRIPED_SIDE) pixels.setRGB(x, y, stripe.toArgb())
+        }
+        ImageIO.write(pixels, "png", file)
+        return file.path
+    }
+
+    // A run across the middle of the big picture: one colour, the grey of a small copy, or black and white stripes.
+    private fun ComposeUiTest.acrossThePicture(centre: Offset): List<Color> {
+        val pixels = onRoot().captureToImage().toPixelMap()
+        return (-STRIPE * 2..STRIPE * 2).map { pixels[centre.x.toInt() + it, centre.y.toInt()] }
+    }
+
+    private fun Color.isRed() = red > LIT && green < SAME_PICTURE
+
+    private fun ownPostsNewestFirst() = agent.model.value.media.items.values.flatten().filter { it.owner == agent.model.value.me?.account }
+        .sortedByDescending { it.postedAt }.map { it.ref.id }.distinct()
+
+    // The newest post, a red one, is open; the oldest, striped, was only decoded for its cell: the next one is already built under it.
+    private fun ComposeUiTest.redOpenOverStriped(): Offset {
+        runBlocking {
+            val mine = agent.model.value.media.items.values.flatten().filter { it.owner == agent.model.value.me?.account }
+            mine.distinctBy { it.ref.id }.forEach { agent.deleteMedia(it.ref.id) }
+            listOf(stripedFile(), solidFile(Color.Green), solidFile(Color.Red)).forEach {
+                agent.post(LocalFile(it), MediaKind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false)
+                clock.advance(1.seconds)
+            }
+        }
+        room()
+        tapRoomButton()
+        waitForIdle()
+        onNode(hasContentDescription("Your posts")).performClick()
+        waitForIdle()
+        decoding = CompletableDeferred()
+        val centre = onNodeWithTag(CAPTURE_SHOT_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        assertTrue(acrossThePicture(centre).all { it.isRed() }, "the red post is not the open one: ${acrossThePicture(centre)}")
+        return centre
+    }
+
+    private fun ComposeUiTest.assertRedStaysUntilStripesAreSharp(centre: Offset) {
+        mainClock.advanceTimeBy(SLOW_DECODE_MS)
+        val held = acrossThePicture(centre)
+        assertTrue(held.all { it.isRed() }, "the red picture gave way before the next was decoded: $held")
+
+        decoding.complete(Unit)
+        mainClock.autoAdvance = true
+        waitForIdle()
+
+        val shown = acrossThePicture(centre)
+        val contrast = shown.maxOf { it.luminance() } - shown.minOf { it.luminance() }
+        assertTrue(contrast > LIT, "the striped picture is soft: $shown")
+    }
+
+    @Test
+    fun aPostChosenAmongYourPostsIsNeverDrawnSoftAndThenSharp() = runSkikoOnMainClock(Phone) {
+        val centre = redOpenOverStriped()
+
+        mainClock.autoAdvance = false
+        onAllNodes(hasContentDescription("Photo"))[2].performClick()
+
+        assertRedStaysUntilStripesAreSharp(centre)
+    }
+
+    @Test
+    fun aDeletedPostStaysUntilTheNextOneIsSharp() = runSkikoOnMainClock(Phone) {
+        val centre = redOpenOverStriped()
+        decoding.complete(Unit)
+        runBlocking { agent.deleteMedia(ownPostsNewestFirst()[1]) }
+        waitForIdle()
+        decoding = CompletableDeferred()
+
+        mainClock.autoAdvance = false
+        runBlocking { agent.deleteMedia(ownPostsNewestFirst()[0]) }
+
+        assertRedStaysUntilStripesAreSharp(centre)
+    }
+
+    @Test
+    fun aPictureSlowToDecodeDoesNotKeepThePreviousOneOnScreen() = runSkikoOnMainClock(Phone) {
+        val centre = redOpenOverStriped()
+
+        onAllNodes(hasContentDescription("Photo"))[2].performClick()
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(STUCK_DECODE_MS)
+
+        val shown = acrossThePicture(centre)
+        assertTrue(shown.none { it.isRed() }, "the red picture is still shown: $shown")
     }
 
     @Test

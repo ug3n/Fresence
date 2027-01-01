@@ -85,6 +85,8 @@ data class CaptureActions(
     val toggleRoom: (StripItem, RoomId) -> Unit = { _, _ -> },
     val share: (StripItem) -> Unit = {},
     val delete: (StripItem) -> Unit = {},
+    // The decode the open picture of [StripItem] still waits for at this side, null when it can be drawn sharp at once.
+    val decoding: (StripItem, Int) -> (suspend () -> Unit)? = { _, _ -> null },
     val camera: () -> Unit = {},
     val send: () -> Unit = {},
     val drop: () -> Unit = {},

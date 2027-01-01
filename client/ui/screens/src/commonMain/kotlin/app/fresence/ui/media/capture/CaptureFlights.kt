@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -32,13 +33,17 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.fresence.uikit.theme.Motion
 import app.fresence.uikit.theme.VideoPalette
 import app.fresence.uikit.time.agoText
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 internal const val CAPTURE_SHOT_TAG = "capture-shot"
@@ -49,6 +54,7 @@ private const val SHOT_DIM = 0.4f
 private const val SHOT_DIM_MS = 110
 private const val THROWN_FADES_FROM = 1.5f
 private const val DRAWN_AT_REST = 2
+private val LongestPictureHold = 500.milliseconds
 private val ThrownEnd = 12.dp
 private val AgeInset = 14.dp
 private val AgeShadeHeight = 72.dp
@@ -141,13 +147,19 @@ private fun List<HeldShot>.popsAllAbove(shot: HeldShot) = all { it.leaving || it
 @Stable
 internal class OpenedShots {
     private var stack by mutableStateOf(emptyList<HeldShot>())
+    var next by mutableStateOf<HeldShot?>(null)
 
     fun depth(shot: HeldShot) = stack.indexOf(shot)
+
+    val top get() = stack.lastOrNull()
+
+    fun replaces(shot: HeldShot) = top.let { it != null && it !== shot }
 
     fun shown(shot: HeldShot, uncovered: () -> Boolean): Float = when {
         stack.isEmpty() -> if (shot.rank < DRAWN_AT_REST || shot.leaving || uncovered()) shot.presence.value else 0f
         shot !in stack -> 0f
-        shot === stack.last() -> shot.cover.value * shot.presence.value
+        // A deleted picture with a replacement to come is covered by it, not faded out ahead of it.
+        shot === stack.last() -> shot.cover.value * if (next == null || next === shot) shot.presence.value else 1f
         else -> shot.cover.value
     }
 
@@ -177,10 +189,26 @@ private fun rememberOpenedShots(scene: CaptureScene, chosen: HeldShot?): OpenedS
     val opened = remember { OpenedShots() }
     val open by remember(scene.phase, scene.looking) { derivedStateOf { scene.looking || scene.phase.list > 0f } }
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    LaunchedEffect(open, chosen) {
+    val side = with(LocalDensity.current) { scene.geometry.card.width.roundToPx() }
+    var ready by remember { mutableStateOf<HeldShot?>(null) }
+    val decoding = chosen?.takeIf { scene.looking && it !== ready && opened.replaces(it) }?.let { scene.actions.decoding(it.item, side) }
+    val due = if (decoding == null) chosen else opened.top
+    SideEffect { opened.next = chosen }
+    // A picture composed before it is decoded shows its small copy and pops sharp, so the one on screen stays meanwhile.
+    LaunchedEffect(chosen) {
+        ready = null
+        if (decoding == null) return@LaunchedEffect
+        launch {
+            decoding()
+            ready = chosen
+        }
+        delay(LongestPictureHold)
+        ready = chosen
+    }
+    LaunchedEffect(open, due) {
         when {
             !open -> opened.close()
-            chosen != null -> opened.show(chosen, fade)
+            due != null -> opened.show(due, fade)
         }
     }
     return opened
