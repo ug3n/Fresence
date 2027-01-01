@@ -96,9 +96,9 @@ const kite = {
 
 const STANDS = {
   "4x2": { x: 158, y: 5, s: 1.42 },
-  "2x2": { x: 16, y: 3, s: 1.2 },
+  "2x2": { x: 22, y: 3, s: 1.08 },
   "2x1": { x: 3, y: 3, s: 0.67 },
-  "1x1": { x: 8, y: 1, s: 0.57 },
+  "1x1": { x: 12, y: 2, s: 0.48 },
 };
 
 const still = (subject, seed) => t => ({
@@ -124,12 +124,12 @@ const still = (subject, seed) => t => ({
         amount(c, subject.value, 18, 92, 40, 130);
         note(c, subject.note, 20, 119, 13, 134);
       } else if (size === "2x2") {
-        word(c, subject.title, 76, 141, 19, { align: "center", room: 130, thick: 0.045 });
+        amount(c, subject.value, 76, 141, 30, 128, { align: "center" });
       } else if (size === "2x1") {
-        word(c, subject.title, 76, 32, 18, { room: 70, thick: 0.045 });
-        note(c, subject.note, 77, 50, 10, 68);
+        amount(c, subject.value, 76, 40, 27, 68);
+        note(c, subject.note, 77, 60, 10, 68);
       } else {
-        word(c, subject.title, 36, 67, 11, { align: "center", room: 60 });
+        amount(c, subject.value, 36, 66, 17, 60, { align: "center" });
       }
     });
   }, { id: "drawn" })],

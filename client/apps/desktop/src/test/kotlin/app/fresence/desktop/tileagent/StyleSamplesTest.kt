@@ -138,7 +138,7 @@ class StyleSamplesTest {
                 // A build on another host brings back only the reports of its tests.
                 println("SAMPLE $style $sheet ${Base64.getEncoder().encodeToString(drawn)}")
                 "rg -o 'SAMPLE $style $sheet [A-Za-z0-9+/=]+' $REPORT | cut -d' ' -f4 | base64 -d > " +
-                    "client/engine/core/src/main/resources/$PACKS/$style/samples/$sheet.webp"
+                    "$PACKS/$style/samples/$sheet.webp, under the resources of :core"
             }
         }
         if (stale.isNotEmpty()) fail("the kit draws differently from its samples, take the new ones from the report:\n${stale.joinToString("\n")}")

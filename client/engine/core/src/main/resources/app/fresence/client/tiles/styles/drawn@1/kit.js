@@ -333,7 +333,10 @@ const number = (c, t, { value = "", unit = "", label = "", foot = "" }) => {
   const [under, over, sunny] = one ? [[7, 8, 58, 34]]
     : tall ? broad ? [[12, 34, 190, 74], [210, 16, 94, 56], [262, 44, 12]] : [[10, 34, w - 20, 74], [70, 8, 76, 30], [124, 26, 8]]
     : broad ? [[8, 22, 170, 36], [200, 7, 104, 34], [282, 20, 7]] : [[8, 22, 128, 36]];
-  const ground = one ? null : tall ? broad ? [196, 304, 128] : [10, 142, 131] : broad ? [196, 304, 56] : [104, 148, 58];
+  const room = broad ? 170 : w - 32, footSize = broad ? 13 : 11;
+  const footed = lines(foot, room, footSize).length;
+  const low = footed ? 123 - 12 * (footed - 1) : 131;
+  const ground = one ? null : tall ? broad ? [196, 304, 128] : [10, 142, low] : broad ? [196, 304, 56] : [104, 148, 58];
   let orb;
   layer(c, 0.45, () => {
     patch(c, ...under, light.sky[2], 0.9);
@@ -357,11 +360,11 @@ const number = (c, t, { value = "", unit = "", label = "", foot = "" }) => {
       word(c, unit, 19 + wide, 53, 14, { room: edge - 26 - wide });
       note(c, foot, 15, 67, 10, broad ? 180 : 90);
     } else {
-      const middle = broad ? 106 : w / 2, room = broad ? 170 : w - 32;
+      const middle = broad ? 106 : w / 2;
       note(c, label, 16, 22, broad ? 17 : 14, broad ? 180 : 96);
       amount(c, value, middle, unit ? 86 : 94, broad ? 50 : 44, room, { align: "center" });
       word(c, unit, middle, 105, broad ? 17 : 14, { align: "center", room });
-      note(c, foot, broad ? 20 : 16, h - 9, broad ? 13 : 11, room, { lift: true });
+      note(c, foot, broad ? 20 : 16, h - 9, footSize, room, { lift: true });
     }
   });
 };
