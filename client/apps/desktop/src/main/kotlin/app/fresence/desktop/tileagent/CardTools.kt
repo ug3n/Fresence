@@ -146,9 +146,12 @@ internal class CardTools(private val bench: TileBench, private val log: Logger, 
     }
 
     fun next(card: String): String {
-        val read = if (cards.request(card)?.saved == null) "" else "tile_list $card, "
+        val request = cards.request(card)
+        val read = if (request?.saved == null) "" else "tile_list $card, "
+        val planned = request != null && request.saved == null && request.plan?.accepted_at == null
+        val plan = if (planned) "tile_put with card $card and size for the main tile, $PLAN_PUT_TOOL with id $card, " else ""
         return "$read$CARD_GUIDE_TOOL $card if you have not read it, " +
-            "tile_put with card $card and size for each own tile, then $CARD_PUT_TOOL with id $card."
+            "${plan}tile_put with card $card and size for each own tile, then $CARD_PUT_TOOL with id $card."
     }
 
     suspend fun guide(arguments: JsonObject, session: String?): ToolResult {

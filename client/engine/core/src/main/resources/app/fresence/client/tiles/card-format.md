@@ -24,6 +24,9 @@ What no built-in tile says you write with `tile_put`: read `tile_guide` first. F
 
 When the wish is about the card on show, call `card_look` first.
 
-1. `tile_put` for each of your tiles.
-2. `card_put` with the whole layout. It answers with problems and a picture of the whole card.
-3. Fix what is wrong and call `card_put` again. When the card is good, stop and say in one line what it is.
+1. A new card: `tile_put` for the main tile only, then `plan_put` with the whole layout. The user reads the plan on the card, inside the cells, so `phrase` and `source` are a few words each. It answers with the plan as they left it: make no struck tile, do what they added.
+2. `tile_put` for each of your other tiles.
+3. `card_put` with the whole layout. It answers with problems and a picture of the whole card.
+4. Fix what is wrong and call `card_put` again. When the card is good, stop and say in one line what it is.
+
+A change of a card that is there takes no `plan_put`.

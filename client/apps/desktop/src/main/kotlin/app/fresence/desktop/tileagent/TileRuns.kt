@@ -42,12 +42,14 @@ private const val PROMPT = "Make the tile the user asked for with the fresence t
     "and the answer asks for no fix.\n"
 private const val CARD_PROMPT = "Make the card the user asked for with the fresence tools: tile_list tells what they want, " +
     "card_guide with the card id what a card is made of, tile_guide how a tile is written, tile_put with card and size stores each tile of your own, " +
-    "card_put stores the card. Ask nothing, nobody reads your answer. Stop when the card is stored and the answer asks for no fix.\n"
+    "card_put stores the card. A new card whose plan the user has not drawn yet gets its main tile first, then plan_put, then the rest. " +
+    "Ask nothing, nobody reads your answer. Stop when the card is stored and the answer asks for no fix.\n"
 
 private const val OPEN_PROMPT = "Do what the user asked for with the fresence tools. The request has no kind yet: tile_list tells what they want, " +
     "then call request_kind once, with tile for a new tile, card for a new card or change for a change of the card they were looking at. " +
     "Words that do not say which mean the kind of the place they were typed at, a tile when the place says nothing. " +
     "Then go on as its answer says: tile_guide before writing a tile, card_guide before making a card, tile_put stores a tile, card_put a card. " +
+    "Before card_put, a new card whose plan the user has not drawn yet gets its main tile and then plan_put. " +
     "Ask nothing, nobody reads your answer. Stop when it is stored without problems and the answer asks for no fix.\n"
 
 private val TILE_RUNS_FOR = 10.minutes

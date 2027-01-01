@@ -95,6 +95,7 @@ internal val toolList: JsonArray = buildJsonArray {
         field("version", "integer", "Version whose code to return; without it the one on the card")
     }
     cardTools()
+    cardPlanTool()
     cardLookTool()
     tool(
         KIND_TOOL,

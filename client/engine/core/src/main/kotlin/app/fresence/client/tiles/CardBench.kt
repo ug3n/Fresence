@@ -147,8 +147,10 @@ class CardBench internal constructor(
     }
 
     /** The tiles whoever works on the card now has put and not stored, in the order they were first put. */
-    fun inWork(card: String): Flow<Map<String, CardTile>> = combine(put, content, bench.holders) { put, _, holders ->
-        if (card in holders) put[Put(requestNow(card), holders[card])].orEmpty() else emptyMap()
+    fun inWork(card: String): Flow<Map<String, CardTile>> = combine(put, content, bench.holders) { put, content, holders ->
+        if (card !in holders) return@combine emptyMap()
+        val planned = content?.tile_wishes?.get(card)?.plan?.mainTile().orEmpty()
+        planned + put[Put(requestNow(card), holders[card])].orEmpty()
     }.distinctUntilChanged()
 
     fun now(): Instant = env.clock.now()

@@ -83,6 +83,26 @@ internal class CardPlanToolTest : ServedAgent() {
         assertTrue("The user tapped Draw" in next, next)
         assertTrue("c1-main" in bench.cards.tiles("c1", "second"), next)
         assertNotNull(wish().plan?.accepted_at)
+        assertTrue("plan_put" !in next, next)
+    }
+
+    @Test
+    fun theMainTileOfAPlanStaysOnTheDrawingPlateInARunAfterDraw() {
+        putMain()
+        drawWhenShown()
+        plan(CLOCK, MAIN)
+        runBlocking { bench.left("first") }
+
+        assertNotNull(runBlocking { bench.take("c1", "second") })
+
+        assertEquals(setOf("c1-main"), runBlocking { bench.cards.inWork("c1").first() }.keys)
+    }
+
+    @Test
+    fun aNewCardIsSentToItsPlanBeforeTheRestIsStored() {
+        val next = call("tile_list", """{"id":"c1"}""", session).answer().text
+
+        assertTrue("plan_put with id c1" in next, next)
     }
 
     @Test
