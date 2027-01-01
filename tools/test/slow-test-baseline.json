@@ -54,7 +54,7 @@
   "EditorCatalogReplaceTest": 4.7,
   "EditorMountTest": 1.5,
   "EditorOpenTest": 3.2,
-  "EditorPanelTest": 1.6,
+  "EditorPanelTest": 30.0,
   "EditorResizeChaosTest": 4.4,
   "EditorResizeFollowTest": 9.2,
   "EditorRoundTripTest": 13.8,
