@@ -1453,6 +1453,7 @@
     <string name="tile_versions">Versions</string>
     <string name="tile_journal">All entries</string>
     <string name="tile_tap_adds">A tap adds</string>
+    <string name="tile_tap_adds_unset">Up to the tile</string>
     <string name="tile_day_starts">The day starts at</string>
     <string name="journal_add">Add entry</string>
     <string name="journal_delete">Delete</string>

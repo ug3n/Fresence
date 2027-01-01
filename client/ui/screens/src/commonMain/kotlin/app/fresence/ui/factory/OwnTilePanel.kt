@@ -63,6 +63,7 @@ import app.fresence.ui.resources.tile_host_gets_nothing
 import app.fresence.ui.resources.tile_journal
 import app.fresence.ui.resources.tile_review_line
 import app.fresence.ui.resources.tile_tap_adds
+import app.fresence.ui.resources.tile_tap_adds_unset
 import app.fresence.ui.resources.tile_versions
 import app.fresence.uikit.Disclosed
 import app.fresence.uikit.Symbol
@@ -226,16 +227,7 @@ private fun JournalSetupRows(
     unit: String,
     pickerOf: @Composable (TileSettingField, FieldValue?, (FieldValue) -> Unit) -> Unit,
 ) {
-    val amount = TileSettingField(
-        TAP_ADDS,
-        "number",
-        stringResource(Res.string.tile_tap_adds),
-        setup.tapAdds?.let { FieldValue(number = it) },
-        hint = setup.own?.let(::numberText).orEmpty(),
-        unit = unit,
-        min = setup.min,
-        max = setup.max,
-    )
+    val amount = tapAddsField(setup, stringResource(Res.string.tile_tap_adds), stringResource(Res.string.tile_tap_adds_unset), unit)
     val start = TileSettingField(DAY_STARTS, "time", stringResource(Res.string.tile_day_starts), FieldValue(time = setup.dayStarts))
     TileSettingFields(
         listOf(amount, start),
@@ -247,6 +239,20 @@ private fun JournalSetupRows(
             }
         },
         picker = pickerOf,
+    )
+}
+
+internal fun tapAddsField(setup: JournalSetup, label: String, unset: String, unit: String): TileSettingField {
+    val own = setup.own?.let(::numberText)
+    return TileSettingField(
+        TAP_ADDS,
+        "number",
+        label,
+        setup.tapAdds?.let { FieldValue(number = it) },
+        hint = own ?: unset,
+        unit = if (own == null && setup.tapAdds == null) "" else unit,
+        min = setup.min,
+        max = setup.max,
     )
 }
 

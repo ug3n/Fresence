@@ -1,6 +1,7 @@
 package app.fresence.ui.factory
 
 import app.fresence.model.scene.TileSettingField
+import app.fresence.model.tiles.JournalSetup
 import fresence.content.v1.FieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,6 +12,16 @@ private fun field(type: String, min: Double? = null, max: Double? = null) =
 
 class TypedSettingTest {
     private fun TileSettingField.kept(text: String) = typed(text)?.let { it.text to it.value }
+
+    @Test
+    fun anUnsetTapAmountSaysTheTileDecidesAndShowsNoUnit() {
+        fun shown(stored: Double?, own: Double?) = tapAddsField(JournalSetup(stored, own, dayStarts = 0, min = null, max = null), "A", "unset", "ml")
+            .let { it.hint to it.unit }
+
+        assertEquals("unset" to "", shown(stored = null, own = null))
+        assertEquals("250" to "ml", shown(stored = null, own = 250.0))
+        assertEquals("unset" to "ml", shown(stored = 300.0, own = null))
+    }
 
     @Test
     fun anEmptiedFieldTakesTheSettingBack() {

@@ -1494,6 +1494,7 @@
     <string name="tile_versions">Версии</string>
     <string name="tile_journal">Все записи</string>
     <string name="tile_tap_adds">Нажатие добавляет</string>
+    <string name="tile_tap_adds_unset">Решает плитка</string>
     <string name="tile_day_starts">День начинается в</string>
     <string name="journal_add">Запись</string>
     <string name="journal_delete">Удалить</string>
