@@ -121,6 +121,7 @@ internal class TileRuns(
     private enum class End { EXITED, NOT_ASKED, OUT_OF_TIME }
 
     private val mutex = Mutex()
+    private val notes = Mutex()
     private val files = RunFiles(directory, env.log)
     private val mutableState = MutableStateFlow<TileRun?>(null)
     private var job: Job? = null
@@ -193,6 +194,37 @@ internal class TileRuns(
 
     suspend fun stop() {
         job?.cancelAndJoin()
+    }
+
+    /** Starts anew a run that was left at the person, once they have answered here or on another device. */
+    suspend fun goOn(start: suspend (tile: String, agent: String) -> Boolean) {
+        for (left in editWaiting { runs -> runs.filter { bench.standing(it.tile, it.madeAt) != null } }) {
+            val free = bench.standing(left.tile, left.madeAt)?.takeIf { it.free } ?: continue
+            if (start(free.tile, config().tile_agent_program.ifEmpty { left.agent })) return
+        }
+    }
+
+    suspend fun forgetWaiting() {
+        editWaiting { emptyList() }
+    }
+
+    private suspend fun leftAtPerson(given: RunPass, agent: FoundAgent, left: Boolean) {
+        editWaiting { runs ->
+            val others = runs.filterNot { it.madeAt == given.taken.madeAt }
+            if (left) others + RunFiles.Waiting(given.tile, agent.program.id, given.taken.madeAt) else others
+        }
+    }
+
+    private suspend fun editWaiting(change: (List<RunFiles.Waiting>) -> List<RunFiles.Waiting>) = notes.withLock {
+        withContext(env.dispatchers.io) {
+            try {
+                val held = files.waiting()
+                change(held).also { if (it != held) files.keepWaiting(it) }
+            } catch (e: IOException) {
+                env.log.warn("tile_run_files_kept", cause = e)
+                emptyList()
+            }
+        }
     }
 
     /** Stops the run for an app that quits: the next start of the app takes it up again. */
@@ -277,9 +309,15 @@ internal class TileRuns(
         var waited = Duration.ZERO
         var looked = startedAt
         var noted = given.tile
+        var asked = false
         while (process?.isAlive() == true) {
             val wish = bench.asked(given.taken) ?: return End.NOT_ASKED
             given.forCard = wish.card != null
+            // Noted at once: an app that dies while the agent waits for the answers still goes on with them.
+            if (wish.waits && !asked) {
+                asked = true
+                given.agent?.let { leftAtPerson(given, it, true) }
+            }
             if (!given.resumed && given.tile != noted) {
                 noted = given.tile
                 given.agent?.let { withContext(env.dispatchers.io) { files.cutBy(noted, it.program.id, given.taken.madeAt) } }
@@ -301,7 +339,9 @@ internal class TileRuns(
         val signedOut = end == End.EXITED && process?.exitCode() != 0 && found.program.signedOut?.let { it in said() } == true
         process = null
         given.work.coroutineContext.job.cancelAndJoin()
-        val waits = bench.asked(given.taken)?.waits == true
+        val wish = bench.asked(given.taken)
+        val waits = wish?.waits == true
+        leftAtPerson(given, found, waits || wish?.unread == true)
         if (leaves(given)) clearFiles() else clearFiles(files::clearAgent)
         if (!closed) clearFiles(files::forgetCut)
         turn.give()

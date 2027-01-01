@@ -151,8 +151,12 @@ internal class RunFiles(private val directory: Path, private val log: Logger) {
     /** A tile run that has not ended by itself or by the user. It lies beside the folder, which every end empties. */
     class Cut(val tile: String, val agent: String, val madeAt: Instant?)
 
+    /** A run of this computer whose request was left at the person: an answer on any device starts the next one. */
+    class Waiting(val tile: String, val agent: String, val madeAt: Instant?)
+
     private val note = directory.resolve("process")
     private val cutNote = directory.resolveSibling("${directory.fileName}-cut")
+    private val waitingNote = directory.resolveSibling("${directory.fileName}-waiting")
     val work: Path = directory.resolve("work")
 
     /** A home that holds a sign-in stays behind, so a later run takes a path of its own. */
@@ -196,6 +200,23 @@ internal class RunFiles(private val directory: Path, private val log: Logger) {
 
     fun forgetCut() {
         cutNote.deleteIfExists()
+    }
+
+    fun waiting(): List<Waiting> {
+        if (!waitingNote.exists()) return emptyList()
+        return waitingNote.readLines().mapNotNull { line ->
+            val (tile, agent, madeAt) = line.split('\t').takeIf { it.size == 3 } ?: return@mapNotNull null
+            Waiting(tile, agent, Instant.parseOrNull(madeAt))
+        }
+    }
+
+    fun keepWaiting(runs: List<Waiting>) {
+        if (runs.isEmpty()) {
+            waitingNote.deleteIfExists()
+        } else {
+            waitingNote.parent.createDirectories()
+            waitingNote.writeLines(runs.map { "${it.tile}\t${it.agent}\t${it.madeAt?.toString().orEmpty()}" })
+        }
     }
 
     fun clear() = deleteRunFolder(directory, log)

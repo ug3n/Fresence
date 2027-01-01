@@ -29,6 +29,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -147,17 +149,27 @@ internal class TileAgentServer(
 
     override val run: StateFlow<TileRun?> = runs.state
 
+    private var goingOn: Job? = null
+
     suspend fun start() {
         mutex.withLock {
             val held = config()
             if (held.tile_agent_token.isNotEmpty()) serve(held.tile_agent_port, held.tile_agent_token, held.tile_agent_client)
         }
-        val cut = runs.recover() ?: return
-        mutex.withLock {
-            val serving = state.value as? TileAgentState.Serving ?: return
-            runs.start(cut.tile, cut.agent, serving.url, resumed = true)
+        runs.recover()?.let { startServed(it.tile, it.agent, resumed = true) }
+        goingOn = scope.launch {
+            combine(bench.wishChanges, runs.state, state) { _, run, server -> server is TileAgentState.Serving && run !is TileRun.Drawing }
+                .filter { it }
+                .collect { runs.goOn(::startServed) }
         }
     }
+
+    private suspend fun startServed(tile: String, agent: String, resumed: Boolean) = mutex.withLock {
+        val serving = state.value as? TileAgentState.Serving
+        serving != null && runs.start(tile, agent, serving.url, resumed)
+    }
+
+    private suspend fun startServed(tile: String, agent: String) = startServed(tile, agent, resumed = false)
 
     override suspend fun connect() = mutex.withLock { link() }
 
@@ -197,6 +209,7 @@ internal class TileAgentServer(
 
     override suspend fun disconnect() = mutex.withLock {
         runs.stop()
+        runs.forgetWaiting()
         editConfig { it.copy(tile_agent_token = "", tile_agent_port = 0, tile_agent_client = "") }
         end()?.let { server ->
             withTimeoutOrNull(1.seconds) { server.requests.coroutineContext.job.children.toList().joinAll() }
@@ -220,6 +233,7 @@ internal class TileAgentServer(
     override fun close() {
         closed = true
         following?.cancel()
+        goingOn?.cancel()
         runs.close()
         end()?.let(::shut)
     }

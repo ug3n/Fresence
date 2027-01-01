@@ -65,6 +65,7 @@ internal fun TileWish.held(id: String, now: Instant) = TileWishHeld(
     waits = waits_since != null,
     asked = asked,
     answers = answers,
+    unread = taken_at == null && waits_since == null && (answers.isNotEmpty() || plan?.accepted_at != null),
 )
 
 /** The id the request typed under `asked` stands at now: a change moved it to its card. */

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelected
 import app.fresence.desktop.tileagent.DRAWS
+import fresence.content.v1.WishAnswer
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -78,6 +79,30 @@ class CardQuestionsJourneyTest {
         ann.seesTheAgentLeave()
         ann.isOfferedTheMadeCard()
     }
+
+    @Test
+    fun anAnswerFromThePhoneTheNextMorningStartsTheRunOnTheComputer() =
+        journey("questions answered on the phone", phone("ann.phone"), computer("ann")) { (phone, ann) ->
+            ann.installsAnAgentThatStaysAtWork()
+            listOf(phone, ann).forEach(Device::opensTheApp)
+            ann.saysIAlreadyUseFresence()
+            phone.opensDevices()
+            phone.linksTheComputer(ann)
+            val (run, card, secret) = ann.asksForACardAtHome()
+            run.startsAsking(card, questions())
+            ann.seesTheQuestions()
+            ann.seesTheAgentLeave()
+            ann.restartsTheApp()
+
+            phone.answersTheQuestionsOf(card)
+
+            val next = UsersAgent(ann).runs(ann.seesTheAgentStartAgain(secret))
+            val told = next.listsTiles(card)
+            assertTrue("$WHAT Cups today" in told, told)
+            next.draws(card, "main", DRAWS)
+            next.puts(card, "Tea")
+            ann.seesTheAgentLeave()
+        }
 }
 
 private data class AskedCard(val run: UsersAgent, val card: String, val secret: String)
@@ -85,6 +110,10 @@ private data class AskedCard(val run: UsersAgent, val card: String, val secret: 
 private fun Device.asksForACard(): AskedCard {
     installsAnAgentThatStaysAtWork()
     opensTheApp()
+    return asksForACardAtHome()
+}
+
+private fun Device.asksForACardAtHome(): AskedCard {
     servesAnAgent()
     opensTheEditor()
     val secret = asksTheAgentItStarts("a card about tea")
@@ -92,6 +121,12 @@ private fun Device.asksForACard(): AskedCard {
     val card = wishes().keys.single()
     run.namesACard(card)
     return AskedCard(run, card, secret)
+}
+
+// The phone shows no questions yet, so it answers through the use case its screen is to call.
+private fun Device.answersTheQuestionsOf(card: String) = step("answers the questions") {
+    val answers = mapOf("what" to WishAnswer(option = "cups"), "from" to WishAnswer(decide = true), "look" to WishAnswer(option = "calm"))
+    await("the answers taken") { engine { customTiles.answerQuestions(card, answers) } }
 }
 
 private fun questions() = buildJsonArray {

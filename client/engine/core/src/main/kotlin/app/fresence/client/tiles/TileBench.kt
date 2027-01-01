@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -107,7 +108,12 @@ data class TileWishHeld(
     val asked: List<WishQuestion> = emptyList(),
     /** By question id. */
     val answers: Map<String, WishAnswer> = emptyMap(),
+    /** The person answered or drew, and no agent has got that yet. */
+    val unread: Boolean = false,
 )
+
+/** A request that is still to be made, under the id it has now; `free` once an agent can take it. */
+data class WishStanding(val tile: String, val free: Boolean)
 
 /** A built-in tile the user wants drawn another way; a null `look` is a kind that takes no look yet. */
 data class RemadeTile(val tile: Widget, val look: LookSample?)
@@ -250,6 +256,17 @@ class TileBench(
     val requestIds: Flow<RequestIds?> = content.map { it?.requestIds() }.distinctUntilChanged()
 
     fun requestIdsNow(): RequestIds? = content.value?.requestIds()
+
+    /** Emits as the requests of the account change, once they are read. */
+    val wishChanges: Flow<Unit> = content.mapNotNull { it?.tile_wishes }.distinctUntilChanged().map { }
+
+    /** The request made at [madeAt] and last seen under [tile]; null once it is made or taken back. */
+    fun standing(tile: String, madeAt: Instant?): WishStanding? {
+        val held = content.value ?: return null
+        val id = held.wishId(tile)
+        val wish = held.tile_wishes[id]?.takeIf { it.made_at?.toKotlinInstant() == madeAt && it.version == 0 } ?: return null
+        return WishStanding(id, free = wish.stage(env.clock.now()) == WishStage.WAITING)
+    }
 
     fun newTileId(): String = "t" + SecureRandomSource().bytes(5).joinToString("") { "%02x".format(it) }
 
