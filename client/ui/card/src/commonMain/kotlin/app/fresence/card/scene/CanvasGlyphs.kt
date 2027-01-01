@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import app.fresence.media.PictureWait
 import app.fresence.media.RecentCache
 import fresence.content.v1.CanvasClip
 import fresence.content.v1.CanvasGroup
@@ -96,7 +97,7 @@ private data class GlyphSlot(val print: GlyphPrint, val char: Char)
  * The pictures of the digits of one text node. It has the ones it printed last until those for a new set, size or theme are
  * all there. [CanvasPictures] counts each glyph as a canvas. It prints while [run] runs.
  */
-internal class GlyphPrint(private val host: CanvasHost) {
+internal class GlyphPrint(private val host: CanvasHost, private val firstPicture: PictureWait? = null) {
     private val wanted = MutableStateFlow<GlyphAsk?>(null)
     private var front: Digits? = null
     private var arrived by mutableIntStateOf(0)
@@ -111,12 +112,14 @@ internal class GlyphPrint(private val host: CanvasHost) {
         if (!released.value && ask != before) {
             if (before?.ink != ink || before.size != size) join(ask)
             if (front == null) recall(ask)
+            if (front == null) firstPicture?.begin()
             wanted.value = ask
         }
         return front
     }
 
     fun release() {
+        firstPicture?.arrived()
         released.value = true
         joined.forEach { host.pictures.leave(GlyphSlot(this, it)) }
         joined = emptySet()
@@ -159,6 +162,7 @@ internal class GlyphPrint(private val host: CanvasHost) {
                 } else if (shown != null && (shown.ask.ink != ask.ink || shown.ask.size != ask.size)) {
                     show(null)
                 }
+                firstPicture?.arrived()
             }
     }
 

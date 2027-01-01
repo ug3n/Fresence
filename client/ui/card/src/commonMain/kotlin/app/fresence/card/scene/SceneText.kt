@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import app.fresence.media.LocalMediaHost
 import app.fresence.uikit.LocalSymbolFamily
 import app.fresence.uikit.resources.Res
 import app.fresence.uikit.resources.material_symbols_rounded
@@ -67,8 +68,11 @@ internal fun rememberSceneTexts(): SceneTexts {
     val context = LocalPlatformContext.current
     val made = remember { Channel<GlyphPrint>(Channel.UNLIMITED) }
     LaunchedEffect(made) { for (print in made) launch { print.run() } }
-    return remember(measurer, faces.values.toList(), cyrillic, context) {
-        SceneTexts(measurer, faces, cyrillic) { processHost(context)?.let(::GlyphPrint)?.also { made.trySend(it) } }
+    val still = LocalMediaHost.current?.still
+    return remember(measurer, faces.values.toList(), cyrillic, context, still) {
+        SceneTexts(measurer, faces, cyrillic) {
+            processHost(context)?.let { GlyphPrint(it, still?.waitOnDraw()) }?.also { made.trySend(it) }
+        }
     }
 }
 

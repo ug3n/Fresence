@@ -98,6 +98,8 @@ import fresence.content.v1.CanvasFill
 import fresence.content.v1.CanvasOp
 import fresence.content.v1.CanvasPaint
 import fresence.content.v1.ElementRef
+import fresence.content.v1.Glyph
+import fresence.content.v1.GlyphSet
 import fresence.content.v1.Num
 import fresence.content.v1.Outline
 import fresence.content.v1.Place
@@ -926,6 +928,62 @@ class SceneFramesTest {
         corner()
         replayedUntil { still.pending == 0 }
         assertEquals(Color.White, corner())
+        assertEquals(0, still.pending)
+        assertEquals(0, still.failed)
+    }
+
+    private fun glyphScene(text: String): Scene {
+        val ink = CanvasOp(fill = CanvasFill(outline = 0, paint = CanvasPaint(color = "#ff0000")))
+        val set = GlyphSet(name = "hand", height = 20f, glyphs = listOf(Glyph(char = "1", advance = 20f, ops = listOf(ink))))
+        val node = PlayedNode(
+            id = "count",
+            kind = NodeKind.TEXT,
+            nums = mapOf("x" to PlayedNum.Rest(0f), "y" to PlayedNum.Rest(0f), "size" to PlayedNum.Rest(20f)),
+            words = mapOf("text" to text, "fill" to "#000000", "base" to "top", "glyphs" to "hand"),
+            lists = emptyMap(),
+            children = emptyList(),
+            clip = null,
+        )
+        val square = Outline(verbs = "MLLLZ", steps = listOf(0, -200, 200, 0, 0, 200, -200, 0))
+        return Scene(20f, 20f, "#ffffff", listOf(node), outlines = listOf(square), glyphs = listOf(set))
+    }
+
+    @Composable
+    private fun GlyphBox(text: String, tag: String) {
+        SceneStill(remember(text) { glyphScene(text) }, Modifier.size(20.dp).testTag(tag))
+    }
+
+    @Test
+    fun aStillPictureWaitsForTheReplayOfItsGlyphs() = runComposeUiTest {
+        val release = CountDownLatch(1)
+        val held = CanvasReplayer { drawing, colors ->
+            release.await()
+            SkiaCanvasReplayer.replay(drawing, colors)
+        }
+        canvasHosts[Unit] = CanvasHost(CanvasPictures(held, disk = null), "test")
+        val still = StillDrawing()
+        try {
+            showStill(still) { GlyphBox("1", "c") }
+            corner()
+            assertEquals(1, still.pending)
+        } finally {
+            release.countDown()
+        }
+        replayedUntil { still.pending == 0 }
+        assertEquals(Color.Red, corner())
+    }
+
+    @Test
+    fun aStillPictureDoesNotWaitForGlyphsThatAreRefusedOrNeverDrawn() = runComposeUiTest {
+        canvasHosts[Unit] = CanvasHost(CanvasPictures({ _, _ -> error("too dear") }, disk = null), "test")
+        val still = StillDrawing()
+        showStill(still) {
+            GlyphBox("1", "c")
+            GlyphBox("a", "face")
+        }
+        corner()
+        replayedUntil { still.pending == 0 }
+        corner("face")
         assertEquals(0, still.pending)
         assertEquals(0, still.failed)
     }
