@@ -18,5 +18,6 @@ interface Agent :
     AppUpdates,
     PlaceSearch {
     val customTiles: CustomTiles
+    val tileJournal: TileJournal get() = NoTileJournal
     val customCards: CustomCards
 }

@@ -72,6 +72,7 @@ import app.fresence.model.REASON_PROVISION_WRONG_SIDE
 import app.fresence.model.RoomId
 import app.fresence.model.SessionState
 import app.fresence.model.StickerId
+import app.fresence.model.TileJournal
 import app.fresence.model.Updater
 import app.fresence.model.UploadId
 import app.fresence.model.avatarOf
@@ -209,6 +210,7 @@ class Core(
     override val integrations: StateFlow<IntegrationsState> get() = data.integrationStore.state
 
     override val customTiles: CustomTiles get() = tiles.custom
+    override val tileJournal: TileJournal get() = OwnTileJournal(tileRecords)
     override val customCards: CustomCards get() = tiles.cards
 
     private val appUpdater: Updater? = platform.updater?.let { DetachedUpdater(it, env) }
