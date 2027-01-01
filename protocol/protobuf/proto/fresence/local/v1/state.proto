@@ -89,7 +89,8 @@ message StoredObject {
 // One write of a content object into a group: the Content plaintext, on disk before it is sent and until the log shows it.
 // derived_by is the account whose object a restating write (a snapshot of what the device holds) was built from, empty
 // for a user edit; base is the log seq of that object when the write was built. A restating write is dropped once the
-// object moved past base.
+// object moved past base. A row of records the person wrote restates nothing: base is raised when the account group is left,
+// so that the row differs from the one a post under way marks and goes out again.
 message ContentWrite {
   bytes group = 1;
   bytes content = 2;

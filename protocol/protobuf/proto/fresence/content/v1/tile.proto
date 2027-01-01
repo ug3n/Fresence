@@ -198,7 +198,9 @@ message TileRecords {
   string tile = 1;
   string month = 2; // yyyy-mm of the day a record was made, kept when its `at` moves; yyyy = the closed months of a year
   bytes device = 3; // the one that made or edited them
-  uint32 part = 4; // from 0; the next one starts when this one is full
+  // Random below 2^30, not a counter: a device which lost the account group may get its older objects back later, and a new
+  // one must not take their names. Another object of a month starts when those it has are full.
+  uint32 part = 4;
   repeated TileRecord records = 5;
 }
 
