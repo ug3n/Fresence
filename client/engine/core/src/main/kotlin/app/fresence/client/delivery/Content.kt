@@ -975,6 +975,9 @@ internal class ContentWriter(
 
     fun queuedKeys(group: ByteArray): Set<String> = leaving(group).mapNotNull(::objectKey).toSet()
 
+    // With the refused ones: a yielding write does not replace a refused row and would be queued beside it for ever.
+    fun heldKeys(group: ByteArray): Set<String> = contentOf(group) { true }.mapNotNull(::objectKey).toSet()
+
     private fun leaving(group: ByteArray): List<Content> = contentOf(group) { it.refused == null }
 
     // Never a current value: shown so the sender can send it again or delete it.
@@ -1021,7 +1024,10 @@ internal class ContentWriter(
     suspend fun repeat(logged: Written) {
         val repeat = logged.content.copy(repeats_seq = logged.valueSeq)
         val device = if (perDevice(logged.key)) logged.device.bytes else ByteString.EMPTY
-        val row = ContentWrite(logged.group, repeat.encodeByteString(), logged.author.bytes, logged.seq, derived_device = device)
+        queueYielding(ContentWrite(logged.group, repeat.encodeByteString(), logged.author.bytes, logged.seq, derived_device = device))
+    }
+
+    suspend fun queueYielding(row: ContentWrite) {
         if (!enqueue(listOf(row), yields = true).isNullOrEmpty()) resend.wake()
     }
 

@@ -91,8 +91,8 @@ internal class RecordDevice(private val log: RecordLog, name: String) {
         cursor = log.head
     }
 
-    fun inherit(devices: Set<ByteString>, year: String) {
-        val plan = inheritRecords(store.all(GROUP), queue.values.mapNotNull { it.tile_records }, devices, id, year, random::newPart)
+    fun inherit(devices: Set<ByteString>, year: String, removed: (ByteString) -> Boolean = { it !in devices }) {
+        val plan = inheritRecords(store.all(GROUP), queue.values.mapNotNull { it.tile_records }, removed, id, year, random::newPart)
         plan.copies.map { Content(tile_records = it) }.forEach { queue[checkNotNull(objectKey(it))] = it }
         plan.removals.forEach { removals[checkNotNull(objectKey(Content.ADAPTER.decode(it.content)))] = it }
     }

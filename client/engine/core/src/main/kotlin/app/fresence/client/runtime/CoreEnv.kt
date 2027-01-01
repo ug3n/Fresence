@@ -35,7 +35,10 @@ class CoreEnv(
     val sendsPerLeaf: Long = DEFAULT_SENDS_PER_LEAF,
     val publishGap: Duration = DEFAULT_PUBLISH_GAP,
     val joinAnswerWait: Duration = DEFAULT_JOIN_ANSWER_WAIT,
+    val recordCopyWait: Duration = DEFAULT_RECORD_COPY_WAIT,
 )
+
+val DEFAULT_RECORD_COPY_WAIT = 60.seconds
 
 val DEFAULT_LINK_POLL = 1.seconds
 

@@ -2,13 +2,16 @@ package app.fresence.client.tiles
 
 import app.fresence.client.delivery.ContentStore
 import app.fresence.client.delivery.ContentWriter
+import app.fresence.client.delivery.objectKey
 import app.fresence.client.delivery.tileRecordsKey
 import app.fresence.client.identity.IdentityState
 import app.fresence.client.identity.accountGroupId
 import app.fresence.client.identity.requireReady
+import app.fresence.client.runtime.Logger
 import app.fresence.client.runtime.RandomSource
 import app.fresence.client.runtime.Serial
 import app.fresence.client.runtime.ServerClock
+import app.fresence.client.runtime.catchNonCancel
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
 import app.fresence.model.RecordsBound
@@ -20,8 +23,10 @@ import app.fresence.model.friendMayAdd
 import fresence.content.v1.Content
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -30,6 +35,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import kotlin.random.Random
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
@@ -54,8 +61,37 @@ internal class TileRecordBook(
     private val writer: ContentWriter,
     private val clock: ServerClock,
     private val random: RandomSource,
+    private val log: Logger,
+    private val copyWait: Duration,
 ) {
     private val serial = Serial()
+
+    /** Takes over the records of removed devices, until cancelled. */
+    suspend fun inherit() {
+        merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, writer.queued, identity).conflate().collect {
+            catchNonCancel({ e -> log.warn("tile_records_not_inherited", cause = e) }) {
+                // A sibling that copies first takes the old object away, and then there is nothing left to copy here.
+                if (inheritance()?.second?.copies?.isNotEmpty() == true) delay(copyWait * Random.nextDouble())
+                serial.run("write") { inheritance()?.let { (group, asked) -> apply(group, asked) } }
+            }
+        }
+    }
+
+    private fun inheritance(): Pair<ByteArray, Inheritance>? {
+        val me = identity.value as? IdentityState.Ready ?: return null
+        val chain = me.chains[me.account] ?: return null
+        val group = accountGroupId(me.account)
+        val unsent = writer.unsentRecords(group)
+        val year = monthOf(clock.now(), TimeZone.UTC).substringBefore('-')
+        val removed = { device: ByteString -> chain.revoked(DeviceId(device)) }
+        return group to inheritRecords(store.all(group.toByteString()), unsent, removed, me.device.bytes, year, random::newPart)
+    }
+
+    private suspend fun apply(group: ByteArray, asked: Inheritance) {
+        asked.copies.forEach { writer.queue(group, Content(tile_records = it)) }
+        val waiting = writer.heldKeys(group)
+        asked.removals.filterNot { objectKey(Content.ADAPTER.decode(it.content)) in waiting }.forEach { writer.queueYielding(it) }
+    }
 
     fun records(tile: String): Flow<List<TileRecord>> =
         merge(store.changed.onSubscription { emit(ByteString.EMPTY) }, writer.queued, identity).map { now(tile) }.distinctUntilChanged()

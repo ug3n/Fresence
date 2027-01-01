@@ -17,20 +17,22 @@ private const val YEAR_LENGTH = 4
 internal class Inheritance(val copies: List<TileRecords>, val removals: List<ContentWrite>)
 
 /**
- * What the objects of removed devices, those not in [devices], ask of [device]. An old object goes only once the logged own
- * objects hold all of it, so a copy that never leaves the queue loses nothing. No bound of the tile or the account stops a
- * copy: the object it is taken from goes afterwards.
+ * What the objects of removed devices ask of [device]. An old object goes only once the logged own objects hold all of it,
+ * so a copy that never leaves the queue loses nothing. No bound of the tile or the account stops a copy: the object it is
+ * taken from goes afterwards.
  */
 internal fun inheritRecords(
     logged: List<Written>,
     unsent: List<TileRecords>,
-    devices: Set<ByteString>,
+    // Only a known revocation: a device list not loaded yet or behind would miss a live device and take its object away.
+    removed: (ByteString) -> Boolean,
     device: ByteString,
     year: String,
     newPart: () -> Int,
 ): Inheritance {
     val objects = logged.mapNotNull { written -> written.content.tile_records?.let { written to it } }
-    val left = objects.filterNot { (_, held) -> held.device in devices }
+    val left = objects.filter { (_, held) -> removed(held.device) }
+    if (left.isEmpty()) return Inheritance(emptyList(), emptyList())
     val loggedOwn = objects.map { it.second }.filter { it.device == device }
     val own = (loggedOwn + unsent.filter { it.device == device }).associateBy(::tileRecordsKey).values
     val copies = left.map { it.second }.groupBy { it.tile }.flatMap { (tile, sources) ->

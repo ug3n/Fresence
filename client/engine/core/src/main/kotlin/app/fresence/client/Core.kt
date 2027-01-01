@@ -165,6 +165,7 @@ class Core(
     internal val accountData get() = data.accountData
     internal val serverClock get() = data.serverClock
     internal val tileRecords get() = data.tileRecords
+    internal val contentStore get() = base.contentStore
     internal val cards get() = data.cards
     internal val feed get() = data.feed
     internal val stickers get() = data.stickers
@@ -302,6 +303,7 @@ class Core(
         }
         env.scope.launch(env.dispatchers.default) { group.writer.run() }
         env.scope.launch(env.dispatchers.default) { merge(identity.state.map { }, rooms.state.map { }).collect { group.writer.wake() } }
+        env.scope.launch(env.dispatchers.default) { tileRecords.inherit() }
         feed.start()
         data.avatars.start()
         data.liveObjects.start()

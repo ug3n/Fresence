@@ -40,7 +40,7 @@ internal class RoomDataGraph(base: BaseGraph, group: GroupGraph, photos: PhotoEn
 
     val serverClock = base.serverClock
 
-    val tileRecords = TileRecordBook(identity.state, base.contentStore, writer, serverClock, base.random)
+    val tileRecords = TileRecordBook(identity.state, base.contentStore, writer, serverClock, base.random, env.log, env.recordCopyWait)
 
     val intake = SectionIntake(env, identity, rooms, base.contentStore)
 

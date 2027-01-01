@@ -5,6 +5,7 @@ import app.fresence.client.TestDevice
 import app.fresence.client.awaitModel
 import app.fresence.client.awaitWhere
 import app.fresence.client.delivery.Network
+import app.fresence.client.identity.accountGroupId
 import app.fresence.client.scenario
 import app.fresence.model.AccountId
 import app.fresence.model.DeviceId
@@ -14,8 +15,11 @@ import app.fresence.model.roomRecords
 import app.fresence.protocol.TILE_FRIEND_RECORDS_PER_DAY
 import fresence.content.v1.FieldValue
 import fresence.content.v1.TileRecord
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.datetime.TimeZone
 import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.ClassRule
 import kotlin.test.Test
@@ -42,6 +46,16 @@ private suspend fun TestDevice.awaitAmounts(vararg amounts: Int): List<TileRecor
     book.records(WATER).awaitWhere(60.seconds, "$name holds ${amounts.toList()}", { it.amounts.toString() }) { it.amounts == amounts.toList() }
 
 private suspend fun TestDevice.awaitSent() = awaitModel(60.seconds) { m -> m.pending.none { it.kind == PendingKind.Account } }
+
+private suspend fun TestDevice.awaitRecordObjectsOf(devices: Set<DeviceId>) {
+    val group = accountGroupId(checkNotNull(model.value.me).account).toByteString()
+    val store = core.contentStore
+    store.changed.onSubscription { emit(group) }
+        .map { store.all(group).mapNotNull { written -> written.content.tile_records?.device }.toSet() }
+        .awaitWhere(60.seconds, "$name holds record objects of ${devices.size} devices", { it.toString() }) { held ->
+            held == devices.map { it.bytes }.toSet()
+        }
+}
 
 private fun NextHarness.back(vararg devices: TestDevice) {
     setOffline(false)
@@ -113,6 +127,7 @@ class TileRecordScenarioTest {
         tablet.drink(300)
         tablet.identity.revoke(checkNotNull(phone.model.value.me).device)
         phone.stop()
+        tablet.awaitRecordObjectsOf(setOf(checkNotNull(tablet.model.value.me).device))
 
         val next = harness.device("next")
         next.joinAccountOf(tablet)

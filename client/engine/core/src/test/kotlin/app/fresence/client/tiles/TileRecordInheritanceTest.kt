@@ -34,6 +34,21 @@ class TileRecordInheritanceTest {
     private fun ids(vararg devices: RecordDevice): Set<ByteString> = devices.map { it.id }.toSet()
 
     @Test
+    fun aLiveDeviceMissingFromADeviceListBehindKeepsItsObject() {
+        phone.write(TILE, "2027-01", version("a", 1))
+        phone.send()
+        tablet.read()
+
+        repeat(2) {
+            tablet.inherit(ids(tablet), YEAR, removed = { false })
+            tablet.send()
+        }
+
+        assertEquals(1, tablet.objectsOf(ids(phone)).size)
+        assertEquals(emptyList(), tablet.objectsOf(ids(tablet)))
+    }
+
+    @Test
     fun anOldObjectOfARemovedDeviceGoesOnlyAfterItsCopyIsLogged() {
         phone.write(TILE, "2027-01", version("a", 1))
         phone.send()

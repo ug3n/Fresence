@@ -17,6 +17,7 @@ import app.fresence.client.runtime.CoreEnv
 import app.fresence.client.runtime.DEFAULT_JOIN_ANSWER_WAIT
 import app.fresence.client.runtime.DEFAULT_LINK_POLL
 import app.fresence.client.runtime.DEFAULT_PUBLISH_GAP
+import app.fresence.client.runtime.DEFAULT_RECORD_COPY_WAIT
 import app.fresence.client.runtime.DEFAULT_SENDS_PER_LEAF
 import app.fresence.client.runtime.Pace
 import app.fresence.client.runtime.PhotoEncoder
@@ -73,6 +74,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private val QUICK_LINK_POLL = 250.milliseconds
+private val QUICK_RECORD_COPY_WAIT = 100.milliseconds
 
 // A running tools/run/server stand instead of a server of the harness's own: url is the origin the stand signs for
 // (http://10.0.2.2:<port>), which the host cannot reach, so proxy (host:port of the CONNECT relay of tools/run/desktop)
@@ -168,7 +170,7 @@ class NextHarness(
         val traced = TracedLogger(log)
         val coreEnv = CoreEnv(
             scope, dispatchers, clock, traced, pace = pace, linkPoll = linkPoll, sendsPerLeaf = sendsPerLeaf, publishGap = publishGap,
-            joinAnswerWait = joinAnswerWait,
+            joinAnswerWait = joinAnswerWait, recordCopyWait = if (quick) QUICK_RECORD_COPY_WAIT else DEFAULT_RECORD_COPY_WAIT,
         )
         val stores = Stores.open(coreEnv, home.dir, mediaDir = home.mediaDir, afterMlsWrite = afterMlsWrite) { home.key }
         val info = DeviceInfo(DeviceName(name), DeviceKind.DEVICE_KIND_DESKTOP)
