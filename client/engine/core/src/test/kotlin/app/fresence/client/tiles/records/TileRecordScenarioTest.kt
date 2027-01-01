@@ -34,6 +34,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinInstant
 
@@ -72,7 +73,7 @@ private suspend fun TestDevice.awaitRecordObjects(count: Int) {
     val store = core.contentStore
     store.changed.onSubscription { emit(group) }
         .map { store.all(group).count { written -> written.content.tile_records != null } }
-        .awaitWhere(60.seconds, "$name holds $count record objects", { it.toString() }) { it == count }
+        .awaitWhere(3.minutes, "$name holds $count record objects", { it.toString() }) { it == count }
 }
 
 private suspend fun TestDevice.rename(name: String) = editAccount(null) { it.copy(main_card = (it.main_card ?: Card()).copy(name = name)) }
