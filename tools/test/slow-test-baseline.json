@@ -234,6 +234,7 @@
   "core:JoinerSyncScenarioTest": 180.0,
   "core:LeftMemberPhotoScenarioTest": 29.4,
   "core:LeftMemberStickerScenarioTest": 14.5,
+  "core:MangaStyleTest": 10.7,
   "core:MediaScenarioTest": 43.1,
   "core:MlsCryptoTest": 13.8,
   "core:ModelAssemblyTest": 13.8,
