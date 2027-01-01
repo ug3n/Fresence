@@ -44,6 +44,23 @@ class TypedSettingTest {
     }
 
     @Test
+    fun whatIsTypedWhileANewerValueArrivesIsStillStored() {
+        val draft = SettingDraft("anna")
+        draft.text = ""
+        draft.arrived("xxx")
+        assertEquals("", draft.text)
+        assertEquals("", draft.leave(field("text"))?.text)
+    }
+
+    @Test
+    fun aFieldNobodyTouchedShowsTheValueThatArrives() {
+        val draft = SettingDraft("anna")
+        draft.arrived("xxx")
+        assertEquals("xxx", draft.text)
+        assertNull(draft.leave(field("text")))
+    }
+
+    @Test
     fun aKeyStaysUnderItsBytes() {
         assertEquals(799, field("key").capped("a".repeat(5_000)).length)
         assertEquals("я".repeat(399), field("key").capped("я".repeat(500)))

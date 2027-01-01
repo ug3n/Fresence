@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -159,22 +160,40 @@ private val TileSettingField.text: String
         else -> value?.text
     }.orEmpty()
 
+/** The text of a typed setting; a stored value that arrives replaces it only while nobody has changed it. */
+internal class SettingDraft(stored: String) {
+    var text by mutableStateOf(stored)
+    private var kept = stored
+    private var seen = stored
+
+    fun arrived(stored: String) {
+        if (stored == seen) return
+        seen = stored
+        if (text == kept) text = stored
+        kept = stored
+    }
+
+    /** What to store on leaving the field; null when there is nothing new. */
+    fun leave(field: TileSettingField): TypedSetting? {
+        if (text == kept) return null
+        val typed = field.typed(text)
+        text = typed?.text ?: kept
+        if (typed == null || typed.text == kept) return null
+        kept = typed.text
+        return typed
+    }
+}
+
 /** The text is stored when the field is left, by any way out, and not as it is typed. */
 @Composable
 private fun TypedSettingRow(field: TileSettingField, onSet: (FieldValue?) -> Unit) {
     val stored = field.text
-    var draft by remember(stored) { mutableStateOf(stored) }
-    var sent by remember(stored) { mutableStateOf(stored) }
+    val draft = remember { SettingDraft(stored) }
+    SideEffect { draft.arrived(stored) }
     var focused by remember { mutableStateOf(false) }
     val commit by rememberUpdatedState {
-        if (draft != sent) {
-            val typed = field.typed(draft)
-            draft = typed?.text ?: sent
-            if (typed != null && typed.text != sent) {
-                sent = typed.text
-                onSet(typed.value)
-            }
-        }
+        draft.leave(field)?.let { onSet(it.value) }
+        Unit
     }
     DisposableEffect(Unit) { onDispose { commit() } }
     val focus = LocalFocusManager.current
@@ -183,8 +202,8 @@ private fun TypedSettingRow(field: TileSettingField, onSet: (FieldValue?) -> Uni
     val style = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface, textAlign = TextAlign.End)
     val secret = field.type == "key"
     BasicTextField(
-        draft,
-        { draft = field.capped(it) },
+        draft.text,
+        { draft.text = field.capped(it) },
         Modifier
             .fillMaxWidth()
             .onFocusChanged {
@@ -210,7 +229,7 @@ private fun TypedSettingRow(field: TileSettingField, onSet: (FieldValue?) -> Uni
             SettingRow(field.label, Modifier.clip(RowShape).background(colors.surfaceContainerHighest)) {
                 Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), propagateMinConstraints = true) {
-                        if (draft.isEmpty()) Hint(field.hint)
+                        if (draft.text.isEmpty()) Hint(field.hint)
                         inner()
                     }
                     if (field.unit.isNotEmpty()) {
