@@ -203,6 +203,7 @@ class TileRunner(
     private val thread: CoroutineDispatcher = engineThread,
     private val loadBudget: Duration = LOAD_BUDGET,
     private val newApi: Boolean = TileApi.open,
+    private val runBudget: Duration = RunTimeout,
 ) {
     private val view = TileEngine(tileId, code, thread = thread, newApi = newApi)
     private val reader = TileEngine(tileId, source, thread = thread, file = SOURCE_FILE)
@@ -325,8 +326,8 @@ class TileRunner(
 
     // A pause of the device can take one run over its time.
     private suspend fun run(now: Long, call: String, input: String = "", engine: TileEngine = view): TileResult<String> {
-        val first = engine.call(call, now, input)
-        return if (first == TileResult.Failed(TileProblem.Timeout)) engine.call(call, now, input, SecondTimeout) else first
+        val first = engine.call(call, now, input, runBudget)
+        return if (first == TileResult.Failed(TileProblem.Timeout)) engine.call(call, now, input, maxOf(runBudget, SecondTimeout)) else first
     }
 
     internal fun budget(now: Long) = TileBudget(this, thread, now)

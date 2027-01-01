@@ -14,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private const val NOW = 1_766_400_000_000L
 
@@ -23,7 +24,8 @@ private fun drawing(commands: String) = program("return { nodes: [canvas(0, 0, 1
 
 private fun handBuilt(ops: String) = program("return { nodes: [{ k: 'canvas', id: 'art', w: 152, h: 72, ops: $ops }] };")
 
-private suspend fun result(code: String) = TileRunner("a", code).draw(TileInput(2, 1, NOW))
+// These tests are about what a drawing may hold, so a loaded machine must not turn a refusal into a timeout.
+private suspend fun result(code: String) = TileRunner("a", code, runBudget = 10.seconds).draw(TileInput(2, 1, NOW))
 
 private suspend fun art(code: String): TileArt = assertIs<TileResult.Ok<TileArt>>(result(code)).value
 
