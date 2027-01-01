@@ -12,15 +12,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 private const val NOW = 1_766_400_000_000L
 private val sizes = listOf(1 to 1, 2 to 1, 2 to 2, 4 to 1, 4 to 2)
 
 private fun tile(render: String) = "tile({ name: 'T', render(input) {\n$render\n} });"
 
-private suspend fun draw(code: String, id: String = "a", input: TileInput = TileInput(2, 1, NOW)) = TileRunner(id, code).render(input)
+// Only a test of the time limit runs under it: a loaded machine must not turn another verdict into a timeout.
+private suspend fun draw(code: String, id: String = "a", input: TileInput = TileInput(2, 1, NOW), runBudget: Duration = 10.seconds) =
+    TileRunner(id, code, runBudget = runBudget).render(input)
 
-private suspend fun problem(code: String): TileProblem = assertIs<TileResult.Failed>(draw(code)).problem
+private suspend fun problem(code: String, runBudget: Duration = 10.seconds): TileProblem =
+    assertIs<TileResult.Failed>(draw(code, runBudget = runBudget)).problem
 
 private suspend fun scene(code: String, id: String = "a"): Scene = assertIs<TileResult.Ok<Scene>>(draw(code, id)).value
 
@@ -183,8 +188,8 @@ class TileRunnerTest {
 
     @Test
     fun anEndlessLoopIsATimeout() = runTest {
-        assertEquals(TileProblem.Timeout, problem(tile("for (;;) {}")))
-        assertEquals(TileProblem.Timeout, problem("for (;;) {}"))
+        assertEquals(TileProblem.Timeout, problem(tile("for (;;) {}"), RunTimeout))
+        assertEquals(TileProblem.Timeout, problem("for (;;) {}", RunTimeout))
     }
 
     @Test
