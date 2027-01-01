@@ -30,6 +30,7 @@ private val released = mapOf(
     "material@1" to "ba4720a034abd3a784913cd908a7375b276ef51496227c7b9e2cd593f74fa311",
     "glass@1" to "f9c8edd5b979ad8d44de958669928051d677f0d084428c375694031f54884eb9",
     "drawn@1" to "6fdf2c539ea720333153142546b17f720a424ca920d46b4ae5abdd0c0902a30f",
+    "manga@1" to "71531743fe1fc1b35cf844cc5a3eba9092d41cc4c71fafcf4687b875897d1718",
 )
 
 private fun tile(style: String?, layout: String = "side", look: String? = null, subject: String = subjects.first()): String {
