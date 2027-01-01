@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +67,7 @@ private val RoomPadding = 24.dp
 private val CheckSize = 18.dp
 private val CheckPlace = 26.dp
 private const val UNPLAYED_SHADE = 0.45f
+private const val LIGHT_PAGE = 0.5f
 private val PlayheadWidth = 4.dp
 private val PlayheadSides = 6.dp
 private val PlayheadEnds = 5.dp
@@ -129,7 +131,10 @@ private fun ShotCell(
         }
     }
     Pressable({ scene.actions.select(item) }, modifier.fade { held.presence.value }.clip(shape).then(named), enabled = open) {
-        ShotFace(item, filmed, online, { shape }, edged = { edged }, edgeColor = scene.ink.ink, gapColor = scene.ink.page)
+        val lightPage = scene.ink.page.luminance() > LIGHT_PAGE
+        val ring = if (lightPage) scene.ink.ink else VideoPalette.OnCamera
+        val gap = if (lightPage) scene.ink.page else Color.Unspecified
+        ShotFace(item, filmed, online, { shape }, edged = { edged }, edgeColor = ring, gapColor = gap)
     }
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +100,8 @@ internal fun BoxScope.ShotFace(
     val ring = if (item is StripItem.Shot) shotTrouble(item.shot, online, outline, ringed) else NoRing
     // The ring takes the place of the selection edge: one outline at a time.
     Shown({ edged() * (1f - ring()) }, Modifier.matchParentSize()) {
-        Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()).border(ChosenEdge + ChosenGap, gapColor, outline()))
+        val gap = if (gapColor.isSpecified) Modifier.border(ChosenEdge + ChosenGap, gapColor, outline()) else Modifier
+        Box(Modifier.matchParentSize().border(ChosenEdge, edgeColor, outline()).then(gap))
     }
 }
 

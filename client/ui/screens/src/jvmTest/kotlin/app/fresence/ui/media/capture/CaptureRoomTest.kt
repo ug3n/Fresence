@@ -401,9 +401,28 @@ class CaptureRoomTest : MainClockTest() {
     @Test
     fun theChosenThumbnailsRingIsSeenAroundABlackPictureOnALightPage() = ringOnALightPage(Color.Black)
 
-    private fun ringOnALightPage(picture: Color) = runSkikoOnMainClock(Phone) {
+    @Test
+    fun aDarkPageDrawsNoLineBetweenTheRingAndThePicture() = chosenThumbnail(Color.Red, SystemTheme.Dark) { across ->
+        val ring = across(1.5f)
+        val insideTheRing = across(4f)
+        val furtherIn = across(8f)
+
+        assertTrue(ring.luminance() > LIT, "the ring is not the on-camera white: $ring")
+        assertTrue(abs(insideTheRing.luminance() - furtherIn.luminance()) < SAME_PICTURE, "a line $insideTheRing on the picture $furtherIn")
+    }
+
+    private fun ringOnALightPage(picture: Color) = chosenThumbnail(picture, SystemTheme.Light) { across ->
+        val page = across(-2f)
+        val ring = across(1.5f)
+        val insideTheRing = across(4f)
+
+        assertTrue(page.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the page $page")
+        assertTrue(insideTheRing.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the picture $insideTheRing")
+    }
+
+    private fun chosenThumbnail(picture: Color, theme: SystemTheme, check: ((Float) -> Color) -> Unit) = runSkikoOnMainClock(Phone) {
         runBlocking { agent.post(LocalFile(solidFile(picture)), MediaKind.KIND_PHOTO, setOf(Sample.friends), 1.hours, false) }
-        room(SystemTheme.Light)
+        room(theme)
         tapRoomButton()
         waitForIdle()
         onNode(hasContentDescription("Your posts")).performClick()
@@ -411,13 +430,7 @@ class CaptureRoomTest : MainClockTest() {
 
         val cell = onNode(hasContentDescription("Photo") and isSelected()).fetchSemanticsNode().boundsInRoot
         val pixels = onRoot().captureToImage().toPixelMap()
-        fun across(x: Float) = pixels[(cell.left + x * density.density).toInt(), cell.center.y.toInt()]
-        val page = across(-2f)
-        val ring = across(1.5f)
-        val insideTheRing = across(4f)
-
-        assertTrue(page.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the page $page")
-        assertTrue(insideTheRing.luminance() - ring.luminance() > SEEN_ON_PAGE, "the ring $ring is lost on the picture $insideTheRing")
+        check { x -> pixels[(cell.left + x * density.density).toInt(), cell.center.y.toInt()] }
     }
 
     @Test
